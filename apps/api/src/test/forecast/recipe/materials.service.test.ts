@@ -319,6 +319,31 @@ describe("materialsService.detail", () => {
     };
     expect(after).toEqual(before);
   });
+
+  test("AC9: a whole requirement gives the same gap as before", async () => {
+    const rm = await createRM("AC9");
+    const fg = await createFG("AC9");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 0.13 }]);
+    await setForecast(fg.id, 10, 2026, 10);
+    await setStock(rm.id, "BOM-MS-LOC", 10, 2026, 1.13);
+
+    const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
+    expect(result.total_requirement).toBe(1);
+    expect(result.stock).toBe(1.13);
+    expect(result.stock_gap).toBe(0);
+  });
+
+  test("AC10: a negative fractional gap floors down", async () => {
+    const rm = await createRM("AC10");
+    const fg = await createFG("AC10");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 0.5 }]);
+    await setForecast(fg.id, 10, 2026, 5);
+    await setStock(rm.id, "BOM-MS-LOC", 10, 2026, 0.5);
+
+    const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
+    expect(result.total_requirement).toBe(2);
+    expect(result.stock_gap).toBe(-2);
+  });
 });
 
 // Negative balances are rejected by rm_stocks_qty_nonnegative_check (S01); a zero exact month replaces the -2 fixture.

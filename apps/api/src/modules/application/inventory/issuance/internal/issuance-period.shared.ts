@@ -1,4 +1,4 @@
-import { latestClosedPeriod } from "@erp/shared/lib/period-month";
+import { latestClosedPeriod, shiftYearMonth } from "@erp/shared/lib/period-month";
 import { BadRequestError } from "../../../../../lib/errors.js";
 
 // Shared issuance period rules for the FG and RM services and their CSV imports.
@@ -15,10 +15,10 @@ export const assertIssuancePeriodClosed = (year: number, month: number, now: Dat
 // The default list window: seven months that end at the latest closed period.
 export const resolveDefaultIssuanceRange = (now: Date = new Date()) => {
     const end = latestClosedPeriod(now);
-    const startIndex = end.year * 12 + end.month - 1 - 6;
+    const start = shiftYearMonth(end, -6);
     return {
-        startYear: Math.floor(startIndex / 12),
-        startMonth: (startIndex % 12) + 1,
+        startYear: start.year,
+        startMonth: start.month,
         endYear: end.year,
         endMonth: end.month,
     };

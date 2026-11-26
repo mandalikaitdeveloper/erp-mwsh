@@ -167,6 +167,18 @@ describe("saveCounts (BR11, BR12)", () => {
     expect((await prisma.stockOpnameItem.findUniqueOrThrow({ where: { id: r1 } })).counted_qty?.toFixed(2)).toBe("12.55");
   });
 
+  test("stores 12.34 exactly (AC8)", async () => {
+    const row = await plan({ warehouseId: ids.rmWh });
+    await countService.start(row.slug, pj(), all, NOV20);
+    const r1 = await itemId(row.slug, "SOCN-R1");
+
+    await countService.saveCounts(row.slug, { items: [{ item_id: r1, entity_type: "RM", counted_qty: 12.34 }] }, pj(), all);
+
+    const stored = await prisma.stockOpnameItem.findUniqueOrThrow({ where: { id: r1 } });
+    expect(stored.counted_qty?.toFixed(2)).toBe("12.34");
+    expect(stored.counted_qty?.toString()).toBe("12.34");
+  });
+
   test("refuses an item of another opname or with the wrong type with 422 STOCK_OPNAME_ITEM_UNKNOWN", async () => {
     const slug = await started();
     const other = await plan({ warehouseId: ids.rmWh });

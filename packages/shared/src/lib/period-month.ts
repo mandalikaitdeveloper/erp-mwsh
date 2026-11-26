@@ -20,7 +20,10 @@ const jakartaMonth = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
 });
 
-const split = (period: string): { year: number; month: number } => {
+/** A calendar month as a year and a month number (1 to 12). */
+export type YearMonth = { year: number; month: number };
+
+const split = (period: string): YearMonth => {
   const [y, m] = period.split("-");
   return { year: Number(y), month: Number(m) };
 };
@@ -35,18 +38,23 @@ export const currentPeriodMonth = (now: Date = new Date()): string => {
   return `${year}-${month}`;
 };
 
+/** `period` plus `months` (negative to go back), as a year and a month. */
+export const shiftYearMonth = (period: YearMonth, months: number): YearMonth => {
+  const index = period.year * 12 + (period.month - 1) + months;
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+};
+
 /** `period` plus `months` (negative to go back), as `YYYY-MM`. */
 export const addPeriodMonths = (period: string, months: number): string => {
-  const { year, month } = split(period);
-  const index = year * 12 + (month - 1) + months;
-  return format(Math.floor(index / 12), (index % 12) + 1);
+  const { year, month } = shiftYearMonth(split(period), months);
+  return format(year, month);
 };
 
 /**
  * The latest closed business month: the month before the current Asia/Jakarta month. Issuance
  * accepts entries only up to this period (user decision 2026-11-12).
  */
-export const latestClosedPeriod = (now: Date = new Date()): { year: number; month: number } =>
+export const latestClosedPeriod = (now: Date = new Date()): YearMonth =>
   split(addPeriodMonths(currentPeriodMonth(now), -1));
 
 /** Number of months from `from` to `to`; negative when `to` is before `from`. */
@@ -61,4 +69,11 @@ export const periodMonthRange = (from: string, to: string): string[] => {
   const count = periodMonthDiff(from, to) + 1;
   if (count <= 0) return [];
   return Array.from({ length: count }, (_, i) => addPeriodMonths(from, i));
+};
+
+/** Every month from `from` to `to` inclusive, ascending. Empty when `from` is after `to`. */
+export const yearMonthRange = (from: YearMonth, to: YearMonth): YearMonth[] => {
+  const count = (to.year - from.year) * 12 + (to.month - from.month) + 1;
+  if (count <= 0) return [];
+  return Array.from({ length: count }, (_, i) => shiftYearMonth(from, i));
 };

@@ -131,9 +131,14 @@ round in float. They are the forecast formulas, recipe BOM, outlet safety stock,
 acuan, sales analytics, and prodev recommendation. Their existing tests are the guard.
 
 Gate: R013 (`check:conventions`) fails `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, and
-`Number#toFixed` in `src/modules/application/purchase/`. An exemption is an `R013_EXEMPT` entry with a
-file, a member, and a reason; a money reason is a review finding. Outside that scope, and for float
-arithmetic without a rounding call (`Number(decimal) * rate`), D07 stays a review item.
+`Number#toFixed` in `src/modules/application/`, except the folders of `R013_EXCLUDED_SCOPES`
+(`forecast/`, `prodev/`: the approved planning formulas; ADR 0017). An exemption is an `R013_EXEMPT`
+entry with a file, a member, and a reason (job progress percent, token time to live); a money reason is
+a review finding. Split ids with `chunk` (`src/lib/utils/chunk.ts`), and move between months with
+`shiftYearMonth` and `yearMonthRange` (`@erp/shared/lib/period-month`). In the excluded folders, in
+`src/lib/`, and for float arithmetic without a rounding call (`Number(decimal) * rate`), D07 stays a
+review item. R013 reports one setup error when `Prisma.Decimal` does not resolve: run
+`bunx prisma generate`.
 
 ## D08 — Atomic counters
 

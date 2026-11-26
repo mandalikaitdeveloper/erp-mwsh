@@ -26,7 +26,7 @@ writing or reviewing code. The rule ID points to the full reason.
 | `$queryRawUnsafe` with a template string | SQL injection | Tagged `$queryRaw\`…\`` / `Prisma.sql` | D04 |
 | `orderBy: { [query.sortBy]: "asc" }` with `sortBy: z.string()` | Arbitrary columns; errors and data probing | `z.enum(SORT_KEYS)` + a code-side map | D05 |
 | `number` arithmetic on money or quantities | Rounding errors | `Prisma.Decimal` | D07 |
-| `Math.round(x * 100) / 100` or `x.toFixed(2)` on money, a rate, or a fractional quantity | `1.005` rounds to `1`; `check:conventions` fails in `purchase/` (R013) | `round2` / `roundUnitPrice` on `Prisma.Decimal`, or `decimal.toFixed(n)` | D07 |
+| `Math.round(x * 100) / 100` or `x.toFixed(2)` on money, a rate, or a fractional quantity | `1.005` rounds to `1`; `check:conventions` fails in application modules (R013) | `round2` / `roundUnitPrice` on `Prisma.Decimal`, or `decimal.toFixed(n)` | D07 |
 | `status: string` | Typos compile | Prisma enum + `@erp/shared/enums` + `z.enum` | G12 |
 | `save(x)`, `save(x, prisma)`, or `prisma.x.create(…)` inside `prisma.$transaction(async (tx) => …)` | The write runs outside the transaction; a rollback leaves it behind; `check:conventions` fails (R011) | Pass `tx` to every helper; call `tx.x.create(…)` | D03, A05 |
 | External API call inside `prisma.$transaction` | Locks stay held while the network waits | IO before the transaction or after the commit | D03 |

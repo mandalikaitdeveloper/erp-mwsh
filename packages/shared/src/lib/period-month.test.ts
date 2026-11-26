@@ -6,6 +6,8 @@ import {
   latestClosedPeriod,
   periodMonthDiff,
   periodMonthRange,
+  shiftYearMonth,
+  yearMonthRange,
 } from "./period-month.js";
 
 describe("currentPeriodMonth", () => {
@@ -64,6 +66,40 @@ describe("periodMonthRange", () => {
   });
   test("returns an empty range when from is after to", () => {
     expect(periodMonthRange("2026-11", "2026-10")).toEqual([]);
+  });
+});
+
+describe("shiftYearMonth", () => {
+  test("shifts forward across a year end", () => {
+    expect(shiftYearMonth({ year: 2026, month: 11 }, 2)).toEqual({ year: 2027, month: 1 });
+  });
+  test("shifts backward across a year start", () => {
+    expect(shiftYearMonth({ year: 2026, month: 1 }, -1)).toEqual({ year: 2025, month: 12 });
+  });
+  test("returns the same month for a zero shift", () => {
+    expect(shiftYearMonth({ year: 2026, month: 5 }, 0)).toEqual({ year: 2026, month: 5 });
+  });
+  test("shifts back six months within the same year", () => {
+    expect(shiftYearMonth({ year: 2026, month: 11 }, -6)).toEqual({ year: 2026, month: 5 });
+  });
+});
+
+describe("yearMonthRange", () => {
+  test("returns an ascending inclusive range across a year end", () => {
+    expect(yearMonthRange({ year: 2026, month: 10 }, { year: 2027, month: 1 })).toEqual([
+      { year: 2026, month: 10 },
+      { year: 2026, month: 11 },
+      { year: 2026, month: 12 },
+      { year: 2027, month: 1 },
+    ]);
+  });
+  test("returns one month when from equals to", () => {
+    expect(yearMonthRange({ year: 2026, month: 3 }, { year: 2026, month: 3 })).toEqual([
+      { year: 2026, month: 3 },
+    ]);
+  });
+  test("returns an empty range when from is after to", () => {
+    expect(yearMonthRange({ year: 2027, month: 1 }, { year: 2026, month: 12 })).toEqual([]);
   });
 });
 

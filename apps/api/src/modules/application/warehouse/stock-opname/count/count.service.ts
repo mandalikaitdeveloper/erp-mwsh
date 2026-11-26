@@ -104,7 +104,7 @@ export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCount
         await tx.$executeRaw`
             UPDATE stock_opname_items AS item
             SET counted_qty = counted.qty, counted_by_id = ${actor.id}, counted_at = NOW() AT TIME ZONE 'UTC', updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM (VALUES ${Prisma.join(data.items.map((row) => Prisma.sql`(${row.item_id}::uuid, ${row.counted_qty.toFixed(2)}::numeric)`))}) AS counted(id, qty)
+            FROM (VALUES ${Prisma.join(data.items.map((row) => Prisma.sql`(${row.item_id}::uuid, ${new Prisma.Decimal(row.counted_qty).toFixed(2)}::numeric)`))}) AS counted(id, qty)
             WHERE item.id = counted.id AND item.stock_opname_id = ${opname.id}::uuid
         `;
         return opname.id;
