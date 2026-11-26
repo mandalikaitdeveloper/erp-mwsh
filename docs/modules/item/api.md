@@ -15,7 +15,7 @@ FG items and RM items have the same endpoint set under two base paths. `{type}` 
 | POST | `/api/app/item/{type}/report/csv` | Export CSV, `scope` ALL (with the list filters) or SELECTED (ids); cap 50,000 rows (S18) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
 | POST | `/api/app/item/{type}/import/preview` | Upload a CSV, parse, store the preview. `bodyLimit` 5 MiB, checked before parsing (S06); at most 10,000 data rows, as the RM import (`inventory/rm/import/import.service.ts:26`) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
 | GET | `/api/app/item/{type}/import/preview/:import_id` | Preview rows with their result | `item:{type}:read` | 200 | 401, 403, 404 | planned |
-| POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`) | `item:{type}:write` | 202 | 401, 403, 404, 409 | planned |
+| POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`). Idempotent: a repeat answers 202 with the same job, one effect (AB5, J03); an expired or unknown preview answers 404 | `item:{type}:write` | 202 | 401, 403, 404 | planned |
 | GET | `/api/app/item/{type}/import/status/:import_id` | Job progress and counts | `item:{type}:read` | 200 | 401, 403, 404 | planned |
 | GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — S01 global lookup read: add `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` (owner decision: README A3, accepted at Ready 2026-11-27; plan 1 records it in its task row and Execution Context, as `rules/security.md` → S01 requires, and the PLAN review checks it). Tests: 401 without a token, 200 for a token without a permission | 200 | 401, 422 | planned |
 
@@ -64,7 +64,6 @@ One column set per type for the import template, the import, and the export (BR1
 | 409 | `STALE_VERSION` | The edit sends a `version` that is not the stored one (D12) | planned |
 | 409 | `CONFLICT` | Trash of an item in Trash, restore of a live item; bulk status with a missing or trashed item (the message lists the SKUs) | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | Import file over 5 MiB or over 10,000 data rows; export over 50,000 rows | planned |
-| 409 | `IMPORT_RUNNING` | Execute of an import that already runs or finished (AB5) | planned |
 | 422 | `VALIDATION_ERROR` | A field fails the shared schema, a field of the other type is sent (BR6), or `status` is not an `ItemStatus` value | planned |
 | 404 | `NOT_FOUND` | The id does not exist, or belongs to the other type | planned |
 

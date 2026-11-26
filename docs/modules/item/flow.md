@@ -52,7 +52,7 @@ SKU uniqueness: the unique key decides (AB1). The service maps P2002 on `sku` th
 ## Import
 
 1. Preview parses the CSV, validates each row with the shared row schema, and finds each SKU in `items` (one query for all SKUs, no N+1). Row result: `baru` (new SKU), `update` (live, same type), `pulihkan` (in Trash, same type, README A4), or a row error (other type, invalid field).
-2. Execute queues one job with `jobId` = `import_id` (J03). A Redis `SET NX` lock on `import_id` refuses a second execute with 409 `IMPORT_RUNNING` (AB5); the lock is released in `finally`.
+2. Execute queues one job with `jobId` = `import_id` (J03). BullMQ keeps one job per id, so a repeat execute, while the job runs or after it finished, answers 202 with the same job and adds no effect (AB5). The preview and the job result stay in Redis for 1 hour; after that, execute and status answer 404. The worker takes a Redis `SET NX` lock `item-import:<import_id>` and releases it in `finally`, so a retried job never runs twice at once.
 3. The worker processes the rows in batches of 500. Each batch is one transaction (D14) with a fixed number of queries and none per row (D09):
    1. One `SELECT … WHERE sku = ANY(<batch SKUs>) ORDER BY id FOR UPDATE` locks the existing items of the batch.
    2. It classifies each row again against the locked rows (the state can differ from the preview).
@@ -68,6 +68,6 @@ SKU uniqueness: the unique key decides (AB1). The service maps P2002 on `sku` th
 | `item-import` | `ITEM_IMPORT` (new) | import execute | `jobId` = `import_id`; Redis `SET NX` `item-import:<import_id>` | 3 times, exponential backoff | planned |
 | `item-retention` | `ITEM_RETENTION` (new), repeatable daily | cron | fixed `jobId`; Redis `SET NX` `item-retention` | 3 times, exponential backoff | planned |
 
-The retention job moves rows in batches: copy to `items_archive` and delete from `items` in one transaction per batch. It is the first `_archive` table in the codebase (no precedent to copy).
+The retention job moves rows in batches: in one transaction per batch, it locks the candidate rows (`SELECT … WHERE deleted_at < now() - 90 days ORDER BY id FOR UPDATE`), copies them to `items_archive`, and deletes them with the same age condition. A parallel restore either waits for the batch (then finds no row: 404) or commits first (then PostgreSQL re-checks the locked row, `deleted_at` is null, and retention skips it). A held-lock race test covers both orders. It is the first `_archive` table in the codebase (no precedent to copy).
 
 Cross-module calls: none. No other module reads or writes items in this slice (BR18). The permission grant (BR15) is a data migration on `roles.permissions`, as `prisma/migrations/20260804000000_backfill_stock_permission_keys`.
