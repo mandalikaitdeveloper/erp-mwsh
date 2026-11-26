@@ -77,3 +77,7 @@ No mutating endpoint changed. The fixture abuse cases of the plan:
 
 `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` on `785f6d344`:
 `security-quality: PASS (21 changed files, 1 security scope(s))`.
+
+After CODE review r1 fixes (`b06f4a97c`): script tests 19 pass, `test:scripts` 260 pass, and
+`check:security` on the ledger commit: `security-quality: PASS (30 changed files, 1 security scope(s))`.
+The 21-file line above is superseded.
