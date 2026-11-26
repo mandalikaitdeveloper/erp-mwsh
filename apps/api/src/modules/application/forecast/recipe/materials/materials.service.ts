@@ -106,9 +106,8 @@ export const detail = async (
             }];
         });
 
-        const totalRequirement = bomDecimalToNumber(
-            totals.monthly.reduce((acc, period) => acc.add(period.known), totals.safety_stock.known),
-        );
+        const requirementSum = totals.monthly.reduce((acc, period) => acc.add(period.known), totals.safety_stock.known);
+        const totalRequirement = bomDecimalToNumber(requirementSum);
         const preferred = rm.supplier_materials[0];
 
         return {
@@ -121,7 +120,7 @@ export const detail = async (
             period: query,
             stock,
             total_requirement: totalRequirement,
-            stock_gap: Math.floor(stock - totalRequirement),
+            stock_gap: new Prisma.Decimal(stock).sub(requirementSum).floor().toNumber(),
             complete: totals.monthly.every((period) => period.complete) && totals.safety_stock.complete,
             affected_fg_count: totals.fgIds.size,
             allocations,
