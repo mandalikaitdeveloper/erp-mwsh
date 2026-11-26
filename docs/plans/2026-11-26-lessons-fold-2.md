@@ -40,12 +40,12 @@ Notes:
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-26 (Plan stop, flow §5; route: a second plan mini on the same branch and PR)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family; the change edits skills and the flow, flow §2.0)
+- Main executor: claude:opus (chosen by the user at the Plan stop, 2026-11-26). This session (claude:sonnet) coordinates, verifies the diff against the plan, and copies the ledger rows
+- Code reviewer: codex:gpt-6-luna, effort high, `codex exec -s read-only` (chosen by the user at the Plan stop; another model family, flow §2.0)
 - Review cap: 3
 - Finish: push to PR #478 (the user said "lalu push ke PR ini", 2026-11-26)
 - Team mode: solo
