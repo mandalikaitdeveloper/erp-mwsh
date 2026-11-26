@@ -121,3 +121,6 @@ Notes:
 | fan-out | – | claude:opus (orchestrator) | 3a2dd7c7d | `git worktree add` `../items-fg-rm-be`, `../items-fg-rm-fe`; `bun install --frozen-lockfile`; be DBs migrated; `prisma generate`; `bun run build` (rpc.d.ts) in both | exit 0 | Environment per track above |
 | launch | T6, T22 | claude:sonnet | 3a2dd7c7d | Orca worker `ctx_900f19c8b397` in `../items-fg-rm-be` | running | first launch attempt refused by Orca (`--model` empty, script error), nothing started |
 | launch | T14 | claude:haiku | 3a2dd7c7d | Orca worker `ctx_fe90db45a150` in `../items-fg-rm-fe` | running | – |
+| be | T6 | claude:sonnet | 3a2dd7c7d → 730037304 | Orca `ctx_900f19c8b397`; `test:serial category.service` RED 1 → GREEN 0 | succeeded | 5 tests incl. 8 parallel find-or-create → 1 row; worker did not read backend-database SKILL.md in full (gap, T7 spec requires it) |
+| be | T22 | claude:sonnet | 730037304 → 4c197be0f | `test:serial category.routes` RED → GREEN; api gate 0; check:parity 0; BSEC001 0 findings (evidence file is T13) | succeeded | orchestrator rerun `test:serial src/test/item/category/` 10 pass; test content checked (401, 200 without permission, search+take, 422, no write route); issue #489 has no T22 checkbox (task added after issue creation) |
+| launch | T7 | claude:sonnet | 4c197be0f | Orca worker `ctx_3f999dda7929` | running | – |
