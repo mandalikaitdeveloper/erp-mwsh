@@ -31,7 +31,7 @@ shows `1GB`.
 ## Run
 
 1. Stop other heavy work on the machine (test runs, builds, other agents).
-2. On macOS, wait until Spotlight is idle (`mdworker` near 0% CPU in `ps -axo %cpu,command -r`).
+2. On macOS, wait until Spotlight is idle (`mdworker` near 0% CPU in `ps -axo %cpu,command -r`) (L299).
 3. Run the first size with a fresh fixture:
 
    ```bash
@@ -44,7 +44,7 @@ shows `1GB`.
 
 Options: `--levels 1,10,25`, `--warmup <n>`, `--measured <n>`, `--no-explain`,
 `--profile local-vps-profile|staging-vps`, `--out <dir>`, `--date <YYYY-MM-DD>`. Give `--out` an absolute
-path: `bun run --cwd apps/api` resolves a relative path from `apps/api`. Write a trial run to `--out /tmp/<topic>/`. Never delete `docs/benchmarks/` to clear a run (L300).
+path: `bun run --cwd apps/api` resolves a relative path from `apps/api`. Write a trial run to `--out /tmp/<topic>/`, or overwrite the report. Never delete `docs/benchmarks/` to clear a run (L300).
 `BENCH_PGDATA` turns on the `pg-cold` restart; the guard first checks that the directory belongs to
 the benchmark port and holds the profile include.
 

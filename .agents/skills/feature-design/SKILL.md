@@ -16,7 +16,8 @@ plan says **who does what, checked how**. This skill writes no tasks.
 
 **Gate:** an active job-type branch (`start-feature`, `docs/ai-development-flow.md` §2.0) and
 a `Ready:` line from `feature-discovery` step 7. Without it, run `feature-discovery` first. A
-`bugfix/` or `refactor/` branch escalated to Standard or Full keeps its prefix.
+`bugfix/` or `refactor/` branch escalated to Standard or Full keeps its prefix. Run `start-feature` steps 0–4, the
+roster included, before this skill, also when the user starts here (L318).
 
 | Tier | Output of this skill |
 |---|---|
