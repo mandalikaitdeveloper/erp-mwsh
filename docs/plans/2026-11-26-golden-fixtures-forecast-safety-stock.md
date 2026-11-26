@@ -5,6 +5,13 @@ Branch: `feature/golden-fixtures-forecast-safety-stock` · Tier: Standard (one `
 (absorbs #437). Platform change: test fixtures and a testing rule, no product feature. No module
 folder and no `docs/prd/README.md` row; discovery and design go to this plan.
 
+## Design
+
+ADR: `docs/architecture/0019-golden-fixtures.md` (folder `apps/api/src/test/golden/`, JSON data,
+pure helper `resolveModelSafetyStock`, runner with precision per field, arch shape test,
+`check:golden` diff and label check, CI step in the `positions` job, rule T13). Platform change: no
+module folder.
+
 ## Discovery
 
 ### Problem and impact
@@ -128,9 +135,10 @@ Fixture rules:
 | BR11 | Each expected value is a hand calculation from its BR. The fixture data takes no value from the implementation. The test imports the implementation only to call it. | #431 AC 1; Characterization test (Practice) |
 | BR12 | Each fixture case records its ID, its BR references, its inputs, each intermediate value with its rounding step, its expected output, the approver, and the approval date. | #431 scope 3; user Q3 |
 | BR13 | A change to an expected value records its reason and a new approval of the business owner. Nobody edits a case only to match the implementation. | #437 (absorbed); user Q3 |
-| BR14 | A local check in `bun run --cwd apps/api gate` fails when a case misses a BR12 field, or when the fixture data imports implementation code. | user Q4 |
+| BR14 | A local check in `bun run --cwd apps/api gate` fails when a case misses a BR12 field, or when the fixture folder holds a file that is not JSON data or its runner. JSON data cannot import implementation code. | user Q4, design Q8 |
 | BR15 | A PR that changes the fixture path fails the `sop-gate.yml` check unless it has the label `golden-fixture-approved`. | #431 review update; user Q4, Q6 |
 | BR15a | Each case that a branch adds or changes has a `change_reason` and an `approved_on` date that the base does not have. A diff check against the merge base fails otherwise. It runs locally and in `sop-gate.yml`. | user Q6 |
+| BR15b | Nobody deletes a case. A case that no longer applies gets a retire reason and an approval date, and the runner stops running it. The diff check fails on a removed case. | design (abuse case AB4) |
 | BR16 | The cases cover at least one boundary, one missing-data, one rounding, and one large-supported-value case. | #431 AC 2 |
 | BR17 | An existing literal test of the same rule is named in the fixture inventory and is not copied. | #431 AC 4 |
 | BR19 | The run composition of BR2, BR4, BR5, BR9, and BR10 (`forecast.run.shared.ts:180-188` and `:447`) moves into one pure helper in `forecast.formula.utils.ts`. The run calls it. No formula, rounding, or default changes; the existing run tests pass with no changed expectation. | user Q5; #431 constraint |
@@ -157,11 +165,12 @@ the implementation. "Stored" applies BR8.
 | AC11 | BR9 | Last actual 100. First forecast 100,099.99 → system ratio 99,999.99, the FG runs. First forecast 100,100 → 100,000: a bulk run skips the FG; a targeted run gives 400. Last actual 0 → system ratio 0. |
 | AC12 | BR10 | An FG without a forecast parameter, MAE 40, `use_lead_time` on. Then Z 1.65 and lead time 30 apply: safety stock 66 (missing data). |
 | AC13 | BR1, BR8 | Z 999.99 (column max), MAE 1,000,000, `use_lead_time` on, lead time 365. Then LTF 3.48807492…, safety stock 3,488,040,041.99349…, stored 3,488,040,041.99 (large supported value). |
-| AC14 | BR11, BR14 | A fixture data file imports `forecast.formula.utils`. Then the local gate fails and names the file. |
+| AC14 | BR11, BR14 | The fixture folder holds `model-safety-stock.data.ts`. Then the local gate fails and names the file. |
 | AC15 | BR12, BR14 | A case has no approver. Then the local gate fails and names the case ID. |
 | AC16 | BR13, BR15 | A PR changes an expected value in the fixture path without the label `golden-fixture-approved`. Then the CI check fails. With the label (and BR15a met) it passes. A PR that does not touch the fixture path needs no label. |
 | AC20 | BR15a | A branch changes the expected value of AC5 from 20.63 to 20.62 and keeps the old `approved_on`. Then the diff check fails and names the case. With a new `change_reason` and `approved_on` it passes. |
 | AC21 | BR19 | The run uses the helper. Then the existing FG run tests pass unchanged, and the fixture cases AC4, AC7, and AC12 run through the helper (rounding at 2 decimals and the defaults). |
+| AC23 | BR15b | A branch deletes the case of AC5. Then the diff check fails and names the case. The same case with a retire reason and a new date passes, and the runner does not run it. |
 | AC22 | BR20 | The prodev run test file imports none of `resolveMae`, `leadTimeFactor`, `safetyStockQty`. Its safety assertions still pass. |
 | AC17 | BR16 | The fixture set has at least one case tagged boundary, missing data, rounding, and large value (AC3, AC4, AC5, AC13). |
 | AC18 | BR17 | `warehouseSafetyStock` (fg-safety-stock AC3) is named in the inventory with its test path. No fixture case copies it. |
@@ -173,6 +182,7 @@ the implementation. "Stored" applies BR8.
 |---|---|---|
 | AB1 | A developer changes a formula and then edits the fixture to match, in one PR. | BR13 reason and approval fields; BR15 label check; review gate |
 | AB2 | A fixture computes its expected value by calling the implementation. | BR11; BR14 import check |
+| AB4 | A developer deletes a failing case to get a green run. | BR15b: the diff check fails on a removed case |
 | AB3 | The PR author sets the approval label without the business owner (solo mode). | [Likely] residual risk. The label records intent only. BR15a forces a new reason and date per changed case, and the review gate reads them |
 
 ### Coverage
@@ -215,6 +225,15 @@ the implementation. "Stored" applies BR8.
 - Q7 The prodev test that derives its expected safety from the implementation? → Replace the
   formula calls with literal values on this branch. The engine call stays.
 
+- Q8 (design) Fixture data format? → JSON.
+- Q9 (design) Fixture folder? → `apps/api/src/test/golden/`, one protected path.
+- Q10 (design) Where do the local checks run? → Shape: an arch test in `gate`. Diff and label:
+  `scripts/check-golden-fixtures.ts` (`check:golden`), run by `branch-finish` and by `sop-gate.yml`
+  from the base checkout.
+- Q11 (design) How does the runner compare values? → `toBeCloseTo` with a precision per field,
+  default 6 decimals; a rounded field uses 2.
+- Design reopened BR14 and AC14 (Q8 makes the import check moot) and added BR15b, AC23, and AB4.
+  The second Ready stop covers them.
 - Ready stop → The user answered "ya". This approves the example values of AC1–AC13 as the
   business owner (BR12, Q3). Approver: Mikael Aditya N; date 2026-11-26.
 
