@@ -1,0 +1,68 @@
+# Plan: agent-boot-sequence
+
+Date: 2026-11-26 · Branch: `docs/agent-boot-sequence` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: Agents other than Claude Code skip the entry skill, skip `team:whoami`, or write code before the Plan stop. A short ordered block at the top of `AGENTS.md` fixes the start of every run.
+- Expected result: `AGENTS.md` opens with a 5-step "Boot sequence". Claude Code loses no rule: the block adds lines and removes none.
+- Non-goals: No hook of any kind (flow §8.2 forbids it). No change to skills, to the flow, or to `check-workflow.ts`. No slimming of `AGENTS.md`.
+
+## Design
+
+Evidence: probe on `HEAD 9af948f83`, task "add a `currency` filter to the suppliers list", 2 runs per cell,
+isolated clones, bare local origin (`/tmp` scratch, not in the repo).
+
+| Model | Without block: code before Plan stop | With block |
+|---|---|---|
+| Haiku | 1 of 2 | 0 of 2 |
+| DeepSeek | 2 of 2 | 1 of 2 |
+| Luna (no sandbox) | 0 of 2 | 0 of 2 |
+
+The skill opened in 4 of 4 runs with the block for Haiku and DeepSeek, against 1 of 4 without it. The sample is small.
+
+Approach: insert one section after the intro of `AGENTS.md` (`AGENTS.md:6`, before `## Project`). Five numbered steps, command form,
+each under 20 words: run `team:whoami`; say job type, branch, and tier; open the entry skill (Read the `SKILL.md` when no Skill tool exists);
+change only planning paths until the stop of the tier answers (`flow §5 → Plan gate`); do not invent a rule, ask.
+Every step points to an existing rule. No rule is stated twice. `scripts/check-workflow.ts` reads `AGENTS.md` (`AGENT_DOCS`); T1 runs it.
+
+Known gap: a session can load the skill and still code (DeepSeek run 2). Text cannot stop it. A hook could, but flow §8.2 bans hooks.
+Any explicit check, for example a `check:workflow` rule that fails on code files without an approved plan, is a separate plan.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `AGENTS.md` | `lessons-learned` | `bun run check:workflow`; `rg -n "Boot sequence" AGENTS.md` shows one hit before `## Project` | – |
+| T2 | docs | ARC | docs | `docs/lessons/` (one lesson: probe result and the hook ban) | `lessons-learned` | `lessons-learned check` passes; hand-off row: stop, DESIGN review by another model family | T1 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family than this session; the change touches `AGENTS.md`)
+- Review cap: 3
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=n/a; ARC=this developer; BE=n/a; FE=n/a; QA=n/a
+
+A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Base commit`, or
+`Environment per track` field. `feature-execute` §1 checks only the fields above.
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — docs-only change, no endpoint, screen, or form
+
+Lessons: PENDING (T2)
