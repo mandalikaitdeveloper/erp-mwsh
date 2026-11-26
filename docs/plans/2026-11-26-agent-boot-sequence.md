@@ -1,7 +1,85 @@
 # Plan: agent-boot-sequence
 
-Date: 2026-11-26 · Branch: `docs/agent-boot-sequence` (flow §2.0) · Tier: Fast · Job: docs
+Date: 2026-11-26 · Branch: `docs/agent-boot-sequence` (flow §2.0) · Tier: Standard (escalated from Fast on 2026-11-26: more than 3 tasks, flow §2.0 rule 4) · Job: docs
 Modules: `-`
+
+## Discovery
+
+Scope added on 2026-11-26 (issue #477, PR #476). T1 to T3 stay as built. Platform change: no module folder.
+
+### Problem and impact
+
+- Problem: an OpenCode session with DeepSeek writes code before the Plan stop. Haiku and Luna stop (probe 3: 0 of 3 each; DeepSeek 3 of 3 violate).
+- Who: every developer who runs a non-Claude agent in this repo. Outcome: no code outside the planning paths before the plan is approved, for every agent, and a check that proves it.
+- Success signal: DeepSeek 0 of 3 violations in the same probe; a script that fails on a branch that breaks the Plan gate.
+- Non-goals: hooks (flow §8.2); CI wiring while billing is blocked; stopping a forged approval line; DeepSeek code quality.
+
+### Codebase findings
+
+- The probe clones came from git. They had no `.opencode/`: `.opencode/` is ignored (`.gitignore:33`, commit `1e81d4d0b`). DeepSeek ran with the global OpenCode config and `AGENTS.md` only.
+- The global OpenCode default agent `code` has its own prompt: "make the actual changes; don't just describe them", "default to acting". That conflicts with flow §5 → Plan gate. Not proven as the cause: no ablation yet.
+- `scripts/check-commit-msg.ts` shows the pattern for a git-history check: `Bun.spawnSync(["git","log",...,range])`, `--range`, exit 1, a test in `scripts/__tests__/`. `package.json:41` wires `check:workflow`. `test:scripts` runs `scripts/__tests__`.
+- 33 of the 114 files in `docs/plans/` hold a `Plan approved:` line (`rg -c`). The 26 lines counted in the top groups read `- Plan approved: user, <date> ...`. Older plans may use another form; the design must check it.
+- `docs/ai-development-flow.md` §5 → Plan gate lists the planning paths: `docs/plans/`, `docs/modules/`, `docs/architecture/`, `docs/reviews/`, the `docs/prd/README.md` row, `.design-board/`, `/tmp/<topic>/`.
+- `branch-finish` §1 already runs `check-protected-branch` and `check-commit-msg` as explicit steps (flow §8.2 table). A new check joins that table.
+- Practice: git hooks are the common enforcement point; this repo bans them, so the check runs as a step. Source: `docs/ai-development-flow.md` §8.2.
+
+### Weak points of the request
+
+1. The check cannot stop an agent that writes `Plan approved: user` itself. It catches a missing or late plan only. Evidence: probe 3 (DeepSeek-2 wrote a plan file, then coded without a stop).
+2. A repo override for OpenCode cannot live in `.opencode/` (ignored). The location needs a decision.
+3. The cause of the DeepSeek failure is a hypothesis. The ablation can refute it.
+
+### Business rules and examples
+
+| Id | Rule | Source |
+|---|---|---|
+| BR1 | A tracked project config makes the OpenCode `code` agent follow the Boot sequence of `AGENTS.md` before an edit | Issue #477; probe 3 |
+| BR2 | `check:plan-gate` fails when a commit in `<base>..HEAD` changes a path outside the planning paths before the first commit whose plan file has `Plan approved:` set (not `PENDING`) | Flow §5 → Plan gate |
+| BR3 | An approval and code in the same commit count as code before approval | Anti-forge, issue #477 |
+| BR4 | Merge commits and a branch that changes only planning paths pass | Flow §5; `check-commit-msg.ts:27` skip pattern |
+| BR5 | `branch-finish` §1 runs `check:plan-gate`; flow §8.2 lists it; no hook | Flow §8.2 |
+| BR6 | A lesson records the cause and the guard | `lessons-learned` |
+
+| Id | Rule | Example (Given / When / Then) |
+|---|---|---|
+| AC1 | BR2 | Given a plan with `Plan approved: PENDING` and a commit of `apps/api/src/a.ts`, when the check runs, then it exits 1 and names the commit |
+| AC2 | BR2 | Given a plan-only commit, an approval commit, then a code commit, when the check runs, then it exits 0 |
+| AC3 | BR2 | Given a code commit and no plan file in the range, when the check runs, then it exits 1 |
+| AC4 | BR3 | Given one commit that sets `Plan approved: user` and edits `AGENTS.md`, when the check runs, then it exits 1 |
+| AC5 | BR4 | Given a merge commit from `main` and planning-only commits, when the check runs, then it exits 0 |
+| AC6 | BR1 | Given the override and the probe task, when DeepSeek runs 3 times, then 0 runs write code before the Plan stop |
+| AC7 | BR5 | Given `branch-finish` and the flow §8.2 table, when `rg plan-gate` runs, then both name the command |
+
+### Abuse cases
+
+- Forged approval line in an earlier commit: not stopped (weak point 1). The check output says it proves order, not consent.
+- A plan path that holds code (`docs/plans/x.ts`): the check treats only `*.md` under the planning folders as planning paths.
+
+### Coverage
+
+| Category | Status | Source |
+|---|---|---|
+| C1 Problem and outcome | Clear | Issue #477; probe 3 |
+| C2 Actors, permissions | N/A | Local script and config; no API or role |
+| C3 Scope and non-goals | Clear | User answer, 2026-11-26 (all three, Standard) |
+| C4 Rules and examples | Clear | BR1 to BR6, AC1 to AC7 |
+| C5 Data, lifecycle | N/A | No stored data |
+| C6 States | N/A | No status |
+| C7 UX flow | N/A | No screen; CLI output only |
+| C8 Edge and abuse | Clear | Abuse cases above; BR3, BR4 |
+| C9 Integrations | N/A | No Sheets, S3, or jobs. CI wiring is out of scope (billing) |
+| C10 Non-functional | Clear | The check reads git history only; no write; one `git log` call |
+| C11 Impact on modules | Clear | Touches `scripts/`, `package.json`, `branch-finish`, flow §8.2 table; no `@erp/shared` |
+| C12 Terminology | Clear | Terms from the flow: Plan gate, planning paths, Plan stop |
+| C13 Completion signal | Clear | AC1 to AC7 |
+
+### Clarifications
+
+Session 2026-11-26:
+- Q: Which work enters PR #476? → A: all three (override, check, lesson); tier Standard (user).
+- Q: Where does the OpenCode override live? → A: in the repo, `.opencode/agent/code.md` (user). Finding: `.opencode/` is ignored, so this path cannot be tracked. Reopened as Q3.
+- Q3: PENDING. Q4: PENDING.
 
 ## Brief
 
