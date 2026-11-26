@@ -144,18 +144,34 @@ describe("PO date and PO number amend fields (T4: BR2, BR3, BR10, BR14)", () => 
   });
 
   test("accepts a request with only po_number", () => {
-    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202610-0050" }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202610-000050" }).success).toBe(true);
   });
 
   test("accepts po_date and po_number together", () => {
-    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-10-15", po_number: "PO-202610-0050" }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-10-15", po_number: "PO-202610-000050" }).success).toBe(true);
   });
 
-  test("AC21: rejects a manual number in the wrong format", () => {
+  test("rejects a manual number in the wrong format", () => {
     const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-2026-10-50" });
 
     expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNN" });
+    expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" });
+  });
+
+  test("AC11: rejects a four-digit manual number", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202611-0200" });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" });
+  });
+
+  test("AC12: rejects an all-zero and a seven-digit sequence", () => {
+    for (const po_number of ["PO-202611-000000", "PO-202611-1000000"]) {
+      const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number });
+
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" });
+    }
   });
 
   test("rejects an invalid po_date", () => {

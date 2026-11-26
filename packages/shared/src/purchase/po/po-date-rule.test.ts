@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { currentPeriodMonth } from "../../lib/period-month.js";
 import {
+  ManualPurchaseOrderNumberSchema,
   PurchaseOrderNumberSchema,
   addToPoDefaultDate,
   isPurchaseOrderDateAllowed,
@@ -110,28 +111,38 @@ describe("addToPoDefaultDate (BR4)", () => {
   });
 });
 
-describe("PurchaseOrderNumberSchema (AC21)", () => {
-  test("accepts PO-YYYYMM-NNNN", () => {
+describe("PurchaseOrderNumberSchema (AC21, BR5)", () => {
+  test("accepts PO-YYYYMM-NNNN and PO-YYYYMM-NNNNNN", () => {
     expect(PurchaseOrderNumberSchema.safeParse("PO-202610-0050").success).toBe(true);
     expect(PurchaseOrderNumberSchema.safeParse("PO-202612-9999").success).toBe(true);
     expect(PurchaseOrderNumberSchema.safeParse("PO-202601-0001").success).toBe(true);
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202611-0123").success).toBe(true);
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202611-000123").success).toBe(true);
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202612-999999").success).toBe(true);
   });
 
   test("rejects the short format PO-2026-10-50", () => {
     const parsed = PurchaseOrderNumberSchema.safeParse("PO-2026-10-50");
     expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues[0]?.message).toBe("Format nomor PO: PO-YYYYMM-NNNN");
+    expect(parsed.error?.issues[0]?.message).toBe("Format nomor PO: PO-YYYYMM-NNNN atau PO-YYYYMM-NNNNNN");
   });
 
-  test("rejects month 00 and month 13", () => {
+  test("rejects month 00 and month 13 in both widths", () => {
     expect(PurchaseOrderNumberSchema.safeParse("PO-202600-0001").success).toBe(false);
     expect(PurchaseOrderNumberSchema.safeParse("PO-202613-0001").success).toBe(false);
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202600-000001").success).toBe(false);
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202613-000001").success).toBe(false);
   });
 
-  test("rejects NNNN 0000, a short NNNN, and a five-digit NNNN", () => {
+  test("rejects an all-zero sequence in both widths", () => {
     expect(PurchaseOrderNumberSchema.safeParse("PO-202610-0000").success).toBe(false);
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202611-000000").success).toBe(false);
+  });
+
+  test("rejects a short, a five-digit, and a seven-digit sequence", () => {
     expect(PurchaseOrderNumberSchema.safeParse("PO-202610-050").success).toBe(false);
     expect(PurchaseOrderNumberSchema.safeParse("PO-202610-10000").success).toBe(false);
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202611-1000000").success).toBe(false);
   });
 
   test("rejects a lowercase prefix, spaces, and an empty string", () => {
@@ -140,7 +151,41 @@ describe("PurchaseOrderNumberSchema (AC21)", () => {
     expect(PurchaseOrderNumberSchema.safeParse("").success).toBe(false);
   });
 
-  test("exposes the YYYYMM of a valid number", () => {
+  test("exposes the YYYYMM of a number in both widths", () => {
     expect(purchaseOrderNumberYyyymm("PO-202610-0050")).toBe("202610");
+    expect(purchaseOrderNumberYyyymm("PO-202611-000123")).toBe("202611");
+  });
+});
+
+describe("ManualPurchaseOrderNumberSchema (BR6, AC11, AC12)", () => {
+  test("accepts exactly six sequence digits from 000001 to 999999", () => {
+    expect(ManualPurchaseOrderNumberSchema.safeParse("PO-202611-000001").success).toBe(true);
+    expect(ManualPurchaseOrderNumberSchema.safeParse("PO-202611-000200").success).toBe(true);
+    expect(ManualPurchaseOrderNumberSchema.safeParse("PO-202611-999999").success).toBe(true);
+  });
+
+  test("AC11: rejects a four-digit manual number with the manual message", () => {
+    const parsed = ManualPurchaseOrderNumberSchema.safeParse("PO-202611-0200");
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe("Format nomor PO: PO-YYYYMM-NNNNNN");
+  });
+
+  test("AC12: rejects an all-zero and a seven-digit sequence with the same message", () => {
+    for (const value of ["PO-202611-000000", "PO-202611-1000000"]) {
+      const parsed = ManualPurchaseOrderNumberSchema.safeParse(value);
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]?.message).toBe("Format nomor PO: PO-YYYYMM-NNNNNN");
+    }
+  });
+
+  test("rejects month 00 and month 13", () => {
+    expect(ManualPurchaseOrderNumberSchema.safeParse("PO-202600-000001").success).toBe(false);
+    expect(ManualPurchaseOrderNumberSchema.safeParse("PO-202613-000001").success).toBe(false);
+  });
+
+  test("the stored schema stays wider than the manual schema", () => {
+    expect(PurchaseOrderNumberSchema.safeParse("PO-202611-0200").success).toBe(true);
+    expect(ManualPurchaseOrderNumberSchema.safeParse("PO-202611-0200").success).toBe(false);
   });
 });

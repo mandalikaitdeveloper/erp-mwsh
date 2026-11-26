@@ -75,11 +75,28 @@ export const addToPoDefaultDate = (woMonth: string, now: Date = new Date()): Dat
   return new Date(Date.UTC(year, month - 1, 1));
 };
 
-/** `PO-YYYYMM-NNNN`: month 01-12, NNNN 0001-9999, at most 20 characters (BR10). */
+/**
+ * A stored PO number: `PO-YYYYMM-NNNN` or `PO-YYYYMM-NNNNNN`, month 01-12, a sequence that is
+ * not all zeros, at most 20 characters (BR5). Old 4-digit numbers stay readable, so the audit
+ * response uses this schema. A new or a manual number uses `ManualPurchaseOrderNumberSchema`.
+ */
 export const PurchaseOrderNumberSchema = z
   .string()
   .max(20)
-  .regex(/^PO-\d{4}(?:0[1-9]|1[0-2])-(?!0000)\d{4}$/, "Format nomor PO: PO-YYYYMM-NNNN");
+  .regex(
+    /^PO-\d{4}(?:0[1-9]|1[0-2])-(?!(?:0{4}|0{6})$)(?:\d{4}|\d{6})$/,
+    "Format nomor PO: PO-YYYYMM-NNNN atau PO-YYYYMM-NNNNNN",
+  );
 
-/** The `YYYYMM` of a valid PO number; the sequence period key of its month. */
+/**
+ * A manual PO number of the amend number change: exactly six sequence digits, `PO-YYYYMM-NNNNNN`,
+ * `NNNNNN` from `000001` to `999999`, month 01-12 (BR6).
+ */
+export const ManualPurchaseOrderNumberSchema = z
+  .string()
+  .max(20)
+  .regex(/^PO-\d{4}(?:0[1-9]|1[0-2])-(?!0{6}$)\d{6}$/, "Format nomor PO: PO-YYYYMM-NNNNNN");
+export type ManualPurchaseOrderNumberDTO = z.infer<typeof ManualPurchaseOrderNumberSchema>;
+
+/** The `YYYYMM` of a valid PO number in either width; the sequence period key of its month. */
 export const purchaseOrderNumberYyyymm = (poNumber: string): string => poNumber.slice(3, 9);
