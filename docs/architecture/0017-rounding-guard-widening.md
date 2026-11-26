@@ -1,6 +1,6 @@
 # 0017 Rounding guard widening
 
-Status: Proposed (2026-11-26, branch `refactor/rounding-guard-widen`; plan
+Status: Accepted (2026-11-26, T13; proposed 2026-11-26, branch `refactor/rounding-guard-widen`; plan
 `docs/plans/2026-11-26-rounding-guard-widen.md`, follow-up of #435). Supersedes Decision 3 (Scope) of
 [ADR 0016](0016-rounding-primitives-guard.md). The other decisions of ADR 0016 stay.
 

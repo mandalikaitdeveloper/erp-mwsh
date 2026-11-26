@@ -23,7 +23,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R010 | error | Raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, or `LOCALTIMESTAMP` in production string or template literals |
 | R011 | error | Inside a `$transaction` callback, a call passes the callback client to every `TransactionClient` parameter, and never uses the global `prisma` |
 | R012 | error | A `void <call>` in production `src/**` ends in a safe `.catch(h)` chain, or its callee catches its own errors (G06) |
-| R013 | error | In `src/modules/application/purchase/`, no global `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, or `Number#toFixed`; round with `Prisma.Decimal`. Exemptions: `R013_EXEMPT` `{ file, member, reason }` (D07, ADR 0016) |
+| R013 | error | In `src/modules/application/` except `R013_EXCLUDED_SCOPES` (`forecast/`, `prodev/`), no global `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, or `Number#toFixed`; round with `Prisma.Decimal`. Exemptions: `R013_EXEMPT` `{ file, member, reason }` (D07, ADR 0016, ADR 0017) |
 
 Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add
@@ -62,7 +62,10 @@ source text, and its test covers an alias (L075).
   receiver type is `number` or `any`, and `Number.prototype.toFixed` (`.call`, `.apply`). `Decimal#toFixed`
   never counts. A computed key (`Math[key]`) and float arithmetic without a rounding call stay review items.
 - An `R013_EXEMPT` entry with an empty reason, or one that matches no reference, is an error. An entry
-  covers every reference of its member in its file. Widen `R013_SCOPES` only in its own issue.
+  covers every reference of its member in its file. An `R013_EXCLUDED_SCOPES` folder with an empty reason,
+  or one that matches no file, is an error. Change the scope or the excluded folders only with an ADR.
+- When `Prisma.Decimal` does not resolve (no `bunx prisma generate`), R013 reports one setup error at the
+  rule file and skips the `toFixed` references with an `any` receiver.
 - A rule that bans a member tests element access, parentheses, non-null, `globalThis`, and prototype forms (L312).
 
 ## Frontend mirror
