@@ -349,3 +349,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L319 | 2026-11-26 | tooling | Run the app typecheck in every test task, and chain a commit after a check with `&&`. | bun test, typecheck, tsc, json import, test file, chained command | folded → .agents/skills/feature-plan/SKILL.md |
 | L320 | 2026-11-26 | tooling | Decide a protected-path rule from the changed paths under the folder, not from parsed content. | protected path, label check, ci, git diff, golden fixtures, check:golden | folded → docs/ai-development-flow.md |
 | L321 | 2026-11-26 | database | Take an advisory lock on the checked key inside a guard trigger before it reads other rows. | trigger, guard, race, advisory, D13, lookup, check | active |
+| L322 | 2026-11-26 | process | Before a design sets a format rule on a stored column, query its value shapes in a dev database clone. | format, legacy, data, distribution, schema, discovery, live-qa, regex | active |

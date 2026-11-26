@@ -3,7 +3,7 @@
 Date: 2026-11-26 · Branch: `feature/po-number-six-digits` · Plan: [2026-11-26-po-number-six-digits](../plans/2026-11-26-po-number-six-digits.md)
 Modules: [purchase/po-number-six-digits](../modules/purchase/po-number-six-digits/README.md)
 Head commit: `729a68dfb` (code) · Team mode: solo · QA holder: Mikael Aditya N (agent session claude-opus-5-5)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: FAIL (Q2 open; live QA in progress) · Sign-off: pending
 
 ## Environment
 
@@ -13,8 +13,10 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 - Accounts per role: test tokens from `encryptAccess` (system actor, category `amend` holder, category `read` only,
   other category key); no password
 - Tools: `bun test` (API, shared), Vitest (web), Postgres 14+ and Redis on `127.0.0.1:6391` and `:6380`
-- Black box in this report runs through the public HTTP routes and the rendered components in tests. A live browser run
-  on a development server needs the user's yes (`docs/conventions/testing-policy.md`, FQ06); it is part of the end stop.
+- Black box BB1–BB27 runs through the public HTTP routes and the rendered components in tests. Live browser QA
+  (BB28–BB32, user yes at the end stop): API and web from this worktree on `localhost:3000`/`3001`, database
+  `flamboyan_po6_qa` (a clone of the development database with the branch migrations), account `qa.po6@erp.local`
+  (role `staff-purchase`, created only in the clone), Orca browser split pane
 
 ## Black box
 
@@ -47,6 +49,11 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | BB25 | AB3 | boundary | Manual `PO-YYYYMM-999999`, then an automatic number of that month | Saved; next automatic 409 at the cap | As expected | PASS | `amend.number.test.ts` → "six-digit AB3: a far-ahead manual number pushes the sequence to the cap and the next approval gets 409" |
 | BB26 | AB4 | permission | Integration client without the FRAGRANCE scope asks a retired number | 404 | As expected (unchanged route) | PASS | `integration/purchase-order.routes.test.ts` → retired-number scope cases (AC23 of po-number-edit) |
 | BB27 | – | permission | Amend without a session; with a key of another category | 401; 403 | As expected (unchanged route) | PASS | `amend.number.routes.test.ts` → existing 401 and 403 cases |
+| BB28 | AC13 | live (browser) | Account `qa.po6@erp.local` (role `staff-purchase`); PO `PO-202610-0011` → Ubah PO → "Isi nomor manual" → type `1234` → Simpan | Field error "Isi 6 digit nomor PO"; no PATCH | As expected; API log shows no PATCH | PASS | `.design-board/qa/po-number-six-digits/02-four-digits-refused.png` |
+| BB29 | AC16 | live (browser) | Same sheet, type `000012` (`PO-202610-0012` belongs to another PO) → Simpan | 409 "Nomor PO sudah dipakai" on the field | PATCH 409; field error shown | PASS | `03-equivalent-taken-409.png` |
+| BB30 | AC14 | live (browser) | Same sheet, type `000011` → Simpan | 200; title `PO-202610-000011`; "Nomor lama: PO-202610-0011" | As expected; registry: old number retired | PASS | `04-own-number-six-digits.png` |
+| BB31 | AB4 | live (browser) | List "Semua", search `PO-202610`, sort Nomor PO ascending, account without the fragrance key | Fragrance POs `PO-202610-0001`…`0010` hidden | Only `PO-202610-000011`, `PO-202610-0012` shown | PASS | `05-list-sort-numeric.png` |
+| BB32 | AC21 | live (browser) | PO `POI20261003001` (legacy, ORDERED) → Ubah PO → manual `000013` → Simpan; then open the detail | 200; detail readable | PATCH 500 with the change saved; detail GET 500 afterwards | FAIL | API log ZodError `Format nomor PO: …` on the audit; finding Q2 |
 
 ## White box
 
@@ -80,11 +87,13 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Track fe r1 APP
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | T10 run | One unnamed test failure in 1 of 10 runs of the purchase scope (output was piped) | BE | Not reproduced: 9 later scoped runs, the final be run (1441 pass), and the O7 full suite (8264 pass) were green; watch in CI |
+| Q2 | high | BB32 | An amend of a PO with a legacy number (`POI…`, `POL…`, `PRO…`, `FOM…`) saves the change, answers 500, and every later detail read of that PO answers 500. Cause: the stored-number schema of the amend audit validates a `PO-` format (`packages/shared/src/purchase/po/po-date-rule.ts:83`; read at `purchase-order.mapper.shared.ts:481`). Present on main too (narrower schema) | BE (contract, be) | open |
+| Q3 | low | BB28 | The "Ringkasan" box of the sheet shows `PO-202610-1234` while the field still refuses the 4-digit input | FE | open |
 
 ## Sign-off
 
-- [x] Every BB and WB row is PASS.
-- [x] No high or medium finding is open.
+- [ ] Every BB and WB row is PASS (BB32 FAIL, Q2).
+- [ ] No high or medium finding is open (Q2 high).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
 QA sign-off: Mikael Aditya N (agent session), 2026-11-26. Black box sign-off (solo mode): pending (user).

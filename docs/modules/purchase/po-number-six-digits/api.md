@@ -25,7 +25,7 @@ text of up to 20 characters).
 
 | Schema | Accepts | Used by | Rule |
 |---|---|---|---|
-| Stored PO number schema (the current `PurchaseOrderNumberSchema`, widened) | `PO-YYYYMM-NNNN` or `PO-YYYYMM-NNNNNN`, month 01–12, sequence not all zeros | `PurchaseOrderAmendAuditSchema.po_number` (response) | BR5 |
+| Stored PO number schema (the current `PurchaseOrderNumberSchema`, widened) | Any stored number: text of 1–20 characters (`PO-YYYYMM-NNNN`, `PO-YYYYMM-NNNNNN`, and legacy formats such as `POI20261003001`). It validates no format, because it reads history | `PurchaseOrderAmendAuditSchema.po_number` (response, and the persisted audit read by the timeline) | BR5, AC21 |
 | Manual PO number schema (new) | `PO-YYYYMM-NNNNNN` only, month 01–12, `000001`–`999999`; message "Format nomor PO: PO-YYYYMM-NNNNNN" | `RequestPurchaseOrderAmendSchema.po_number` (request) | BR6 |
 
 The change is additive for responses (wider) and narrower for the amend request. The web app
