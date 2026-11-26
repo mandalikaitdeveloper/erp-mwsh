@@ -73,6 +73,15 @@ browser verification honestly. A successful build does not prove visual correctn
 
 Never start a browser or an E2E run without asking first.
 
+## Golden fixtures
+
+A critical calculation with business-approved examples gets a golden fixture set (rule T13,
+ADR 0019). Its expected values come from the business rule by hand, never from the
+implementation. The business owner approves each value, and each case records the approver,
+the date, and the change reason. A change needs a new reason and a new date. A case is never
+deleted; it is retired. Gates: `golden-fixtures.arch.test.ts` in `gate`, `bun run check:golden`
+before push, and the label `golden-fixture-approved` in CI.
+
 ## Existing tests and gates
 
 Existing tests and quality gates stay in force. Do not delete tests, lower thresholds, add

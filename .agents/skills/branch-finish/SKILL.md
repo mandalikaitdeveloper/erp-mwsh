@@ -48,6 +48,8 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
 - [ ] The plan was approved before any commit changed a path outside the planning paths:
       `bun run check:plan-gate` exits 0. It proves the order of the commits, not the consent of
       the user (ADR 0018). The repo has no Git hooks (flow §8.2), so this step is the check.
+- [ ] Every changed golden fixture case has a new reason and approval date, and no case was
+      removed: `bun run check:golden` exits 0 (rule T13, ADR 0019).
 - [ ] After merging main, rename an unreleased migration that sorts before main's newest migration (L138).
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
