@@ -395,6 +395,30 @@ describe("reversal behavior", () => {
   });
 });
 
+// T7 (BR2, BR4): the reversal of a receipt takes the next six-digit RCV number of its month.
+describe("T7: six-digit reversal number (AC20)", () => {
+  afterEach(() => { setSystemTime(); });
+
+  test("AC20: a reversal in 202612 after RCV-202612-000001 gives RCV-202612-000002", async () => {
+    setSystemTime(new Date("2026-12-15T03:00:00.000Z"));
+    const fixture = await seedReceivedPo();
+    const posted = await prisma.purchaseReceipt.findUniqueOrThrow({
+      where: { slug: fixture.receipt_slug },
+      select: { receipt_number: true },
+    });
+    expect(posted.receipt_number).toBe("RCV-202612-000001");
+
+    const result = await receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi nomor enam digit",
+    }, ACTOR);
+
+    expect(result.receipt_number).toBe("RCV-202612-000002");
+  });
+});
+
 describe("legacy reversal and stock conditions (S05 Langkah 3, ST-10)", () => {
   test("reversal of a legacy receipt changes GOOD only and keeps HOLD and REJECT in every period", async () => {
     const po = await seedOrderedPo({ version: 1, ordered_quantities: [20] });

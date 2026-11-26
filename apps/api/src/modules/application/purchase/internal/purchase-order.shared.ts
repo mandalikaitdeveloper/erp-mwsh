@@ -11,6 +11,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
 import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
 import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { PURCHASE_DOCUMENT_SEQUENCE_MAX, formatPurchaseDocumentNumber, type PurchaseDocumentType } from "./purchase-document-number.shared.js";
 import { randomUUID } from "node:crypto";
 
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
@@ -685,7 +686,7 @@ export async function lockPurchaseOrderItems(
     `);
 }
 
-export type PurchaseDocumentType = "PO" | "RECEIPT";
+export type { PurchaseDocumentType };
 
 /**
  * D13: create the sequence rows of `periodKeys` if they are missing, then lock them in `period_key`
@@ -721,9 +722,9 @@ async function incrementLockedSequence(
     periodKey: string,
     nextValue: number,
 ): Promise<number> {
-    if (nextValue > 9999) {
+    if (nextValue > PURCHASE_DOCUMENT_SEQUENCE_MAX) {
         throw new ConflictError(
-            "Nomor dokumen bulan ini sudah melebihi batas (9999)",
+            `Nomor dokumen bulan ini sudah melebihi batas (${PURCHASE_DOCUMENT_SEQUENCE_MAX})`,
         );
     }
     const updated = await tx.$executeRaw(Prisma.sql`
@@ -782,15 +783,6 @@ export async function takePurchaseDocumentNumber(
 ): Promise<string> {
     const sequence = await incrementLockedSequence(tx, documentType, periodKey, nextValue);
     return formatPurchaseDocumentNumber(documentType, periodKey, sequence);
-}
-
-export function formatPurchaseDocumentNumber(
-    documentType: PurchaseDocumentType,
-    periodKey: string,
-    sequence: number,
-): string {
-    const prefix = documentType === "PO" ? "PO" : "RCV";
-    return `${prefix}-${periodKey}-${String(sequence).padStart(4, "0")}`;
 }
 
 const PO_MONTH_LABELS = [

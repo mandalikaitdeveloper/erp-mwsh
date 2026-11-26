@@ -2515,7 +2515,7 @@ describe("Purchase Order publication", () => {
         await prisma.purchaseOrder.update({ where: { slug: healthy.slug }, data: { destination_warehouse_id: warehouseId } });
         await submitPurchaseOrder(healthy.slug, { expected_version: 1 }, ACTOR);
         const approved = await approvePurchaseOrder(healthy.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local");
-        expect(approved.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-0001`);
+        expect(approved.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-000001`);
     });
 
     test("publishes a DRAFT to ORDERED with a monthly number and version bump", async () => {
@@ -2524,7 +2524,7 @@ describe("Purchase Order publication", () => {
 
         const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         expect(ordered).toMatchObject({
-            po_number: `PO-${CURRENT_PERIOD_KEY}-0001`,
+            po_number: `PO-${CURRENT_PERIOD_KEY}-000001`,
             status: "ORDERED",
             version: 3,
             ordered_by: `${ACTOR}.approver`,
@@ -2589,15 +2589,33 @@ describe("Purchase Order publication", () => {
             .toMatchObject({ status: "DRAFT", version: 1 });
     });
 
-    test("returns 409 when the monthly sequence is exhausted", async () => {
+    test("returns 409 with the cap message when the monthly sequence passes 999999", async () => {
         await prisma.purchaseDocumentSequence.upsert({
             where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
-            update: { next_value: 10000 },
-            create: { document_type: "PO", period_key: CURRENT_PERIOD_KEY, next_value: 10000 },
+            update: { next_value: 1_000_000 },
+            create: { document_type: "PO", period_key: CURRENT_PERIOD_KEY, next_value: 1_000_000 },
         });
         const draft = await createDraft(draftPayload(), ACTOR);
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 409 });
+            .rejects.toMatchObject({ statusCode: 409, message: "Nomor dokumen bulan ini sudah melebihi batas (999999)" });
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { po_number: true } }))
+            .toEqual({ po_number: null });
+    });
+
+    test("uses 999999 as the last number of the month", async () => {
+        await prisma.purchaseDocumentSequence.upsert({
+            where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
+            update: { next_value: 999_999 },
+            create: { document_type: "PO", period_key: CURRENT_PERIOD_KEY, next_value: 999_999 },
+        });
+        const draft = await createDraft(draftPayload(), ACTOR);
+
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+
+        expect(ordered.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-999999`);
+        expect(await prisma.purchaseDocumentSequence.findUnique({
+            where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
+        })).toMatchObject({ next_value: 1_000_000 });
     });
 
     test("assigns distinct sequential numbers to concurrent orders", async () => {
@@ -2614,7 +2632,7 @@ describe("Purchase Order publication", () => {
         expect(results.every((r) => r.status === "fulfilled")).toBe(true);
         const numbers = results.map((r) => (r.status === "fulfilled" ? r.value.po_number : null));
         expect(new Set(numbers).size).toBe(2);
-        expect(numbers.includes(`PO-${CURRENT_PERIOD_KEY}-0001`)).toBe(true);
+        expect(numbers.includes(`PO-${CURRENT_PERIOD_KEY}-000001`)).toBe(true);
     });
 });
 

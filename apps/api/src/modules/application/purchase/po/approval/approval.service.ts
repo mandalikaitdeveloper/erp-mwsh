@@ -6,7 +6,8 @@ import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectio
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
-import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { formatPurchaseDocumentNumber } from "../../internal/purchase-document-number.shared.js";
 import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";

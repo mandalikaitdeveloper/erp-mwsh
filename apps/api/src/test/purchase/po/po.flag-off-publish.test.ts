@@ -53,6 +53,8 @@ async function cleanup(): Promise<void> {
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     await prisma.warehouse.deleteMany({ where: { slug: `fop-${RUN}` } });
+    // T7 (BR4): every test starts at the first number of its month, so an exact number is assertable.
+    await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: [`${BUSINESS_YEAR}${String(BUSINESS_MONTH).padStart(2, "0")}`, "202612"] } } });
 }
 
 // CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
@@ -112,7 +114,7 @@ describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
 
         expect(replayed).toBe(false);
         expect(data.status).toBe("ORDERED");
-        expect(data.po_number).toMatch(/^PO-\d{6}-\d{4}$/);
+        expect(data.po_number).toMatch(/^PO-\d{6}-\d{6}$/);
         expect(data.published_without_approval).toBe(true);
         const approval = await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug } } });
         expect(approval).toMatchObject({ auto_published: true, decision: "APPROVED", decided_by: SUBMITTER, submitted_by: SUBMITTER });
@@ -129,6 +131,24 @@ describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
 
         expect(data.status).toBe("PENDING_APPROVAL");
         expect(data.published_without_approval).toBe(false);
+    });
+
+    test("AC19: the first flag-off submit of 202612 gives ORDERED with PO-202612-000001", async () => {
+        const decemberWorkOrder = await prisma.rMWorkOrder.create({
+            data: { rm_id: RM_ID, month: 12, year: 2026, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR },
+        });
+        await releaseUnitsOf([decemberWorkOrder.id]);
+        const slug = await completeDraft(`fop-${RUN}`, {
+            po_date: new Date("2026-12-04T00:00:00.000Z"),
+            items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: decemberWorkOrder.id, allocated_qty: 100 }] }],
+        });
+        setFlag(false);
+
+        const { data } = await submit(slug, 1, crypto.randomUUID());
+
+        expect(data.status).toBe("ORDERED");
+        expect(data.po_number).toBe("PO-202612-000001");
+        expect(data.po_number).toHaveLength(16);
     });
 });
 

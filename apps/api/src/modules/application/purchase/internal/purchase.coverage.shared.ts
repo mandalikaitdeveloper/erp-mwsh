@@ -6,6 +6,7 @@ import {
     deriveSupplierCoverage,
     type PurchaseOrderCoverageStatus,
 } from "./purchase.coverage.utils.js";
+import { PURCHASE_DOCUMENT_SEQUENCE_MAX, formatPurchaseDocumentNumber } from "./purchase-document-number.shared.js";
 
 // One supplier coverage reader for Purchase, QC, and forecast open-PO (contract §11).
 // Receipts and count corrections are aggregated separately per PO item before any join,
@@ -273,7 +274,7 @@ export function summarizeSupplierCoverage(rows: readonly SupplierCoverageRow[]):
 }
 
 /**
- * Monthly Purchase receipt number (RCV-YYYYMM-0001) from the shared document sequence, for receipts
+ * Monthly Purchase receipt number (RCV-YYYYMM-000001) from the shared document sequence, for receipts
  * that QC Incoming posts. The sequence row lock serializes the number inside the caller's transaction.
  */
 /** YYYYMM key of a document sequence, from the UTC month of the given date. */
@@ -287,9 +288,9 @@ export async function nextPurchaseReceiptNumber(db: SupplierCoverageDb, period: 
         VALUES ('RECEIPT', ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
         ON CONFLICT (document_type, period_key)
         DO UPDATE SET next_value = purchase_document_sequences.next_value + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-        WHERE purchase_document_sequences.next_value <= 9999
+        WHERE purchase_document_sequences.next_value <= ${PURCHASE_DOCUMENT_SEQUENCE_MAX}
         RETURNING next_value - 1 AS sequence_value
     `;
     if (!row) throw new ConflictError("Nomor receipt bulanan sudah habis", "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED");
-    return `RCV-${periodKey}-${String(row.sequence_value).padStart(4, "0")}`;
+    return formatPurchaseDocumentNumber("RECEIPT", periodKey, row.sequence_value);
 }

@@ -38,7 +38,7 @@ async function cleanup(): Promise<void> {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
     await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: CODE } });
-    await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: "202610" } });
+    await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: ["202610", "202611"] } } });
 }
 
 beforeEach(async () => {
@@ -144,7 +144,7 @@ describe("T7 PO date rule at publish", () => {
         expect(stored).toEqual({ status: "DRAFT", version: 1 });
     });
 
-    test("AC1: approve of an October-dated draft gives PO-202610-0013 and its registry row", async () => {
+    test("AC1: approve of an October-dated draft gives its six-digit number and its registry row", async () => {
         await prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: "202610", next_value: 13 } });
         const draft = await createDraft(draftBody("2026-10-31", [woLine(RM_OCT, octoberWorkOrder)]) as never, system, undefined, ACTOR);
         await completeDraftForGate(draft.slug);
@@ -152,11 +152,25 @@ describe("T7 PO date rule at publish", () => {
 
         const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: submitted.version }, system, APPROVER);
 
-        expect(ordered.po_number).toBe("PO-202610-0013");
-        const registry = await prisma.purchaseOrderNumber.findUnique({ where: { po_number: "PO-202610-0013" } });
+        expect(ordered.po_number).toBe("PO-202610-000013");
+        expect(ordered.po_number).toHaveLength(16);
+        const registry = await prisma.purchaseOrderNumber.findUnique({ where: { po_number: "PO-202610-000013" } });
         const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true } });
         expect(registry).toMatchObject({ po_id: stored.id, current_po_id: stored.id, retired_at: null });
         const sequence = await prisma.purchaseDocumentSequence.findUnique({ where: { document_type_period_key: { document_type: "PO", period_key: "202610" } } });
         expect(sequence?.next_value).toBe(14);
+    });
+
+    test("AC2: the sequence continues across the width change: 202611 next_value 124 gives PO-202611-000124", async () => {
+        await prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: "202611", next_value: 124 } });
+        const draft = await createDraft(draftBody("2026-11-26", [woLine(RM_NOV, novemberWorkOrder)]) as never, system, undefined, ACTOR);
+        await completeDraftForGate(draft.slug);
+        const submitted = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, SUBMITTER);
+
+        const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: submitted.version }, system, APPROVER);
+
+        expect(ordered.po_number).toBe("PO-202611-000124");
+        const sequence = await prisma.purchaseDocumentSequence.findUnique({ where: { document_type_period_key: { document_type: "PO", period_key: "202611" } } });
+        expect(sequence?.next_value).toBe(125);
     });
 });
