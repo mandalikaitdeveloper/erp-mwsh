@@ -32,7 +32,8 @@ Status: Proposed (2026-11-26, branch `feature/golden-fixtures-forecast-safety-st
      `rules_doc`), `tags` (`boundary`, `missing_data`, `rounding`, `large_value`, or `normal`),
      `subject`, `inputs`, `intermediate` (steps: text, value, rounding), `expected` (field →
      `{ value, precision }`), `stored` (optional: column → 2-decimal text, BR8), `approved_by`,
-     `approved_on` (ISO date), and `change_reason` (null for a first approval).
+     `approved_on` (ISO date), and `change_reason` (a non-empty text; a first approval names
+     its source, for example "first approval, #431"). BR15a applies to added and changed cases.
    - A retired case keeps its `id` and gets `retired: { reason, approved_on }`. The runner does
      not run it. Nobody deletes a case.
 3. **Pure helper (BR19).** `resolveModelSafetyStock` in `forecast.formula.utils.ts`. Input: engine
@@ -45,8 +46,14 @@ Status: Proposed (2026-11-26, branch `feature/golden-fixtures-forecast-safety-st
 4. **Runner.** `model-safety-stock.golden.test.ts` reads the JSON and runs each case through its
    `subject`: `resolveModelSafetyStock`, `resolveFinalForecast`, or `allocateStock`. It compares
    each expected field with `toBeCloseTo(value, precision)`; the default precision is 6. A rounded
-   field (for example the rounded SS ratio) uses precision 2. `stored` values are documentation
-   of BR8; the runner does not compare them.
+   field (for example the rounded SS ratio) uses precision 2. The runner does not compare `stored`
+   values; Decision 4a does.
+4a. **Storage check (BR8).** `apps/api/src/test/forecast/forecast.run.golden-storage.test.ts` reads
+   the cases that have `stored` values. It calls the exported `processRunChunk`
+   (`forecast.run.shared.ts:304`) on the test database with the case inputs as `rowsByFg` and
+   `safetyStockSeeds`, then reads the written `forecasts` and `fg_safety_stocks` rows. Each stored
+   column equals its 2-decimal text. This proves the PostgreSQL `numeric(18,2)` rounding at the
+   half-cent cases (20.625 → 20.63) and the allocation case (293.30999999999995 → 293.31).
 5. **Local shape check (BR12, BR14).** `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, in
    `gate`. It fails and names the file or case ID when the folder holds another file type, a JSON
    file has no runner, a case misses a required field, an `id` repeats, a `rules` ID is not in
@@ -55,16 +62,20 @@ Status: Proposed (2026-11-26, branch `feature/golden-fixtures-forecast-safety-st
 6. **Diff check (BR13, BR15, BR15a).** `scripts/check-golden-fixtures.ts`, run as
    `bun run check:golden`. Default range: the merge base with `origin/main` to `HEAD`. It parses
    each golden JSON at base and head and compares the cases by `id`:
-   - a new case passes;
+   - a new case needs a non-empty `change_reason` and an `approved_on` (BR15a);
    - a changed case needs a non-empty `change_reason` and an `approved_on` that differ from base;
    - a removed case fails (retire it instead);
-   - with `--labels <json array>` (CI only): a change under the folder needs the label
-     `golden-fixture-approved`.
+   - with `--labels-env <NAME>` (CI only): the script reads a JSON array of label names from that
+     environment variable. A change under the folder needs the label `golden-fixture-approved`.
+     The script parses the value as data and never passes it to a shell.
    Tests: `scripts/__tests__/check-golden-fixtures.test.ts`.
 7. **CI wiring.** `sop-gate.yml` adds `labeled` and `unlabeled` to the `pull_request` types. The
    `positions` job gets one more step, "Golden fixtures (checker from the base)". It runs the
-   base copy of the script with the PR labels, and skips when the base has no script yet. The
-   PR cannot rewrite its own checker. No new job and no `ci-ok` change.
+   base copy of the script, and skips when the base has no script yet. The step gets the labels,
+   SHAs, and refs only through `env:` (for example `PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}`).
+   No `${{ }}` expression appears inside `run:`, so a hostile label cannot inject shell code
+   (GitHub, "Security hardening for GitHub Actions" → script injections). The PR cannot rewrite
+   its own checker. No new job and no `ci-ok` change.
 8. **Rule.** A new row `T13 — Golden fixtures for critical calculations` in
    `.agents/skills/backend-dev-flow/references/rules/testing.md` and `rules.md`, gate `machine`
    (the arch test and `check:golden`). `backend-testing` and `docs/conventions/testing-policy.md`

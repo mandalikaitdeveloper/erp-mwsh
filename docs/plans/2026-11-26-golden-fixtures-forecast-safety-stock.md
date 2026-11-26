@@ -52,10 +52,10 @@ The full gate (`backend-verify`) runs once on the final commit in `branch-finish
 | T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit `docs(plan): golden fixtures approved` is the hand-off SHA; next BE (Mikael Aditya N) | T4 |
 | T6 | be | BE | lib helper | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/test/forecast/forecast.formula.utils.test.ts` | `backend-dev-flow`, `backend-testing` | A08, A09, D07, T06 | `bun run --cwd apps/api test src/test/forecast/forecast.formula.utils.test.ts` fails first (missing export), then green: Z null gives 1.65, lead time null gives 30, lead time 0 stays 0 (see N2); `bun run --cwd apps/api check:arch` | T5 |
 | T7 | be | BE | service | `apps/api/src/modules/application/forecast/internal/forecast.run.shared.ts` | `backend-dev-flow`, `backend-testing` | A04, A09, T05 | Refactor, no new test: `bun run --cwd apps/api test src/test/forecast/` green with no changed expectation (AC21, BR19; covers the AC11 400 and skip paths in `forecast.run.shared.test.ts` and `forecast.service.test.ts`); `bun run --cwd apps/api typecheck` | T6 |
-| T8 | be | BE | tests | `apps/api/src/test/golden/model-safety-stock.json`, `apps/api/src/test/golden/model-safety-stock.golden.test.ts` | `backend-testing` | T06, T13 | `bun run --cwd apps/api test src/test/golden/` green with AC1–AC13 as cases, tags of AC17, inventory of AC18; mutation check AC19: `leadTimeFactor` returns LT ÷ 30, the AC2, AC3, AC13 cases fail; revert; ledger row records the run (N3) | T7 |
+| T8 | be | BE | tests | `apps/api/src/test/golden/model-safety-stock.json`, `apps/api/src/test/golden/model-safety-stock.golden.test.ts`, `apps/api/src/test/forecast/forecast.run.golden-storage.test.ts` | `backend-testing`, `backend-database` | T04, T06, T13 | `bun run --cwd apps/api test src/test/golden/` green with AC1–AC13 as cases, tags of AC17, inventory of AC18; mutation check AC19: `leadTimeFactor` returns LT ÷ 30, the AC2, AC3, AC13 cases fail; revert; ledger row records the run (N3). `bun run --cwd apps/api test src/test/forecast/forecast.run.golden-storage.test.ts` green: the `stored` values of AC2, AC5, AC7, AC8, AC10 equal the written rows (BR8, N6) | T7 |
 | T9 | be | BE | tests | `apps/api/src/test/arch/golden-fixtures.arch.test.ts` | `backend-testing` | T05, T13 | Fails first against planted bad sets in `/tmp/golden-fixtures/` (a `.data.ts` file, a case without approver, a repeated `id`, an unknown BR ID, a missing tag): AC14, AC15, AC17; then `bun run --cwd apps/api check:arch` green on the real folder (N4) | T8 |
-| T10 | be | BE | script | `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `package.json` (`check:golden`) | `backend-testing` | T05, T13 | `bun test scripts/__tests__/check-golden-fixtures.test.ts` fails first, then green: new case passes; changed case without new `change_reason` and `approved_on` fails (AC20); removed case fails, retired case passes (AC23); folder change without the label fails when `--labels` is given, passes with it, no folder change needs no label (AC16); `bun run typecheck:scripts`; `bun run check:golden` exits 0 on this branch | T8 |
-| T11 | be | BE | ci | `.github/workflows/sop-gate.yml` | `backend-testing` | T13 | `bun run check:workflow`; `bun run test:scripts`; diff shows `labeled` and `unlabeled` in the `pull_request` types and one step in `positions` that runs the base copy of the script and skips when it is missing (N5); CI result is a QA case while billing blocks CI | T10 |
+| T10 | be | BE | script | `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `package.json` (`check:golden`) | `backend-testing` | T05, T13 | `bun test scripts/__tests__/check-golden-fixtures.test.ts` fails first, then green: new case with `change_reason` and `approved_on` passes, new case with an empty `change_reason` fails (BR15a); changed case without new `change_reason` and `approved_on` fails (AC20); removed case fails, retired case passes (AC23); folder change without the label fails when `--labels` is given, passes with it, no folder change needs no label (AC16); a label `x'; touch /tmp/golden-fixtures/pwn; '` is read as data from `--labels-env` and creates no file (F1); `bun run typecheck:scripts`; `bun run check:golden` exits 0 on this branch | T8 |
+| T11 | be | BE | ci | `.github/workflows/sop-gate.yml` | `backend-testing`, `backend-security-review` | T13 | `bun run check:workflow`; `bun run test:scripts`; the new step has no `${{` inside its `run:` block (labels, SHAs, refs only through `env:`); diff shows `labeled` and `unlabeled` in the `pull_request` types and one step in `positions` that runs the base copy of the script and skips when it is missing (N5); CI result is a QA case while billing blocks CI | T10 |
 | T12 | be | BE | tests | `apps/api/src/test/prodev/forecast/forecast.service.test.ts` | `backend-testing` | T06 | `bun run --cwd apps/api test src/test/prodev/forecast/` green; `rg -n -e resolveMae -e leadTimeFactor -e safetyStockQty apps/api/src/test/prodev/forecast/forecast.service.test.ts` finds nothing (AC22, BR20) | T5 |
 | T13 | be | BE | self-review | `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md` | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file for the `forecast.run.shared.ts` and workflow diff; ledger row `self-review BE` | T6–T12 |
 | T14 | be | BE | hand-off | – | none (hand-off) | – | Last `be` commit SHA; next ARC (Mikael Aditya N) for records | T13 |
@@ -66,7 +66,7 @@ The full gate (`backend-verify`) runs once on the final commit in `branch-finish
 
 Notes:
 - N1: BR → task map. BR1–BR10, BR11, BR12, BR16, BR17 → T8; BR19 → T6, T7; BR14 → T9; BR13,
-  BR15, BR15a, BR15b → T10, T11; BR20 → T12; BR18 → T15. AC1–AC13, AC17–AC19 → T8; AC14, AC15 → T9;
+  BR15, BR15a, BR15b → T10, T11; BR8 → T8 (storage test); BR20 → T12; BR18 → T15. AC1–AC13, AC17–AC19 → T8; AC14, AC15 → T9;
   AC16, AC20, AC23 → T10 (AC16 CI part: T11 and QA); AC21 → T7; AC22 → T12.
 - N2: today `forecast.run.shared.ts:182-183` reads `Number(fg.forecast_param?.z_value ?? 1.65)` and
   `fg.forecast_param?.lead_time ?? 30`. T6 keeps `??`, so 0 is not replaced. The run converts the
@@ -77,13 +77,17 @@ Notes:
   `/tmp/golden-fixtures/` (AGENTS.md coding guideline 8). The real run reads
   `apps/api/src/test/golden/`.
 - N5: the step runs `bun scripts/check-golden-fixtures.ts --base "$BASE_SHA" --head "$HEAD_SHA"
-  --labels '<labels json>'` from the base checkout, like the positions step (`sop-gate.yml:115-130`).
+  --labels-env PR_LABELS` from the base checkout, like the positions step (`sop-gate.yml:115-130`).
+  `BASE_SHA`, `HEAD_SHA`, and `PR_LABELS` come only from `env:` (ADR 0019 Decision 7, review F1).
+- N6: `processRunChunk` (`forecast.run.shared.ts:304`) is exported and takes `rowsByFg` and
+  `safetyStockSeeds` as arguments, so the storage test sets the seed `ss_qty` 20.625 and the AC10 rows
+  directly, with no engine run. It uses a unique FG prefix and scoped cleanup (T06).
 
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | Main executor (`PENDING`) | `feature/golden-fixtures-forecast-safety-stock` | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/modules/application/forecast/internal/forecast.run.shared.ts`, `apps/api/src/test/forecast/forecast.formula.utils.test.ts`, `apps/api/src/test/golden/`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/test/prodev/forecast/forecast.service.test.ts`, `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, root `package.json`, `.github/workflows/sop-gate.yml`, `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/`, `.agents/` |
+| be | Main executor (`PENDING`) | `feature/golden-fixtures-forecast-safety-stock` | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/modules/application/forecast/internal/forecast.run.shared.ts`, `apps/api/src/test/forecast/forecast.formula.utils.test.ts`, `apps/api/src/test/golden/`, `apps/api/src/test/forecast/forecast.run.golden-storage.test.ts`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/test/prodev/forecast/forecast.service.test.ts`, `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, root `package.json`, `.github/workflows/sop-gate.yml`, `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/`, `.agents/` |
 | docs | plan owner (ARC, this session) | same branch, after T14 | the T15 files, this plan's ledger | `apps/`, `packages/`, `scripts/` |
 | qa | QA (this session) | same branch, after T16 | review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/` |
 
@@ -331,6 +335,9 @@ the implementation. "Stored" applies BR8.
 - Design reopened BR14 and AC14 (Q8 makes the import check moot) and added BR15b, AC23, and AB4.
   The second Ready stop covers them.
 - Second Ready stop → The user answered "ya" (2026-11-26): BR14, AC14, BR15b, AC23, and AB4 approved.
+- DESIGN+PLAN review r1 (`docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-design-r1.md`):
+  F1 labels only through `env:`; F2 a storage test proves BR8; F3 a new case needs a `change_reason`
+  as BR15a says (the ADR said null). No rule or example changed.
 - Ready stop → The user answered "ya". This approves the example values of AC1–AC13 as the
   business owner (BR12, Q3). Approver: Mikael Aditya N; date 2026-11-26.
 
