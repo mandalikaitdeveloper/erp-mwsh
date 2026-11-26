@@ -25,7 +25,7 @@ Audit on the merged tree (`5815874a6`, `lessons.ts check`: 5 active, 310 folded)
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | docs | ARC | docs | `docs/lessons/` (L316, L317, L318 removed; `README.md` rows), `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/ai-development-flow.md`, `.agents/skills/feature-discovery/SKILL.md`, `.agents/skills/feature-design/SKILL.md`, `.agents/skills/feature-plan/SKILL.md` (Gate) | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; `rg -n -e L316 -e L317 -e L318` hits each owner file of N1; `bun run check:workflow` 0 error | – |
-| T2 | docs | ARC | docs | `docs/lessons/` (L319, L320 removed; `README.md` rows), `.agents/skills/feature-plan/SKILL.md` (Task rules), `.agents/skills/feature-execute/SKILL.md`, `docs/ai-development-flow.md` (§8.2) | `lessons-learned` | `lessons.ts check` passes with 0 active; `rg -n -e L319 -e L320` hits each owner file of N1; `bun run check:workflow` 0 error; hand-off: stop, CODE review by another model family | T1 |
+| T2 | docs | ARC | docs | `docs/lessons/` (L319, L320 removed; `README.md` rows), `.agents/skills/feature-plan/SKILL.md` (Task rules), `.agents/skills/feature-execute/SKILL.md`, `docs/ai-development-flow.md` (§8.2), `docs/conventions/check-conventions.md` (the L320 line was added in T2 and moved out again after review F2; net no change) | `lessons-learned` | `lessons.ts check` passes with 0 active; `rg -n -e L319 -e L320` hits each owner file of N1; `bun run check:workflow` 0 error; hand-off: stop, CODE review by another model family | T1 |
 
 Notes:
 - N1: Fold table. Every new or changed line ends with its id and has 20 words or fewer per instruction.
@@ -58,7 +58,7 @@ A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Bas
 
 QA report: n/a — docs-only change, no endpoint, screen, or form
 
-Lessons: none — this job folds lessons; it adds no new one
+Lessons: none — this job folds lessons; it adds no new one. Fold due is cleared: `lessons.ts check` shows 0 active
 
 ## Ledger
 
@@ -73,3 +73,5 @@ its hand-off.
 | verify | T1, T2, fix | claude:sonnet (coordinator) | bc663b376 | `git diff` of every owner line; `lessons.ts check`; `bun run check:workflow`; `bun run check:plan-gate` | 0 | Independent check of the executor reports: 5 lesson files deleted (L316 to L320), 0 active lessons, only the 7 owner files and `README.md` changed, every added line read in the diff |
 | review r1 | T1, T2 | codex:gpt-6-luna high | bc663b376 | `codex exec -s read-only` (workflow-docs review, diff `00476d9e3..bc663b376`) | 0 | REVISE: 3 findings (1 medium, 2 low), all accepted. Record: `docs/reviews/2026-11-26-lessons-fold-2-review.md` |
 | Review fix | F1, F2 | claude:opus | 082295595 → 6daca76d6 | `rg -n -e L318`; `rg -n -e L320`; `bun run check:workflow`; `bun run check:plan-gate`; `lessons.ts check` in the commit command | 0 | L318 now in the Gates of `feature-discovery:16`, `feature-design:20`, `feature-plan:47`. L320 only at `ai-development-flow.md:519`, removed from `check-conventions.md`; README row points to the flow. lessons ok (0 active, 315 folded). No lesson |
+| review r2 | T1, T2 | codex:gpt-6-luna high | 46bfe4e6f | `codex exec -s read-only` (delta `bc663b376..46bfe4e6f`) | 0 | APPROVED with 1 low finding (F3, T2 Files list); fixed as the reviewer named it |
+| finish | T1, T2 | claude:sonnet | 46bfe4e6f | `check-protected-branch`; `check-commit-msg --range origin/main..HEAD`; `check:bun`; `check:workflow`; `lessons.ts check`; `check:plan-gate`; `test:scripts`; `typecheck:scripts`; `check:security` | 0 | All exit 0: 20 subjects ok; Bun 1.4.5; workflow 0 error; lessons ok (0 active, 315 folded, 5 retired); plan-gate ok; 260 script tests pass; typecheck exit 0; security-quality PASS (18 files, 0 security scopes). No build or app test: docs-only. Behind `origin/main`: 0 |

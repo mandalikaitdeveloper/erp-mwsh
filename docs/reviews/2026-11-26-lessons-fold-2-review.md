@@ -14,3 +14,15 @@ Reviewed commit: `bc663b376` (the later commit `29a842ab3` adds only ledger rows
 | F3 | low | N1 of the plan still had the first wording of L319 and L320 | Accepted. N1 and the task file lists are updated (commit `082295595`) |
 
 Candidate lessons: none. F1 to F3 are placement and wording slips that the review caught before merge.
+
+## Round 2 (delta only)
+
+Reviewed commit: `46bfe4e6f` · Delta: `bc663b376..46bfe4e6f` · Verdict: **APPROVED** (1 low finding). F1 and F2 are resolved.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| F3 | low | The T2 Files list omits `docs/conventions/check-conventions.md`, which T2 touched and the fix commit reverted | Accepted. The path is in the T2 Files list with the reason. This edit is plan metadata and was not sent to a further round (the reviewer named the fix; round 3 of the cap is unspent). Reported to the user |
+
+Candidate lessons: none.
+
+This approval covers the whole branch for the second fold. Later commits that only add ledger rows or review records keep it valid (`.agents/prompt-review.md` rule 4).
