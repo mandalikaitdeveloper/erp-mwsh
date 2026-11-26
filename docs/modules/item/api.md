@@ -41,6 +41,19 @@ One column set per type for the import template, the import, and the export (BR1
 | FG | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `SIZE`, `GENDER`, `DESCRIPTION` |
 | RM | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `MIN STOCK`, `OTHERS`, `DESCRIPTION` |
 
+## Response bodies of the state actions
+
+Added after the contract lock (plan 1 N7), additive, in `packages/shared/src/item/`:
+
+| Endpoint | Response `data` |
+|---|---|
+| `DELETE /:id`, `PATCH /:id/restore` | the item (`ResponseItemDTO`) after the change |
+| `DELETE /trash` | `{ count }`: items deleted |
+| `PATCH /status` | `{ count }`: items changed |
+| `GET /api/app/item/category` | an array of `ResponseItemCategoryDTO` (no paging; `take` bounds it) |
+
+The report column keys are split by type: the FG keys hold `size` and `gender`, the RM keys hold `min_stock` and `is_others` (BR6). A report request of one type refuses a column of the other type with 422.
+
 ## Import status
 
 `GET /api/app/item/{type}/import/status/:import_id` answers this DTO (schema in `packages/shared/src/item/`):

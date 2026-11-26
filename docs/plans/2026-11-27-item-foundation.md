@@ -59,6 +59,7 @@ Notes:
 - N3 (T9, D14): bulk status locks the item rows in id order inside one transaction, then updates in one statement; a missing or trashed id refuses the batch (409 with the SKUs). Edit uses the `version` conditional write (D12).
 - N4 (T11, D09): the worker runs per batch of 500 rows, one transaction per batch, with the query sequence of [flow.md → Import](../modules/item/flow.md#import). The test asserts the query count per batch does not grow with the row count.
 - N5 (T15): the two sidebar entries "Finish Goods" (`item:fg:read`) and "Raw Material" (`item:rm:read`) go right after "Daftar Produk" and "Daftar RM" (`sidebar.config.ts:103-115`). The FG list has no Tambah and no Edit action in this plan; plan 1a adds them with the builder, so no throwaway FG dialog exists.
+- N7 (contract gap found by T14, after the lock): the state action response bodies and the per-type report column keys were missing in `packages/shared/src/item/` ([api.md → Response bodies](../modules/item/api.md#response-bodies-of-the-state-actions)). Solo mode: the `be` track owns `packages/shared/` after the lock. T9 adds the response schemas, T10 the per-type report keys, each with its shared test; both additive. T16 switches the FE services from `void` to these types.
 - N6 (QA): one QA report for the branch, written in plan 1a, covers AC1–AC21a.
 
 ## Ownership
@@ -124,3 +125,4 @@ Notes:
 | be | T6 | claude:sonnet | 3a2dd7c7d → 730037304 | Orca `ctx_900f19c8b397`; `test:serial category.service` RED 1 → GREEN 0 | succeeded | 5 tests incl. 8 parallel find-or-create → 1 row; worker did not read backend-database SKILL.md in full (gap, T7 spec requires it) |
 | be | T22 | claude:sonnet | 730037304 → 4c197be0f | `test:serial category.routes` RED → GREEN; api gate 0; check:parity 0; BSEC001 0 findings (evidence file is T13) | succeeded | orchestrator rerun `test:serial src/test/item/category/` 10 pass; test content checked (401, 200 without permission, search+take, 422, no write route); issue #489 has no T22 checkbox (task added after issue creation) |
 | launch | T7 | claude:sonnet | 4c197be0f | Orca worker `ctx_3f999dda7929` | running | – |
+| fe | T14 | claude:haiku | 3a2dd7c7d → 370a76827 | Orca `ctx_fe90db45a150`; `test:logic src/test/item` RED 1 → GREEN 0 (43); web typecheck 0; check:parity 0 | succeeded | orchestrator rerun 43 pass; tests assert exact `apiFetch` call lists (no placeholder); gate red only in `src/test/rbac/permission-scopes.test.ts` (new `item:*` keys need scopes, T15); 2 contract gaps → N7; reference files of the skills not read |
