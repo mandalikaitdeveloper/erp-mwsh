@@ -2,8 +2,8 @@
 
 Date: 2026-11-26 · Branch: `feature/po-number-six-digits` · Plan: [2026-11-26-po-number-six-digits](../plans/2026-11-26-po-number-six-digits.md)
 Modules: [purchase/po-number-six-digits](../modules/purchase/po-number-six-digits/README.md)
-Head commit: `729a68dfb` (code) · Team mode: solo · QA holder: Mikael Aditya N (agent session claude-opus-5-5)
-Result: FAIL (Q2 open; live QA in progress) · Sign-off: pending
+Head commit: `dcafd113d` (code) · Team mode: solo · QA holder: Mikael Aditya N (agent session claude-opus-5-5)
+Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
 
@@ -53,7 +53,10 @@ Result: FAIL (Q2 open; live QA in progress) · Sign-off: pending
 | BB29 | AC16 | live (browser) | Same sheet, type `000012` (`PO-202610-0012` belongs to another PO) → Simpan | 409 "Nomor PO sudah dipakai" on the field | PATCH 409; field error shown | PASS | `03-equivalent-taken-409.png` |
 | BB30 | AC14 | live (browser) | Same sheet, type `000011` → Simpan | 200; title `PO-202610-000011`; "Nomor lama: PO-202610-0011" | As expected; registry: old number retired | PASS | `04-own-number-six-digits.png` |
 | BB31 | AB4 | live (browser) | List "Semua", search `PO-202610`, sort Nomor PO ascending, account without the fragrance key | Fragrance POs `PO-202610-0001`…`0010` hidden | Only `PO-202610-000011`, `PO-202610-0012` shown | PASS | `05-list-sort-numeric.png` |
-| BB32 | AC21 | live (browser) | PO `POI20261003001` (legacy, ORDERED) → Ubah PO → manual `000013` → Simpan; then open the detail | 200; detail readable | PATCH 500 with the change saved; detail GET 500 afterwards | FAIL | API log ZodError `Format nomor PO: …` on the audit; finding Q2 |
+| BB32 | AC21 | live (browser) | PO `POI20261003001` (legacy, ORDERED) → Ubah PO → manual `000013` → Simpan; then open the detail | 200; detail readable | Before the fix: PATCH 500 with the change saved, detail GET 500 (Q2). After `dcafd113d` (API restarted): the same PO detail GET 200, title `PO-202610-000013`, "Nomor lama: POI20261003001" | PASS (after fix) | `06-legacy-detail-after-fix.png` |
+| BB33 | AC21 | live (browser) | PO `POI20261003002` (legacy) → Ubah PO → type `1234` (summary), then `000014` → Simpan | Summary `POI20261003002 → PO-202610-…` at 4 digits (Q3); PATCH 200; title `PO-202610-000014`; "Nomor lama: POI20261003002" | As expected | PASS | `07-legacy-amend-ok.png` |
+| BB34 | AC3 | live (API, then browser) | PO `POI20261003003`: amend `po_date` 2026-11-05 without a manual number (November `next_value` 16) | Automatic six-digit number of November | `PO-202611-000016`; detail shows "Nomor lama: POI20261003003" | PASS | `08-automatic-six-digits.png` |
+| BB35 | AC18 | live (browser) | List "Semua", search `PO-202610`, sort Nomor PO ascending | `PO-202610-000011`, `PO-202610-0012`, `PO-202610-000013`, `PO-202610-000014` (text order would put `0012` last) | As expected | PASS | `09-list-sort-numeric.png` |
 
 ## White box
 
@@ -87,13 +90,13 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Track fe r1 APP
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | T10 run | One unnamed test failure in 1 of 10 runs of the purchase scope (output was piped) | BE | Not reproduced: 9 later scoped runs, the final be run (1441 pass), and the O7 full suite (8264 pass) were green; watch in CI |
-| Q2 | high | BB32 | An amend of a PO with a legacy number (`POI…`, `POL…`, `PRO…`, `FOM…`) saves the change, answers 500, and every later detail read of that PO answers 500. Cause: the stored-number schema of the amend audit validates a `PO-` format (`packages/shared/src/purchase/po/po-date-rule.ts:83`; read at `purchase-order.mapper.shared.ts:481`). Present on main too (narrower schema) | BE (contract, be) | open |
-| Q3 | low | BB28 | The "Ringkasan" box of the sheet shows `PO-202610-1234` while the field still refuses the 4-digit input | FE | open |
+| Q2 | high | BB32 | An amend of a PO with a legacy number (`POI…`, `POL…`, `PRO…`, `FOM…`) saves the change, answers 500, and every later detail read of that PO answers 500. Cause: the stored-number schema of the amend audit validates a `PO-` format (`packages/shared/src/purchase/po/po-date-rule.ts:83`; read at `purchase-order.mapper.shared.ts:481`). Present on main too (narrower schema) | BE (contract, be) | fixed in `b91e5eda4` (merged `dcafd113d`); CODE branch r3 APPROVED; live retest BB32, BB33 PASS |
+| Q3 | low | BB28 | The "Ringkasan" box of the sheet shows `PO-202610-1234` while the field still refuses the 4-digit input | FE | fixed in `8699811e7` (merged `dcafd113d`); live retest BB33 PASS |
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS (BB32 FAIL, Q2).
-- [ ] No high or medium finding is open (Q2 high).
+- [x] Every BB and WB row is PASS (BB32 after the Q2 fix).
+- [x] No high or medium finding is open (Q2 fixed).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
 QA sign-off: Mikael Aditya N (agent session), 2026-11-26. Black box sign-off (solo mode): pending (user).
