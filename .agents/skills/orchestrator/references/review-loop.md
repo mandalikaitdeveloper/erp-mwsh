@@ -26,6 +26,7 @@ A track worktree that merged another track for module parity (an `fe` branch tha
 1. **Bind.** Start only when the target is complete: all module docs, the whole plan, a settled
    track, the merged branch, or the whole workflow-docs diff. Never send a partial doc, one
    task, or one layer. Commit the target. Record the SHA. A review covers only that SHA.
+   Fill the reviewed SHA from `git rev-parse --short HEAD` in the same command as the launch; never type it (L301).
 2. **Send.** Fill `.agents/prompt-review.md` (stage, SHA, author, module docs path, plan path,
    saved diff file path, round, previous review file). Launch the reviewer. Save the full reply
    with the reviewed SHA, the reviewer agent, the model, and the effort at the top.

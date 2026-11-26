@@ -10,6 +10,9 @@ Look for: `Seq Scan` on a large table, row estimates far from actual rows, `Sort
 `external merge` (spills to disk), and nested loops over many rows. To see the SQL that a Prisma
 call sends, reproduce it as raw SQL or log it in a local probe; never leave query logging on.
 
+Before you bound a Prisma count with `take`, EXPLAIN it with each indexed text filter of that list (L302).
+Prisma adds `ORDER BY id`, which can turn a trigram scan into a primary key scan.
+
 Plan checks that must not regress live in `src/test/migration/` (`purchase-index-plans.test.ts`
 asserts that list queries use their indexes). Add one for a hot query you index.
 
