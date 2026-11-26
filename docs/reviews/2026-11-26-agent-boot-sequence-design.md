@@ -89,3 +89,17 @@ Reviewed commit: `b81b9371f` · Diff: `origin/main..b81b9371f` · Reviewer: code
 | F4 | low | Ledger rows T2 and T6 end with `pending` | Accepted. Both rows now name their commit |
 
 Candidate lessons: none. F1 and F2 are one-step slips with a regression test each.
+
+## CODE review, round 2 (the last round of the cap)
+
+Reviewed commit: `7feb56321` · Delta: `b81b9371f..7feb56321` · Verdict: **APPROVED** (1 low finding). F1 to F4 are fixed.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| F5 | low | A commit subject with `\x1e` or `\x1f` splits the `git log` stream into false records | Accepted, test-first. `collectCommits` takes the shas from `git rev-list` and each subject from `git log -1 --format=%s`. New test: a subject with both characters |
+
+Candidate lessons: none (one-step slip with a regression test).
+
+## CODE review, closing round (scope: the F5 fix diff only; `review-loop.md` step 7)
+
+See below once the reviewer answers.

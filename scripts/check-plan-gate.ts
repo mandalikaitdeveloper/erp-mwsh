@@ -80,16 +80,15 @@ function git(args: string[], cwd: string): string {
 
 /** Non-merge commits of the first-parent line of `<base>..<head>`, oldest first. */
 export function collectCommits(base: string, head: string, cwd: string = process.cwd()): GateCommit[] {
-    // Subject and sha come from one `git log`. The files come from `git diff-tree -z` per commit:
-    // NUL-delimited output never quotes a name, so a tab or a non-ASCII character reads as written.
-    const log = git(
-        ["log", "--first-parent", "--no-merges", "--reverse", "--format=%H%x1f%s%x1e", `${base}..${head}`],
-        cwd,
-    );
+    // The shas come from `git rev-list`, so a subject never has to be split off a shared stream.
+    // The files come from `git diff-tree -z`: NUL-delimited output never quotes a name, so a tab
+    // or a non-ASCII character reads as written.
+    const shas = git(["rev-list", "--first-parent", "--no-merges", "--reverse", `${base}..${head}`], cwd)
+        .split("\n")
+        .filter((line) => line !== "");
     const commits: GateCommit[] = [];
-    for (const record of log.split("\x1e")) {
-        const [sha = "", subject = ""] = record.replace(/^\n/, "").split("\x1f");
-        if (sha === "") continue;
+    for (const sha of shas) {
+        const subject = git(["log", "-1", "--format=%s", sha], cwd).replace(/\n$/, "");
         const tree = git(["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", "-z", "--no-renames", sha], cwd);
         // `<status>\0<path>\0` repeated.
         const parts = tree.split("\0");

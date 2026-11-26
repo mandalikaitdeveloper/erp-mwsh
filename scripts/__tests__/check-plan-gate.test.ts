@@ -238,3 +238,18 @@ test("a lesson file with a non-ASCII name and a work file with a tab in the name
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("scripts/a\tb.ts");
 });
+
+// F5 (CODE round 2): control characters in a subject must not split a record.
+test("a commit subject with the record and unit separator characters is read as written", () => {
+    const base = rootSha;
+    const subject = "chore: odd \u001e and \u001f subject";
+    git("switch", "-q", "-c", "docs/subject", base);
+    write("docs/lessons/L900-x.md", "x\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", subject);
+
+    const commits = collectCommits(base, "HEAD", repo);
+    expect(commits).toHaveLength(1);
+    expect(commits[0]?.subject).toBe(subject);
+    expect(commits[0]?.files).toEqual(["docs/lessons/L900-x.md"]);
+});
