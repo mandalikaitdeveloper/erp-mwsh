@@ -115,8 +115,8 @@ and T9 in one track (`be`), in order.
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-26-po-number-six-digits.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `960340209`
+- Fork SHA (track worktrees start here): `960340209`
 - Base commit: `c5dad6b2c` (plan approval commit c5dad6b2c; HEAD before the first task)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): dedicated Redis `127.0.0.1:6391` (no persistence; every index on 6379 is claimed by other apps). contract = `flamboyan_po6_contract` / `flamboyan_po6_contract_test`, `.env` REDIS_DB 3, `.env.test` REDIS_DB 1, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Add-PO-Number-legth`. be = `flamboyan_po6_be` / `flamboyan_po6_be_test`, `.env` REDIS_DB 4, `.env.test` REDIS_DB 2, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/po6-be` (created at the contract SHA). fe = Vitest only, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/po6-fe`. The orchestrator reuses the be slot in O7 only after the be track settles. No API or Vite server is started
 
@@ -139,3 +139,7 @@ and T9 in one track (`be`), in order.
 | review-PLAN | r3 | codex:gpt-6-luna (high), orca | 8245c5079 | `.agents/prompt-review.md` PLAN, fix-only delta | APPROVED (1 low, fixed in the approval commit) | `docs/reviews/2026-11-26-po-number-six-digits-plan-r3.md` |
 | smoke | O3 | opencode 2.4.2:9inf/deepseek-v4.1-flash-1017, orca 1.4.277 | c5dad6b2c | probe spec (`orchestrator/references/transports.md` §4) | pass | Commits 7380c549a, d5e2a90b8 on a throwaway branch; bun, git, pg_isready, redis-cli exit 0; no file left. Orca did not deliver the spec to the OpenCode TUI: the orchestrator sent the preamble plus spec file with `orca terminal send` (memory recipe 2026-11-24) |
 | smoke | O3 | claude 2.1.325:haiku, orca 1.4.277 | c5dad6b2c | probe spec | pass | Commits 3497cede0, d1938fb0e; all exit 0; no file left |
+| migration phase A | T4 | opencode:9inf/deepseek-v4.1-flash-1017, orca | 795e34a58 | `bunx prisma validate` | pass | schema.prisma only; dispatch ctx_1afd68deaa76 |
+| migration file | T4 | claude:claude-opus-5-5 (orchestrator) | 795e34a58 | `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (contract dev db, L085) | 0 | `20261126111219_po_number_six_digits`; diff held 3 unintended `DROP INDEX` (partial indexes), removed by the worker in phase B |
+| contract lock | T4 | opencode:9inf/deepseek-v4.1-flash-1017, orca | 795e34a58 → 960340209 | T4 Verification list; turbo typecheck with `NODE_OPTIONS=--max-old-space-size=8192` (L067) | pass | Worker: migrate deploy dev/test 0, status 0, generate 0, test:migration 428 pass 3 skip, shared 278 pass, shared gate 2010 pass, parity 0, typecheck 3/3. Orchestrator check: checksum `879dc675…` equals `_prisma_migrations` on both track DBs; no unintended DROP; migration test 15 pass rerun; shared purchase/po 278 pass rerun; test files read (AB1 uses two real transactions). No lesson: phase B followed the spec |
+| hand-off | T6 | claude:claude-opus-5-5 | 960340209 | contract SHA recorded | – | Next: be (T7) and fe (T12) from fork SHA 960340209 |
