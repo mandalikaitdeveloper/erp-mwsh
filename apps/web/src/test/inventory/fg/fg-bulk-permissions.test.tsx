@@ -68,6 +68,7 @@ vi.mock("@/features/inventory/fg/components/fg-filters", () => ({ FGFilters: () 
 vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
+vi.mock("@/features/inventory/fg/use.fg-ungrouped-label", () => ({ useFGUngroupedLabelVisible: () => false }));
 vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
     readFGBulkStatusBlockedDetails: (await importOriginal<typeof import("@/features/inventory/fg/use.fg")>()).readFGBulkStatusBlockedDetails,
     useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),

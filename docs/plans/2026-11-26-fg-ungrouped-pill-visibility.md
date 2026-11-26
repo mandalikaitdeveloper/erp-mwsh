@@ -25,7 +25,12 @@ Modules: [inventory/fg](../modules/inventory/fg/README.md)
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | hooks | `apps/web/src/features/inventory/fg/use.fg-ungrouped-label.ts`, `apps/web/src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` | `frontend-api-client`, `frontend-testing` | `bun run --cwd apps/web test:logic src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` fails first, then passes. Cases: Percentage and FG active → true; Model → false; Percentage and FG inactive → false; no forecast read permission → false and no settings request; loading → false | – |
-| T2 | fe | FE | ui | `apps/web/src/features/inventory/fg/components/table/columns.tsx`, `apps/web/src/features/inventory/fg/components/index.tsx`, `apps/web/src/test/inventory/fg/fg-group-label.test.tsx`, `docs/modules/inventory/fg/ui.md` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/inventory/fg/fg-group-label.test.tsx` fails first, then passes. Cases: prop false and no group → no "Belum Dikelompokkan"; prop false and group "UNISEX PARFUME" → the name shows; prop true and no group → "Belum Dikelompokkan" shows. Then `frontend-verify` and the Fast security check (flow §2.1). Hand-off: stop before push | T1 |
+| T2 | fe | FE | ui | `apps/web/src/features/inventory/fg/components/table/columns.tsx`, `apps/web/src/features/inventory/fg/components/index.tsx`, `apps/web/src/test/inventory/fg/fg-group-label.test.tsx`, `apps/web/src/test/inventory/fg/fg-bulk-permissions.test.tsx` (see N1), `docs/modules/inventory/fg/ui.md` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/inventory/fg/fg-group-label.test.tsx` fails first, then passes. Cases: prop false and no group → no "Belum Dikelompokkan"; prop false and group "UNISEX PARFUME" → the name shows; prop true and no group → "Belum Dikelompokkan" shows. Then `frontend-verify` and the Fast security check (flow §2.1). Hand-off: stop before push | T1 |
+
+N1 (added during T2, reported to the user). `fg-bulk-permissions.test.tsx:106` renders `FGList` without a
+`QueryClientProvider`. After T2, `FGList` calls `useFGUngroupedLabelVisible`, so the file needs one
+`vi.mock` of `@/features/inventory/fg/use.fg-ungrouped-label` (L074). Without it, 22 tests fail with
+`No QueryClient set`.
 
 ## Execution Context
 
@@ -50,6 +55,9 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:claude-opus-5-5 | 70353dbc1 | `bun run --cwd apps/api build`, `bun run --cwd apps/web gate` | 2 then 0 | First run: `TS2307 jose` (host Bun 1.3.14, pin 1.4.5). After Bun 1.4.5 (user approved) and `bun install --frozen-lockfile`: gate green, 449 files, 4010 tests. Lesson L318 |
+| build | T1 | claude:claude-opus-5-5 | 70353dbc1 → 4819a3db8 | `bun run --cwd apps/web test:logic src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` | 1 then 0 | RED: import not resolved; GREEN: 6 passed. Skills: `frontend-api-client`, `frontend-testing` |
+| build | T2 | claude:claude-opus-5-5 | 4819a3db8 → T2 commit | `bun run --cwd apps/web test:ui src/test/inventory/fg` | 1 then 0 | RED: label shown with the prop false; then 22 `fg-bulk-permissions` failures (N1); GREEN: 24 files, 178 tests. `test:logic src/test/inventory`: 50 files, 358 tests. Skills: `frontend-ui`, `frontend-testing`; no lesson (N1 predicted by L074) |
 
 ## Record
 
