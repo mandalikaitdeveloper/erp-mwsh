@@ -20,8 +20,8 @@ Solo mode: one developer holds every position. The orchestrator (this session) r
 |---|---|---|---|---|
 | SA | developer (solo) | T1–T2 | Ready 2026-11-27 recorded; DESIGN review APPROVED r3 | ARC |
 | ARC | developer (solo) | T3–T5, T20–T21 | Start bundle approved; contract SHA with the `packages/shared` gate green; records committed | BE, FE; after T20: plan 1a |
-| BE | developer (solo) | T6–T13 | `be` tasks in the ledger; affected tests and API type check green; security evidence; track merged into the branch | ARC (records) |
-| FE | developer (solo) | T14–T19 | `fe` tasks in the ledger; logic and UI tests and web type check green; security evidence; track merged | ARC (records) |
+| BE | developer (solo) | T6–T13, T22 | `be` tasks in the ledger; affected tests and API type check green; security evidence; track merged into the branch | ARC (records) |
+| FE | developer (solo) | T14–T19, T23–T24 | `fe` tasks in the ledger; logic and UI tests and web type check green; security evidence; track merged | ARC (records) |
 | QA | developer (solo) | in plan 1a | One QA report for the branch, after plan 1a | User (end stop) |
 
 ## Tasks
