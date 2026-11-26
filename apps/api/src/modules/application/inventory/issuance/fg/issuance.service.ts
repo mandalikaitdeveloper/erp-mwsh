@@ -7,6 +7,7 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { assertIssuancePeriodClosed, resolveDefaultIssuanceRange } from "../internal/issuance-period.shared.js";
+import { yearMonthRange } from "@erp/shared/lib/period-month";
 import type {
     RequestFGIssuanceDTO, ResponseFGIssuanceDTO,
     QueryFGIssuanceDTO, QueryFGIssuanceRekapDTO,
@@ -110,8 +111,6 @@ const mapResponse = (
 const REKAP_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty"]);
 const LIST_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
-
-const periodValue = (year: number, month: number) => year * 12 + month;
 
 const resolveListPeriodRange = (query: QueryFGIssuanceDTO) => {
     const fallback = resolveDefaultIssuanceRange();
@@ -502,8 +501,7 @@ export const report = async (request: RequestFGIssuanceReportDTO, csv = false): 
     const result = await readList(query, { paginate: false, selected: parsed.scope === "SELECTED" ? parsed.selected_ids : undefined, db });
     assertReportSize(result.items.length);
     const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
-    const periods: Array<{ year: number; month: number }> = [];
-    for (let value = periodValue(startYear, startMonth); value <= periodValue(endYear, endMonth); value++) { const year = Math.floor((value - 1) / 12); periods.push({ year, month: value - year * 12 }); }
+    const periods = yearMonthRange({ year: startYear, month: startMonth }, { year: endYear, month: endMonth });
     const channels = [...new Map(result.issuances.map(row => [row.channel.code, row.channel])).values()].sort((a, b) => a.code.localeCompare(b.code));
     const keys = parsed.columns ?? (csv ? ["fg_code", ...channels.map(channel => `channel_${channel.code}`)] : ["fg_code", "fg_name", ...periods.map(period => `period_${period.year}_${period.month}`), "total_qty", "locked", "updated_at"]);
     const labels = new Map<string, string>([["fg_code", "fg_code"], ["fg_name", "fg_name"], ["total_qty", "Total"], ["locked", "Locked"], ["updated_at", "Updated at"], ...periods.map(period => [`period_${period.year}_${period.month}`, `${period.year}-${String(period.month).padStart(2, "0")}`] as [string, string]), ...channels.map(channel => [`channel_${channel.code}`, channel.name] as [string, string])]);

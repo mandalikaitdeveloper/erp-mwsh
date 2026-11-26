@@ -7,6 +7,7 @@ import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { chunk } from "../../../../lib/utils/chunk.js";
 import {
     getOrCreateSize,
     getOrCreateCategory,
@@ -784,7 +785,7 @@ const resolveFGExportRows = async (
 
     const where = buildFGWhere(query);
     const batches = selectedIds
-        ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
+        ? chunk(selectedIds, 1000)
         : [undefined];
     const scopedWhere = (ids: readonly string[] | undefined): Prisma.FinishGoodWhereInput =>
         ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;
@@ -808,7 +809,7 @@ const resolveFGExportRows = async (
             ORDER BY ${fgGroupedOrderSql(query)}
         `);
         const ids = orderedSlugs.map((row) => row.slug);
-        const fetchBatches = Array.from({ length: Math.ceil(ids.length / 1000) }, (_, i) => ids.slice(i * 1000, (i + 1) * 1000));
+        const fetchBatches = chunk(ids, 1000);
         const fetched = (await Promise.all(fetchBatches.map((slugs) => db.finishGood.findMany({ where: { AND: [where, { slug: { in: slugs } }] }, include: FG_INCLUDE })))).flat();
         if (selectedIds) assertSelectedMembership(selectedIds, fetched.map((row) => row.slug));
         const bySlug = new Map(fetched.map((row) => [row.slug, row]));

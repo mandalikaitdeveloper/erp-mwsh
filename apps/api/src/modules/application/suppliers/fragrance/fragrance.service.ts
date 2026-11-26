@@ -3,6 +3,7 @@ import { assertReportSize, assertSelectedMembership } from "../../../../lib/tabl
 import prisma from "../../../../config/prisma.js";
 import { Prisma, type Supplier } from "@prisma/client";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { chunk } from "../../../../lib/utils/chunk.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
@@ -269,7 +270,7 @@ const resolveFragranceExportRows = async (
     const where = buildReportWhere(query);
 
     const batches = selectedIds
-        ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
+        ? chunk(selectedIds, 1000)
         : [undefined];
     const scopedWhere = (ids: readonly string[] | undefined): Prisma.SupplierWhereInput =>
         ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;

@@ -2,6 +2,7 @@ import type { RequestRMReportDTO, ResponseRMReportDTO } from "./rm.schema.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { chunk } from "../../../../lib/utils/chunk.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
@@ -399,7 +400,7 @@ const resolveRMExportRows = async (
 ): Promise<{ allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS>; rows: RMExportRow[] }> => {
     const where = buildRMWhere(query, options.supplierAccess);
     const batches = selectedIds
-        ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
+        ? chunk(selectedIds, 1000)
         : [undefined];
     const scopedWhere = (ids: readonly string[] | undefined): Prisma.RawMaterialWhereInput =>
         ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;
