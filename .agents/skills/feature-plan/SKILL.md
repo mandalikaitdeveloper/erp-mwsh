@@ -44,6 +44,7 @@ developer holds `ARC`.
 
 **Gate:**
 - Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
+- Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318).
 - `feature-discovery` passed the Ready stop, and `feature-design` wrote the module docs: the
   folder on Full, the delta in the touched files on Standard. A platform change has no module
   folder: its input is the ADR in `docs/architecture/` plus the `## Discovery` section of the

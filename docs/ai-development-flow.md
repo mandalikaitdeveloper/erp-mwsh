@@ -516,6 +516,8 @@ step). Do not add, install, or require a hook. Each check runs as an explicit st
 
 Judge a plan gate on the plan state in each commit's parent, never on the first approval (L317, ADR 0018).
 
+Decide a protected-path rule from the changed paths under the folder, not from parsed content (L320, ADR 0019).
+
 ## 9. Anti-patterns
 
 - Module docs or a full plan for a Fast-tier change; a Fast or Bug change without its plan mini.
