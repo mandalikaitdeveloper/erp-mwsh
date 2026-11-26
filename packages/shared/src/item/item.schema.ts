@@ -108,6 +108,16 @@ export const BulkStatusItemSchema = z.object({
 }).strict();
 export type BulkStatusItemDTO = z.input<typeof BulkStatusItemSchema>;
 
+// Plan 1 N7: the response data of `DELETE /trash` and `PATCH /status` is the number of items changed.
+// `DELETE /:id` and `PATCH /:id/restore` answer with `ResponseItemSchema`.
+const itemChangedCount = z.object({ count: z.number().int().min(0) });
+
+export const ResponseCleanTrashItemSchema = itemChangedCount;
+export type ResponseCleanTrashItemDTO = z.infer<typeof ResponseCleanTrashItemSchema>;
+
+export const ResponseBulkStatusItemSchema = itemChangedCount;
+export type ResponseBulkStatusItemDTO = z.infer<typeof ResponseBulkStatusItemSchema>;
+
 const itemReportColumns = z.enum(ITEM_REPORT_COLUMN_KEYS);
 const itemReportQuery = z.object({
   view: QueryItemSchema.shape.view,

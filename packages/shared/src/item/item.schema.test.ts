@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  BulkStatusItemSchema, QueryItemSchema, RequestCreateFgItemSchema, RequestCreateRmItemSchema,
+  BulkStatusItemSchema, QueryItemSchema, ResponseCleanTrashItemSchema, ResponseBulkStatusItemSchema, RequestCreateFgItemSchema, RequestCreateRmItemSchema,
   RequestReportItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema,
 } from "./item.schema.ts";
 
@@ -110,5 +110,17 @@ describe("item response", () => {
     });
     expect(parsed.version).toBe(1);
     expect("code" in parsed).toBe(false);
+  });
+});
+
+describe("state action response bodies (plan 1 N7)", () => {
+  test("clean trash and bulk status answer a count of items", () => {
+    expect(ResponseCleanTrashItemSchema.parse({ count: 3 })).toEqual({ count: 3 });
+    expect(ResponseBulkStatusItemSchema.parse({ count: 0 })).toEqual({ count: 0 });
+  });
+  test("a count must be a non-negative integer", () => {
+    expect(ResponseCleanTrashItemSchema.safeParse({ count: -1 }).success).toBe(false);
+    expect(ResponseBulkStatusItemSchema.safeParse({ count: 1.5 }).success).toBe(false);
+    expect(ResponseBulkStatusItemSchema.safeParse({}).success).toBe(false);
   });
 });

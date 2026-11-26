@@ -38,7 +38,7 @@ type TypeColumns = {
 
 const DEFAULT_TAKE = 25;
 
-const ITEM_INCLUDE = {
+export const ITEM_INCLUDE = {
     category: { select: { id: true, slug: true, name: true } },
     unit: { select: { name: true } },
     size: { select: { size: true } },
@@ -46,7 +46,7 @@ const ITEM_INCLUDE = {
 
 type ItemRow = Prisma.ItemGetPayload<{ include: typeof ITEM_INCLUDE }>;
 
-const mapItem = (row: ItemRow): ResponseItemDTO => ({
+export const mapItem = (row: ItemRow): ResponseItemDTO => ({
     id: row.id,
     sku: row.sku,
     type: row.type,
@@ -66,7 +66,7 @@ const mapItem = (row: ItemRow): ResponseItemDTO => ({
     deleted_at: row.deleted_at,
 });
 
-const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "NOT_FOUND");
+export const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "NOT_FOUND");
 
 const staleVersion = () =>
     new ConflictError("Item sudah berubah. Muat ulang lalu coba lagi.", "STALE_VERSION");

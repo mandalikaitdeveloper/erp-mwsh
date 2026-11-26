@@ -28,3 +28,18 @@ export const describeItemUpdate = (before: ResponseItemDTO, after: ResponseItemD
     const head = `Updated ${after.type} item ${JSON.stringify(before.sku)}`;
     return changes.length > 0 ? `${head}: ${changes.join(", ")}` : `${head}: no field changed`;
 };
+
+export const describeItemTrash = (item: ResponseItemDTO): string =>
+    `Moved ${item.type} item ${JSON.stringify(item.sku)} to Trash`;
+
+export const describeItemRestore = (item: ResponseItemDTO): string =>
+    `Restored ${item.type} item ${JSON.stringify(item.sku)} from Trash`;
+
+export const describeCleanTrash = (type: ResponseItemDTO["type"], count: number, skus: string[]): string =>
+    `Cleaned ${count} ${type} items from Trash${count > 0 ? `: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}` : ""}`;
+
+export const describeBulkStatus = (
+    type: ResponseItemDTO["type"],
+    status: ResponseItemDTO["status"],
+    skus: string[],
+): string => `Set status ${status} on ${skus.length} ${type} items: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}`;
