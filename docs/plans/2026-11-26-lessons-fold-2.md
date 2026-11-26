@@ -24,8 +24,8 @@ Audit on the merged tree (`5815874a6`, `lessons.ts check`: 5 active, 310 folded)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `docs/lessons/` (L316, L317, L318 removed; `README.md` rows), `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/ai-development-flow.md`, `.agents/skills/feature-discovery/SKILL.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; `rg -n -e L316 -e L317 -e L318` hits each owner file of N1; `bun run check:workflow` 0 error | – |
-| T2 | docs | ARC | docs | `docs/lessons/` (L319, L320 removed; `README.md` rows), `.agents/skills/feature-plan/SKILL.md`, `.agents/skills/feature-execute/SKILL.md`, `docs/conventions/check-conventions.md` | `lessons-learned` | `lessons.ts check` passes with 0 active; `rg -n -e L319 -e L320` hits each owner file of N1; `bun run check:workflow` 0 error; hand-off: stop, CODE review by another model family | T1 |
+| T1 | docs | ARC | docs | `docs/lessons/` (L316, L317, L318 removed; `README.md` rows), `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/ai-development-flow.md`, `.agents/skills/feature-discovery/SKILL.md`, `.agents/skills/feature-design/SKILL.md`, `.agents/skills/feature-plan/SKILL.md` (Gate) | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; `rg -n -e L316 -e L317 -e L318` hits each owner file of N1; `bun run check:workflow` 0 error | – |
+| T2 | docs | ARC | docs | `docs/lessons/` (L319, L320 removed; `README.md` rows), `.agents/skills/feature-plan/SKILL.md` (Task rules), `.agents/skills/feature-execute/SKILL.md`, `docs/ai-development-flow.md` (§8.2) | `lessons-learned` | `lessons.ts check` passes with 0 active; `rg -n -e L319 -e L320` hits each owner file of N1; `bun run check:workflow` 0 error; hand-off: stop, CODE review by another model family | T1 |
 
 Notes:
 - N1: Fold table. Every new or changed line ends with its id and has 20 words or fewer per instruction.
@@ -34,9 +34,9 @@ Notes:
 |---|---|---|---|
 | L316 | Fold | `backend-dev-flow/SKILL.md` line 26 and `frontend-dev-flow/SKILL.md` line 35 (Fast path) | Add `(L316)` after "Wait for the Plan stop." The lines already name the plan mini and the Plan stop. README owner: `backend-dev-flow/SKILL.md` |
 | L317 | Fold | `docs/ai-development-flow.md` §8.2, after the table of explicit checks | "Judge a plan gate on the plan state in each commit's parent, never on the first approval (L317, ADR 0018)." |
-| L318 | Fold | `feature-discovery/SKILL.md` → Gate (line 16) | Second sentence: "Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318)." |
-| L319 | Fold | `feature-plan/SKILL.md` → Task rules (after rule 7) and `feature-execute/SKILL.md` §3 step 7 (Commit) | feature-plan: "Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319)." feature-execute: "Chain the commit after the Verification with `&&`, never `;` (L319)." README owner: `feature-plan/SKILL.md` |
-| L320 | Fold | `docs/conventions/check-conventions.md` → Implementation notes (next to the L312 line) | "A protected-path rule reads the changed paths under the folder, not only parsed content (L320)." |
+| L318 | Fold | `feature-discovery/SKILL.md` → Gate (line 16), `feature-design/SKILL.md` → Gate, `feature-plan/SKILL.md` → Gate (review F1: a session that starts at design or plan has no roster answers) | Same sentence in the three gates: "Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318)." README owner: `feature-discovery/SKILL.md` |
+| L319 | Fold | `feature-plan/SKILL.md` → Task rules (new item 10) and `feature-execute/SKILL.md` §3 step 7 (Commit) | feature-plan: "Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319)." feature-execute: "Chain a commit after a check with `&&`, never `;` (L319)." README owner: `feature-plan/SKILL.md` |
+| L320 | Fold | `docs/ai-development-flow.md` §8.2, after the L317 sentence (review F2: the rule is about writing an explicit CI check, so it sits with the list of explicit checks; moved from `check-conventions.md`) | "Decide a protected-path rule from the changed paths under the folder, not from parsed content (L320, ADR 0019)." README owner: `docs/ai-development-flow.md` |
 
 ## Execution Context
 
