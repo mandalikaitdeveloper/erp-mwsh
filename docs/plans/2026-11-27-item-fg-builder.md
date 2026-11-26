@@ -53,7 +53,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-27)
 - Transport: `orca`
 - Orchestrator: this session (`claude:opus`)
 - Doc author: this session (`claude:opus`)
@@ -83,3 +83,4 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review ARC | – | claude:opus | plan commit | feature-plan checklist | pass | Every builder Elements row maps to T3–T5; AC21a, AC1, AC3, AC20a in T5; QA group covers AC1–AC21a and BR1–BR19 |
+| start-bundle | – | user | 9f12d6014 | AskUserQuestion | approved | Module docs, plan 1, plan 1a approved; mode 1 (2026-11-27) |

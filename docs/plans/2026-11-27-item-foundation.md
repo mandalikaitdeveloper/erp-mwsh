@@ -72,7 +72,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-27)
 - Transport: `orca`
 - Orchestrator: this session (`claude:opus`, Claude Code 2.1.325)
 - Doc author: this session (`claude:opus`)
@@ -108,3 +108,4 @@ Notes:
 | self-review ARC | – | claude:opus | b57c71b6d → plan commit | feature-plan checklist | pass | Owner, REQUIRED SKILL, Rules, Verification per task; groups end with self-review and hand-off; AC1–AC21 mapped (AC21a in plan 1a); no two tracks share a path (plan 1a writes `features/item/components/` after this plan merges); S01 owner decision in N2 |
 | review-PLAN | r1 | codex:gpt-6-luna (high) | 088206e95 | Orca worker `ctx_1f94b37bb027` | REVISE, 4 medium open | `docs/reviews/2026-11-27-item-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | 1b314d4a7 | Orca worker `ctx_e85800fba76e` | APPROVED, 0 open | same file, Round 2 |
+| start-bundle | – | user | 9f12d6014 | AskUserQuestion | approved | Module docs, plan 1, plan 1a approved; mode 1 (2026-11-27) |
