@@ -19,7 +19,6 @@ Judge a plan gate on the plan state in each commit's parent, never on the first 
 ## Guard
 
 ADR 0018 D5 keeps a map of plan file → approved and tests it before each commit. Tests AC1, AC4, AC8, and AC10 in `scripts/__tests__/check-plan-gate.test.ts` (task T5) prove it.
-Until T5 is built, the guard is the ADR text: none yet in code.
 
 ## Evidence
 

@@ -1,6 +1,6 @@
 # 0018 Agent plan gate check and OpenCode agent override
 
-Status: Proposed (2026-11-26, branch `docs/agent-boot-sequence`; plan
+Status: Accepted (2026-11-26, T6; proposed 2026-11-26, branch `docs/agent-boot-sequence`; plan
 `docs/plans/2026-11-26-agent-boot-sequence.md`, issue #477, PR #476).
 
 ## Context
