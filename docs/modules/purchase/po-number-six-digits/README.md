@@ -169,7 +169,7 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 | C6 | States and transitions | Clear | Unchanged; number change block stays (`purchase-order.shared.ts:843`) |
 | C7 | UX flow and list mode | Clear | Amend form input only; list mode unchanged |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB4, AC6, AC7, AC15–AC17 |
-| C9 | Integrations and background work | Partial | ERP side accepts any 1–20 character number (`integration/purchase-order/purchase-order.schema.ts:25`); the QC app pulls and shows PO data (user); its storage width and format check are unknown → ASSUMPTION A1 |
+| C9 | Integrations and background work | Clear | ERP side accepts any 1–20 character number (`integration/purchase-order/purchase-order.schema.ts:25`); the QC app pulls and shows PO data (user); not built yet; it must take `po_number` as text of up to 20 characters (user, Clarifications) |
 | C10 | Non-functional, privacy, compliance | Clear | `VarChar(20)` fits 16 and 17 characters; audit keeps old numbers (S02) |
 | C11 | Impact on modules and the contract | Clear | `@erp/shared` number schemas, purchase, qc/incoming read, integration read, forecast/rm sort |
 | C12 | Terminology | Clear | "PO number", "Purchase receipt" (`docs/product-context.md`); "retired number" from po-number-edit |
@@ -189,14 +189,14 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 - Q7: Manual input width → A: 6 digits only (user)
 - Q: Ready → A: ya (user)
 - Q: Does the QC app check the PO number format? → A: the QC app pulls the PO data from the ERP after the QC incoming is confirmed, and shows it for its own process (user). The integration API sends `po_number` only; no `receipt_number` leaves the ERP (`apps/api/src/modules/integration/purchase-order/`)
-- ASSUMPTION A1: the QC app stores `po_number` in a field of at least 16 characters and has no 4-digit format check; it treats the number as text, like the ERP integration schema → the start bundle shows it; the user confirms in the QC app before release
+- Q: Does the QC app source exist? → A: not built yet (user). A1 closes: the QC app is built after this change. Its requirement: store and show `po_number` as text of up to 20 characters, with no fixed digit count, the same bound as `integration/purchase-order/purchase-order.schema.ts:25`
 
 ## Ready
 
-Ready: 2026-11-26, user — the Definition of Ready holds (`feature-discovery` step 7). ASSUMPTION A1 stays open; the start bundle shows it.
+Ready: 2026-11-26, user — the Definition of Ready holds (`feature-discovery` step 7). No ASSUMPTION is open.
 
 Next: SA (`ui.md` requirements for the amend number input, `feature-design` step 6 part A).
 
 ## Open questions
 
-- None besides ASSUMPTION A1.
+- None.
