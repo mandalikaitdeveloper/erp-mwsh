@@ -117,8 +117,8 @@ and T9 in one track (`be`), in order.
 - QA report: `docs/qa/2026-11-26-po-number-six-digits.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `c5dad6b2c` (plan approval commit c5dad6b2c; HEAD before the first task)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): dedicated Redis `127.0.0.1:6391` (no persistence; every index on 6379 is claimed by other apps). contract = `flamboyan_po6_contract` / `flamboyan_po6_contract_test`, `.env` REDIS_DB 3, `.env.test` REDIS_DB 1, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Add-PO-Number-legth`. be = `flamboyan_po6_be` / `flamboyan_po6_be_test`, `.env` REDIS_DB 4, `.env.test` REDIS_DB 2, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/po6-be` (created at the contract SHA). fe = Vitest only, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/po6-fe`. The orchestrator reuses the be slot in O7 only after the be track settles. No API or Vite server is started
 
 ## GitHub
 
@@ -137,3 +137,5 @@ and T9 in one track (`be`), in order.
 | review-PLAN | r1 | codex:gpt-6-luna (high), orca | 348c631a7 | `.agents/prompt-review.md` PLAN | REVISE, 0 high 2 medium 1 low | `docs/reviews/2026-11-26-po-number-six-digits-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high), orca | 558af7e2d | `.agents/prompt-review.md` PLAN, delta | APPROVED, 0 open | `docs/reviews/2026-11-26-po-number-six-digits-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6-luna (high), orca | 8245c5079 | `.agents/prompt-review.md` PLAN, fix-only delta | APPROVED (1 low, fixed in the approval commit) | `docs/reviews/2026-11-26-po-number-six-digits-plan-r3.md` |
+| smoke | O3 | opencode 2.4.2:9inf/deepseek-v4.1-flash-1017, orca 1.4.277 | c5dad6b2c | probe spec (`orchestrator/references/transports.md` §4) | pass | Commits 7380c549a, d5e2a90b8 on a throwaway branch; bun, git, pg_isready, redis-cli exit 0; no file left. Orca did not deliver the spec to the OpenCode TUI: the orchestrator sent the preamble plus spec file with `orca terminal send` (memory recipe 2026-11-24) |
+| smoke | O3 | claude 2.1.325:haiku, orca 1.4.277 | c5dad6b2c | probe spec | pass | Commits 3497cede0, d1938fb0e; all exit 0; no file left |
