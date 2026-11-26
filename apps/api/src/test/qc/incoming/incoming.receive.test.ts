@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as ledger from "../../../lib/stock-ledger.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
@@ -51,7 +51,7 @@ describe("QC receive into HOLD (QC-02, QC-03, QC-04)", () => {
         expect(received.version).toBe(2);
         expect(received.received_on).toBe(jakartaDate());
         expect(received.po).toMatchObject({ status: "PARTIALLY_RECEIVED", version: 2 });
-        expect(received.receipt?.receipt_number).toMatch(/^RCV-\d{6}-\d{4}$/);
+        expect(received.receipt?.receipt_number).toMatch(/^RCV-\d{6}-\d{6}$/);
         const lot = received.items?.[0]?.lots[0];
         expect(lot).toMatchObject({ received_qty: 60, accepted_qty: 60, hold_qty: 60, good_qty: 0, reject_qty: 0, counted_at: null });
         expect(lot?.lot_code).toMatch(/^LOT-\d{6}-\d{5}$/);
@@ -195,5 +195,63 @@ describe("QC receive idempotency, versions, and rollback (QC-22)", () => {
         const incoming = await arrival(ctx, [60]);
         const localOnly = staffActor([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS]);
         await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }]), localOnly)).rejects.toMatchObject({ statusCode: 403 });
+    });
+});
+
+// T7 (BR2, BR3): the posted Purchase receipt takes the six-digit form of its month.
+describe("T7: six-digit Purchase receipt number", () => {
+    afterEach(() => { setSystemTime(); });
+
+    test("AC4: no sequence row of 202612 gives RCV-202612-000001 (17 characters)", async () => {
+        setSystemTime(new Date("2026-12-02T03:00:00.000Z"));
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+
+        const { incoming: received } = await incomingService.receive(
+            incoming.slug,
+            receiveInput(ctx, [{ qty: 60 }], { received_on: "2026-12-02" }),
+            SYSTEM_ACTOR,
+        );
+
+        expect(received.receipt?.receipt_number).toBe("RCV-202612-000001");
+        expect(received.receipt?.receipt_number).toHaveLength(17);
+    });
+
+    test("AC7: RCV next_value 999999 gives RCV-YYYYMM-999999, the last number under the six-digit cap", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+        const periodKey = jakartaDate().slice(0, 7).replace("-", "");
+        const where = { document_type_period_key: { document_type: "RECEIPT" as const, period_key: periodKey } };
+        const saved = await prisma.purchaseDocumentSequence.findUnique({ where });
+        await prisma.purchaseDocumentSequence.upsert({ where, create: { ...where.document_type_period_key, next_value: 999_999 }, update: { next_value: 999_999 } });
+        try {
+            // The old 9999 cap would refuse this number; the six-digit cap issues it.
+            const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }]), SYSTEM_ACTOR);
+
+            expect(received.receipt?.receipt_number).toBe(`RCV-${periodKey}-999999`);
+            expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
+        } finally {
+            if (saved) await prisma.purchaseDocumentSequence.update({ where, data: { next_value: saved.next_value } });
+            else await prisma.purchaseDocumentSequence.delete({ where });
+        }
+    });
+
+    test("AC7: RCV next_value 1000000 gives 409 PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED and creates no receipt", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+        const where = { document_type_period_key: { document_type: "RECEIPT" as const, period_key: jakartaDate().slice(0, 7).replace("-", "") } };
+        const saved = await prisma.purchaseDocumentSequence.findUnique({ where });
+        await prisma.purchaseDocumentSequence.upsert({ where, create: { ...where.document_type_period_key, next_value: 1_000_000 }, update: { next_value: 1_000_000 } });
+        try {
+            await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }]), SYSTEM_ACTOR))
+                .rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED", message: "Nomor receipt bulanan sudah habis" });
+
+            expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+            expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { status: true, version: true } }))
+                .toEqual({ status: "ORDERED", version: 1 });
+        } finally {
+            if (saved) await prisma.purchaseDocumentSequence.update({ where, data: { next_value: saved.next_value } });
+            else await prisma.purchaseDocumentSequence.delete({ where });
+        }
     });
 });

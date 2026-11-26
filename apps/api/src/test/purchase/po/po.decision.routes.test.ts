@@ -104,12 +104,12 @@ const post = (token: string | null, slug: string, action: "submit" | "approve", 
     });
 const keyed = (version: number) => ({ expected_version: version, idempotency_key: crypto.randomUUID() });
 const activityCount = (email: string) => prisma.loggingActivity.count({ where: { email } });
-/** Runs `call` with the monthly PO sequence of the draft's month past 9999, then restores it. */
+/** Runs `call` with the monthly PO sequence of the draft's month past 999999, then restores it. */
 async function withExhaustedPoSequence(slug: string, call: () => Promise<void>): Promise<void> {
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { po_date: true } });
     const where = { document_type_period_key: { document_type: "PO" as const, period_key: po.po_date.toISOString().slice(0, 7).replace("-", "") } };
     const saved = await prisma.purchaseDocumentSequence.findUnique({ where });
-    await prisma.purchaseDocumentSequence.upsert({ where, create: { ...where.document_type_period_key, next_value: 10_000 }, update: { next_value: 10_000 } });
+    await prisma.purchaseDocumentSequence.upsert({ where, create: { ...where.document_type_period_key, next_value: 1_000_000 }, update: { next_value: 1_000_000 } });
     try {
         await call();
     } finally {
@@ -247,7 +247,7 @@ describe("POST /:slug/submit (AC20)", () => {
         expect(res.status).toBe(200);
     });
 
-    test("409 CONFLICT when the monthly PO number passes 9999 (flag off)", async () => {
+    test("409 CONFLICT with the cap message when the monthly PO number passes 999999 (flag off)", async () => {
         const slug = await draft();
         setFlag(false);
 
@@ -255,7 +255,7 @@ describe("POST /:slug/submit (AC20)", () => {
             const res = await post(publishToken, slug, "submit", keyed(1));
 
             expect(res.status).toBe(409);
-            expect(await res.json()).toMatchObject({ code: "CONFLICT" });
+            expect(await res.json()).toMatchObject({ code: "CONFLICT", message: "Nomor dokumen bulan ini sudah melebihi batas (999999)" });
         });
     });
 
@@ -416,7 +416,7 @@ describe("POST /:slug/approve (AC20)", () => {
         expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
     });
 
-    test("409 CONFLICT when the monthly PO number passes 9999", async () => {
+    test("409 CONFLICT with the cap message when the monthly PO number passes 999999", async () => {
         const slug = await draft();
         const version = await pendingVersion(slug);
 
@@ -424,7 +424,9 @@ describe("POST /:slug/approve (AC20)", () => {
             const res = await post(superToken, slug, "approve", keyed(version));
 
             expect(res.status).toBe(409);
-            expect(await res.json()).toMatchObject({ code: "CONFLICT" });
+            expect(await res.json()).toMatchObject({ code: "CONFLICT", message: "Nomor dokumen bulan ini sudah melebihi batas (999999)" });
+            expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { status: true, po_number: true } }))
+                .toEqual({ status: "PENDING_APPROVAL", po_number: null });
         });
     });
 });

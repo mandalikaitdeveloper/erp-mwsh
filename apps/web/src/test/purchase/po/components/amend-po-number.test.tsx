@@ -137,28 +137,40 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
 
         pickDay("2026-10-31");
         fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        // The prefix sits in the same control row as the four-digit input.
-        expect(screen.getByLabelText("Empat digit nomor PO").parentElement?.textContent).toContain("PO-202610-");
-        fireEvent.change(screen.getByLabelText("Empat digit nomor PO"), { target: { value: "0050" } });
+        // The prefix sits in the same control row as the six-digit input.
+        expect(screen.getByLabelText("Enam digit nomor PO").parentElement?.textContent).toContain("PO-202610-");
+        fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: "000050" } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
-        expect(amendMock.mock.calls[0]![1]).toMatchObject({ po_date: "2026-10-31", po_number: "PO-202610-0050" });
+        expect(amendMock.mock.calls[0]![1]).toMatchObject({ po_date: "2026-10-31", po_number: "PO-202610-000050" });
     });
 
-    // F1 (DS-O04): a manual number that is not exactly four digits is a field error, and the amend is not sent.
-    test.each(["", "1", "123"])("the manual toggle with %j digits shows Isi 4 digit nomor PO on the field and sends nothing", async (digits) => {
+    // BR6 (ui.md Manual number input): the input keeps digits only and stops at six characters.
+    test("the manual number input keeps six digits, drops non-digits and stops at six characters", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
         fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        if (digits !== "") fireEvent.change(screen.getByLabelText("Empat digit nomor PO"), { target: { value: digits } });
+        const input = screen.getByLabelText("Enam digit nomor PO") as HTMLInputElement;
+        expect(input.maxLength).toBe(6);
+        fireEvent.change(input, { target: { value: "12a34b5678" } });
+        expect(input.value).toBe("123456");
+    });
+
+    // AC13 (BR6, ui.md Field error, client): fewer than six digits is a field error, and no request is sent.
+    test.each(["", "1", "1234"])("the manual toggle with %j digits shows Isi 6 digit nomor PO on the field and sends nothing", async (digits) => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
+        if (digits !== "") fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: digits } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
-        const field = screen.getByLabelText("Empat digit nomor PO").parentElement;
-        expect(await within(field!).findByText("Isi 4 digit nomor PO")).toBeDefined();
+        const field = screen.getByLabelText("Enam digit nomor PO").parentElement;
+        expect(await within(field!).findByText("Isi 6 digit nomor PO")).toBeDefined();
         expect(screen.queryByText("Periksa data amend")).toBeNull();
         expect(amendMock).not.toHaveBeenCalled();
     });
@@ -170,13 +182,26 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
 
         pickDay("2026-10-31");
         fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        fireEvent.change(screen.getByLabelText("Empat digit nomor PO"), { target: { value: "0005" } });
+        fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: "000005" } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
-        const field = screen.getByLabelText("Empat digit nomor PO").parentElement;
+        const field = screen.getByLabelText("Enam digit nomor PO").parentElement;
         expect(await within(field!).findByText(message)).toBeDefined();
+    });
+
+    // Q3 (live QA): the summary shows the prefix until six digits are typed, not the partial number.
+    test("the summary keeps the prefix while the manual number has four digits (Q3)", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
+        fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: "1234" } });
+
+        const summary = screen.getByLabelText("Ringkasan amend");
+        expect(summary.textContent).toContain("PO-202611-0007 → PO-202610-…");
+        expect(summary.textContent).not.toContain("PO-202610-1234");
     });
 
     test("the summary lists the PO date and the PO number as before and after values", () => {

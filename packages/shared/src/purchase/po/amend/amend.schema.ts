@@ -8,7 +8,7 @@ import {
   PurchasePositiveMoneySchema,
   PurchaseQuantitySchema,
 } from "../po.schema.js";
-import { PurchaseOrderNumberSchema } from "../po-date-rule.js";
+import { ManualPurchaseOrderNumberSchema } from "../po-date-rule.js";
 
 const uniqueBy = <T>(key: (row: T) => string | undefined, field: string, message: string) =>
   (rows: readonly T[], ctx: z.RefinementCtx): void => {
@@ -48,7 +48,8 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   expected_delivery_date: zDate.nullable().optional(),
   // PO number edit (BR2, BR3, BR10): the service checks the date rule, the number month, and uniqueness.
   po_date: zDate.optional(),
-  po_number: PurchaseOrderNumberSchema.optional(),
+  // A manual number takes exactly six sequence digits (BR6).
+  po_number: ManualPurchaseOrderNumberSchema.optional(),
   currency: z.enum(SupplierCurrency).optional(),
   // Negotiated rate; without it a currency change takes the master rate it previewed.
   exchange_rate: PurchaseExchangeRateSchema.optional(),

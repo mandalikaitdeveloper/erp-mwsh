@@ -905,6 +905,7 @@ export const getForecastRmOpenPo = async (
                 poi.rm_uom_snapshot,
                 po.slug AS po_slug,
                 po.po_number,
+                po.po_number_sort,
                 po.status::text AS po_status,
                 po.po_date,
                 COALESCE(poi.expected_delivery_date, po.expected_delivery_date)
@@ -924,6 +925,7 @@ export const getForecastRmOpenPo = async (
                 si.id AS po_item_id,
                 si.po_slug,
                 si.po_number,
+                si.po_number_sort,
                 si.po_status,
                 si.po_date,
                 si.expected_delivery_date,
@@ -949,7 +951,7 @@ export const getForecastRmOpenPo = async (
             COUNT(*) OVER()::int AS total_count
         FROM lines
         WHERE lines.open_qty > 0
-        ORDER BY lines.po_date ASC, lines.po_number ASC NULLS LAST, lines.po_item_id ASC
+        ORDER BY lines.po_date ASC, lines.po_number_sort ASC NULLS LAST, lines.po_item_id ASC
         LIMIT ${take} OFFSET ${skip}
     `);
 
