@@ -26,7 +26,7 @@ Entry: the sidebar menu "Finish Goods" opens the list with type FG; "Raw Materia
 |---|---|---|---|---|
 | `/item/fg` (`app/(application)/item/fg/index.tsx`) | FG item list | `item:fg:read` | create, edit, bulk status (`item:fg:write`); Trash, restore, Clean Trash (`item:fg:delete`); export (`item:fg:read`) | planned |
 | `/item/fg/import` | FG item import | `item:fg:read` | execute (`item:fg:write`) | planned |
-| `/item/fg/builder` (search `id` for edit) | FG Builder: create and edit an FG item | `item:fg:write` | save (`item:fg:write`) | planned (plan 1a) |
+| `/item/fg/builder` (search `id` for edit) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit (with `id`): `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | planned (plan 1a) |
 | `/item/rm` (`app/(application)/item/rm/index.tsx`) | RM item list | `item:rm:read` | create, edit, bulk status (`item:rm:write`); Trash, restore, Clean Trash (`item:rm:delete`); export (`item:rm:read`) | planned |
 | `/item/rm/import` | RM item import | `item:rm:read` | execute (`item:rm:write`) | planned |
 
@@ -61,7 +61,7 @@ Paginasi @muted
 | Selection + Ubah Status | count selected | → Bulk status dialog → `PATCH /api/app/item/{fg,rm}/status` | write | AC8 |
 | Export CSV, CSV Terpilih | – | `POST /api/app/item/{fg,rm}/report/csv` (`scope` ALL or SELECTED) | read | AC14 |
 | Import | – | → `/item/{fg,rm}/import` | read | AC12 |
-| Empty state | "Belum Ada Produk" / "Belum Ada Bahan Baku"; Sampah: "Sampah Produk Kosong" / "Sampah Bahan Baku Kosong" | – | read | – |
+| Empty state (DS-W05) | Headline "Belum Ada Produk" / "Belum Ada Bahan Baku"; description "Tambah item atau import CSV untuk mulai."; action Tambah (with write). Sampah: "Sampah Produk Kosong" / "Sampah Bahan Baku Kosong", description "Item yang dihapus muncul di sini.", no action | – | read | – |
 
 ### FG Builder `/item/fg/builder` (plan 1a)
 
@@ -153,5 +153,5 @@ Both entries sit in the Inventory group, right after "Daftar Produk" and "Daftar
 
 | Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| `/item/fg` | paged, ADR 0013 list window | 25 | – | 30 s | 2026-11-27, user ("follow the base code": FG list is paged) |
-| `/item/rm` | paged, ADR 0013 list window | 25 | – | 30 s | 2026-11-27, user (RM list is paged) |
+| `/item/fg` | paged, list window of ADR 0013 (`0013-list-offset-window.md`) | 25 | – | 30 s | 2026-11-27, user ("follow the base code": FG list is paged) |
+| `/item/rm` | paged, list window of ADR 0013 (`0013-list-offset-window.md`) | 25 | – | 30 s | 2026-11-27, user (RM list is paged) |

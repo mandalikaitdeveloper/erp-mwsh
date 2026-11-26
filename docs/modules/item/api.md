@@ -7,17 +7,17 @@ FG items and RM items have the same endpoint set under two base paths. `{type}` 
 | GET | `/api/app/item/{type}` | List, page and take (D10, ADR 0013 list window) | `item:{type}:read` | 200 | 401, 403, 422 | planned |
 | GET | `/api/app/item/{type}/:id` | One item (FG Builder edit load, RM dialog) | `item:{type}:read` | 200 | 401, 403, 404, 422 | planned |
 | POST | `/api/app/item/{type}` | Create | `item:{type}:write` | 201 | 401, 403, 409, 422 | planned |
-| PUT | `/api/app/item/{type}/:id` | Edit; the type never changes (BR1) | `item:{type}:write` | 200 | 401, 403, 404, 409, 422 | planned |
+| PUT | `/api/app/item/{type}/:id` | Edit with the expected `version` (D12); the type never changes (BR1) | `item:{type}:write` | 200 | 401, 403, 404, 409, 422 | planned |
 | PATCH | `/api/app/item/{type}/status` | Bulk status, at most 500 ids | `item:{type}:write` | 200 | 401, 403, 409, 422 | planned |
-| DELETE | `/api/app/item/{type}/:id` | Move to Trash | `item:{type}:delete` | 200 | 401, 403, 404 | planned |
-| PATCH | `/api/app/item/{type}/:id/restore` | Restore from Trash | `item:{type}:delete` | 200 | 401, 403, 404 | planned |
+| DELETE | `/api/app/item/{type}/:id` | Move to Trash | `item:{type}:delete` | 200 | 401, 403, 404, 409 | planned |
+| PATCH | `/api/app/item/{type}/:id/restore` | Restore from Trash | `item:{type}:delete` | 200 | 401, 403, 404, 409 | planned |
 | DELETE | `/api/app/item/{type}/trash` | Clean Trash: delete every item of the type in Trash | `item:{type}:delete` | 200 | 401, 403 | planned |
 | POST | `/api/app/item/{type}/report/csv` | Export CSV, `scope` ALL (with the list filters) or SELECTED (ids); cap 50,000 rows (S18) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
-| POST | `/api/app/item/{type}/import/preview` | Upload a CSV, parse, store the preview | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
+| POST | `/api/app/item/{type}/import/preview` | Upload a CSV, parse, store the preview. `bodyLimit` 5 MiB, checked before parsing (S06); at most 10,000 data rows, as the RM import (`inventory/rm/import/import.service.ts:26`) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
 | GET | `/api/app/item/{type}/import/preview/:import_id` | Preview rows with their result | `item:{type}:read` | 200 | 401, 403, 404 | planned |
 | POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`) | `item:{type}:write` | 202 | 401, 403, 404, 409 | planned |
 | GET | `/api/app/item/{type}/import/status/:import_id` | Job progress and counts | `item:{type}:read` | 200 | 401, 403, 404 | planned |
-| GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — global lookup (README A3) | 200 | 401, 422 | planned |
+| GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — S01 global lookup read: add `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` (owner decision: README A3, accepted at Ready 2026-11-27). Tests: 401 without a token, 200 for a token without a permission | 200 | 401, 422 | planned |
 
 Wire names: `sku` replaces `code` and `barcode` (user, 2026-11-27). The request and response schemas live in `packages/shared/src/item/`. Create and edit take the category as a name (`category`); the service finds it or creates it (BR8). Unit and size use the existing master lookups.
 
@@ -25,7 +25,7 @@ Wire names: `sku` replaces `code` and `barcode` (user, 2026-11-27). The request 
 
 | Param | Values | Default |
 |---|---|---|
-| `page`, `take` | page ≥ 1; take 1–100; offset inside the ADR 0013 list window | 1, 25 |
+| `page`, `take` | page ≥ 1; take 1–100; offset inside the list window of ADR 0013 (`docs/architecture/0013-list-offset-window.md`) | 1, 25 |
 | `view` | `main` (live, not DISCONTINUE), `discontinue` (live, DISCONTINUE), `trash` | `main` |
 | `search` | part of `sku` or `name`, case-insensitive | – |
 | `category_id`, `status` | an item category id; one `ItemStatus` value | – |
@@ -41,11 +41,29 @@ One column set per type for the import template, the import, and the export (BR1
 | FG | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `SIZE`, `GENDER`, `DESCRIPTION` |
 | RM | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `MIN STOCK`, `OTHERS`, `DESCRIPTION` |
 
+## Import status
+
+`GET /api/app/item/{type}/import/status/:import_id` answers this DTO (schema in `packages/shared/src/item/`):
+
+| Field | Meaning |
+|---|---|
+| `import_id` | The preview id |
+| `state` | `queued`, `running`, `completed`, or `failed` |
+| `total` | Data rows in the file |
+| `processed` | Rows handled so far |
+| `created`, `updated`, `restored` | Rows per result |
+| `failed` | Rows with a row error at execute |
+| `errors` | At most 100 entries: `row` (file row number), `sku`, `message` |
+| `failed_reason` | Set when `state` is `failed` |
+
 ## Error cases
 
 | Status | `code` | When | Status |
 |---|---|---|---|
 | 409 | `SKU_TAKEN` | The SKU belongs to another item, of any type, live or in Trash (BR2); `details` names the field `sku` | planned |
+| 409 | `STALE_VERSION` | The edit sends a `version` that is not the stored one (D12) | planned |
+| 409 | `CONFLICT` | Trash of an item in Trash, restore of a live item; bulk status with a missing or trashed item (the message lists the SKUs) | planned |
+| 413 | `PAYLOAD_TOO_LARGE` | Import file over 5 MiB or over 10,000 data rows; export over 50,000 rows | planned |
 | 409 | `IMPORT_RUNNING` | Execute of an import that already runs or finished (AB5) | planned |
 | 422 | `VALIDATION_ERROR` | A field fails the shared schema, a field of the other type is sent (BR6), or `status` is not an `ItemStatus` value | planned |
 | 404 | `NOT_FOUND` | The id does not exist, or belongs to the other type | planned |

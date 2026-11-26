@@ -31,7 +31,7 @@ Discovery on `origin/main` 93903b7bb, 2026-11-27.
 - Exists: RM fields: `barcode` (unique, 50 chars, optional), `slug`, `name`, `min_stock`, `unit_id`, `raw_mat_categories_id`, `is_others` (`schema.prisma:949`).
 - Exists: FG and RM categories have no CRUD screen. `master/fg-category` has only `GET /` (`apps/api/src/modules/application/master/fg-category/`); forms and imports create categories on the fly. The FG and RM category lists are global lookups without `requirePerm` (AGENTS.md → Backend rules, BSEC001).
 - Exists: FG and RM routes use three keys each: `read`, `write`, `delete` (`inventory/fg/*.route.ts`, `inventory/rm/*.route.ts`; `packages/shared/src/rbac/permissions.ts:49-61`). Import runs under `write`, export under `read`.
-- Exists: the FG and RM lists use paged mode (`apps/web/src/features/inventory/fg/components/index.tsx`, `.../rm/components/index.tsx`). ADR 0013 bounds every paged list with a 10,000-row list window (`docs/architecture/0013-list-window.md`).
+- Exists: the FG and RM lists use paged mode (`apps/web/src/features/inventory/fg/components/index.tsx`, `.../rm/components/index.tsx`). ADR 0013 bounds every paged list with a 10,000-row list window (`docs/architecture/0013-list-offset-window.md`).
 - Exists: the RM barcode refuses a leading `'`, `=`, `+`, `-`, `@`, tab, or CR (`packages/shared/src/inventory/rm/rm.schema.ts:54`).
 - Exists: D11 requires, for a new soft-delete table, a partial index on active rows and a retention job: archive unreferenced rows after 90 days, hard-delete archive rows after 365 days (`.agents/skills/backend-dev-flow/references/rules.md:119`).
 - Exists: RM import revives a trashed RM with the same barcode (`inventory/rm/import/bulk/bulk.upsert.ts:183`).
@@ -129,6 +129,7 @@ Out of scope (slice 1):
 | AC17 | BR15 | Given role "Staff Gudang" with `inventory:fg:read` and `inventory:rm:write`, when the slice is deployed, then the role has `item:fg:read` and `item:rm:write`, and no other new key | - | migration test |
 | AC18 | BR13 | Given a user with `item:fg:read`, when the sidebar renders, then it shows the new FG item menu beside "Daftar Produk" | sidebar | UI test |
 | AC19 | BR16 | Given 30 FG items, when the list opens with 25 rows per page, then page 2 shows 5 rows | FG item screen | route test |
+| AC20a | BR5 | Given FG item `GOR-30` at version 3, when one editor saves with version 3 and a second editor then saves with version 3, then the first save succeeds and the second answers 409 `STALE_VERSION` | `/item/fg/builder` | route test |
 | AC20 | BR17 | Given an FG item edit, when it saves, then the activity log has one row with the old and new values | - | route test |
 | AC21a | BR19 | Given the FG item list, when an editor clicks Tambah, then the FG Builder page opens with the steps Identitas, Detail, Review; on the RM item list, Tambah opens a dialog | `/item/fg`, `/item/rm` | UI test |
 | AC21 | BR18 | Given the API test suite of every existing module, when it runs after slice 1, then it passes without a change to those modules' code | - | full `bun run --cwd apps/api test` |
@@ -141,6 +142,7 @@ Out of scope (slice 1):
 | AB2 | Type switch through the API | A client sends `type` or a field of the other type on edit | Refused or ignored as AC2 and AC3; the stored type never changes | BR1, BR6 | route test | planned |
 | AB3 | Cross-type access | A user with `item:rm:write` calls the FG item update with an FG item id | 403 | BR14 | route test | planned |
 | AB4 | Formula in CSV export | An item name starts with `=` | The export escapes it | BR11, export-csv | export test | planned |
+| AB6 | Lost update | Two editors open the same item; both save | The second save answers 409 `STALE_VERSION`; the first change stays | D12 | route test | planned |
 | AB5 | Import double execute | The same import is executed twice | One effect; the second answers the existing job result | S11 | import test | planned |
 
 ## SOP decisions
@@ -149,9 +151,12 @@ Out of scope (slice 1):
 |---|---|---|
 | D11 | `items`: soft delete + Trash + `items_archive` + retention job. `item_categories`: no delete path in this slice; FK Restrict protects used rows | User chose Trash; D11 rules for a new soft-delete table; no category screen (BR8) |
 | D13 | SKU unique key; a CHECK keeps the type fields by type | BR2, BR6 |
+| D12 | Edit sends the expected `version`; a stale one answers 409 `STALE_VERSION`. Trash and restore are conditional writes; a wrong state answers 409. Bulk status locks the rows in id order (D14) | DESIGN review r1 F2 |
+| D09 | The import worker uses a fixed number of queries per batch of 500 rows, none per row | DESIGN review r1 F3 |
+| S06 | Import preview: `bodyLimit` 5 MiB before parsing, at most 10,000 data rows | DESIGN review r1 F5 |
 | H06 | New paths only. No existing contract changes | BR18 |
 | S01 | Every item route has `requirePerm` with `item:fg:*` or `item:rm:*`. The category list is a global lookup like the FG and RM category lists | BR14; ASSUMPTION A3 |
-| Rollout | Each slice merges to `main` and goes to staging. Production gets the item module only after the last slice | user, 2026-11-27 |
+| Rollout | Each slice merges to `main`. The product is in development; `main` deploys to staging only (user, 2026-11-27). Production gets the item module only after the last slice | user, 2026-11-27 |
 
 ## Coverage
 
@@ -214,7 +219,7 @@ Round 4 (design):
 - Q: Where does the FG Builder go? → A: Its own plan 1a, on the same branch as plan 1 (user).
 - ASSUMPTION A1: the type of an item cannot change after create. A wrong type is fixed by Trash and a new item.
 - ASSUMPTION A2: RM items use the same three statuses as FG items, and any status can change to any other, as FG today.
-- ASSUMPTION A3: the item category list is a global lookup without `requirePerm`, like the FG and RM category lists (BSEC001 allowlist entry).
+- ASSUMPTION A3: the item category list is a global lookup without `requirePerm`, like the FG and RM category lists. Accepted at Ready; this is the owner decision that adds `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` (`scripts/check-security-quality.ts`, `.agents/skills/backend-dev-flow/references/rules/security.md` → S01).
 - ASSUMPTION A4: an import row whose SKU belongs to a trashed item of the same type restores it, as the RM import does today.
 - ASSUMPTION A5: the new keys are granted by a data migration to each role that holds the matching old key, at the same action.
 - ASSUMPTION A6: SKU equality is exact and case-sensitive, as the current unique keys on FG code and RM barcode.

@@ -19,10 +19,11 @@ erDiagram
     int unit_id FK
     ItemStatus status
     string description "nullable"
-    int size_id "FG only, nullable"
+    int size_id "FG only, required for FG"
     GENDER gender "FG only, required for FG"
     decimal min_stock "RM only, nullable"
     boolean is_others "RM only, required for RM"
+    int version "optimistic lock (D12)"
     datetime deleted_at "Trash"
   }
   item_categories {
@@ -42,7 +43,7 @@ erDiagram
 
 CHECK `items_type_fields_check` (migration SQL, D13; `schema.prisma` does not show it, L261):
 
-- `type = 'FG'`: `gender IS NOT NULL`, `min_stock IS NULL`, `is_others IS NULL`.
+- `type = 'FG'`: `size_id IS NOT NULL`, `gender IS NOT NULL`, `min_stock IS NULL`, `is_others IS NULL`.
 - `type = 'RM'`: `gender IS NULL`, `size_id IS NULL`, `is_others IS NOT NULL`.
 
 CHECK `items_min_stock_check`: `min_stock IS NULL OR min_stock >= 0`.
@@ -89,3 +90,4 @@ The type cannot change (BR1): the service never writes `type` on update, and a t
 - The SKU is stored as entered after trim; equality is exact (README A6).
 - The partial index on live rows and the unique key on `sku` (all rows, Trash included) together give BR2: a trashed item keeps its SKU until Clean Trash or retention removes the row.
 - `min_stock` uses `Decimal(18,2)`, as `raw_materials.min_stock`.
+- `version` starts at 1 and every edit, status change, Trash, and restore increments it in the same conditional write (D12).
