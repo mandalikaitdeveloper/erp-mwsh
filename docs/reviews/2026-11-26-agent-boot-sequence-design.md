@@ -58,3 +58,17 @@ Reviewed commit: `494315487` · Diff: `41cd6e831..494315487` · Reviewer: codex:
 | F9 | low | A sentence in ADR D1 is longer than 25 words | Accepted. D1 is split |
 
 Candidate lessons: F3 gives L317 (design slip of a gate; not a one-step slip).
+
+## Standard DESIGN+PLAN review, round 2 (the last round of the cap)
+
+Reviewed commit: `af3b41745` · Delta: `494315487..af3b41745` · Verdict: **REVISE** (1 finding). F1 to F9 are fixed. The reviewer ran D5 by hand on the branch history: T4 to T10 work waits for the start bundle.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| F10 | medium | T4 Verification does not list untracked files; the ablation can pass while the model creates a new code file | Accepted. T4 adds `git ls-files --others --exclude-standard` |
+
+Candidate lessons: none (one-step wording gap in a Verification).
+
+## Closing round (scope: the fix diff of F10 only; `review-loop.md` step 7)
+
+See below once the reviewer answers.
