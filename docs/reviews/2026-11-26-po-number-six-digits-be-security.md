@@ -10,8 +10,8 @@ Rules: S01, S05, S09, S10–S14, S17, S20, S22, D04, D05, D09, D10, D12–D14, H
 Scope: apps/api (`src/modules/application/purchase/internal/purchase-document-number.shared.ts`, `purchase/internal/purchase-order.shared.ts`, `purchase/internal/purchase.coverage.shared.ts`, `purchase/po/approval/approval.service.ts`, `purchase/po/amend/amend.service.ts`, `purchase/po/amend/amend.utils.ts`, `purchase/po/po.service.ts`, `forecast/rm/internal/rm-forecast.read.shared.ts`, and their tests) and the contract it uses (`apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261126111219_po_number_six_digits/`, `packages/shared/src/purchase/po/`). 21 changed files under `apps/api`, 8 contract files.
 Skill: backend-security-review
 Findings: none high, medium, or 🔴. Four low observations (O1–O4), each with its disposition below.
-Remediation: none needed. This launch is a checkpoint: it fixes nothing (`orchestrator` O6).
-Re-review: `security-quality: PASS (45 changed files, 1 security scope(s))` from `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (exit 0).
+Remediation: O3 fixed in `ed068e112`; O1, O2, and O4 accepted with the orchestrator reasons below.
+Re-review: `security-quality: PASS (46 changed files, 1 security scope(s))` from `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (exit 0) after the O3 fix.
 Status: PASS
 
 ## Routes reviewed
@@ -48,33 +48,38 @@ None.
 
 ### Observations (low, dispositioned)
 
-1. **O1 — `po/amend/amend.service.ts:31-45` (D13, D14, E04): the 23505 mapping depends on the
-   adapter error shape.** Risk: `isNumberTakenError` reads `meta.driverAdapterError.cause.originalCode`
-   and matches `originalMessage`. A Prisma or adapter change would let the guard-trigger 23505 reach
-   `errorHandler` as a generic 500. It fails closed: no write, and the client still gets the fixed
-   "Internal Server Error" (`error.handler.ts:56-66`), never SQL text. Proposed fix (later): also accept
-   the `P2002` shape with `meta.target` naming `po_number`, and keep one test that asserts the 409 for
-   the trigger path. Disposition: accepted. Two tests prove the current shape
+1. **O1 — `purchase/internal/purchase-order.shared.ts:788-816` (D13, D14, E04): the 23505 mapping
+   depends on the adapter error shape.** Risk: `isNumberTakenError` reads
+   `meta.driverAdapterError.cause.originalCode` and matches `originalMessage`. A Prisma or adapter
+   change would let the guard-trigger 23505 reach `errorHandler` as a generic 500. It fails closed: no
+   write, and the client still gets the fixed "Internal Server Error" (`error.handler.ts:56-66`), never
+   SQL text. Proposed fix (later): also accept the `P2002` shape with `meta.target` naming
+   `po_number`, and keep one test that asserts the 409 for the trigger path. Disposition: accepted —
+   the mapping already handles P2002 and 23505 and fails closed. Two tests prove the current shape
    (`amend.number.test.ts:464`, `:507`).
 2. **O2 — `purchase/po/amend/amend.service.ts:126-133` with `purchase-order.shared.ts:762-775` (BR3,
    AB3): an authorized amend user can exhaust the month.** Risk: manual `PO-YYYYMM-999999` raises
    `next_value` to 1000000, so the next automatic number of that month gets 409 until the next month. It
    is a documented, tested behavior (AB3, `amend.number.test.ts:421`) and the same shape existed at the
-   9999 cap. Disposition: accepted by design (module README SOP decisions, BR3). No code change.
+   9999 cap. Disposition: accepted — documented AB3 (module README SOP decisions, BR3). No code change.
 3. **O3 — `purchase/po/approval/approval.service.ts:71-83` (D13): the approval path has no 23505
    mapping.** Risk: the guard trigger can fire on the automatic number of an approval. That path has no
    catch, so an inconsistent-data collision returns 500 instead of 409. It fails closed: the
    transaction rolls back, no number and no status change, and no SQL text leaves the API. The sequence
    is monotonic, so a collision needs rows that are already inconsistent. Proposed fix (later): map
-   23505 there to the same fixed 409. Disposition: accepted, low.
+   23505 there to the same fixed 409. Disposition: accepted, fixed in `ed068e112`:
+   `isNumberTakenError` and `numberTakenError` moved to
+   `purchase/internal/purchase-order.shared.ts:788-816` and both services import them; the approval
+   number write maps 23505/P2002 to the same fixed 409 (`approval.service.ts:77-91`), proven by
+   `po.approval.test.ts` (O3) with a seeded registry collision, 409 and no write.
 4. **O4 — `purchase/po/amend/amend.service.ts:57-65` (T8 deviation, S05, D12): the status gate now
    reports the number-change text on the field.** The gate answers `NUMBER_CHANGE_BLOCK_MESSAGE.STATUS`
    on `po_date` or `po_number` when the status is not `ORDERED` or `PARTIALLY_RECEIVED`. It runs after
    `assertPurchaseOrderPermission` and still throws before any write, so a caller without the category
    permission gains nothing and no state changes. It now runs before the version check, so a stale
    client on a non-amendable PO gets 422 instead of 409 `STALE_VERSION`; the write path keeps its
-   version guard (`updateMany` with `version`, `:409-430`). Disposition: accepted, no security effect.
-   Test: `amend.number.routes.test.ts:205` (AC15).
+   version guard (`updateMany` with `version`, `:409-430`). Disposition: accepted — deviation accepted
+   for AC15 with no security effect. Test: `amend.number.routes.test.ts:215` (AC15).
 
 ## Business rule coverage
 
@@ -118,7 +123,7 @@ None.
 - **Data exposure (H04, E04, S03).** `po_number_sort` never leaves the API: grep finds it only in SQL
   and in an internal select (`po.service.ts:512`, `rm-forecast.read.shared.ts:908, 928`), and every
   mapper names its fields (`po.service.ts:551-600`, `rm-forecast.read.shared.ts:958-970`). The 409
-  carries the fixed text "Nomor PO sudah dipakai" (`amend.service.ts:22-23`); the trigger's message with
+  carries the fixed text "Nomor PO sudah dipakai" (`purchase-order.shared.ts:789-790`); the trigger's message with
   the number stops at the adapter. The unhandled path returns "Internal Server Error". The activity
   description holds a slug and document numbers only (digits and hyphens).
 - **Configuration (S04, S07, S08).** No `.env`, CORS, header, or dependency change in the diff. No
@@ -174,3 +179,8 @@ None.
 2. `bun test --cwd apps/api src/test/migration/po-number-six-digits.migration.test.ts` — exit 0, 15 pass, 0 fail (CHECK bound, trigger 23505, AB1 two-transaction race).
 3. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` — exit 0.
 4. `bun run check:security -- --base "3aa2fd71491953c16460e02b82911adfdbc05de2" --head HEAD` — exit 0, `security-quality: PASS (45 changed files, 1 security scope(s))`.
+5. `bun run check:security -- --base "3aa2fd71491953c16460e02b82911adfdbc05de2" --head HEAD` after the O3 fix — exit 0, `security-quality: PASS (46 changed files, 1 security scope(s))`.
+6. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` — exit 0 (0 conventions errors, 74 arch tests pass, typecheck clean).
+7. `bun run --cwd apps/api test src/test/purchase/ src/test/qc/incoming/ src/test/integration/purchase-order.routes.test.ts src/test/forecast/rm/rm-forecast.read.shared.test.ts` — exit 0, 1441 pass, 0 fail, 93 files, 62.05 s.
+8. `bun run --cwd packages/shared test` — exit 0, 2010 pass, 0 fail, 117 files.
+9. `bun run check:parity` — exit 0, enum-parity 0 error, module-parity 0 warn.
