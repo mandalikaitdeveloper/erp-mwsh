@@ -58,11 +58,25 @@ its hand-off.
 | baseline | – | claude:claude-opus-5-5 | 70353dbc1 | `bun run --cwd apps/api build`, `bun run --cwd apps/web gate` | 2 then 0 | First run: `TS2307 jose` (host Bun 1.3.14, pin 1.4.5). After Bun 1.4.5 (user approved) and `bun install --frozen-lockfile`: gate green, 449 files, 4010 tests. Lesson L318 |
 | build | T1 | claude:claude-opus-5-5 | 70353dbc1 → 4819a3db8 | `bun run --cwd apps/web test:logic src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` | 1 then 0 | RED: import not resolved; GREEN: 6 passed. Skills: `frontend-api-client`, `frontend-testing` |
 | build | T2 | claude:claude-opus-5-5 | 4819a3db8 → T2 commit | `bun run --cwd apps/web test:ui src/test/inventory/fg` | 1 then 0 | RED: label shown with the prop false; then 22 `fg-bulk-permissions` failures (N1); GREEN: 24 files, 178 tests. `test:logic src/test/inventory`: 50 files, 358 tests. Skills: `frontend-ui`, `frontend-testing`; no lesson (N1 predicted by L074) |
+| security | T2 | claude:claude-opus-5-5 | 6754a31ff → e8451ffa3 | `bun run check:security -- --base a3e15cb8f --head HEAD` | 0 | Fast security check: no finding; [evidence](../reviews/2026-11-26-fg-ungrouped-pill-visibility-fe-security.md); `security-quality: PASS (11 changed files, 1 security scope(s))` twice |
+| verify | – | claude:claude-opus-5-5 | 6754a31ff | `frontend-verify` steps 1, 3, 5, 6 | 0 | See Record |
 
 ## Record
 
-Fast: the verify output goes here.
+Frontend verification (code at 6754a31ff; later commits change only `docs/`):
+
+- check:bun ✅ `Bun 1.4.5: sesuai packageManager`
+- contract ⏭️ skipped — `packages/shared` unchanged
+- check ✅ conventions 0 errors, 2 warn in untouched files (`forecast/components/columns.tsx` F003, `integration-client-form.schema.ts` F005; both in the baseline); arch 4 files, 10 tests; typecheck ✅
+- test:logic ✅ 450 files, 4016 tests
+- test:ui ✅ 299 files, 2915 tests
+- build ⏭️ skipped — no route, config, or dependency change
+- route tree ✅ tracked, unchanged
+- greps 6a–6i ✅ no hit (182 added lines)
+- check:security ✅ `security-quality: PASS (11 changed files, 1 security scope(s))`
+- bun audit ⏭️ skipped — no dependency change
+- browser ⏭️ skipped — not requested
 
 QA report: n/a — Fast tier, presentation-only rule on one existing column
 
-Lessons: PENDING
+Lessons: L318 (lessons.ts check ✅). Fold due: 22 active lessons.
