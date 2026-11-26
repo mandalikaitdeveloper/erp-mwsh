@@ -1,0 +1,60 @@
+# Plan: FG ungrouped pill visibility
+
+Date: 2026-11-26 · Branch: `feature/fg-ungrouped-pill-visibility` (flow §2.0) · Tier: Fast · Job: feature
+Modules: [inventory/fg](../modules/inventory/fg/README.md)
+
+## Brief
+
+- Goal: The Master FG table shows the grey pill "Belum Dikelompokkan" on every FG without an FG Grouping, also in Model. FG Grouping drives only the Percentage run, so in Model the pill reports a missing task that does not exist.
+- Expected result: The pill "Belum Dikelompokkan" shows only when FG Forecast is active and the method is Percentage. A named group pill (for example "UNISEX PARFUME") shows in every mode.
+- Non-goals: The Grup Anchor menu and its tests (anchor groups apply in every mode, anchor-group BR7 and BR11). The FG Grouping fields of the FG form (create, edit, FG Builder). The Forecast FG table (it already hides group labels). The backend and `@erp/shared`.
+
+## Design
+
+- Present code: `apps/web/src/features/inventory/fg/components/table/columns.tsx:172` renders `ForecastGroupLabel` on every row; the label falls back to "Belum Dikelompokkan" (`table/forecast-group-label.tsx:9`).
+- The Percentage run is the only engine that reads FG Grouping (`forecast.run.shared.ts:715`, `runPercentageForecastSnapshot`). Prodev reads groups in every mode, so a named group pill stays.
+- Percentage can be chosen only while FG Forecast is active (`engine-settings-section.tsx:140`). The check still reads both fields: `fg_forecast_active === true` and `forecast_method === "PERCENTAGE"`.
+- New hook in `apps/web/src/features/inventory/fg/use.fg-ungrouped-label.ts` returns that boolean. It reads `useGlobalSettings(allowed)` (`forecast/settings/use.settings.ts:150`), the same cross-feature hook import that the FG form uses (`form/forecast-group-fields.tsx:7`).
+- `allowed` = `forecast:read` or `forecast:rm:read`, the guard of `GET /api/app/forecast/settings` (`settings.route.ts:39`). Without it the query does not run (`skipToken`), so the FG page makes no 403 call.
+- Unknown method (no permission, loading, error) → the pill stays hidden. An uncertain status is safer hidden than shown.
+- `FGColumns` gets one boolean prop; the name cell renders the label when the row has a group or the prop is true. `components/index.tsx` passes the hook result.
+- `docs/modules/inventory/fg/ui.md` gets one line on the pill rule.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | hooks | `apps/web/src/features/inventory/fg/use.fg-ungrouped-label.ts`, `apps/web/src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` | `frontend-api-client`, `frontend-testing` | `bun run --cwd apps/web test:logic src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` fails first, then passes. Cases: Percentage and FG active → true; Model → false; Percentage and FG inactive → false; no forecast read permission → false and no settings request; loading → false | – |
+| T2 | fe | FE | ui | `apps/web/src/features/inventory/fg/components/table/columns.tsx`, `apps/web/src/features/inventory/fg/components/index.tsx`, `apps/web/src/test/inventory/fg/fg-group-label.test.tsx`, `docs/modules/inventory/fg/ui.md` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/inventory/fg/fg-group-label.test.tsx` fails first, then passes. Cases: prop false and no group → no "Belum Dikelompokkan"; prop false and group "UNISEX PARFUME" → the name shows; prop true and no group → "Belum Dikelompokkan" shows. Then `frontend-verify` and the Fast security check (flow §2.1). Hand-off: stop before push | T1 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: none
+- Review cap: n/a
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=solo; ARC=solo; BE=n/a; FE=solo; QA=solo
+
+A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Base commit`, or
+`Environment per track` field. `feature-execute` §1 checks only the fields above.
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — Fast tier, presentation-only rule on one existing column
+
+Lessons: PENDING
