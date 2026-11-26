@@ -10,7 +10,7 @@ Scope: apps/api (`src/lib/planning/forecast.formula.utils.ts`, `src/modules/appl
 Skill: backend-security-review
 Findings: none high or medium. L1 (low): `approved_by` and the label record intent, not consent; in solo mode the PR author can set both (abuse case AB3, ADR 0019 Consequences). L2 (low): the CI step parses JSON from the PR head on the runner; a very large fixture file costs runner memory only (the job has `timeout-minutes: 5`, read-only token).
 Remediation: none needed. L1 is a documented limit; the user's answer in the plan stays the proof of approval. L2 has no effect outside the runner.
-Re-review: forecast tests 1755 pass 0 fail (T7); golden runner 20 pass and storage test 6 pass (T8); arch 74 pass (T9); script tests 258 pass, `typecheck:scripts` 0 (T10, T11); prodev forecast 14 pass (T12); API `tsc` 0 errors; `check:conventions` 0 error; `check:security` output in the section Re-review.
+Re-review: forecast tests 1755 pass 0 fail (T7); golden runner 20 pass and storage test 6 pass (T8); arch 74 pass (T9); script tests 258 pass, `typecheck:scripts` 0 (T10, T11); prodev forecast 14 pass (T12); API `tsc` 0 errors; `check:conventions` 0 error; `check:security` PASS (21 changed files, 1 security scope) on `785f6d344`.
 Status: PASS
 
 ## Routes reviewed
@@ -75,4 +75,5 @@ No mutating endpoint changed. The fixture abuse cases of the plan:
 
 ## Re-review
 
-Filled after the `check:security` scan below.
+`bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` on `785f6d344`:
+`security-quality: PASS (21 changed files, 1 security scope(s))`.
