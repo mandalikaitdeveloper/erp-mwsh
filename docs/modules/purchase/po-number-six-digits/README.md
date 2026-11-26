@@ -129,6 +129,8 @@ Out of scope:
 |---|---|---|---|---|
 | AC1 | BR1 | Given no PO sequence row for `202612`, when the approver approves a PO with PO date 2026-12-03, then its number is `PO-202612-000001` (16 characters) | `/purchase/po` | service test |
 | AC2 | BR1, BR4 | Given the last PO number of `202611` is `PO-202611-0123` (`next_value` 124), when the approver approves a PO with PO date 2026-11-26, then its number is `PO-202611-000124` | `/purchase/po` | service test |
+| AC19 | BR1 | Given the PO approval is off and no PO sequence row for `202612`, when the user submits a PO with PO date 2026-12-04, then the PO is `ORDERED` with number `PO-202612-000001` | `/purchase/po` | service test |
+| AC20 | BR2 | Given a posted Purchase receipt `RCV-202612-000001` and the `202612` RCV `next_value` 2, when the receipt is reversed in December 2026, then the reversal number is `RCV-202612-000002` | `/purchase/po/<slug>` | service test |
 | AC3 | BR1 | Given an `ORDERED` PO without WO lines, `PO-202611-0123`, PO date 2026-11-10, and `202610` `next_value` 51, when the user amends the PO date to 2026-10-31 without a manual number, then the number is `PO-202610-000051` | `/purchase/po/<slug>` | service test |
 | AC4 | BR2 | Given no RCV sequence row for `202612`, when a Purchase receipt is posted on 2026-12-02, then its number is `RCV-202612-000001` (17 characters) | `/purchase/po/<slug>` | service test |
 | AC5 | BR3 | Given the `202612` PO `next_value` is 999999, when the approver approves a PO dated 2026-12-05, then its number is `PO-202612-999999` | - | service test |
@@ -146,13 +148,13 @@ Out of scope:
 | AC17 | BR8 | Given PO A had `PO-202611-0124` and it is now retired, when the user amends PO B with `PO-202611-000124`, then the response is 409 on `po_number` "Nomor PO sudah dipakai" | - | route test |
 | AC18 | BR9 | Given three POs in November 2026 with numbers `PO-202611-0123`, `PO-202611-000124`, and `PO-202611-000050`, and one PO `PO-202610-0999`, when the user sorts the PO list by PO number ascending, then the order is `PO-202610-0999`, `PO-202611-000050`, `PO-202611-0123`, `PO-202611-000124` | `/purchase/po` | service test |
 
-QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
+QA scope: report needed: black box AC1–AC20, white box BR1–BR9.
 
 ## Abuse cases
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Equivalent number race | Two amends in parallel ask for `PO-202611-000123` (PO B) and keep `PO-202611-0123` (PO A) or ask the same 6-digit value for two POs | One success; the other gets 409 "Nomor PO sudah dipakai"; no month holds two POs with one sequence value | D13, D14 | route test | planned |
+| AB1 | Equivalent number race | Two amends in parallel give two POs one sequence value in the two widths; or two direct SQL inserts into `purchase_order_numbers` of `PO-202611-0123` (PO A) and `PO-202611-000123` (PO B) run in parallel | Amend: one success, the other 409 "Nomor PO sudah dipakai". SQL: one commits, the other fails with 23505. No month holds two POs with one sequence value | D13, D14 | route test + parallel SQL test | planned |
 | AB2 | Old format by direct API | A client sends manual number `PO-202611-0123` to the amend endpoint, bypassing the form | 400 `VALIDATION_ERROR` on `po_number`; the number does not change | S10 | route test | planned |
 | AB3 | Cap bypass by manual number | A client sends manual number `PO-202611-999999` to push the sequence past the cap | The number is saved; the next automatic number gets 409 at the cap (BR3); no number above 999999 exists | S10, BR3 | service test | planned |
 | AB4 | Cross-scope read | An integration client without the FRAGRANCE scope asks a retired 4-digit FRAGRANCE number | 404 `NOT_FOUND`, as today | S09 | existing route test | planned |
@@ -161,10 +163,10 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D13, D14 | BR8: a service check after the lock of the sequence row of the month, plus a guard trigger on `purchase_order_numbers`; not a unique index and not a `btree_gist` exclusion constraint | The same PO may hold both widths (current and retired), so a unique index refuses a valid row. The repo has trigger-check precedent (`purchase_order_charge_choice_check`) and no `btree_gist` extension ([data.md](data.md)) |
-| D10 | A trigger-filled sort key `po_number_sort` with an index, instead of a raw SQL sort expression or a column collation | Prisma `orderBy` cannot sort by an expression; the repo has trigger precedent (`purchase_orders_number_registry`) and no generated-column or ICU collation precedent; the trigger covers every writer, test fixtures included |
+| D13, D14 | BR8: a service check after the lock of the sequence row of the month, plus a guard trigger with an advisory lock per normalized number on `purchase_order_numbers`; not a unique index and not a `btree_gist` exclusion constraint | The same PO may hold both widths (current and retired), so a unique index refuses a valid row. The repo has trigger-check precedent (`purchase_order_charge_choice_check`) and no `btree_gist` extension ([data.md](data.md)) |
+| - (BR9) | A trigger-filled sort key `po_number_sort` with an index, instead of a raw SQL sort expression or a column collation | Prisma `orderBy` cannot sort by an expression; the repo has trigger precedent (`purchase_orders_number_registry`) and no generated-column or ICU collation precedent; the trigger covers every writer, test fixtures included |
 | H06 | Response number schema widens (4 or 6 digits); the amend request narrows to 6 digits | Old numbers stay in audit responses (BR5); the web app changes in the same branch |
-| D11 | No backfill of numbers | User Q2; the number change block protects printed receipt and QC documents |
+| - (BR5) | No backfill of numbers | User Q2; the number change block protects printed receipt and QC documents |
 
 ## Coverage
 
@@ -173,7 +175,7 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 | C1 | Problem and outcome | Clear | user Q1 |
 | C2 | Actors, permissions, scope | Clear | Existing keys and scopes; no new key (Codebase findings) |
 | C3 | Scope and non-goals | Clear | user Q2, Q3, Q4 |
-| C4 | Rules and examples | Clear | BR1–BR9, AC1–AC18 |
+| C4 | Rules and examples | Clear | BR1–BR9, AC1–AC20 |
 | C5 | Data, lifecycle, delete strategy | Clear | No backfill (user Q2); registry keeps retired numbers (migration `20261125050202`) |
 | C6 | States and transitions | Clear | Unchanged; number change block stays (`purchase-order.shared.ts:843`) |
 | C7 | UX flow and list mode | Clear | Amend form input only; list mode unchanged |
@@ -182,7 +184,7 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 | C10 | Non-functional, privacy, compliance | Clear | `VarChar(20)` fits 16 and 17 characters; audit keeps old numbers (S02) |
 | C11 | Impact on modules and the contract | Clear | `@erp/shared` number schemas, purchase, qc/incoming read, integration read, forecast/rm sort |
 | C12 | Terminology | Clear | "PO number", "Purchase receipt" (`docs/product-context.md`); "retired number" from po-number-edit |
-| C13 | Completion signal | Clear | AC1–AC18 |
+| C13 | Completion signal | Clear | AC1–AC20 |
 
 ## Clarifications
 

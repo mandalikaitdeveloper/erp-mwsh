@@ -22,9 +22,12 @@ sequenceDiagram
     end
 ```
 
-One formatter in `purchase/internal/` builds both prefixes (`PO`, `RCV`) with 6 digits. The second
-RCV formatter in `purchase.coverage.shared.ts` uses it instead of its own padding (A-rule: one
-place for one rule). The sequence continues: a month whose last number is `PO-202611-0123` issues
+One formatter builds both prefixes (`PO`, `RCV`) with 6 digits, and one constant holds the cap
+999999. Both live in a new pure file in `purchase/internal/` that imports neither
+`purchase-order.shared.ts` nor `purchase.coverage.shared.ts`. `purchase-order.shared.ts` already
+imports `purchase.coverage.shared.ts` (`purchase-order.shared.ts:13`), so the formatter cannot move
+into either file without an import cycle (A03). Both files import the new file; the RCV padding in
+`nextPurchaseReceiptNumber` is removed. The sequence continues: a month whose last number is `PO-202611-0123` issues
 `PO-202611-000124` next (BR4).
 
 ## Manual number in the amend (BR6–BR8)

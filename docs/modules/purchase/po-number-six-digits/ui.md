@@ -2,7 +2,7 @@
 
 Status: planned (plan follows in `feature-plan`)
 
-Requirements: [README.md](README.md) (BR1–BR9, AC1–AC18). No new screen. The change touches one
+Requirements: [README.md](README.md) (BR1–BR9, AC1–AC20). No new screen. The change touches one
 element of the "Ubah PO" sheet: the manual number input of the section "Tanggal & Nomor PO"
 ([po-number-edit/ui.md](../po-number-edit/ui.md)). Every other screen shows the stored number as
 text and needs no change.
