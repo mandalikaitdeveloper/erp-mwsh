@@ -115,7 +115,7 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A new PO number has the form `PO-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. This covers the approval number and the automatic number of an amend to another month. | user Q1, Q2 | service | planned |
 | BR2 | A new Purchase receipt number has the form `RCV-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. | user Q3 | service | planned |
-| BR3 | The monthly sequence of each document type stops at 999999. The next request gets 409 "Nomor dokumen bulan ini sudah melebihi batas (999999)" and changes nothing. | user Q1 | service | planned |
+| BR3 | The monthly sequence of each document type stops at 999999. The next request gets 409 and changes nothing. The PO message becomes "Nomor dokumen bulan ini sudah melebihi batas (999999)"; the RCV message stays "Nomor receipt bulanan sudah habis" (`purchase.coverage.shared.ts:291`). | user Q1 | service + DB CHECK | planned |
 | BR4 | The sequence continues across the width change: the next number of a month is the current `next_value`, with no reset. | `schema.prisma:2355-2371` | service | planned |
 | BR5 | Existing 4-digit PO and RCV numbers stay unchanged and stay readable in detail, list, search, print, amend audit, and the integration API. | user Q2 | contract + service | planned |
 | BR6 | A manual PO number in the amend has exactly 6 sequence digits: `PO-YYYYMM-NNNNNN`, `NNNNNN` from `000001` to `999999`. Its `YYYYMM` equals the month of the PO date (po-number-edit BR10). | user Q7 | contract + form | planned |
@@ -133,12 +133,12 @@ Out of scope:
 | AC4 | BR2 | Given no RCV sequence row for `202612`, when a Purchase receipt is posted on 2026-12-02, then its number is `RCV-202612-000001` (17 characters) | `/purchase/po/<slug>` | service test |
 | AC5 | BR3 | Given the `202612` PO `next_value` is 999999, when the approver approves a PO dated 2026-12-05, then its number is `PO-202612-999999` | - | service test |
 | AC6 | BR3 | Given the `202612` PO `next_value` is 1000000, when the approver approves a PO dated 2026-12-05, then the response is 409 "Nomor dokumen bulan ini sudah melebihi batas (999999)" and the PO keeps its status and has no number | - | service test |
-| AC7 | BR3 | Given the `202612` RCV `next_value` is 1000000, when a Purchase receipt is posted on 2026-12-05, then the response is 409 with the same message and no receipt is created | - | service test |
+| AC7 | BR3 | Given the `202612` RCV `next_value` is 1000000, when a Purchase receipt is posted on 2026-12-05, then the response is 409 `PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED` "Nomor receipt bulanan sudah habis" and no receipt is created | - | service test |
 | AC8 | BR5 | Given a `RECEIVED` PO `PO-202610-0050` with receipt `RCV-202610-0007`, when a user opens the PO detail and the integration client calls `GET /purchase-orders/PO-202610-0050`, then both return 200 with `PO-202610-0050`, and the receipt shows `RCV-202610-0007` | `/purchase/po/<slug>` | route test |
 | AC9 | BR5 | Given an amend audit with `po_number` before `PO-202611-0123` and after `PO-202611-000123`, when a user opens the PO history, then the response is 200 and shows both numbers | `/purchase/po/<slug>` | route test |
 | AC10 | BR6 | Given an `ORDERED` PO with PO date 2026-11-20 and `202611` `next_value` 125, when the user amends with manual number `PO-202611-000200`, then the number is `PO-202611-000200` and `next_value` is at least 201 | `/purchase/po/<slug>` | route test |
-| AC11 | BR6 | Given the same PO, when the user sends manual number `PO-202611-0200`, then the response is 422 on `po_number` "Format nomor PO: PO-YYYYMM-NNNNNN" | `/purchase/po/<slug>` | route test + shared test |
-| AC12 | BR6 | Given the same PO, when the user sends `PO-202611-000000` or `PO-202611-1000000`, then the response is 422 on `po_number` with the same message | - | shared test |
+| AC11 | BR6 | Given the same PO, when the user sends manual number `PO-202611-0200`, then the response is 400 `VALIDATION_ERROR` on `po_number` "Format nomor PO: PO-YYYYMM-NNNNNN" (shared schema at the route) | `/purchase/po/<slug>` | route test + shared test |
+| AC12 | BR6 | Given the same PO, when the user sends `PO-202611-000000` or `PO-202611-1000000`, then the response is 400 `VALIDATION_ERROR` on `po_number` with the same message | - | shared test |
 | AC13 | BR6 | Given the amend form, when the user types 4 digits and saves, then the field shows "Isi 6 digit nomor PO" and no request is sent | `/purchase/po/<slug>` | web logic test |
 | AC14 | BR7 | Given an `ORDERED` PO `PO-202611-0123` without receipt and QC incoming, when the user amends with manual number `PO-202611-000123`, then the number is `PO-202611-000123`, `PO-202611-0123` is retired, and the integration call `GET /purchase-orders/PO-202611-0123` returns that PO | `/purchase/po/<slug>` | route test |
 | AC15 | BR7 | Given a `RECEIVED` PO `PO-202610-0050`, when the user amends with manual number `PO-202610-000050`, then the response is 422 on `po_number` with the existing blocked text and the number stays `PO-202610-0050` | `/purchase/po/<slug>` | route test |
@@ -153,9 +153,18 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Equivalent number race | Two amends in parallel ask for `PO-202611-000123` (PO B) and keep `PO-202611-0123` (PO A) or ask the same 6-digit value for two POs | One success; the other gets 409 "Nomor PO sudah dipakai"; no month holds two POs with one sequence value | D13, D14 | route test | planned |
-| AB2 | Old format by direct API | A client sends manual number `PO-202611-0123` to the amend endpoint, bypassing the form | 422 on `po_number`; the number does not change | S10 | route test | planned |
+| AB2 | Old format by direct API | A client sends manual number `PO-202611-0123` to the amend endpoint, bypassing the form | 400 `VALIDATION_ERROR` on `po_number`; the number does not change | S10 | route test | planned |
 | AB3 | Cap bypass by manual number | A client sends manual number `PO-202611-999999` to push the sequence past the cap | The number is saved; the next automatic number gets 409 at the cap (BR3); no number above 999999 exists | S10, BR3 | service test | planned |
 | AB4 | Cross-scope read | An integration client without the FRAGRANCE scope asks a retired 4-digit FRAGRANCE number | 404 `NOT_FOUND`, as today | S09 | existing route test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D13 | The BR8 equivalence check runs in the service after the lock of the sequence row of the month, not as a unique index | The same PO may hold both widths (current and retired); every PO number writer of a month takes that lock ([data.md](data.md)) |
+| D07, BR9 sort | A trigger-filled sort key `po_number_sort` with an index, instead of a raw SQL sort expression or a column collation | Prisma `orderBy` cannot sort by an expression; the repo has trigger precedent (`purchase_orders_number_registry`) and no generated-column or ICU collation precedent; the trigger covers every writer, test fixtures included |
+| H06 | Response number schema widens (4 or 6 digits); the amend request narrows to 6 digits | Old numbers stay in audit responses (BR5); the web app changes in the same branch |
+| D11 | No backfill of numbers | User Q2; the number change block protects printed receipt and QC documents |
 
 ## Coverage
 
@@ -188,6 +197,7 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 - Q6: Sort in a mixed month → A: numeric sort per month (user)
 - Q7: Manual input width → A: 6 digits only (user)
 - Q: Ready → A: ya (user)
+- Design correction (code facts, no rule change): the RCV cap keeps its own message and code (`purchase.coverage.shared.ts:291`); a manual number with the wrong format gets 400 from the shared schema at the route (`amend.route.ts:15`, `amend.number.routes.test.ts:142`), not 422; the sequence CHECK `next_value BETWEEN 1 AND 10000` (`migrations/20260811160000_purchase_po_open_plan1/migration.sql:279`) needs a migration for BR3
 - Q: Does the QC app check the PO number format? → A: the QC app pulls the PO data from the ERP after the QC incoming is confirmed, and shows it for its own process (user). The integration API sends `po_number` only; no `receipt_number` leaves the ERP (`apps/api/src/modules/integration/purchase-order/`)
 - Q: Does the QC app source exist? → A: not built yet (user). A1 closes: the QC app is built after this change. Its requirement: store and show `po_number` as text of up to 20 characters, with no fixed digit count, the same bound as `integration/purchase-order/purchase-order.schema.ts:25`
 
