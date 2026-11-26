@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/inventory/fg/use.fg-ungrouped-label.ts, apps/web/src/features/inventory/fg/components/index.tsx, apps/web/src/features/inventory/fg/components/table/columns.tsx
 Findings: none. The change adds one read of the forecast setting and one display condition. No new route, mutation, storage, redirect, HTML rendering, or environment value exists in the diff.
 Remediation: not needed.
-Re-review: `test:logic src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` 6 passed (permission gate, no request without the key, fail closed on load and error). `test:ui src/test/inventory/fg` 24 files, 178 tests passed. `verify-greps.ts`: no hit (6a-6i, 182 added lines).
+Re-review: `test:logic src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` 6 passed (permission gate, no request without the key, fail closed on load and error). `test:ui src/test/inventory/fg` 24 files, 178 tests passed. `verify-greps.ts`: no hit (6a-6i, 182 added lines). `bun run check:security -- --base a3e15cb8f --head HEAD`: `security-quality: PASS (11 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Frontend Security Review — FG ungrouped pill visibility (Fast security check, flow §2.1)
