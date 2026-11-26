@@ -87,23 +87,23 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | Main executor (`PENDING`) | `feature/golden-fixtures-forecast-safety-stock` | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/modules/application/forecast/internal/forecast.run.shared.ts`, `apps/api/src/test/forecast/forecast.formula.utils.test.ts`, `apps/api/src/test/golden/`, `apps/api/src/test/forecast/forecast.run.golden-storage.test.ts`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/test/prodev/forecast/forecast.service.test.ts`, `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, root `package.json`, `.github/workflows/sop-gate.yml`, `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/`, `.agents/` |
+| be | this session (`claude:opus-5.5`) | `feature/golden-fixtures-forecast-safety-stock` | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/modules/application/forecast/internal/forecast.run.shared.ts`, `apps/api/src/test/forecast/forecast.formula.utils.test.ts`, `apps/api/src/test/golden/`, `apps/api/src/test/forecast/forecast.run.golden-storage.test.ts`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/test/prodev/forecast/forecast.service.test.ts`, `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, root `package.json`, `.github/workflows/sop-gate.yml`, `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/`, `.agents/` |
 | docs | plan owner (ARC, this session) | same branch, after T14 | the T15 files, this plan's ledger | `apps/`, `packages/`, `scripts/` |
 | qa | QA (this session) | same branch, after T16 | review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-26)
 - Transport: `orca` (Orca session; reviewers launch with `worker-start`, L274, L277)
 - Orchestrator: `none` (inline)
 - Doc author: this session (claude:opus-5.5)
 - Doc reviewer: `codex:gpt-6-luna`, effort high (one DESIGN+PLAN review, Standard)
-- Main executor (contract, or the only track; solo: may also run `be`): `PENDING` (the roster answer "1113sonnet" was not clear)
+- Main executor (contract, or the only track; solo: may also run `be`): this session, `claude:opus-5.5` (user, start bundle 2026-11-26)
 - Parallel executors: `be = none (Main executor); fe = none`
 - Code reviewer: `codex:gpt-6-luna`, effort high
 - Review cap: 2
 - Finish: `push + draft PR + CI check`
-- GitHub tracking: `PENDING` (`yes` | `no`; `github-tracking`)
+- GitHub tracking: `yes` (user, start bundle 2026-11-26)
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
 - QA report: `n/a — solo Standard change with no endpoint, screen, or form change (docs/qa/README.md)`
@@ -111,6 +111,12 @@ Notes:
 - Fork SHA: `n/a` (inline, one branch)
 - Base commit: `a3e15cb8f`
 - Environment per track: the worktree `apps/api/.env.test` and test Redis 6380 (ADR 0011)
+
+## GitHub
+
+- Milestone: #39
+- Issues: be #479 (backlog issue #431)
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md:41`)
 
 ## Discovery
 
@@ -363,3 +369,4 @@ SA hand-off note (solo mode, no screens):
 | self-review ARC | – | claude:opus-5.5 | `a99dd3117` → plan commit | – | – | Plan checklist: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; QA report `n/a` with reason; no §6.3 file in two rows; BR1–BR20 (with BR15a, BR15b) and AC1–AC23 map to a Verification (N1); test paths match the `test-parallel.ts` path argument (L120); no pipe in a cell (L159); Ledger is the last section (L314) |
 | review DESIGN+PLAN r1 | – | codex:gpt-6-luna high | `8d6168f79` | Orca worker-start | – | REVISE: F1 high, F2 and F3 medium; all accepted, fixed in `2dbdc753c` (`docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-design-r1.md`) |
 | review DESIGN+PLAN r2 | – | codex:gpt-6-luna high | `965724b1a` | Orca worker-start | – | APPROVED, no finding (`docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-design-r2.md`) |
+| start bundle | – | user | `ecd0bb77b` | – | – | Design (ADR 0019) and plan approved; Execution mode 1; Main executor this session; GitHub tracking yes (milestone #39, issue #479) |
