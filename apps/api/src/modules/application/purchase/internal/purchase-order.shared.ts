@@ -11,6 +11,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
 import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
 import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { PURCHASE_DOCUMENT_SEQUENCE_MAX, formatPurchaseDocumentNumber, type PurchaseDocumentType } from "./purchase-document-number.shared.js";
 import { randomUUID } from "node:crypto";
 
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
@@ -685,7 +686,7 @@ export async function lockPurchaseOrderItems(
     `);
 }
 
-export type PurchaseDocumentType = "PO" | "RECEIPT";
+export type { PurchaseDocumentType };
 
 /**
  * D13: create the sequence rows of `periodKeys` if they are missing, then lock them in `period_key`
@@ -721,9 +722,9 @@ async function incrementLockedSequence(
     periodKey: string,
     nextValue: number,
 ): Promise<number> {
-    if (nextValue > 9999) {
+    if (nextValue > PURCHASE_DOCUMENT_SEQUENCE_MAX) {
         throw new ConflictError(
-            "Nomor dokumen bulan ini sudah melebihi batas (9999)",
+            `Nomor dokumen bulan ini sudah melebihi batas (${PURCHASE_DOCUMENT_SEQUENCE_MAX})`,
         );
     }
     const updated = await tx.$executeRaw(Prisma.sql`
@@ -784,14 +785,35 @@ export async function takePurchaseDocumentNumber(
     return formatPurchaseDocumentNumber(documentType, periodKey, sequence);
 }
 
-export function formatPurchaseDocumentNumber(
-    documentType: PurchaseDocumentType,
-    periodKey: string,
-    sequence: number,
-): string {
-    const prefix = documentType === "PO" ? "PO" : "RCV";
-    return `${prefix}-${periodKey}-${String(sequence).padStart(4, "0")}`;
-}
+/** BR8, BR10, D13: the fixed 409 of a PO number that another PO already holds or held. */
+export const numberTakenError = (): ConflictError =>
+    new ConflictError("Nomor PO sudah dipakai", "PURCHASE_ORDER_NUMBER_TAKEN", [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }]);
+
+type DriverCause = { originalCode: unknown; originalMessage: unknown };
+const asDriverCause = (value: unknown): DriverCause | null => {
+    if (typeof value !== "object" || value === null) return null;
+    return {
+        originalCode: "originalCode" in value ? value.originalCode : null,
+        originalMessage: "originalMessage" in value ? value.originalMessage : null,
+    };
+};
+
+/**
+ * BR8, BR10, D13, D14: the registry primary key and the equivalent-number trigger are the last guards.
+ * adapter-pg reports a trigger 23505 on an ORM write as P2002 and keeps the SQLSTATE in
+ * driverAdapterError.cause, so every shape maps to the same 409. Both writers of a PO number
+ * (amend and approval) read this one predicate.
+ */
+export const isNumberTakenError = (error: unknown): boolean => {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+    const adapterError: unknown = error.meta?.["driverAdapterError"];
+    const cause = asDriverCause(typeof adapterError === "object" && adapterError !== null && "cause" in adapterError ? adapterError.cause : null);
+    if (cause?.originalCode === "23505") {
+        return /purchase_order_numbers_pkey|purchase_orders_po_number_key|Nomor PO sudah dipakai/.test(String(cause.originalMessage ?? ""));
+    }
+    if (error.code !== "P2002") return false;
+    return String(error.meta?.target ?? "").includes("po_number") || String(error.meta?.modelName ?? "") === "PurchaseOrderNumber";
+};
 
 const PO_MONTH_LABELS = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",

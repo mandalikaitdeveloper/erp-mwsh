@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
-import { purchaseOrderNumberYyyymm, PurchaseOrderNumberSchema } from "@erp/shared/purchase/po/po-date-rule";
+import { purchaseOrderNumberYyyymm, ManualPurchaseOrderNumberSchema } from "@erp/shared/purchase/po/po-date-rule";
 import { round2 } from "../../internal/purchase-order.shared.js";
 
 const ZERO = new Prisma.Decimal(0);
@@ -101,9 +101,10 @@ export function resolveAmendPaymentTerms(input: {
 
 /** BR10: the manual PO number must carry the month of the new PO date (its `YYYYMM` part). */
 export function assertManualNumberMonth(poNumber: string, poDate: Date): void {
-    // The route validates the format; a direct caller gets the same 422 on po_number instead of a cast.
-    if (!PurchaseOrderNumberSchema.safeParse(poNumber).success) {
-        const message = "Format nomor PO: PO-YYYYMM-NNNN";
+    // BR6: a manual number takes six digits. The route validates it; a direct caller gets the same
+    // 422 on po_number instead of the month check on the wrong input.
+    if (!ManualPurchaseOrderNumberSchema.safeParse(poNumber).success) {
+        const message = "Format nomor PO: PO-YYYYMM-NNNNNN";
         throw new ValidationError(message, [{ path: ["po_number"], message }]);
     }
     const period = `${poDate.getUTCFullYear()}${String(poDate.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -112,8 +113,17 @@ export function assertManualNumberMonth(poNumber: string, poDate: Date): void {
     throw new ValidationError(message, [{ path: ["po_number"], message }]);
 }
 
-/** The `NNNN` of a valid `PO-YYYYMM-NNNN` number, the sequence floor after a manual entry (BR10). */
+/** The `NNNNNN` of a valid `PO-YYYYMM-NNNNNN` number, the sequence floor after a manual entry (BR10). */
 export const manualNumberSequence = (poNumber: string): number => Number(poNumber.slice(10));
+
+/**
+ * BR8: the legacy four-digit form of the same sequence value, or null above 9999 (no such number
+ * exists). The registry keeps retired rows too, so one lookup covers a current and a retired number.
+ */
+export function fourDigitPoNumber(poNumber: string): string | null {
+    const value = manualNumberSequence(poNumber);
+    return value <= 9999 ? `${poNumber.slice(0, 10)}${String(value).padStart(4, "0")}` : null;
+}
 
 export type AmendQtyAllocation = {
     id: string;

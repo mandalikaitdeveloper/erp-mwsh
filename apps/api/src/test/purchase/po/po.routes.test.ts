@@ -893,6 +893,79 @@ describe("purchase PO HTTP lifecycle", () => {
     });
 });
 
+// BR5: a stored number of either width stays readable in the detail and the history. These tests
+// write po_number directly; the database trigger fills po_number_sort.
+describe("purchase PO stored numbers across widths (BR5)", () => {
+    const seedStoredPo = async (poNumber: string) => prisma.purchaseOrder.create({
+        data: {
+            slug: `po-route-number-${crypto.randomUUID()}`,
+            po_number: poNumber,
+            supplier_id: supplierId,
+            destination_warehouse_id: warehouseId,
+            source: "MANUAL",
+            status: "RECEIVED",
+            currency: "IDR",
+            exchange_rate: new Prisma.Decimal(1),
+            po_date: new Date("2026-10-04T00:00:00.000Z"),
+            total_amount: new Prisma.Decimal(0),
+            total_amount_idr: new Prisma.Decimal(0),
+            supplier_payable_amount: new Prisma.Decimal(0),
+            supplier_payable_amount_idr: new Prisma.Decimal(0),
+            created_by: ACTOR,
+            updated_by: ACTOR,
+        },
+    });
+
+    test("detail returns an old 4-digit PO number and its receipt number as stored (AC8)", async () => {
+        const po = await seedStoredPo("PO-202610-0050");
+        await prisma.purchaseReceipt.create({
+            data: {
+                slug: `po-route-rcv-${crypto.randomUUID()}`,
+                receipt_number: "RCV-202610-0007",
+                po_id: po.id,
+                warehouse_id: warehouseId,
+                type: "RECEIPT",
+                receipt_date: new Date("2026-10-06T00:00:00.000Z"),
+                idempotency_key: crypto.randomUUID(),
+                request_hash: "0".repeat(64),
+                po_version: 2,
+                created_by: ACTOR,
+            },
+        });
+
+        const response = await app.request(`/api/app/purchase/po/${po.slug}`, { headers: auth(readToken) });
+
+        expect(response.status).toBe(200);
+        const data = PurchaseOrderEnvelopeSchema.parse(await response.json()).data;
+        expect(data.po_number).toBe("PO-202610-0050");
+        expect(data.receipts?.map((receipt) => receipt.receipt_number)).toEqual(["RCV-202610-0007"]);
+    });
+
+    test("PO history shows an amend audit with a 4-digit before and a 6-digit after (AC9)", async () => {
+        const po = await seedStoredPo("PO-202611-000123");
+        await prisma.purchaseOrderChange.create({
+            data: {
+                po_id: po.id,
+                type: "AMENDED",
+                reason: "Nomor enam digit",
+                created_by: ACTOR,
+                before: { version: 1, expected_delivery_date: null, po_number: "PO-202611-0123" },
+                after: { version: 2, expected_delivery_date: null, po_number: "PO-202611-000123" },
+            },
+        });
+
+        const response = await app.request(`/api/app/purchase/po/${po.slug}`, { headers: auth(readToken) });
+
+        expect(response.status).toBe(200);
+        const data = PurchaseOrderEnvelopeSchema.parse(await response.json()).data;
+        const entry = data.timeline?.find((row) => row.type === "AMENDED");
+        expect(entry).toMatchObject({
+            before: { po_number: "PO-202611-0123" },
+            after: { po_number: "PO-202611-000123" },
+        });
+    });
+});
+
 describe("purchase PO boundary and domain errors", () => {
     async function createOrdered() {
         const create = await app.request("/api/app/purchase/po", {

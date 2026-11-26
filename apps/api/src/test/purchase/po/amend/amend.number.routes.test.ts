@@ -81,6 +81,10 @@ async function orderedManualPo(supplierSlug: string, poDate: string): Promise<{ 
     return { slug: draft.slug, ...stored };
 }
 
+const seedSequence = (periodKey: string, nextValue: number) => prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: periodKey, next_value: nextValue } });
+const storedPo = (slug: string) =>
+    prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { po_number: true, po_date: true, version: true } });
+
 const amendRequest = (token: string | null, slug: string, body: unknown) => app.request(`/api/app/purchase/po/${slug}/amend`, {
     method: "PATCH",
     headers: { "content-type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -116,10 +120,10 @@ describe("PATCH /:slug/amend — status codes", () => {
     test("AC22: a number held by another PO is 409 with the field po_number", async () => {
         await prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: "202610", next_value: 5 } });
         const holder = await orderedManualPo(`${PREFIX}sup`, "2026-10-31");
-        expect(holder.po_number).toBe("PO-202610-0005");
+        expect(holder.po_number).toBe("PO-202610-000005");
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
 
-        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Pinjam nomor", po_date: "2026-10-15", po_number: "PO-202610-0005" });
+        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Pinjam nomor", po_date: "2026-10-15", po_number: "PO-202610-000005" });
 
         expect(res.status).toBe(409);
         expect(await res.json()).toMatchObject({
@@ -157,14 +161,102 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect(res.status).toBe(200);
         const data = ((await res.json()) as SuccessEnvelope).data;
         expect(ResponsePurchaseOrderSchema.safeParse(data).success).toBe(true);
-        expect(ResponsePurchaseOrderSchema.parse(data)).toMatchObject({ po_number: "PO-202610-0001", version: po.version + 1 });
+        expect(ResponsePurchaseOrderSchema.parse(data)).toMatchObject({ po_number: "PO-202610-000001", version: po.version + 1 });
         const activity = await prisma.loggingActivity.findFirstOrThrow({
             where: { email: "number-route-amend@test.local", activity: "UPDATE" }, orderBy: { id: "desc" },
         });
         expect(activity.description).toContain(`Purchase Order di-amend ${po.slug}`);
-        expect(activity.description).toContain("nomor PO-202611-0001→PO-202610-0001");
+        expect(activity.description).toContain("nomor PO-202611-000001→PO-202610-000001");
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
         expect(change).toMatchObject({ reason: "PO Open Oktober", created_by: "number-route-amend@test.local", before: { po_date: "2026-11-03T00:00:00.000Z" }, after: { po_date: "2026-10-15T00:00:00.000Z" } });
+    });
+
+    test("six-digit AC10: a six-digit manual number is saved and the month sequence moves at least above it", async () => {
+        await seedSequence("202611", 125);
+        const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-20");
+        expect(po.po_number).toBe("PO-202611-000125");
+
+        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Nomor dari kantor", po_number: "PO-202611-000200" });
+
+        expect(res.status).toBe(200);
+        const data = ((await res.json()) as SuccessEnvelope).data;
+        expect(ResponsePurchaseOrderSchema.parse(data).po_number).toBe("PO-202611-000200");
+        const sequence = await prisma.purchaseDocumentSequence.findUniqueOrThrow({
+            where: { document_type_period_key: { document_type: "PO", period_key: "202611" } },
+        });
+        expect(sequence.next_value).toBeGreaterThanOrEqual(201);
+    });
+
+    test("six-digit AC11: a short manual number is 400 VALIDATION_ERROR on po_number and changes nothing", async () => {
+        const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
+
+        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Salah format", po_number: "PO-202611-0200" });
+
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as ErrorEnvelope & { details?: Array<{ path?: unknown; message?: string }> };
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details ?? []).toContainEqual(expect.objectContaining({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" }));
+        expect((await storedPo(po.slug)).po_number).toBe(po.po_number);
+    });
+
+    test("six-digit AB2: a four-digit manual number is 400 VALIDATION_ERROR on po_number and changes nothing", async () => {
+        const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
+
+        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Format lama", po_number: "PO-202611-0123" });
+
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as ErrorEnvelope & { details?: Array<{ path?: unknown; message?: string }> };
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details ?? []).toContainEqual(expect.objectContaining({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNNNN" }));
+        const stored = await storedPo(po.slug);
+        expect([stored.po_number, stored.version]).toEqual([po.po_number, po.version]);
+    });
+
+    test("six-digit AC15: a RECEIVED PO refuses the six-digit number with 422 and keeps its four-digit number", async () => {
+        const po = await orderedManualPo(`${PREFIX}sup`, "2026-10-31");
+        await prisma.purchaseOrder.update({ where: { slug: po.slug }, data: { po_number: "PO-202610-0050", status: "RECEIVED" } });
+
+        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Nomor enam digit", po_number: "PO-202610-000050" });
+
+        expect(res.status).toBe(422);
+        const blocked = "Tanggal dan nomor PO hanya bisa diubah saat status Ordered.";
+        expect(await res.json()).toMatchObject({ message: blocked, details: [{ path: ["po_number"], message: blocked }] });
+        expect((await storedPo(po.slug)).po_number).toBe("PO-202610-0050");
+    });
+
+    test("six-digit AC16: a six-digit number equal to another PO's current four-digit number is 409", async () => {
+        const holder = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
+        await prisma.purchaseOrder.update({ where: { slug: holder.slug }, data: { po_number: "PO-202611-0123" } });
+        const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-20");
+
+        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Nomor sama", po_number: "PO-202611-000123" });
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({
+            code: "PURCHASE_ORDER_NUMBER_TAKEN",
+            message: "Nomor PO sudah dipakai",
+            details: [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }],
+        });
+        expect((await storedPo(po.slug)).po_number).toBe(po.po_number);
+    });
+
+    test("six-digit AC17: a six-digit number equal to another PO's retired four-digit number is 409", async () => {
+        const first = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
+        await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { po_number: "PO-202611-0124" } });
+        // The same PO takes the six-digit form of another value, so 0124 becomes a retired number.
+        const moved = await amendRequest(amendToken, first.slug, { expected_version: first.version, reason: "Nomor baru", po_number: "PO-202611-000125" });
+        expect(moved.status).toBe(200);
+        const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-20");
+
+        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Nomor lama", po_number: "PO-202611-000124" });
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({
+            code: "PURCHASE_ORDER_NUMBER_TAKEN",
+            message: "Nomor PO sudah dipakai",
+            details: [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }],
+        });
+        expect((await storedPo(po.slug)).po_number).toBe(po.po_number);
     });
 
     test("AC27, AB2: two parallel changes on one version give one 200 and one stale 409", async () => {
@@ -191,12 +283,12 @@ describe("PATCH /:slug/amend — status codes", () => {
         const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` },
-            body: JSON.stringify({ supplier_slug: `${PREFIX}sup`, po_date: "2026-11-04", items: [manualLine], expected_version: 1, po_number: "PO-202611-0099" }),
+            body: JSON.stringify({ supplier_slug: `${PREFIX}sup`, po_date: "2026-11-04", items: [manualLine], expected_version: 1, po_number: "PO-202611-000099" }),
         });
 
         expect(res.status).toBe(200);
         const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { po_number: true, po_date: true } });
         expect([stored.po_number, stored.po_date.toISOString().slice(0, 10)]).toEqual([null, "2026-11-04"]);
-        expect(await prisma.purchaseOrderNumber.count({ where: { po_number: "PO-202611-0099" } })).toBe(0);
+        expect(await prisma.purchaseOrderNumber.count({ where: { po_number: "PO-202611-000099" } })).toBe(0);
     });
 });

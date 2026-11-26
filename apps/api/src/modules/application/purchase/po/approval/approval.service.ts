@@ -6,7 +6,8 @@ import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectio
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
-import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, isNumberTakenError, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, numberTakenError, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { formatPurchaseDocumentNumber } from "../../internal/purchase-document-number.shared.js";
 import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
@@ -73,13 +74,20 @@ async function publishLockedPurchaseOrder(
         periodKey,
         await lockPurchaseDocumentSequence(tx, "PO", periodKey),
     );
-    await tx.purchaseOrder.update({ where: { id: po.id }, data: {
-        status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: fromVersion + 1, updated_by: actorEmail,
-        exchange_rate_history_id: masterSnapshotId,
-        subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
-        total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
-        supplier_payable_amount: locked.totals.supplierPayableAmount, supplier_payable_amount_idr: locked.totals.supplierPayableAmountIdr,
-    } });
+    // O3 (D13): the registry primary key, the unique PO number, and the guard trigger are the last
+    // guards of the number. A collision on inconsistent data becomes the same fixed 409 as an amend.
+    try {
+        await tx.purchaseOrder.update({ where: { id: po.id }, data: {
+            status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: fromVersion + 1, updated_by: actorEmail,
+            exchange_rate_history_id: masterSnapshotId,
+            subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
+            total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
+            supplier_payable_amount: locked.totals.supplierPayableAmount, supplier_payable_amount_idr: locked.totals.supplierPayableAmountIdr,
+        } });
+    } catch (error) {
+        if (isNumberTakenError(error)) throw numberTakenError();
+        throw error;
+    }
     await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: fromVersion }, after: { status: "ORDERED", version: fromVersion + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
     if (allocations.length > 0) {
         await tx.rMWorkOrderChange.createMany({
