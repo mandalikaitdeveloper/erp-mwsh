@@ -13,7 +13,7 @@ export type AmendLine = {
 };
 export type AmendState = {
     expectedDeliveryDate: string;
-    // PO number edit (BR8–BR10): the PO date as YYYY-MM-DD, the stored number, and the typed four digits of the
+    // PO number edit (BR8–BR10): the PO date as YYYY-MM-DD, the stored number, and the typed six digits of the
     // manual number (null while the "Isi nomor manual" toggle is off).
     poDate: string;
     poNumber: string;

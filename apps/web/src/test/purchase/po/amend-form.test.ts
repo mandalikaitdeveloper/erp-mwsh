@@ -90,11 +90,12 @@ describe("manual PO number (BR10, D5)", () => {
     it("shows the prefix of the picked PO date month", () => {
         expect(poNumberPrefix("2026-10-15")).toBe("PO-202610-");
     });
-    it("joins the prefix and the four typed digits", () => {
-        expect(buildManualPoNumber("2026-10-15", "0050")).toBe("PO-202610-0050");
+    it("joins the prefix and the six typed digits into a 6-digit sequence (BR6)", () => {
+        expect(buildManualPoNumber("2026-10-15", "000050")).toBe("PO-202610-000050");
+        expect(buildManualPoNumber("2026-10-15", "999999")).toBe("PO-202610-999999");
     });
     it("sends the manual number in the snapshot only when the toggle is on", () => {
-        expect(snapshotFromState({ ...base, manualDigits: "0050" } as AmendState, null).manualPoNumber).toBe("PO-202610-0050");
+        expect(snapshotFromState({ ...base, manualDigits: "000050" } as AmendState, null).manualPoNumber).toBe("PO-202610-000050");
         expect(snapshotFromState({ ...base, manualDigits: null } as AmendState, null).manualPoNumber).toBeNull();
     });
     it("carries the picked PO date and the stored number into the snapshot", () => {
@@ -123,12 +124,12 @@ describe("poNumberChange", () => {
         });
     });
     it("is the manual number when the toggle is on and the number differs", () => {
-        expect(poNumberChange({ ...stored, poDate: "2026-10-31", manualDigits: "0050" })).toEqual({
-            from: "PO-202611-0007", to: "PO-202610-0050", automatic: false,
+        expect(poNumberChange({ ...stored, poDate: "2026-10-31", manualDigits: "000050" })).toEqual({
+            from: "PO-202611-0007", to: "PO-202610-000050", automatic: false,
         });
     });
-    it("is null when the manual number equals the stored number", () => {
-        expect(poNumberChange({ ...stored, poDate: "2026-11-03", manualDigits: "0007" })).toBeNull();
+    it("is null when the manual 6-digit number equals the stored number", () => {
+        expect(poNumberChange({ poNumber: "PO-202611-000007", poDate: "2026-11-03", manualDigits: "000007" })).toBeNull();
     });
 });
 
