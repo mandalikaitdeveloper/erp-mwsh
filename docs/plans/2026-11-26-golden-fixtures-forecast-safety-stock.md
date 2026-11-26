@@ -382,3 +382,4 @@ SA hand-off note (solo mode, no screens):
 | hand-off be | T14 | claude:opus-5.5 | `95dd5fe7f` | – | – | Last be commit; next ARC (same holder, solo) |
 | task | T15 | claude:opus-5.5 | `d7b1b23af` | `check:workflow`; `test:scripts`; sentence-length self-check | 0 | 0 error; 258 pass; only table rows over 25 words. No lesson |
 | hand-off docs | T16 | claude:opus-5.5 | `d7b1b23af` | – | – | Records commit; next QA (same holder, solo) |
+| review CODE branch r1 | – | codex:gpt-6-luna high | `e54706dbb` | Orca worker-start | – | REVISE: F1 medium, F2–F4 low; all accepted, fixed in `b06f4a97c` (`docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-code-branch-r1.md`); script tests 19 pass, `test:scripts` 260 pass; lesson L320 |
