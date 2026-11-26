@@ -379,3 +379,6 @@ SA hand-off note (solo mode, no screens):
 | task | T11 | claude:opus-5.5 | `02c57a2c8` → `4fc10cc29` | `check:workflow`; `test:scripts`; YAML parse; `${{` count in the new `run:` | 0 | 0 error; 258 pass; types include labeled, unlabeled; count 0. No lesson |
 | task | T12 | claude:opus-5.5 | `4fc10cc29` → `95dd5fe7f` | `test src/test/prodev/forecast/`; `rg` for the helper names; API typecheck | 0 | 14 pass; rg exit 1 (no hit); 0 errors. No lesson |
 | security | T13 | claude:opus-5.5 | `95dd5fe7f` | `backend-security-review` | – | `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md`: no high or medium; L1, L2 low |
+| hand-off be | T14 | claude:opus-5.5 | `95dd5fe7f` | – | – | Last be commit; next ARC (same holder, solo) |
+| task | T15 | claude:opus-5.5 | `d7b1b23af` | `check:workflow`; `test:scripts`; sentence-length self-check | 0 | 0 error; 258 pass; only table rows over 25 words. No lesson |
+| hand-off docs | T16 | claude:opus-5.5 | `d7b1b23af` | – | – | Records commit; next QA (same holder, solo) |
