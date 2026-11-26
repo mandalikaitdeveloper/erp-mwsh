@@ -60,6 +60,7 @@ its hand-off.
 | build | T2 | claude:claude-opus-5-5 | 4819a3db8 → T2 commit | `bun run --cwd apps/web test:ui src/test/inventory/fg` | 1 then 0 | RED: label shown with the prop false; then 22 `fg-bulk-permissions` failures (N1); GREEN: 24 files, 178 tests. `test:logic src/test/inventory`: 50 files, 358 tests. Skills: `frontend-ui`, `frontend-testing`; no lesson (N1 predicted by L074) |
 | security | T2 | claude:claude-opus-5-5 | 6754a31ff → e8451ffa3 | `bun run check:security -- --base a3e15cb8f --head HEAD` | 0 | Fast security check: no finding; [evidence](../reviews/2026-11-26-fg-ungrouped-pill-visibility-fe-security.md); `security-quality: PASS (11 changed files, 1 security scope(s))` twice |
 | verify | – | claude:claude-opus-5-5 | 6754a31ff | `frontend-verify` steps 1, 3, 5, 6 | 0 | See Record |
+| browser | – | claude:claude-opus-5-5 | 6754a31ff | built-in browser, B1 and B2 | 0 | See Record → Browser verification. First `/me` load failed 500 (missing S3 keys in the new worktree `.env`); fixed with dummy keys, as L058 says; no new lesson |
 
 ## Record
 
@@ -75,7 +76,25 @@ Frontend verification (code at 6754a31ff; later commits change only `docs/`):
 - greps 6a–6i ✅ no hit (182 added lines)
 - check:security ✅ `security-quality: PASS (11 changed files, 1 security scope(s))`
 - bun audit ⏭️ skipped — no dependency change
-- browser ⏭️ skipped — not requested
+- browser ✅ requested by the user; see Browser verification below
+
+Browser verification (2026-11-26, built-in browser pane, user signed in on a seeded dev account with `forecast:read`):
+
+```text
+Route: /inventory/fg?search=REBEL
+Account: user dev account (clone of erp_v1); forecast:read, inventory:fg:read
+Environment: API :3101 and web :3001 from this worktree; database flamboyan_fg_pill (clone of erp_v1, migrated); REDIS_DB 11
+Viewports: 1440x900
+States:
+  B1 Percentage + FG Forecast active: 13 rows; 5 "REBEL" pills; 8 "Belum Dikelompokkan" pills (KTP-REB and others)
+  B2 Model + FG Forecast active (saved in Pengaturan Forecast on the clone): 13 rows; 5 "REBEL" pills; 0 "Belum Dikelompokkan"; sidebar keeps Grup Anchor
+  B3 user without forecast:read: browser-not-run (one account; covered by the T1 hook test) (L054)
+  Network: GET /api/app/forecast/settings 200, once per page load; 0 requests in 5 s idle
+Evidence: .design-board/qa/fg-ungrouped-pill-visibility/ (b1-percentage-master-fg*.{jpg,png}, b2-model-master-fg*.{jpg,png}, b2-model-settings-grup-anchor.jpg); not committed
+Result: pass (B1, B2); B3 browser-not-run
+```
+
+Console errors seen, none from this change: 401 on `/api/auth/refresh` before sign-in; 500 on `/api/app/me` until the worktree `.env` got dummy S3 keys (L058); `ERR_NAME_NOT_RESOLVED` for avatar URLs on the dummy S3 endpoint.
 
 QA report: n/a — Fast tier, presentation-only rule on one existing column
 
