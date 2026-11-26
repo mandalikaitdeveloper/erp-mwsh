@@ -74,9 +74,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING` (same milestone as plan 1)
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #41 (shared with plan 1)
+- Issues: fe #491, docs #492, qa #493
+- Branch cleanup: ask after merge (repo `delete_branch_on_merge` is off; `hapus branch?` after the merge)
 
 ## Ledger
 

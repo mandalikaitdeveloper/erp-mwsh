@@ -93,9 +93,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #41
+- Issues: contract #488, be #489, fe #490, docs #492
+- Branch cleanup: ask after merge (repo `delete_branch_on_merge` is off; `hapus branch?` after the merge)
 
 ## Ledger
 
