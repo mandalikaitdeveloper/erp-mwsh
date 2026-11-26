@@ -60,9 +60,12 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| decision | T1 | claude:opus (advice only) | 94aada2cf → – | Agent subagent: wording of the block | 0 | Replaced draft step 3 (layer skill) with `start-feature`; split the stop per tier; added branch step. Verified: Fast path lines `backend-dev-flow/SKILL.md:26`, `frontend-dev-flow/SKILL.md:35` skip the plan mini |
+| T1 | T1 | claude:sonnet | 94aada2cf → e503a83ab | `bun run check:workflow` | 0 | `workflow-check: 0 error`; AGENTS.md 31671 bytes (budget 32768); `rg -n "Boot sequence" AGENTS.md` one hit at line 7; no lesson for T1 |
+| T2 | T2 | claude:sonnet | e503a83ab → pending | `lessons.ts check` | 0 | `lessons: ok (316 lessons)`; L316 written; first run failed on rule length (23 words > 20), fixed at once |
 
 ## Record
 
 QA report: n/a — docs-only change, no endpoint, screen, or form
 
-Lessons: PENDING (T2)
+Lessons: L316
