@@ -100,8 +100,8 @@ describe("buildPurchaseOrderAmendPayload PO date and number", () => {
         expect("po_date" in payload).toBe(false);
     });
     it("sends the manual po_number with the changed date when the toggle is on", () => {
-        expect(buildDated({ poDate: "2026-10-15", manualPoNumber: "PO-202610-0050" })).toEqual({
-            expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15", po_number: "PO-202610-0050",
+        expect(buildDated({ poDate: "2026-10-15", manualPoNumber: "PO-202610-000050" })).toEqual({
+            expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15", po_number: "PO-202610-000050",
         });
     });
     it("omits po_number when the toggle is off, even when the date moved", () => {

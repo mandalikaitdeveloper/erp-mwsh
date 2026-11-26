@@ -73,13 +73,13 @@ export function AmendPoNumber({ control, block, rule, poDate, poNumber, manualDi
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-mono text-sm tabular-nums">{poNumberPrefix(poDate)}</span>
                                 <Input
-                                    aria-label="Empat digit nomor PO"
+                                    aria-label="Enam digit nomor PO"
                                     inputMode="numeric"
-                                    maxLength={4}
+                                    maxLength={6}
                                     className="w-24"
                                     value={manualDigits}
                                     aria-invalid={fieldErrors.po_number ? true : undefined}
-                                    onChange={(event) => onManualDigits(event.target.value.replace(/\D/g, "").slice(0, 4))}
+                                    onChange={(event) => onManualDigits(event.target.value.replace(/\D/g, "").slice(0, 6))}
                                 />
                                 {fieldErrors.po_number && (
                                     <p className="w-full text-[0.8rem] font-medium text-destructive">{fieldErrors.po_number}</p>
