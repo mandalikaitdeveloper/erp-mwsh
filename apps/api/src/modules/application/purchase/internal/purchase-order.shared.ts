@@ -785,6 +785,36 @@ export async function takePurchaseDocumentNumber(
     return formatPurchaseDocumentNumber(documentType, periodKey, sequence);
 }
 
+/** BR8, BR10, D13: the fixed 409 of a PO number that another PO already holds or held. */
+export const numberTakenError = (): ConflictError =>
+    new ConflictError("Nomor PO sudah dipakai", "PURCHASE_ORDER_NUMBER_TAKEN", [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }]);
+
+type DriverCause = { originalCode: unknown; originalMessage: unknown };
+const asDriverCause = (value: unknown): DriverCause | null => {
+    if (typeof value !== "object" || value === null) return null;
+    return {
+        originalCode: "originalCode" in value ? value.originalCode : null,
+        originalMessage: "originalMessage" in value ? value.originalMessage : null,
+    };
+};
+
+/**
+ * BR8, BR10, D13, D14: the registry primary key and the equivalent-number trigger are the last guards.
+ * adapter-pg reports a trigger 23505 on an ORM write as P2002 and keeps the SQLSTATE in
+ * driverAdapterError.cause, so every shape maps to the same 409. Both writers of a PO number
+ * (amend and approval) read this one predicate.
+ */
+export const isNumberTakenError = (error: unknown): boolean => {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+    const adapterError: unknown = error.meta?.["driverAdapterError"];
+    const cause = asDriverCause(typeof adapterError === "object" && adapterError !== null && "cause" in adapterError ? adapterError.cause : null);
+    if (cause?.originalCode === "23505") {
+        return /purchase_order_numbers_pkey|purchase_orders_po_number_key|Nomor PO sudah dipakai/.test(String(cause.originalMessage ?? ""));
+    }
+    if (error.code !== "P2002") return false;
+    return String(error.meta?.target ?? "").includes("po_number") || String(error.meta?.modelName ?? "") === "PurchaseOrderNumber";
+};
+
 const PO_MONTH_LABELS = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",

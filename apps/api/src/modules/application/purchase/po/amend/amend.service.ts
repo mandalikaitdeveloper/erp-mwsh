@@ -9,7 +9,7 @@ import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/
 import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
-import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, numberTakenError, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
 import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, lockPurchaseDocumentSequences, NUMBER_CHANGE_BLOCK_MESSAGE, raisePurchaseDocumentSequence, takePurchaseDocumentNumber, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
@@ -21,29 +21,6 @@ export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activit
 const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exempt: "Non-PPN" } as const;
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
 const sameDay = (left: Date | null, right: Date | null): boolean => (left?.getTime() ?? null) === (right?.getTime() ?? null);
-const numberTakenError = (): ConflictError =>
-    new ConflictError("Nomor PO sudah dipakai", "PURCHASE_ORDER_NUMBER_TAKEN", [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }]);
-type DriverCause = { originalCode: unknown; originalMessage: unknown };
-const asDriverCause = (value: unknown): DriverCause | null => {
-    if (typeof value !== "object" || value === null) return null;
-    return {
-        originalCode: "originalCode" in value ? value.originalCode : null,
-        originalMessage: "originalMessage" in value ? value.originalMessage : null,
-    };
-};
-// BR8, BR10, D13, D14: the registry primary key and the equivalent-number trigger are the last guards.
-// adapter-pg reports a trigger 23505 on an ORM write as P2002 and keeps the SQLSTATE in
-// driverAdapterError.cause, so every shape maps to the same 409.
-const isNumberTakenError = (error: unknown): boolean => {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
-    const adapterError: unknown = error.meta?.["driverAdapterError"];
-    const cause = asDriverCause(typeof adapterError === "object" && adapterError !== null && "cause" in adapterError ? adapterError.cause : null);
-    if (cause?.originalCode === "23505") {
-        return /purchase_order_numbers_pkey|purchase_orders_po_number_key|Nomor PO sudah dipakai/.test(String(cause.originalMessage ?? ""));
-    }
-    if (error.code !== "P2002") return false;
-    return String(error.meta?.target ?? "").includes("po_number") || String(error.meta?.modelName ?? "") === "PurchaseOrderNumber";
-};
 
 export const amendPurchaseOrder = async (
     slug: string,
