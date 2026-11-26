@@ -115,7 +115,7 @@ and T9 in one track (`be`), in order.
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-26-po-number-six-digits.md`
-- Contract SHA: `960340209` (lock); `b91e5eda4` (Q2 widening of the stored-number response schema, after the lock, solo be owner)
+- Contract SHA: `960340209`
 - Fork SHA (track worktrees start here): `960340209`
 - Base commit: `c5dad6b2c` (plan approval commit c5dad6b2c; HEAD before the first task)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): dedicated Redis `127.0.0.1:6391` (no persistence; every index on 6379 is claimed by other apps). contract = `flamboyan_po6_contract` / `flamboyan_po6_contract_test`, `.env` REDIS_DB 3, `.env.test` REDIS_DB 1, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Add-PO-Number-legth`. be = `flamboyan_po6_be` / `flamboyan_po6_be_test`, `.env` REDIS_DB 4, `.env.test` REDIS_DB 2, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/po6-be` (created at the contract SHA). fe = Vitest only, worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/po6-fe`. The orchestrator reuses the be slot in O7 only after the be track settles. No API or Vite server is started
