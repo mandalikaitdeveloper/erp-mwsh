@@ -39,12 +39,12 @@ Any explicit check, for example a `check:workflow` rule that fails on code files
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-26 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family than this session; the change touches `AGENTS.md`)
+- Main executor: claude:sonnet (this session edits the files), chosen by the user at the Plan stop. claude:opus decides the wording of the block and talks to the user (Agent subagent, advice only, no edits)
+- Code reviewer: codex:gpt-6-luna, effort high (DESIGN review; another model family; the change touches `AGENTS.md`)
 - Review cap: 3
 - Finish: stop before push
 - Team mode: solo
