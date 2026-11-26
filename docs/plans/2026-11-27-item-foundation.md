@@ -132,3 +132,5 @@ Notes:
 | fe | T15 | claude:haiku | 370a76827 → 2316d6c3c | Orca continuation `ctx_aab965ddc568`; web gate 0 (4060 tests); check:parity 0; AC18 RED → GREEN | succeeded | orchestrator rerun sidebar + scopes 87 pass, AC18 2 pass; sidebar test diff checked: Issuance RM by URL, still `toHaveLength(1)` |
 | order | – | claude:opus (orchestrator) | – | – | – | fe runs T18 before T16: T16 needs the N7 response types that be T9/T10 add |
 | launch | T18 | claude:haiku | 2316d6c3c | Orca worker `ctx_a735ef2f3c6f` | running | – |
+| be | T8 | claude:sonnet | 7baa37498 → fb4359e2b | Orca `ctx_1c03535a5292`; routes RED 28 fail → GREEN 34; api gate 0; check:parity 0 | succeeded | orchestrator rerun `src/test/item/` 64 pass (401 all routes, 403 AC15/AB3, 404 other type, 422 AB2, 409 SKU_TAKEN/STALE_VERSION, AC20 log). Deviations: one `sed -i` (spec forbids; harmless rename); PUT reads the item before the guarded write for the log's old values (low: the log can show stale old values under a concurrent edit; for CODE review) |
+| launch | T9 | claude:sonnet | fb4359e2b | Orca worker `ctx_f376474fae7a` (adds N7 shared schemas) | running | – |
