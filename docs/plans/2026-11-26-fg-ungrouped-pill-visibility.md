@@ -61,14 +61,18 @@ its hand-off.
 | security | T2 | claude:claude-opus-5-5 | 6754a31ff → e8451ffa3 | `bun run check:security -- --base a3e15cb8f --head HEAD` | 0 | Fast security check: no finding; [evidence](../reviews/2026-11-26-fg-ungrouped-pill-visibility-fe-security.md); `security-quality: PASS (11 changed files, 1 security scope(s))` twice |
 | verify | – | claude:claude-opus-5-5 | 6754a31ff | `frontend-verify` steps 1, 3, 5, 6 | 0 | See Record |
 | browser | – | claude:claude-opus-5-5 | 6754a31ff | built-in browser, B1 and B2 | 0 | See Record → Browser verification. First `/me` load failed 500 (missing S3 keys in the new worktree `.env`); fixed with dummy keys, as L058 says; no new lesson |
+| merge | – | claude:claude-opus-5-5 | 423769922 → c33e61eb5 | `git merge origin/main` (49 commits) | 1 then 0 | Lesson id collision: main added L318–L320, so this branch's lesson became L321 (e19d5e52a, L280). Conflict only in `docs/lessons/README.md` (index rows); resolved by main's rows plus L321 |
+| verify | – | claude:claude-opus-5-5 | c33e61eb5 | API build, `frontend-verify` steps 1, 3, 5, 6, 7; `check:parity --strict`; `check:bun` | 0 | Final commit; see Record |
 
 ## Record
 
-Frontend verification (code at 6754a31ff; later commits change only `docs/`):
+Frontend verification on the final code (merge commit c33e61eb5, after `origin/main`; the same counts also passed on 6754a31ff before the merge):
 
 - check:bun ✅ `Bun 1.4.5: sesuai packageManager`
 - contract ⏭️ skipped — `packages/shared` unchanged
+- api build ✅ (for `apps/api/dist/rpc.d.ts`, L024)
 - check ✅ conventions 0 errors, 2 warn in untouched files (`forecast/components/columns.tsx` F003, `integration-client-form.schema.ts` F005; both in the baseline); arch 4 files, 10 tests; typecheck ✅
+- check:parity --strict ✅ `0 error, 0 warn`
 - test:logic ✅ 450 files, 4016 tests
 - test:ui ✅ 299 files, 2915 tests
 - build ⏭️ skipped — no route, config, or dependency change
@@ -78,11 +82,11 @@ Frontend verification (code at 6754a31ff; later commits change only `docs/`):
 - bun audit ⏭️ skipped — no dependency change
 - browser ✅ requested by the user; see Browser verification below
 
-Browser verification (2026-11-26, built-in browser pane, user signed in on a seeded dev account with `forecast:read`):
+Browser verification (2026-11-26, built-in browser pane, code at 6754a31ff):
 
 ```text
 Route: /inventory/fg?search=REBEL
-Account: user dev account (clone of erp_v1); forecast:read, inventory:fg:read
+Account: the user's dev account "Developer" (system position; passes every permission check), signed in by the user
 Environment: API :3101 and web :3001 from this worktree; database flamboyan_fg_pill (clone of erp_v1, migrated); REDIS_DB 11
 Viewports: 1440x900
 States:
@@ -98,4 +102,4 @@ Console errors seen, none from this change: 401 on `/api/auth/refresh` before si
 
 QA report: n/a — Fast tier, presentation-only rule on one existing column
 
-Lessons: L321 (lessons.ts check ✅). Fold due: 22 active lessons.
+Lessons: L321 (lessons.ts check ✅; 1 active lesson after the merge of main).
