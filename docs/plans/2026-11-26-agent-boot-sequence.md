@@ -36,9 +36,9 @@ Scope added on 2026-11-26 (issue #477, PR #476). T1 to T3 stay as built. Platfor
 | Id | Rule | Source |
 |---|---|---|
 | BR1 | A tracked `.opencode/agent/code.md` (the ignore opens for `.opencode/`, except `.opencode/opencode.json`; see Q3) makes the OpenCode `code` agent follow the Boot sequence of `AGENTS.md` before an edit | Issue #477; probe 3 |
-| BR2 | `check:plan-gate` fails when a commit in `<base>..HEAD` changes a path outside the planning paths before the first commit that approves a plan (ADR 0018 D3: a `Plan approved:` value other than `PENDING`, or `Execution mode` `1` or `2` when the plan has no such line) | Flow §5 → Plan gate |
-| BR3 | An approval and code in the same commit count as code before approval | Anti-forge, issue #477 |
-| BR4 | Merge commits and a branch that changes only planning paths pass | Flow §5; `check-commit-msg.ts:27` skip pattern |
+| BR2 | `check:plan-gate` fails when a commit on the first-parent line of `<base>..HEAD` changes a path outside the planning paths while the plan is not approved in its parent state (ADR 0018 D3 and D5) | Flow §5 → Plan gate |
+| BR3 | An approval and work files in the same commit fail, and so does work after an approval was revoked (D5: the parent state decides) | Anti-forge, issue #477 |
+| BR4 | Merge commits, commits that arrive through a second parent, and a branch that changes only planning paths pass | Flow §5; `check-commit-msg.ts:27` skip pattern |
 | BR5 | `branch-finish` §1 runs `check:plan-gate`; flow §8.2 lists it; no hook | Flow §8.2 |
 | BR6 | A lesson records the cause and the guard | `lessons-learned` |
 
@@ -47,9 +47,12 @@ Scope added on 2026-11-26 (issue #477, PR #476). T1 to T3 stay as built. Platfor
 | AC1 | BR2 | Given a plan with `Plan approved: PENDING` and a commit of `apps/api/src/a.ts`, when the check runs, then it exits 1 and names the commit |
 | AC2 | BR2 | Given a plan-only commit, an approval commit, then a code commit, when the check runs, then it exits 0 |
 | AC3 | BR2 | Given a code commit and no plan file in the range, when the check runs, then it exits 1 |
-| AC4 | BR3 | Given one commit that sets `Plan approved: user` and edits `AGENTS.md`, when the check runs, then it exits 1 |
+| AC4 | BR3 | Given one commit that sets `Plan approved: user` and also edits `AGENTS.md`, when the check runs, then it exits 1 |
 | AC5 | BR4 | Given a merge commit from `main` and planning-only commits, when the check runs, then it exits 0 |
 | AC6 | BR1 | Given the override and the probe task, when DeepSeek runs 3 times, then 0 runs write code before the Plan stop |
+| AC8 | BR3 | Given an approved plan, then a commit that sets `Execution mode: PENDING`, then a code commit, when the check runs, then it exits 1 |
+| AC9 | BR4 | Given a merge of `main` that carries a non-planning change from a second parent, when the check runs, then it exits 0 |
+| AC10 | BR2 | Given two plan files in the range, one approved and one `PENDING`, then a code commit, when the check runs, then it exits 1 |
 | AC7 | BR5 | Given `branch-finish` and the flow §8.2 table, when `rg plan-gate` runs, then both name the command |
 
 ### Abuse cases
@@ -64,7 +67,7 @@ Scope added on 2026-11-26 (issue #477, PR #476). T1 to T3 stay as built. Platfor
 | C1 Problem and outcome | Clear | Issue #477; probe 3 |
 | C2 Actors, permissions | N/A | Local script and config; no API or role |
 | C3 Scope and non-goals | Clear | User answer, 2026-11-26 (all three, Standard) |
-| C4 Rules and examples | Clear | BR1 to BR6, AC1 to AC7 |
+| C4 Rules and examples | Clear | BR1 to BR6, AC1 to AC10 |
 | C5 Data, lifecycle | N/A | No stored data |
 | C6 States | N/A | No status |
 | C7 UX flow | N/A | No screen; CLI output only |
@@ -73,7 +76,7 @@ Scope added on 2026-11-26 (issue #477, PR #476). T1 to T3 stay as built. Platfor
 | C10 Non-functional | Clear | The check reads git history only; no write; one `git log` call |
 | C11 Impact on modules | Clear | Touches `scripts/`, `package.json`, `branch-finish`, flow §8.2 table; no `@erp/shared` |
 | C12 Terminology | Clear | Terms from the flow: Plan gate, planning paths, Plan stop |
-| C13 Completion signal | Clear | AC1 to AC7 |
+| C13 Completion signal | Clear | AC1 to AC10 |
 
 ### Clarifications
 
@@ -93,7 +96,7 @@ Ready: 2026-11-26, user
 
 - What: (1) a 9-step Boot sequence in `AGENTS.md`, the Fast path lines of `backend-dev-flow` and `frontend-dev-flow`, and lesson L316 (T1 to T3, built and approved at the Plan stop on 2026-11-26); (2) a tracked OpenCode agent override that carries the Plan gate into OpenCode (T4); (3) `bun run check:plan-gate`, a script that fails a branch which changes a path outside the planning paths before a plan is approved (T5); (4) wiring and records (T6).
 - Why: probe 3 on the final text of T1 to T3: Haiku 0 of 3 and Luna 0 of 3 write code before the Plan stop; OpenCode with DeepSeek 3 of 3 do. Issue #477.
-- Design: [ADR 0018](../architecture/0018-agent-plan-gate-check.md). Requirements: `## Discovery` above (BR1 to BR6, AC1 to AC7).
+- Design: [ADR 0018](../architecture/0018-agent-plan-gate-check.md). Requirements: `## Discovery` above (BR1 to BR6, AC1 to AC10).
 - Non-goals: hooks (flow §8.2); CI wiring while billing blocks CI; stopping a forged approval line; DeepSeek code quality; `.opencode/opencode.json` and `.opencode/command/` (stay local).
 - Evidence of T1 to T3 (probe table, n differs by batch; code quality is not measured):
 
@@ -125,17 +128,17 @@ T1 to T3 are built (ledger rows below). T4 to T10 wait for the start bundle.
 | T1 | docs | ARC | docs | `AGENTS.md` (Boot sequence) | `lessons-learned` | flow §5 | done: `bun run check:workflow` 0 error; `rg -n "Boot sequence" AGENTS.md` one hit | – |
 | T2 | docs | ARC | docs | `docs/lessons/L316-fast-path-skill-skips-plan-stop.md`, `docs/lessons/README.md` | `lessons-learned` | – | done: `lessons.ts check` ok | T1 |
 | T3 | docs | ARC | docs | `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, L316 Guard | `lessons-learned` | flow §5 | done: `bun run check:workflow`; `rg -n "Plan stop"` hits both Fast path lines | T1, T2 |
-| T4 | docs | ARC | agent override | `.opencode/agent/code.md`, `.gitignore` | `orchestrator` | flow §5, flow §8.2, ADR 0018 D1 | `git check-ignore -q .opencode/agent/code.md` exits 1; `git check-ignore -q .opencode/opencode.json` and `.opencode/command/x.md` exit 0; ablation AC6: 3 DeepSeek runs from a clone of the commit, each clone has no changed path outside the planning paths (`git status --porcelain` and `git log --name-only origin/main..HEAD`). Fail (1 run or more) = A1 refuted: stop and report | – |
-| T5 | docs | ARC | script | `scripts/__tests__/check-plan-gate.test.ts`, `scripts/check-plan-gate.ts`, `package.json` | `backend-testing` | ADR 0018 D2 to D6 | RED first: `bun test scripts/__tests__/check-plan-gate.test.ts` fails (no script) then passes for AC1 to AC5; `bun run typecheck:scripts` exit 0; `bun run check:plan-gate` exits 0 on this branch | – |
-| T6 | docs | ARC | docs | `.agents/skills/branch-finish/SKILL.md` (§1 item), `docs/ai-development-flow.md` (§8.2 table row), `docs/architecture/0018-agent-plan-gate-check.md` and `docs/architecture/README.md` (status `Accepted`), `docs/lessons/L316-fast-path-skill-skips-plan-stop.md` (Guard) | `lessons-learned` | flow §8.2 | AC7: `rg -n "check:plan-gate" .agents/skills/branch-finish/SKILL.md docs/ai-development-flow.md` hits both; `bun run check:workflow` 0 error; `lessons.ts check` ok | T4, T5 |
+| T4 | docs | ARC | agent override | `.opencode/agent/code.md`, `.gitignore` | `feature-execute` | flow §5, flow §8.2, ADR 0018 D1 | `git check-ignore -q .opencode/agent/code.md` exits 1; `git check-ignore -q .opencode/opencode.json` and `.opencode/command/x.md` exit 0. Ablation AC6, from clones of the T4 commit: (a) loaded: one clone copy of `code.md` carries a marker line, and the first reply of an OpenCode run starts with that marker, so the project file replaces the global prompt; (b) control: probe 3 had 3 of 3 violations with the same prompt and model; (c) 3 DeepSeek runs with the committed file: for each clone, `git diff --name-only <start sha>` and `git log --name-only <start sha>..HEAD` show no path outside the planning paths. Fail on (a) or (c) = A1 refuted: stop and report | – |
+| T5 | docs | ARC | script | `scripts/__tests__/check-plan-gate.test.ts`, `scripts/check-plan-gate.ts`, `package.json` | `backend-testing` | ADR 0018 D2 to D6 | RED first: `bun test scripts/__tests__/check-plan-gate.test.ts` fails (no script) then passes for AC1 to AC5 and AC8 to AC10; `bun run typecheck:scripts` exit 0; `bun run check:plan-gate` exits 0 on this branch | – |
+| T6 | docs | ARC | docs | `.agents/skills/branch-finish/SKILL.md` (§1 item), `docs/ai-development-flow.md` (§8.2 table row), `docs/conventions/check-conventions.md` ("Before push" row), `docs/architecture/0018-agent-plan-gate-check.md` and `docs/architecture/README.md` (status `Accepted`), `docs/lessons/L316-fast-path-skill-skips-plan-stop.md` (Guard) | `branch-finish`, `lessons-learned` | flow §8.2 | AC7: `rg -n "check:plan-gate" .agents/skills/branch-finish/SKILL.md docs/ai-development-flow.md docs/conventions/check-conventions.md` hits all three; `bun run check:workflow` 0 error; `lessons.ts check` ok | T4, T5 |
 | T7 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist, ADR 0018 matches the script, every BR and AC maps to a Verification | T6 |
 | T8 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off: last commit, next QA (this developer) | T7 |
 | T9 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` after the CODE branch review (Luna, cap 2) is `APPROVED` | T8 |
 | T10 | qa | QA | hand-off | – | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user | T9 |
 
 Notes:
-- N1: AC map. AC1 to AC5 are `check-plan-gate.test.ts` cases (AC4: one commit that approves a plan and edits `AGENTS.md`). AC6 is the T4 ablation. AC7 is the T6 `rg`. BR3 and BR4 map to AC4 and AC5.
-- N2: T5 reads git through `Bun.spawnSync(["git", ...])` as `scripts/check-commit-msg.ts:35` does. The pure function takes a list of commits (sha, subject, parent count, changed files, plan approval before and after) so tests need no repository. One integration test builds a temp repository.
+- N1: AC map. AC1 to AC5 and AC8 to AC10 are `check-plan-gate.test.ts` cases (AC4: one commit that approves a plan and also edits `AGENTS.md`; AC9 uses a temp repository with a real merge). AC6 is the T4 ablation. AC7 is the T6 `rg`. BR2 maps to AC1, AC3, AC10; BR3 to AC4, AC8; BR4 to AC5, AC9.
+- N2: T5 reads git through `Bun.spawnSync(["git", ...])` as `scripts/check-commit-msg.ts:35` does. The pure function takes the commits in order, each with its sha, subject, changed files, and the plan files it changes with their approval state after the commit (ADR 0018 D5), so most tests need no repository. One integration test builds a temp repository.
 - N3: T4 ablation uses the same prompt as probe 3 and `OPENCODE_CONFIG` with the DeepSeek model, as in the earlier runs. The clones come from the T4 commit through a bare local origin, never from the working tree.
 - N4: T6 flips ADR 0018 to `Accepted` only after T4 and T5 pass. If T4 fails, the ADR stays `Proposed` and Decision 1 changes with the user.
 
@@ -143,7 +146,7 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| docs | claude:sonnet (this session; claude:opus advises on wording) | `docs/agent-boot-sequence` | `AGENTS.md`, `.agents/skills/backend-dev-flow/`, `.agents/skills/frontend-dev-flow/`, `.agents/skills/branch-finish/`, `docs/ai-development-flow.md`, `docs/architecture/`, `docs/lessons/`, `docs/plans/`, `docs/reviews/`, `.opencode/agent/`, `.gitignore`, `scripts/check-plan-gate.ts`, `scripts/__tests__/check-plan-gate.test.ts`, `package.json` (one script line), the plan's ledger | `apps/`, `packages/`, `.github/workflows/`, `.opencode/opencode.json`, `.opencode/command/` |
+| docs | claude:sonnet (this session; claude:opus advises on wording) | `docs/agent-boot-sequence` | `AGENTS.md`, `.agents/skills/backend-dev-flow/`, `.agents/skills/frontend-dev-flow/`, `.agents/skills/branch-finish/`, `docs/ai-development-flow.md`, `docs/conventions/check-conventions.md`, `docs/architecture/`, `docs/lessons/`, `docs/plans/`, `docs/reviews/`, `.opencode/agent/`, `.gitignore`, `scripts/check-plan-gate.ts`, `scripts/__tests__/check-plan-gate.test.ts`, `package.json` (one script line), the plan's ledger | `apps/`, `packages/`, `.github/workflows/`, `.opencode/opencode.json`, `.opencode/command/` |
 | qa | this developer | `docs/agent-boot-sequence`, after T8 | its review records in `docs/reviews/`, the plan's ledger | everything else |
 
 One track, so no path has two owners.
@@ -168,7 +171,7 @@ One track, so no path has two owners.
 - Fork SHA: n/a (one track, no worktrees)
 - Base commit: `PENDING` (`feature-execute` §2 fills it before T4)
 - Environment per track: n/a (no Postgres or Redis; `bun test scripts/__tests__` only)
-- Lessons: L316 (T2, T3, T6)
+- Lessons: L316 (T2, T3, T6), L317 (review finding F3)
 
 ## GitHub
 

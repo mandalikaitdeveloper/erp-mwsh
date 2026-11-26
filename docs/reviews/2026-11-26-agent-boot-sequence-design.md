@@ -40,3 +40,21 @@ Candidate lessons: none. Both findings are wording slips.
 Reviewed commit: `41cd6e831` · Delta: `023f0da09..41cd6e831` · Verdict: **APPROVED**
 
 F1 and F2 are fixed. The reviewer found no new defect. This approval covers the whole branch: round 2 approved the Boot sequence block, round 4 approved T3.
+
+## Standard DESIGN+PLAN review (ADR 0018 and tasks T4 to T10), round 1
+
+Reviewed commit: `494315487` · Diff: `41cd6e831..494315487` · Reviewer: codex:gpt-6-luna, effort `high` · Cap: 2 · Verdict: **REVISE** (9 findings)
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | medium | `.opencode/agent/` versus the documented `agents/`; the path is not proven | Accepted. ADR D1 names OpenCode v2.4.2 and the global `agent/` folder. T4 check (a): a marker line in a clone copy proves OpenCode loads the project file |
+| F2 | medium | D3 "otherwise" lets `Plan approved: PENDING` with `Execution mode: 1` read as approved | Accepted. D3: `Execution mode` counts only when the plan has no `Plan approved:` line |
+| F3 | high | "First approval" passes T4 to T10 after the plan became a Standard plan with `Execution mode: PENDING` | Accepted. D5 now judges the plan state in each commit's parent (a map of plan file → approved). New cases AC8 (revoke) and AC10 (two plans). Lesson L317 |
+| F4 | medium | A stale `origin/main` puts non-merge commits from `main` in the range | Accepted. D2 uses `--first-parent --no-merges`. New case AC9. Limit recorded: second-parent commits are not checked |
+| F5 | medium | T4 Verification `git log origin/main..HEAD` already fails on the T1 to T3 commits | Accepted. T4 compares each clone with its start SHA |
+| F6 | medium | `0 of 3` does not prove the project agent file is loaded | Accepted. T4 adds check (a), the marker, and check (b), the control from probe 3 |
+| F7 | low | REQUIRED SKILL of T4 (`orchestrator`), T5, T6 does not fit | Accepted in part. T4 `feature-execute`, T6 `branch-finish`, `lessons-learned`. T5 keeps `backend-testing`: it is the only skill that covers `bun test` practice, and the plan names no better one |
+| F8 | low | `docs/conventions/check-conventions.md:110` lists the explicit checks and is not in T6 | Accepted. T6 and ADR D7 add it; AC7 `rg` covers it |
+| F9 | low | A sentence in ADR D1 is longer than 25 words | Accepted. D1 is split |
+
+Candidate lessons: F3 gives L317 (design slip of a gate; not a one-step slip).

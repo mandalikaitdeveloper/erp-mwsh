@@ -13,30 +13,30 @@ Status: Proposed (2026-11-26, branch `docs/agent-boot-sequence`; plan
 
 ## Decision
 
-1. **Agent override.** A tracked file `.opencode/agent/code.md` replaces the global `code` agent for this repo. Its body tells the model to follow the Boot sequence of `AGENTS.md` before the first edit, to write only the planning paths until the user approves the plan, and not to default to acting. `.gitignore` tracks only that folder: `.opencode/` becomes `.opencode/*` with `!.opencode/agent/`. `opencode.json` and `command/` stay local.
-2. **Check script.** `scripts/check-plan-gate.ts`, run as `bun run check:plan-gate`. It reads `git log` over `<base>..<head>` (default: the merge base with `origin/main`, and `HEAD`) and fails when a commit changes a path outside the planning paths before the plan is approved.
-3. **Approval signal.** A commit approves a plan when a file `docs/plans/*.md` changes from not approved to approved in that commit. A plan is approved when:
-   - it has a `- Plan approved:` line, and the value is not `PENDING` (plan mini, Fast and Bug); otherwise
-   - its `- Execution mode:` line is `1` or `2` (Standard and Full; the start bundle sets it).
-   A plan that is already approved in the parent commit is not a new approval.
-4. **Planning paths.** `docs/plans/*.md`, `docs/modules/`, `docs/architecture/`, `docs/reviews/`, `docs/prd/README.md`, `.design-board/` (flow §5 → Plan gate). Every other path counts as work.
-5. **Order rule.** Let `A` be the first commit that approves a plan. Every non-merge commit before `A`, and `A` itself, may change planning paths only. When no commit approves a plan, every non-merge commit may change planning paths only. A branch with no commit passes.
+1. **Agent override.** A tracked file `.opencode/agent/code.md` replaces the global `code` agent for this repo. Its body has three instructions: follow the Boot sequence of `AGENTS.md` before the first edit; write only the planning paths until the user approves the plan; do not default to acting. The folder name `agent/` matches the global OpenCode config on the probe machine (OpenCode v2.4.2); the OpenCode docs name `agents/`. T4 proves that OpenCode loads the project file. `.gitignore` tracks only that folder: `.opencode/` becomes `.opencode/*` with `!.opencode/agent/`. `opencode.json` and `command/` stay local.
+2. **Check script.** `scripts/check-plan-gate.ts`, run as `bun run check:plan-gate`. It reads `git log --first-parent --no-merges --reverse` over `<base>..<head>` (default: the merge base with `origin/main`, and `HEAD`). It fails when a commit changes a path outside the planning paths while the plan is not approved.
+3. **Approval state of a plan file.** A plan file is approved when:
+   - it has a `- Plan approved:` line and the value is not `PENDING` (plan mini, Fast and Bug); or
+   - it has no `- Plan approved:` line and its `- Execution mode:` line is `1` or `2` (Standard and Full; the start bundle sets it).
+   Any other plan file is not approved. The state is read from the file content at a commit.
+4. **Planning paths.** `docs/plans/*.md`, `docs/modules/`, `docs/architecture/`, `docs/reviews/`, `docs/prd/README.md`, `.design-board/` (flow §5 → Plan gate).
+5. **Order rule.** Walk the commits oldest first. Keep a map: plan file path → approved, for every plan file that a commit in the range has changed. Before a commit applies its own plan changes, test the map:
+   - the plan is approved when the map holds at least one file and every file in it is approved;
+   - a commit that changes a path outside the planning paths fails when the plan is not approved.
+   Then apply the plan changes of the commit to the map (a deleted file leaves the map; a rename is a delete and an add). The map holds the state of the parent commit, so a commit that approves a plan and changes work files in one commit fails. A later revert of the approval, or a Standard plan reset to `PENDING`, makes the next work commit fail. A branch with no commit passes.
 6. **Output.** One line per violation: the short SHA, the subject, and the first offending path. The last line says the check proves the order of commits, not the consent of the user.
-7. **Wiring.** `package.json` gets `check:plan-gate`. `branch-finish` §1 lists it as a gate item. The §8.2 table gets a row. CI wiring is out of scope while billing blocks CI.
+7. **Wiring.** `package.json` gets `check:plan-gate`. `branch-finish` §1 lists it as a gate item. The §8.2 table and the "Before push" row of `docs/conventions/check-conventions.md` name it. CI wiring is out of scope while billing blocks CI.
 8. **Lesson.** L316 gets its guard updated. No second lesson for the same rule.
 
 ```mermaid
 flowchart TD
-    A[git log base..head, oldest first] --> B{Merge commit?}
-    B -- yes --> A
-    B -- no --> C{Plan approved before this commit?}
-    C -- yes --> A
-    C -- no --> D{Commit changes a path outside the planning paths?}
-    D -- yes --> E[violation]
-    D -- no --> F{Commit approves a plan?}
-    F -- yes --> G[approved from the next commit on]
-    F -- no --> A
-    G --> A
+    A[git log first-parent no-merges, oldest first] --> B{Plan approved in the map?}
+    B -- yes --> D[apply the plan changes of the commit to the map]
+    B -- no --> C{Commit changes a path outside the planning paths?}
+    C -- yes --> E[violation]
+    C -- no --> D
+    E --> D
+    D --> A
 ```
 
 ## Alternatives
@@ -54,6 +54,7 @@ flowchart TD
 - A branch that edits work files before its plan is approved fails `check:plan-gate`. `branch-finish` stops there.
 - **Limit:** an agent can write `Plan approved: user` itself in an earlier commit. The check proves order, not consent. The user's Plan stop answer stays the only proof of consent.
 - **Limit:** history rewriting (rebase, squash) can reorder commits. Run the check on the branch before the rewrite.
+- **Limit:** `--first-parent` skips commits that arrive through a second parent: commits merged from `main`, and track branches merged by `git merge --no-ff` in a pipeline run. Those commits are not checked.
 - A commit that fixes a typo in a skill before the plan is approved fails. This follows flow §5.
 - OpenCode users get the same Plan gate as Claude Code users. Other agents are unchanged.
 

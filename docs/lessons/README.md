@@ -344,3 +344,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L314 | 2026-11-26 | process | Keep ## Ledger the last section of a plan, so appended rows land in its table. | ledger, plan, section, Discovery, append, POLICY, manual-merge | active |
 | L315 | 2026-11-26 | docs | Trace each AC input from its source through every rounding step before you claim a float bug. | AC, example, float, drift, reachable, code path, rounding, floor, discovery, probe | active |
 | L316 | 2026-11-26 | process | Name the plan mini and Plan stop in each Fast path line of a layer skill. | plan stop, fast path, backend-dev-flow, frontend-dev-flow, boot sequence, deepseek, probe, hook | active |
+| L317 | 2026-11-26 | process | Judge a plan gate on the plan state in each commit's parent, never on the first approval. | plan gate, approval, parent commit, revert, standard plan, check:plan-gate, first approval | active |
