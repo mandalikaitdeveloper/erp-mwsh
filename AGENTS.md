@@ -10,13 +10,13 @@ Do these steps in order before your first edit. Each step points to the rule tha
 
 1. Run `bun run team:whoami`. Act only for the positions it prints (Workflow → Team mode).
 2. Load `start-feature` with your Skill tool. Without a Skill tool, read
-   `.agents/skills/<name>/SKILL.md` and follow it.
+   `.agents/skills/start-feature/SKILL.md` and follow it.
 3. Say the job type, branch, entry skill, and tier in one line (`start-feature` step 0).
 4. On `main` or a branch without a flow §2.0 prefix, create the branch first (`start-feature` step 2B).
-5. Load the entry skill of step 3 (flow §2.0, column Entry).
-6. Until the user approves the plan, write only the paths of flow §5 → Plan gate.
-7. Fast and Bug wait for the Plan stop. Standard and Full wait for the Ready stop, then the
-   start bundle (flow §5).
+5. Load the entry skill of step 3 the same way (flow §2.0, column Entry).
+6. Until the user approves the plan, write only to the planning paths of flow §5 → Plan gate.
+7. Fast and Bug wait for the Plan stop. Standard and Full follow flow §3: wait at the Ready
+   stop, then at the start bundle (flow §5).
 8. The Plan gate also applies when a layer skill tells you to change code.
 9. If no rule covers a step, stop and ask the user (Coding guidelines 1). Do not invent a rule.
 

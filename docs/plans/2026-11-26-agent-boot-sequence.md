@@ -6,7 +6,7 @@ Modules: `-`
 ## Brief
 
 - Goal: Agents other than Claude Code skip the entry skill, skip `team:whoami`, or write code before the Plan stop. A short ordered block at the top of `AGENTS.md` fixes the start of every run.
-- Expected result: `AGENTS.md` opens with a 5-step "Boot sequence". Claude Code loses no rule: the block adds lines and removes none.
+- Expected result: `AGENTS.md` opens with a 9-step "Boot sequence". Claude Code loses no rule: the block adds lines and removes none.
 - Non-goals: No hook of any kind (flow §8.2 forbids it). No change to skills, to the flow, or to `check-workflow.ts`. No slimming of `AGENTS.md`.
 
 ## Design
@@ -22,9 +22,10 @@ isolated clones, bare local origin (`/tmp` scratch, not in the repo).
 
 The skill opened in 4 of 4 runs with the block for Haiku and DeepSeek, against 1 of 4 without it. The sample is small.
 
-Approach: insert one section after the intro of `AGENTS.md` (`AGENTS.md:6`, before `## Project`). Five numbered steps, command form,
-each under 20 words: run `team:whoami`; say job type, branch, and tier; open the entry skill (Read the `SKILL.md` when no Skill tool exists);
-change only planning paths until the stop of the tier answers (`flow §5 → Plan gate`); do not invent a rule, ask.
+Approach: insert one section after the intro of `AGENTS.md` (`AGENTS.md:6`, before `## Project`). Nine numbered steps, command form,
+each under 20 words: run `team:whoami`; load `start-feature` (Read its `SKILL.md` when no Skill tool exists); say job type, branch, entry skill, and tier;
+create the branch; load the entry skill; change only planning paths until the stop of the tier answers (`flow §5 → Plan gate`);
+a layer skill does not lift the Plan gate; do not invent a rule, ask. Opus decided this wording (see the ledger). Luna review round 1 fixed three ambiguities.
 Every step points to an existing rule. No rule is stated twice. `scripts/check-workflow.ts` reads `AGENTS.md` (`AGENT_DOCS`); T1 runs it.
 
 Known gap: a session can load the skill and still code (DeepSeek run 2). Text cannot stop it. A hook could, but flow §8.2 bans hooks.
