@@ -1,0 +1,105 @@
+# Plan: Item slice 1 — foundation (plan 1)
+
+Date: 2026-11-27 · Branch: `feature/items-fg-rm` (flow §2.0) · Tier: Full
+Modules: [item](../modules/item/README.md)
+Next plan on the same branch: [plan 1a — FG Builder](2026-11-27-item-fg-builder.md). One branch, one PR, one QA report (in plan 1a).
+
+## Change brief
+
+A new `item` module stores goods once, as FG items and RM items with one SKU ([README](../modules/item/README.md) → Purpose, BR1–BR19). This plan builds the foundation: the `items`, `item_categories`, and `items_archive` tables ([data.md](../modules/item/data.md)); the item API for both types, the category lookup, Trash, bulk status, export, import, and the retention job ([api.md](../modules/item/api.md), [flow.md](../modules/item/flow.md)); the two list screens "Finish Goods" and "Raw Material", the RM create and edit dialog, and the import pages ([ui.md](../modules/item/ui.md)); the keys `item:fg:*` and `item:rm:*` with their grant to existing roles.
+
+Non-goals: the FG Builder (FG create and edit, plan 1a); any change to FG, RM, or another module (BR18); a data migration from FG and RM; Google Sheets sync; forecast, supplier, price, MOQ, and the recommendation flag.
+
+Codebase findings: README → Codebase findings. Extra for this plan: permissions live in `roles.permissions` (`apps/api/prisma/schema.prisma:229-245`); the grant precedent `prisma/migrations/20260804000000_backfill_stock_permission_keys/migration.sql` updated `positions`, which no longer has the column. The lookup allowlist is `scripts/check-security-quality.ts:28-33`. Queues are in `apps/api/src/config/queue.ts:13`.
+
+## Per position
+
+Solo mode: one developer holds every position. The orchestrator (this session) runs the self-review, hand-off, and records rows.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | developer (solo) | T1–T2 | Ready 2026-11-27 recorded; DESIGN review APPROVED r3 | ARC |
+| ARC | developer (solo) | T3–T5, T20–T21 | Start bundle approved; contract SHA with the `packages/shared` gate green; records committed | BE, FE; after T20: plan 1a |
+| BE | developer (solo) | T6–T13 | `be` tasks in the ledger; affected tests and API type check green; security evidence; track merged into the branch | ARC (records) |
+| FE | developer (solo) | T14–T19 | `fe` tasks in the ledger; logic and UI tests and web type check green; security evidence; track merged | ARC (records) |
+| QA | developer (solo) | in plan 1a | One QA report for the branch, after plan 1a | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/item/README.md`, `docs/modules/item/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-27 (done) | – |
+| T2 | docs | SA | hand-off | – | none (hand-off) | – | Ledger row `self-review SA`: every BR has an AC, every AC has a negative or boundary case, every screen element names its source (DESIGN review r1–r3) | T1 |
+| T3 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_item_module/migration.sql`, `apps/api/prisma/seed-data/rbac.ts`, `packages/shared/src/item/` (`item.schema.ts`, `item.schema.test.ts`, `category/category.schema.ts`, `import/import.schema.ts`, their tests), `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` | `backend-database`, `backend-module`, `backend-auth`, `import-pipeline`, `export-csv` | D01, D11, D13, H01, H07, S01 | One contract-lock commit (L111), two phases (`orchestrator` O4, see N1). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` with a new `src/test/migration/item-module.test.ts` (CHECK by type AC2, SKU unique AC4, grant AC17; fails first). `cd packages/shared && bun test src/item` (fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T4 |
+| T4 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint has a consumer; every BR and AC maps to a Verification | T2 |
+| T5 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded; fork SHA for `be` and `fe` (plan approved in the start bundle before T3) | T3, T4 |
+| T6 | be | BE | module scaffold, endpoint | `apps/api/src/modules/application/item/item.route.ts`, `item/category/category.{schema,service,controller,route}.ts`, `apps/api/src/modules/application/app.routes.ts`, `scripts/check-security-quality.ts` (allowlist entry, N2), `apps/api/src/test/item/category/` | `backend-module`, `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, T02, H05 | `bun run --cwd apps/api test:serial src/test/item/category/` (401 and 200-without-permission fail first); `bun run check:security -- --base <fork sha> --head HEAD` passes BSEC001; `bun run --cwd apps/api typecheck` | T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/item/shared/item.shared.ts` (type-parameterized service: list, get, create, update), `item/category` find-or-create reuse, `apps/api/src/test/item/item.service.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A04, A05, D03, D05, D09, D12, D13, C05 | `bun run --cwd apps/api test:serial src/test/item/item.service.test.ts` (fails first): AC1, AC2, AC3, AC4, AC5 (Clean Trash path in T9), AC7, AC8, AC9, AC19, AC20a; AB1 parallel same SKU; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | endpoint | `item/fg/fg.{schema,controller,route}.ts`, `item/rm/rm.{schema,controller,route}.ts`, mount in `item/item.route.ts`, `apps/api/src/test/item/{fg,rm}/routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S05, H05, T02 | `bun run --cwd apps/api test:serial src/test/item/fg/ src/test/item/rm/` (401, 403, cross-type 404 AB3, AC15, AC16 fail first); AC20 activity log; AB2; `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | endpoint | `item/shared/item-trash.shared.ts`, `item/shared/item-status.shared.ts`, routes `DELETE /:id`, `PATCH /:id/restore`, `DELETE /trash`, `PATCH /status` in `item/{fg,rm}/*.route.ts`, tests `apps/api/src/test/item/item-trash.test.ts`, `item-status.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D11, D12, D14, S02, S06, T07 | `bun run --cwd apps/api test:serial src/test/item/item-trash.test.ts src/test/item/item-status.test.ts` (fails first): AC5, AC8, AC10; wrong state 409; bulk status lock (D14, N3) with a held-lock race test; body limit 512 KiB; `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | endpoint | `item/shared/item-report.shared.ts`, `POST /report/csv` in `item/{fg,rm}/*.route.ts`, `apps/api/src/test/item/item-report.test.ts` | `export-csv`, `backend-endpoint`, `backend-testing` | S18, S06, D05, D09, C05, T01 | `bun run --cwd apps/api test:serial src/test/item/item-report.test.ts` (fails first): AC14 export half, AB4 formula escaping, 50,000 cap 413, SELECTED scope; `bun run --cwd apps/api typecheck` | T8 |
+| T11 | be | BE | jobs, endpoint | `item/import/import.{schema,service,controller,route}.ts`, `item/import/queue/item-import.{queue,worker}.ts`, `item/import/bulk/bulk.upsert.ts`, `apps/api/src/config/queue.ts` (`ITEM_IMPORT`), `apps/api/src/worker.ts`, tests `apps/api/src/test/item/import/` | `import-pipeline`, `backend-jobs`, `backend-database`, `backend-endpoint`, `backend-testing` | J01, J03, J04, D09, D14, S06, S11, S02 | `bun run --cwd apps/api test:serial src/test/item/import/` (fails first): AC12, AC13, AC14 import half, AB5 double execute 409, 5 MiB and 10,000-row 413 (S06), batch query count fixed (N4); `bun run --cwd apps/api typecheck` | T7 |
+| T12 | be | BE | jobs | `item/retention/item-retention.{service,queue,worker}.ts`, `apps/api/src/config/queue.ts` (`ITEM_RETENTION`), `apps/api/src/worker.ts`, `apps/api/src/test/item/retention/` | `backend-jobs`, `backend-database`, `backend-testing` | D11, J01, J03, D14 | `bun run --cwd apps/api test:serial src/test/item/retention/` (fails first): AC11 (90 days to archive, 365 days delete), SKU free after archive (BR2); `bun run --cwd apps/api typecheck` | T11 |
+| T13 | be | BE | self-review, hand-off | – | `backend-security-review` | – | `bun run --cwd apps/api typecheck`; all `src/test/item/` green; full API suite `bun run --cwd apps/api test` green with no change outside `item` (AC21, BR18); security evidence file `docs/reviews/2026-11-27-item-foundation-be-security.md`; ledger row `self-review BE`; track merged into the branch with `git merge --no-ff` | T6, T9, T10, T11, T12 |
+| T14 | fe | FE | api-client | `apps/web/src/features/item/{fg,rm}/` (`*.service.ts`, `*.queries.ts`, `use.*.ts` for list, get, create, update, Trash, restore, Clean Trash, bulk status, report), `apps/web/src/features/item/category/`, `apps/web/src/test/item/` | `frontend-api-client`, `export-csv`, `frontend-testing` | FA02, FT02, FT03, FT09, FD02, FQ01, FQ07 | `bun run --cwd apps/web test:logic src/test/item` (fails first, exact call lists); `bun run --cwd apps/web typecheck` | T5 |
+| T15 | fe | FE | route, auth | `apps/web/src/app/(application)/item/fg/index.tsx`, `item/rm/index.tsx`, `apps/web/src/components/layout/sidebar.config.ts` (two entries, N5), `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/routeTree.gen.ts` | `frontend-route`, `frontend-auth` | FS01, FQ04 | `bun run --cwd apps/web test:logic src/test/rbac/permission-scopes.test.ts`; UI test AC18 sidebar entry per key; `bun run --cwd apps/web gate` | T14 |
+| T16 | fe | FE | ui | `apps/web/src/features/item/components/` (list with type parameter: tabs, search, filters, table, selection bar, bulk status dialog, confirm dialogs, empty states, export actions), `apps/web/src/test/item/ui/` | `frontend-design`, `frontend-ui`, `export-csv`, `frontend-testing` | FU01, FU03, FU04, FU06, DS-F, DS-W05, FS01 | `bun run --cwd apps/web test:ui src/test/item/ui/` (AC1 and AC9 rendered rows, AC8 bulk status, AC10 Trash and restore, AC19 paging, empty states); `visual: /item/fg` and `/item/rm` | T15 |
+| T17 | fe | FE | form | `apps/web/src/features/item/rm/components/rm-item-form-dialog.tsx`, `item/rm/rm-item-form.schema.ts`, `apps/web/src/test/item/rm/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FF03, FU04 | `bun run --cwd apps/web test:logic src/test/item/rm` (converter) and `test:ui` (AC4, AC6, AC7 field errors; AC20a 409 `STALE_VERSION` message); `visual: RM dialog` | T16 |
+| T18 | fe | FE | api-client, route, ui | `apps/web/src/features/item/import/` (service, queries, hooks, components), `apps/web/src/app/(application)/item/{fg,rm}/import/index.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/item/import/` | `import-pipeline`, `frontend-api-client`, `frontend-route`, `frontend-ui`, `frontend-testing` | FA02, FT02, FD05, FS08, FU04 | `bun run --cwd apps/web test:logic src/test/item/import` (fails first); UI test of the preview results (AC12, AC13); `visual: /item/fg/import`, `/item/rm/import`; `bun run --cwd apps/web gate` | T16 |
+| T19 | fe | FE | self-review, hand-off | – | `frontend-security-review` | – | `bun run --cwd apps/web gate`; `test:ui`; `bun run check:parity` (strict after merge); every `ui.md` Elements row and permission matrix line checked against the components (L230), except the FG Builder rows (plan 1a); security evidence `docs/reviews/2026-11-27-item-foundation-fe-security.md`; ledger row `self-review FE`; track merged | T17, T18 |
+| T20 | docs | ARC | docs | `docs/modules/item/` (status `implemented` for plan 1 items), `docs/modules/table-reports.md` (item datasets), `docs/product-context.md` (terms item, SKU, item type; README C12), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate`; `bun scripts/check-parity.ts --strict` | T13, T19 |
+| T21 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next: plan 1a (FG Builder) on the same branch | T20 |
+
+Notes:
+- N1 (T3, migration): phase A edits `schema.prisma` only. The main session writes the SQL with `migrate dev --create-only` or, non-interactive, `migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (L085). Phase B hand-adds to the SQL: CHECK `items_type_fields_check` and `items_min_stock_check` ([data.md](../modules/item/data.md)); the partial index `WHERE deleted_at IS NULL`; GIN trigram indexes on `name` and `sku`; the grant `UPDATE "roles" SET permissions = array_append(...) WHERE '<old key>' = ANY(permissions) AND NOT '<new key>' = ANY(permissions)` for each of the six pairs (BR15, AC17). The SQL must contain no `DROP`. `seed-data/rbac.ts` gets the six keys on the roles that hold the old keys.
+- N2 (T6, S01): owner decision for the global lookup read, recorded here as `rules/security.md` → S01 requires: the user accepted README A3 at Ready on 2026-11-27. T6 adds `apps/api/src/modules/application/item/category/category.route.ts` to `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts`. Only its `GET /` is exempt. `scripts/` is reviewed by the CODE branch reviewer (another model family).
+- N3 (T9, D14): bulk status locks the item rows in id order inside one transaction, then updates in one statement; a missing or trashed id refuses the batch (409 with the SKUs). Edit uses the `version` conditional write (D12).
+- N4 (T11, D09): the worker runs per batch of 500 rows, one transaction per batch, with the query sequence of [flow.md → Import](../modules/item/flow.md#import). The test asserts the query count per batch does not grow with the row count.
+- N5 (T15): the two sidebar entries "Finish Goods" (`item:fg:read`) and "Raw Material" (`item:rm:read`) go right after "Daftar Produk" and "Daftar RM" (`sidebar.config.ts:103-115`). The FG list has no Tambah and no Edit action in this plan; plan 1a adds them with the builder, so no throwaway FG dialog exists.
+- N6 (QA): one QA report for the branch, written in plan 1a, covers AC1–AC21a.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `claude:sonnet` (Main executor) | `feature/items-fg-rm` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/prisma/seed-data/rbac.ts`, `apps/api/src/test/migration/item-module.test.ts`, `packages/shared/src/item/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` | `apps/web/`, `apps/api/src/modules/` |
+| be | `claude:sonnet` | `feature/items-fg-rm-be` | `apps/api/src/modules/application/item/`, `apps/api/src/modules/application/app.routes.ts`, `apps/api/src/config/queue.ts`, `apps/api/src/worker.ts`, `apps/api/src/test/item/`, `scripts/check-security-quality.ts`, `docs/reviews/2026-11-27-item-foundation-be-security.md` | `apps/web/`, `packages/` |
+| fe | `claude:haiku` | `feature/items-fg-rm-fe` | `apps/web/src/features/item/`, `apps/web/src/app/(application)/item/`, `apps/web/src/test/item/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/routeTree.gen.ts`, `docs/reviews/2026-11-27-item-foundation-fe-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session) | `feature/items-fg-rm`, after the tracks merge | `docs/modules/item/`, `docs/modules/table-reports.md`, `docs/product-context.md`, `docs/prd/README.md`, Postman collection, the plan ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: this session (`claude:opus`, Claude Code 2.1.325)
+- Doc author: this session (`claude:opus`)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract; solo: also `be`): `claude:sonnet` (user, 2026-11-27)
+- Parallel executors: `be = claude:sonnet; fe = claude:haiku` (user, 2026-11-27; the orchestrator reruns the FE gate and reads the test files, `roster.md` §2)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: 5 per stage (Full)
+- Finish: stop before push
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=developer; ARC=developer; BE=developer; FE=developer; QA=developer`
+- QA report: `docs/qa/2026-11-27-item.md`, written in plan 1a for the whole branch (N6)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | 71519ed88 → b57c71b6d | – | pass | Ready 2026-11-27; every BR has an AC (BR1–BR19, AC1–AC21a); DESIGN review r1–r3 |
+| review-DESIGN | r1 | codex:gpt-6-luna (high) | 72d5b84e4 | Orca worker `ctx_b5c034397a9c` | REVISE, 7 medium open | `docs/reviews/2026-11-27-item-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna (high) | 8be66abeb | Orca worker `ctx_b36bcfea5102` | REVISE, 2 medium open | same file, Round 2 |
+| review-DESIGN | r3 | codex:gpt-6-luna (high) | 81b606a51 | Orca worker `ctx_b3a713ef5b1d` | APPROVED, 0 open | same file, Round 3 |
+| self-review ARC | – | claude:opus | b57c71b6d → plan commit | feature-plan checklist | pass | Owner, REQUIRED SKILL, Rules, Verification per task; groups end with self-review and hand-off; AC1–AC21 mapped (AC21a in plan 1a); no two tracks share a path (plan 1a writes `features/item/components/` after this plan merges); S01 owner decision in N2 |

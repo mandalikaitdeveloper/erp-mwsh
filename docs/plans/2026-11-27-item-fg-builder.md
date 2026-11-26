@@ -1,0 +1,85 @@
+# Plan: Item slice 1a — FG Builder (plan 1a)
+
+Date: 2026-11-27 · Branch: `feature/items-fg-rm` (flow §2.0) · Tier: Full
+Modules: [item](../modules/item/README.md)
+Previous plan on the same branch: [plan 1 — foundation](2026-11-27-item-foundation.md). This plan starts after plan 1 T21. It holds the QA report of the whole branch.
+
+## Change brief
+
+FG items are created and edited only through the FG Builder page (README BR19, [ui.md → FG Builder](../modules/item/ui.md#fg-builder-itemfgbuilder-plan-1a)). This slice has the item steps only: Identitas, Detail, Review. Recipe, forecast, and supplier steps come with their own slices (user, 2026-11-27). The builder uses the plan 1 endpoints: `POST /api/app/item/fg`, `PUT /api/app/item/fg/:id` with `version`, `GET /api/app/item/fg/:id`, and the category lookup. It adds no endpoint, table, or contract change, so it has no contract lock and no `be` track.
+
+This plan also adds the Tambah and Edit actions to the FG item list (plan 1 N5) and runs the QA report for both plans.
+
+Non-goals: an RM builder (RM keeps its dialog, BR19); recipe, forecast, and supplier steps; any backend change.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| ARC | developer (solo) | T1–T2, T7–T8 | Start bundle approved (together with plan 1); records committed | FE; after T7: QA |
+| FE | developer (solo) | T3–T6 | `fe` tasks in the ledger; logic and UI tests and web gate green; security evidence; track merged | ARC (records) |
+| QA | developer (solo) | T9–T12 | CODE branch review APPROVED; QA report PASS for AC1–AC21a; sign-off | User (end stop) |
+
+SA has no task here: its requirements are in plan 1 T1–T2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist; every builder Elements row of `ui.md` maps to a task | – |
+| T2 | docs | ARC | hand-off | – | none (hand-off) | – | Start bundle approved; plan 1 T21 records commit is the fork SHA of the `fe` track | T1 |
+| T3 | fe | FE | api-client, form | `apps/web/src/features/item/fg/builder/` (`builder.schema.ts` form-only `.extend()` of the shared request schema, `builder.utils.ts` converter and step-for-error map, `use.fg-builder.ts`), `apps/web/src/test/item/fg/builder/` | `frontend-forms`, `frontend-api-client`, `frontend-testing` | FF01, FF03, FA02, FT02, FQ01 | `bun run --cwd apps/web test:logic src/test/item/fg/builder` (fails first): converter for create and edit, `version` sent on edit, server field error mapped to its step; `bun run --cwd apps/web typecheck` | T2 |
+| T4 | fe | FE | route, auth | `apps/web/src/app/(application)/item/fg/builder/index.tsx` (search param `id`; guard: create `item:fg:write`, edit `item:fg:read` and `item:fg:write`), `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/item/fg/builder/` | `frontend-route`, `frontend-auth`, `frontend-testing` | FS01, FQ04 | `bun run --cwd apps/web test:logic src/test/item/fg/builder` (guard: write-only user without read cannot open edit; fails first); `bun run --cwd apps/web gate` | T3 |
+| T5 | fe | FE | ui | `apps/web/src/features/item/fg/builder/components/` (steps Identitas, Detail, Review; Kembali, Lanjut, Simpan), Tambah and Edit actions in `apps/web/src/features/item/components/` for type FG only, `apps/web/src/test/item/ui/fg-builder.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | FU01, FU03, FU04, DS-W, FS01 | `bun run --cwd apps/web test:ui src/test/item/ui/fg-builder.test.tsx`: AC21a (Tambah opens the builder with three steps; RM Tambah opens the dialog), AC1 (create through the steps), AC3 (edit loads the item, type not editable), AC20a (409 `STALE_VERSION` message); `visual: /item/fg/builder` create and edit | T4 |
+| T6 | fe | FE | self-review, hand-off | – | `frontend-security-review` | – | `bun run --cwd apps/web gate`; `test:ui`; every builder row of `ui.md` Elements and the permission matrix checked against the components (L230); security evidence `docs/reviews/2026-11-27-item-fg-builder-fe-security.md`; ledger row `self-review FE`; track merged | T5 |
+| T7 | docs | ARC | docs | `docs/modules/item/ui.md` (builder `implemented`), `docs/modules/item/README.md` (BR19 status), `docs/prd/README.md` (row `qa`, `Next: QA`) | `module-documentation` | – | links resolve; `bun scripts/check-parity.ts --strict` | T6 |
+| T8 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; whole-branch CODE review loop (plan 1 and plan 1a diff) APPROVED; next QA | T7 |
+| T9 | qa | QA | black box | `docs/qa/2026-11-27-item.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box testing: one case per AC1–AC21a with negative, boundary, and permission cases (AC15, AC16, AB3); live browser on the session's split pane; every row PASS | T8 |
+| T10 | qa | QA | white box | `docs/qa/2026-11-27-item.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One row per BR1–BR19 with `path:line` and its test; the four security evidence files PASS; CODE branch review APPROVED | T8 |
+| T11 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a black box case, every BR a white box row, every finding a status | T9, T10 |
+| T12 | qa | QA | hand-off | `docs/qa/2026-11-27-item.md` → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish` (full verify on the final commit); end stop: stop before push | T11 |
+
+Notes:
+- N1 (T3): the builder reuses the plan 1 hooks for create, update, get, and the category lookup (`apps/web/src/features/item/fg/`). It adds no service file; a second copy of a service fails the DRY rule (AGENTS.md coding guideline 3).
+- N2 (T5): the FG Builder of "Daftar Produk" (`apps/web/src/features/inventory/fg/builder/components/index.tsx`) is the layout reference (step list, `stepForError`). Copy the pattern, not the file: its steps write recipe and forecast data that this slice does not have.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| fe | `claude:haiku` | `feature/items-fg-rm-fe2` (from the plan 1 records commit) | `apps/web/src/features/item/fg/builder/`, `apps/web/src/features/item/components/` (Tambah and Edit for FG), `apps/web/src/app/(application)/item/fg/builder/`, `apps/web/src/test/item/`, `apps/web/src/routeTree.gen.ts`, `docs/reviews/2026-11-27-item-fg-builder-fe-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session) | `feature/items-fg-rm`, after the track merges | `docs/modules/item/`, `docs/prd/README.md`, the plan ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator (this session, QA position) | `feature/items-fg-rm`, after the records commit | `docs/qa/2026-11-27-item.md`, its review records in `docs/reviews/`, the plan ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: this session (`claude:opus`)
+- Doc author: this session (`claude:opus`)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor: `none` (no contract or `be` track)
+- Parallel executors: `be = none; fe = claude:haiku` (user, 2026-11-27)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium` (one whole-branch CODE review for plan 1 and plan 1a)
+- Review cap: 5 per stage (Full)
+- Finish: stop before push
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=n/a; ARC=developer; BE=n/a; FE=developer; QA=developer`
+- QA report: `docs/qa/2026-11-27-item.md` (whole branch)
+- Contract SHA: `n/a` (uses the plan 1 contract)
+- Fork SHA: `PENDING` (plan 1 T21 records commit)
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3; `fe` runs Vitest only, no database)
+
+## GitHub
+
+- Milestone: `PENDING` (same milestone as plan 1)
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review ARC | – | claude:opus | plan commit | feature-plan checklist | pass | Every builder Elements row maps to T3–T5; AC21a, AC1, AC3, AC20a in T5; QA group covers AC1–AC21a and BR1–BR19 |

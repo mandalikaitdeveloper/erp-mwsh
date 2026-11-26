@@ -72,4 +72,4 @@ One column set per type for the import template, the import, and the export (BR1
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-27 | New module `item`: all endpoints above; new permission keys `item:fg:read`, `:write`, `:delete`, `item:rm:read`, `:write`, `:delete` | no (additive) | plan 1 (to be written) |
+| 2026-11-27 | New module `item`: all endpoints above; new permission keys `item:fg:read`, `:write`, `:delete`, `item:rm:read`, `:write`, `:delete` | no (additive) | [plan 1](../../plans/2026-11-27-item-foundation.md) |
