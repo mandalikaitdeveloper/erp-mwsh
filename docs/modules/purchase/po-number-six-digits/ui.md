@@ -1,6 +1,6 @@
 # Purchase — PO and receipt number with six digits — UI
 
-Status: planned (plan follows in `feature-plan`)
+Status: planned ([plan](../../../plans/2026-11-26-po-number-six-digits.md))
 
 Requirements: [README.md](README.md) (BR1–BR9, AC1–AC20). No new screen. The change touches one
 element of the "Ubah PO" sheet: the manual number input of the section "Tanggal & Nomor PO"

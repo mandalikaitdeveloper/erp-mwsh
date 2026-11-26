@@ -1,6 +1,6 @@
 # Purchase — PO and receipt number with six digits — Data
 
-Status: planned (plan follows in `feature-plan`)
+Status: planned ([plan](../../../plans/2026-11-26-po-number-six-digits.md))
 
 No new model. One migration changes a CHECK, adds one SQL function, one column with its trigger
 and index, one guard trigger with its expression index, and fills the new column for existing rows. No existing PO or receipt number changes (BR5).

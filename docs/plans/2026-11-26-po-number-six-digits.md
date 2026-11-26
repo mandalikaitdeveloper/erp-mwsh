@@ -26,7 +26,7 @@ position; the orchestrator session runs the self-review and hand-off rows.
 | SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-26); SA self-review copied to the ledger | ARC (Mikael Aditya N) |
 | ARC | Mikael Aditya N | T4–T6, T14–T15 | Start bundle approved; contract SHA with the `packages/shared` gate and both type checks as N1 says; records: module docs `implemented`, PRD row, Postman (no endpoint change: validate only) | BE, FE; after T14: QA |
 | BE | Mikael Aditya N | T7–T11 | `be` tasks in the ledger, affected tests and API type check green, security evidence, merged into `feature/po-number-six-digits` | ARC for records |
-| FE | Mikael Aditya N | T12–T20 | `fe` task in the ledger, logic and UI tests and web type check green, security evidence, merged | ARC for records |
+| FE | Mikael Aditya N | T12, T13, T20 | `fe` task in the ledger, logic and UI tests and web type check green, security evidence, merged | ARC for records |
 | QA | Mikael Aditya N | T16–T19 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
 
 The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
@@ -101,7 +101,7 @@ and T9 in one track (`be`), in order.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-11-26 start bundle)
 - Transport: `orca` (Orca 1.4.277; this session is an Orca terminal)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
@@ -122,9 +122,9 @@ and T9 in one track (`be`), in order.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #40
+- Issues: contract #481, be #482, fe #483, docs #484, qa #485
+- Branch cleanup: `PENDING` (repo setting `delete_branch_on_merge` not recorded in `POLICY.md`; asked at `branch-finish` step 6)
 
 ## Ledger
 

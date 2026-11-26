@@ -1,9 +1,9 @@
 # PO and receipt number with six digits
 
-Status: planned (plan follows in `feature-plan`)
+Status: planned ([plan](../../../plans/2026-11-26-po-number-six-digits.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase` (no new endpoint)
-Plans: PENDING
+Plans: [2026-11-26-po-number-six-digits](../../../plans/2026-11-26-po-number-six-digits.md)
 
 ## Purpose
 
