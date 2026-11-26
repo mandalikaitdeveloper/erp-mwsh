@@ -71,4 +71,8 @@ Candidate lessons: none (one-step wording gap in a Verification).
 
 ## Closing round (scope: the fix diff of F10 only; `review-loop.md` step 7)
 
-See below once the reviewer answers.
+Reviewed commit: `60c55e639` · Delta: `af3b41745..60c55e639` · Verdict: **REVISE** (F10 again; the cap of 2 is spent, so there is no further round)
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| F10 | medium | `--exclude-standard` hides untracked files that Git ignores | Accepted in part. Dropping `--exclude-standard` as the reviewer proposes would list `node_modules/`, `dist/`, and `.env.test` after every `bun install`. T4 now also lists the ignored files under `apps packages scripts docs .agents` and removes the lines for `node_modules/`, `dist/`, `.env*`. This last wording is **not** reviewed: the cap is spent. Reported to the user at the start bundle (`.agents/prompt-review.md` rule 5) |
