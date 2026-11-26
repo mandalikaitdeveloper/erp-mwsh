@@ -1,0 +1,116 @@
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import type { ApiClientError } from "@/lib/api";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import type {
+  BulkStatusItemDTO,
+  QueryItemDTO,
+  RequestCreateRmItemDTO,
+  RequestReportItemDTO,
+  RequestUpdateRmItemDTO,
+  ResponseItemDTO,
+  ResponseReportItemDTO,
+} from "@erp/shared/item/item.schema";
+import { ITEM_CATEGORY_KEY } from "../category/category.queries";
+import { ITEM_RM_KEY, itemRmQueries } from "./rm.queries";
+import * as rmService from "./rm.service";
+
+// ─── READ ──────────────────────────────────────────────────────────
+export function useRmItems(params: QueryItemDTO) {
+  return useQuery(itemRmQueries.list(params));
+}
+
+export function useRmItem(id: string | undefined) {
+  return useQuery({
+    queryKey: itemRmQueries.detail(id ?? "").queryKey,
+    queryFn: id ? itemRmQueries.detail(id).queryFn : skipToken,
+  });
+}
+
+// Every RM write refreshes the RM root and the category lookup: a save can create a category (BR8).
+function useInvalidateItemRm() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: [ITEM_RM_KEY], type: "all" });
+    void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
+  };
+}
+
+// ─── WRITE ─────────────────────────────────────────────────────────
+export function useFormRmItem() {
+  const setNotif = useSetAtom(notificationAtom);
+  const invalidate = useInvalidateItemRm();
+
+  const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateRmItemDTO>({
+    mutationFn: (body) => rmService.create(body),
+    onSuccess: () => {
+      setNotif({ title: "Tambah Item RM", message: "Item RM ditambahkan" });
+      invalidate();
+    },
+  });
+
+  const update = useMutation<ResponseItemDTO, ApiClientError, { id: string; body: RequestUpdateRmItemDTO }>({
+    mutationFn: ({ id, body }) => rmService.update(id, body),
+    onSuccess: () => {
+      setNotif({ title: "Ubah Item RM", message: "Item RM diperbarui" });
+      invalidate();
+    },
+  });
+
+  return { create, update };
+}
+
+// ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
+export function useActionRmItem() {
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const invalidate = useInvalidateItemRm();
+
+  const trash = useMutation<void, ApiClientError, string>({
+    mutationFn: (id) => rmService.trash(id),
+    onSuccess: () => {
+      setNotif({ title: "Hapus Item RM", message: "Item dipindah ke Sampah" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal memindahkan item ke Sampah" }),
+  });
+
+  const restore = useMutation<void, ApiClientError, string>({
+    mutationFn: (id) => rmService.restore(id),
+    onSuccess: () => {
+      setNotif({ title: "Pulihkan Item RM", message: "Item dipulihkan" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal memulihkan item" }),
+  });
+
+  const cleanTrash = useMutation<void, ApiClientError, void>({
+    mutationFn: () => rmService.cleanTrash(),
+    onSuccess: () => {
+      setNotif({ title: "Kosongkan Sampah", message: "Sampah item RM dikosongkan" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal mengosongkan Sampah" }),
+  });
+
+  const bulkStatus = useMutation<void, ApiClientError, BulkStatusItemDTO>({
+    mutationFn: (body) => rmService.bulkStatus(body),
+    onSuccess: () => {
+      setNotif({ title: "Ubah Status Item RM", message: "Status item diubah" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal mengubah status item" }),
+  });
+
+  return { trash, restore, cleanTrash, bulkStatus };
+}
+
+// ─── REPORT (export-csv: CSV download and print) ───────────────────
+export function useActionRmItemReport() {
+  return useActionTableReport<RequestReportItemDTO, ResponseReportItemDTO>({
+    csv: (body) => rmService.reportCsv(body),
+    report: (body) => rmService.report(body),
+    filename: "daftar-item-rm.csv",
+  });
+}

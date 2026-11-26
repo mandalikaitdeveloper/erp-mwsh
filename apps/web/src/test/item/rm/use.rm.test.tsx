@@ -1,0 +1,116 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import { useRmItems, useFormRmItem, useActionRmItem } from "@/features/item/rm/use.rm";
+import { itemRmQueries, ITEM_RM_KEY } from "@/features/item/rm/rm.queries";
+import * as rmService from "@/features/item/rm/rm.service";
+
+vi.mock("@/features/item/rm/rm.service", () => ({
+    list: vi.fn(),
+    detail: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    trash: vi.fn(),
+    restore: vi.fn(),
+    cleanTrash: vi.fn(),
+    bulkStatus: vi.fn(),
+    reportCsv: vi.fn(),
+    report: vi.fn(),
+}));
+
+const ITEM_ID = "3f2c9a1e-8b7d-4c6a-9e5f-1a2b3c4d5e6f";
+
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+function setup<T>(useHook: () => T) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const store = createStore();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+    );
+    return { ...renderHook(useHook, { wrapper }), store, invalidate };
+}
+
+describe("RM item query factory", () => {
+    it("nests list and detail keys under the RM root, apart from FG", () => {
+        expect(ITEM_RM_KEY).toBe("item.rm");
+        expect(itemRmQueries.list({ view: "main" }).queryKey).toEqual([ITEM_RM_KEY, { view: "main" }]);
+        expect(itemRmQueries.detail(ITEM_ID).queryKey).toEqual([ITEM_RM_KEY, ITEM_ID]);
+    });
+});
+
+describe("useRmItems", () => {
+    it("loads the list once with the view and page params", async () => {
+        const page = { items: [], total: 0, page: 1, take: 25, query: { view: "main" } };
+        vi.mocked(rmService.list).mockResolvedValueOnce(page as never);
+
+        const { result } = setup(() => useRmItems({ view: "main", page: 1 }));
+        await vi.waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(vi.mocked(rmService.list).mock.calls).toEqual([[{ view: "main", page: 1 }]]);
+        expect(result.current.data).toEqual(page);
+    });
+});
+
+describe("useFormRmItem", () => {
+    it("create sends the RM body once and invalidates the RM and category keys", async () => {
+        const body = { sku: "FO-NEW", name: "Fixative", category: "Bahan", unit: "Gram", status: "ACTIVE" as const, min_stock: 5, is_others: false };
+        vi.mocked(rmService.create).mockResolvedValueOnce({ id: ITEM_ID } as never);
+        const { result, store, invalidate } = setup(() => useFormRmItem());
+
+        await act(async () => { await result.current.create.mutateAsync(body); });
+
+        expect(vi.mocked(rmService.create).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item RM" });
+        expect(invalidate.mock.calls).toEqual([
+            [{ queryKey: ["item.rm"], type: "all" }],
+            [{ queryKey: ["item.category"], type: "all" }],
+        ]);
+    });
+});
+
+describe("useActionRmItem", () => {
+    it("trash calls the service once with the id and invalidates only RM and category keys", async () => {
+        vi.mocked(rmService.trash).mockResolvedValueOnce(undefined);
+        const { result, store, invalidate } = setup(() => useActionRmItem());
+
+        await act(async () => { await result.current.trash.mutateAsync(ITEM_ID); });
+
+        expect(vi.mocked(rmService.trash).mock.calls).toEqual([[ITEM_ID]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Item RM", message: "Item dipindah ke Sampah" });
+        expect(invalidate.mock.calls).toEqual([
+            [{ queryKey: ["item.rm"], type: "all" }],
+            [{ queryKey: ["item.category"], type: "all" }],
+        ]);
+    });
+
+    it("bulkStatus sends one body with the ids and the status", async () => {
+        vi.mocked(rmService.bulkStatus).mockResolvedValueOnce(undefined);
+        const { result } = setup(() => useActionRmItem());
+        const body = { ids: [ITEM_ID], status: "DISCONTINUE" as const };
+
+        await act(async () => { await result.current.bulkStatus.mutateAsync(body); });
+
+        expect(vi.mocked(rmService.bulkStatus).mock.calls).toEqual([[body]]);
+    });
+
+    it("a failed Clean Trash shows the server message and invalidates nothing", async () => {
+        const error = new ApiClientError(403, "Anda tidak punya izin.");
+        vi.mocked(rmService.cleanTrash).mockRejectedValueOnce(error);
+        const { result, store, invalidate } = setup(() => useActionRmItem());
+
+        await act(async () => { await expect(result.current.cleanTrash.mutateAsync()).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Anda tidak punya izin." });
+        expect(invalidate).not.toHaveBeenCalled();
+    });
+});

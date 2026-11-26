@@ -1,0 +1,204 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemReport } from "@/features/item/fg/use.fg";
+import { itemFgQueries, ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
+import * as fgService from "@/features/item/fg/fg.service";
+import { downloadTableReportCsv } from "@/lib/utils/table-report";
+
+vi.mock("@/features/item/fg/fg.service", () => ({
+    list: vi.fn(),
+    detail: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    trash: vi.fn(),
+    restore: vi.fn(),
+    cleanTrash: vi.fn(),
+    bulkStatus: vi.fn(),
+    reportCsv: vi.fn(),
+    report: vi.fn(),
+}));
+vi.mock("@/lib/utils/table-report", () => ({
+    downloadTableReportCsv: vi.fn(),
+    printTableReport: vi.fn(),
+}));
+
+const ITEM_ID = "3f2c9a1e-8b7d-4c6a-9e5f-1a2b3c4d5e6f";
+
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+function setup<T>(useHook: () => T) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const store = createStore();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+    );
+    return { ...renderHook(useHook, { wrapper }), store, invalidate };
+}
+
+// Every FG write refreshes the FG root and the category lookup (find-or-create may add a category).
+const FG_WRITE_KEYS = [["item.fg"], ["item.category"]];
+
+function expectFgKeysInvalidated(invalidate: ReturnType<typeof setup>["invalidate"]) {
+    for (const queryKey of FG_WRITE_KEYS) {
+        expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+    }
+}
+
+describe("FG item query factory", () => {
+    it("nests list and detail keys under the FG root", () => {
+        expect(ITEM_FG_KEY).toBe("item.fg");
+        expect(itemFgQueries.list({ view: "trash", page: 2 }).queryKey).toEqual([ITEM_FG_KEY, { view: "trash", page: 2 }]);
+        expect(itemFgQueries.detail(ITEM_ID).queryKey).toEqual([ITEM_FG_KEY, ITEM_ID]);
+    });
+});
+
+describe("useFgItems", () => {
+    it("loads the list once with the view and page params", async () => {
+        const page = { items: [], total: 0, page: 2, take: 25, query: { view: "trash" } };
+        vi.mocked(fgService.list).mockResolvedValueOnce(page as never);
+
+        const { result } = setup(() => useFgItems({ view: "trash", page: 2 }));
+        await vi.waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(vi.mocked(fgService.list).mock.calls).toEqual([[{ view: "trash", page: 2 }]]);
+        expect(result.current.data).toEqual(page);
+    });
+});
+
+describe("useFgItem", () => {
+    it("does not call the service without an id", () => {
+        setup(() => useFgItem(undefined));
+
+        expect(vi.mocked(fgService.detail).mock.calls).toEqual([]);
+    });
+
+    it("loads one item through the service with the id", async () => {
+        const item = { id: ITEM_ID, sku: "GOR-30" };
+        vi.mocked(fgService.detail).mockResolvedValueOnce(item as never);
+
+        const { result } = setup(() => useFgItem(ITEM_ID));
+        await vi.waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(vi.mocked(fgService.detail).mock.calls).toEqual([[ITEM_ID]]);
+        expect(result.current.data).toEqual(item);
+    });
+});
+
+describe("useFormFgItem", () => {
+    it("create sends the body once, toasts, and invalidates FG and category keys", async () => {
+        const body = { sku: "GOR-30", name: "Gordon 30", category: "Parfum", unit: "Botol", status: "ACTIVE" as const, size: 30, gender: "UNISEX" as const };
+        vi.mocked(fgService.create).mockResolvedValueOnce({ id: ITEM_ID } as never);
+        const { result, store, invalidate } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.create.mutateAsync(body); });
+
+        expect(vi.mocked(fgService.create).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item FG" });
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("update passes the id and the versioned body to the service", async () => {
+        const body = { sku: "GOR-30", name: "Gordon 30 B", category: "Parfum", unit: "Botol", status: "ACTIVE" as const, size: 30, gender: "UNISEX" as const, version: 3 };
+        vi.mocked(fgService.update).mockResolvedValueOnce({ id: ITEM_ID, version: 4 } as never);
+        const { result, invalidate } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
+
+        expect(vi.mocked(fgService.update).mock.calls).toEqual([[ITEM_ID, body]]);
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("update rejects with the 409 error, toasts nothing, and invalidates nothing", async () => {
+        const error = new ApiClientError(409, "Data sudah diubah. Muat ulang lalu simpan lagi.");
+        vi.mocked(fgService.update).mockRejectedValueOnce(error);
+        const { result, store, invalidate } = setup(() => useFormFgItem());
+        const initialNotification = store.get(notificationAtom);
+
+        await act(async () => {
+            await expect(result.current.update.mutateAsync({ id: ITEM_ID, body: {} as never })).rejects.toBe(error);
+        });
+
+        expect(invalidate).not.toHaveBeenCalled();
+        expect(store.get(notificationAtom)).toEqual(initialNotification);
+    });
+});
+
+describe("useActionFgItem", () => {
+    it("trash calls the service once with the id and invalidates FG keys", async () => {
+        vi.mocked(fgService.trash).mockResolvedValueOnce(undefined);
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await result.current.trash.mutateAsync(ITEM_ID); });
+
+        expect(vi.mocked(fgService.trash).mock.calls).toEqual([[ITEM_ID]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Item FG", message: "Item dipindah ke Sampah" });
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("restore calls the service once with the id and invalidates FG keys", async () => {
+        vi.mocked(fgService.restore).mockResolvedValueOnce(undefined);
+        const { result, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await result.current.restore.mutateAsync(ITEM_ID); });
+
+        expect(vi.mocked(fgService.restore).mock.calls).toEqual([[ITEM_ID]]);
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("cleanTrash calls the service with no argument and invalidates FG keys", async () => {
+        vi.mocked(fgService.cleanTrash).mockResolvedValueOnce(undefined);
+        const { result, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await result.current.cleanTrash.mutateAsync(); });
+
+        expect(vi.mocked(fgService.cleanTrash).mock.calls).toEqual([[]]);
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("bulkStatus sends one body with every id and invalidates FG keys", async () => {
+        vi.mocked(fgService.bulkStatus).mockResolvedValueOnce(undefined);
+        const { result, invalidate } = setup(() => useActionFgItem());
+        const body = { ids: [ITEM_ID], status: "DISCONTINUE" as const };
+
+        await act(async () => { await result.current.bulkStatus.mutateAsync(body); });
+
+        expect(vi.mocked(fgService.bulkStatus).mock.calls).toEqual([[body]]);
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("a failed restore shows the server message and invalidates nothing", async () => {
+        const error = new ApiClientError(409, "Item ini tidak ada di Sampah.");
+        vi.mocked(fgService.restore).mockRejectedValueOnce(error);
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.restore.mutateAsync(ITEM_ID)).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Item ini tidak ada di Sampah." });
+        expect(invalidate).not.toHaveBeenCalled();
+    });
+});
+
+describe("useActionFgItemReport", () => {
+    it("exports the CSV of the given body and saves it with the FG file name", async () => {
+        const body = { scope: "SELECTED" as const, selected_ids: [ITEM_ID] };
+        const blob = new Blob(["SKU\r\n"], { type: "text/csv" });
+        vi.mocked(fgService.reportCsv).mockResolvedValueOnce(blob);
+        const { result, store } = setup(() => useActionFgItemReport());
+
+        await act(async () => { await result.current.exportCsv(body); });
+
+        expect(vi.mocked(fgService.reportCsv).mock.calls).toEqual([[body]]);
+        expect(vi.mocked(downloadTableReportCsv).mock.calls).toEqual([[blob, "daftar-item-fg.csv"]]);
+        expect(store.get(notificationAtom)).toMatchObject({ message: "CSV berhasil diunduh" });
+    });
+});
