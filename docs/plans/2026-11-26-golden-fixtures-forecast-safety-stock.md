@@ -12,6 +12,102 @@ pure helper `resolveModelSafetyStock`, runner with precision per field, arch sha
 `check:golden` diff and label check, CI step in the `positions` job, rule T13). Platform change: no
 module folder.
 
+## Change brief
+
+Add one golden fixture set for the Forecast FG MODEL safety stock chain (BR1–BR10), with
+hand-computed values that the user approved (AC1–AC13). Move the run composition into one pure
+helper so the fixture tests the defaults and the 2-decimal SS ratio rounding (BR19, no formula
+change). Add the shape check (arch test), the diff and label check (`check:golden`), the CI step,
+and rule T13. Replace the implementation calls in the prodev expected safety (BR20).
+
+- Inspected, no change: `schema.prisma`, `@erp/shared`, endpoints, permission keys. No contract
+  lock (flow §6.2 step 1).
+- Behavior: no stored or returned value changes. T7 is a refactor; the existing FG run tests keep
+  their expectations.
+- Non-goals: as in Discovery → Problem and impact. `rm-forecast.run.shared.ts:429` rounds the RM
+  SS ratio the same way; the RM chain is out of the pilot (Q2).
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. Solo mode: one holder in every position. FE is
+`n/a` (no frontend track).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stops passed (`0a28e8836`, `a99dd3117`); SA hand-off note in `### Ready` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T5, T15–T16 | Start bundle approved, `self-review ARC` row, approved plan commit as hand-off SHA. Records: T13 rule docs, ADR 0019 `Accepted` | BE (Mikael Aditya N); after T16: QA (Mikael Aditya N) |
+| BE | Mikael Aditya N | T6–T14 | `be` tasks in the ledger, affected tests, `check:arch`, API type check, `test:scripts` green, security self-review | ARC (Mikael Aditya N) for records |
+| QA | Mikael Aditya N | T17–T18 | CODE branch review `APPROVED`, no open high or medium finding, sign-off in the end stop | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stops recorded 2026-11-26 (`0a28e8836`, `a99dd3117`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the `### Ready` hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `### Ready`, next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification (N1) | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit `docs(plan): golden fixtures approved` is the hand-off SHA; next BE (Mikael Aditya N) | T4 |
+| T6 | be | BE | lib helper | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/test/forecast/forecast.formula.utils.test.ts` | `backend-dev-flow`, `backend-testing` | A08, A09, D07, T06 | `bun run --cwd apps/api test src/test/forecast/forecast.formula.utils.test.ts` fails first (missing export), then green: Z null gives 1.65, lead time null gives 30, lead time 0 stays 0 (see N2); `bun run --cwd apps/api check:arch` | T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/forecast/internal/forecast.run.shared.ts` | `backend-dev-flow`, `backend-testing` | A04, A09, T05 | Refactor, no new test: `bun run --cwd apps/api test src/test/forecast/` green with no changed expectation (AC21, BR19; covers the AC11 400 and skip paths in `forecast.run.shared.test.ts` and `forecast.service.test.ts`); `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | tests | `apps/api/src/test/golden/model-safety-stock.json`, `apps/api/src/test/golden/model-safety-stock.golden.test.ts` | `backend-testing` | T06, T13 | `bun run --cwd apps/api test src/test/golden/` green with AC1–AC13 as cases, tags of AC17, inventory of AC18; mutation check AC19: `leadTimeFactor` returns LT ÷ 30, the AC2, AC3, AC13 cases fail; revert; ledger row records the run (N3) | T7 |
+| T9 | be | BE | tests | `apps/api/src/test/arch/golden-fixtures.arch.test.ts` | `backend-testing` | T05, T13 | Fails first against planted bad sets in `/tmp/golden-fixtures/` (a `.data.ts` file, a case without approver, a repeated `id`, an unknown BR ID, a missing tag): AC14, AC15, AC17; then `bun run --cwd apps/api check:arch` green on the real folder (N4) | T8 |
+| T10 | be | BE | script | `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `package.json` (`check:golden`) | `backend-testing` | T05, T13 | `bun test scripts/__tests__/check-golden-fixtures.test.ts` fails first, then green: new case passes; changed case without new `change_reason` and `approved_on` fails (AC20); removed case fails, retired case passes (AC23); folder change without the label fails when `--labels` is given, passes with it, no folder change needs no label (AC16); `bun run typecheck:scripts`; `bun run check:golden` exits 0 on this branch | T8 |
+| T11 | be | BE | ci | `.github/workflows/sop-gate.yml` | `backend-testing` | T13 | `bun run check:workflow`; `bun run test:scripts`; diff shows `labeled` and `unlabeled` in the `pull_request` types and one step in `positions` that runs the base copy of the script and skips when it is missing (N5); CI result is a QA case while billing blocks CI | T10 |
+| T12 | be | BE | tests | `apps/api/src/test/prodev/forecast/forecast.service.test.ts` | `backend-testing` | T06 | `bun run --cwd apps/api test src/test/prodev/forecast/` green; `rg -n -e resolveMae -e leadTimeFactor -e safetyStockQty apps/api/src/test/prodev/forecast/forecast.service.test.ts` finds nothing (AC22, BR20) | T5 |
+| T13 | be | BE | self-review | `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md` | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file for the `forecast.run.shared.ts` and workflow diff; ledger row `self-review BE` | T6–T12 |
+| T14 | be | BE | hand-off | – | none (hand-off) | – | Last `be` commit SHA; next ARC (Mikael Aditya N) for records | T13 |
+| T15 | docs | ARC | docs | `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/backend-testing/SKILL.md`, `docs/conventions/testing-policy.md`, `.agents/skills/branch-finish/SKILL.md`, `docs/ai-development-flow.md` (§8.2 table), `docs/conventions/check-conventions.md`, `docs/architecture/0019-golden-fixtures.md`, `docs/architecture/README.md` | `module-documentation`, `backend-dev-flow` | – | T13 rule row with gate `machine` (BR18); `bun run check:workflow`; `bun run test:scripts`; ADR 0019 and its README row `Accepted`; committed before the CODE branch review | T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael Aditya N). ARC stops | T15 |
+| T17 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | CODE branch review by `codex:gpt-6-luna` `APPROVED` (cap 2); every finding has a status; ledger row `self-review QA` | T16 |
+| T18 | qa | QA | hand-off | – | none (hand-off) | – | Sign-off in the end stop, then `branch-finish` (with `bun run check:golden`). QA stops | T17 |
+
+Notes:
+- N1: BR → task map. BR1–BR10, BR11, BR12, BR16, BR17 → T8; BR19 → T6, T7; BR14 → T9; BR13,
+  BR15, BR15a, BR15b → T10, T11; BR20 → T12; BR18 → T15. AC1–AC13, AC17–AC19 → T8; AC14, AC15 → T9;
+  AC16, AC20, AC23 → T10 (AC16 CI part: T11 and QA); AC21 → T7; AC22 → T12.
+- N2: today `forecast.run.shared.ts:182-183` reads `Number(fg.forecast_param?.z_value ?? 1.65)` and
+  `fg.forecast_param?.lead_time ?? 30`. T6 keeps `??`, so 0 is not replaced. The run converts the
+  Decimal to a number before the call (ADR 0019 Decision 3).
+- N3: the mutation in T8 is a local probe. It is never committed; the ledger records the failing
+  case IDs and the revert.
+- N4: the arch test takes the folder as a parameter so that its negative cases read
+  `/tmp/golden-fixtures/` (AGENTS.md coding guideline 8). The real run reads
+  `apps/api/src/test/golden/`.
+- N5: the step runs `bun scripts/check-golden-fixtures.ts --base "$BASE_SHA" --head "$HEAD_SHA"
+  --labels '<labels json>'` from the base checkout, like the positions step (`sop-gate.yml:115-130`).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | Main executor (`PENDING`) | `feature/golden-fixtures-forecast-safety-stock` | `apps/api/src/lib/planning/forecast.formula.utils.ts`, `apps/api/src/modules/application/forecast/internal/forecast.run.shared.ts`, `apps/api/src/test/forecast/forecast.formula.utils.test.ts`, `apps/api/src/test/golden/`, `apps/api/src/test/arch/golden-fixtures.arch.test.ts`, `apps/api/src/test/prodev/forecast/forecast.service.test.ts`, `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, root `package.json`, `.github/workflows/sop-gate.yml`, `docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/`, `.agents/` |
+| docs | plan owner (ARC, this session) | same branch, after T14 | the T15 files, this plan's ledger | `apps/`, `packages/`, `scripts/` |
+| qa | QA (this session) | same branch, after T16 | review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (Orca session; reviewers launch with `worker-start`, L274, L277)
+- Orchestrator: `none` (inline)
+- Doc author: this session (claude:opus-5.5)
+- Doc reviewer: `codex:gpt-6-luna`, effort high (one DESIGN+PLAN review, Standard)
+- Main executor (contract, or the only track; solo: may also run `be`): `PENDING` (the roster answer "1113sonnet" was not clear)
+- Parallel executors: `be = none (Main executor); fe = none`
+- Code reviewer: `codex:gpt-6-luna`, effort high
+- Review cap: 2
+- Finish: `push + draft PR + CI check`
+- GitHub tracking: `PENDING` (`yes` | `no`; `github-tracking`)
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
+- QA report: `n/a — solo Standard change with no endpoint, screen, or form change (docs/qa/README.md)`
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA: `n/a` (inline, one branch)
+- Base commit: `a3e15cb8f`
+- Environment per track: the worktree `apps/api/.env.test` and test Redis 6380 (ADR 0011)
+
 ## Discovery
 
 ### Problem and impact
@@ -251,3 +347,10 @@ SA hand-off note (solo mode, no screens):
   that BR12 and BR15a check, the name and signature of the BR19 helper, the local check entry
   point (arch test or `scripts/` check) and how `sop-gate.yml` calls it, and the rule ID for BR18.
 - Next: ARC (`feature-design`, Standard delta in this plan; no module folder).
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5.5 | `a3e15cb8f` → `a99dd3117` | – | – | Every BR has an AC; AC numbers recomputed by hand and with IEEE 754 doubles in code order (L313, L315); Coverage C1–C13 `Clear` or `N/A`; no ASSUMPTION; no S09 boundary |
+| self-review ARC | – | claude:opus-5.5 | `a99dd3117` → plan commit | – | – | Plan checklist: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; QA report `n/a` with reason; no §6.3 file in two rows; BR1–BR20 (with BR15a, BR15b) and AC1–AC23 map to a Verification (N1); test paths match the `test-parallel.ts` path argument (L120); no pipe in a cell (L159); Ledger is the last section (L314) |
