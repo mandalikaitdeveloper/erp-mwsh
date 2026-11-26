@@ -24,7 +24,7 @@ purchase order. Every change is additive (H06): no field is removed or renamed.
 | Field | Type | Rule |
 |---|---|---|
 | `po_date` | `zDate`, optional | The new PO date. Counts as a change for "Minimal satu perubahan wajib diisi" |
-| `po_number` | string, optional | Manual number. Shared schema checks the format `^PO-\d{6}-\d{4}$`, `NNNN` 0001–9999, and max 20 characters. The service checks that `YYYYMM` equals the month of the new (or current) PO date, and that no current or retired number has the value |
+| `po_number` | string, optional | Manual number. Shared schema `ManualPurchaseOrderNumberSchema` checks the format `PO-YYYYMM-NNNNNN`, `NNNNNN` 000001–999999 ([po-number-six-digits](../po-number-six-digits/api.md)); a wrong format is 400 at the route. The service checks that `YYYYMM` equals the month of the new (or current) PO date, and that no current or retired number has the value |
 
 Existing fields stay: `expected_version` (BR14) and `reason` (BR12, max 500). A request with only
 `po_date` or only `po_number` is valid.
@@ -64,10 +64,10 @@ for `po_number` and the Add To PO default date function (BR4). Business month co
 | Draft `po_date` outside the WO month | 422 | `po_date` | "Tanggal PO harus di bulan WO (<Bulan YYYY>)" |
 | Free PO `po_date` after the current month | 422 | `po_date` | "Tanggal PO tidak boleh di bulan setelah bulan berjalan" |
 | Date or number change on a blocked PO | 422 | `po_date` or `po_number` | The blocked text of `ui.md` |
-| Manual number format or month mismatch | 422 | `po_number` | "Format nomor PO: PO-YYYYMM-NNNN" / "Bulan nomor PO harus sama dengan bulan Tanggal PO" |
+| Manual number format or month mismatch | 400 (route schema) / 422 (service) | `po_number` | "Format nomor PO: PO-YYYYMM-NNNNNN" / "Bulan nomor PO harus sama dengan bulan Tanggal PO" |
 | Manual number taken (current or retired) | 409 | `po_number` | "Nomor PO sudah dipakai" |
 | BR13 active PO in the target month | 422 | `po_date` | Existing BR-1 message, naming the other PO |
-| Sequence over 9999 | 409 | — | Existing "Nomor dokumen bulan ini sudah melebihi batas (9999)" |
+| Sequence over 999999 | 409 | — | "Nomor dokumen bulan ini sudah melebihi batas (999999)" ([po-number-six-digits](../po-number-six-digits/README.md) BR3) |
 | Stale version | 409 | — | Existing stale message |
 | No amend key of the category | 403 | — | Existing |
 

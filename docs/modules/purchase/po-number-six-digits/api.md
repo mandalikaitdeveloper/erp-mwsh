@@ -1,6 +1,6 @@
 # Purchase — PO and receipt number with six digits — API
 
-Status: planned ([plan](../../../plans/2026-11-26-po-number-six-digits.md))
+Status: implemented ([plan](../../../plans/2026-11-26-po-number-six-digits.md))
 
 No new endpoint and no new permission key. The changes are to existing endpoints and to the
 `@erp/shared` number schemas.

@@ -1,6 +1,6 @@
 # PO and receipt number with six digits
 
-Status: planned ([plan](../../../plans/2026-11-26-po-number-six-digits.md))
+Status: implemented ([plan](../../../plans/2026-11-26-po-number-six-digits.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase` (no new endpoint)
 Plans: [2026-11-26-po-number-six-digits](../../../plans/2026-11-26-po-number-six-digits.md)
@@ -87,10 +87,10 @@ existing PO number change of the amend action.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchasing approver | Approve a PO; the PO gets a 6-digit number | Existing approve key, unchanged | Existing PO category scope | planned |
-| Purchasing user with amend key | Change a PO number to a 6-digit manual number | Existing amend key of the category, unchanged | Existing PO category scope | planned |
-| Warehouse or Purchasing user | Post a Purchase receipt; it gets a 6-digit RCV number | Existing receipt key, unchanged | Existing | planned |
-| Integration client (QC app) | Read a PO by its current or retired number | Existing integration scope, unchanged | Existing PO category scope | planned |
+| Purchasing approver | Approve a PO; the PO gets a 6-digit number | Existing approve key, unchanged | Existing PO category scope | implemented |
+| Purchasing user with amend key | Change a PO number to a 6-digit manual number | Existing amend key of the category, unchanged | Existing PO category scope | implemented |
+| Warehouse or Purchasing user | Post a Purchase receipt; it gets a 6-digit RCV number | Existing receipt key, unchanged | Existing | implemented |
+| Integration client (QC app) | Read a PO by its current or retired number | Existing integration scope, unchanged | Existing PO category scope | implemented |
 
 No new permission key.
 
@@ -113,15 +113,15 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A new PO number has the form `PO-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. This covers the approval number and the automatic number of an amend to another month. | user Q1, Q2 | service | planned |
-| BR2 | A new Purchase receipt number has the form `RCV-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. | user Q3 | service | planned |
-| BR3 | The monthly sequence of each document type stops at 999999. The next request gets 409 and changes nothing. The PO message becomes "Nomor dokumen bulan ini sudah melebihi batas (999999)"; the RCV message stays "Nomor receipt bulanan sudah habis" (`purchase.coverage.shared.ts:291`). | user Q1 | service + DB CHECK | planned |
-| BR4 | The sequence continues across the width change: the next number of a month is the current `next_value`, with no reset. | `schema.prisma:2355-2371` | service | planned |
-| BR5 | Existing 4-digit PO and RCV numbers stay unchanged and stay readable in detail, list, search, print, amend audit, and the integration API. | user Q2 | contract + service | planned |
-| BR6 | A manual PO number in the amend has exactly 6 sequence digits: `PO-YYYYMM-NNNNNN`, `NNNNNN` from `000001` to `999999`. Its `YYYYMM` equals the month of the PO date (po-number-edit BR10). | user Q7 | contract + form | planned |
-| BR7 | An old 4-digit PO number changes to 6 digits only through the existing amend number change, under the existing block (status `ORDERED`, no Purchase receipt, no non-cancelled QC incoming). The old number becomes a retired number. | user Q4; `purchase-order.shared.ts:843-856` | service | planned |
-| BR8 | A manual PO number is rejected when its month and sequence value equal a current or retired number of another PO, in either width. The same PO may take its own number in the other width. | user Q5 | service + DB trigger | planned |
-| BR9 | A sort by PO number orders by month, then by the numeric sequence value, for both widths. | user Q6 | service | planned |
+| BR1 | A new PO number has the form `PO-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. This covers the approval number and the automatic number of an amend to another month. | user Q1, Q2 | service | implemented |
+| BR2 | A new Purchase receipt number has the form `RCV-YYYYMM-NNNNNN`, with `NNNNNN` from `000001` to `999999`. | user Q3 | service | implemented |
+| BR3 | The monthly sequence of each document type stops at 999999. The next request gets 409 and changes nothing. The PO message becomes "Nomor dokumen bulan ini sudah melebihi batas (999999)"; the RCV message stays "Nomor receipt bulanan sudah habis" (`purchase.coverage.shared.ts:291`). | user Q1 | service + DB CHECK | implemented |
+| BR4 | The sequence continues across the width change: the next number of a month is the current `next_value`, with no reset. | `schema.prisma:2355-2371` | service | implemented |
+| BR5 | Existing 4-digit PO and RCV numbers stay unchanged and stay readable in detail, list, search, print, amend audit, and the integration API. | user Q2 | contract + service | implemented |
+| BR6 | A manual PO number in the amend has exactly 6 sequence digits: `PO-YYYYMM-NNNNNN`, `NNNNNN` from `000001` to `999999`. Its `YYYYMM` equals the month of the PO date (po-number-edit BR10). | user Q7 | contract + form | implemented |
+| BR7 | An old 4-digit PO number changes to 6 digits only through the existing amend number change, under the existing block (status `ORDERED`, no Purchase receipt, no non-cancelled QC incoming). The old number becomes a retired number. | user Q4; `purchase-order.shared.ts:843-856` | service | implemented |
+| BR8 | A manual PO number is rejected when its month and sequence value equal a current or retired number of another PO, in either width. The same PO may take its own number in the other width. | user Q5 | service + DB trigger | implemented |
+| BR9 | A sort by PO number orders by month, then by the numeric sequence value, for both widths. | user Q6 | service | implemented |
 
 ## Acceptance criteria
 
@@ -154,10 +154,10 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR9.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Equivalent number race | Two amends in parallel give two POs one sequence value in the two widths; or two direct SQL inserts into `purchase_order_numbers` of `PO-202611-0123` (PO A) and `PO-202611-000123` (PO B) run in parallel | Amend: one success, the other 409 "Nomor PO sudah dipakai". SQL: one commits, the other fails with 23505. No month holds two POs with one sequence value | D13, D14 | route test + parallel SQL test | planned |
-| AB2 | Old format by direct API | A client sends manual number `PO-202611-0123` to the amend endpoint, bypassing the form | 400 `VALIDATION_ERROR` on `po_number`; the number does not change | S10 | route test | planned |
-| AB3 | Cap bypass by manual number | A client sends manual number `PO-202611-999999` to push the sequence past the cap | The number is saved; the next automatic number gets 409 at the cap (BR3); no number above 999999 exists | S10, BR3 | service test | planned |
-| AB4 | Cross-scope read | An integration client without the FRAGRANCE scope asks a retired 4-digit FRAGRANCE number | 404 `NOT_FOUND`, as today | S09 | existing route test | planned |
+| AB1 | Equivalent number race | Two amends in parallel give two POs one sequence value in the two widths; or two direct SQL inserts into `purchase_order_numbers` of `PO-202611-0123` (PO A) and `PO-202611-000123` (PO B) run in parallel | Amend: one success, the other 409 "Nomor PO sudah dipakai". SQL: one commits, the other fails with 23505. No month holds two POs with one sequence value | D13, D14 | route test + parallel SQL test | implemented |
+| AB2 | Old format by direct API | A client sends manual number `PO-202611-0123` to the amend endpoint, bypassing the form | 400 `VALIDATION_ERROR` on `po_number`; the number does not change | S10 | route test | implemented |
+| AB3 | Cap bypass by manual number | A client sends manual number `PO-202611-999999` to push the sequence past the cap | The number is saved; the next automatic number gets 409 at the cap (BR3); no number above 999999 exists | S10, BR3 | service test | implemented |
+| AB4 | Cross-scope read | An integration client without the FRAGRANCE scope asks a retired 4-digit FRAGRANCE number | 404 `NOT_FOUND`, as today | S09 | existing route test | implemented |
 
 ## SOP decisions
 
