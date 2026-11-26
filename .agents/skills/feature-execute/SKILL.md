@@ -112,7 +112,7 @@ Take tasks in `Depends` order. For each task:
 6. Did the task meet an incident (a blocked command, a wrong assumption, a retry, a user
    correction, an accepted review finding)? Then write the lesson now (`lessons-learned`): `find`
    first, then `new` or an update. The ledger row names the lesson or says `no lesson` (L032).
-7. Commit: `<type>(<module>): <T#> <summary>`. Chain the commit after the Verification with `&&`, never `;` (L319). One task, one commit. A lesson of the task goes into this commit.
+7. Commit: `<type>(<module>): <T#> <summary>`. Chain a commit after a check with `&&`, never `;` (L319). One task, one commit. A lesson of the task goes into this commit.
    Stage explicit paths in a shared worktree; never run `git add -A` or `git add .` (L256).
 8. Add a ledger row to the plan (format: `docs/ai-development-flow.md` §7). Commit the row with
    the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always
