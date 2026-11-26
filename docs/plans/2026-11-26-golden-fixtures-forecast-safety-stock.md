@@ -234,12 +234,13 @@ the implementation. "Stored" applies BR8.
   default 6 decimals; a rounded field uses 2.
 - Design reopened BR14 and AC14 (Q8 makes the import check moot) and added BR15b, AC23, and AB4.
   The second Ready stop covers them.
+- Second Ready stop → The user answered "ya" (2026-11-26): BR14, AC14, BR15b, AC23, and AB4 approved.
 - Ready stop → The user answered "ya". This approves the example values of AC1–AC13 as the
   business owner (BR12, Q3). Approver: Mikael Aditya N; date 2026-11-26.
 
 ### Ready
 
-Ready: 2026-11-26, user (Mikael Aditya N).
+Ready: 2026-11-26, user (Mikael Aditya N). Second Ready (design reopen): 2026-11-26, user.
 
 SA hand-off note (solo mode, no screens):
 
