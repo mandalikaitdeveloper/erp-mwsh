@@ -26,7 +26,7 @@ Any status can change to any other, as FG today (README A2). The Trash state is 
 
 A state change is one conditional write (D12): `updateMany` with the id, the type, the expected `deleted_at` state, and (edit only) the expected `version`, then check `count`. On a count of 0, the service reads the row once: no row of the path type → 404; a stale `version` → 409 `STALE_VERSION`; a wrong Trash state → 409 `CONFLICT`.
 
-Bulk status sets one value on many items, so it has no expected version. It locks the item rows in id order (`SELECT … FOR UPDATE`, D14), checks that each is live and of the path type, and updates them in one statement. A missing or trashed item refuses the whole batch with 409 and the list of SKUs, as the FG bulk status.
+Bulk status sets one value on many items, so it has no expected version. In one transaction (D14), it locks the item rows in id order (`SELECT … FOR UPDATE`), checks that each is live and of the path type, and updates them in one statement. A missing or trashed item refuses the whole batch with 409 and the list of SKUs, as the FG bulk status.
 
 ## Main flow
 
@@ -53,13 +53,13 @@ SKU uniqueness: the unique key decides (AB1). The service maps P2002 on `sku` th
 
 1. Preview parses the CSV, validates each row with the shared row schema, and finds each SKU in `items` (one query for all SKUs, no N+1). Row result: `baru` (new SKU), `update` (live, same type), `pulihkan` (in Trash, same type, README A4), or a row error (other type, invalid field).
 2. Execute queues one job with `jobId` = `import_id` (J03). A Redis `SET NX` lock on `import_id` refuses a second execute with 409 `IMPORT_RUNNING` (AB5); the lock is released in `finally`.
-3. The worker processes the rows in batches of 500, with a fixed number of queries per batch and none per row (D09):
+3. The worker processes the rows in batches of 500. Each batch is one transaction (D14) with a fixed number of queries and none per row (D09):
    1. One `SELECT … WHERE sku = ANY(<batch SKUs>) ORDER BY id FOR UPDATE` locks the existing items of the batch.
    2. It classifies each row again against the locked rows (the state can differ from the preview).
-   3. One insert for the new SKUs (`INSERT … SELECT FROM unnest(…) ON CONFLICT (sku) DO NOTHING RETURNING sku`). A SKU that a parallel writer took between the lock and the insert is not returned: that row becomes a row error, not a lost write.
-   4. One update for the update and restore rows (`UPDATE … FROM unnest(…)`), with `version` + 1.
-   5. Categories of the batch: one find-or-create for the distinct names before step 3.
-   One bad row does not stop the others. The counts go to the job status (api.md → Import status).
+   3. One find-or-create for the distinct category names of the batch.
+   4. One insert for the new SKUs (`INSERT … SELECT FROM unnest(…) ON CONFLICT (sku) DO NOTHING RETURNING sku`). A SKU that a parallel writer took between the lock and the insert is not returned: that row becomes a row error, not a lost write.
+   5. One update for the update and restore rows (`UPDATE … FROM unnest(…)`), with `version` + 1.
+   One bad row does not stop the others. A failed batch rolls back as a whole; its rows become row errors and the next batch continues. The counts go to the job status (api.md → Import status).
 
 ## Jobs and cross-module calls
 

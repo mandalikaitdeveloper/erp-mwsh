@@ -17,7 +17,7 @@ FG items and RM items have the same endpoint set under two base paths. `{type}` 
 | GET | `/api/app/item/{type}/import/preview/:import_id` | Preview rows with their result | `item:{type}:read` | 200 | 401, 403, 404 | planned |
 | POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`) | `item:{type}:write` | 202 | 401, 403, 404, 409 | planned |
 | GET | `/api/app/item/{type}/import/status/:import_id` | Job progress and counts | `item:{type}:read` | 200 | 401, 403, 404 | planned |
-| GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — S01 global lookup read: add `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` (owner decision: README A3, accepted at Ready 2026-11-27). Tests: 401 without a token, 200 for a token without a permission | 200 | 401, 422 | planned |
+| GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — S01 global lookup read: add `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` (owner decision: README A3, accepted at Ready 2026-11-27; plan 1 records it in its task row and Execution Context, as `rules/security.md` → S01 requires, and the PLAN review checks it). Tests: 401 without a token, 200 for a token without a permission | 200 | 401, 422 | planned |
 
 Wire names: `sku` replaces `code` and `barcode` (user, 2026-11-27). The request and response schemas live in `packages/shared/src/item/`. Create and edit take the category as a name (`category`); the service finds it or creates it (BR8). Unit and size use the existing master lookups.
 

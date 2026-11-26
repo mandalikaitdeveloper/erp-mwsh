@@ -81,3 +81,11 @@ Limitations (reviewer): docs and named sources only; no tests run; local databas
 
 - A design that adds an S01 global lookup must name the `GLOBAL_LOOKUP_READ_ROUTES` entry and the owner decision, not only "global lookup". (Check whether an existing lesson covers it before adding one.)
 - A design that adds an upload endpoint names the byte and row limits (S06) in api.md.
+
+## Round 2 (reviewed SHA 8be66abeb, delta `git diff 72d5b84e4..8be66abeb -- docs/modules/item`)
+
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `high`; dispatch `ctx_b36bcfea5102`; review worktree clean before and after
+- Verdict: **REVISE** (2 medium, 1 low). F1–F3, F5–F8, and the ADR file name: fixed (reviewer).
+- F4 (medium, S01, `api.md:20`): the owner decision for the allowlist entry must be recorded in a plan (`rules/security.md:43-44`). **Disposition: accepted.** No plan exists at the DESIGN stage; api.md now says plan 1 records it in its task row and Execution Context, and the PLAN review checks it.
+- F9 (medium, D14, `flow.md:29,57-60`): lock, check, and write must run in one transaction. **Disposition: accepted.** Bulk status: one transaction; import: one transaction per batch, a failed batch rolls back as a whole.
+- F10 (low, D09, `flow.md:59-61`): category step ordered after the insert. **Disposition: accepted.** Steps renumbered: categories before the insert and update.
