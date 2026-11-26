@@ -29,11 +29,11 @@ Modules: [inventory/fg](../modules/inventory/fg/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-26 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:claude-opus-5-5 (this session, chosen by the user at the Plan stop)
 - Code reviewer: none
 - Review cap: n/a
 - Finish: stop before push
