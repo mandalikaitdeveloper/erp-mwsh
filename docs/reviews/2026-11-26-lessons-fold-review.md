@@ -13,3 +13,9 @@ Reviewed commit: `96fb17854` (the later commit `640de220f` adds only ledger rows
 | F2 | low | `review-loop.md:29` joins two instructions with a semicolon | Accepted. Fixed by the builder in `2236fea0a`: two sentences, the id stays at the end |
 
 Candidate lessons: none (F2 is a one-step slip; F1 is rejected).
+
+## Round 2 (delta only)
+
+Reviewed commit: `eb6c3a285` · Delta: `96fb17854..eb6c3a285` · Verdict: **APPROVED**, no findings. The reviewer judged the fix of F2 correct and the rejection of F1 consistent with the rules for historical records. A search outside `docs/reviews`, `docs/plans`, and `docs/superpowers` found no live link to a deleted lesson file.
+
+This approval covers the whole branch. Later commits that only add ledger rows or review records keep it valid (`.agents/prompt-review.md` rule 4).

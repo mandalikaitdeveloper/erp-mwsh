@@ -74,7 +74,7 @@ A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Bas
 
 QA report: n/a — docs-only change, no endpoint, screen, or form
 
-Lessons: PENDING (the fold is the record)
+Lessons: none — this job folds lessons; it adds no new one. Fold due is cleared: `lessons.ts check` shows 2 active (L316, L317)
 
 ## Ledger
 
@@ -89,3 +89,5 @@ its hand-off.
 | verify | T1 to T3 | claude:sonnet (coordinator) | 96fb17854 | `git diff --stat 5b403172f..HEAD`; `lessons.ts check`; `bun run check:workflow`; `bun run check:plan-gate`; `bun test ./.agents/skills/lessons-learned/scripts/lessons.test.ts` | 0 | Independent check of the executor report: 19 lesson files deleted (L289, L298 to L315); no file outside `docs/lessons/` and the 9 owner files changed; L316 and L317 active; 29 lessons tests pass; every added or changed owner line read in the diff |
 | review r1 | T1 to T3 | codex:gpt-6-luna high | 96fb17854 | `codex exec -s read-only` (workflow-docs review, diff `origin/main..96fb17854`) | 0 | REVISE: 2 low findings. F1 rejected with evidence (links in approved historical review records). F2 accepted. Record: `docs/reviews/2026-11-26-lessons-fold-review.md` |
 | Review fix | F2 | claude:opus | 96fb17854 → 2236fea0a | `lessons.ts check` in the commit command; `bun run check:workflow`; `bun run check:plan-gate` | 0 | `review-loop.md:29` split into two sentences; lessons ok (2 active, 310 folded); workflow 0 error; plan-gate ok. No lesson |
+| review r2 | T1 to T3 | codex:gpt-6-luna high | eb6c3a285 | `codex exec -s read-only` (delta `96fb17854..eb6c3a285`) | 0 | APPROVED, no findings. F2 fix and the rejection of F1 accepted |
+| finish | T1 to T3 | claude:sonnet | eb6c3a285 | `check-protected-branch`; `check-commit-msg --range origin/main..HEAD`; `check:bun`; `check:workflow`; `lessons.ts check`; `check:plan-gate`; `test:scripts`; `typecheck:scripts`; `check:security` | 0 | All exit 0: 9 subjects ok; Bun 1.4.5; workflow 0 error; lessons ok (2 active, 310 folded, 5 retired); plan-gate ok; 241 script tests pass; typecheck exit 0; security-quality PASS (9 files, 0 security scopes). No build or app test: docs-only. Behind `origin/main`: 0 |
