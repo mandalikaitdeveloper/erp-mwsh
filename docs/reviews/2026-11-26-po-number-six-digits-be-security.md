@@ -81,6 +81,14 @@ None.
    version guard (`updateMany` with `version`, `:409-430`). Disposition: accepted — deviation accepted
    for AC15 with no security effect. Test: `amend.number.routes.test.ts:215` (AC15).
 
+## Live QA fix (Q2)
+
+| Finding | Change | Security question | Disposition |
+|---|---|---|---|
+| Q2 (high): an amend of a legacy number (`POI…`, `POL…`, `PRO…`, `FOM…`) saved, answered 500, and every later detail read answered 500 | `PurchaseOrderNumberSchema` now accepts any stored text of 1–20 characters and checks no format (`po-date-rule.ts:78-84`, BR5, AC21); the manual request stays strict in `ManualPurchaseOrderNumberSchema` (`po-date-rule.ts:86-93`, S10) | Does the wider stored schema let a client write or read something new? No. It types the response and the persisted amend audit only (`po.schema.ts:396`, read at `purchase-order.mapper.shared.ts:481`). No request schema, route, permission, or scope uses it; the 1–20 character bound stays; the amend write path is unchanged | Accepted, fixed in `b91e5eda4` |
+
+Re-review: `security-quality: PASS (61 changed files, 2 security scope(s))` from `bun run check:security -- --base "76ac92655847451c7711e109da6081450fc4e28c" --head HEAD` (exit 0).
+
 ## Business rule coverage
 
 | Rule | Security question | Evidence |
@@ -88,7 +96,7 @@ None.
 | BR1, BR2 | Are new numbers server-computed? | Yes: one formatter `purchase-document-number.shared.ts:15-20`; callers `approval.service.ts:74`, `amend.service.ts:134`, `purchase.coverage.shared.ts:293` |
 | BR3 | Is the cap enforced on the server and in the database? | Service 409 at `nextValue > 999999` (`purchase-order.shared.ts:725-728`), RCV 409 (`purchase.coverage.shared.ts:290`), `CHECK (next_value BETWEEN 1 AND 1000000)` (migration:13-17); AC6, AC7, AB3 tests |
 | BR4 | Can a client reset the sequence? | No: `next_value` moves only up (`GREATEST`, `purchase-order.shared.ts:771-772`) |
-| BR5 | Do old numbers stay readable without a new authority? | No new route or key; the audit response schema accepts both widths (`po-date-rule.ts:78-88`) |
+| BR5 | Do old numbers stay readable without a new authority? | No new route or key; the audit response schema accepts any stored number (`po-date-rule.ts:78-84`) |
 | BR6 | Is the manual number bounded? | Yes: six digits, month 01-12, non-zero, max 20 (`po-date-rule.ts:94-96`), the route validates it, and the month must equal the PO date month (`amend.utils.ts:103-118`) |
 | BR7 | Does the number change keep the existing block? | Yes: `assertPurchaseOrderPermission` then the status gate, then `findNumberChangeBlock` (`purchase-order.shared.ts:835-848`); AC15 test |
 | BR8 | Can two POs hold one sequence value? | No: the registry PK, the service equivalence check under the sequence lock (`amend.service.ts:118-127`), and the trigger with its advisory lock (migration:44-70); AB1 tests at the route and at SQL level |

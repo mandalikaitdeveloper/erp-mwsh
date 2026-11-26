@@ -259,6 +259,36 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect((await storedPo(po.slug)).po_number).toBe(po.po_number);
     });
 
+    test("six-digit AC21: an amend of a legacy number answers 200 and the detail reads its audit (BR5)", async () => {
+        const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
+        await prisma.purchaseOrder.update({
+            where: { slug: po.slug },
+            data: { po_number: "POI20261003001", po_date: isoDate("2026-10-03") },
+        });
+        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { id: true, version: true } });
+
+        const res = await amendRequest(amendToken, po.slug, {
+            expected_version: stored.version, reason: "Nomor lama ke enam digit", po_number: "PO-202610-000013",
+        });
+
+        expect(res.status).toBe(200);
+        const data = ((await res.json()) as SuccessEnvelope).data;
+        expect(ResponsePurchaseOrderSchema.parse(data).po_number).toBe("PO-202610-000013");
+        const retired = await prisma.purchaseOrderNumber.findUniqueOrThrow({ where: { po_number: "POI20261003001" } });
+        expect([retired.po_id, retired.current_po_id, retired.retired_at !== null]).toEqual([stored.id, null, true]);
+        const current = await prisma.purchaseOrderNumber.findUniqueOrThrow({ where: { po_number: "PO-202610-000013" } });
+        expect(current.current_po_id).toBe(stored.id);
+
+        const detail = await app.request(`/api/app/purchase/po/${po.slug}`, {
+            headers: { Authorization: `Bearer ${amendToken}` },
+        });
+
+        expect(detail.status).toBe(200);
+        const parsed = ResponsePurchaseOrderSchema.parse(((await detail.json()) as SuccessEnvelope).data);
+        const entry = parsed.timeline?.find((row) => row.type === "AMENDED");
+        expect(entry).toMatchObject({ before: { po_number: "POI20261003001" }, after: { po_number: "PO-202610-000013" } });
+    });
+
     test("AC27, AB2: two parallel changes on one version give one 200 and one stale 409", async () => {
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
 
