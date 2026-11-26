@@ -5,6 +5,8 @@ import { z } from "zod";
 export const STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
 export const FG_STATUS = ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] as const;
 export const ROLE = ["STAFF", "SUPER_ADMIN", "OWNER", "DEVELOPER"] as const;
+export const ITEM_TYPE = ["FG", "RM"] as const;
+export const ITEM_STATUS = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] as const;
 export const GENDER = ["WOMEN", "MEN", "UNISEX"] as const;
 export const ISSUANCE_TYPE = ["OFFLINE", "ONLINE", "SPIN_WHEEL", "GARANSI_OUT", "B2B", "LAIN_LAIN", "BAGI_VIAL"] as const;
 export const SupplierSource = ["LOCAL", "IMPORT"] as const;
