@@ -7,7 +7,7 @@ Modules: `-`
 
 - Goal: Agents other than Claude Code skip the entry skill, skip `team:whoami`, or write code before the Plan stop. A short ordered block at the top of `AGENTS.md` fixes the start of every run.
 - Expected result: `AGENTS.md` opens with a 9-step "Boot sequence". Claude Code loses no rule: the block adds lines and removes none.
-- Non-goals: No hook of any kind (flow §8.2 forbids it). No change to skills, to the flow, or to `check-workflow.ts`. No slimming of `AGENTS.md`.
+- Non-goals: No hook of any kind (flow §8.2 forbids it). No change to the flow or to `check-workflow.ts`. No slimming of `AGENTS.md`. No skill change except the two Fast path lines of T3 (added at the user's request, "branch ini", 2026-11-26).
 
 ## Design
 
@@ -28,8 +28,9 @@ create the branch; load the entry skill; change only planning paths until the st
 a layer skill does not lift the Plan gate; do not invent a rule, ask. Opus decided this wording (see the ledger). Luna review round 1 fixed three ambiguities.
 Every step points to an existing rule. No rule is stated twice. `scripts/check-workflow.ts` reads `AGENTS.md` (`AGENT_DOCS`); T1 runs it.
 
-Known gap: a session can load the skill and still code (DeepSeek run 2). Text cannot stop it. A hook could, but flow §8.2 bans hooks.
-Any explicit check, for example a `check:workflow` rule that fails on code files without an approved plan, is a separate plan.
+Known gap: a session can load the skill and still code (DeepSeek run 2). Verified cause: the Fast path line of `backend-dev-flow` (`SKILL.md:26`) and `frontend-dev-flow` (`SKILL.md:35`)
+says "make the change" and names no plan mini and no Plan stop. T3 adds both. `rg` over `.agents/skills`, the agent docs, and the flow finds no other such line.
+A hook could enforce more, but flow §8.2 bans hooks. An explicit check, for example a `check:workflow` rule that fails on code files without an approved plan, is a separate plan.
 
 ## Tasks
 
@@ -37,6 +38,7 @@ Any explicit check, for example a `check:workflow` rule that fails on code files
 |---|---|---|---|---|---|---|---|
 | T1 | docs | ARC | docs | `AGENTS.md` | `lessons-learned` | `bun run check:workflow`; `rg -n "Boot sequence" AGENTS.md` shows one hit before `## Project` | – |
 | T2 | docs | ARC | docs | `docs/lessons/` (one lesson: probe result and the hook ban) | `lessons-learned` | `lessons-learned check` passes; hand-off row: stop, DESIGN review by another model family | T1 |
+| T3 | docs | ARC | docs | `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/lessons/L316-fast-path-skill-skips-plan-stop.md` (Guard) | `lessons-learned` | `bun run check:workflow`; `rg -n "Plan stop" .agents/skills/backend-dev-flow/SKILL.md .agents/skills/frontend-dev-flow/SKILL.md` hits both Fast path lines; `lessons.ts check` | T1, T2 |
 
 ## Execution Context
 

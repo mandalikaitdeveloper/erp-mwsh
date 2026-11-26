@@ -19,9 +19,9 @@ Name the plan mini and Plan stop in each Fast path line of a layer skill.
 
 ## Guard
 
-`AGENTS.md` → Boot sequence step 8 says the Plan gate applies when a layer skill says to change code. This is text, not a check.
-The skill lines (`.agents/skills/backend-dev-flow/SKILL.md:26`, `.agents/skills/frontend-dev-flow/SKILL.md:35`) are not fixed yet: none yet.
-Flow §8.2 bans hooks, so a hook is not a guard.
+The Fast path lines now name the plan mini and the Plan stop (`.agents/skills/backend-dev-flow/SKILL.md:26`, `.agents/skills/frontend-dev-flow/SKILL.md:35`).
+`AGENTS.md` → Boot sequence step 8 repeats the Plan gate for layer skills. Both are text, not a machine check.
+Flow §8.2 bans hooks, so a hook is not a guard. A `check:workflow` rule is a possible future guard.
 
 ## Evidence
 
