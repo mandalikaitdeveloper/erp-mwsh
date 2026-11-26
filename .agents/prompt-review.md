@@ -84,6 +84,7 @@ Rules:
    - Tell the reviewer to read one file per command, 150 lines at a time (`cli` reviewers; an Orca reviewer: L286).
    - List deleted files apart from the files to open.
    - Name only records and diffs that exist at the reviewed commit.
+   - Quote a gitignored file into `/tmp/<topic>/`. A fresh review worktree lacks it (L303).
    - Treat a `BLOCKED` reply as unread. Fix the cause on the author side and run the slice again.
    - Bind each approval to its commit. A later change to its files needs a new round.
    - Build each prompt from a quoted heredoc template (`<<'EOF'`), then fill in the SHA. Never
