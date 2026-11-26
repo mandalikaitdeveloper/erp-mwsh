@@ -120,7 +120,7 @@ Out of scope:
 | BR5 | Existing 4-digit PO and RCV numbers stay unchanged and stay readable in detail, list, search, print, amend audit, and the integration API. | user Q2 | contract + service | planned |
 | BR6 | A manual PO number in the amend has exactly 6 sequence digits: `PO-YYYYMM-NNNNNN`, `NNNNNN` from `000001` to `999999`. Its `YYYYMM` equals the month of the PO date (po-number-edit BR10). | user Q7 | contract + form | planned |
 | BR7 | An old 4-digit PO number changes to 6 digits only through the existing amend number change, under the existing block (status `ORDERED`, no Purchase receipt, no non-cancelled QC incoming). The old number becomes a retired number. | user Q4; `purchase-order.shared.ts:843-856` | service | planned |
-| BR8 | A manual PO number is rejected when its month and sequence value equal a current or retired number of another PO, in either width. The same PO may take its own number in the other width. | user Q5 | service | planned |
+| BR8 | A manual PO number is rejected when its month and sequence value equal a current or retired number of another PO, in either width. The same PO may take its own number in the other width. | user Q5 | service + DB trigger | planned |
 | BR9 | A sort by PO number orders by month, then by the numeric sequence value, for both widths. | user Q6 | service | planned |
 
 ## Acceptance criteria
@@ -161,8 +161,8 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR9.
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D13 | The BR8 equivalence check runs in the service after the lock of the sequence row of the month, not as a unique index | The same PO may hold both widths (current and retired); every PO number writer of a month takes that lock ([data.md](data.md)) |
-| D07, BR9 sort | A trigger-filled sort key `po_number_sort` with an index, instead of a raw SQL sort expression or a column collation | Prisma `orderBy` cannot sort by an expression; the repo has trigger precedent (`purchase_orders_number_registry`) and no generated-column or ICU collation precedent; the trigger covers every writer, test fixtures included |
+| D13, D14 | BR8: a service check after the lock of the sequence row of the month, plus a guard trigger on `purchase_order_numbers`; not a unique index and not a `btree_gist` exclusion constraint | The same PO may hold both widths (current and retired), so a unique index refuses a valid row. The repo has trigger-check precedent (`purchase_order_charge_choice_check`) and no `btree_gist` extension ([data.md](data.md)) |
+| D10 | A trigger-filled sort key `po_number_sort` with an index, instead of a raw SQL sort expression or a column collation | Prisma `orderBy` cannot sort by an expression; the repo has trigger precedent (`purchase_orders_number_registry`) and no generated-column or ICU collation precedent; the trigger covers every writer, test fixtures included |
 | H06 | Response number schema widens (4 or 6 digits); the amend request narrows to 6 digits | Old numbers stay in audit responses (BR5); the web app changes in the same branch |
 | D11 | No backfill of numbers | User Q2; the number change block protects printed receipt and QC documents |
 
