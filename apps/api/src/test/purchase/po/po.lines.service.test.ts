@@ -115,6 +115,22 @@ describe("listLines", () => {
         expect(await groups("created_at", "desc")).toEqual(["unnumbered", "po2", "po1"]);
     });
 
+    // BR9: the line list groups by the trigger-filled PO sort key, so a mixed-width number keeps
+    // its sequence order. Fixtures write po_number only; the trigger fills po_number_sort.
+    test("orders PO groups by the sort key of a mixed-width number", async () => {
+        await seedPo("wide-0123", "PO-202611-0123", "ORDERED", "2026-09-10", localSupplierId, [{ rm: RM_A, ordered: 1, price: 1 }]);
+        await seedPo("wide-000124", "PO-202611-000124", "ORDERED", "2026-09-10", localSupplierId, [{ rm: RM_A, ordered: 1, price: 1 }]);
+        await seedPo("wide-000050", "PO-202611-000050", "ORDERED", "2026-09-10", localSupplierId, [{ rm: RM_A, ordered: 1, price: 1 }]);
+        await seedPo("wide-oct", "PO-202610-0999", "ORDERED", "2026-09-10", localSupplierId, [{ rm: RM_A, ordered: 1, price: 1 }]);
+        const numbers = async (sort_order: "asc" | "desc") => {
+            const result = await listLines({ status: "ORDERED", supplier_slug: LOCAL_SUP, sort_by: "po_number", sort_order, page: 1, take: 25 }, systemActor);
+            return result.items.map((row) => row.po.po_number);
+        };
+
+        expect(await numbers("asc")).toEqual(["PO-202610-0999", "PO-202611-000050", "PO-202611-0123", "PO-202611-000124"]);
+        expect(await numbers("desc")).toEqual(["PO-202611-000124", "PO-202611-0123", "PO-202611-000050", "PO-202610-0999"]);
+    });
+
     test("flags PO groups split across page boundaries", async () => {
         await seedTwoOrderedPos();
         const query = { status: "ORDERED", category: "LOCAL", supplier_slug: LOCAL_SUP, sort_by: "po_date", sort_order: "desc", take: 3 } as const;

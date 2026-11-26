@@ -723,6 +723,42 @@ describe("getForecastRmOpenPo drill-down", () => {
         expect(line).not.toHaveProperty("currency");
     });
 
+    // BR9: the drill-down orders by the PO sort key, so a mixed-width number keeps its sequence
+    // order inside one month. Fixtures write po_number only; the trigger fills po_number_sort.
+    test("orders open PO lines by the PO sort key of a mixed-width number", async () => {
+        const { rmA } = await seedOpenForecast();
+        const supplier = await prisma.supplier.findFirstOrThrow({ where: { code: `${OPEN_PREFIX}SUP` } });
+        const seedNumberedPo = async (poNumber: string, tag: string) => {
+            await prisma.purchaseOrder.create({
+                data: {
+                    slug: `${OPEN_PREFIX.toLowerCase()}po-${tag}`, po_number: poNumber, supplier_id: supplier.id,
+                    source: "MANUAL", status: "ORDERED", currency: "IDR", exchange_rate: new Prisma.Decimal(1),
+                    po_date: new Date("2026-07-01T00:00:00.000Z"),
+                    total_amount: new Prisma.Decimal(10_000), total_amount_idr: new Prisma.Decimal(10_000),
+                    supplier_payable_amount: new Prisma.Decimal(10_000), supplier_payable_amount_idr: new Prisma.Decimal(10_000),
+                    created_by: ACTOR, updated_by: ACTOR,
+                    items: {
+                        create: [{
+                            slug: `${OPEN_PREFIX.toLowerCase()}po-${tag}-item`, rm_id: rmA,
+                            rm_code_snapshot: null, rm_name_snapshot: "RM Open", rm_uom_snapshot: "KG",
+                            ordered_qty: new Prisma.Decimal(10), cancelled_qty: new Prisma.Decimal(0),
+                            manual_qty: new Prisma.Decimal(10), unit_price: new Prisma.Decimal(1000),
+                        }],
+                    },
+                },
+            });
+        };
+        await seedNumberedPo("PO-202607-0123", "num-0123");
+        await seedNumberedPo("PO-202607-000124", "num-000124");
+        await seedNumberedPo("PO-202607-000050", "num-000050");
+
+        const result = await getForecastRmOpenPo(prisma, "rm-open-a", { month: 7, year: 2026, page: 1, take: 25 });
+
+        expect(result.items.map((row) => row.po_number)).toEqual([
+            "PO-202607-000050", "PO-202607-0123", "PO-202607-000124", "PO-OPEN-A",
+        ]);
+    });
+
     test("returns an empty page for a month without open PO", async () => {
         await seedOpenForecast();
         const result = await getForecastRmOpenPo(prisma, "rm-open-a", {

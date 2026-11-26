@@ -2666,6 +2666,42 @@ describe("Purchase Order number sorting", () => {
         expect(numberedSearch.items[0]?.po_number).toBe(numbered.po_number);
         expect(pendingSearch.items[0]?.po_number).toBeNull();
     });
+
+    // AC18, BR9: the trigger-filled sort key decides the order, so a 4-digit value and a 6-digit
+    // value of one month compare by sequence number, not by the raw string. Fixtures write
+    // po_number only; the database trigger fills po_number_sort (data.md invariant).
+    const seedNumberedPos = async () => {
+        const numbers = ["PO-202611-0123", "PO-202611-000124", "PO-202611-000050", "PO-202610-0999"];
+        for (const [index, poNumber] of numbers.entries()) {
+            await prisma.purchaseOrder.create({
+                data: {
+                    slug: `po-number-sort-${index}`, po_number: poNumber, supplier_id: supplierId, source: "MANUAL",
+                    status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2026-11-03T00:00:00.000Z"),
+                    total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+                    created_by: ACTOR, updated_by: ACTOR,
+                },
+            });
+        }
+        return ["PO-202610-0999", "PO-202611-000050", "PO-202611-0123", "PO-202611-000124"];
+    };
+
+    test("orders a mixed-width PO number by month, then by sequence value (AC18)", async () => {
+        const expectedAsc = await seedNumberedPos();
+
+        const asc = await list({ sort_by: "po_number", sort_order: "asc" }, systemActor);
+        expect(asc.items.map((row) => row.po_number)).toEqual(expectedAsc);
+        const desc = await list({ sort_by: "po_number", sort_order: "desc" }, systemActor);
+        expect(desc.items.map((row) => row.po_number)).toEqual([...expectedAsc].reverse());
+    });
+
+    test("orders the search path by the same mixed-width key (AC18)", async () => {
+        const expectedAsc = await seedNumberedPos();
+
+        const asc = await list({ search: "PO-2026", sort_by: "po_number", sort_order: "asc" }, systemActor);
+        expect(asc.items.map((row) => row.po_number)).toEqual(expectedAsc);
+        const desc = await list({ search: "PO-2026", sort_by: "po_number", sort_order: "desc" }, systemActor);
+        expect(desc.items.map((row) => row.po_number)).toEqual([...expectedAsc].reverse());
+    });
 });
 
 describe("Purchase Order amend and cancel", () => {
