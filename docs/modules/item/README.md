@@ -218,6 +218,7 @@ Round 4 (design):
 - Q: One builder for both types? → A: Create and edit through the builder, but only for FG: RM has no builder (user). Applied: BR19.
 - Q: Menu labels during the transition? → A: "Finish Goods" and "Raw Material" (user). Applied: BR13.
 - Q: Where does the FG Builder go? → A: Its own plan 1a, on the same branch as plan 1 (user).
+- Q (execution, T15): the title "Raw Material" also names the Issuance sub-menu. Rename? → A: Keep "Finish Goods" and "Raw Material"; the sidebar test finds the Issuance link by URL (user, 2026-11-27).
 - ASSUMPTION A1: the type of an item cannot change after create. A wrong type is fixed by Trash and a new item.
 - ASSUMPTION A2: RM items use the same three statuses as FG items, and any status can change to any other, as FG today.
 - ASSUMPTION A3: the item category list is a global lookup without `requirePerm`, like the FG and RM category lists. Accepted at Ready; this is the owner decision that adds `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` (`scripts/check-security-quality.ts`, `.agents/skills/backend-dev-flow/references/rules/security.md` → S01).
