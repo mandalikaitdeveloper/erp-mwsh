@@ -383,3 +383,5 @@ SA hand-off note (solo mode, no screens):
 | task | T15 | claude:opus-5.5 | `d7b1b23af` | `check:workflow`; `test:scripts`; sentence-length self-check | 0 | 0 error; 258 pass; only table rows over 25 words. No lesson |
 | hand-off docs | T16 | claude:opus-5.5 | `d7b1b23af` | – | – | Records commit; next QA (same holder, solo) |
 | review CODE branch r1 | – | codex:gpt-6-luna high | `e54706dbb` | Orca worker-start | – | REVISE: F1 medium, F2–F4 low; all accepted, fixed in `b06f4a97c` (`docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-code-branch-r1.md`); script tests 19 pass, `test:scripts` 260 pass; lesson L320 |
+| review CODE branch r2 | – | codex:gpt-6-luna high | `f78934fda` | Orca worker-start | – | APPROVED, no finding (`docs/reviews/2026-11-26-golden-fixtures-forecast-safety-stock-code-branch-r2.md`) |
+| self-review QA | T17 | claude:opus-5.5 | `f78934fda` | QA checklist | – | CODE branch review APPROVED (r2, cap 2); every finding of DESIGN+PLAN r1 and CODE r1 has a disposition and a fix; no open high or medium; QA report n/a (solo Standard, no endpoint, screen, or form change) |
