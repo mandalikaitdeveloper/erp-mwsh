@@ -162,3 +162,4 @@ and T9 in one track (`be`), in order.
 | review-CODE branch | r1 | codex:gpt-6-luna (medium), orca | 729a68dfb | `.agents/prompt-review.md` CODE, whole branch | APPROVED, 0 open | `docs/reviews/2026-11-26-po-number-six-digits-code-branch-r1.md` |
 | qa | T16 | claude:claude-opus-5-5 (QA holder session) | 729a68dfb → report commit | black box from AC rows | PASS (27 rows) | `docs/qa/2026-11-26-po-number-six-digits.md`; user black box sign-off pending (solo) |
 | qa | T17 | claude:claude-opus-5-5 (QA holder session) | 729a68dfb → report commit | white box from BR rows | PASS (9 rows) | Same report; security evidence PASS; CODE branch APPROVED |
+| self-review QA | T18 | claude:claude-opus-5-5 + codex:gpt-6-luna (medium) | cc5460524 | QA final review r1 (`.agents/prompt-review.md` → Team mode additions) | APPROVED (2 low, fixed) | `docs/reviews/2026-11-26-po-number-six-digits-qa-final-r1.md`; QA report evidence uses full test titles |
