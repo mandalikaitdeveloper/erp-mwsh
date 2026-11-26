@@ -217,6 +217,25 @@ describe("T7: six-digit Purchase receipt number", () => {
         expect(received.receipt?.receipt_number).toHaveLength(17);
     });
 
+    test("AC7: RCV next_value 999999 gives RCV-YYYYMM-999999, the last number under the six-digit cap", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+        const periodKey = jakartaDate().slice(0, 7).replace("-", "");
+        const where = { document_type_period_key: { document_type: "RECEIPT" as const, period_key: periodKey } };
+        const saved = await prisma.purchaseDocumentSequence.findUnique({ where });
+        await prisma.purchaseDocumentSequence.upsert({ where, create: { ...where.document_type_period_key, next_value: 999_999 }, update: { next_value: 999_999 } });
+        try {
+            // The old 9999 cap would refuse this number; the six-digit cap issues it.
+            const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }]), SYSTEM_ACTOR);
+
+            expect(received.receipt?.receipt_number).toBe(`RCV-${periodKey}-999999`);
+            expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
+        } finally {
+            if (saved) await prisma.purchaseDocumentSequence.update({ where, data: { next_value: saved.next_value } });
+            else await prisma.purchaseDocumentSequence.delete({ where });
+        }
+    });
+
     test("AC7: RCV next_value 1000000 gives 409 PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED and creates no receipt", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const incoming = await arrival(ctx, [60]);

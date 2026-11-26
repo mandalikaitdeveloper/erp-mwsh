@@ -171,7 +171,7 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect(change).toMatchObject({ reason: "PO Open Oktober", created_by: "number-route-amend@test.local", before: { po_date: "2026-11-03T00:00:00.000Z" }, after: { po_date: "2026-10-15T00:00:00.000Z" } });
     });
 
-    test("AC10: a six-digit manual number is saved and the month sequence moves at least above it", async () => {
+    test("six-digit AC10: a six-digit manual number is saved and the month sequence moves at least above it", async () => {
         await seedSequence("202611", 125);
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-20");
         expect(po.po_number).toBe("PO-202611-000125");
@@ -187,7 +187,7 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect(sequence.next_value).toBeGreaterThanOrEqual(201);
     });
 
-    test("AC11: a short manual number is 400 VALIDATION_ERROR on po_number and changes nothing", async () => {
+    test("six-digit AC11: a short manual number is 400 VALIDATION_ERROR on po_number and changes nothing", async () => {
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
 
         const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Salah format", po_number: "PO-202611-0200" });
@@ -199,7 +199,7 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect((await storedPo(po.slug)).po_number).toBe(po.po_number);
     });
 
-    test("AB2: a four-digit manual number is 400 VALIDATION_ERROR on po_number and changes nothing", async () => {
+    test("six-digit AB2: a four-digit manual number is 400 VALIDATION_ERROR on po_number and changes nothing", async () => {
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
 
         const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "Format lama", po_number: "PO-202611-0123" });
@@ -212,7 +212,7 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect([stored.po_number, stored.version]).toEqual([po.po_number, po.version]);
     });
 
-    test("AC15: a RECEIVED PO refuses the six-digit number with 422 and keeps its four-digit number", async () => {
+    test("six-digit AC15: a RECEIVED PO refuses the six-digit number with 422 and keeps its four-digit number", async () => {
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-10-31");
         await prisma.purchaseOrder.update({ where: { slug: po.slug }, data: { po_number: "PO-202610-0050", status: "RECEIVED" } });
 
@@ -224,7 +224,7 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect((await storedPo(po.slug)).po_number).toBe("PO-202610-0050");
     });
 
-    test("AC16: a six-digit number equal to another PO's current four-digit number is 409", async () => {
+    test("six-digit AC16: a six-digit number equal to another PO's current four-digit number is 409", async () => {
         const holder = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
         await prisma.purchaseOrder.update({ where: { slug: holder.slug }, data: { po_number: "PO-202611-0123" } });
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-20");
@@ -240,7 +240,7 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect((await storedPo(po.slug)).po_number).toBe(po.po_number);
     });
 
-    test("AC17: a six-digit number equal to another PO's retired four-digit number is 409", async () => {
+    test("six-digit AC17: a six-digit number equal to another PO's retired four-digit number is 409", async () => {
         const first = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
         await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { po_number: "PO-202611-0124" } });
         // The same PO takes the six-digit form of another value, so 0124 becomes a retired number.

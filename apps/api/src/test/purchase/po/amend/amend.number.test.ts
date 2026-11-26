@@ -147,7 +147,7 @@ describe("amendPurchaseOrder — PO date rule (BR2, BR3)", () => {
         expect(await sequenceOf("202610")).toBe(2);
     });
 
-    test("AC3: an amend to another month without a manual number takes the six-digit number of that month", async () => {
+    test("six-digit AC3: an amend to another month without a manual number takes the six-digit number of that month", async () => {
         await seedSequence("202611", 123);
         const po = await orderedPo(isoDate("2026-11-10"), [manualLine(RM_NOV)]);
         expect(po.po_number).toBe("PO-202611-000123");
@@ -347,7 +347,7 @@ describe("amendPurchaseOrder — number allocation (BR8-BR11)", () => {
         expect(await sequenceOf("202611")).toBe(8);
     });
 
-    test("BR6: a direct caller below the route gets the six-digit format message for a four-digit number", async () => {
+    test("six-digit BR6: a direct caller below the route gets the six-digit format message for a four-digit number", async () => {
         await seedSequence("202610", 13);
         const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
 
@@ -418,7 +418,7 @@ describe("amendPurchaseOrder — number allocation (BR8-BR11)", () => {
 });
 
 describe("amendPurchaseOrder — abuse cases (AB1, AB3, AB5)", () => {
-    test("AB1, AB3: a far-ahead manual number pushes the sequence to the cap and the next approval gets 409", async () => {
+    test("six-digit AB3: a far-ahead manual number pushes the sequence to the cap and the next approval gets 409", async () => {
         await seedSequence("202610", 13);
         const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
 
@@ -461,7 +461,7 @@ describe("amendPurchaseOrder — abuse cases (AB1, AB3, AB5)", () => {
         expect(registry).toHaveLength(2);
     });
 
-    test("AB1: two parallel amends of one sequence value in the two widths give one success and one 409", async () => {
+    test("six-digit AB1: two parallel amends of one sequence value in the two widths give one success and one 409", async () => {
         // PO A holds the legacy four-digit number of the value 123; its amend takes the six-digit form.
         const first = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
         const second = await orderedPo(isoDate("2026-11-04"), [manualLine(RM_NOV)]);
