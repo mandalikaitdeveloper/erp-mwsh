@@ -44,6 +44,7 @@ developer holds `ARC`.
 
 **Gate:**
 - Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
+- Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318).
 - `feature-discovery` passed the Ready stop, and `feature-design` wrote the module docs: the
   folder on Full, the delta in the touched files on Standard. A platform change has no module
   folder: its input is the ADR in `docs/architecture/` plus the `## Discovery` section of the
@@ -178,6 +179,7 @@ developer holds `ARC`.
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
 8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
 9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
+10. Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319).
 
 ## Ownership rules
 

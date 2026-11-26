@@ -1,0 +1,975 @@
+{
+  "calculation": "Forecast FG MODEL safety stock",
+  "rules_doc": "docs/plans/2026-11-26-golden-fixtures-forecast-safety-stock.md",
+  "note": "Hand-computed expected values (BR11). Never copy a value from the implementation. A change needs a new change_reason and approved_on (BR13, BR15a); never delete a case, retire it (BR15b).",
+  "inventory": [
+    {
+      "rule": "BR3 normalizeEngineForecast (0.0049 → 0, 0.005 kept)",
+      "test": "apps/api/src/test/forecast/forecast.formula.utils.test.ts → normalizeEngineForecast"
+    },
+    {
+      "rule": "BR6 floor at 0 (AC9: base 1,000, ratios 0, −100, −50 → 0)",
+      "test": "apps/api/src/test/forecast/forecast.formula.utils.test.ts → resolveFinalForecast never goes below 0"
+    },
+    {
+      "rule": "fg-safety-stock BR1 Safety Stock Gudang (AC18: 800 × 20% = 160, 805 × 30% = 242)",
+      "test": "apps/api/src/test/forecast/forecast.mapper.test.ts:201-204"
+    },
+    {
+      "rule": "fg-safety-stock AC1, AC2 stock allocation with Toko and Gudang",
+      "test": "apps/api/src/test/forecast/forecast.mapper.test.ts"
+    }
+  ],
+  "cases": [
+    {
+      "id": "MSS-AC1",
+      "ac": "AC1",
+      "rules": [
+        "BR1"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 600,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "LTF = 1 (use_lead_time off)",
+          "value": 1,
+          "rounding": "none"
+        },
+        {
+          "step": "SS = 1.65 × 40 × 1",
+          "value": 66,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "leadTimeFactor": {
+          "value": 1,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 66,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC2",
+      "ac": "AC2",
+      "rules": [
+        "BR1",
+        "BR8"
+      ],
+      "tags": [
+        "rounding"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 600,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 60,
+        "useLeadTime": true
+      },
+      "intermediate": [
+        {
+          "step": "LTF = √(60 ÷ 30) = √2",
+          "value": 1.414214,
+          "rounding": "none, 6 decimals shown"
+        },
+        {
+          "step": "SS = 1.65 × 40 × 1.41421356…",
+          "value": 93.338095,
+          "rounding": "none, 6 decimals shown"
+        },
+        {
+          "step": "stored safety_stock_quantity",
+          "value": 93.34,
+          "rounding": "numeric(18,2), half away from zero"
+        }
+      ],
+      "expected": {
+        "leadTimeFactor": {
+          "value": 1.414214,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 93.338095,
+          "precision": 6
+        }
+      },
+      "stored": {
+        "safety_stock_quantity": "93.34"
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC3-LT30",
+      "ac": "AC3",
+      "rules": [
+        "BR1"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 600,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": true
+      },
+      "intermediate": [
+        {
+          "step": "LTF = √(30 ÷ 30)",
+          "value": 1,
+          "rounding": "none"
+        },
+        {
+          "step": "SS = 1.65 × 40 × 1",
+          "value": 66,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "leadTimeFactor": {
+          "value": 1,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 66,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC3-LT7",
+      "ac": "AC3",
+      "rules": [
+        "BR1",
+        "BR8"
+      ],
+      "tags": [
+        "rounding"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 600,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 7,
+        "useLeadTime": true
+      },
+      "intermediate": [
+        {
+          "step": "LTF = √(7 ÷ 30)",
+          "value": 0.483046,
+          "rounding": "none, 6 decimals shown"
+        },
+        {
+          "step": "SS = 1.65 × 40 × 0.48304589…",
+          "value": 31.881029,
+          "rounding": "none, 6 decimals shown"
+        },
+        {
+          "step": "stored safety_stock_quantity",
+          "value": 31.88,
+          "rounding": "numeric(18,2), half away from zero"
+        }
+      ],
+      "expected": {
+        "leadTimeFactor": {
+          "value": 0.483046,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 31.881029,
+          "precision": 6
+        }
+      },
+      "stored": {
+        "safety_stock_quantity": "31.88"
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC3-LT0",
+      "ac": "AC3",
+      "rules": [
+        "BR1"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 600,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 0,
+        "useLeadTime": true
+      },
+      "intermediate": [
+        {
+          "step": "LTF = √(0 ÷ 30)",
+          "value": 0,
+          "rounding": "none"
+        },
+        {
+          "step": "SS = 1.65 × 40 × 0",
+          "value": 0,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "leadTimeDays": {
+          "value": 0
+        },
+        "leadTimeFactor": {
+          "value": 0,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 0,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC4",
+      "ac": "AC4",
+      "rules": [
+        "BR2"
+      ],
+      "tags": [
+        "missing_data"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 0,
+        "firstForecast": 120,
+        "lastActual": 100,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "engine MAE 0 → MAE = |120 − 100|",
+          "value": 20,
+          "rounding": "none"
+        },
+        {
+          "step": "SS = 1.65 × 20 × 1",
+          "value": 33,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "mae": {
+          "value": 20,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 33,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC5",
+      "ac": "AC5",
+      "rules": [
+        "BR2",
+        "BR8"
+      ],
+      "tags": [
+        "rounding"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 12.5,
+        "firstForecast": 120,
+        "lastActual": 100,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "engine MAE 12.5 > 0 → MAE = 12.5",
+          "value": 12.5,
+          "rounding": "none"
+        },
+        {
+          "step": "SS = 1.65 × 12.5 × 1",
+          "value": 20.625,
+          "rounding": "none"
+        },
+        {
+          "step": "stored safety_stock_quantity",
+          "value": 20.63,
+          "rounding": "numeric(18,2), half away from zero"
+        }
+      ],
+      "expected": {
+        "mae": {
+          "value": 12.5,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 20.625,
+          "precision": 6
+        }
+      },
+      "stored": {
+        "safety_stock_quantity": "20.63"
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC6-0.004",
+      "ac": "AC6",
+      "rules": [
+        "BR3",
+        "BR4"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 0.004,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "SS = 1.65 × 40 × 1",
+          "value": 66,
+          "rounding": "none"
+        },
+        {
+          "step": "first forecast 0.004 < 0.005 → 0",
+          "value": 0,
+          "rounding": "none"
+        },
+        {
+          "step": "SS ratio with first forecast 0",
+          "value": 0,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "safetyStockQuantity": {
+          "value": 66,
+          "precision": 6
+        },
+        "safetyStockRatio": {
+          "value": 0,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC6-0.005",
+      "ac": "AC6",
+      "rules": [
+        "BR3",
+        "BR4"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 0.005,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "SS = 1.65 × 40 × 1",
+          "value": 66,
+          "rounding": "none"
+        },
+        {
+          "step": "SS ratio = 66 ÷ 0.005 × 100",
+          "value": 1320000,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "safetyStockRatio": {
+          "value": 1320000,
+          "precision": 4
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC6-600",
+      "ac": "AC6",
+      "rules": [
+        "BR4"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 600,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "SS ratio = 66 ÷ 600 × 100",
+          "value": 11,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "safetyStockRatio": {
+          "value": 11,
+          "precision": 6
+        },
+        "roundedSafetyStockRatio": {
+          "value": 11,
+          "precision": 2
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC7",
+      "ac": "AC7",
+      "rules": [
+        "BR4",
+        "BR5",
+        "BR6",
+        "BR7",
+        "BR8"
+      ],
+      "tags": [
+        "rounding"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 700,
+        "lastActual": 500,
+        "zValue": 1.65,
+        "leadTimeDays": 60,
+        "useLeadTime": true
+      },
+      "intermediate": [
+        {
+          "step": "SS = 1.65 × 40 × √2",
+          "value": 93.338095,
+          "rounding": "none, 6 decimals shown"
+        },
+        {
+          "step": "SS ratio = 93.338095… ÷ 700 × 100",
+          "value": 13.334014,
+          "rounding": "none, 6 decimals shown"
+        },
+        {
+          "step": "rounded SS ratio",
+          "value": 13.33,
+          "rounding": "2 decimals, half up (run)"
+        },
+        {
+          "step": "Final M1 = 700 × (1 + 13.33 ÷ 100)",
+          "value": 793.31,
+          "rounding": "none"
+        },
+        {
+          "step": "Final M2 = 800 × (1 − 5 ÷ 100)",
+          "value": 760,
+          "rounding": "none"
+        },
+        {
+          "step": "Need Produce = 793.31 − 500",
+          "value": 293.31,
+          "rounding": "numeric(18,2)"
+        }
+      ],
+      "expected": {
+        "safetyStockQuantity": {
+          "value": 93.338095,
+          "precision": 6
+        },
+        "safetyStockRatio": {
+          "value": 13.334014,
+          "precision": 6
+        },
+        "roundedSafetyStockRatio": {
+          "value": 13.33,
+          "precision": 2
+        }
+      },
+      "stored": {
+        "safety_stock_quantity": "93.34",
+        "safety_stock_ratio": "13.33",
+        "final_forecast_m1": "793.31",
+        "final_forecast_m2": "760.00",
+        "need_produce": "293.31"
+      },
+      "storage_inputs": {
+        "m2_base_forecast": 800,
+        "m2_manual_ratio": -5,
+        "opening_stock": 500
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC8-M1",
+      "ac": "AC8",
+      "rules": [
+        "BR6"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "resolveFinalForecast",
+      "inputs": {
+        "isActionable": true,
+        "baseForecast": 700,
+        "safetyRatio": 13.33,
+        "addSafetyRatio": 0,
+        "manualRatio": 0
+      },
+      "intermediate": [
+        {
+          "step": "700 × (1 + (13.33 + 0 + 0) ÷ 100)",
+          "value": 793.31,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "value": {
+          "value": 793.31,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC8-M2",
+      "ac": "AC8",
+      "rules": [
+        "BR6"
+      ],
+      "tags": [
+        "normal"
+      ],
+      "subject": "resolveFinalForecast",
+      "inputs": {
+        "isActionable": false,
+        "baseForecast": 800,
+        "safetyRatio": 13.33,
+        "addSafetyRatio": 0,
+        "manualRatio": -5
+      },
+      "intermediate": [
+        {
+          "step": "M2 uses only the manual ratio: 800 × (1 − 5 ÷ 100)",
+          "value": 760,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "value": {
+          "value": 760,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC10-500",
+      "ac": "AC10",
+      "rules": [
+        "BR7",
+        "BR8"
+      ],
+      "tags": [
+        "rounding"
+      ],
+      "subject": "allocateStock",
+      "inputs": {
+        "gross": [
+          793.31,
+          760
+        ],
+        "openingStock": 500
+      },
+      "intermediate": [
+        {
+          "step": "M1 final = 793.31 − 500",
+          "value": 293.31,
+          "rounding": "none; double 293.30999999999995"
+        },
+        {
+          "step": "M2 final = 760, no stock left",
+          "value": 760,
+          "rounding": "none"
+        },
+        {
+          "step": "stored need_produce",
+          "value": 293.31,
+          "rounding": "numeric(18,2)"
+        }
+      ],
+      "expected": {
+        "needProduce": {
+          "value": 293.31,
+          "precision": 6
+        },
+        "final.0": {
+          "value": 293.31,
+          "precision": 6
+        },
+        "final.1": {
+          "value": 760,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC10-900",
+      "ac": "AC10",
+      "rules": [
+        "BR7"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "allocateStock",
+      "inputs": {
+        "gross": [
+          793.31,
+          760
+        ],
+        "openingStock": 900
+      },
+      "intermediate": [
+        {
+          "step": "M1 covered: 900 − 793.31 left",
+          "value": 106.69,
+          "rounding": "none"
+        },
+        {
+          "step": "M2 final = 760 − 106.69",
+          "value": 653.31,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "needProduce": {
+          "value": 0,
+          "precision": 6
+        },
+        "final.0": {
+          "value": 0,
+          "precision": 6
+        },
+        "final.1": {
+          "value": 653.31,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC11-MAX",
+      "ac": "AC11",
+      "rules": [
+        "BR9"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 100099.99,
+        "lastActual": 100,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "system ratio = (100,099.99 − 100) ÷ 100 × 100",
+          "value": 99999.99,
+          "rounding": "none"
+        },
+        {
+          "step": "inside −99,999.99 … 99,999.99",
+          "value": true,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "systemRatio": {
+          "value": 99999.99,
+          "precision": 4
+        },
+        "systemRatioOutOfRange": {
+          "value": false
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC11-OVER",
+      "ac": "AC11",
+      "rules": [
+        "BR9"
+      ],
+      "tags": [
+        "boundary"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 100100,
+        "lastActual": 100,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "system ratio = (100,100 − 100) ÷ 100 × 100",
+          "value": 100000,
+          "rounding": "none"
+        },
+        {
+          "step": "outside the range: bulk run skips, targeted run gives 400",
+          "value": true,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "systemRatio": {
+          "value": 100000,
+          "precision": 4
+        },
+        "systemRatioOutOfRange": {
+          "value": true
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC11-ZERO",
+      "ac": "AC11",
+      "rules": [
+        "BR9"
+      ],
+      "tags": [
+        "missing_data"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 120,
+        "lastActual": 0,
+        "zValue": 1.65,
+        "leadTimeDays": 30,
+        "useLeadTime": false
+      },
+      "intermediate": [
+        {
+          "step": "last actual 0 → system ratio 0",
+          "value": 0,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "systemRatio": {
+          "value": 0,
+          "precision": 6
+        },
+        "systemRatioOutOfRange": {
+          "value": false
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC12",
+      "ac": "AC12",
+      "rules": [
+        "BR10",
+        "BR1"
+      ],
+      "tags": [
+        "missing_data"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 40,
+        "firstForecast": 600,
+        "lastActual": 500,
+        "zValue": null,
+        "leadTimeDays": null,
+        "useLeadTime": true
+      },
+      "intermediate": [
+        {
+          "step": "no forecast parameter → Z 1.65, lead time 30",
+          "value": 1.65,
+          "rounding": "none"
+        },
+        {
+          "step": "LTF = √(30 ÷ 30)",
+          "value": 1,
+          "rounding": "none"
+        },
+        {
+          "step": "SS = 1.65 × 40 × 1",
+          "value": 66,
+          "rounding": "none"
+        }
+      ],
+      "expected": {
+        "zValue": {
+          "value": 1.65,
+          "precision": 6
+        },
+        "leadTimeDays": {
+          "value": 30
+        },
+        "safetyStockQuantity": {
+          "value": 66,
+          "precision": 6
+        }
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    },
+    {
+      "id": "MSS-AC13",
+      "ac": "AC13",
+      "rules": [
+        "BR1",
+        "BR8"
+      ],
+      "tags": [
+        "large_value"
+      ],
+      "subject": "resolveModelSafetyStock",
+      "inputs": {
+        "engineMae": 1000000,
+        "firstForecast": 1000000,
+        "lastActual": 1000000,
+        "zValue": 999.99,
+        "leadTimeDays": 365,
+        "useLeadTime": true
+      },
+      "intermediate": [
+        {
+          "step": "LTF = √(365 ÷ 30)",
+          "value": 3.488075,
+          "rounding": "none, 6 decimals shown"
+        },
+        {
+          "step": "SS = 999.99 × 1,000,000 × 3.48807492…",
+          "value": 3488040041.9935,
+          "rounding": "none, 4 decimals shown"
+        },
+        {
+          "step": "stored safety_stock_quantity",
+          "value": 3488040041.99,
+          "rounding": "numeric(18,2), half away from zero"
+        }
+      ],
+      "expected": {
+        "leadTimeFactor": {
+          "value": 3.488075,
+          "precision": 6
+        },
+        "safetyStockQuantity": {
+          "value": 3488040041.9935,
+          "precision": 4
+        }
+      },
+      "stored": {
+        "safety_stock_quantity": "3488040041.99"
+      },
+      "approved_by": "Mikael Aditya N",
+      "approved_on": "2026-11-26",
+      "change_reason": "First approval at the Ready stop of #431"
+    }
+  ]
+}

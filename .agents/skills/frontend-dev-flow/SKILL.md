@@ -32,7 +32,7 @@ optional field already in `@erp/shared`) with none of these triggers: contract c
 route, new service or mutation, new form or action, new permission or auth change,
 cross-feature behavior, destructive action, unclear business rule, or a bug with an unknown
 root cause.
-→ Write the plan mini (`feature-plan`). Wait for the Plan stop. Read only the affected files. Make the change. Adjust its test. Run `frontend-verify`.
+→ Write the plan mini (`feature-plan`). Wait for the Plan stop (L316). Read only the affected files. Make the change. Adjust its test. Run `frontend-verify`.
 For changes to a list filter, table toolbar, row action, or layout, load `frontend-design` before `frontend-ui`.
 A Fast change to `apps/web/src/` still needs the Fast security check (`docs/ai-development-flow.md` §2.1): the
 checklist on the diff and the evidence file; it stops only for a high or medium finding.

@@ -18,14 +18,10 @@ import {
     SYSTEM_RATIO_MAX,
     SYSTEM_RATIO_MIN,
     getTrend,
-    isSystemRatioOutOfRange,
-    leadTimeFactor,
     normalizeEngineForecast,
     resolveFinalForecast,
-    resolveMae,
-    safetyStockQty,
-    safetyStockRatio,
-    systemRatio,
+    resolveModelSafetyStock,
+    roundSafetyStockRatio,
     type ForecastTrend,
 } from "../../../../lib/planning/forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
@@ -177,18 +173,27 @@ export const prepareRunCandidates = ({
 
         const forecasted = engineForecasted.map(normalizeEngineForecast);
         const firstForecastVal = forecasted[0] ?? 0;
-        const mae = resolveMae(engineMae, firstForecastVal, lastActual);
-
-        const zValue = Number(fg.forecast_param?.z_value ?? 1.65);
-        const leadTimeDays = fg.forecast_param?.lead_time ?? 30;
-        const ltFactor = leadTimeFactor(useLeadTime, leadTimeDays);
-        const ssQty = safetyStockQty(zValue, mae, ltFactor);
+        const zParam = fg.forecast_param?.z_value;
+        const {
+            mae,
+            zValue,
+            leadTimeDays,
+            safetyStockQuantity: ssQty,
+            safetyStockRatio: ssRatio,
+            systemRatio: sysRatio,
+            systemRatioOutOfRange,
+        } = resolveModelSafetyStock({
+            engineMae,
+            firstForecast: firstForecastVal,
+            lastActual,
+            zValue: zParam == null ? null : Number(zParam),
+            leadTimeDays: fg.forecast_param?.lead_time ?? null,
+            useLeadTime,
+        });
         const totalFc = forecasted.reduce((a, b) => a + b, 0);
-        const ssRatio = safetyStockRatio(ssQty, firstForecastVal);
-        const sysRatio = systemRatio(firstForecastVal, lastActual);
         const currentStockVal = stockMap.get(fg.id) ?? 0;
 
-        if (isSystemRatioOutOfRange(sysRatio)) {
+        if (systemRatioOutOfRange) {
             const message = `System ratio FG ${fg.code ?? fg.id} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
             if (isTargetedRun) throw new BadRequestError(message);
             skippedFgIds.push(fg.code ?? fg.id);
@@ -444,7 +449,7 @@ export const processRunChunk = async ({
                       `${r.fg_id}|${r.month}|${r.year}`,
                   ) ?? 0);
         const seed = safetyStockSeeds.get(r.fg_id)!;
-        const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
+        const baseSsRatio = roundSafetyStockRatio(seed.ss_ratio);
         const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
         const gross = resolveFinalForecast(
             r.is_actionable,

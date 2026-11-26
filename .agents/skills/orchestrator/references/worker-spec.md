@@ -35,6 +35,7 @@ Constraints:
     Record one failing run for each new logic test before the task commit (L107).
     For a test written after its code: break the behavior, run the test, restore the code.
   - Use Edit, not `sed -i`. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110).
+  - Do not use `git stash`: all worktrees share one stash stack. Record RED by running the new test before the code edit (L304).
   - Download nothing and install no tool. A toolchain mismatch ends the launch with Outcome: checkpoint (L281).
     `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks.
   - Do not launch any reviewer; the orchestrator runs every review (L166).
