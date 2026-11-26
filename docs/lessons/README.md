@@ -345,3 +345,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L315 | 2026-11-26 | docs | Trace each AC input from its source through every rounding step before you claim a float bug. | AC, example, float, drift, reachable, code path, rounding, floor, discovery, probe | active |
 | L316 | 2026-11-26 | process | Name the plan mini and Plan stop in each Fast path line of a layer skill. | plan stop, fast path, backend-dev-flow, frontend-dev-flow, boot sequence, deepseek, probe, hook | active |
 | L317 | 2026-11-26 | process | Judge a plan gate on the plan state in each commit's parent, never on the first approval. | plan gate, approval, parent commit, revert, standard plan, check:plan-gate, first approval | active |
+| L318 | 2026-11-26 | tooling | Run bun run check:bun before bun install and the baseline; an older Bun cannot read bun.lock. | bun, pin, check:bun, bun.lock, lockfile, baseline, worktree, install, jose | active |
