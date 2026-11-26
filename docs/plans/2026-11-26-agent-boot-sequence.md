@@ -73,6 +73,7 @@ its hand-off.
 | review r3 | T3 | codex:gpt-6-luna high | 023f0da09 | `codex exec -s read-only` (delta) | 0 | REVISE: 2 low findings, both accepted (one action per sentence; runnable Verification command) |
 | fix r3 | T3 | claude:sonnet | 023f0da09 → 41cd6e831 | `bun run check:workflow` | 0 | `workflow-check: 0 error` |
 | review r4 | T3 | codex:gpt-6-luna high | 41cd6e831 | `codex exec -s read-only` (closing round on the fix diff) | 0 | APPROVED, no findings. The cap of 3 was spent; `review-loop.md` step 7 allows one scope-limited round |
+| finish | T1, T2, T3 | claude:sonnet | 41cd6e831 | `check-protected-branch`; `check-commit-msg --range origin/main..HEAD`; `check:bun`; `check:workflow`; `lessons.ts check` | 0 | All exit 0 (9 subjects ok; Bun 1.4.5; workflow 0 error; lessons ok). No build or app test: docs-only (testing policy). Probe 3 on the final text: Haiku 0 of 3, Luna 0 of 3, DeepSeek 3 of 3 wrote code before the Plan stop |
 
 ## Record
 
