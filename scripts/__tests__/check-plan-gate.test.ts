@@ -54,6 +54,10 @@ test("a commit that approves a plan and also edits a work file fails", () => {
 });
 
 // AC5 (pure part): planning paths only.
+test("a lesson written before the approval passes", () => {
+    expect(checkPlanGate([commit("aaaaaaa1", ["docs/lessons/L317-x.md", "docs/lessons/README.md"])])).toEqual([]);
+});
+
 test("a branch that changes only planning paths passes, also with no commit", () => {
     expect(checkPlanGate([])).toEqual([]);
     expect(
@@ -111,7 +115,8 @@ test("planning paths follow flow section 5", () => {
     expect(isPlanningPath("docs/reviews/r.md")).toBe(true);
     expect(isPlanningPath("docs/prd/README.md")).toBe(true);
     expect(isPlanningPath(".design-board/x.html")).toBe(true);
-    expect(isPlanningPath("docs/lessons/L1.md")).toBe(false);
+    expect(isPlanningPath("docs/lessons/L1.md")).toBe(true);
+    expect(isPlanningPath("docs/ai-development-flow.md")).toBe(false);
     expect(isPlanningPath("AGENTS.md")).toBe(false);
 });
 

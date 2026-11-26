@@ -19,7 +19,7 @@ Status: Proposed (2026-11-26, branch `docs/agent-boot-sequence`; plan
    - it has a `- Plan approved:` line and the value is not `PENDING` (plan mini, Fast and Bug); or
    - it has no `- Plan approved:` line and its `- Execution mode:` line is `1` or `2` (Standard and Full; the start bundle sets it).
    Any other plan file is not approved. The state is read from the file content at a commit.
-4. **Planning paths.** `docs/plans/*.md`, `docs/modules/`, `docs/architecture/`, `docs/reviews/`, `docs/prd/README.md`, `.design-board/` (flow §5 → Plan gate).
+4. **Planning paths.** `docs/plans/*.md`, `docs/modules/`, `docs/architecture/`, `docs/reviews/`, `docs/lessons/`, `docs/prd/README.md`, `.design-board/` (flow §5 → Plan gate). `docs/lessons/` was added to flow §5 on 2026-11-26 (user choice): `lessons-learned` says to write a lesson as soon as its cause is known, so the first run of this check on its own branch flagged a lesson written before the start bundle.
 5. **Order rule.** Walk the commits oldest first. Keep a map: plan file path → approved, for every plan file that a commit in the range has changed. Before a commit applies its own plan changes, test the map:
    - the plan is approved when the map holds at least one file and every file in it is approved;
    - a commit that changes a path outside the planning paths fails when the plan is not approved.

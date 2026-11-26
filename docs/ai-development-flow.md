@@ -225,7 +225,8 @@ Plan stop and the end):
 **Plan gate** (every tier and job). Before the user approves the plan (start bundle or Plan
 stop), write only these planning artifacts:
 
-- `docs/plans/`, `docs/modules/`, `docs/reviews/` (the doc reviews), the ADRs of the change in
+- `docs/plans/`, `docs/modules/`, `docs/reviews/` (the doc reviews), `docs/lessons/` (a lesson is
+  written when its cause is known, also before the approval), the ADRs of the change in
   `docs/architecture/`, and the status row in `docs/prd/README.md`;
 - `.design-board/` and scratch in `/tmp/<topic>/`, which is never committed.
 

@@ -23,6 +23,7 @@ const PLANNING_PATHS = [
     /^docs\/modules\//,
     /^docs\/architecture\//,
     /^docs\/reviews\//,
+    /^docs\/lessons\//,
     /^docs\/prd\/README\.md$/,
     /^\.design-board\//,
 ];
