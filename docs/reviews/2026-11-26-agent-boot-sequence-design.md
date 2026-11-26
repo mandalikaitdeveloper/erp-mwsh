@@ -15,3 +15,10 @@ Reviewed commit: `b4824ef25` · Diff base: `origin/main` · Verdict: **REVISE**
 | F4 | low | `AGENTS.md` step 2 | The fallback path `<name>` does not say which skill | Accepted. Now `.agents/skills/start-feature/SKILL.md`; step 5 says "the same way" |
 
 Candidate lessons: none. All four findings are one-step wording slips.
+
+## Round 2
+
+Reviewed commit: `800a9ddf8` · Delta: `b4824ef25..800a9ddf8` · Verdict: **APPROVED**
+
+F1 to F4 are fixed. The reviewer found no new defect. Limitation: it ran no tests or gates, as asked.
+Later commits that only add review records or ledger rows keep this approval valid (`.agents/prompt-review.md` rule 4).
