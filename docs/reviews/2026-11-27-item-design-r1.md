@@ -89,3 +89,9 @@ Limitations (reviewer): docs and named sources only; no tests run; local databas
 - F4 (medium, S01, `api.md:20`): the owner decision for the allowlist entry must be recorded in a plan (`rules/security.md:43-44`). **Disposition: accepted.** No plan exists at the DESIGN stage; api.md now says plan 1 records it in its task row and Execution Context, and the PLAN review checks it.
 - F9 (medium, D14, `flow.md:29,57-60`): lock, check, and write must run in one transaction. **Disposition: accepted.** Bulk status: one transaction; import: one transaction per batch, a failed batch rolls back as a whole.
 - F10 (low, D09, `flow.md:59-61`): category step ordered after the insert. **Disposition: accepted.** Steps renumbered: categories before the insert and update.
+
+## Round 3 (reviewed SHA 81b606a51, delta `git diff 8be66abeb..81b606a51 -- docs/modules/item`)
+
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `high`; dispatch `ctx_b3a713ef5b1d`; review worktree clean before and after
+- Verdict: **APPROVED**, no findings. F4 (design names plan 1 as the record of the S01 owner decision), F9, F10: fixed.
+- DESIGN loop closed at round 3 of 5. Open for PLAN review: plan 1 must record the `item/category` allowlist decision (S01).
