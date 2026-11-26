@@ -76,3 +76,16 @@ Reviewed commit: `60c55e639` · Delta: `af3b41745..60c55e639` · Verdict: **REVI
 | Id | Severity | Finding | Disposition |
 |---|---|---|---|
 | F10 | medium | `--exclude-standard` hides untracked files that Git ignores | Accepted in part. Dropping `--exclude-standard` as the reviewer proposes would list `node_modules/`, `dist/`, and `.env.test` after every `bun install`. T4 now also lists the ignored files under `apps packages scripts docs .agents` and removes the lines for `node_modules/`, `dist/`, `.env*`. This last wording is **not** reviewed: the cap is spent. Reported to the user at the start bundle (`.agents/prompt-review.md` rule 5) |
+
+## CODE review (whole branch, Standard), round 1
+
+Reviewed commit: `b81b9371f` · Diff: `origin/main..b81b9371f` · Reviewer: codex:gpt-6-luna, effort `high` · Cap: 2 · Verdict: **REVISE** (4 findings)
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | low | `git log --name-status` quotes non-ASCII and tab names; `isPlanningPath` then misreads a lesson path | Accepted, test-first. `collectCommits` uses `git diff-tree -z` per commit. New test: a non-ASCII lesson name and a tab in a work file name |
+| F2 | medium | `\b` after the mode digit accepts `1.0` | Accepted, test-first. The regex needs whitespace, a backtick, or the end of line after `1` or `2`. New negative cases: `1.0`, `2/3`, `12` |
+| F3 | low | The second integration test uses `main~1`, which exists only after the first test | Accepted. Both tests start from `rootSha` stored in `beforeAll`; the second passes when run alone |
+| F4 | low | Ledger rows T2 and T6 end with `pending` | Accepted. Both rows now name their commit |
+
+Candidate lessons: none. F1 and F2 are one-step slips with a regression test each.

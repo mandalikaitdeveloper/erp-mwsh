@@ -128,6 +128,10 @@ test("plan approval follows the Plan approved line, else the Execution mode line
     expect(isPlanApproved("- Execution mode: `PENDING`\n")).toBe(false);
     expect(isPlanApproved("- Execution mode: `1`\n")).toBe(true);
     expect(isPlanApproved("- Execution mode: 2 (Step-by-step)\n")).toBe(true);
+    expect(isPlanApproved("- Execution mode: 1.0\n")).toBe(false);
+    expect(isPlanApproved("- Execution mode: 2/3\n")).toBe(false);
+    expect(isPlanApproved("- Execution mode: 12\n")).toBe(false);
+    expect(isPlanApproved("- Execution mode: 1\r\n")).toBe(true);
     expect(isPlanApproved("no approval lines at all\n")).toBe(false);
 });
 
@@ -142,6 +146,7 @@ const env = {
     GIT_CONFIG_SYSTEM: "/dev/null",
 };
 let repo = "";
+let rootSha = "";
 
 function git(...args: string[]): string {
     const run = Bun.spawnSync(["git", ...args], { cwd: repo, env, stdout: "pipe", stderr: "pipe" });
@@ -161,6 +166,7 @@ beforeAll(() => {
     write("README.md", "base\n");
     git("add", "-A");
     git("commit", "-q", "-m", "chore: base");
+    rootSha = git("rev-parse", "HEAD");
 });
 
 afterAll(() => {
@@ -168,8 +174,8 @@ afterAll(() => {
 });
 
 test("a merge from main with a non-planning change from the second parent passes", () => {
-    const base = git("rev-parse", "HEAD");
-    git("switch", "-q", "-c", "docs/topic");
+    const base = rootSha;
+    git("switch", "-q", "-c", "docs/topic", base);
     write(PLAN, "- Plan approved: PENDING\n");
     git("add", "-A");
     git("commit", "-q", "-m", "docs(plan): topic");
@@ -200,7 +206,7 @@ test("a merge from main with a non-planning change from the second parent passes
 });
 
 test("the same history fails when the work commit comes before the approval", () => {
-    const base = git("rev-parse", "main~1");
+    const base = rootSha;
     git("switch", "-q", "-c", "docs/early", base);
     write("scripts/early.ts", "export {};\n");
     git("add", "-A");
@@ -212,4 +218,23 @@ test("the same history fails when the work commit comes before the approval", ()
     const errors = checkPlanGate(collectCommits(base, "HEAD", repo));
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("scripts/early.ts");
+});
+
+// F1: git quotes odd names in text output; the script reads NUL-delimited output.
+test("a lesson file with a non-ASCII name and a work file with a tab in the name are read as written", () => {
+    const base = rootSha;
+    git("switch", "-q", "-c", "docs/names", base);
+    write("docs/lessons/aksi-\u00e9.md", "x\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "docs(lessons): a lesson with a non-ASCII name");
+    write("scripts/a\tb.ts", "export {};\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "chore(scripts): a work file with a tab in the name");
+
+    const commits = collectCommits(base, "HEAD", repo);
+    expect(commits[0]?.files).toEqual(["docs/lessons/aksi-\u00e9.md"]);
+    expect(commits[1]?.files).toEqual(["scripts/a\tb.ts"]);
+    const errors = checkPlanGate(commits);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("scripts/a\tb.ts");
 });

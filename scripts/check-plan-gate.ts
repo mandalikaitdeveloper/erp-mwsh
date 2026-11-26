@@ -47,7 +47,7 @@ export function isPlanApproved(content: string): boolean {
         const value = (approved[1] ?? "").replace(/[`<]/g, "").trim();
         return value.length > 0 && !value.startsWith("PENDING");
     }
-    return /^- Execution mode:[ \t]*`?(1|2)\b/m.test(content);
+    return /^- Execution mode:[ \t]*`?(1|2)(?=[\s`]|$)/m.test(content);
 }
 
 /**
@@ -80,27 +80,24 @@ function git(args: string[], cwd: string): string {
 
 /** Non-merge commits of the first-parent line of `<base>..<head>`, oldest first. */
 export function collectCommits(base: string, head: string, cwd: string = process.cwd()): GateCommit[] {
+    // Subject and sha come from one `git log`. The files come from `git diff-tree -z` per commit:
+    // NUL-delimited output never quotes a name, so a tab or a non-ASCII character reads as written.
     const log = git(
-        [
-            "log", "--first-parent", "--no-merges", "--reverse", "--no-renames", "--name-status",
-            "--format=%x00%H%x00%s", `${base}..${head}`,
-        ],
+        ["log", "--first-parent", "--no-merges", "--reverse", "--format=%H%x1f%s%x1e", `${base}..${head}`],
         cwd,
     );
-    // The output is `\0<sha>\0<subject>\n\n<name-status lines>` per commit: after the split the
-    // parts are "", sha, body, sha, body, ...
-    const parts = log.split("\0").slice(1);
     const commits: GateCommit[] = [];
-    for (let i = 0; i + 1 < parts.length; i += 2) {
-        const sha = parts[i] ?? "";
-        const lines = (parts[i + 1] ?? "").split("\n");
-        const subject = lines[0] ?? "";
+    for (const record of log.split("\x1e")) {
+        const [sha = "", subject = ""] = record.replace(/^\n/, "").split("\x1f");
+        if (sha === "") continue;
+        const tree = git(["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", "-z", "--no-renames", sha], cwd);
+        // `<status>\0<path>\0` repeated.
+        const parts = tree.split("\0");
         const files: string[] = [];
         const plans: Record<string, boolean | null> = {};
-        for (const line of lines.slice(1)) {
-            const match = line.match(/^([A-Z])\t(.+)$/);
-            if (!match) continue;
-            const [, status = "", path = ""] = match;
+        for (let i = 0; i + 1 < parts.length; i += 2) {
+            const status = parts[i] ?? "";
+            const path = parts[i + 1] ?? "";
             files.push(path);
             if (!isPlanFile(path)) continue;
             plans[path] = status === "D" ? null : isPlanApproved(git(["show", `${sha}:${path}`], cwd));
