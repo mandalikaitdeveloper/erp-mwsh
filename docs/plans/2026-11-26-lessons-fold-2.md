@@ -1,0 +1,69 @@
+# Plan: lessons-fold-2
+
+Date: 2026-11-26 · Branch: `docs/lessons-fold-2026-11-26` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: fold the last 5 active lessons (L316 to L320) into their owner files, so `lessons.ts check` shows 0 active. Main added L318 to L320 on 2026-11-26 (PR #480); L316 and L317 came from PR #476. This plan continues [the first fold plan](2026-11-26-lessons-fold.md) (T1 to T3, built, 19 lessons) on the same branch and in the same PR #478.
+- Expected result: 5 lesson files deleted; 5 index rows set to `folded → <owner file>`; each owner file cites the id and keeps every condition of the rule.
+- Non-goals: no new rule; no meaning change; no edit of a historical review or plan; no change to `scripts/`.
+
+## Design
+
+Why a second plan mini: the first plan mini holds 3 tasks. A fourth task escalates the tier (flow §2.0 rule 4). The extra work is the same mechanical fold, so it gets its own plan mini on the same branch. Both plans are Fast; no escalation trigger of flow §2 applies (no schema, contract, endpoint, RBAC, or cross-module change).
+
+Audit on the merged tree (`5815874a6`, `lessons.ts check`: 5 active, 310 folded). Only L316 to L320 are active. `git fetch origin --prune` shows no open PR that changes a file in `docs/lessons/` other than this one (#478).
+
+- L316 was kept in the first fold because `check:plan-gate` had no field history. The user asked on 2026-11-26 to fold everything now ("biar sekalian bersih").
+- L316: its rule already sits in the two Fast path lines; add the id.
+- L317, L318, L319, L320: no owner line cites them; each gets one line (20 words at most).
+- Fold table: see N1.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `docs/lessons/` (L316, L317, L318 removed; `README.md` rows), `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/ai-development-flow.md`, `.agents/skills/feature-discovery/SKILL.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; `rg -n -e L316 -e L317 -e L318` hits each owner file of N1; `bun run check:workflow` 0 error | – |
+| T2 | docs | ARC | docs | `docs/lessons/` (L319, L320 removed; `README.md` rows), `.agents/skills/feature-plan/SKILL.md`, `.agents/skills/feature-execute/SKILL.md`, `docs/conventions/check-conventions.md` | `lessons-learned` | `lessons.ts check` passes with 0 active; `rg -n -e L319 -e L320` hits each owner file of N1; `bun run check:workflow` 0 error; hand-off: stop, CODE review by another model family | T1 |
+
+Notes:
+- N1: Fold table. Every new or changed line ends with its id and has 20 words or fewer per instruction.
+
+| Lesson | Decision | Owner file → section | New or changed line |
+|---|---|---|---|
+| L316 | Fold | `backend-dev-flow/SKILL.md` line 26 and `frontend-dev-flow/SKILL.md` line 35 (Fast path) | Add `(L316)` after "Wait for the Plan stop." The lines already name the plan mini and the Plan stop. README owner: `backend-dev-flow/SKILL.md` |
+| L317 | Fold | `docs/ai-development-flow.md` §8.2, after the table of explicit checks | "Judge a plan gate on the plan state in each commit's parent, never on the first approval (L317, ADR 0018)." |
+| L318 | Fold | `feature-discovery/SKILL.md` → Gate (line 16) | Second sentence: "Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318)." |
+| L319 | Fold | `feature-plan/SKILL.md` → Task rules (after rule 7) and `feature-execute/SKILL.md` §3 step 7 (Commit) | feature-plan: "Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319)." feature-execute: "Chain the commit after the Verification with `&&`, never `;` (L319)." README owner: `feature-plan/SKILL.md` |
+| L320 | Fold | `docs/conventions/check-conventions.md` → Implementation notes (next to the L312 line) | "A protected-path rule reads the changed paths under the folder, not only parsed content (L320)." |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family; the change edits skills and the flow, flow §2.0)
+- Review cap: 3
+- Finish: push to PR #478 (the user said "lalu push ke PR ini", 2026-11-26)
+- Team mode: solo
+- Positions: SA=n/a; ARC=this developer; BE=n/a; FE=n/a; QA=n/a
+
+A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Base commit`, or
+`Environment per track` field. `feature-execute` §1 checks only the fields above.
+
+## Record
+
+QA report: n/a — docs-only change, no endpoint, screen, or form
+
+Lessons: none — this job folds lessons; it adds no new one
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
