@@ -87,6 +87,59 @@ export const resolveFinalForecast = (
                     100),
     );
 
+/** The run stores the SS ratio with 2 decimals before it builds Final Forecast M1. */
+export const roundSafetyStockRatio = (ratio: number): number =>
+    Math.round(ratio * 100) / 100;
+
+const DEFAULT_Z_VALUE = 1.65;
+const DEFAULT_LEAD_TIME_DAYS = 30;
+
+export type ModelSafetyStockInput = {
+    engineMae: number;
+    /** First engine forecast after `normalizeEngineForecast`. */
+    firstForecast: number;
+    lastActual: number;
+    /** `null` when the FG has no forecast parameter. */
+    zValue: number | null;
+    /** `null` when the FG has no forecast parameter. A lead time of 0 stays 0. */
+    leadTimeDays: number | null;
+    useLeadTime: boolean;
+};
+
+export type ModelSafetyStock = {
+    mae: number;
+    zValue: number;
+    leadTimeDays: number;
+    leadTimeFactor: number;
+    safetyStockQuantity: number;
+    safetyStockRatio: number;
+    roundedSafetyStockRatio: number;
+    systemRatio: number;
+    systemRatioOutOfRange: boolean;
+};
+
+/** MODEL safety stock of one FG run: SS = Z × MAE × √(lead time ÷ 30), its ratios, and the defaults. */
+export const resolveModelSafetyStock = (input: ModelSafetyStockInput): ModelSafetyStock => {
+    const mae = resolveMae(input.engineMae, input.firstForecast, input.lastActual);
+    const zValue = input.zValue ?? DEFAULT_Z_VALUE;
+    const leadTimeDays = input.leadTimeDays ?? DEFAULT_LEAD_TIME_DAYS;
+    const factor = leadTimeFactor(input.useLeadTime, leadTimeDays);
+    const quantity = safetyStockQty(zValue, mae, factor);
+    const ratio = safetyStockRatio(quantity, input.firstForecast);
+    const sysRatio = systemRatio(input.firstForecast, input.lastActual);
+    return {
+        mae,
+        zValue,
+        leadTimeDays,
+        leadTimeFactor: factor,
+        safetyStockQuantity: quantity,
+        safetyStockRatio: ratio,
+        roundedSafetyStockRatio: roundSafetyStockRatio(ratio),
+        systemRatio: sysRatio,
+        systemRatioOutOfRange: isSystemRatioOutOfRange(sysRatio),
+    };
+};
+
 /** RM forecast quantities are whole units: half rounds up, below half rounds down. */
 export const roundForecastQuantity = (value: number): number =>
     Number.isFinite(value) ? Math.round(value) : 0;

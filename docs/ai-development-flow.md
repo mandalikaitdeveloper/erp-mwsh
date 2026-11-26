@@ -510,6 +510,7 @@ step). Do not add, install, or require a hook. Each check runs as an explicit st
 | Branch name and job-type prefix | `branch-finish` §1: `bun scripts/check-protected-branch.ts --branch <name>` |
 | Conventional Commits | `branch-finish` §1: `bun scripts/check-commit-msg.ts --range origin/main..HEAD` |
 | Plan approved before work commits (flow §5 → Plan gate) | `branch-finish` §1: `bun run check:plan-gate` (`scripts/check-plan-gate.ts`, ADR 0018) |
+| Golden fixture changes approved (rule T13) | `branch-finish` §1: `bun run check:golden` (`scripts/check-golden-fixtures.ts`, ADR 0019); CI `positions` job with the label `golden-fixture-approved` |
 | Local Bun matches the `packageManager` pin | `branch-finish` §2: `bun run check:bun` (`scripts/check-bun-version.ts`); `backend-verify` step 1 also runs it |
 | Conventions, architecture tests, types, tests, parity, workflow, security scan | `backend-verify`, `frontend-verify`, and CI (`docs/testing/ci.md`) |
 

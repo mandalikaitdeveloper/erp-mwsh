@@ -7,7 +7,7 @@ description: 'Write, fix, and run tests for the backend (apps/api) and the share
 
 Tests prove real behavior: real SQL, real constraints and locks, real routing, real validation,
 real auth. Prisma is never mocked (T04). Runtime: Bun. Use `bun test`, import from `bun:test`,
-and mock with `mock()`/`spyOn` from `bun:test` (never Vitest or Jest APIs). Rules: T01–T12
+and mock with `mock()`/`spyOn` from `bun:test` (never Vitest or Jest APIs). Rules: T01–T13
 (`../backend-dev-flow/references/rules.md`; detail in `rules/testing.md`). Scope and bounded
 verification: `docs/conventions/testing-policy.md`.
 
@@ -47,6 +47,7 @@ tests on in-memory ts-morph projects).
 | Module with an abuse-case table | One test per row (T11) |
 | Import / export / queue | `docs/testing/import-export-queue.md` matrix; worker process function with a fake job |
 | Migration with a data contract | `src/test/migration/` + `bun run test:migration` |
+| Critical calculation with approved examples | A golden fixture set in `src/test/golden/` (T13 below) |
 
 ## Environment and isolation
 
@@ -146,6 +147,22 @@ Workarounds until a fix:
 - No exact timestamps, no dependence on file order, no row order without `orderBy`.
 - Call `mockClear()` right after `spyOn` before you count calls; another test file may keep that spy alive (L204).
 - When a test freezes the clock, order rows by a value that encodes the order, not by a JS-filled timestamp. Prisma 7 fills `@default(now())` in JS, so rows written in one call tie (L293).
+
+## Golden fixtures (T13)
+
+Use a golden fixture set for a critical calculation with business-approved examples (ADR 0019).
+
+1. Write the cases in `src/test/golden/<calculation>.json`. Compute each value by hand from its rule.
+2. Write `<calculation>.golden.test.ts`. It only calls the implementation; it computes no expected value.
+3. Record each intermediate step and its rounding. Give each expected value a precision.
+4. Ask the business owner to approve the values. Record `approved_by`, `approved_on`, and `change_reason`.
+5. Add a database test when a case has `stored` values.
+6. Run `bun run --cwd apps/api check:arch` from the repo root.
+7. Run `bun run check:golden` from the repo root.
+
+To change a value, write a new `change_reason` and `approved_on`, and get a new approval.
+Never delete a case; add `retired` with a reason and a date. The PR needs the label
+`golden-fixture-approved`.
 
 ## Load tests (T12)
 

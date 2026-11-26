@@ -4,7 +4,7 @@ import * as forecastService from "../../../modules/application/prodev/forecast/f
 import * as projectionService from "../../../modules/application/prodev/projection/projection.service.js";
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "../../../modules/application/prodev/forecast/forecast.schema.js";
 import { runForecastEngine, type ForecastModelKey } from "../../../lib/planning/forecast.engine.js";
-import { leadTimeFactor, normalizeEngineForecast, resolveMae, safetyStockQty } from "../../../lib/planning/forecast.formula.utils.js";
+import { normalizeEngineForecast } from "../../../lib/planning/forecast.formula.utils.js";
 import { ACTOR, PRDV, addIssuance, cleanupProdev, createChannel, createFg, createGroup, createRm, fgCode, pinForecastSetting } from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;
@@ -57,13 +57,18 @@ async function seedProjection(options: { leadTime?: number } = {}) {
   return { projection, newMain, newVial, request };
 }
 
-/** What the engine gives for a series, with the General MODEL run rules (N5). */
+/**
+ * What the engine gives for a series, with the General MODEL run rules (N5). The engine is not
+ * the subject here, so the test calls it. The safety formula is stated inline from the golden
+ * fixture rules, not taken from the implementation (rule T13, golden fixtures BR1, BR2, BR20).
+ */
 const expectedRun = (series: number[], model: ForecastModelKey, options: { useLeadTime?: boolean; leadTime?: number; z?: number } = {}) => {
   const result = runForecastEngine(model, series, HORIZON, { selectionMetric: "MAE", mapeThreshold: null, metricMode: "ROLLING" });
   const forecasted = result.forecasted.map(normalizeEngineForecast);
-  const mae = resolveMae(result.mae, forecasted[0] ?? 0, series[series.length - 1] ?? 0);
-  const factor = leadTimeFactor(options.useLeadTime ?? false, options.leadTime ?? 30);
-  return { forecasted, safety: safetyStockQty(options.z ?? 1.65, mae, factor), model: result.modelActuallyUsed };
+  const deviation = Math.abs((forecasted[0] ?? 0) - (series[series.length - 1] ?? 0));
+  const mae = result.mae > 0 ? result.mae : deviation;
+  const factor = options.useLeadTime ? Math.sqrt((options.leadTime ?? 30) / 30) : 1;
+  return { forecasted, safety: (options.z ?? 1.65) * mae * factor, model: result.modelActuallyUsed };
 };
 
 const rowsOf = (fgId: string) => prisma.prodevForecast.findMany({ where: { fg_id: fgId }, orderBy: [{ year: "asc" }, { month: "asc" }] });
