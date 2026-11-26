@@ -1,6 +1,6 @@
 # 0019 Golden fixtures for critical calculations
 
-Status: Proposed (2026-11-26, branch `feature/golden-fixtures-forecast-safety-stock`; plan
+Status: Accepted (2026-11-26, T15; proposed 2026-11-26, branch `feature/golden-fixtures-forecast-safety-stock`; plan
 `docs/plans/2026-11-26-golden-fixtures-forecast-safety-stock.md`, issue #431, absorbs #437).
 
 ## Context

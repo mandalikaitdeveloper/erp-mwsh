@@ -197,3 +197,4 @@ OWASP Top 10:2025 and API Top 10:2023 map to these rules in `rules/owasp.md`; ev
 | T10 | Tenant isolation tests: not applicable (S09); test scope rules (S05) instead | review |
 | T11 | MUST turn each row of the module's abuse-case table (`docs/modules/<module>/README.md`) into a test | review |
 | T12 | MUST NOT run k6 or other load tests without the user's explicit yes; the repo has no k6 runner | review |
+| T13 | MUST take golden fixture values from the business rule by hand, with the approver, date, and change reason per case; never delete a case (ADR 0019) | machine: `golden-fixtures.arch.test.ts`, `bun run check:golden`, CI label `golden-fixture-approved` |

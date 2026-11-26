@@ -177,3 +177,24 @@ The repo has no k6 runner. `src/test/conventions/k6-fixture-safety.test.ts` asse
 Before any load test, ask exactly: `Perlu menjalankan K6 untuk scope ini? (yes/no)`. Run only
 after an explicit `yes` and a confirmed target environment, auth, VUs, duration, thresholds, and
 data-safety boundary. Never target production. Otherwise record `K6: skipped — not requested`.
+
+## T13 — Golden fixtures for critical calculations
+
+A golden fixture set proves a critical calculation with expected values from the business rule.
+A golden master records the current output, so it cannot prove that the output is correct.
+ADR 0019 owns the design; the first set is the Forecast FG MODEL safety stock.
+
+- One JSON set per calculation in `apps/api/src/test/golden/<calculation>.json`, and its runner
+  `<calculation>.golden.test.ts`. The folder holds no other file.
+- Compute each expected value by hand from its `BRn` rule. Never copy a value from the
+  implementation output, and never call the implementation to build an expected value.
+- Each case names its `id`, `ac`, `rules`, `tags`, `inputs`, `intermediate` steps with their
+  rounding, `expected` values with a precision, `approved_by`, `approved_on`, and `change_reason`.
+- The business owner approves each value. A change needs a new `change_reason` and a new
+  `approved_on`. Never delete a case: retire it with a reason and a date.
+- Cover at least one `boundary`, `missing_data`, `rounding`, and `large_value` case.
+- A stored value (`stored`) needs a database test of the write path.
+
+Gates: `src/test/arch/golden-fixtures.arch.test.ts` checks the shape in `gate`.
+`bun run check:golden` checks changed cases against the merge base. In CI, the `positions` job of
+`sop-gate.yml` also requires the label `golden-fixture-approved` for a change of the folder.
