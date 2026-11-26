@@ -135,3 +135,4 @@ and T9 in one track (`be`), in order.
 | review-DESIGN | r2 | codex:gpt-6-luna (high), orca | a775d9fe0 | `.agents/prompt-review.md` DESIGN, delta | APPROVED, 0 open | `docs/reviews/2026-11-26-po-number-six-digits-design-r2.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | a775d9fe0 → plan commit | `feature-plan` checklist | pass | Every BR1–BR9 and AC1–AC20 maps to a Verification of T4, T7–T9, T12; one owner per path; contract task first; N1 lists the tests the lock turns red |
 | review-PLAN | r1 | codex:gpt-6-luna (high), orca | 348c631a7 | `.agents/prompt-review.md` PLAN | REVISE, 0 high 2 medium 1 low | `docs/reviews/2026-11-26-po-number-six-digits-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna (high), orca | 558af7e2d | `.agents/prompt-review.md` PLAN, delta | APPROVED, 0 open | `docs/reviews/2026-11-26-po-number-six-digits-plan-r2.md` |
