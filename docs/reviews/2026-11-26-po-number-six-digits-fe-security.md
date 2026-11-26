@@ -4,8 +4,14 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po/components/actions, apps/web/src/test/purchase/po
 Findings: none
 Remediation: not needed
-Re-review: `bun run check:security -- --base 3aa2fd71491953c16460e02b82911adfdbc05de2 --head HEAD` → `security-quality: PASS (30 changed files, 1 security scope(s))`
+Re-review: `bun run check:security -- --base 76ac92655847451c7711e109da6081450fc4e28c --head HEAD` (HEAD `8699811e7`) → `security-quality: PASS (61 changed files, 2 security scope(s))`
 Status: PASS
+
+## QA findings
+
+| Finding | Severity | Disposition | Commit |
+| --- | --- | --- | --- |
+| Q3: the "Ringkasan" box showed a partial manual number (`PO-202610-1234`) while the field refused it | low | Fixed in `poNumberChange`: the change shows the `PO-YYYYMM-…` prefix until six digits. UX only; no new request, field, or payload. No security impact | `8699811e7` |
 
 ## Review basis
 
