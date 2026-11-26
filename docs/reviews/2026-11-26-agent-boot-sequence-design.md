@@ -102,4 +102,6 @@ Candidate lessons: none (one-step slip with a regression test).
 
 ## CODE review, closing round (scope: the F5 fix diff only; `review-loop.md` step 7)
 
-See below once the reviewer answers.
+Reviewed commit: `2e3acf83f` · Delta: `7feb56321..2e3acf83f` (scripts) · Verdict: **APPROVED**, no findings. The reviewer found no defect for an empty history, a subject that ends with a newline, a long history, or a commit with no changed files.
+
+This approval covers the whole branch: the DESIGN reviews (rounds 1 to 4 and the DESIGN+PLAN rounds) approved T1 to T3, the ADR, and the plan; the CODE rounds approved the script, the tests, the agent file, and the wiring. One wording is not reviewed: the ignored-source clause of the T4 Verification (cap spent, reported to the user).
