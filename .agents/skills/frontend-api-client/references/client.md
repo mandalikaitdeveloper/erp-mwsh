@@ -334,7 +334,7 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
 | Piece | Where | Rule |
 |---|---|---|
 | Lost-answer error | `apiFetch` opt-in flag `throwOnUnknownOutcome: true` in `RequestOptions` (`@/lib/api`) | The service of an S11 write passes it. A rejected or aborted `fetch`, an unreadable 2xx body, or a session check that fails after the send throws `ApiOutcomeUnknownError` |
-| Classifier | `@/lib/mutation-outcome` | Fail-safe. Confirmed failure: only a 4xx with a body, or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR`. Uncertain: everything else after the send (`ApiOutcomeUnknownError`, a 5xx without the envelope or with `INTERNAL_SERVER_ERROR`, a 4xx without a body, any non-`ApiClientError`) |
+| Classifier | `@/lib/mutation-outcome` | Fail-safe (L308). Confirmed failure: only a 4xx with a body, or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR`. Uncertain: everything else after the send (`ApiOutcomeUnknownError`, a 5xx without the envelope or with `INTERNAL_SERVER_ERROR`, a 4xx without a body, any non-`ApiClientError`) |
 | Key layer | `@/hooks/use-command-key` | Key per payload; the same payload reuses it; release on success or `IDEMPOTENCY_CONFLICT` |
 | Outcome layer | `@/hooks/use-command-outcome` | States, "Kirim Ulang" with the same key and payload, a refused changed payload while uncertain |
 
@@ -342,22 +342,23 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   and passes `isCurrent`. A mutation that waited offline (`networkMode` `online`) must not go out as another account:
   the backend scopes the key per actor, so it would run as a new command.
 - **Resend rejections.** List per command the error codes that the server raises after its replay check and nothing
-  before it. Only those unlock the form. A 429, a 401/403/404, the generic 422 `VALIDATION_ERROR` (the route validator
+  before it. Only those unlock the form (L305). A 429, a 401/403/404, the generic 422 `VALIDATION_ERROR` (the route validator
   raises it too), a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx keep the outcome uncertain. Prove each listed code by its
   throw sites, not by a module-wide grep (review r3 F10 of the reference plan).
 - **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
   the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target
-  query ends in `success` with new data; `refetchQueries` resolves for a paused query, so a paused read counts as
-  failed. A failed refresh shows the saved-but-stale notice on the screen that stays.
+  query ends in `success` with new data from a fetch this refresh started (L306). `refetchQueries` resolves for a
+  paused query, so a paused read counts as failed. A failed refresh shows the saved-but-stale notice on the screen that stays.
 - **Owner of the pending attempt.** Keep the pending payload and key in the component that stays mounted while the
   data hides (a route component above its terminal-read switch), in React state only. No Web Storage, no local
   server-state cache.
-- **Not sent is not saved.** A hook call that refuses to send (in flight, identity changed) reports that it sent
-  nothing. The caller shows success only after the server answer confirms the save.
+- **Not sent is not saved.** A write hook returns an explicit sent result. A call that refuses to send (in flight,
+  identity changed) reports that it sent nothing (L309). The caller shows success only after the server answer
+  confirms the save.
 - **Owner holds the attempt from the send.** The component that stays mounted holds the attempt from the moment the
   send starts (an in-flight lock), not only after a failure, so an unmount during the send cannot reopen a new
   command. Claim the slot with the key before the mutation is queued; every slot transition names the attempt key and
-  applies only when the slot still holds it. While an attempt exists, the write forms that share the slot are
+  applies only when the slot still holds it (L307). While an attempt exists, the write forms that share the slot are
   read-only (pilot: the other shipment sheets of the PO).
 - Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
 
