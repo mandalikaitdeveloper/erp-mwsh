@@ -76,17 +76,12 @@ export const addToPoDefaultDate = (woMonth: string, now: Date = new Date()): Dat
 };
 
 /**
- * A stored PO number: `PO-YYYYMM-NNNN` or `PO-YYYYMM-NNNNNN`, month 01-12, a sequence that is
- * not all zeros, at most 20 characters (BR5). Old 4-digit numbers stay readable, so the audit
- * response uses this schema. A new or a manual number uses `ManualPurchaseOrderNumberSchema`.
+ * A stored PO number: any text of 1-20 characters. It validates no format, because it reads history:
+ * the 4-digit `PO-YYYYMM-NNNN` numbers, the 6-digit `PO-YYYYMM-NNNNNN` numbers, and the legacy formats
+ * the data holds (for example `POI…`, `POL…`, `PRO…`, `FOM…`) (BR5). The audit response uses this
+ * schema. A new or a manual number uses `ManualPurchaseOrderNumberSchema`.
  */
-export const PurchaseOrderNumberSchema = z
-  .string()
-  .max(20)
-  .regex(
-    /^PO-\d{4}(?:0[1-9]|1[0-2])-(?!(?:0{4}|0{6})$)(?:\d{4}|\d{6})$/,
-    "Format nomor PO: PO-YYYYMM-NNNN atau PO-YYYYMM-NNNNNN",
-  );
+export const PurchaseOrderNumberSchema = z.string().min(1).max(20);
 
 /**
  * A manual PO number of the amend number change: exactly six sequence digits, `PO-YYYYMM-NNNNNN`,
