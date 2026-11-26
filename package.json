@@ -39,6 +39,7 @@
     "gate": "bun run check:bun && turbo run gate",
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
+    "check:plan-gate": "bun scripts/check-plan-gate.ts",
     "check:security": "bun scripts/check-security-quality.ts",
     "check:audit": "bun audit --ignore=GHSA-g3hv-75wg-m249",
     "check:positions": "bun scripts/check-positions.ts",

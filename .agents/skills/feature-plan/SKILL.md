@@ -13,7 +13,7 @@ the code, so the plan does not repeat it. Templates: `templates/plan.md` (Standa
 `templates/plan-mini.md` (Fast, Bug).
 
 Plan gate (flow §5): until the plan is approved, change only `docs/plans/`, `docs/modules/`,
-`docs/architecture/` (ADR drafts), `docs/reviews/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
+`docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
 other path waits, on every tier. "Skip the plan" from the user counts as the approval.
 
 Owner (`docs/team.md`): `ARC` writes the plan, the plan mini included. In `solo` mode the one

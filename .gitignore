@@ -30,7 +30,8 @@ dist/
 .cursor/
 .kilo/
 .kilocode/
-.opencode/
+.opencode/*
+!.opencode/agent/
 .qwen/
 .roo/
 .superpowers/

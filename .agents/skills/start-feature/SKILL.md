@@ -237,7 +237,7 @@ discovery and writes the README and the `ui.md` requirements (Screen flow, Eleme
 writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan.
 
 Plan gate (flow §5): until the plan is approved, change only planning paths: `docs/plans/`,
-`docs/modules/`, `docs/architecture/` (ADR drafts), `docs/reviews/`, the `docs/prd/README.md`
+`docs/modules/`, `docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md`
 row, `.design-board/`, and `/tmp/<topic>/`. Every other path waits, on every tier.
 
 ## After the branch

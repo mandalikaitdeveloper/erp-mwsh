@@ -23,7 +23,7 @@ Prisma model or migration, an `@erp/shared` schema, DTO, or enum change (an opti
 included), new endpoint, new permission key, auth change, transaction or data-integrity change,
 cross-feature call, destructive operation, unclear business rule, or a bug with an unknown root
 cause.
-→ Read only the affected files, make the change, add or adjust its test, run `backend-verify`.
+→ Write the plan mini (`feature-plan`). Wait for the Plan stop. Read only the affected files. Make the change. Add or adjust its test. Run `backend-verify`.
 A Fast change to `apps/api/src/` still needs the Fast security check (`docs/ai-development-flow.md` §2.1): the
 checklist on the diff and the evidence file; it stops only for a high or medium finding.
 Fast path too: run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <tool> <layer>` before the edit.

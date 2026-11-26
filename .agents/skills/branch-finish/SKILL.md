@@ -45,6 +45,9 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
       with `Merge`, `Revert`, `fixup!`, or `squash!` (`scripts/check-commit-msg.ts:27`), so a
       track merge keeps git's default message (`orchestrator` O7).
+- [ ] The plan was approved before any commit changed a path outside the planning paths:
+      `bun run check:plan-gate` exits 0. It proves the order of the commits, not the consent of
+      the user (ADR 0018). The repo has no Git hooks (flow §8.2), so this step is the check.
 - [ ] After merging main, rename an unreleased migration that sorts before main's newest migration (L138).
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.

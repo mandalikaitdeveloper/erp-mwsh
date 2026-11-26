@@ -225,7 +225,8 @@ Plan stop and the end):
 **Plan gate** (every tier and job). Before the user approves the plan (start bundle or Plan
 stop), write only these planning artifacts:
 
-- `docs/plans/`, `docs/modules/`, `docs/reviews/` (the doc reviews), the ADRs of the change in
+- `docs/plans/`, `docs/modules/`, `docs/reviews/` (the doc reviews), `docs/lessons/` (a lesson is
+  written when its cause is known, also before the approval), the ADRs of the change in
   `docs/architecture/`, and the status row in `docs/prd/README.md`;
 - `.design-board/` and scratch in `/tmp/<topic>/`, which is never committed.
 
@@ -508,6 +509,7 @@ step). Do not add, install, or require a hook. Each check runs as an explicit st
 |---|---|
 | Branch name and job-type prefix | `branch-finish` §1: `bun scripts/check-protected-branch.ts --branch <name>` |
 | Conventional Commits | `branch-finish` §1: `bun scripts/check-commit-msg.ts --range origin/main..HEAD` |
+| Plan approved before work commits (flow §5 → Plan gate) | `branch-finish` §1: `bun run check:plan-gate` (`scripts/check-plan-gate.ts`, ADR 0018) |
 | Local Bun matches the `packageManager` pin | `branch-finish` §2: `bun run check:bun` (`scripts/check-bun-version.ts`); `backend-verify` step 1 also runs it |
 | Conventions, architecture tests, types, tests, parity, workflow, security scan | `backend-verify`, `frontend-verify`, and CI (`docs/testing/ci.md`) |
 
