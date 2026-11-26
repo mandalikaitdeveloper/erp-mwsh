@@ -67,6 +67,7 @@ source text, and its test covers an alias (L075).
 - When `Prisma.Decimal` does not resolve (no `bunx prisma generate`), R013 reports one setup error at the
   rule file and skips the `toFixed` references with an `any` receiver.
 - A rule that bans a member tests element access, parentheses, non-null, `globalThis`, and prototype forms (L312).
+- A protected-path rule reads the changed paths under the folder, not only parsed content (L320).
 
 ## Frontend mirror
 

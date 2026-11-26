@@ -178,6 +178,7 @@ developer holds `ARC`.
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
 8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
 9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
+10. Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319).
 
 ## Ownership rules
 
