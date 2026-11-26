@@ -13,9 +13,18 @@ export interface R013Exempt {
     reason: string;
 }
 
+// A folder of src/modules/application/ that R013 skips (ADR 0017 Decision 1). `folder` ends with "/".
+export interface R013Excluded {
+    folder: string;
+    reason: string;
+}
+
 export interface R013Config {
     exempt: readonly R013Exempt[];
     scopes: readonly string[];
+    excluded: readonly R013Excluded[];
+    // Tells whether `Prisma.Decimal` resolves in the project (BR7). Tests pass a fixed answer.
+    decimalResolves: (project: Project) => boolean;
 }
 
 // Exemptions for R013 (as R002_EXEMPT). `file` is relative to `src/modules/application/`.
@@ -23,10 +32,52 @@ export interface R013Config {
 export const R013_EXEMPT: readonly R013Exempt[] = [
     // tracking.shared.ts:48 counts whole days between two dates. It is not money.
     { file: "purchase/tracking/tracking.shared.ts", member: "round", reason: "whole days between dates" },
+    // suppliers/sheet/sheet.service.ts:188 rounds a job progress percent.
+    { file: "suppliers/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
+    // suppliers/fragrance/sheet/sheet.service.ts:190 rounds a job progress percent.
+    { file: "suppliers/fragrance/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
+    // inventory/fg/sheet/sheet.service.ts:143 rounds a job progress percent.
+    { file: "inventory/fg/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
+    // inventory/rm/sheet/sheet.service.ts:100 rounds a job progress percent.
+    { file: "inventory/rm/sheet/sheet.service.ts", member: "round", reason: "job progress percent" },
+    // inventory/fg/import/queue/import.worker.ts:207 floors a job progress percent.
+    { file: "inventory/fg/import/queue/import.worker.ts", member: "floor", reason: "job progress percent" },
+    // inventory/rm/import/queue/rm-import.worker.ts:135 floors a job progress percent.
+    { file: "inventory/rm/import/queue/rm-import.worker.ts", member: "floor", reason: "job progress percent" },
+    // suppliers/import/queue/supplier-import.worker.ts:130 floors a job progress percent.
+    { file: "suppliers/import/queue/supplier-import.worker.ts", member: "floor", reason: "job progress percent" },
+    // suppliers/fragrance/import/queue/supplier-fragrance-import.worker.ts:125 floors a job progress percent.
+    {
+        file: "suppliers/fragrance/import/queue/supplier-fragrance-import.worker.ts",
+        member: "floor",
+        reason: "job progress percent",
+    },
+    // inventory/issuance/fg/import/import.service.ts:208 truncates a job progress percent.
+    { file: "inventory/issuance/fg/import/import.service.ts", member: "trunc", reason: "job progress percent" },
+    // inventory/issuance/rm/import/import.service.ts:157 truncates a job progress percent.
+    { file: "inventory/issuance/rm/import/import.service.ts", member: "trunc", reason: "job progress percent" },
+    // me/act-as/act-as.service.ts:68 floors a token time to live in whole seconds.
+    {
+        file: "me/act-as/act-as.service.ts",
+        member: "floor",
+        reason: "token time to live in whole seconds",
+    },
+    // outlet/upload/upload.shared.ts:110 ceils a token time to live in whole seconds.
+    {
+        file: "outlet/upload/upload.shared.ts",
+        member: "ceil",
+        reason: "token time to live in whole seconds",
+    },
 ];
 
-// Enforced scope. A later issue widens it (BR6).
-export const R013_SCOPES: readonly string[] = ["/src/modules/application/purchase/"];
+// Enforced scope: all application code (ADR 0017 Decision 1). The folders of R013_EXCLUDED_SCOPES are skipped.
+export const R013_SCOPES: readonly string[] = ["/src/modules/application/"];
+
+// Folders that R013 skips. A folder that matches no file is an error (BR2, ADR 0016 Decision 1).
+export const R013_EXCLUDED_SCOPES: readonly R013Excluded[] = [
+    { folder: "forecast/", reason: "approved planning formulas (ADR 0016 Decision 1)" },
+    { folder: "prodev/", reason: "approved planning formulas (ADR 0016 Decision 1)" },
+];
 
 const APP_PREFIX = "/src/modules/application/";
 const RULE_FILE = "scripts/conventions/r013-decimal-rounding.ts";
@@ -84,10 +135,11 @@ const isNumberPrototypeToFixed = (node: PropertyAccessExpression): boolean => {
     return Node.isIdentifier(owner) && owner.getText() === "Number";
 };
 
-// A `toFixed` receiver counts when its type is a number, a number literal, or `any` (N1, F1).
-const isNumberReceiver = (node: Node): boolean => {
+// A `toFixed` receiver counts when its type is a number, a number literal, or `any` (N1, F1). Without
+// `Prisma.Decimal` every `any` receiver is skipped: the setup violation reports that gap once (BR7).
+const isNumberReceiver = (node: Node, decimalOk: boolean): boolean => {
     const type = node.getType();
-    return type.isNumber() || type.isNumberLiteral() || type.isAny();
+    return type.isNumber() || type.isNumberLiteral() || (decimalOk && type.isAny());
 };
 
 interface Reference {
@@ -97,7 +149,7 @@ interface Reference {
 
 // The rounding references of one file: `Math.<member>` (also `Math["<member>"]`), a destructured `Math` member,
 // `Number.prototype.toFixed` as a reference, and a `toFixed` call.
-const references = (sf: SourceFile): Reference[] => {
+const references = (sf: SourceFile, decimalOk: boolean): Reference[] => {
     const found: Reference[] = [];
     sf.forEachDescendant((node) => {
         const mathMember = mathRoundingMember(node);
@@ -122,7 +174,7 @@ const references = (sf: SourceFile): Reference[] => {
             if (
                 Node.isPropertyAccessExpression(callee) &&
                 callee.getName() === "toFixed" &&
-                isNumberReceiver(callee.getExpression())
+                isNumberReceiver(callee.getExpression(), decimalOk)
             ) {
                 found.push({ node, member: "toFixed" });
             }
@@ -133,15 +185,15 @@ const references = (sf: SourceFile): Reference[] => {
 
 const messageFor = (member: string): string =>
     member === "toFixed"
-        ? "Number#toFixed is not allowed in purchase code: format money with Prisma.Decimal#toFixed (D07, BR5)."
-        : `Math.${member} is not allowed in purchase code: round with Prisma.Decimal and the approved rounding primitives, or add an R013_EXEMPT entry with a reason (D07, BR5).`;
+        ? "Number#toFixed is not allowed in application code: format money with Prisma.Decimal#toFixed (D07, BR5)."
+        : `Math.${member} is not allowed in application code: round with Prisma.Decimal and the approved rounding primitives, or add an R013_EXEMPT entry with a reason (D07, BR5).`;
 
 const relativeToApp = (path: string): string => {
     const at = path.indexOf(APP_PREFIX);
     return at < 0 ? path : path.slice(at + APP_PREFIX.length);
 };
 
-// An allowlist entry has no node of its own in the project, so it reports at the rule file (line 0).
+// An allowlist entry or the setup check has no node of its own in the project, so it reports at the rule file (line 0).
 const entryViolation = (message: string): Violation => ({
     rule: "R013",
     severity: "error",
@@ -154,18 +206,27 @@ const entryViolation = (message: string): Violation => ({
 // destructuring) and `Number#toFixed` (a call) is an error. `Decimal#toFixed` and Decimal arithmetic never
 // count. An entry in the exemption list passes its reference only with a non-empty reason; an entry with an
 // empty reason, or one that matches no reference, is an error. R013 checks rounding only: float arithmetic
-// without a rounding call stays a D07 review item (BR5, AC12).
-export const makeR013 = ({ exempt, scopes }: R013Config): ConventionRule => ({
+// without a rounding call stays a D07 review item (BR5, AC12). A folder in R013_EXCLUDED_SCOPES is skipped only
+// with a non-empty reason. When `Prisma.Decimal` does not resolve, one setup violation reports it (BR7, ADR 0017).
+export const makeR013 = ({ exempt, scopes, excluded, decimalResolves }: R013Config): ConventionRule => ({
     id: "R013",
     severity: "error",
     check: (project: Project) => {
         const violations: Violation[] = [];
         const matched = new Set<R013Exempt>();
+        const matchedFolders = new Set<R013Excluded>();
+        const decimalOk = decimalResolves(project);
+        if (!decimalOk) {
+            violations.push(entryViolation("Prisma.Decimal does not resolve: run bunx prisma generate (R013 setup)"));
+        }
         for (const sf of productionSourceFiles(project)) {
             const path = sf.getFilePath();
             if (!scopes.some((scope) => path.includes(scope))) continue;
             const file = relativeToApp(path);
-            for (const ref of references(sf)) {
+            const folder = excluded.find((e) => file.startsWith(e.folder));
+            if (folder !== undefined) matchedFolders.add(folder);
+            if (folder !== undefined && folder.reason.trim() !== "") continue;
+            for (const ref of references(sf, decimalOk)) {
                 const entry = exempt.find((e) => e.file === file && e.member === ref.member);
                 if (entry !== undefined) matched.add(entry);
                 if (entry !== undefined && entry.reason.trim() !== "") continue;
@@ -182,8 +243,43 @@ export const makeR013 = ({ exempt, scopes }: R013Config): ConventionRule => ({
                 );
             }
         }
+        for (const folder of excluded) {
+            if (folder.reason.trim() === "") {
+                violations.push(entryViolation(`R013_EXCLUDED_SCOPES entry ${folder.folder} has an empty reason.`));
+            }
+            if (!matchedFolders.has(folder)) {
+                violations.push(entryViolation(`R013_EXCLUDED_SCOPES entry ${folder.folder} matches no file; remove it.`));
+            }
+        }
         return violations;
     },
 });
 
-export const r013: ConventionRule = makeR013({ exempt: R013_EXEMPT, scopes: R013_SCOPES });
+const DECIMAL_PROBE_NAME = "__r013_decimal_probe__.ts";
+
+// The default setup check (ADR 0017 Decision 7, BR7). It adds a probe file to the `src/` folder of an application
+// module file, so the probe resolves the same `@prisma/client` as the API. It reads whether `Prisma.Decimal` is
+// `any`, and removes the probe. With no application module file it returns false.
+export const prismaDecimalResolves = (project: Project): boolean => {
+    const moduleFile = productionSourceFiles(project).find((sf) => sf.getFilePath().includes("/src/modules/"));
+    if (moduleFile === undefined) return false;
+    const path = moduleFile.getFilePath();
+    const probePath = `${path.slice(0, path.indexOf("/src/modules/") + "/src/".length)}${DECIMAL_PROBE_NAME}`;
+    const probe = project.createSourceFile(
+        probePath,
+        'import { Prisma } from "@prisma/client";\nexport type R013DecimalProbe = Prisma.Decimal;\n',
+        { overwrite: true },
+    );
+    try {
+        return !probe.getTypeAliasOrThrow("R013DecimalProbe").getType().isAny();
+    } finally {
+        project.removeSourceFile(probe);
+    }
+};
+
+export const r013: ConventionRule = makeR013({
+    exempt: R013_EXEMPT,
+    scopes: R013_SCOPES,
+    excluded: R013_EXCLUDED_SCOPES,
+    decimalResolves: prismaDecimalResolves,
+});

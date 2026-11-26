@@ -1,7 +1,12 @@
 import { test, expect } from "bun:test";
 import { ModuleKind, ModuleResolutionKind, Project, SyntaxKind } from "ts-morph";
 import { type ConventionRule } from "../../../scripts/conventions/_shared.js";
-import { makeR013, type R013Exempt } from "../../../scripts/conventions/r013-decimal-rounding.js";
+import {
+    makeR013,
+    prismaDecimalResolves,
+    type R013Excluded,
+    type R013Exempt,
+} from "../../../scripts/conventions/r013-decimal-rounding.js";
 
 const project = (files: Record<string, string>): Project => {
     const p = new Project({
@@ -28,8 +33,14 @@ const DECIMAL =
     "  }\n" +
     "}\n";
 
-const rule = (exempt: readonly R013Exempt[] = [], scopes: readonly string[] = [PURCHASE]): ConventionRule =>
-    makeR013({ exempt, scopes });
+const APP = "/src/modules/application/";
+
+const rule = (
+    exempt: readonly R013Exempt[] = [],
+    scopes: readonly string[] = [PURCHASE],
+    excluded: readonly R013Excluded[] = [],
+    decimalResolves: (p: Project) => boolean = () => true,
+): ConventionRule => makeR013({ exempt, scopes, excluded, decimalResolves });
 
 interface Found {
     rule: string;
@@ -235,4 +246,125 @@ test("R013: passes Decimal#toFixed reached through Prisma.Decimal.prototype.call
                 "declare const d: Prisma.Decimal;\nexport const a = Prisma.Decimal.prototype.toFixed.call(d, 2);\n",
         }),
     ).toEqual([]);
+});
+
+const FG_FILE = `${APP}inventory/fg/fg.service.ts`;
+const ROUND_X = "declare const x: number;\nexport const y = Math.round(x);\n";
+const PLANNING_REASON = "approved planning formulas (ADR 0016 Decision 1)";
+
+test("R013: flags Math.round in application code outside purchase (AC1)", () => {
+    expect(found(rule([], [APP]), { [FG_FILE]: ROUND_X })).toEqual([
+        { rule: "R013", file: FG_FILE, line: 2 },
+    ]);
+});
+
+test("R013: passes rounding in the excluded forecast and prodev folders (AC2)", () => {
+    expect(
+        found(rule([], [APP], [{ folder: "forecast/", reason: PLANNING_REASON }, { folder: "prodev/", reason: PLANNING_REASON }]), {
+            [`${APP}forecast/x.ts`]: ROUND_X,
+            [`${APP}prodev/x.ts`]: ROUND_X,
+        }),
+    ).toEqual([]);
+});
+
+test("R013: reports an excluded folder that matches no file on the rule file (AC4)", () => {
+    expect(
+        found(rule([], [APP], [{ folder: "reports/", reason: PLANNING_REASON }]), {
+            [FG_FILE]: "export const n = 1;\n",
+        }),
+    ).toEqual([{ rule: "R013", file: RULE_FILE, line: 0 }]);
+});
+
+test("R013: reports an excluded entry with an empty reason on the rule file (AC4)", () => {
+    expect(
+        found(rule([], [APP], [{ folder: "forecast/", reason: "  " }]), {
+            [`${APP}forecast/x.ts`]: "export const n = 1;\n",
+        }),
+    ).toEqual([{ rule: "R013", file: RULE_FILE, line: 0 }]);
+});
+
+test("R013: passes an exempt call in one application file and reports it in another (AC7)", () => {
+    const entry: R013Exempt = {
+        file: "inventory/fg/sheet/sheet.service.ts",
+        member: "round",
+        reason: "job progress percent",
+    };
+    expect(
+        found(rule([entry], [APP]), {
+            [`${APP}inventory/fg/sheet/sheet.service.ts`]: ROUND_X,
+            [`${APP}inventory/rm/rm.service.ts`]: ROUND_X,
+        }),
+    ).toEqual([{ rule: "R013", file: `${APP}inventory/rm/rm.service.ts`, line: 2 }]);
+});
+
+const ANY_TO_FIXED = "declare const v: any;\nexport const a = v.toFixed(2);\nexport const b = v.toFixed(2);\n";
+
+test("R013: reports one setup violation, not each toFixed on an any receiver (AC11)", () => {
+    expect(found(rule([], [PURCHASE], [], () => false), { [PILOT]: ANY_TO_FIXED })).toEqual([
+        { rule: "R013", file: RULE_FILE, line: 0 },
+    ]);
+});
+
+test("R013: keeps the Math report next to the setup violation (AC11)", () => {
+    expect(
+        found(rule([], [PURCHASE], [], () => false), {
+            [PILOT]: ANY_TO_FIXED + "declare const x: number;\nexport const y = Math.round(x);\n",
+        }),
+    ).toEqual([
+        { rule: "R013", file: RULE_FILE, line: 0 },
+        { rule: "R013", file: PILOT, line: 5 },
+    ]);
+});
+
+test("R013: still reports toFixed on a number receiver when Prisma.Decimal does not resolve", () => {
+    expect(
+        found(rule([], [PURCHASE], [], () => false), {
+            [PILOT]: "declare const n: number;\nexport const t = n.toFixed(2);\n",
+        }),
+    ).toEqual([
+        { rule: "R013", file: RULE_FILE, line: 0 },
+        { rule: "R013", file: PILOT, line: 2 },
+    ]);
+});
+
+const PROBE = "/src/__r013_decimal_probe__.ts";
+
+// A generated `@prisma/client` in the in-memory file system: `Prisma.Decimal` is a declared class.
+const withPrismaClient = (p: Project, root = ""): Project => {
+    const fs = p.getFileSystem();
+    const pkg = `${root}/node_modules/@prisma/client`;
+    fs.writeFileSync(`${pkg}/package.json`, JSON.stringify({ name: "@prisma/client", types: "index.d.ts" }));
+    fs.writeFileSync(
+        `${pkg}/index.d.ts`,
+        "export declare namespace Prisma {\n  class Decimal {\n    toFixed(digits?: number): string;\n  }\n}\n",
+    );
+    return p;
+};
+
+test("R013: prismaDecimalResolves is false when @prisma/client is not generated (BR7)", () => {
+    const p = project({ [PILOT]: "export const n = 1;\n" });
+    expect(prismaDecimalResolves(p)).toBe(false);
+    expect(p.getSourceFile(PROBE)).toBeUndefined();
+});
+
+test("R013: prismaDecimalResolves is true when Prisma.Decimal has a declared type (BR7)", () => {
+    const p = withPrismaClient(project({ [PILOT]: "export const n = 1;\n" }));
+    expect(prismaDecimalResolves(p)).toBe(true);
+    expect(p.getSourceFile(PROBE)).toBeUndefined();
+});
+
+test("R013: prismaDecimalResolves is false when the project has no production file (BR7)", () => {
+    expect(prismaDecimalResolves(project({}))).toBe(false);
+});
+
+test("R013: prismaDecimalResolves probes next to the API module code, not the first production file (BR7)", () => {
+    const p = withPrismaClient(
+        project({
+            "/packages/shared/src/enums.ts": "export const n = 1;\n",
+            "/apps/api/src/modules/application/purchase/po/po.fixture.ts": "export const m = 1;\n",
+        }),
+        "/apps/api",
+    );
+    expect(prismaDecimalResolves(p)).toBe(true);
+    expect(p.getSourceFile("/apps/api/src/__r013_decimal_probe__.ts")).toBeUndefined();
 });
