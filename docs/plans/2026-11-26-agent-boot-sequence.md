@@ -153,12 +153,12 @@ One track, so no path has two owners.
 
 ## Execution Context
 
-- Execution mode: `PENDING` (the start bundle asks). T1 to T3 ran in mode 1 after the Plan stop of 2026-11-26 (commit `94aada2cf`).
+- Execution mode: 1 (Full execution; user, start bundle 2026-11-26). T1 to T3 ran in mode 1 after the Plan stop of 2026-11-26 (commit `94aada2cf`).
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: claude:sonnet (wording decided with claude:opus)
 - Doc reviewer: codex:gpt-6-luna, effort high (one combined DESIGN+PLAN review, Standard)
-- Main executor: `PENDING` (the start bundle asks; earlier answer at the Plan stop: claude:sonnet)
+- Main executor: claude:sonnet (this session), chosen by the user at the start bundle 2026-11-26
 - Parallel executors: `none` (one track)
 - Code reviewer: codex:gpt-6-luna, effort high (once, whole branch, Standard)
 - Review cap: 2 rounds in total per review (Standard, flow §7)
@@ -169,7 +169,7 @@ One track, so no path has two owners.
 - QA report: n/a — no endpoint, screen, or form change
 - Contract SHA: n/a
 - Fork SHA: n/a (one track, no worktrees)
-- Base commit: `PENDING` (`feature-execute` §2 fills it before T4)
+- Base commit: `77ee0c69b` (merge base with `origin/main`, 2026-11-26)
 - Environment per track: n/a (no Postgres or Redis; `bun test scripts/__tests__` only)
 - Lessons: L316 (T2, T3, T6), L317 (review finding F3)
 
