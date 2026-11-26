@@ -17,8 +17,7 @@ Bun transpiles TypeScript and runs it without a type check. The T8 Verification 
 
 ## Rule
 
-Run `bun run --cwd apps/api typecheck` in the Verification of every task that adds or changes a
-test file. Chain a commit after a check with `&&`, never with `;`.
+Run the app typecheck in every test task, and chain a commit after a check with `&&`.
 
 ## Guard
 

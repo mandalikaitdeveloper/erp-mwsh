@@ -15,8 +15,7 @@ folder, and parsed content does not see every file of that folder.
 
 ## Rule
 
-Decide a protected-path rule from `git diff --name-only <base> <head> -- <folder>`. Use parsed
-content only for the rules about the content.
+Decide a protected-path rule from the changed paths under the folder, not from parsed content.
 
 ## Guard
 
