@@ -29,12 +29,13 @@ Scope added on 2026-11-26 (issue #477, PR #476). T1 to T3 stay as built. Platfor
 1. The check cannot stop an agent that writes `Plan approved: user` itself. It catches a missing or late plan only. Evidence: probe 3 (DeepSeek-2 wrote a plan file, then coded without a stop).
 2. A repo override for OpenCode cannot live in `.opencode/` (ignored). The location needs a decision.
 3. The cause of the DeepSeek failure is a hypothesis. The ablation can refute it.
+4. `.opencode/opencode.json` holds a provider `apiKey` for a local router. Tracking that file would commit a secret to a shared repo. The tracked folder needs that one file to stay ignored (or the key moved to an env variable).
 
 ### Business rules and examples
 
 | Id | Rule | Source |
 |---|---|---|
-| BR1 | A tracked project config makes the OpenCode `code` agent follow the Boot sequence of `AGENTS.md` before an edit | Issue #477; probe 3 |
+| BR1 | A tracked `.opencode/agent/code.md` (the ignore opens for `.opencode/`, except `.opencode/opencode.json`; see Q3) makes the OpenCode `code` agent follow the Boot sequence of `AGENTS.md` before an edit | Issue #477; probe 3 |
 | BR2 | `check:plan-gate` fails when a commit in `<base>..HEAD` changes a path outside the planning paths before the first commit whose plan file has `Plan approved:` set (not `PENDING`) | Flow §5 → Plan gate |
 | BR3 | An approval and code in the same commit count as code before approval | Anti-forge, issue #477 |
 | BR4 | Merge commits and a branch that changes only planning paths pass | Flow §5; `check-commit-msg.ts:27` skip pattern |
@@ -79,7 +80,14 @@ Scope added on 2026-11-26 (issue #477, PR #476). T1 to T3 stay as built. Platfor
 Session 2026-11-26:
 - Q: Which work enters PR #476? → A: all three (override, check, lesson); tier Standard (user).
 - Q: Where does the OpenCode override live? → A: in the repo, `.opencode/agent/code.md` (user). Finding: `.opencode/` is ignored, so this path cannot be tracked. Reopened as Q3.
-- Q3: PENDING. Q4: PENDING.
+- Q3: Where does the override live, since `.opencode/` is ignored? → A: first `.opencode/agent/` only; then the user changed it: open `.opencode` for all (user, 2026-11-26). Then the user agreed: `.opencode/opencode.json` stays ignored and untracked, because provider, model, and key come from each developer's global config and the file holds a provider API key. Final: open `.opencode/` except `.opencode/opencode.json`.
+- Q4: How strict is `check:plan-gate`? → A: every path outside the planning paths (user, the recommended default).
+- Run shape: Inline. Executor claude:sonnet; claude:opus advises. Reviewer codex:gpt-6-luna high. Review cap 2 rounds (Standard, flow §7). Finish: stop before push. GitHub tracking: yes, issue #477, milestone #38.
+- ASSUMPTION A1: a project `.opencode/agent/code.md` replaces the global `code` agent prompt in OpenCode. AC6 (the ablation) proves or refutes it. If it fails, the work returns to the user.
+
+### Ready
+
+Ready: 2026-11-26, user
 
 ## Brief
 
