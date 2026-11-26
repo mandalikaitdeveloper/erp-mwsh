@@ -2,7 +2,7 @@
 
 Status: ready (discovery done 2026-11-27), slice 1 (`feature/items-fg-rm`, from `origin/main` 93903b7bb)
 Owner modules: backend `apps/api/src/modules/application/item/` (new); contract `packages/shared/src/item/` (new); frontend `apps/web/src/features/item/` (new)
-Base paths: `/api/app/item/fg`, `/api/app/item/rm`, `/api/app/item/category` (proposed; `feature-design` fixes them)
+Base paths: `/api/app/item/fg`, `/api/app/item/rm`, `/api/app/item/category` ([api.md](api.md)). Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Input: PR #346 (`origin/feature/item-master`) and the v2 draft of 2026-11-26 are history. The first slice 1 discovery of 2026-11-27 (commit 105ec35d0, "expand FG and RM into `items`") is replaced by this README: the user chose a new module (Clarifications 2026-11-27, round 3).
 
 ## Purpose
@@ -98,12 +98,13 @@ Out of scope (slice 1):
 | BR10 | Import CSV per type runs as preview, then execute in the worker. A new SKU creates an item. A SKU of a live item of the same type updates it. A SKU of a trashed item of the same type restores and updates it. A SKU of the other type is a row error. | user, 2026-11-27; RM import revive (`bulk.upsert.ts:183`); ASSUMPTION A4 | import job | proposed |
 | BR11 | Export CSV per type uses the import columns, so an export file imports again without edits. | user, 2026-11-27; export-csv skill | export | proposed |
 | BR12 | The FG item screen and the RM item screen follow the flow of "Daftar Produk" and "Daftar RM": the same actions in the same places. | user, 2026-11-27 | UI | proposed |
-| BR13 | The sidebar shows two new menus beside "Daftar Produk" and "Daftar RM". The old menus stay until the last slice. | user, 2026-11-27 | UI | proposed |
+| BR13 | The sidebar shows two new menus, "Finish Goods" and "Raw Material", beside "Daftar Produk" and "Daftar RM". The old menus stay until the last slice. | user, 2026-11-27 | UI | proposed |
 | BR14 | Each route of the FG item screen needs `item:fg:*`; each route of the RM item screen needs `item:rm:*` (read, write, delete as FG and RM today). | user, 2026-11-27 | route | proposed |
 | BR15 | Every role that holds `inventory:fg:read`, `:write`, or `:delete` also gets `item:fg:` with the same action; the same for RM. | user ("pakai key lama, ganti `inventory` dengan `item`"); ASSUMPTION A5 | data migration | proposed |
 | BR16 | Both lists use paged mode with the list window of ADR 0013. | codebase (FG and RM lists are paged); user: "follow the base code" | UI + API | proposed |
 | BR17 | Every create, edit, Trash, restore, Clean Trash, and import execute writes the activity log. | AGENTS.md → Backend rules | controller | proposed |
 | BR18 | No existing module reads or writes items in slice 1. FG, RM, and every other module keep their behavior. | user, 2026-11-27 | tests of those modules | proposed |
+| BR19 | An FG item is created and edited only through the FG Builder page. An RM item is created and edited through a dialog. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27 | UI | proposed |
 
 ## Acceptance criteria
 
@@ -129,6 +130,7 @@ Out of scope (slice 1):
 | AC18 | BR13 | Given a user with `item:fg:read`, when the sidebar renders, then it shows the new FG item menu beside "Daftar Produk" | sidebar | UI test |
 | AC19 | BR16 | Given 30 FG items, when the list opens with 25 rows per page, then page 2 shows 5 rows | FG item screen | route test |
 | AC20 | BR17 | Given an FG item edit, when it saves, then the activity log has one row with the old and new values | - | route test |
+| AC21a | BR19 | Given the FG item list, when an editor clicks Tambah, then the FG Builder page opens with the steps Identitas, Detail, Review; on the RM item list, Tambah opens a dialog | `/item/fg`, `/item/rm` | UI test |
 | AC21 | BR18 | Given the API test suite of every existing module, when it runs after slice 1, then it passes without a change to those modules' code | - | full `bun run --cwd apps/api test` |
 
 ## Abuse cases
@@ -145,7 +147,7 @@ Out of scope (slice 1):
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D11 | `items`: soft delete + Trash + `items_archive` + retention job. `item_categories`: hard delete only when no item uses it (FK Restrict) | User chose Trash; D11 rules for a new soft-delete table |
+| D11 | `items`: soft delete + Trash + `items_archive` + retention job. `item_categories`: no delete path in this slice; FK Restrict protects used rows | User chose Trash; D11 rules for a new soft-delete table; no category screen (BR8) |
 | D13 | SKU unique key; a CHECK keeps the type fields by type | BR2, BR6 |
 | H06 | New paths only. No existing contract changes | BR18 |
 | S01 | Every item route has `requirePerm` with `item:fg:*` or `item:rm:*`. The category list is a global lookup like the FG and RM category lists | BR14; ASSUMPTION A3 |
@@ -158,7 +160,7 @@ Out of scope (slice 1):
 | C1 | Problem and outcome | Clear | user 2026-11-27 |
 | C2 | Actors, permissions, scope | Clear | BR14, BR15 (A5 to confirm) |
 | C3 | Scope and non-goals | Clear | user 2026-11-27 (new module, no migration, FG and RM untouched) |
-| C4 | Rules and examples | Clear | BR1–BR18 with AC1–AC21 |
+| C4 | Rules and examples | Clear | BR1–BR19 with AC1–AC21a |
 | C5 | Data, lifecycle, delete strategy | Clear | BR9, D11 |
 | C6 | States and transitions | Clear | BR7; any status to any status, as FG today (ASSUMPTION A2) |
 | C7 | UX flow and list mode | Clear | BR12, BR13, BR16 |
@@ -202,6 +204,14 @@ Round 3 (design questions that changed the approach):
 - Q: Permission keys? → A: Like option 1 (old keys) but with `item` in place of `inventory` (user). Applied: BR14, BR15.
 - Q: Category creation? → A: As today, from the form and the import; no own screen (user). Applied: BR8.
 - Q: SKU of an existing good? → A: SKU = FG code or RM barcode (user). Applied: BR3.
+
+Round 4 (design):
+
+- Q: Actions on the item screens? → A: Tabs, search, filter, create and edit, Trash, restore, Clean Trash, import page, export all and selected, bulk status; create becomes one full builder (user).
+- Q: Builder steps in this slice? → A: The item steps first; recipe, forecast, and supplier steps come with their slices (user).
+- Q: One builder for both types? → A: Create and edit through the builder, but only for FG: RM has no builder (user). Applied: BR19.
+- Q: Menu labels during the transition? → A: "Finish Goods" and "Raw Material" (user). Applied: BR13.
+- Q: Where does the FG Builder go? → A: Its own plan 1a, on the same branch as plan 1 (user).
 - ASSUMPTION A1: the type of an item cannot change after create. A wrong type is fixed by Trash and a new item.
 - ASSUMPTION A2: RM items use the same three statuses as FG items, and any status can change to any other, as FG today.
 - ASSUMPTION A3: the item category list is a global lookup without `requirePerm`, like the FG and RM category lists (BSEC001 allowlist entry).

@@ -1,0 +1,57 @@
+# Item — API
+
+FG items and RM items have the same endpoint set under two base paths. `{type}` is `fg` or `rm`. Each route takes the key of its type: `item:fg:*` or `item:rm:*` (BR14). A route never returns or changes an item of the other type: an id of the other type answers 404 (AB3).
+
+| Method | Path | Purpose | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/api/app/item/{type}` | List, page and take (D10, ADR 0013 list window) | `item:{type}:read` | 200 | 401, 403, 422 | planned |
+| GET | `/api/app/item/{type}/:id` | One item (FG Builder edit load, RM dialog) | `item:{type}:read` | 200 | 401, 403, 404, 422 | planned |
+| POST | `/api/app/item/{type}` | Create | `item:{type}:write` | 201 | 401, 403, 409, 422 | planned |
+| PUT | `/api/app/item/{type}/:id` | Edit; the type never changes (BR1) | `item:{type}:write` | 200 | 401, 403, 404, 409, 422 | planned |
+| PATCH | `/api/app/item/{type}/status` | Bulk status, at most 500 ids | `item:{type}:write` | 200 | 401, 403, 409, 422 | planned |
+| DELETE | `/api/app/item/{type}/:id` | Move to Trash | `item:{type}:delete` | 200 | 401, 403, 404 | planned |
+| PATCH | `/api/app/item/{type}/:id/restore` | Restore from Trash | `item:{type}:delete` | 200 | 401, 403, 404 | planned |
+| DELETE | `/api/app/item/{type}/trash` | Clean Trash: delete every item of the type in Trash | `item:{type}:delete` | 200 | 401, 403 | planned |
+| POST | `/api/app/item/{type}/report/csv` | Export CSV, `scope` ALL (with the list filters) or SELECTED (ids); cap 50,000 rows (S18) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
+| POST | `/api/app/item/{type}/import/preview` | Upload a CSV, parse, store the preview | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
+| GET | `/api/app/item/{type}/import/preview/:import_id` | Preview rows with their result | `item:{type}:read` | 200 | 401, 403, 404 | planned |
+| POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`) | `item:{type}:write` | 202 | 401, 403, 404, 409 | planned |
+| GET | `/api/app/item/{type}/import/status/:import_id` | Job progress and counts | `item:{type}:read` | 200 | 401, 403, 404 | planned |
+| GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — global lookup (README A3) | 200 | 401, 422 | planned |
+
+Wire names: `sku` replaces `code` and `barcode` (user, 2026-11-27). The request and response schemas live in `packages/shared/src/item/`. Create and edit take the category as a name (`category`); the service finds it or creates it (BR8). Unit and size use the existing master lookups.
+
+## List query
+
+| Param | Values | Default |
+|---|---|---|
+| `page`, `take` | page ≥ 1; take 1–100; offset inside the ADR 0013 list window | 1, 25 |
+| `view` | `main` (live, not DISCONTINUE), `discontinue` (live, DISCONTINUE), `trash` | `main` |
+| `search` | part of `sku` or `name`, case-insensitive | – |
+| `category_id`, `status` | an item category id; one `ItemStatus` value | – |
+| `sortBy` | `sku`, `name`, `status`, `updated_at`, `created_at` (D05) | `updated_at` |
+| `sortOrder` | `asc`, `desc` | `desc` |
+
+## CSV columns
+
+One column set per type for the import template, the import, and the export (BR11). Headers are upper case.
+
+| Type | Columns |
+|---|---|
+| FG | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `SIZE`, `GENDER`, `DESCRIPTION` |
+| RM | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `MIN STOCK`, `OTHERS`, `DESCRIPTION` |
+
+## Error cases
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 409 | `SKU_TAKEN` | The SKU belongs to another item, of any type, live or in Trash (BR2); `details` names the field `sku` | planned |
+| 409 | `IMPORT_RUNNING` | Execute of an import that already runs or finished (AB5) | planned |
+| 422 | `VALIDATION_ERROR` | A field fails the shared schema, a field of the other type is sent (BR6), or `status` is not an `ItemStatus` value | planned |
+| 404 | `NOT_FOUND` | The id does not exist, or belongs to the other type | planned |
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-11-27 | New module `item`: all endpoints above; new permission keys `item:fg:read`, `:write`, `:delete`, `item:rm:read`, `:write`, `:delete` | no (additive) | plan 1 (to be written) |
