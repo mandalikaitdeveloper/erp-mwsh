@@ -37,6 +37,8 @@ import { Route as applicationForecastRecipeImportRouteImport } from './app/(appl
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryIssuanceIndexRouteImport } from './app/(application)/inventory/issuance/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
+import { Route as applicationItemFgIndexRouteImport } from './app/(application)/item/fg/index'
+import { Route as applicationItemRmIndexRouteImport } from './app/(application)/item/rm/index'
 import { Route as applicationMasterChargeCategoryIndexRouteImport } from './app/(application)/master/charge-category/index'
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
@@ -260,6 +262,16 @@ const applicationInventoryRmIndexRoute =
     path: '/inventory/rm/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationItemFgIndexRoute = applicationItemFgIndexRouteImport.update({
+  id: '/item/fg/',
+  path: '/item/fg/',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
+const applicationItemRmIndexRoute = applicationItemRmIndexRouteImport.update({
+  id: '/item/rm/',
+  path: '/item/rm/',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
 const applicationMasterChargeCategoryIndexRoute =
   applicationMasterChargeCategoryIndexRouteImport.update({
     id: '/master/charge-category/',
@@ -677,6 +689,8 @@ export interface FileRoutesByFullPath {
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
+  '/item/fg/': typeof applicationItemFgIndexRoute
+  '/item/rm/': typeof applicationItemRmIndexRoute
   '/master/charge-category/': typeof applicationMasterChargeCategoryIndexRoute
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
@@ -768,6 +782,8 @@ export interface FileRoutesByTo {
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
+  '/item/fg': typeof applicationItemFgIndexRoute
+  '/item/rm': typeof applicationItemRmIndexRoute
   '/master/charge-category': typeof applicationMasterChargeCategoryIndexRoute
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
@@ -863,6 +879,8 @@ export interface FileRoutesById {
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
+  '/(application)/item/fg/': typeof applicationItemFgIndexRoute
+  '/(application)/item/rm/': typeof applicationItemRmIndexRoute
   '/(application)/master/charge-category/': typeof applicationMasterChargeCategoryIndexRoute
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
@@ -958,6 +976,8 @@ export interface FileRouteTypes {
     | '/inventory/fg/'
     | '/inventory/issuance/'
     | '/inventory/rm/'
+    | '/item/fg/'
+    | '/item/rm/'
     | '/master/charge-category/'
     | '/master/exchange-rate/'
     | '/master/unit/'
@@ -1049,6 +1069,8 @@ export interface FileRouteTypes {
     | '/inventory/fg'
     | '/inventory/issuance'
     | '/inventory/rm'
+    | '/item/fg'
+    | '/item/rm'
     | '/master/charge-category'
     | '/master/exchange-rate'
     | '/master/unit'
@@ -1143,6 +1165,8 @@ export interface FileRouteTypes {
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
     | '/(application)/inventory/rm/'
+    | '/(application)/item/fg/'
+    | '/(application)/item/rm/'
     | '/(application)/master/charge-category/'
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
@@ -1405,6 +1429,20 @@ declare module '@tanstack/react-router' {
       path: '/inventory/rm'
       fullPath: '/inventory/rm/'
       preLoaderRoute: typeof applicationInventoryRmIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/fg/': {
+      id: '/(application)/item/fg/'
+      path: '/item/fg'
+      fullPath: '/item/fg/'
+      preLoaderRoute: typeof applicationItemFgIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/rm/': {
+      id: '/(application)/item/rm/'
+      path: '/item/rm'
+      fullPath: '/item/rm/'
+      preLoaderRoute: typeof applicationItemRmIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/master/charge-category/': {
@@ -1925,6 +1963,8 @@ interface applicationRouteRouteChildren {
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
   applicationInventoryRmIndexRoute: typeof applicationInventoryRmIndexRoute
+  applicationItemFgIndexRoute: typeof applicationItemFgIndexRoute
+  applicationItemRmIndexRoute: typeof applicationItemRmIndexRoute
   applicationMasterChargeCategoryIndexRoute: typeof applicationMasterChargeCategoryIndexRoute
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
@@ -2018,6 +2058,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationInventoryIssuanceIndexRoute:
     applicationInventoryIssuanceIndexRoute,
   applicationInventoryRmIndexRoute: applicationInventoryRmIndexRoute,
+  applicationItemFgIndexRoute: applicationItemFgIndexRoute,
+  applicationItemRmIndexRoute: applicationItemRmIndexRoute,
   applicationMasterChargeCategoryIndexRoute:
     applicationMasterChargeCategoryIndexRoute,
   applicationMasterExchangeRateIndexRoute:
