@@ -37,4 +37,6 @@ Candidate lessons: none. Both findings are wording slips.
 
 ## Round 4 (closing round, scope: the fix diff of round 3 only)
 
-See below once the reviewer answers (`review-loop.md` step 7).
+Reviewed commit: `41cd6e831` · Delta: `023f0da09..41cd6e831` · Verdict: **APPROVED**
+
+F1 and F2 are fixed. The reviewer found no new defect. This approval covers the whole branch: round 2 approved the Boot sequence block, round 4 approved T3.

@@ -69,6 +69,10 @@ its hand-off.
 | review r1 | T1, T2 | codex:gpt-6-luna high | b4824ef25 | `codex exec -s read-only` (DESIGN) | 0 | REVISE: 4 findings (2 medium, 2 low), all accepted; `docs/reviews/2026-11-26-agent-boot-sequence-design.md`; no lesson (wording slips) |
 | fix r1 | T1 | claude:sonnet | b4824ef25 → 800a9ddf8 | `bun run check:workflow` | 0 | `workflow-check: 0 error`; AGENTS.md 31722 bytes |
 | review r2 | T1, T2 | codex:gpt-6-luna high | 800a9ddf8 | `codex exec -s read-only` (delta) | 0 | APPROVED, no findings |
+| T3 | T3 | claude:sonnet | 3cbcff057 → 023f0da09 | `bun run check:workflow`; `lessons.ts check`; `rg -n "Plan stop"` on both skills | 0 | Both Fast path lines name the plan mini and the Plan stop; L316 Guard updated; no lesson (T3 is the guard of L316) |
+| review r3 | T3 | codex:gpt-6-luna high | 023f0da09 | `codex exec -s read-only` (delta) | 0 | REVISE: 2 low findings, both accepted (one action per sentence; runnable Verification command) |
+| fix r3 | T3 | claude:sonnet | 023f0da09 → 41cd6e831 | `bun run check:workflow` | 0 | `workflow-check: 0 error` |
+| review r4 | T3 | codex:gpt-6-luna high | 41cd6e831 | `codex exec -s read-only` (closing round on the fix diff) | 0 | APPROVED, no findings. The cap of 3 was spent; `review-loop.md` step 7 allows one scope-limited round |
 
 ## Record
 
