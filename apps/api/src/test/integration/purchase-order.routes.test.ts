@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { encodeIntegrationCatalogCursor } from "@erp/shared/integration/catalog/catalog.schema";
 import {
     ResponseIntegrationPurchaseOrderPageSchema, ResponseIntegrationPurchaseOrderSchema,
@@ -214,5 +214,38 @@ describe("GET /purchase-orders/{po_number} — retired numbers (AC23)", () => {
         expect(otherCategory.status).toBe(404);
         expect(otherCategory.body.code).toBe("NOT_FOUND");
         expect(errorOf(otherCategory.body)).toEqual(errorOf(unknown.body));
+    });
+});
+
+describe("GET /purchase-orders/{po_number} — the amend number change (AC14)", () => {
+    test("the amend retires PO-202611-0123 and the old number still returns the PO", async () => {
+        // The fixture month comes from the real clock; freeze it to November 2026 for a stable number.
+        setSystemTime(new Date("2026-11-25T03:00:00Z"));
+        try {
+            const fixture = await seedPo("LOCAL");
+            await prisma.purchaseOrder.update({ where: { id: fixture.po_id }, data: { po_number: "PO-202611-0123" } });
+            const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "po6-amend@test.local" });
+
+            const amend = await app.request(`/api/app/purchase/po/${fixture.po_slug}/amend`, {
+                method: "PATCH",
+                headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ expected_version: fixture.version, reason: "Nomor enam digit", po_number: "PO-202611-000123" }),
+            });
+
+            expect(amend.status).toBe(200);
+            expect(((await amend.json()) as { data: { po_number: string } }).data.po_number).toBe("PO-202611-000123");
+            const oldNumber = await prisma.purchaseOrderNumber.findUniqueOrThrow({ where: { po_number: "PO-202611-0123" } });
+            expect(oldNumber.current_po_id).toBeNull();
+            expect(oldNumber.retired_at).not.toBeNull();
+
+            const res = await call(`/${encodeURIComponent("PO-202611-0123")}`, auth.all);
+
+            expect(res.status).toBe(200);
+            expect(ResponseIntegrationPurchaseOrderSchema.parse(res.body.data)).toMatchObject({
+                slug: fixture.po_slug, po_number: "PO-202611-000123", category: "LOCAL",
+            });
+        } finally {
+            setSystemTime();
+        }
     });
 });

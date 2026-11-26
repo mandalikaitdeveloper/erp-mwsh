@@ -192,17 +192,17 @@ describe("detail — po_date_rule (BR2, BR3)", () => {
 describe("detail — retired_po_numbers (BR11)", () => {
     test("every replaced number is kept, oldest first, and the current number is not listed", async () => {
         const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_FREE)]);
-        expect(po.po_number).toBe("PO-202611-0001");
+        expect(po.po_number).toBe("PO-202611-000001");
         const october = await amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
-        expect(october.data.po_number).toBe("PO-202610-0001");
+        expect(october.data.po_number).toBe("PO-202610-000001");
         const september = await amend(po.slug, { expected_version: october.data.version, reason: "PO Open September", po_date: "2026-09-20" });
-        expect(september.data.po_number).toBe("PO-202609-0001");
+        expect(september.data.po_number).toBe("PO-202609-000001");
 
         const data = await detail(po.slug, system);
 
-        expect(data.po_number).toBe("PO-202609-0001");
-        expect(data.retired_po_numbers).toEqual(["PO-202611-0001", "PO-202610-0001"]);
-        expect(ResponsePurchaseOrderSchema.parse(data).retired_po_numbers).toEqual(["PO-202611-0001", "PO-202610-0001"]);
+        expect(data.po_number).toBe("PO-202609-000001");
+        expect(data.retired_po_numbers).toEqual(["PO-202611-000001", "PO-202610-000001"]);
+        expect(ResponsePurchaseOrderSchema.parse(data).retired_po_numbers).toEqual(["PO-202611-000001", "PO-202610-000001"]);
     });
 
     test("a PO that was never renumbered has an empty list", async () => {
@@ -221,7 +221,7 @@ describe("detail — retired_po_numbers (BR11)", () => {
         if (!amended || amended.type !== "AMENDED") throw new Error("Expected an AMENDED timeline entry");
         expect([amended.reason, amended.actor]).toEqual(["PO Open Oktober", EDITOR]);
         expect([dayOf(amended.before.po_date), dayOf(amended.after.po_date)]).toEqual(["2026-11-03", "2026-10-15"]);
-        expect([amended.before.po_number, amended.after.po_number]).toEqual(["PO-202611-0001", "PO-202610-0001"]);
+        expect([amended.before.po_number, amended.after.po_number]).toEqual(["PO-202611-000001", "PO-202610-000001"]);
         expect(dayOf(data.po_date)).toBe("2026-10-15");
     });
 });
