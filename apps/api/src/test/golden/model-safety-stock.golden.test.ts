@@ -76,7 +76,7 @@ const readField = (result: unknown, path: string): unknown =>
         return (current as Record<string, unknown>)[key];
     }, result);
 
-const activeCases = (fixture.cases as GoldenCase[]).filter((golden) => !golden.retired);
+const activeCases = (fixture.cases as unknown as GoldenCase[]).filter((golden) => !golden.retired);
 
 describe(`golden: ${fixture.calculation}`, () => {
     test.each(activeCases.map((golden) => [golden.id, golden] as const))(
