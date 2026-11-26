@@ -28,12 +28,14 @@ Status: Accepted (2026-11-26, T15; proposed 2026-11-26, branch `feature/golden-f
    value comes from the implementation by an import (BR11). The file has:
    - `calculation`, `rules_doc` (the doc that defines the BR IDs, here the plan file), and
      `inventory`: the existing literal tests of the same rules, as `{ rule, test }` (BR17).
-   - `cases`: an array. Each case has `id` (unique, stable), `ac`, `rules` (BR IDs found in
-     `rules_doc`), `tags` (`boundary`, `missing_data`, `rounding`, `large_value`, or `normal`),
-     `subject`, `inputs`, `intermediate` (steps: text, value, rounding), `expected` (field →
-     `{ value, precision }`), `stored` (optional: column → 2-decimal text, BR8), `approved_by`,
-     `approved_on` (ISO date), and `change_reason` (a non-empty text; a first approval names
-     its source, for example "first approval, #431"). BR15a applies to added and changed cases.
+   - `cases`: an array. Each case has these fields:
+     - `id` (unique, stable), `ac`, and `rules` (BR IDs found in `rules_doc`).
+     - `tags`: `boundary`, `missing_data`, `rounding`, `large_value`, or `normal`.
+     - `subject`, `inputs`, and `intermediate` (steps: text, value, rounding).
+     - `expected` (field → `{ value, precision }`) and `stored` (optional: column → 2-decimal text, BR8).
+     - `approved_by`, `approved_on` (ISO date), and `change_reason` (a non-empty text).
+     A first approval names its source, for example "first approval, #431". BR15a applies to
+     added and changed cases.
    - A retired case keeps its `id` and gets `retired: { reason, approved_on }`. The runner does
      not run it. Nobody deletes a case.
 3. **Pure helper (BR19).** `resolveModelSafetyStock` in `forecast.formula.utils.ts`. Input: engine
@@ -66,7 +68,9 @@ Status: Accepted (2026-11-26, T15; proposed 2026-11-26, branch `feature/golden-f
    - a changed case needs a non-empty `change_reason` and an `approved_on` that differ from base;
    - a removed case fails (retire it instead);
    - with `--labels-env <NAME>` (CI only): the script reads a JSON array of label names from that
-     environment variable. A change under the folder needs the label `golden-fixture-approved`.
+     environment variable. Any changed path under the folder needs the label
+     `golden-fixture-approved`: a runner and set metadata count, not only cases (review F1).
+   - a set above 1,000,000 bytes fails before parsing (review F4).
      The script parses the value as data and never passes it to a shell.
    Tests: `scripts/__tests__/check-golden-fixtures.test.ts`.
 7. **CI wiring.** `sop-gate.yml` adds `labeled` and `unlabeled` to the `pull_request` types. The

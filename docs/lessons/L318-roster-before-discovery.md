@@ -17,8 +17,8 @@ steps 0–4").
 
 ## Rule
 
-When the user starts a Standard or Full job with a phase skill, run `start-feature` steps 0–4
-first, the roster included, then the phase skill.
+A user can start a Standard or Full job with a phase skill. Then run `start-feature` steps 0–4
+first. Ask the roster in step 4. Then load the phase skill.
 
 ## Guard
 

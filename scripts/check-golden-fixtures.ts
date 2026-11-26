@@ -7,6 +7,8 @@
 
 export const GOLDEN_DIR = "apps/api/src/test/golden";
 export const APPROVAL_LABEL = "golden-fixture-approved";
+/** A golden set above this size fails before parsing, so a PR cannot exhaust the CI runner. */
+export const MAX_SET_BYTES = 1_000_000;
 
 /** Golden JSON sets of one revision: path → parsed set, or `null` when the path is missing. */
 export type GoldenSnapshot = Record<string, { cases: unknown[] } | null>;
@@ -34,10 +36,18 @@ const casesById = (set: { cases: unknown[] } | null | undefined): Map<string, Ca
     return map;
 };
 
-/** BR13, BR15, BR15a, BR15b. `labels` is `null` outside CI. */
-export function checkGoldenChanges(base: GoldenSnapshot, head: GoldenSnapshot, labels: string[] | null): string[] {
+/**
+ * BR13, BR15, BR15a, BR15b. `labels` is `null` outside CI. `changedPaths` lists every changed
+ * path under the golden folder (runners and metadata included), so any change needs the label.
+ */
+export function checkGoldenChanges(
+    base: GoldenSnapshot,
+    head: GoldenSnapshot,
+    labels: string[] | null,
+    changedPaths: string[] = [],
+): string[] {
     const errors: string[] = [];
-    let changed = false;
+    let changed = changedPaths.length > 0;
     const paths = [...new Set([...Object.keys(base), ...Object.keys(head)])].sort();
     for (const path of paths) {
         if (canonical(base[path] ?? null) !== canonical(head[path] ?? null)) changed = true;
@@ -91,6 +101,10 @@ function readSnapshot(rev: string, cwd: string): GoldenSnapshot {
         .split("\0")
         .filter((path) => path.endsWith(".json"));
     for (const path of paths) {
+        const size = Number(git(["cat-file", "-s", `${rev}:${path}`], cwd).trim());
+        if (!(size <= MAX_SET_BYTES)) {
+            throw new Error(`${path} at ${rev.slice(0, 9)} has ${size} bytes, above the size limit of ${MAX_SET_BYTES}`);
+        }
         const parsed: unknown = JSON.parse(git(["show", `${rev}:${path}`], cwd));
         const cases = isCase(parsed) && Array.isArray(parsed.cases) ? parsed.cases : [];
         snapshot[path] = { cases };
@@ -98,8 +112,15 @@ function readSnapshot(rev: string, cwd: string): GoldenSnapshot {
     return snapshot;
 }
 
-export function collectGoldenSets(base: string, head: string, cwd: string = process.cwd()): { base: GoldenSnapshot; head: GoldenSnapshot } {
-    return { base: readSnapshot(base, cwd), head: readSnapshot(head, cwd) };
+export function collectGoldenSets(
+    base: string,
+    head: string,
+    cwd: string = process.cwd(),
+): { base: GoldenSnapshot; head: GoldenSnapshot; changedPaths: string[] } {
+    const changedPaths = git(["diff", "--name-only", "-z", "--no-renames", base, head, "--", `${GOLDEN_DIR}/`], cwd)
+        .split("\0")
+        .filter((path) => path !== "");
+    return { base: readSnapshot(base, cwd), head: readSnapshot(head, cwd), changedPaths };
 }
 
 function option(name: string): string | undefined {
@@ -114,7 +135,7 @@ if (import.meta.main) {
         const labelsEnv = option("--labels-env");
         const labels = labelsEnv === undefined ? null : parseLabels(process.env[labelsEnv] ?? "[]");
         const sets = collectGoldenSets(base, head);
-        const errors = checkGoldenChanges(sets.base, sets.head, labels);
+        const errors = checkGoldenChanges(sets.base, sets.head, labels, sets.changedPaths);
         for (const error of errors) console.error(`✗ ${error}`);
         if (errors.length > 0) {
             console.error("golden: a golden fixture change needs a reason and a new approval (rule T13, ADR 0019).");

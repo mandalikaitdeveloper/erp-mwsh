@@ -9,7 +9,7 @@ Rules: S01, S04, S08, S12, S22, D04, D07, D09, A08, A09, T05, T13
 Scope: apps/api (`src/lib/planning/forecast.formula.utils.ts`, `src/modules/application/forecast/internal/forecast.run.shared.ts`, and the tests under `src/test/golden/`, `src/test/arch/`, `src/test/forecast/`, `src/test/prodev/forecast/`), plus `scripts/check-golden-fixtures.ts`, `package.json`, and `.github/workflows/sop-gate.yml`. 12 files, 1,948 insertions, 22 deletions.
 Skill: backend-security-review
 Findings: none high or medium. L1 (low): `approved_by` and the label record intent, not consent; in solo mode the PR author can set both (abuse case AB3, ADR 0019 Consequences). L2 (low): the CI step parses JSON from the PR head on the runner; a very large fixture file costs runner memory only (the job has `timeout-minutes: 5`, read-only token).
-Remediation: none needed. L1 is a documented limit; the user's answer in the plan stays the proof of approval. L2 has no effect outside the runner.
+Remediation: L1 needs none; it is a documented limit, and the user's answer in the plan stays the proof of approval. L2 fixed after CODE review r1 (F4): a golden set above 1,000,000 bytes fails before parsing. CODE review r1 F1 (label for any changed path under the folder) fixed in the same commit; both have script tests.
 Re-review: forecast tests 1755 pass 0 fail (T7); golden runner 20 pass and storage test 6 pass (T8); arch 74 pass (T9); script tests 258 pass, `typecheck:scripts` 0 (T10, T11); prodev forecast 14 pass (T12); API `tsc` 0 errors; `check:conventions` 0 error; `check:security` PASS (21 changed files, 1 security scope) on `785f6d344`.
 Status: PASS
 

@@ -157,7 +157,8 @@ Use a golden fixture set for a critical calculation with business-approved examp
 3. Record each intermediate step and its rounding. Give each expected value a precision.
 4. Ask the business owner to approve the values. Record `approved_by`, `approved_on`, and `change_reason`.
 5. Add a database test when a case has `stored` values.
-6. Run `bun run check:arch` and `bun run check:golden` from the repo root.
+6. Run `bun run --cwd apps/api check:arch` from the repo root.
+7. Run `bun run check:golden` from the repo root.
 
 To change a value, write a new `change_reason` and `approved_on`, and get a new approval.
 Never delete a case; add `retired` with a reason and a date. The PR needs the label

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import {
     APPROVAL_LABEL,
     GOLDEN_DIR,
+    MAX_SET_BYTES,
     checkGoldenChanges,
     collectGoldenSets,
     parseLabels,
@@ -112,6 +113,14 @@ describe("checkGoldenChanges", () => {
         expect(checkGoldenChanges({}, snapshot([goldenCase("MSS-AC5")]), [APPROVAL_LABEL])).toEqual([]);
     });
 
+    test("a changed runner or set metadata without a case change still needs the label (review F1)", () => {
+        const same = snapshot([goldenCase("MSS-AC5")]);
+
+        const errors = checkGoldenChanges(same, same, ["bug"], [`${GOLDEN_DIR}/model-safety-stock.golden.test.ts`]);
+
+        expect(errors.join("\n")).toContain(APPROVAL_LABEL);
+    });
+
     test("no golden change needs no label (AC16)", () => {
         const same = snapshot([goldenCase("MSS-AC5")]);
 
@@ -158,11 +167,22 @@ describe("git integration", () => {
     git("commit", "-q", "-m", "add golden");
     const head = git("rev-parse", "HEAD");
 
-    test("collects the golden sets of base and head", () => {
+    test("collects the golden sets and the changed golden paths of base and head", () => {
         const sets = collectGoldenSets(base, head, repo);
 
         expect(sets.base).toEqual({});
         expect(Object.keys(sets.head)).toEqual([SET]);
+        expect(sets.changedPaths.sort()).toEqual([`${GOLDEN_DIR}/model-safety-stock.golden.test.ts`, SET]);
+    });
+
+    test("a golden set above the size limit fails before parsing (review F4)", () => {
+        write(`${GOLDEN_DIR}/huge.json`, `{"cases":[],"pad":"${"x".repeat(MAX_SET_BYTES)}"}`);
+        git("add", ".");
+        git("commit", "-q", "-m", "huge set");
+        const huge = git("rev-parse", "HEAD");
+
+        expect(() => collectGoldenSets(base, huge, repo)).toThrow("size limit");
+        git("reset", "-q", "--hard", head);
     });
 
     test("a hostile label from the environment is data: no shell runs and the check fails", () => {
