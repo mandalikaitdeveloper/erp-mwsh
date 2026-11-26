@@ -128,6 +128,12 @@ describe("poNumberChange", () => {
             from: "PO-202611-0007", to: "PO-202610-000050", automatic: false,
         });
     });
+    // Q3 (live QA): the summary waits for six digits; a partial number is never shown as the new number.
+    it.each(["", "1234", "12345"])("is the prefix of the picked month with an ellipsis while the manual number has %j digits", (digits) => {
+        expect(poNumberChange({ ...stored, poDate: "2026-10-31", manualDigits: digits })).toEqual({
+            from: "PO-202611-0007", to: "PO-202610-…", automatic: false,
+        });
+    });
     it("is null when the manual 6-digit number equals the stored number", () => {
         expect(poNumberChange({ poNumber: "PO-202611-000007", poDate: "2026-11-03", manualDigits: "000007" })).toBeNull();
     });

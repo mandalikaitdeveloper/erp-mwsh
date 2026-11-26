@@ -191,6 +191,19 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(await within(field!).findByText(message)).toBeDefined();
     });
 
+    // Q3 (live QA): the summary shows the prefix until six digits are typed, not the partial number.
+    test("the summary keeps the prefix while the manual number has four digits (Q3)", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
+        fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: "1234" } });
+
+        const summary = screen.getByLabelText("Ringkasan amend");
+        expect(summary.textContent).toContain("PO-202611-0007 → PO-202610-…");
+        expect(summary.textContent).not.toContain("PO-202610-1234");
+    });
+
     test("the summary lists the PO date and the PO number as before and after values", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
