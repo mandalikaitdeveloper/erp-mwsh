@@ -38,7 +38,7 @@ A hook could enforce more, but flow §8.2 bans hooks. An explicit check, for exa
 |---|---|---|---|---|---|---|---|
 | T1 | docs | ARC | docs | `AGENTS.md` | `lessons-learned` | `bun run check:workflow`; `rg -n "Boot sequence" AGENTS.md` shows one hit before `## Project` | – |
 | T2 | docs | ARC | docs | `docs/lessons/` (one lesson: probe result and the hook ban) | `lessons-learned` | `lessons-learned check` passes; hand-off row: stop, DESIGN review by another model family | T1 |
-| T3 | docs | ARC | docs | `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/lessons/L316-fast-path-skill-skips-plan-stop.md` (Guard) | `lessons-learned` | `bun run check:workflow`; `rg -n "Plan stop" .agents/skills/backend-dev-flow/SKILL.md .agents/skills/frontend-dev-flow/SKILL.md` hits both Fast path lines; `lessons.ts check` | T1, T2 |
+| T3 | docs | ARC | docs | `.agents/skills/backend-dev-flow/SKILL.md`, `.agents/skills/frontend-dev-flow/SKILL.md`, `docs/lessons/L316-fast-path-skill-skips-plan-stop.md` (Guard) | `lessons-learned` | `bun run check:workflow`; `rg -n "Plan stop" .agents/skills/backend-dev-flow/SKILL.md .agents/skills/frontend-dev-flow/SKILL.md` hits both Fast path lines; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | T1, T2 |
 
 ## Execution Context
 
