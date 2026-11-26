@@ -106,3 +106,5 @@ Notes:
 | review-DESIGN | r2 | codex:gpt-6-luna (high) | 8be66abeb | Orca worker `ctx_b36bcfea5102` | REVISE, 2 medium open | same file, Round 2 |
 | review-DESIGN | r3 | codex:gpt-6-luna (high) | 81b606a51 | Orca worker `ctx_b3a713ef5b1d` | APPROVED, 0 open | same file, Round 3 |
 | self-review ARC | – | claude:opus | b57c71b6d → plan commit | feature-plan checklist | pass | Owner, REQUIRED SKILL, Rules, Verification per task; groups end with self-review and hand-off; AC1–AC21 mapped (AC21a in plan 1a); no two tracks share a path (plan 1a writes `features/item/components/` after this plan merges); S01 owner decision in N2 |
+| review-PLAN | r1 | codex:gpt-6-luna (high) | 088206e95 | Orca worker `ctx_1f94b37bb027` | REVISE, 4 medium open | `docs/reviews/2026-11-27-item-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna (high) | 1b314d4a7 | Orca worker `ctx_e85800fba76e` | APPROVED, 0 open | same file, Round 2 |
