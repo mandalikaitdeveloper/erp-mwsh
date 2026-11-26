@@ -23,9 +23,9 @@ Modules: `-`
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `docs/lessons/` (10 files L289, L298 to L300, L310 to L315 removed; `README.md` rows), `docs/testing/large-data-benchmark.md` (L299, L300 lines) | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; each id cited in its owner file (`rg -n "L289\|L298…"`, N1) | – |
+| T1 | docs | ARC | docs | `docs/lessons/` (10 files L289, L298 to L300, L310 to L315 removed; `README.md` rows), `docs/testing/large-data-benchmark.md` (L299, L300 lines) | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; each id cited in its owner file (`rg -n -e L289 -e L298 -e L299 -e L300 -e L310 -e L311 -e L312 -e L313 -e L314 -e L315` over the owner files of N1) | – |
 | T2 | docs | ARC | docs | `docs/lessons/` (L301 to L304 removed; `README.md` rows), `.agents/skills/orchestrator/references/review-loop.md`, `.agents/skills/orchestrator/references/worker-spec.md`, `.agents/prompt-review.md`, `.agents/skills/backend-database/references/performance.md` | `lessons-learned` | `lessons.ts check` passes; `bun run check:workflow` 0 error; each new line has 20 words or fewer | T1 |
-| T3 | docs | ARC | docs | `docs/lessons/` (L305 to L309 removed; `README.md` rows), `.agents/skills/frontend-api-client/references/client.md` | `lessons-learned` | `lessons.ts check` passes; `rg -n "L305\|L306\|L307\|L308\|L309" .agents/skills/frontend-api-client/references/client.md` hits 5 lines; hand-off: stop, CODE review by another model family | T2 |
+| T3 | docs | ARC | docs | `docs/lessons/` (L305 to L309 removed; `README.md` rows), `.agents/skills/frontend-api-client/references/client.md` | `lessons-learned` | `lessons.ts check` passes; `rg -n -e L305 -e L306 -e L307 -e L308 -e L309 .agents/skills/frontend-api-client/references/client.md` hits 5 lines; hand-off: stop, CODE review by another model family | T2 |
 
 Notes:
 - N1: Fold table (Decision, owner file → section, new or changed line). Every new or changed line ends with its id.
