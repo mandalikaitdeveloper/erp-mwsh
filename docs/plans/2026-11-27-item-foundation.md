@@ -86,8 +86,8 @@ Notes:
 - Team mode: `solo`
 - Positions: `SA=developer; ARC=developer; BE=developer; FE=developer; QA=developer`
 - QA report: `docs/qa/2026-11-27-item.md`, written in plan 1a for the whole branch (N6)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `3a2dd7c7d`
+- Fork SHA (track worktrees start here): `3a2dd7c7d`
 - Base commit: `ec7621431`
 - Environment per track (owner, dev database, test database, Redis, command scope):
   - contract: feature worktree; `flamboyan_item_contract` / `flamboyan_item_contract_test`; Redis 6380 index 14 (`.env`), 12 (`.env.test`); migration and `packages/shared` commands
@@ -117,3 +117,4 @@ Notes:
 | smoke | – | claude:haiku (Orca 1.4.277, Claude 2.1.325) | ec7621431 | Orca worker `ctx_8232abca9e1b`, worker probe | pass | same checks pass; ran one extra read-only command (`team:whoami`) not in the spec |
 | contract phase A | T3 | claude:sonnet | 0f6018f6b → uncommitted | Orca worker `ctx_d24c7b7b5631`; `bunx prisma validate` exit 0 | checkpoint | `schema.prisma` +85 lines; partial and GIN indexes declared in the schema (accepted: avoids DROP proposals later) |
 | contract SQL | T3 | claude:opus (orchestrator) | uncommitted | `migrate diff --from-config-datasource --to-schema` into `20261127120000_item_module` | exit 0 | 113 lines; 3 unintended `DROP INDEX` (hand-written partial uniques of earlier migrations) for phase B to remove; ownership row adds `apps/api/src/test/setup.ts` |
+| contract | T3 | claude:sonnet | 8f31d2a46 → 3a2dd7c7d | Orca follow-up `ctx_d4b4aabc13f5`; migrate deploy dev+test; `test:migration`; shared gate; api gate; web typecheck; check:parity; turbo typecheck (heap 8192, L067) | succeeded | 3 unintended DROP INDEX removed (orchestrator recheck: 0 DROP); RED shown for shared tests and AC17; CHECK RED not shown (L214 forbids hand constraint edits), CHECK refusals tested GREEN; worker also wrote `permission-dependencies.ts`, `permission-levels.ts` (tsc requires a row per key; accepted); seed unchanged (no seed role holds an inventory key); orchestrator rerun `bun test src/item` 27 pass. List response = `PaginatedResponse<ResponseItemDTO>` (`packages/shared/src/types.ts:1`) |
