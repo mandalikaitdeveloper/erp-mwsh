@@ -123,6 +123,9 @@ belongs to `frontend-route` and `frontend-auth`.
 `RouteError`, `GenericReportActions`, form wrappers. Reuse them. A pattern used twice becomes a
 shared component (`src/components/ui/` for primitives, `src/components/` for composites).
 
+- When a `CardHeader` uses `flex flex-col`, add `items-stretch`; its base `items-start` keeps children content-wide (L329).
+- When the header and content of a `Card` set their own padding, add `gap-0 py-0` to the `Card` (L329).
+
 ## States (FU04)
 
 Every data view shows loading, empty, and error states.

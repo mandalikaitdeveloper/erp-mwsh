@@ -22,9 +22,9 @@ When a CardHeader uses flex-col, add items-stretch; its base items-start keeps c
 
 ## Guard
 
-None yet. Fixed in `stock-section.tsx` (`items-stretch`) and with `gap-0 py-0` on the Stok and Transfer Stok cards
-(commits `35e7eacb6` and `33add0445`). Follow-up: add the two notes to `frontend-ui` → Shared composites on a `docs/`
-branch. A skill edit needs a reviewer of another model family (flow §2.0).
+`.agents/skills/frontend-ui/SKILL.md` → Shared composites holds both rules (issue #502). The fixes are in
+`stock-section.tsx` (`items-stretch`) and `gap-0 py-0` on the Stok and Transfer Stok cards (commits `35e7eacb6` and
+`33add0445`).
 
 ## Evidence
 
