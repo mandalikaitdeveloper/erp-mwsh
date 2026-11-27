@@ -134,7 +134,7 @@ Floorplan: wizard page (DS-W), as the FG and RM import pages: upload, preview ta
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Filters Satuan, Others; FG: Ukuran, Gender | `unit`, `is_others`, `size`, `gender` | `GET /api/app/item/{fg,rm}?unit_id&is_others&size_id&gender` | read | AC29 |
+| Filters Satuan, Others; FG: Ukuran, Gender | `unit`, `is_others`, `size`, `gender` | `GET /api/app/item/{fg,rm}?unit_id&is_others&size&gender` | read | AC29 |
 | Atur Ulang | – | clears search and filters (URL) | read | AC29 |
 | Ubah Status (row menu) | `status` | `PATCH /api/app/item/{fg,rm}/status` with one id | write | AC8 |
 | Hapus Permanen (row menu, tab Sampah) | `sku`, `name` | ConfirmDialog → `DELETE /api/app/item/{fg,rm}/:id/permanent` | delete | AC28 |

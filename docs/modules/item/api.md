@@ -32,7 +32,7 @@ Wire names: `sku` replaces `code` and `barcode` (user, 2026-11-27). The request 
 | `view` | `main` (live, not DISCONTINUE), `discontinue` (live, DISCONTINUE), `trash` | `main` |
 | `search` | part of `sku`, `name`, unit name, or category name, case-insensitive (BR27) | – |
 | `category_id`, `status`, `unit_id`, `is_others` | an item category id; one `ItemStatus` value; a unit id; true or false | – |
-| `size_id`, `gender` | FG only: a size id; one `GENDER` value (an RM request with them answers 422) | – |
+| `size`, `gender` | FG only: a size value (integer; `finish_good_sizes.size` is unique, and the size lookup returns values without ids); one `GENDER` value (an RM request with them answers 422) | – |
 | `sortBy` | `sku`, `name`, `category`, `status`, `updated_at`, `created_at` (D05) | `updated_at` |
 | `sortOrder` | `asc`, `desc` | `desc` |
 
