@@ -27,6 +27,13 @@ export function useRmItems(params: QueryItemDTO) {
   return useQuery(itemRmQueries.list(params));
 }
 
+const RM_TRASH_COUNT_QUERY: QueryItemDTO = { view: "trash", page: 1, take: 1 };
+
+/** The whole Trash count of the type, without the list filters (DS-B06). Runs only while a filter narrows Sampah. */
+export function useRmTrashTotal(enabled: boolean) {
+  return useQuery({ ...itemRmQueries.list(RM_TRASH_COUNT_QUERY), enabled });
+}
+
 export function useRmItem(id: string | undefined) {
   return useQuery({
     queryKey: itemRmQueries.detail(id ?? "").queryKey,
@@ -35,24 +42,29 @@ export function useRmItem(id: string | undefined) {
 }
 
 // Every RM write refreshes the RM root and the category lookup: a save can create a category (BR8).
+// A save can also create a unit (BR21); its key is the query key of the Satuan picker (use.unit-picker).
 function useInvalidateItemRm() {
   const qc = useQueryClient();
-  return () => {
+  return (...extraKeys: string[]) => {
     void qc.invalidateQueries({ queryKey: [ITEM_RM_KEY], type: "all" });
     void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
+    extraKeys.forEach((key) => void qc.invalidateQueries({ queryKey: [key], type: "all" }));
   };
 }
+
+const UNIT_PICKER_KEY = "master.unit";
 
 // ─── WRITE ─────────────────────────────────────────────────────────
 export function useFormRmItem() {
   const setNotif = useSetAtom(notificationAtom);
+  const qc = useQueryClient();
   const invalidate = useInvalidateItemRm();
 
   const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateRmItemDTO>({
     mutationFn: (body) => rmService.create(body),
     onSuccess: () => {
       setNotif({ title: "Tambah Item RM", message: "Item RM ditambahkan" });
-      invalidate();
+      invalidate(UNIT_PICKER_KEY);
     },
   });
 
@@ -60,11 +72,24 @@ export function useFormRmItem() {
     mutationFn: ({ id, body }) => rmService.update(id, body),
     onSuccess: () => {
       setNotif({ title: "Ubah Item RM", message: "Item RM diperbarui" });
-      invalidate();
+      invalidate(UNIT_PICKER_KEY);
     },
   });
 
-  return { create, update };
+  // Muat Ulang after a stale version: the row as the server holds it now, read past the cache (DS-M07).
+  const reload = (id: string) => qc.query({ ...itemRmQueries.detail(id), staleTime: 0 });
+
+  // The list refetch after a confirmed save. A failure returns false: it never throws and never toasts (DS-M07).
+  const refreshAfterSave = async (): Promise<boolean> => {
+    try {
+      await qc.refetchQueries({ queryKey: [ITEM_RM_KEY], type: "active" }, { throwOnError: true });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return { create, update, reload, refreshAfterSave };
 }
 
 // ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
@@ -79,7 +104,7 @@ export function useActionRmItem() {
       setNotif({ title: "Hapus Item RM", message: "Item dipindah ke Sampah" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal memindahkan item ke Sampah" }),
+    onError: () => setError({ message: "Item belum dipindah ke Sampah. Coba lagi." }),
   });
 
   const restore = useMutation<ResponseItemDTO, ApiClientError, string>({
@@ -88,7 +113,7 @@ export function useActionRmItem() {
       setNotif({ title: "Pulihkan Item RM", message: "Item dipulihkan" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal memulihkan item" }),
+    onError: () => setError({ message: "Item belum dipulihkan. Coba lagi." }),
   });
 
   const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
@@ -97,7 +122,7 @@ export function useActionRmItem() {
       setNotif({ title: "Kosongkan Sampah", message: "Sampah item RM dikosongkan" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal mengosongkan Sampah" }),
+    onError: () => setError({ message: "Sampah belum dikosongkan. Coba lagi." }),
   });
 
   const bulkStatus = useMutation<ResponseBulkStatusItemDTO, ApiClientError, BulkStatusItemDTO>({
@@ -106,7 +131,7 @@ export function useActionRmItem() {
       setNotif({ title: "Ubah Status Item RM", message: "Status item diubah" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal mengubah status item" }),
+    onError: () => setError({ message: "Status item belum diubah. Coba lagi." }),
   });
 
   const bulkOthers = useMutation<ResponseBulkOthersItemDTO, ApiClientError, BulkOthersItemDTO>({
@@ -115,7 +140,7 @@ export function useActionRmItem() {
       setNotif({ title: "Tandai Others", message: "Others item diubah" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal mengubah Others item" }),
+    onError: () => setError({ message: "Others item belum diubah. Coba lagi." }),
   });
 
   const permanentDelete = useMutation<{ count: number }, ApiClientError, string>({
@@ -124,7 +149,7 @@ export function useActionRmItem() {
       setNotif({ title: "Hapus Permanen", message: "Item dihapus permanen" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal menghapus item secara permanen" }),
+    onError: () => setError({ message: "Item belum dihapus permanen. Coba lagi." }),
   });
 
   return { trash, restore, cleanTrash, bulkStatus, bulkOthers, permanentDelete };

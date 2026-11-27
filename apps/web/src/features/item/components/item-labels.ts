@@ -39,7 +39,18 @@ export const ITEM_VIEW_TABS: ReadonlyArray<{ view: ItemView; label: string }> = 
   { view: "trash", label: "Sampah" },
 ];
 
+/** Sentence case for messages and empty states: the first letter in capitals (W02). */
+export function sentenceCase(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export const ITEM_ENTITY_LABEL: Record<ItemListType, string> = {
   fg: "Produk",
   rm: "Bahan Baku",
+};
+
+/** The row action that opens the edit flow of one item (DS-G04). */
+export const ITEM_EDIT_LABEL: Record<ItemListType, string> = {
+  fg: "Ubah Produk",
+  rm: "Ubah Bahan Baku",
 };

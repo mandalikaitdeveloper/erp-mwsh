@@ -22,7 +22,7 @@ export function ImportProgressSection({ status }: ImportProgressSectionProps) {
         <ProgressItem label="Gagal" value={String(status.failed)} />
       </dl>
       {status.state === "failed" && (
-        <p role="alert" className="text-sm text-destructive">{status.failed_reason ?? "Import gagal."}</p>
+        <p role="alert" className="text-sm text-destructive">{status.failed_reason ?? "Import gagal. Periksa file lalu unggah lagi."}</p>
       )}
     </section>
   );

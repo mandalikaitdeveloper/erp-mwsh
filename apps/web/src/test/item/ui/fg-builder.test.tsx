@@ -2,14 +2,16 @@
 import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { FgBuilderPage } from "@/features/item/fg/builder/components/fg-builder-page";
+import { FgBuilderPanelHost } from "@/features/item/fg/builder/components/fg-builder-panel-host";
+import { validateFgListSearch } from "@/features/item/fg/builder/builder-search";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import {
-  useActionFgItem, useActionFgItemReport, useFgItem, useFgItems, useFormFgItem,
+  useActionFgItem, useActionFgItemReport, useFgItem, useFgItems, useFgTrashTotal, useFormFgItem,
 } from "@/features/item/fg/use.fg";
-import { useActionRmItem, useActionRmItemReport, useFormRmItem, useRmItems } from "@/features/item/rm/use.rm";
-import { validateItemListSearch } from "@/features/item/item-search";
+import {
+  useActionRmItem, useActionRmItemReport, useFormRmItem, useRmItems, useRmTrashTotal,
+} from "@/features/item/rm/use.rm";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { ApiClientError } from "@/lib/api";
@@ -26,8 +28,10 @@ const state = vi.hoisted(() => ({
 
 // The router returns the search after the route's validateSearch, so the mock does the same.
 vi.mock("@tanstack/react-router", () => ({
-  useSearch: () => validateItemListSearch(state.search),
+  useSearch: () => validateFgListSearch(state.search),
   useNavigate: () => state.navigate,
+  // The panel guard reads the router blocker. No navigation is blocked in these tests.
+  useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => <a href={to} {...rest}>{children}</a>,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -41,11 +45,13 @@ vi.mock("@/features/item/fg/use.fg", () => ({
   useFgItems: vi.fn(),
   useFgItem: vi.fn(),
   useFormFgItem: vi.fn(),
+  useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
 }));
 vi.mock("@/features/item/rm/use.rm", () => ({
   useRmItems: vi.fn(),
+  useRmTrashTotal: vi.fn(),
   useFormRmItem: vi.fn(),
   useActionRmItem: vi.fn(),
   useActionRmItemReport: vi.fn(),
@@ -103,17 +109,21 @@ beforeEach(() => {
   vi.mocked(useFormFgItem).mockReturnValue({
     create: mutationStub(state.create),
     update: mutationStub(state.update),
+    refreshAfterSave: vi.fn(async () => true),
   } as unknown as ReturnType<typeof useFormFgItem>);
   vi.mocked(useFgItem).mockReturnValue(queryStub(undefined) as unknown as ReturnType<typeof useFgItem>);
   vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()])) as unknown as ReturnType<typeof useFgItems>);
+  vi.mocked(useFgTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useFgTrashTotal>);
   vi.mocked(useActionFgItem).mockReturnValue(listActions as unknown as ReturnType<typeof useActionFgItem>);
   vi.mocked(useActionFgItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionFgItemReport>);
   vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+  vi.mocked(useRmTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useRmTrashTotal>);
   vi.mocked(useActionRmItem).mockReturnValue(listActions as unknown as ReturnType<typeof useActionRmItem>);
   vi.mocked(useActionRmItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionRmItemReport>);
   vi.mocked(useFormRmItem).mockReturnValue({
     create: mutationStub(vi.fn(async () => ({}))),
     update: mutationStub(vi.fn(async () => ({}))),
+    refreshAfterSave: vi.fn(async () => true),
   } as unknown as ReturnType<typeof useFormRmItem>);
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
   vi.mocked(useUnitSelector).mockReturnValue(
@@ -132,17 +142,31 @@ function mockItem(overrides: Parameters<typeof itemRow>[0] = {}) {
   );
 }
 
+/** The FG list with the panel host, as the route renders them. */
+function renderList() {
+  return render(<><ItemListPage type="fg" /><FgBuilderPanelHost /></>);
+}
+
+// The panel alone: the list behind it would repeat the SKU and the item code as text.
 function renderCreate() {
-  return render(<FgBuilderPage id={undefined} />);
+  state.search = { panel: "create" };
+  return render(<FgBuilderPanelHost />);
 }
 
 function renderEdit() {
   mockItem({ version: 3 });
-  return render(<FgBuilderPage id={GOR_ID} />);
+  state.search = { panel: "edit", id: GOR_ID };
+  return render(<FgBuilderPanelHost />);
 }
 
+/** The search update that a navigate call passes. The router applies it to the current search. */
+function searchOf(call: unknown) {
+  return (call as { search: (prev: Record<string, unknown>) => Record<string, unknown> }).search;
+}
+
+// A required field's label carries the mark "*" (DS-O01), so the match is on the label text, not the exact name.
 function typeInto(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(screen.getByLabelText(label, { exact: false }), { target: { value } });
 }
 
 function pickOption(comboboxName: string, optionName: string) {
@@ -163,20 +187,26 @@ async function pickGender(label: string) {
   fireEvent.click(await screen.findByRole("option", { name: label }));
 }
 
-// The name of the current step, from its step list item.
+// The name of the current step, from its step list item (the step number is not part of the name).
 function currentStep() {
   const list = screen.getByRole("list", { name: "Langkah pembuatan produk" });
-  return list.querySelector('[aria-current="step"] span')?.textContent;
+  return list.querySelector('[aria-current="step"]')?.textContent?.replace(/^\d+/, "");
 }
 
-// Clicks Lanjut and waits until the page shows the named step.
+// Clicks Lanjut and waits until the panel shows the named step.
 async function goNext(stepName: string) {
   fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
   await waitFor(() => expect(currentStep()).toBe(stepName));
 }
 
+// Clicks Tinjau on the Detail step and waits for the read-only summary.
+async function goTinjau() {
+  fireEvent.click(screen.getByRole("button", { name: "Tinjau" }));
+  await screen.findByRole("region", { name: "Tinjau" });
+}
+
 function save() {
-  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+  fireEvent.click(screen.getByRole("button", { name: /^(Tambah|Simpan)$/ }));
 }
 
 // Fills the Identitas step with an existing category and unit.
@@ -193,63 +223,147 @@ async function fillDetail() {
   await pickGender("Wanita");
 }
 
-describe("AC21a Tambah opens the FG Builder (BR19)", () => {
-  it("links the FG list Tambah to the FG Builder page", () => {
-    render(<ItemListPage type="fg" />);
-
-    expect(screen.getByRole("link", { name: "Tambah" }).getAttribute("href")).toBe("/item/fg/builder");
-  });
-
-  it("opens the RM create dialog from the RM list Tambah", async () => {
-    render(<ItemListPage type="rm" />);
+describe("AC21a Tambah opens the FG Builder side panel (BR19)", () => {
+  it("opens the create panel through the URL from the FG list Tambah", () => {
+    renderList();
 
     fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
 
-    expect(await screen.findByRole("heading", { name: "Tambah Raw Material" })).toBeTruthy();
+    expect(state.navigate).toHaveBeenCalledTimes(1);
+    const next = searchOf(state.navigate.mock.calls[0][0])({ view: "ALL", page: 2 });
+    expect(next).toMatchObject({ view: "ALL", page: 2, panel: "create" });
   });
 
-  it("shows the three steps Identitas, Detail, and Review on the create page", () => {
+  it("shows the title Produk Baru and the three steps Identitas, Detail, and Tinjau", () => {
     renderCreate();
 
+    expect(screen.getByRole("dialog", { name: "Produk Baru" })).toBeTruthy();
     const steps = screen.getByRole("list", { name: "Langkah pembuatan produk" });
     expect(within(steps).getAllByRole("listitem")).toHaveLength(3);
     expect(within(steps).getByText("Identitas")).toBeTruthy();
     expect(within(steps).getByText("Detail")).toBeTruthy();
-    expect(within(steps).getByText("Review")).toBeTruthy();
+    expect(within(steps).getByText("Tinjau")).toBeTruthy();
   });
 
-  it("opens the edit page from the FG row Ubah action (BR19)", async () => {
-    render(<ItemListPage type="fg" />);
+  it("reopens the edit panel from panel=edit&id on a reload", async () => {
+    renderEdit();
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih Aksi untuk ${GOR_NAME}` }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah" }));
+    expect(await screen.findByRole("dialog", { name: "Ubah Produk GOR-30" })).toBeTruthy();
+    expect(screen.getByText("GOR-30")).toBeTruthy();
+  });
 
-    await waitFor(() => expect(state.navigate.mock.calls).toEqual([[{ to: "/item/fg/builder", search: { id: GOR_ID } }]]));
+  it("opens the edit panel from the FG row Ubah action (BR19)", async () => {
+    renderList();
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Pilih aksi untuk GOR-30" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Produk" }));
+
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledTimes(1));
+    const next = searchOf(state.navigate.mock.calls[0][0])({ view: "ALL" });
+    expect(next).toMatchObject({ panel: "edit", id: GOR_ID });
+  });
+
+  it("shows the Alert with Muat Ulang when the item fails to load in edit mode", async () => {
+    const item = queryStub(undefined, { isError: true });
+    vi.mocked(useFgItem).mockReturnValue(item as unknown as ReturnType<typeof useFgItem>);
+    state.search = { panel: "edit", id: GOR_ID };
+    renderList();
+
+    expect(await screen.findByText("Item Gagal Dimuat")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+
+    expect(item.refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("DS-O05 close of the FG Builder panel", () => {
+  it("asks Buang perubahan? on Batal with changed data and keeps the panel", async () => {
+    renderCreate();
+
+    typeInto(SKU_LABEL, "GOR-30");
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+
+    expect(await screen.findByRole("dialog", { name: "Buang perubahan?" })).toBeTruthy();
+    expect(state.navigate).not.toHaveBeenCalled();
+  });
+
+  it("closes at once on Batal when nothing changed, and keeps the list filter", () => {
+    renderCreate();
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+
+    expect(state.navigate).toHaveBeenCalledTimes(1);
+    expect(searchOf(state.navigate.mock.calls[0][0])({ view: "ALL", panel: "create" })).toEqual({ view: "ALL" });
   });
 });
 
 describe("AC1 create through the steps (BR1, BR5, BR6)", () => {
-  it("creates an FG item with the create body and returns to the FG list", async () => {
+  it("creates an FG item from Tambah on the Tinjau step and closes the panel", async () => {
     renderCreate();
 
     fillIdentitas();
     await goNext("Detail");
     await fillDetail();
-    await goNext("Review");
+    await goTinjau();
     save();
 
-    await waitFor(() => expect(state.navigate.mock.calls).toEqual([[{ to: "/item/fg", search: validateItemListSearch({}) }]]));
-    expect(state.create.mock.calls).toEqual([[{
+    await waitFor(() => expect(state.create).toHaveBeenCalledTimes(1));
+    expect(state.create.mock.calls[0]?.[0]).toMatchObject({
       sku: "GOR-30",
       name: GOR_NAME,
       category: "Parfum",
       unit: "PCS",
       status: "ACTIVE",
-      description: "",
       size: 30,
       gender: "WOMEN",
-      is_others: false,
-    }]]);
+    });
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledTimes(1));
+    expect(searchOf(state.navigate.mock.calls[0][0])({ view: "ALL", panel: "create" })).toEqual({ view: "ALL" });
+  });
+});
+
+describe("QA A1 and A2: Tinjau on the Detail step (DS-F05)", () => {
+  it("shows the read-only summary on Tinjau without saving", async () => {
+    renderCreate();
+
+    fillIdentitas();
+    await goNext("Detail");
+    await fillDetail();
+    await goTinjau();
+
+    const summary = screen.getByRole("region", { name: "Tinjau" });
+    expect(within(summary).getByText("GOR-30")).toBeTruthy();
+    expect(within(summary).getByText("Parfum")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lanjut" })).toBeNull();
+    expect(state.create).not.toHaveBeenCalled();
+  });
+
+  it("finishes the create on Tinjau only with Tambah", async () => {
+    renderCreate();
+
+    fillIdentitas();
+    await goNext("Detail");
+    await fillDetail();
+    await goTinjau();
+
+    expect(screen.getByRole("button", { name: "Tambah" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+  });
+
+  it("returns to its step from the summary Ubah action", async () => {
+    renderCreate();
+
+    fillIdentitas();
+    await goNext("Detail");
+    await fillDetail();
+    await goTinjau();
+    // The first Ubah belongs to the Identitas section, the second to Detail.
+    fireEvent.click(screen.getAllByRole("button", { name: "Ubah" })[1]);
+    await waitFor(() => expect(currentStep()).toBe("Detail"));
+
+    await goTinjau();
+    fireEvent.click(screen.getAllByRole("button", { name: "Ubah" })[0]);
+    await waitFor(() => expect(currentStep()).toBe("Identitas"));
   });
 });
 
@@ -261,7 +375,7 @@ describe("AC2a Others in the Detail step (N8)", () => {
     await goNext("Detail");
     await fillDetail();
     fireEvent.click(screen.getByRole("checkbox", { name: "Others" }));
-    await goNext("Review");
+    await goTinjau();
     save();
 
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(1));
@@ -279,7 +393,7 @@ describe("AC23 Satuan, Kategori, and Ukuran creatable; all required (BR21)", () 
     createNew("Satuan", "ROLL");
     await goNext("Detail");
     await fillDetail();
-    await goNext("Review");
+    await goTinjau();
     save();
 
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(1));
@@ -293,7 +407,7 @@ describe("AC23 Satuan, Kategori, and Ukuran creatable; all required (BR21)", () 
     await goNext("Detail");
     createNew("Ukuran", "45");
     await pickGender("Wanita");
-    await goNext("Review");
+    await goTinjau();
     save();
 
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(1));
@@ -314,25 +428,33 @@ describe("AC23 Satuan, Kategori, and Ukuran creatable; all required (BR21)", () 
   });
 });
 
+describe("DS-O01 required marks on the Identitas step", () => {
+  it("marks SKU and Nama as required on create", () => {
+    renderCreate();
+
+    expect(screen.getByRole("textbox", { name: "SKU*" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Nama*" })).toBeTruthy();
+  });
+});
+
 describe("AC3 and AC22 edit loads the item (BR1, BR20)", () => {
-  it("loads the item with the SKU read only and no type field", async () => {
+  it("shows the SKU as plain text and has no type field", async () => {
     renderEdit();
 
-    const sku = await screen.findByLabelText(SKU_LABEL) as HTMLInputElement;
-    expect(sku.value).toBe("GOR-30");
-    expect(sku.readOnly).toBe(true);
+    expect(await screen.findByText("GOR-30")).toBeTruthy();
+    expect(screen.queryByLabelText(SKU_LABEL)).toBeNull();
     expect(screen.queryByLabelText("Tipe")).toBeNull();
   });
 
-  it("saves the edit with the loaded version and without the SKU", async () => {
+  it("saves the edit from Tinjau with the loaded version and without the SKU", async () => {
     renderEdit();
 
-    await screen.findByLabelText(SKU_LABEL);
+    await screen.findByText("GOR-30");
     await goNext("Detail");
-    await goNext("Review");
+    await goTinjau();
     save();
 
-    await waitFor(() => expect(state.navigate.mock.calls).toEqual([[{ to: "/item/fg", search: validateItemListSearch({}) }]]));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledTimes(1));
     expect(state.update.mock.calls).toEqual([[{
       id: GOR_ID,
       body: {
@@ -351,19 +473,19 @@ describe("AC3 and AC22 edit loads the item (BR1, BR20)", () => {
 });
 
 describe("AC20a stale version (BR5)", () => {
-  it("shows the stale message and stays on the page on 409 STALE_VERSION", async () => {
+  it("shows the stale message and stays on the panel on 409 STALE_VERSION", async () => {
     state.update.mockRejectedValueOnce(
       new ApiClientError(409, "Item sudah berubah.", { code: "STALE_VERSION" }),
     );
     renderEdit();
 
-    await screen.findByLabelText(SKU_LABEL);
+    await screen.findByText("GOR-30");
     await goNext("Detail");
-    await goNext("Review");
+    await goTinjau();
     save();
 
     expect(await screen.findByText(STALE_MESSAGE)).toBeTruthy();
-    expect(state.navigate.mock.calls).toEqual([]);
+    expect(state.navigate).not.toHaveBeenCalled();
   });
 });
 
@@ -374,12 +496,12 @@ describe("edit version (D12, F-1)", () => {
     );
     const { rerender } = renderEdit();
 
-    await screen.findByLabelText(SKU_LABEL);
-    // A refetch while the form is open moves the server version to 4. The field values stay from mount.
+    await screen.findByText("GOR-30");
+    // A refetch while the panel is open moves the server version to 4. The field values stay from mount.
     mockItem({ version: 4 });
-    rerender(<FgBuilderPage id={GOR_ID} />);
+    rerender(<FgBuilderPanelHost />);
     await goNext("Detail");
-    await goNext("Review");
+    await goTinjau();
     save();
 
     expect(await screen.findByText(STALE_MESSAGE)).toBeTruthy();
@@ -388,7 +510,7 @@ describe("edit version (D12, F-1)", () => {
   });
 });
 
-describe("double Simpan (F-1)", () => {
+describe("double Tambah (F-1)", () => {
   it("sends one create while the first save is still pending", async () => {
     state.create.mockImplementation(() => new Promise(() => undefined));
     renderCreate();
@@ -396,8 +518,8 @@ describe("double Simpan (F-1)", () => {
     fillIdentitas();
     await goNext("Detail");
     await fillDetail();
-    await goNext("Review");
-    const button = screen.getByRole("button", { name: "Simpan" });
+    await goTinjau();
+    const button = screen.getByRole("button", { name: "Tambah" });
     fireEvent.click(button);
     fireEvent.click(button);
     // Let both submits finish their validation before the check (no fixed wait).

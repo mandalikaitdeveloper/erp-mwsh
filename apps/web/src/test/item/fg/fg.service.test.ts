@@ -81,7 +81,7 @@ describe("fgService.create", () => {
 
         const result = await fgService.create(body);
 
-        expect(apiFetchMock.mock.calls).toEqual([["/item/fg", { method: "POST", json: body }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/item/fg", { method: "POST", json: body, throwOnUnknownOutcome: true }]]);
         expect(result).toEqual(fgItem);
     });
 });
@@ -93,7 +93,7 @@ describe("fgService.update", () => {
 
         const result = await fgService.update(ITEM_ID, body);
 
-        expect(apiFetchMock.mock.calls).toEqual([[`/item/fg/${ITEM_ID}`, { method: "PUT", json: body }]]);
+        expect(apiFetchMock.mock.calls).toEqual([[`/item/fg/${ITEM_ID}`, { method: "PUT", json: body, throwOnUnknownOutcome: true }]]);
         expect(result.version).toBe(4);
     });
 });

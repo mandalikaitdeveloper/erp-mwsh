@@ -4,11 +4,11 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatNumber, formatWib } from "@/lib/utils";
 import {
-  ITEM_GENDER_LABEL, ITEM_STATUS_LABEL, type ItemListType, type ItemStatus,
+  ITEM_EDIT_LABEL, ITEM_GENDER_LABEL, ITEM_STATUS_LABEL, type ItemListType, type ItemStatus,
 } from "../item-labels";
 import { ItemRowActions, type ItemRowActionsProps } from "./row-actions";
 
-interface ItemColumnsProps extends Omit<ItemRowActionsProps, "row"> {
+interface ItemColumnsProps extends Omit<ItemRowActionsProps, "row" | "editLabel"> {
   type: ItemListType;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
@@ -21,9 +21,17 @@ const STATUS_TONE: Record<ItemStatus, string> = {
   DISCONTINUE: "border-border bg-muted text-muted-foreground",
 };
 
+// Column headers are written in title case; the header style applies the visual casing (W02).
 function headerText(label: string) {
   return () => <span className="text-[10px] font-bold uppercase">{label}</span>;
 }
+
+function numericHeader(label: string) {
+  return () => <span className="ml-auto text-right text-[10px] font-bold uppercase">{label}</span>;
+}
+
+// Numbers align right with their header (DS-G03, DS-T02).
+const numericCell = () => "text-right tabular-nums";
 
 function numberOrDash(value: number | null) {
   return value === null ? "—" : formatNumber(value);
@@ -37,8 +45,8 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
   // BR6: the Others flag is on both lists (ui.md, AC2a, AC9).
   const othersColumn: ColumnDef<ResponseItemDTO> = {
     id: "others",
-    meta: { label: "OTHERS" },
-    header: headerText("OTHERS"),
+    meta: { label: "Others" },
+    header: headerText("Others"),
     cell: ({ row }) => {
       const { is_others: isOthers } = row.original;
       return <span>{isOthers === null ? "—" : isOthers ? "Ya" : "Tidak"}</span>;
@@ -48,14 +56,14 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
     ? [
       {
         id: "size",
-        meta: { label: "UKURAN" },
-        header: headerText("UKURAN"),
+        meta: { label: "Ukuran", getCellClassName: numericCell },
+        header: numericHeader("Ukuran"),
         cell: ({ row }) => <span className="tabular-nums">{numberOrDash(row.original.size)}</span>,
       },
       {
         id: "gender",
-        meta: { label: "GENDER" },
-        header: headerText("GENDER"),
+        meta: { label: "Gender" },
+        header: headerText("Gender"),
         cell: ({ row }) => <span>{row.original.gender ? ITEM_GENDER_LABEL[row.original.gender] : "—"}</span>,
       },
       othersColumn,
@@ -63,8 +71,8 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
     : [
       {
         id: "min_stock",
-        meta: { label: "MIN STOCK" },
-        header: headerText("MIN STOCK"),
+        meta: { label: "Min Stock", getCellClassName: numericCell },
+        header: numericHeader("Min Stock"),
         cell: ({ row }) => <span className="tabular-nums">{numberOrDash(row.original.min_stock)}</span>,
       },
       othersColumn,
@@ -74,48 +82,50 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
     {
       id: "sku",
       meta: { label: "SKU" },
+      // The identifier stays visible in every view (DS-G02).
+      enableHiding: false,
       header: sortable("SKU", "sku"),
       cell: ({ row }) => <span className="font-bold text-foreground">{row.original.sku}</span>,
     },
     {
       id: "name",
-      meta: { label: "NAMA" },
-      header: sortable("NAMA", "name"),
+      meta: { label: "Nama" },
+      header: sortable("Nama", "name"),
       cell: ({ row }) => <span>{row.original.name}</span>,
     },
     {
       id: "category",
-      meta: { label: "KATEGORI" },
-      header: headerText("KATEGORI"),
+      meta: { label: "Kategori" },
+      header: headerText("Kategori"),
       cell: ({ row }) => <span>{row.original.category.name}</span>,
     },
     {
       id: "unit",
-      meta: { label: "SATUAN" },
-      header: headerText("SATUAN"),
+      meta: { label: "Satuan" },
+      header: headerText("Satuan"),
       cell: ({ row }) => <span>{row.original.unit}</span>,
     },
     ...typeColumns,
     {
       id: "status",
-      meta: { label: "STATUS" },
-      header: sortable("STATUS", "status"),
+      meta: { label: "Status" },
+      header: sortable("Status", "status"),
       cell: ({ row }) => (
         <StatusPill className={STATUS_TONE[row.original.status]}>{ITEM_STATUS_LABEL[row.original.status]}</StatusPill>
       ),
     },
     {
       id: "updated_at",
-      meta: { label: "DIPERBARUI" },
-      header: sortable("DIPERBARUI", "updated_at"),
+      meta: { label: "Diperbarui" },
+      header: sortable("Diperbarui", "updated_at"),
       cell: ({ row }) => <span className="whitespace-nowrap text-xs tabular-nums">{formatWib(row.original.updated_at)}</span>,
     },
     {
       id: "actions",
-      meta: { label: "AKSI" },
-      header: headerText("AKSI"),
+      meta: { label: "Aksi" },
+      header: headerText("Aksi"),
       cell: ({ row }) => (
-        <ItemRowActions row={row.original} {...actions} />
+        <ItemRowActions row={row.original} editLabel={ITEM_EDIT_LABEL[type]} {...actions} />
       ),
     },
   ];

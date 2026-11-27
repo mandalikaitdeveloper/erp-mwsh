@@ -11,11 +11,14 @@ import { itemImportQueries } from "./import.queries";
 import * as importService from "./import.service";
 import type { ItemImportMode, ItemImportRoute } from "./import.service";
 
-const MODE_MISMATCH_MESSAGE = "Import ini sudah dijalankan dengan mode lain.";
+const MODE_MISMATCH_MESSAGE = "Import ini sudah dijalankan dengan mode lain. Unggah file lagi lalu pilih mode yang sama.";
+const EXECUTE_FAILED_MESSAGE = "Import belum dijalankan. Coba lagi.";
+const PREVIEW_FAILED_MESSAGE = "File belum bisa diproses. Periksa format file lalu unggah lagi.";
 
+// The server message is not shown: the text says what happened and what to do (W03).
 function executeErrorMessage(err: ApiClientError): string {
   if (apiErrorCode(err) === "IMPORT_MODE_MISMATCH") return MODE_MISMATCH_MESSAGE;
-  return err.message || "Gagal menjalankan import";
+  return EXECUTE_FAILED_MESSAGE;
 }
 
 // ─── ACTION (preview upload and execute) ───────────────────────────
@@ -25,7 +28,7 @@ export function useActionItemImport(type: ItemImportRoute) {
 
   const preview = useMutation<ItemImportPreviewResponseDTO, ApiClientError, File>({
     mutationFn: (file) => importService.preview(type, file),
-    onError: (err) => setError({ message: err.message || "Gagal memproses file import" }),
+    onError: () => setError({ message: PREVIEW_FAILED_MESSAGE }),
   });
 
   const execute = useMutation<void, ApiClientError, { importId: string; mode: ItemImportMode }>({

@@ -6,8 +6,8 @@ import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
-import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
-import { useActionRmItem, useActionRmItemReport, useRmItems } from "@/features/item/rm/use.rm";
+import { useActionFgItem, useActionFgItemReport, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
+import { useActionRmItem, useActionRmItemReport, useRmItems, useRmTrashTotal } from "@/features/item/rm/use.rm";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { PERMISSIONS } from "@/shared/permissions";
 import { CATEGORIES, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
@@ -35,11 +35,13 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/item/fg/use.fg", () => ({
   useFgItems: vi.fn(),
+  useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
 }));
 vi.mock("@/features/item/rm/use.rm", () => ({
   useRmItems: vi.fn(),
+  useRmTrashTotal: vi.fn(),
   useActionRmItem: vi.fn(),
   useActionRmItemReport: vi.fn(),
 }));
@@ -58,11 +60,14 @@ const actions = {
   restore: mutationStub(vi.fn(async (_id: string) => ({}))),
   cleanTrash: mutationStub(vi.fn(async () => ({ count: 0 }))),
   bulkStatus: mutationStub(vi.fn(async (_body: { ids: string[]; status: string }) => ({ count: 0 }))),
+  bulkOthers: mutationStub(vi.fn(async (_body: { ids: string[]; is_others: boolean }) => ({ count: 0 }))),
 };
 
 function mockLists() {
   vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()])) as unknown as ReturnType<typeof useFgItems>);
   vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+  vi.mocked(useFgTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useFgTrashTotal>);
+  vi.mocked(useRmTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useRmTrashTotal>);
   const report = { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false };
   vi.mocked(useActionFgItem).mockReturnValue(actions as unknown as ReturnType<typeof useActionFgItem>);
   vi.mocked(useActionRmItem).mockReturnValue(actions as unknown as ReturnType<typeof useActionRmItem>);

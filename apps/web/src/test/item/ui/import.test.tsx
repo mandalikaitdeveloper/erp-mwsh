@@ -174,7 +174,7 @@ describe("AC25 import mode Skip (BR23)", () => {
     await screen.findByText("FO-AAA");
 
     fireEvent.click(screen.getByRole("combobox", { name: "Mode Import" }));
-    fireEvent.click(screen.getByRole("option", { name: "Skip" }));
+    fireEvent.click(screen.getByRole("option", { name: "Lewati" }));
 
     expect(within(rowOf("FO-AAA")).getByText("dilewati")).toBeTruthy();
     expect(within(rowOf("FO-OLD")).getByText("dilewati")).toBeTruthy();
@@ -279,5 +279,80 @@ describe("permission gate of the execute action (ui.md, write)", () => {
     await screen.findByText("FO-NEW");
 
     expect(screen.queryByRole("button", { name: "Jalankan Import" })).toBeNull();
+  });
+});
+
+describe("T17 import page wording, layout, and load failures (ui.md → Import page)", () => {
+  it("picks the file through a Pilih File button and keeps the native file input hidden", () => {
+    renderRmImport();
+
+    const input = screen.getByLabelText("File CSV") as HTMLInputElement;
+    const click = vi.spyOn(input, "click").mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Pilih File" }));
+
+    expect(input.hasAttribute("hidden")).toBe(true);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the modes Perbarui (default) and Lewati under the label Mode Import", async () => {
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "FO-NEW", result: "create" },
+    ]));
+    renderRmImport();
+    upload();
+    await screen.findByText("FO-NEW");
+
+    const mode = screen.getByRole("combobox", { name: "Mode Import" });
+    expect(mode.textContent).toContain("Perbarui");
+    fireEvent.click(mode);
+
+    expect(screen.getByRole("option", { name: "Perbarui" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Lewati" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Update" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Skip" })).toBeNull();
+  });
+
+  it("right-aligns the row number header and cells", async () => {
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "FO-NEW", result: "create" },
+    ]));
+    renderRmImport();
+    upload();
+    await screen.findByText("FO-NEW");
+
+    expect(screen.getByRole("columnheader", { name: "Baris" }).className).toContain("text-right");
+    expect(within(rowOf("FO-NEW")).getAllByRole("cell")[0].className).toContain("text-right");
+  });
+
+  it("shows a load-failed Alert with Muat Ulang when the preview reload fails", () => {
+    const refetch = vi.fn();
+    vi.mocked(useItemImportSearch).mockReturnValue({ importId: IMPORT_ID, setImportId: vi.fn() });
+    vi.mocked(useItemImportPreview).mockReturnValue({
+      data: undefined, isError: true, refetch,
+    } as unknown as ReturnType<typeof useItemImportPreview>);
+    renderRmImport();
+
+    expect(screen.getByRole("alert").textContent).toContain("Pratinjau tidak dapat dimuat");
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a load-failed Alert with Muat Ulang when the status poll fails", async () => {
+    const refetch = vi.fn();
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "FO-NEW", result: "create" },
+    ]));
+    vi.mocked(useItemImportStatus).mockImplementation((_type, importId) => ({
+      data: undefined, isError: importId !== "", refetch,
+    }) as unknown as ReturnType<typeof useItemImportStatus>);
+    renderRmImport();
+    upload();
+    await screen.findByText("FO-NEW");
+
+    fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
+
+    expect(await screen.findByText("Status import tidak dapat dimuat")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

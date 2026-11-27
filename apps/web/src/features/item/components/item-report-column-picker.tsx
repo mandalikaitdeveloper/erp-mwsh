@@ -11,8 +11,8 @@ interface ItemReportColumnPickerProps {
 /** Column checkboxes of the report. The CSV export and the print use the same choice (BR25). */
 export function ItemReportColumnPicker({ keys, selected, onToggle }: ItemReportColumnPickerProps) {
   return (
-    <div role="group" aria-label="Kolom Laporan" className="grid gap-2 border-b border-border pb-3">
-      <p className="text-xs font-semibold text-muted-foreground">Kolom Laporan</p>
+    <div role="group" aria-label="Pilih Kolom" className="grid gap-2 border-t border-border pt-3">
+      <p className="text-xs font-semibold text-muted-foreground">Pilih Kolom</p>
       {keys.map((key) => (
         <label key={key} className="flex items-center gap-2 text-sm text-foreground">
           <Checkbox checked={selected.has(key)} onCheckedChange={() => onToggle(key)} />

@@ -63,7 +63,7 @@ describe("useRmItems", () => {
 });
 
 describe("useFormRmItem", () => {
-    it("create sends the RM body once and invalidates the RM and category keys", async () => {
+    it("create sends the RM body once and invalidates the RM, category, and unit keys (QA A3)", async () => {
         const body = { sku: "FO-NEW", name: "Fixative", category: "Bahan", unit: "Gram", status: "ACTIVE" as const, min_stock: 5, is_others: false };
         vi.mocked(rmService.create).mockResolvedValueOnce({ id: ITEM_ID } as never);
         const { result, store, invalidate } = setup(() => useFormRmItem());
@@ -75,7 +75,66 @@ describe("useFormRmItem", () => {
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
+            [{ queryKey: ["master.unit"], type: "all" }],
         ]);
+    });
+
+    it("update invalidates the RM, category, and unit keys, so a new unit shows in Satuan (QA A3)", async () => {
+        const body = { name: "Fixative", category: "Bahan", unit: "ROLL", status: "ACTIVE" as const, min_stock: 5, is_others: false, version: 2 };
+        vi.mocked(rmService.update).mockResolvedValueOnce({ id: ITEM_ID } as never);
+        const { result, invalidate } = setup(() => useFormRmItem());
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
+
+        expect(vi.mocked(rmService.update).mock.calls).toEqual([[ITEM_ID, body]]);
+        expect(invalidate.mock.calls).toEqual([
+            [{ queryKey: ["item.rm"], type: "all" }],
+            [{ queryKey: ["item.category"], type: "all" }],
+            [{ queryKey: ["master.unit"], type: "all" }],
+        ]);
+    });
+});
+
+describe("useFormRmItem reload (DS-M07 Muat Ulang)", () => {
+    it("reads the item from the service on every reload, past the cache", async () => {
+        const fresh = { id: ITEM_ID, version: 4 };
+        vi.mocked(rmService.detail).mockResolvedValue(fresh as never);
+        const { result } = setup(() => useFormRmItem());
+
+        await act(async () => { await result.current.reload(ITEM_ID); });
+        await act(async () => { await result.current.reload(ITEM_ID); });
+
+        expect(vi.mocked(rmService.detail).mock.calls).toEqual([[ITEM_ID], [ITEM_ID]]);
+    });
+});
+
+describe("refreshAfterSave of the RM form (DS-M07 refresh failure)", () => {
+    const page = { items: [], total: 0, page: 1, take: 25, query: { view: "main" } };
+
+    it("reports true when the active list refetch succeeds", async () => {
+        vi.mocked(rmService.list).mockResolvedValue(page as never);
+        const { result } = setup(() => ({ list: useRmItems({ view: "main", page: 1 }), form: useFormRmItem() }));
+        await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+
+        let refreshed = false;
+        await act(async () => { refreshed = await result.current.form.refreshAfterSave(); });
+
+        expect(refreshed).toBe(true);
+    });
+
+    it("reports false and shows no error toast when the active list refetch rejects", async () => {
+        vi.mocked(rmService.list)
+            .mockResolvedValueOnce(page as never)
+            .mockRejectedValue(new ApiClientError(500, "Server error"));
+        const { result, store } = setup(() => ({ list: useRmItems({ view: "main", page: 1 }), form: useFormRmItem() }));
+        await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+        const toastBefore = store.get(errorAtom);
+
+        let refreshed = true;
+        await act(async () => { refreshed = await result.current.form.refreshAfterSave(); });
+
+        expect(refreshed).toBe(false);
+        expect(store.get(errorAtom)).toBe(toastBefore);
     });
 });
 
@@ -104,14 +163,14 @@ describe("useActionRmItem", () => {
         expect(vi.mocked(rmService.bulkStatus).mock.calls).toEqual([[body]]);
     });
 
-    it("a failed Clean Trash shows the server message and invalidates nothing", async () => {
+    it("a failed Clean Trash shows what to do, not the server message, and invalidates nothing", async () => {
         const error = new ApiClientError(403, "Anda tidak punya izin.");
         vi.mocked(rmService.cleanTrash).mockRejectedValueOnce(error);
         const { result, store, invalidate } = setup(() => useActionRmItem());
 
         await act(async () => { await expect(result.current.cleanTrash.mutateAsync()).rejects.toBe(error); });
 
-        expect(store.get(errorAtom)).toMatchObject({ message: "Anda tidak punya izin." });
+        expect(store.get(errorAtom)).toMatchObject({ message: "Sampah belum dikosongkan. Coba lagi." });
         expect(invalidate).not.toHaveBeenCalled();
     });
 });

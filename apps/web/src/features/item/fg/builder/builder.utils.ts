@@ -5,14 +5,15 @@ import type {
 import type { FgBuilderFormValues } from "./builder.schema";
 
 // The builder steps of slice 1a (ui.md → FG Builder). Recipe, forecast, and supplier steps come later.
-export const FG_BUILDER_STEPS = ["identitas", "detail", "review"] as const;
+export const FG_BUILDER_STEPS = ["identitas", "detail", "tinjau"] as const;
 export type FgBuilderStep = (typeof FG_BUILDER_STEPS)[number];
 
-// The fields that Lanjut validates before it leaves a step. The review step has none.
+// The fields that the step button (Lanjut on Identitas, Tinjau on Detail) validates before it leaves a step.
+// The summary step (Tinjau) has none; Tambah or Simpan validates every field on submit.
 export const FG_BUILDER_STEP_FIELDS: Record<FgBuilderStep, FieldPath<FgBuilderFormValues>[]> = {
   identitas: ["sku", "name", "category", "unit"],
   detail: ["size", "gender", "is_others", "status", "description"],
-  review: [],
+  tinjau: [],
 };
 
 // Form (strings) → create body (numbers). Called after the form schema validated the input.

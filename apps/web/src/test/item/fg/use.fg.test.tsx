@@ -56,6 +56,15 @@ function expectFgKeysInvalidated(invalidate: ReturnType<typeof setup>["invalidat
     }
 }
 
+// A save can create a unit or a size (BR21). Their lookups refresh at once, without a reload (QA A3).
+const SAVE_LOOKUP_KEYS = [["master.unit"], ["master.size"]];
+
+function expectSaveLookupsInvalidated(invalidate: ReturnType<typeof setup>["invalidate"]) {
+    for (const queryKey of SAVE_LOOKUP_KEYS) {
+        expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+    }
+}
+
 describe("FG item query factory", () => {
     it("nests list and detail keys under the FG root", () => {
         expect(ITEM_FG_KEY).toBe("item.fg");
@@ -107,6 +116,7 @@ describe("useFormFgItem", () => {
         expect(vi.mocked(fgService.create).mock.calls).toEqual([[body]]);
         expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item FG" });
         expectFgKeysInvalidated(invalidate);
+        expectSaveLookupsInvalidated(invalidate);
     });
 
     it("update passes the id and the versioned body to the service", async () => {
@@ -118,6 +128,7 @@ describe("useFormFgItem", () => {
 
         expect(vi.mocked(fgService.update).mock.calls).toEqual([[ITEM_ID, body]]);
         expectFgKeysInvalidated(invalidate);
+        expectSaveLookupsInvalidated(invalidate);
     });
 
     it("update rejects with the 409 error, toasts nothing, and invalidates nothing", async () => {
@@ -132,6 +143,49 @@ describe("useFormFgItem", () => {
 
         expect(invalidate).not.toHaveBeenCalled();
         expect(store.get(notificationAtom)).toEqual(initialNotification);
+    });
+});
+
+describe("useFormFgItem reload (DS-M07 Muat Ulang)", () => {
+    it("reads the item from the service on every reload, past the cache", async () => {
+        const fresh = { id: ITEM_ID, version: 4 };
+        vi.mocked(fgService.detail).mockResolvedValue(fresh as never);
+        const { result } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.reload(ITEM_ID); });
+        await act(async () => { await result.current.reload(ITEM_ID); });
+
+        expect(vi.mocked(fgService.detail).mock.calls).toEqual([[ITEM_ID], [ITEM_ID]]);
+    });
+});
+
+describe("refreshAfterSave of the FG form (DS-M07 refresh failure)", () => {
+    const page = { items: [], total: 0, page: 1, take: 25, query: { view: "main" } };
+
+    it("reports true when the active list refetch succeeds", async () => {
+        vi.mocked(fgService.list).mockResolvedValue(page as never);
+        const { result } = setup(() => ({ list: useFgItems({ view: "main", page: 1 }), form: useFormFgItem() }));
+        await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+
+        let refreshed = false;
+        await act(async () => { refreshed = await result.current.form.refreshAfterSave(); });
+
+        expect(refreshed).toBe(true);
+    });
+
+    it("reports false and shows no error toast when the active list refetch rejects", async () => {
+        vi.mocked(fgService.list)
+            .mockResolvedValueOnce(page as never)
+            .mockRejectedValue(new ApiClientError(500, "Server error"));
+        const { result, store } = setup(() => ({ list: useFgItems({ view: "main", page: 1 }), form: useFormFgItem() }));
+        await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+        const toastBefore = store.get(errorAtom);
+
+        let refreshed = true;
+        await act(async () => { refreshed = await result.current.form.refreshAfterSave(); });
+
+        expect(refreshed).toBe(false);
+        expect(store.get(errorAtom)).toBe(toastBefore);
     });
 });
 
@@ -178,14 +232,14 @@ describe("useActionFgItem", () => {
         expectFgKeysInvalidated(invalidate);
     });
 
-    it("a failed restore shows the server message and invalidates nothing", async () => {
+    it("a failed restore shows what to do, not the server message, and invalidates nothing", async () => {
         const error = new ApiClientError(409, "Item ini tidak ada di Sampah.");
         vi.mocked(fgService.restore).mockRejectedValueOnce(error);
         const { result, store, invalidate } = setup(() => useActionFgItem());
 
         await act(async () => { await expect(result.current.restore.mutateAsync(ITEM_ID)).rejects.toBe(error); });
 
-        expect(store.get(errorAtom)).toMatchObject({ message: "Item ini tidak ada di Sampah." });
+        expect(store.get(errorAtom)).toMatchObject({ message: "Item belum dipulihkan. Coba lagi." });
         expect(invalidate).not.toHaveBeenCalled();
     });
 });

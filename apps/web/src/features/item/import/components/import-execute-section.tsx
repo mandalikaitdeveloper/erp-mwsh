@@ -40,8 +40,8 @@ export function ImportExecuteSection({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="update">Update</SelectItem>
-            <SelectItem value="skip">Skip</SelectItem>
+            <SelectItem value="update">Perbarui</SelectItem>
+            <SelectItem value="skip">Lewati</SelectItem>
           </SelectContent>
         </Select>
       </div>

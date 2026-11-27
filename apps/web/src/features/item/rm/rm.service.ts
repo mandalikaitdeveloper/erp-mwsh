@@ -27,11 +27,12 @@ export const detail = (id: string): Promise<ResponseItemDTO> =>
   apiFetch(`${BASE}/${id}`);
 
 // ─── WRITE ─────────────────────────────────────────────────────────
+// A lost answer to a save becomes ApiOutcomeUnknownError, so the panel shows the uncertain outcome (DS-M07).
 export const create = (body: RequestCreateRmItemDTO): Promise<ResponseItemDTO> =>
-  apiFetch(BASE, { method: "POST", json: body });
+  apiFetch(BASE, { method: "POST", json: body, throwOnUnknownOutcome: true });
 
 export const update = (id: string, body: RequestUpdateRmItemDTO): Promise<ResponseItemDTO> =>
-  apiFetch(`${BASE}/${id}`, { method: "PUT", json: body });
+  apiFetch(`${BASE}/${id}`, { method: "PUT", json: body, throwOnUnknownOutcome: true });
 
 // ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
 // Trash and restore answer with the item. Clean Trash and bulk status answer with a changed count (N7).

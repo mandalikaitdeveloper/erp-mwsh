@@ -2,6 +2,7 @@ import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { ITEM_GENDER_OPTIONS, ITEM_STATUS_OPTIONS, type ItemListType } from "./item-labels";
@@ -49,9 +50,14 @@ export function ItemFilterRow({ state, type }: { state: ItemListState; type: Ite
           value={state.search} className="h-9 text-sm" onChange={(event) => state.setSearch(event.target.value)} />
         {state.search && (
           <InputGroupAddon align="inline-end">
-            <InputGroupButton size="icon-xs" aria-label="Hapus Kata Kunci" onClick={() => state.setSearch("")}>
-              <X aria-hidden="true" className="size-4" />
-            </InputGroupButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <InputGroupButton size="icon-xs" aria-label="Kosongkan Pencarian" onClick={() => state.setSearch("")}>
+                  <X aria-hidden="true" className="size-4" />
+                </InputGroupButton>
+              </TooltipTrigger>
+              <TooltipContent>Kosongkan pencarian</TooltipContent>
+            </Tooltip>
           </InputGroupAddon>
         )}
       </InputGroup>
