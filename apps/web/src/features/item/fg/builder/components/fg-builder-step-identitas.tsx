@@ -8,12 +8,12 @@ import type { FgBuilderFormValues } from "../builder.schema";
 
 interface FgBuilderStepIdentitasProps {
   control: Control<FgBuilderFormValues>;
-  /** An edit never changes the SKU (BR20, AC22). */
-  skuReadOnly: boolean;
+  /** The saved SKU of the item being edited. An edit never changes the SKU (BR20, AC22), so it shows as text. */
+  savedSku: string | undefined;
 }
 
 /** Step Identitas: SKU, Nama, Kategori and Satuan. Kategori and Satuan take a new name (BR21). */
-export function FgBuilderStepIdentitas({ control, skuReadOnly }: FgBuilderStepIdentitasProps) {
+export function FgBuilderStepIdentitas({ control, savedSku }: FgBuilderStepIdentitasProps) {
   const [categorySearch, setCategorySearch] = useState("");
   const categories = useItemCategories(categorySearch);
   const [unitSearch, setUnitSearch] = useState("");
@@ -24,7 +24,14 @@ export function FgBuilderStepIdentitas({ control, skuReadOnly }: FgBuilderStepId
 
   return (
     <section aria-label="Identitas" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <InputForm name="sku" control={control} label="SKU" readOnly={skuReadOnly} />
+      {savedSku === undefined ? (
+        <InputForm name="sku" control={control} label="SKU" />
+      ) : (
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-sm font-medium text-foreground">SKU</span>
+          <span className="break-words text-sm text-foreground">{savedSku}</span>
+        </div>
+      )}
       <InputForm name="name" control={control} label="Nama" />
       <EnhancedCreatableCombobox
         name="category"

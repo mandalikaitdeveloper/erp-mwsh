@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   useSearch: () => validateItemListSearch(state.search),
   useNavigate: () => state.navigate,
+  // The mass-edit panel guard reads the router blocker; no navigation is blocked in these tests.
+  useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => <a href={to} {...rest}>{children}</a>,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({

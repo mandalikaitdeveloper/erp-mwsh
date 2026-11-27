@@ -219,7 +219,8 @@ describe("DS-W05 empty states and load failure", () => {
     expect(within(emptyState).getByText("Tambah produk untuk mulai.")).toBeTruthy();
     fireEvent.click(within(emptyState).getByRole("button", { name: "Tambah" }));
 
-    expect(state.navigate).toHaveBeenCalledWith({ to: "/item/fg/builder" });
+    // The secondary Tambah opens the FG Builder panel through the URL (BR19).
+    expect(state.navigate).toHaveBeenCalledWith(expect.objectContaining({ search: expect.any(Function) }));
   });
 
   it("shows the no-result state with its hint and Atur Ulang", () => {

@@ -41,12 +41,15 @@ export function useFgItem(id: string | undefined) {
   });
 }
 
-// Every FG write refreshes the FG root and the category lookup: a save can create a category (BR8).
+// Every FG write refreshes the FG root and the lookups a save can extend: a category (BR8), a unit and a size (BR21).
+// The unit and size keys are the query keys of their pickers (master/unit/use.unit-picker, master/size/use.size-picker).
 function useInvalidateItemFg() {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: [ITEM_FG_KEY], type: "all" });
     void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
+    void qc.invalidateQueries({ queryKey: ["master.unit"], type: "all" });
+    void qc.invalidateQueries({ queryKey: ["master.size"], type: "all" });
   };
 }
 

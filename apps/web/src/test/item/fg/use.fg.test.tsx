@@ -56,6 +56,15 @@ function expectFgKeysInvalidated(invalidate: ReturnType<typeof setup>["invalidat
     }
 }
 
+// A save can create a unit or a size (BR21). Their lookups refresh at once, without a reload (QA A3).
+const SAVE_LOOKUP_KEYS = [["master.unit"], ["master.size"]];
+
+function expectSaveLookupsInvalidated(invalidate: ReturnType<typeof setup>["invalidate"]) {
+    for (const queryKey of SAVE_LOOKUP_KEYS) {
+        expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+    }
+}
+
 describe("FG item query factory", () => {
     it("nests list and detail keys under the FG root", () => {
         expect(ITEM_FG_KEY).toBe("item.fg");
@@ -107,6 +116,7 @@ describe("useFormFgItem", () => {
         expect(vi.mocked(fgService.create).mock.calls).toEqual([[body]]);
         expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item FG" });
         expectFgKeysInvalidated(invalidate);
+        expectSaveLookupsInvalidated(invalidate);
     });
 
     it("update passes the id and the versioned body to the service", async () => {
@@ -118,6 +128,7 @@ describe("useFormFgItem", () => {
 
         expect(vi.mocked(fgService.update).mock.calls).toEqual([[ITEM_ID, body]]);
         expectFgKeysInvalidated(invalidate);
+        expectSaveLookupsInvalidated(invalidate);
     });
 
     it("update rejects with the 409 error, toasts nothing, and invalidates nothing", async () => {
