@@ -47,21 +47,21 @@ export const throwIssuanceWriteError = (error: unknown): never => {
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
 
 // BR3: FG items are live in any status; RM items are live with Others on.
-const eligibleClause = (type: IssuanceType): Prisma.Sql => (type === "RM" ? Prisma.sql`AND it.is_others = TRUE` : Prisma.empty);
-const searchClause = (search: string | undefined): Prisma.Sql => {
+export const eligibleClause = (type: IssuanceType): Prisma.Sql => (type === "RM" ? Prisma.sql`AND it.is_others = TRUE` : Prisma.empty);
+export const searchClause = (search: string | undefined): Prisma.Sql => {
     if (!search) return Prisma.empty;
     const pattern = `%${escapeLike(search)}%`;
     return Prisma.sql`AND (it.sku ILIKE ${pattern} ESCAPE '\\' OR it.name ILIKE ${pattern} ESCAPE '\\')`;
 };
 
 // D05: the sort key picks a fixed expression; the input string never reaches the SQL.
-const LIST_ORDER_EXPR: Record<QueryItemIssuanceDTO["sortBy"], Prisma.Sql> = {
+export const LIST_ORDER_EXPR: Record<QueryItemIssuanceDTO["sortBy"], Prisma.Sql> = {
     sku: Prisma.sql`it.sku`,
     name: Prisma.sql`it.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
     updated_at: Prisma.sql`MAX(iss.updated_at)`,
 };
-const REKAP_ORDER_EXPR: Record<QueryItemIssuanceRekapDTO["sortBy"], Prisma.Sql> = {
+export const REKAP_ORDER_EXPR: Record<QueryItemIssuanceRekapDTO["sortBy"], Prisma.Sql> = {
     sku: Prisma.sql`it.sku`,
     name: Prisma.sql`it.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
@@ -95,7 +95,7 @@ const pagedItemIds = async (
     };
 };
 
-const itemSelect = {
+export const itemSelect = {
     id: true,
     sku: true,
     name: true,
@@ -103,10 +103,10 @@ const itemSelect = {
     size: { select: { size: true } },
 } satisfies Prisma.ItemSelect;
 
-const issuanceInclude = { channel: { select: { code: true, name: true } } } satisfies Prisma.ItemIssuanceInclude;
-type IssuanceRow = Prisma.ItemIssuanceGetPayload<{ include: typeof issuanceInclude }>;
+export const issuanceInclude = { channel: { select: { code: true, name: true } } } satisfies Prisma.ItemIssuanceInclude;
+export type IssuanceRow = Prisma.ItemIssuanceGetPayload<{ include: typeof issuanceInclude }>;
 
-const groupByItem = (rows: IssuanceRow[]): Map<string, IssuanceRow[]> => {
+export const groupByItem = (rows: IssuanceRow[]): Map<string, IssuanceRow[]> => {
     const grouped = new Map<string, IssuanceRow[]>();
     for (const row of rows) {
         const bucket = grouped.get(row.item_id) ?? [];
@@ -116,7 +116,7 @@ const groupByItem = (rows: IssuanceRow[]): Map<string, IssuanceRow[]> => {
     return grouped;
 };
 
-const lockOf = (rows: IssuanceRow[]) => {
+export const lockOf = (rows: IssuanceRow[]) => {
     const locked = rows.find((row) => row.locked_at !== null);
     return { locked_at: locked?.locked_at ?? null, locked_by: locked?.locked_by ?? null };
 };

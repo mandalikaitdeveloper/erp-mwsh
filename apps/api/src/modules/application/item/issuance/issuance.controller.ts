@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { logActivity } from "../../../../lib/activity-logger.js";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type {
@@ -11,6 +11,15 @@ import type {
     RequestItemIssuanceLockDTO,
     RequestSaveItemIssuanceFgDTO,
 } from "./issuance.schema.js";
+import {
+    describeIssuanceReport,
+    reportIssuancePeriodCsv,
+    reportIssuancePeriodRows,
+    reportIssuanceRekapCsv,
+    reportIssuanceRekapRows,
+    type IssuancePeriodReportRequest,
+    type IssuanceRekapReportRequest,
+} from "./issuance-report.shared.js";
 import * as issuanceService from "./issuance.service.js";
 import type { IssuanceType } from "./issuance.service.js";
 
@@ -55,5 +64,34 @@ export const createIssuanceHandlers = (type: IssuanceType) => ({
             `${body.action} item issuance ${type} item ${body.item_id} ${body.year}-${body.month}${body.channel_code ? ` channel ${body.channel_code}` : ""}`,
         );
         return sendSuccess(c, data, 200);
+    },
+
+    // Report handlers: one log row per print and per CSV (BR17, AC26). The log follows a successful read.
+    reportPrint: async (c: Context) => {
+        const request = getValidated<IssuancePeriodReportRequest>(c, "json");
+        const data = await reportIssuancePeriodRows(type, request, "print");
+        await logActivity(c, "CREATE", describeIssuanceReport(type, "period", "print", request));
+        return sendSuccess(c, data, 200);
+    },
+
+    reportCsv: async (c: Context) => {
+        const request = getValidated<IssuancePeriodReportRequest>(c, "json");
+        const data = await reportIssuancePeriodCsv(type, request);
+        await logActivity(c, "CREATE", describeIssuanceReport(type, "period", "csv", request));
+        return csvResponse(data, `item-issuance-${type.toLowerCase()}-report.csv`);
+    },
+
+    rekapReportPrint: async (c: Context) => {
+        const request = getValidated<IssuanceRekapReportRequest>(c, "json");
+        const data = await reportIssuanceRekapRows(type, request, "print");
+        await logActivity(c, "CREATE", describeIssuanceReport(type, "rekap", "print", request));
+        return sendSuccess(c, data, 200);
+    },
+
+    rekapReportCsv: async (c: Context) => {
+        const request = getValidated<IssuanceRekapReportRequest>(c, "json");
+        const data = await reportIssuanceRekapCsv(type, request);
+        await logActivity(c, "CREATE", describeIssuanceReport(type, "rekap", "csv", request));
+        return csvResponse(data, `item-issuance-${type.toLowerCase()}-rekap-report.csv`);
     },
 });
