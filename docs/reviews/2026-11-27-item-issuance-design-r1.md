@@ -6,7 +6,7 @@
 - Run / dispatch: `run_2ab40c0550d8` / `ctx_459807e82ace`
 - Author: Claude Code (claude-opus-5-5)
 - Verdict: **REVISE** (1 high, 3 medium, 1 low)
-- Fix commit: see the r2 header
+- Fix commit: d8d30c678
 
 ## Reply (verbatim) with dispositions
 
@@ -58,3 +58,19 @@ Limitations: Saya tidak menjalankan tes atau gate sesuai instruksi dan tidak mem
 
 - F1: a design that promises "imports without edits" from a current export must check every column source of that export (here the whole channel master, `fg/issuance.service.ts:526`), not only the header shape. Lesson candidate for `lessons-learned` at close-out.
 - F3: a new permission key prefix needs a permission editor scope (`frontend-auth` Checklist A); the design checklist did not prompt it.
+
+## Round 2 (delta)
+
+- Reviewed SHA: d8d30c678 (delta `git diff 8235c6369..d8d30c678 -- docs/modules`)
+- Reviewer: Codex (Orca 1.4.277 worker), model `gpt-6-luna`, effort `high`; run `run_2ab40c0550d8`, dispatch `ctx_8fa6c360b3e3`
+- Review worktree `../item-issuance-review`: `git status --short` empty before and after
+- Verdict: **APPROVED** (0 open)
+
+Verdict: APPROVED
+Summary: [Certain] Delta memperbaiki F1–F5 sesuai disposisinya. Tidak ada temuan baru dalam delta.
+
+Findings:
+- None
+
+Coverage: Memeriksa diff modul dari 8235c6369 ke d8d30c678, disposisi F1–F5 pada review r1, serta sumber kode dan aturan D12/D14 yang ditentukan.
+Limitations: Tidak menjalankan tes sesuai instruksi. Tidak meninjau ulang dokumen target di luar delta, selain untuk konteks temuan r1.
