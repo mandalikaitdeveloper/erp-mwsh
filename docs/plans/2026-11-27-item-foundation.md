@@ -136,3 +136,7 @@ Notes:
 | launch | T9 | claude:sonnet | fb4359e2b | Orca worker `ctx_f376474fae7a` (adds N7 shared schemas) | running | – |
 | fe | T18 | claude:haiku | 2316d6c3c → d1462f16e | Orca `ctx_a735ef2f3c6f`; logic 22 pass; web gate 0; check:parity 0 | succeeded | orchestrator rerun 22 pass; tests cover multipart upload, schema rejection, polling stop at completed/failed and recovery after 500, invalidation per type. Note: the 202 execute body has no shared schema; the client reads none (low) |
 | hold | – | claude:opus (orchestrator) | – | – | – | fe waits for be T9 (N7 types); then the orchestrator merges `feature/items-fg-rm-be` into the fe worktree and launches T16 |
+| be | T9 | claude:sonnet | fb4359e2b → 1065be9a8 | Orca `ctx_f376474fae7a`; trash RED 17 fail → GREEN; status RED → GREEN; shared RED → GREEN; api gate, shared gate, check:parity 0 | succeeded | orchestrator rerun `src/test/item/` 111 pass; held-lock race and opposite-order no-deadlock tests present; N7 response schemas added |
+| forward | – | claude:opus (orchestrator) | d1462f16e → 1206d24bb | `git merge --no-ff feature/items-fg-rm-be` in the fe worktree; `prisma generate`; `bun run build` | exit 0 | fe gets the N7 schemas |
+| launch | T10 | claude:sonnet | 1065be9a8 | Orca worker `ctx_c768f14a4c54` | running | adds the per-type report keys (N7) |
+| launch | T16 | claude:haiku | 1206d24bb | Orca worker `ctx_0a5ab82d523d` | running | – |
