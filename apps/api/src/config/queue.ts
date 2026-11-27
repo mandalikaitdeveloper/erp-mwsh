@@ -17,6 +17,7 @@ export const QUEUES = {
   FG_SHEET_SYNC:             `${prefix}fg-sheet-sync`,
   FG_IMPORT:                 `${prefix}fg-import`,
   ITEM_IMPORT:               `${prefix}item-import`,
+  ITEM_RETENTION:            `${prefix}item-retention`,
   RM_IMPORT:                 `${prefix}rm-import`,
   FG_ISSUANCE_IMPORT:        `${prefix}fg-issuance-import`,
   SUPPLIER_IMPORT:           `${prefix}supplier-import`,
