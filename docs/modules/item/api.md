@@ -18,7 +18,7 @@ FG items and RM items have the same endpoint set under two base paths. `{type}` 
 | POST | `/api/app/item/{type}/report/csv` | Export CSV, `scope` ALL (with the list filters) or SELECTED (ids); cap 50,000 rows (S18), as `.agents/skills/export-csv/SKILL.md:60-62` | `item:{type}:read` | 200 | 400 over the cap, 401, 403, 409 stale selection, 413 body over 16 MiB, 422 | planned |
 | POST | `/api/app/item/{type}/import/preview` | Upload a CSV, parse, store the preview. `bodyLimit` 5 MiB, checked before parsing (S06); at most 10,000 data rows, as the RM import (`inventory/rm/import/import.service.ts:26`) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
 | GET | `/api/app/item/{type}/import/preview/:import_id` | Preview rows with their result | `item:{type}:read` | 200 | 401, 403, 404 | planned |
-| POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`, `mode` `update` (default) or `skip`, BR23). Idempotent: a repeat answers 202 with the same job, one effect (AB5, J03); an expired or unknown preview answers 404 | `item:{type}:write` | 202 | 401, 403, 404 | planned |
+| POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`, `mode` `update` (default) or `skip`, BR23). The first execute binds the mode to the import; a repeat with the other mode answers 409 `IMPORT_MODE_MISMATCH` and starts nothing. Idempotent: a repeat answers 202 with the same job, one effect (AB5, J03); an expired or unknown preview answers 404 | `item:{type}:write` | 202 | 401, 403, 404 | planned |
 | GET | `/api/app/item/{type}/import/status/:import_id` | Job progress and counts | `item:{type}:read` | 200 | 401, 403, 404 | planned |
 | GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — S01 global lookup read: add `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` (owner decision: README A3, accepted at Ready 2026-11-27; plan 1 records it in its task row and Execution Context, as `rules/security.md` → S01 requires, and the PLAN review checks it). Tests: 401 without a token, 200 for a token without a permission | 200 | 401, 422 | planned |
 
@@ -80,6 +80,7 @@ A text cell that starts with `=`, `+`, `-`, or `@` (name, category, description)
 | Status | `code` | When | Status |
 |---|---|---|---|
 | 409 | `SKU_TAKEN` | The SKU belongs to another item, of any type, live or in Trash (BR2); `details` names the field `sku` | planned |
+| 409 | `IMPORT_MODE_MISMATCH` | A repeat import execute with another mode than the first execute (BR23, S11) | planned |
 | 409 | `STALE_VERSION` | The edit sends a `version` that is not the stored one (D12) | planned |
 | 409 | `CONFLICT` | Trash of an item in Trash, restore of a live item; bulk status with a missing or trashed item (the message lists the SKUs) | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | Import file over 5 MiB or over 10,000 data rows; report request body over 16 MiB | planned |
