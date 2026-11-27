@@ -293,6 +293,9 @@ describe("limits and stale selection", () => {
         await prisma.$executeRaw`
             INSERT INTO item_issuances (item_id, item_type, channel_id, year, month, qty, created_by, updated_at)
             SELECT id, type, ${activeId}, 2026, 10, 1, 'seed@test.local', now() FROM items WHERE sku LIKE ${`${PREFIX}CAP-%`}`;
+        // Fresh planner statistics: without them the first count query can pass the 60 s request timeout under host load.
+        await prisma.$executeRaw`ANALYZE items`;
+        await prisma.$executeRaw`ANALYZE item_issuances`;
 
         const responses = [
             await post("fg/rekap/report/csv", tokens.fgExport, REKAP),
