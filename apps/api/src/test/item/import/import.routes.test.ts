@@ -33,7 +33,7 @@ const csv = (type: Type, rows: string[][]): string =>
 
 // SKU, NAME, CATEGORY, UNIT, STATUS, then the two type columns and DESCRIPTION.
 const rmRow = (sku: string, name = `${PREFIX}Botol`): string[] => [sku, name, `${PREFIX}Cat`, UNIT, "ACTIVE", "5", "FALSE", ""];
-const fgRow = (sku: string, name = `${PREFIX}Parfum`): string[] => [sku, name, `${PREFIX}Cat`, UNIT, "ACTIVE", String(SIZE), "WOMEN", ""];
+const fgRow = (sku: string, name = `${PREFIX}Parfum`): string[] => [sku, name, `${PREFIX}Cat`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", ""];
 const row = (type: Type, sku: string, name?: string) => (type === "FG" ? fgRow(sku, name) : rmRow(sku, name));
 
 const upload = (type: Type, content: string | Uint8Array<ArrayBuffer>, token: string | null, path = "/preview") => {
@@ -124,7 +124,7 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
             row(type, trashed.sku),
             row(type, `${PREFIX}OTHER`),
             row(type, `${PREFIX}NEW`),
-            [`${PREFIX}BAD`, "", `${PREFIX}Cat`, UNIT, "ACTIVE", ...(type === "FG" ? [String(SIZE), "WOMEN"] : ["5", "FALSE"]), ""],
+            [`${PREFIX}BAD`, "", `${PREFIX}Cat`, UNIT, "ACTIVE", ...(type === "FG" ? [String(SIZE), "WOMEN", "FALSE"] : ["5", "FALSE"]), ""],
         ]);
         const response = await upload(type, content, read());
 

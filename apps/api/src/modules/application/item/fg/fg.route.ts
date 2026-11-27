@@ -6,17 +6,19 @@ import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import {
+    bulkOthersFGItemHandler,
     bulkStatusFGItemHandler,
     cleanFGItemTrashHandler,
     createFGItemHandler,
     detailFGItemHandler,
     listFGItemsHandler,
+    permanentDeleteFGItemHandler,
     reportCsvFGItemHandler,
     restoreFGItemHandler,
     trashFGItemHandler,
     updateFGItemHandler,
 } from "./fg.controller.js";
-import { BulkStatusItemSchema, ParamItemSchema, QueryItemSchema, RequestReportFgItemSchema, RequestCreateFgItemSchema, RequestUpdateFgItemSchema } from "./fg.schema.js";
+import { BulkOthersItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryFgItemSchema, RequestReportFgItemSchema, RequestCreateFgItemSchema, RequestUpdateFgItemSchema } from "./fg.schema.js";
 
 const fgRoute = new Hono();
 
@@ -32,6 +34,16 @@ fgRoute.patch(
     validate("json", BulkStatusItemSchema),
     bulkStatusFGItemHandler,
 );
+fgRoute.patch(
+    "/others",
+    requirePerm(PERMISSIONS.item.fgWrite),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan ubah Others melebihi 512 KiB."); },
+    }),
+    validate("json", BulkOthersItemSchema),
+    bulkOthersFGItemHandler,
+);
 
 fgRoute.post(
     "/report/csv",
@@ -44,7 +56,7 @@ fgRoute.post(
     reportCsvFGItemHandler,
 );
 
-fgRoute.get("/", requirePerm(PERMISSIONS.item.fgRead), validate("query", QueryItemSchema), listFGItemsHandler);
+fgRoute.get("/", requirePerm(PERMISSIONS.item.fgRead), validate("query", QueryFgItemSchema), listFGItemsHandler);
 fgRoute.get("/:id", requirePerm(PERMISSIONS.item.fgRead), validate("param", ParamItemSchema), detailFGItemHandler);
 fgRoute.post("/", requirePerm(PERMISSIONS.item.fgWrite), validate("json", RequestCreateFgItemSchema), createFGItemHandler);
 fgRoute.put(
@@ -55,6 +67,12 @@ fgRoute.put(
     updateFGItemHandler,
 );
 
+fgRoute.delete(
+    "/:id/permanent",
+    requirePerm(PERMISSIONS.item.fgDelete),
+    validate("param", ParamItemSchema),
+    permanentDeleteFGItemHandler,
+);
 fgRoute.delete("/:id", requirePerm(PERMISSIONS.item.fgDelete), validate("param", ParamItemSchema), trashFGItemHandler);
 fgRoute.patch("/:id/restore", requirePerm(PERMISSIONS.item.fgDelete), validate("param", ParamItemSchema), restoreFGItemHandler);
 

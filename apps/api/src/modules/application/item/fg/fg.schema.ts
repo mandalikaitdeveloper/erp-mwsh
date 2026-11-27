@@ -1,15 +1,17 @@
 export {
+    BulkOthersItemSchema,
     BulkStatusItemSchema,
     ParamItemSchema,
-    QueryItemSchema,
+    QueryFgItemSchema,
     RequestReportFgItemSchema,
     RequestCreateFgItemSchema,
     RequestUpdateFgItemSchema,
 } from "@erp/shared/item/item.schema";
 export type {
+    BulkOthersItemDTO,
     BulkStatusItemDTO,
     ParamItemDTO,
-    QueryItemDTO,
+    QueryFgItemDTO,
     RequestReportFgItemDTO,
     RequestCreateFgItemDTO,
     RequestUpdateFgItemDTO,

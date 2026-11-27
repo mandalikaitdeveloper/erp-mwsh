@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { GENDER, ITEM_TYPE } from "@erp/shared/enums";
 import type {
-    QueryItemDTO,
+    QueryFgItemDTO,
     RequestCreateFgItemDTO,
     RequestCreateRmItemDTO,
     RequestUpdateFgItemDTO,
@@ -35,6 +35,9 @@ type TypeColumns = {
     min_stock?: number | null;
     is_others?: boolean;
 };
+
+// The FG query holds every list field; the RM query is a subset of it.
+export type ItemListQuery = QueryFgItemDTO;
 
 const DEFAULT_TAKE = 25;
 
@@ -83,7 +86,7 @@ const rethrowSkuTaken = (error: unknown): never => {
     throw error;
 };
 
-export const buildWhere = (type: ItemTypeValue, query: QueryItemDTO): Prisma.ItemWhereInput => {
+export const buildWhere = (type: ItemTypeValue, query: ItemListQuery): Prisma.ItemWhereInput => {
     const view = query.view ?? "main";
     const and: Prisma.ItemWhereInput[] = [{ type }];
     if (view === "trash") and.push({ deleted_at: { not: null } });
@@ -94,32 +97,43 @@ export const buildWhere = (type: ItemTypeValue, query: QueryItemDTO): Prisma.Ite
     }
     if (query.status) and.push({ status: query.status });
     if (query.category_id !== undefined) and.push({ category_id: Number(query.category_id) });
+    if (query.unit_id !== undefined) and.push({ unit_id: Number(query.unit_id) });
+    if (query.is_others !== undefined) and.push({ is_others: query.is_others === true || query.is_others === "true" });
+    // The route schema of the type decides who may send these two (the RM query refuses them).
+    if (query.size_id !== undefined) and.push({ size_id: Number(query.size_id) });
+    if (query.gender) and.push({ gender: query.gender });
+    // BR27: one statement; the unit and category names join into the same query (D09).
     if (query.search) {
+        const contains = { contains: query.search, mode: "insensitive" } as const;
         and.push({
-            OR: [
-                { sku: { contains: query.search, mode: "insensitive" } },
-                { name: { contains: query.search, mode: "insensitive" } },
-            ],
+            OR: [{ sku: contains }, { name: contains }, { unit: { name: contains } }, { category: { name: contains } }],
         });
     }
     return { AND: and };
 };
 
+// D05: the sort key is a closed enum. `category` sorts by the category name; the id breaks ties.
+export const buildOrderBy = (
+    sortBy: ItemListQuery["sortBy"] = "updated_at",
+    sortOrder: "asc" | "desc" = "desc",
+): Prisma.ItemOrderByWithRelationInput[] => [
+    sortBy === "category" ? { category: { name: sortOrder } } : { [sortBy]: sortOrder },
+    { id: "asc" },
+];
+
 export const listItems = async (
     type: ItemTypeValue,
-    query: QueryItemDTO,
-): Promise<PaginatedResponse<ResponseItemDTO, QueryItemDTO>> => {
+    query: ItemListQuery,
+): Promise<PaginatedResponse<ResponseItemDTO, ItemListQuery>> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? DEFAULT_TAKE));
     const where = buildWhere(type, query);
-    const sortBy = query.sortBy ?? "updated_at";
-    const sortOrder = query.sortOrder ?? "desc";
 
     const [rows, total] = await Promise.all([
         prisma.item.findMany({
             where,
             include: ITEM_INCLUDE,
-            orderBy: [{ [sortBy]: sortOrder }, { id: "asc" }],
+            orderBy: buildOrderBy(query.sortBy, query.sortOrder),
             skip,
             take,
         }),
@@ -145,15 +159,26 @@ const typeColumns = async (
 ): Promise<TypeColumns> => {
     if (input.type === "FG") {
         const size = await getOrCreateSize(tx, input.data.size);
-        return { size_id: size.id, gender: input.data.gender };
+        return { size_id: size.id, gender: input.data.gender, is_others: input.data.is_others ?? false };
     }
     return { min_stock: input.data.min_stock ?? null, is_others: input.data.is_others ?? false };
+};
+
+// BR21: two writers that create the same new unit or category at once: the loser hits the unique
+// `slug` key and Postgres aborts its transaction. One retry then finds the row the winner made (D13).
+const retryOnMasterSlugRace = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+        return await run();
+    } catch (error) {
+        if (!isPrismaUniqueErrorOn(error, "slug")) throw error;
+        return run();
+    }
 };
 
 export const createItem = async (input: CreateItemInput, actorEmail: string): Promise<ResponseItemDTO> => {
     const { data } = input;
     try {
-        return await prisma.$transaction(async (tx) => {
+        return await retryOnMasterSlugRace(() => prisma.$transaction(async (tx) => {
             const category = await findOrCreateItemCategory(tx, data.category);
             const unit = await getOrCreateUnit(tx, data.unit.trim());
             const columns = await typeColumns(tx, input);
@@ -172,7 +197,7 @@ export const createItem = async (input: CreateItemInput, actorEmail: string): Pr
                 include: ITEM_INCLUDE,
             });
             return mapItem(row);
-        });
+        }));
     } catch (error) {
         return rethrowSkuTaken(error);
     }
@@ -189,7 +214,6 @@ export const updateItem = async (input: UpdateItemInput, actorEmail: string): Pr
             const { count } = await tx.item.updateMany({
                 where: { id, type: input.type, deleted_at: null, version: data.version },
                 data: {
-                    sku: data.sku,
                     name: data.name,
                     category_id: category.id,
                     unit_id: unit.id,

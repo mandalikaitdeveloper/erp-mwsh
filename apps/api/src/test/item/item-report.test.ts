@@ -123,7 +123,7 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         }
         expect(data[0]).toEqual(
             type === "FG"
-                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", ""]
+                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", ""]
                 : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", ""],
         );
         expect(rows.some((row) => row[0] === `${PREFIX}OTHER`)).toBe(false);
