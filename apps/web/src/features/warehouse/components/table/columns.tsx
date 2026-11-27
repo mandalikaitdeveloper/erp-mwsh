@@ -64,6 +64,12 @@ export const WarehouseColumns = ({ sortBy, sortOrder, onSort, ...actions }: Prop
         cell: ({ row }) => <span className="line-clamp-2 max-w-80 text-xs text-muted-foreground">{row.original.address ?? "—"}</span>,
     },
     {
+        id: "created_at",
+        meta: { label: "DIBUAT" },
+        header: () => <SortableHeader label="DIBUAT" sortKey="created_at" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
+        cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{ParseDate(row.original.created_at)}</span>,
+    },
+    {
         id: "updated_at",
         meta: { label: "DIPERBARUI" },
         header: () => <SortableHeader label="DIPERBARUI" sortKey="updated_at" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
