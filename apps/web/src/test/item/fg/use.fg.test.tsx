@@ -217,14 +217,37 @@ describe("useActionFgItem", () => {
     });
 
     it("cleanTrash calls the service with no argument, toasts the FG Trash, and invalidates FG keys", async () => {
-        vi.mocked(fgService.cleanTrash).mockResolvedValueOnce({ count: 1 });
+        vi.mocked(fgService.cleanTrash).mockResolvedValueOnce({ count: 3 });
         const { result, store, invalidate } = setup(() => useActionFgItem());
 
         await act(async () => { await result.current.cleanTrash.mutateAsync(); });
 
         expect(vi.mocked(fgService.cleanTrash).mock.calls).toEqual([[]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message: "Sampah produk dikosongkan" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message: "3 produk dihapus permanen" });
         expectFgKeysInvalidated(invalidate);
+    });
+
+    it("cleanTrash adds the skipped line when Trash items kept their issuance (AC20)", async () => {
+        vi.mocked(fgService.cleanTrash).mockResolvedValueOnce({ count: 1, skipped: 1 });
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await result.current.cleanTrash.mutateAsync(); });
+
+        expect(store.get(notificationAtom)).toMatchObject({
+            title: "Kosongkan Sampah",
+            message: "1 produk dihapus permanen. 1 produk tetap di Sampah karena punya data issuance.",
+        });
+    });
+
+    it("a permanentDelete that answers 409 ITEM_HAS_ISSUANCE names the SKU and the reason (AC19)", async () => {
+        const error = new ApiClientError(409, "Item punya issuance", { code: "ITEM_HAS_ISSUANCE" });
+        vi.mocked(fgService.permanentDelete).mockRejectedValueOnce(error);
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Produk GOR-30 punya data issuance, jadi tidak bisa dihapus permanen." });
+        expect(invalidate).not.toHaveBeenCalled();
     });
 
     it("bulkStatus sends one body with every id, toasts the changed count, and invalidates FG keys", async () => {
