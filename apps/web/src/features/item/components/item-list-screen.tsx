@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
+import { Link } from "@tanstack/react-router";
 import type { BulkStatusItemDTO, ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -156,9 +157,9 @@ export function ItemListScreen({
           <Button size="sm" variant="outline" disabled={report.isPending} onClick={exportAll}>Export CSV</Button>
         </Can>
       )}
-      manageData={canWrite && !isTrash && (
+      manageData={has(perms.read) && !isTrash && (
         <Button variant="ghost" size="sm" className="justify-start" asChild>
-          <a href={`/item/${type}/import`}>Import</a>
+          <Link to={type === "fg" ? "/item/fg/import" : "/item/rm/import"}>Import</Link>
         </Button>
       )}
       trashAction={isTrash && canDelete && (total ?? 0) > 0 && (
