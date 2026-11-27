@@ -22,6 +22,8 @@ vi.mock("@/features/item/fg/fg.service", () => ({
     restore: vi.fn(),
     cleanTrash: vi.fn(),
     bulkStatus: vi.fn(),
+    bulkOthers: vi.fn(),
+    permanentDelete: vi.fn(),
     reportCsv: vi.fn(),
     report: vi.fn(),
 }));
@@ -31,6 +33,7 @@ vi.mock("@/lib/utils/table-report", () => ({
 }));
 
 const ITEM_ID = "3f2c9a1e-8b7d-4c6a-9e5f-1a2b3c4d5e6f";
+const OTHER_ID = "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d";
 
 afterEach(() => {
     cleanup();
@@ -114,7 +117,7 @@ describe("useFormFgItem", () => {
         await act(async () => { await result.current.create.mutateAsync(body); });
 
         expect(vi.mocked(fgService.create).mock.calls).toEqual([[body]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item FG", message: "Produk GOR-30 ditambahkan" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Produk", message: "Produk GOR-30 ditambahkan" });
         expectFgKeysInvalidated(invalidate);
         expectSaveLookupsInvalidated(invalidate);
     });
@@ -127,7 +130,7 @@ describe("useFormFgItem", () => {
         await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
 
         expect(vi.mocked(fgService.update).mock.calls).toEqual([[ITEM_ID, body]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Item FG", message: "Produk GOR-30 diperbarui" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Produk", message: "Produk GOR-30 diperbarui" });
         expectFgKeysInvalidated(invalidate);
         expectSaveLookupsInvalidated(invalidate);
     });
@@ -191,45 +194,71 @@ describe("refreshAfterSave of the FG form (DS-M07 refresh failure)", () => {
 });
 
 describe("useActionFgItem", () => {
-    it("trash calls the service once with the id and invalidates FG keys", async () => {
+    it("trash calls the service once with the id and toasts the SKU, then invalidates FG keys", async () => {
         vi.mocked(fgService.trash).mockResolvedValueOnce(itemRow());
         const { result, store, invalidate } = setup(() => useActionFgItem());
 
-        await act(async () => { await result.current.trash.mutateAsync(ITEM_ID); });
+        await act(async () => { await result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30" }); });
 
         expect(vi.mocked(fgService.trash).mock.calls).toEqual([[ITEM_ID]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Item FG", message: "Item dipindah ke Sampah" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Produk", message: "Produk GOR-30 dipindah ke Sampah" });
         expectFgKeysInvalidated(invalidate);
     });
 
-    it("restore calls the service once with the id and invalidates FG keys", async () => {
+    it("restore calls the service once with the id and toasts the SKU, then invalidates FG keys", async () => {
         vi.mocked(fgService.restore).mockResolvedValueOnce(itemRow());
-        const { result, invalidate } = setup(() => useActionFgItem());
+        const { result, store, invalidate } = setup(() => useActionFgItem());
 
-        await act(async () => { await result.current.restore.mutateAsync(ITEM_ID); });
+        await act(async () => { await result.current.restore.mutateAsync({ id: ITEM_ID, sku: "GOR-30" }); });
 
         expect(vi.mocked(fgService.restore).mock.calls).toEqual([[ITEM_ID]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Pulihkan Produk", message: "Produk GOR-30 dipulihkan" });
         expectFgKeysInvalidated(invalidate);
     });
 
-    it("cleanTrash calls the service with no argument and invalidates FG keys", async () => {
+    it("cleanTrash calls the service with no argument, toasts the FG Trash, and invalidates FG keys", async () => {
         vi.mocked(fgService.cleanTrash).mockResolvedValueOnce({ count: 1 });
-        const { result, invalidate } = setup(() => useActionFgItem());
+        const { result, store, invalidate } = setup(() => useActionFgItem());
 
         await act(async () => { await result.current.cleanTrash.mutateAsync(); });
 
         expect(vi.mocked(fgService.cleanTrash).mock.calls).toEqual([[]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message: "Sampah produk dikosongkan" });
         expectFgKeysInvalidated(invalidate);
     });
 
-    it("bulkStatus sends one body with every id and invalidates FG keys", async () => {
-        vi.mocked(fgService.bulkStatus).mockResolvedValueOnce({ count: 1 });
-        const { result, invalidate } = setup(() => useActionFgItem());
-        const body = { ids: [ITEM_ID], status: "DISCONTINUE" as const };
+    it("bulkStatus sends one body with every id, toasts the changed count, and invalidates FG keys", async () => {
+        vi.mocked(fgService.bulkStatus).mockResolvedValueOnce({ count: 2 });
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+        const body = { ids: [ITEM_ID, OTHER_ID], status: "DISCONTINUE" as const };
 
         await act(async () => { await result.current.bulkStatus.mutateAsync(body); });
 
         expect(vi.mocked(fgService.bulkStatus).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Status", message: "Status 2 produk diubah" });
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("bulkOthers sends one body with every id, toasts the changed count, and invalidates FG keys", async () => {
+        vi.mocked(fgService.bulkOthers).mockResolvedValueOnce({ count: 2 });
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+        const body = { ids: [ITEM_ID, OTHER_ID], is_others: true };
+
+        await act(async () => { await result.current.bulkOthers.mutateAsync(body); });
+
+        expect(vi.mocked(fgService.bulkOthers).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Others", message: "Others 2 produk diubah" });
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("permanentDelete calls the service with the id and toasts the SKU, then invalidates FG keys", async () => {
+        vi.mocked(fgService.permanentDelete).mockResolvedValueOnce({ count: 1 });
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "GOR-30" }); });
+
+        expect(vi.mocked(fgService.permanentDelete).mock.calls).toEqual([[ITEM_ID]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Permanen", message: "Produk GOR-30 dihapus permanen" });
         expectFgKeysInvalidated(invalidate);
     });
 
@@ -238,9 +267,9 @@ describe("useActionFgItem", () => {
         vi.mocked(fgService.restore).mockRejectedValueOnce(error);
         const { result, store, invalidate } = setup(() => useActionFgItem());
 
-        await act(async () => { await expect(result.current.restore.mutateAsync(ITEM_ID)).rejects.toBe(error); });
+        await act(async () => { await expect(result.current.restore.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })).rejects.toBe(error); });
 
-        expect(store.get(errorAtom)).toMatchObject({ message: "Item belum dipulihkan. Coba lagi." });
+        expect(store.get(errorAtom)).toMatchObject({ message: "Produk belum dipulihkan. Coba lagi." });
         expect(invalidate).not.toHaveBeenCalled();
     });
 });

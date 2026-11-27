@@ -163,7 +163,7 @@ describe("AC9 RM list rows (BR8)", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
 
-    expect(actions.trash.mutateAsync).toHaveBeenCalledWith(RM_ID);
+    expect(actions.trash.mutateAsync).toHaveBeenCalledWith({ id: RM_ID, sku: "BTL-30" });
   });
 });
 
@@ -213,7 +213,7 @@ describe("AC28 Hapus Permanen in Sampah (BR26)", () => {
     expect(within(dialog).getByText(`"${BOTOL}" dihapus dari Sampah. SKU-nya bisa dipakai lagi.`)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus Permanen" }));
 
-    expect(actions.permanentDelete.mutateAsync).toHaveBeenCalledWith(RM_ID);
+    expect(actions.permanentDelete.mutateAsync).toHaveBeenCalledWith({ id: RM_ID, sku: "BTL-30" });
   });
 
   it("does not offer Hapus Permanen for a live RM item", async () => {

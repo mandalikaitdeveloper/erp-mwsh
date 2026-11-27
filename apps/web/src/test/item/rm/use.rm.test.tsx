@@ -20,11 +20,14 @@ vi.mock("@/features/item/rm/rm.service", () => ({
     restore: vi.fn(),
     cleanTrash: vi.fn(),
     bulkStatus: vi.fn(),
+    bulkOthers: vi.fn(),
+    permanentDelete: vi.fn(),
     reportCsv: vi.fn(),
     report: vi.fn(),
 }));
 
 const ITEM_ID = "3f2c9a1e-8b7d-4c6a-9e5f-1a2b3c4d5e6f";
+const OTHER_ID = "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d";
 
 afterEach(() => {
     cleanup();
@@ -71,7 +74,7 @@ describe("useFormRmItem", () => {
         await act(async () => { await result.current.create.mutateAsync(body); });
 
         expect(vi.mocked(rmService.create).mock.calls).toEqual([[body]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item RM", message: "Bahan baku FO-NEW ditambahkan" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Bahan Baku", message: "Bahan baku FO-NEW ditambahkan" });
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
@@ -87,7 +90,7 @@ describe("useFormRmItem", () => {
         await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
 
         expect(vi.mocked(rmService.update).mock.calls).toEqual([[ITEM_ID, body]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Item RM", message: "Bahan baku FO-NEW diperbarui" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Bahan Baku", message: "Bahan baku FO-NEW diperbarui" });
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
@@ -140,28 +143,69 @@ describe("refreshAfterSave of the RM form (DS-M07 refresh failure)", () => {
 });
 
 describe("useActionRmItem", () => {
-    it("trash calls the service once with the id and invalidates only RM and category keys", async () => {
+    it("trash calls the service once with the id, toasts the SKU, and invalidates only RM and category keys", async () => {
         vi.mocked(rmService.trash).mockResolvedValueOnce(itemRow());
         const { result, store, invalidate } = setup(() => useActionRmItem());
 
-        await act(async () => { await result.current.trash.mutateAsync(ITEM_ID); });
+        await act(async () => { await result.current.trash.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" }); });
 
         expect(vi.mocked(rmService.trash).mock.calls).toEqual([[ITEM_ID]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Item RM", message: "Item dipindah ke Sampah" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Bahan Baku", message: "Bahan baku FO-NEW dipindah ke Sampah" });
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
         ]);
     });
 
-    it("bulkStatus sends one body with the ids and the status", async () => {
-        vi.mocked(rmService.bulkStatus).mockResolvedValueOnce({ count: 1 });
-        const { result } = setup(() => useActionRmItem());
-        const body = { ids: [ITEM_ID], status: "DISCONTINUE" as const };
+    it("restore calls the service once with the id and toasts the SKU", async () => {
+        vi.mocked(rmService.restore).mockResolvedValueOnce(itemRow());
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await result.current.restore.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" }); });
+
+        expect(vi.mocked(rmService.restore).mock.calls).toEqual([[ITEM_ID]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Pulihkan Bahan Baku", message: "Bahan baku FO-NEW dipulihkan" });
+    });
+
+    it("cleanTrash toasts the RM Trash as one sentence", async () => {
+        vi.mocked(rmService.cleanTrash).mockResolvedValueOnce({ count: 1 });
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await result.current.cleanTrash.mutateAsync(); });
+
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message: "Sampah bahan baku dikosongkan" });
+    });
+
+    it("bulkStatus sends one body with the ids and the status, and toasts the changed count", async () => {
+        vi.mocked(rmService.bulkStatus).mockResolvedValueOnce({ count: 2 });
+        const { result, store } = setup(() => useActionRmItem());
+        const body = { ids: [ITEM_ID, OTHER_ID], status: "DISCONTINUE" as const };
 
         await act(async () => { await result.current.bulkStatus.mutateAsync(body); });
 
         expect(vi.mocked(rmService.bulkStatus).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Status", message: "Status 2 bahan baku diubah" });
+    });
+
+    it("bulkOthers sends one body with the ids, and toasts the changed count", async () => {
+        vi.mocked(rmService.bulkOthers).mockResolvedValueOnce({ count: 2 });
+        const { result, store } = setup(() => useActionRmItem());
+        const body = { ids: [ITEM_ID, OTHER_ID], is_others: false };
+
+        await act(async () => { await result.current.bulkOthers.mutateAsync(body); });
+
+        expect(vi.mocked(rmService.bulkOthers).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Others", message: "Others 2 bahan baku diubah" });
+    });
+
+    it("permanentDelete calls the service with the id and toasts the SKU", async () => {
+        vi.mocked(rmService.permanentDelete).mockResolvedValueOnce({ count: 1 });
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" }); });
+
+        expect(vi.mocked(rmService.permanentDelete).mock.calls).toEqual([[ITEM_ID]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus Permanen", message: "Bahan baku FO-NEW dihapus permanen" });
     });
 
     it("a failed Clean Trash shows what to do, not the server message, and invalidates nothing", async () => {
