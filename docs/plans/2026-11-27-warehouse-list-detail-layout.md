@@ -77,6 +77,16 @@ Verify on `ca38c33dc` and later (frontend-verify, 2026-11-27):
   "Pulihkan" sat outside the visible table at about 1100 px → pin `name` left and `actions` right;
   (2) the Stok and Transfer Stok cards had double top padding → `gap-0 py-0` on the card;
   (3) outlet names were truncated in Jaringan Pasokan → wrap them. Retest screenshots confirm all three.
+- Live QA round 2 (2026-11-27). Phone (iPhone 15 emulation, stopped early on the user's request):
+  (4) the Stok filters were content-wide because `CardHeader` has `items-start` → `items-stretch`;
+  (5) the active detail tab "Informasi" was cut at the right edge → the tab row wraps. Desktop: filter
+  Peran Stok (URL `stock_role`), sort by GUDANG (URL `sortBy=name`), row menu → Ubah Gudang dialog
+  (closed, no save), Hapus confirm (Batal, no delete), Detail QC (no Transfer Stok tab, no
+  Toleransi SO), Detail Produksi (HOLD column, Ubah Toleransi and Ubah Gudang Pemasok dialogs closed
+  without save), reload keeps `?tab=network`, back link → Daftar Gudang. (6) The Warehouse form
+  dialog said "Edit Gudang" and "UPDATE" → "Ubah Gudang" / "Gudang Baru" and "Simpan" / "Tambah".
+  Not changed: below 768 px `DataTable` turns off column pins for every list (`use-column-pinning.ts`);
+  the stock column "UPDATE TERAKHIR" matches the outlet stock tables and stays for one cross-module change.
 
 Notes: T1 wrote `warehouse-detail-tabs.ts` before its logic test (the test passed on its first run).
 The first full `test:ui` run found `src/test/reports/master-trash-tools.test.tsx`, which still asserted
