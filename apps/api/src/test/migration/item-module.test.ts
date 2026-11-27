@@ -48,6 +48,38 @@ async function refused(run: () => Promise<unknown>): Promise<string> {
   return "";
 }
 
+describe("Migration: items.type is immutable (BR1, CODE r1 F1)", () => {
+  async function insertedFg() {
+    const f = await fixtures();
+    await insertItem(f, { sku: "FG-IMM", type: "FG", size: true, gender: "UNISEX" });
+    return f;
+  }
+
+  test("a raw UPDATE of an FG row to RM with matching field changes is refused", async () => {
+    await insertedFg();
+    const message = await refused(() =>
+      client.query(`UPDATE "items" SET "type" = 'RM', "size_id" = NULL, "gender" = NULL, "min_stock" = NULL, "is_others" = false WHERE "sku" = 'FG-IMM'`));
+    expect(message).toContain("items_type_immutable");
+    const row = await client.query(`SELECT "type" FROM "items" WHERE "sku" = 'FG-IMM'`);
+    expect(row.rows[0]!.type).toBe("FG");
+  });
+
+  test("an UPDATE that keeps the type passes", async () => {
+    await insertedFg();
+    const message = await refused(() =>
+      client.query(`UPDATE "items" SET "type" = 'FG', "name" = 'Renamed' WHERE "sku" = 'FG-IMM'`));
+    expect(message).toBe("");
+    const row = await client.query(`SELECT "name" FROM "items" WHERE "sku" = 'FG-IMM'`);
+    expect(row.rows[0]!.name).toBe("Renamed");
+  });
+
+  test("an UPDATE that does not touch type passes", async () => {
+    await insertedFg();
+    const message = await refused(() => client.query(`UPDATE "items" SET "name" = 'Other' WHERE "sku" = 'FG-IMM'`));
+    expect(message).toBe("");
+  });
+});
+
 describe("Migration: item module, CHECK items_type_fields_check (BR6)", () => {
   test("accepts a complete FG and a complete RM", async () => {
     const f = await fixtures();
