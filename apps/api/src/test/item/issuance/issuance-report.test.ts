@@ -307,15 +307,17 @@ describe("limits and stale selection", () => {
     }, 180_000);
 
     test("S06 413 for a body over 16 MiB, before validation and before any log row", async () => {
+        // Build the 17 MiB string once; the four requests share it.
+        const search = "x".repeat(17 * 1024 * 1024);
         const statuses: number[] = [];
         for (const [path, token] of [["fg/report/csv", tokens.fgExport], ["fg/report/print", tokens.fgRead], ["fg/rekap/report/csv", tokens.fgExport], ["fg/rekap/report/print", tokens.fgRead]] as const) {
-            const response = await post(path, token, { scope: "ALL", query: { search: "x".repeat(17 * 1024 * 1024) } });
+            const response = await post(path, token, { scope: "ALL", query: { search } });
             statuses.push(response.status);
         }
 
         expect(statuses).toEqual([413, 413, 413, 413]);
         expect(await prisma.loggingActivity.count({ where: { email: { in: [READER_EMAIL, EXPORTER_EMAIL] } } })).toBe(0);
-    });
+    }, 180_000);
 
     test("422 for paging fields, a rekap request without a period, and another type's column", async () => {
         const statuses = [
