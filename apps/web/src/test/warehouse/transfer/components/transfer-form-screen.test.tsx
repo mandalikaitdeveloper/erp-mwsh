@@ -81,7 +81,7 @@ async function fillValidTransfer(qty = "1") {
   fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
   fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
-  fireEvent.change(screen.getByRole("spinbutton", { name: /Jumlah \(stok 5\)/ }), { target: { value: qty } });
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah" }), { target: { value: qty } });
 }
 
 describe("TransferForm", () => {
@@ -169,7 +169,8 @@ describe("TransferForm", () => {
     fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
     fireEvent.click(await screen.findByRole("option", { name: /RM-4 Barang D/ }));
     expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-4 Barang D");
-    expect(screen.getByRole("spinbutton", { name: /Jumlah \(stok 12\)/ })).toBeDefined();
+    expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toBeDefined();
+    expect(screen.getByText(/Stok tersedia:/).textContent).toBe("Stok tersedia: 12");
   });
 
   it("keeps another row's selected option out of this row's dropdown", async () => {
@@ -203,7 +204,8 @@ describe("TransferForm", () => {
     } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
     expect(document.title).toBe("Ubah Transfer Stok: TRF-EDIT-001");
     expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-S Barang Tersimpan");
-    expect(screen.getByRole("spinbutton", { name: /Jumlah \(stok 0\)/ })).toBeDefined();
+    expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toBeDefined();
+    expect(screen.getByText(/Stok tersedia:/).textContent).toBe("Stok tersedia: 0");
   });
 
   it("filters server results and keeps selected item label during search", async () => {
@@ -263,6 +265,24 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     await waitFor(() => expect(screen.getByText("Baris tidak boleh duplikat")).toBeDefined());
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("lays out a back link, one h1 and the groups Informasi Transfer and Barang", () => {
+    renderForm(true);
+    expect(screen.getByRole("heading", { level: 1, name: "Transfer Stok Baru" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Informasi Transfer" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Barang" })).toBeDefined();
+    expect(screen.getByText("Kembali ke Daftar Transfer")).toBeDefined();
+  });
+
+  it("removes an unsaved line with a non-destructive Keluarkan button", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    const remove = screen.getByRole("button", { name: "Keluarkan baris 1" });
+    expect(remove.className).not.toContain("bg-destructive");
+    fireEvent.click(remove);
+    expect(screen.queryByRole("combobox", { name: "Barang" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Hapus/ })).toBeNull();
   });
 
   it("disables both submit actions while create is pending", () => {

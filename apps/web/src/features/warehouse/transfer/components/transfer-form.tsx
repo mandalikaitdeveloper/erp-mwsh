@@ -8,7 +8,9 @@ import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/tr
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Plus } from "lucide-react";
+import { ObjectPageBackLink } from "@/components/layout/object-page";
+import { formatQuantity } from "@/lib/utils";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
@@ -17,6 +19,7 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
+import { TransferFormPage, TransferFormSection } from "./transfer-form-layout";
 import { toTransferRequest, TransferFormSchema, type TransferFormValues } from "../transfer-form.schema";
 
 interface Props {
@@ -102,46 +105,65 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   };
   const busy = create.isPending || edit.isPending || submit.isPending || submitCreated.isPending;
 
-  return <Card><CardHeader><h1 className="text-xl font-bold">{transfer ? "Ubah Transfer Stok" : "Transfer Stok Baru"}</h1></CardHeader><CardContent>
+  const lineFieldClass = "md:[&_label]:sr-only";
+  return <TransferFormPage
+    backLink={transfer
+      ? <Link to="/warehouse/transfer/$slug" params={{ slug: transfer.slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>
+      : <Link to="/warehouse/transfer"><ObjectPageBackLink>Kembali ke Daftar Transfer</ObjectPageBackLink></Link>}
+    title={transfer ? "Ubah Transfer Stok" : "Transfer Stok Baru"}
+    description={transfer ? transfer.document_number : "Isi informasi transfer, lalu pilih barang yang dipindahkan."}
+  >
     <Form methods={form} noValidate onSubmit={form.handleSubmit((data) => save(data, "draft"))}>
-      <div className="grid gap-4 md:grid-cols-3">
-        <SelectForm control={form.control} name="entity_type" label="Jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("source_warehouse_slug", ""); form.setValue("destination_warehouse_slug", ""); }} />
-        <div className="space-y-1.5">
-          <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" placeholder="Pilih gudang asal" disabled={sourceWarehouses.isError} error={form.formState.errors.source_warehouse_slug} options={(sourceWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("destination_warehouse_slug", ""); }} />
-          {sourceWarehouses.isError && <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void sourceWarehouses.refetch()}>Coba Lagi</Button></Alert>}
+      <div className="flex flex-col gap-5">
+      <TransferFormSection title="Informasi Transfer">
+        <div className="grid gap-4 md:grid-cols-3">
+          <SelectForm control={form.control} name="entity_type" label="Jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("source_warehouse_slug", ""); form.setValue("destination_warehouse_slug", ""); }} />
+          <div className="space-y-1.5">
+            <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" placeholder="Pilih gudang asal" disabled={sourceWarehouses.isError} error={form.formState.errors.source_warehouse_slug} options={(sourceWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("destination_warehouse_slug", ""); }} />
+            {sourceWarehouses.isError && <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void sourceWarehouses.refetch()}>Coba Lagi</Button></Alert>}
+          </div>
+          <div className="space-y-1.5">
+            <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={!source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} options={destinationSelectOptions} />
+            {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && destinationOptions.length === 0 && !savedDestinationOption && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
+            {source && destinationWarehouses.isError && <div role="alert" className="text-xs text-destructive"><p>Gudang tujuan gagal dimuat. Coba lagi.</p><Button type="button" variant="link" size="sm" className="h-auto p-0 text-destructive" onClick={() => void destinationWarehouses.refetch()}>Coba Lagi</Button></div>}
+          </div>
         </div>
-        <div className="space-y-1.5">
-          <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={!source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} options={destinationSelectOptions} />
-          {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && destinationOptions.length === 0 && !savedDestinationOption && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
-          {source && destinationWarehouses.isError && <div role="alert" className="text-xs text-destructive"><p>Gudang tujuan gagal dimuat. Coba lagi.</p><Button type="button" variant="link" size="sm" className="h-auto p-0 text-destructive" onClick={() => void destinationWarehouses.refetch()}>Coba Lagi</Button></div>}
-        </div>
-      </div>
-      <TextareaForm control={form.control} name="notes" label="Catatan" error={form.formState.errors.notes} maxLength={2000} />
-      {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
-      <div className="my-4 flex items-center justify-between"><h2 className="font-bold">Barang</h2><Button type="button" variant="outline" onClick={() => itemFields.append({ item_slug: "", stock_condition: "GOOD", qty: 1 })}>Tambah Barang</Button></div>
-      <div className="space-y-3">{itemFields.fields.map((field, index) => {
-        const row = rows[index];
-        if (!row) return null;
-        const currentOptions = itemOptions.data ?? [];
-        const rowOption = currentOptions.find((item) => item.slug === row.item_slug)
-          ?? selectedOptions.get(row.item_slug)
-          ?? savedOptions.get(row.item_slug);
-        const rowOptions = rowOption && !currentOptions.some((item) => item.slug === row.item_slug)
-          ? [rowOption, ...currentOptions]
-          : currentOptions;
-        return <div key={field.id} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-[2fr_1fr_1fr_auto]">
-          <SelectForm control={form.control} name={`items.${index}.item_slug`} label="Barang" error={form.formState.errors.items?.[index]?.item_slug} options={rowOptions.map((item) => ({ value: item.slug, label: `${item.code ?? ""} ${item.name}`, description: `Baik ${item.good_qty} · Reject ${item.reject_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
-            const picked = currentOptions.find((item) => item.slug === slug);
-            if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
-          }} />
-          <SelectForm control={form.control} name={`items.${index}.stock_condition`} label="Kondisi" error={form.formState.errors.items?.[index]?.stock_condition} options={[{ value: "GOOD", label: transferConditionLabels.GOOD }, { value: "REJECT", label: transferConditionLabels.REJECT }]} />
-          <InputForm control={form.control} name={`items.${index}.qty`} label={`Jumlah (stok ${row.stock_condition === "GOOD" ? rowOption?.good_qty ?? 0 : rowOption?.reject_qty ?? 0})`} error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} />
-          <Button type="button" variant="destructive" onClick={() => itemFields.remove(index)}>Hapus</Button>
-          {form.formState.errors.items?.[index]?.message && <p role="alert" className="text-destructive text-xs md:col-span-4">{form.formState.errors.items[index]?.message}</p>}
-        </div>;
-      })}</div>
+        <TextareaForm control={form.control} name="notes" label="Catatan" error={form.formState.errors.notes} maxLength={2000} />
+      </TransferFormSection>
+      <TransferFormSection title="Barang" action={<Button type="button" variant="outline" size="sm" onClick={() => itemFields.append({ item_slug: "", stock_condition: "GOOD", qty: 1 })}><Plus aria-hidden="true" /> Tambah Barang</Button>}>
+        {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
+        {itemFields.fields.length === 0 ? <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Belum ada barang. Pilih Tambah Barang untuk mengisi baris pertama.</p> : (
+          <div className="hidden gap-3 px-3 text-[10px] font-extrabold uppercase text-muted-foreground md:grid md:grid-cols-[2fr_1fr_1fr_5.5rem]" aria-hidden="true"><span>Barang</span><span>Kondisi</span><span>Jumlah</span><span /></div>
+        )}
+        <div className="flex flex-col gap-3">{itemFields.fields.map((field, index) => {
+          const row = rows[index];
+          if (!row) return null;
+          const currentOptions = itemOptions.data ?? [];
+          const rowOption = currentOptions.find((item) => item.slug === row.item_slug)
+            ?? selectedOptions.get(row.item_slug)
+            ?? savedOptions.get(row.item_slug);
+          const rowOptions = rowOption && !currentOptions.some((item) => item.slug === row.item_slug)
+            ? [rowOption, ...currentOptions]
+            : currentOptions;
+          const availableQty = row.stock_condition === "GOOD" ? rowOption?.good_qty ?? 0 : rowOption?.reject_qty ?? 0;
+          return <div key={field.id} className={`grid items-start gap-3 rounded-md border border-border p-3 md:grid-cols-[2fr_1fr_1fr_5.5rem] ${lineFieldClass}`}>
+            <SelectForm control={form.control} name={`items.${index}.item_slug`} label="Barang" error={form.formState.errors.items?.[index]?.item_slug} options={rowOptions.map((item) => ({ value: item.slug, label: `${item.code ?? ""} ${item.name}`, description: `Baik ${item.good_qty} · Reject ${item.reject_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
+              const picked = currentOptions.find((item) => item.slug === slug);
+              if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
+            }} />
+            <SelectForm control={form.control} name={`items.${index}.stock_condition`} label="Kondisi" error={form.formState.errors.items?.[index]?.stock_condition} options={[{ value: "GOOD", label: transferConditionLabels.GOOD }, { value: "REJECT", label: transferConditionLabels.REJECT }]} />
+            <div className="space-y-1">
+              <InputForm control={form.control} name={`items.${index}.qty`} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums" />
+              <p className="text-xs text-muted-foreground">Stok tersedia: <span className="tabular-nums">{formatQuantity(availableQty)}</span></p>
+            </div>
+            <Button type="button" variant="outline" size="sm" className="h-9 md:mt-0" aria-label={`Keluarkan baris ${index + 1}`} onClick={() => itemFields.remove(index)}>Keluarkan</Button>
+            {form.formState.errors.items?.[index]?.message && <p role="alert" className="text-destructive text-xs md:col-span-4">{form.formState.errors.items[index]?.message}</p>}
+          </div>;
+        })}</div>
+      </TransferFormSection>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferWrite}><Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button><Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"))}>Simpan dan Ajukan</Button></Can></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferWrite}><Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button><Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"))}>Simpan dan Ajukan</Button></Can></div>
+      </div>
     </Form>
-  </CardContent></Card>;
+  </TransferFormPage>;
 }
