@@ -1,15 +1,64 @@
 import { useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
-import type { ResponseItemIssuanceImportPreviewDTO } from "@erp/shared/item/issuance/import/import.schema";
+import { DataTable } from "@/components/ui/table/data";
+import type {
+  ResponseItemIssuanceImportPreviewDTO, ResponseItemIssuanceImportPreviewRowDTO,
+} from "@erp/shared/item/issuance/import/import.schema";
 import { formatQuantity } from "@/lib/utils";
 import { periodLabel } from "../../components/issuance-labels";
 import { ISSUANCE_IMPORT_RESULT_LABEL } from "../import-view";
 
 // A file can hold 50,000 entries: the table shows the rows in steps, so the page stays fast.
 const ROW_STEP = 200;
+
+type PreviewRow = ResponseItemIssuanceImportPreviewRowDTO;
+
+const headerText = (label: string, align?: "right") => () => (
+  <span className={align === "right" ? "ml-auto text-right text-[10px] font-bold uppercase" : "text-[10px] font-bold uppercase"}>{label}</span>
+);
+const numericCell = () => "text-right tabular-nums";
+
+const PREVIEW_COLUMNS: ColumnDef<PreviewRow>[] = [
+  {
+    id: "source_row",
+    meta: { label: "Baris", getCellClassName: numericCell },
+    header: headerText("Baris", "right"),
+    cell: ({ row }) => <span className="tabular-nums">{row.original.source_row}</span>,
+  },
+  {
+    id: "sku",
+    meta: { label: "SKU" },
+    header: headerText("SKU"),
+    cell: ({ row }) => <span className="font-mono">{row.original.sku}</span>,
+  },
+  {
+    id: "channel_code",
+    meta: { label: "Channel" },
+    header: headerText("Channel"),
+    cell: ({ row }) => <span>{row.original.channel_code}</span>,
+  },
+  {
+    id: "qty",
+    meta: { label: "Qty", getCellClassName: numericCell },
+    header: headerText("Qty", "right"),
+    cell: ({ row }) => <span className="tabular-nums">{row.original.qty === null ? "-" : formatQuantity(row.original.qty)}</span>,
+  },
+  {
+    id: "result",
+    meta: { label: "Hasil" },
+    header: headerText("Hasil"),
+    cell: ({ row }) => (
+      <span className={row.original.result === "error" ? "text-destructive" : undefined}>
+        {ISSUANCE_IMPORT_RESULT_LABEL[row.original.result]}
+        {row.original.errors.length > 0 && ` · ${row.original.errors.join("; ")}`}
+      </span>
+    ),
+  },
+];
+
+/** One entry is one source row and one channel (FT08). */
+const previewRowId = (row: PreviewRow) => `${row.source_row}-${row.channel_code}`;
 
 /** Step 2 of the import page: the period and channel of the file, the counts, and one row per entry (AC11–AC15). */
 export function ImportPreviewSection({ preview }: { preview: ResponseItemIssuanceImportPreviewDTO }) {
@@ -29,33 +78,22 @@ export function ImportPreviewSection({ preview }: { preview: ResponseItemIssuanc
         <Count label={ISSUANCE_IMPORT_RESULT_LABEL.locked} value={preview.locked} />
         <Count label={ISSUANCE_IMPORT_RESULT_LABEL.error} value={preview.invalid} />
       </dl>
-      <div className="max-h-[28rem] overflow-auto rounded-md border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="text-right">Baris</TableHead>
-              <TableHead>SKU</TableHead>
-              <TableHead>Channel</TableHead>
-              <TableHead className="text-right">Qty</TableHead>
-              <TableHead>Hasil</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row, index) => (
-              <TableRow key={`${row.source_row}-${row.channel_code}-${index}`}>
-                <TableCell className="text-right tabular-nums">{row.source_row}</TableCell>
-                <TableCell className="font-mono">{row.sku}</TableCell>
-                <TableCell>{row.channel_code}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.qty === null ? "-" : formatQuantity(row.qty)}</TableCell>
-                <TableCell className={row.result === "error" ? "text-destructive" : undefined}>
-                  {ISSUANCE_IMPORT_RESULT_LABEL[row.result]}
-                  {row.errors.length > 0 && ` · ${row.errors.join("; ")}`}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <DataTable
+        tableId="item-issuance-import-preview"
+        columns={PREVIEW_COLUMNS}
+        data={rows}
+        getRowId={previewRowId}
+        page={1}
+        pageSize={rows.length}
+        total={rows.length}
+        onPageChange={() => undefined}
+        onPageSizeChange={() => undefined}
+        showPagination={false}
+        persistState={false}
+        enableReorder={false}
+        virtualize={false}
+        fitContent
+      />
       {visible < preview.rows.length && (
         <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-live="polite">
           <span>{`Menampilkan ${rows.length} dari ${preview.rows.length} entry`}</span>

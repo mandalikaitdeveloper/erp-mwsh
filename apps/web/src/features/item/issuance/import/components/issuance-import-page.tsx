@@ -42,6 +42,9 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
   const [period, setPeriod] = useState<IssuancePeriod>(() => latestClosedPeriod());
   const [channel, setChannel] = useState("");
   const [fileMessage, setFileMessage] = useState<FileMessage | null>(null);
+  // True from the pick of a file until its preview settles: reading the header and the preview request.
+  const [processing, setProcessing] = useState(false);
+  const busy = processing || preview.isPending;
   // The preview of this page's own upload. After a reload, the GET preview of the URL import id loads it.
   const [uploaded, setUploaded] = useState<ResponseItemIssuanceImportPreviewDTO | null>(null);
   const { importId: urlImportId, setImportId } = useIssuanceImportSearch(type);
@@ -54,16 +57,20 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
   const channelOptions = channels.options.map((option) => ({ code: String(option.value), name: option.label }));
 
   const onFile = async (file: File) => {
+    // The upload state starts at once: the old preview goes away and its import id leaves the URL (FU04).
+    setProcessing(true);
     setSubmittedId("");
     setFileMessage(null);
-    // A header the contract refuses is sent as it is: the API answers with the message that names the column.
-    const check = checkItemIssuanceImportHeaders(importFileHeaders(await readFileHead(file)));
-    const single = "mode" in check && check.mode === "single";
-    if (single && channel === "") {
-      setFileMessage(CHANNEL_REQUIRED);
-      return;
-    }
+    setUploaded(null);
+    setImportId(undefined);
     try {
+      // A header the contract refuses is sent as it is: the API answers with the message that names the column.
+      const check = checkItemIssuanceImportHeaders(importFileHeaders(await readFileHead(file)));
+      const single = "mode" in check && check.mode === "single";
+      if (single && channel === "") {
+        setFileMessage(CHANNEL_REQUIRED);
+        return;
+      }
       const result = await preview.mutateAsync({
         file,
         request: { year: period.year, month: period.month, ...(single ? { channel_code: channel } : {}) },
@@ -71,12 +78,12 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
       setUploaded(result);
       setImportId(result.import_id);
     } catch (error) {
-      setUploaded(null);
-      setImportId(undefined);
       // The hook shows a toast for every other failure.
       if (error instanceof ApiClientError && apiErrorCode(error) === INVALID_CSV_FORMAT) {
         setFileMessage({ title: "File ditolak", message: error.message });
       }
+    } finally {
+      setProcessing(false);
     }
   };
 
@@ -90,7 +97,7 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
     }
   };
 
-  const canExecute = previewData !== null && submittedId === "" && importExecutableCount(previewData) > 0;
+  const canExecute = !busy && previewData !== null && submittedId === "" && importExecutableCount(previewData) > 0;
 
   return (
     <section className="grid gap-4 p-4 sm:p-6">
@@ -109,7 +116,7 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
         channel={channel}
         onChannelChange={setChannel}
         channels={channelOptions}
-        pending={preview.isPending}
+        pending={busy}
         onFile={(file) => void onFile(file)}
       />
       {fileMessage && (
@@ -118,10 +125,10 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
           <AlertDescription>{fileMessage.message}</AlertDescription>
         </Alert>
       )}
-      {!uploaded && reloaded.isError && (
+      {!busy && !uploaded && reloaded.isError && (
         <ImportLoadFailedAlert title="Pratinjau tidak dapat dimuat" onRetry={() => void reloaded.refetch()} />
       )}
-      {previewData && (
+      {!busy && previewData && (
         <>
           <ImportPreviewSection key={previewData.import_id} preview={previewData} />
           <ImportExecuteSection type={type} canExecute={canExecute} pending={execute.isPending} onExecute={() => void onExecute()} />

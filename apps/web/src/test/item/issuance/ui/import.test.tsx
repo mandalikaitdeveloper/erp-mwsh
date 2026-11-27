@@ -239,6 +239,56 @@ describe("AC15 locked rows and the result counts (BR9)", () => {
   });
 });
 
+describe("a new file while a preview shows (FU04)", () => {
+  it("hides the old preview and keeps Jalankan Import off until the preview of the new file settles", async () => {
+    previewMutate.mockResolvedValueOnce(previewOf([{ source_row: 2, sku: "GOR-30", result: "write" }]));
+    let settle: (value: ReturnType<typeof previewOf>) => void = () => undefined;
+    previewMutate.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+    render(<IssuanceImportPage type="fg" />);
+    await pickChannel("Shopee");
+    upload("SKU,QTY\nGOR-30,1\n");
+    await screen.findByText("GOR-30");
+    expect((screen.getByRole("button", { name: "Jalankan Import" }) as HTMLButtonElement).disabled).toBe(false);
+
+    upload("SKU,QTY\nGOR-31,2\n");
+
+    await waitFor(() => expect(previewMutate).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("GOR-30")).toBeNull();
+    const pendingExecute = screen.queryByRole("button", { name: "Jalankan Import" }) as HTMLButtonElement | null;
+    expect(pendingExecute === null || pendingExecute.disabled).toBe(true);
+
+    settle(previewOf([{ source_row: 2, sku: "GOR-31", result: "write" }]));
+
+    expect(await screen.findByText("GOR-31")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Jalankan Import" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows the entries in steps of 200 with Tampilkan Lebih Banyak", async () => {
+    const rows = Array.from({ length: 250 }, (_, index) => ({ source_row: index + 2, sku: `SKU-${index + 2}`, result: "write" as const }));
+    previewMutate.mockResolvedValueOnce(previewOf(rows));
+    render(<IssuanceImportPage type="fg" />);
+    await pickChannel("Shopee");
+
+    upload("SKU,QTY\nSKU-2,1\n");
+
+    expect(await screen.findByText("SKU-2")).toBeTruthy();
+    expect(screen.getByText("Menampilkan 200 dari 250 entry")).toBeTruthy();
+    expect(screen.queryByText("SKU-251")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan Lebih Banyak" }));
+    expect(await screen.findByText("SKU-251")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tampilkan Lebih Banyak" })).toBeNull();
+  });
+
+  it("shows the file field as a visible input with a label", () => {
+    render(<IssuanceImportPage type="fg" />);
+
+    const input = screen.getByLabelText("File CSV") as HTMLInputElement;
+    expect(input.type).toBe("file");
+    expect(input.hidden).toBe(false);
+    expect(input.accept).toBe(".csv,text/csv");
+  });
+});
+
 describe("templates (BR8)", () => {
   async function download(name: string) {
     fireEvent.keyDown(screen.getByRole("button", { name: "Unduh Template" }), { key: "Enter" });

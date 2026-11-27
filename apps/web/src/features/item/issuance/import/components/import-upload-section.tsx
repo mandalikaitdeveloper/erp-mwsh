@@ -1,10 +1,11 @@
-import { useRef, type ChangeEvent } from "react";
+import type { ChangeEvent } from "react";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MonthPicker } from "@/components/ui/form/month-picker";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { downloadBlob } from "@/lib/utils";
@@ -29,9 +30,6 @@ interface ImportUploadSectionProps {
 export function ImportUploadSection({
   type, period, onPeriodChange, channel, onChannelChange, channels, pending, onFile,
 }: ImportUploadSectionProps) {
-  // The native file input stays hidden. The Pilih File button opens it (DS-N03).
-  const inputRef = useRef<HTMLInputElement>(null);
-
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     // Clear the value, so that the same file can be picked again after an upload.
@@ -64,11 +62,11 @@ export function ImportUploadSection({
           </Select>
         </div>
       </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="issuance-import-file">File CSV</Label>
+        <Input id="issuance-import-file" type="file" accept=".csv,text/csv" disabled={pending} onChange={onChange} />
+      </div>
       <div className="flex flex-wrap items-center gap-3">
-        <input ref={inputRef} type="file" hidden accept=".csv,text/csv" disabled={pending} aria-label="File CSV" onChange={onChange} />
-        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => inputRef.current?.click()}>
-          Pilih File
-        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" size="sm">Unduh Template</Button>
