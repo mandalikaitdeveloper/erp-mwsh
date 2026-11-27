@@ -1,6 +1,6 @@
 # Item
 
-Status: ready (discovery done 2026-11-27), slice 1 (`feature/items-fg-rm`, from `origin/main` 93903b7bb)
+Status: plan 1 implemented on `feature/items-fg-rm` (2026-11-28); plan 1a (FG Builder) planned (`feature/items-fg-rm`, from `origin/main` 93903b7bb)
 Owner modules: backend `apps/api/src/modules/application/item/` (new); contract `packages/shared/src/item/` (new); frontend `apps/web/src/features/item/` (new)
 Plans: [plan 1 — foundation](../../plans/2026-11-27-item-foundation.md), [plan 1a — FG Builder](../../plans/2026-11-27-item-fg-builder.md) (approved 2026-11-27)
 Base paths: `/api/app/item/fg`, `/api/app/item/rm`, `/api/app/item/category` ([api.md](api.md)). Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
@@ -87,33 +87,33 @@ Out of scope (slice 1):
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | An item has exactly one type, FG or RM, set at create. The type cannot change. | user (T1); "cannot change": ASSUMPTION A1 | DB + service | proposed |
-| BR2 | A SKU is unique over all items, FG and RM, live or in Trash. After Clean Trash or retention, the SKU is free again. | user, 2026-11-27 | DB unique | proposed |
-| BR3 | For a good that exists in FG or RM, the SKU is the FG code or the RM barcode. The system does not check this; it is the input rule for editors and the mapping key of later slices. | user, 2026-11-27 | SOP (editor) | proposed |
-| BR4 | The SKU is required, at most 100 characters, trimmed, and does not start with `'`, `=`, `+`, `-`, `@`, tab, or CR. | 100 = FG code limit (BR3); formula guard as `rm.schema.ts:54` | contract | proposed |
-| BR5 | Every item has: SKU, name, type, unit, category, status, and an optional description. | user, 2026-11-27 | contract + DB | proposed |
-| BR6 | An FG item also has a size and a gender. An RM item also has a min stock. Every item, FG and RM, has the Others flag (default off). An item never holds a field of the other type. | user, 2026-11-27 (Others for FG: correction during plan 1, N8) | contract + DB CHECK | proposed |
-| BR7 | The status is ACTIVE, NEW_LAUNCHING, or DISCONTINUE. A new item starts ACTIVE. | user, 2026-11-27 (v1 IM3); ASSUMPTION A2 for RM items | contract + DB enum | proposed |
-| BR8 | One item category list serves FG items and RM items. The item form creates a missing category; the import creates a missing category. | user, 2026-11-27 | service | proposed |
-| BR9 | Trash moves an item to Trash (soft delete). Restore brings it back. Clean Trash deletes every item in Trash permanently. A retention job archives items in Trash after 90 days and deletes archive rows after 365 days. | user, 2026-11-27; D11 | service + job | proposed |
-| BR10 | Import CSV per type runs as preview, then execute in the worker. A new SKU creates an item. A SKU of a live item of the same type updates it. A SKU of a trashed item of the same type restores and updates it. A SKU of the other type is a row error. | user, 2026-11-27; RM import revive (`bulk.upsert.ts:183`); ASSUMPTION A4 | import job | proposed |
-| BR11 | Export CSV per type uses the import columns, so an export file imports again without edits. | user, 2026-11-27; export-csv skill | export | proposed |
-| BR12 | The FG item screen and the RM item screen follow the flow of "Daftar Produk" and "Daftar RM": the same actions in the same places. | user, 2026-11-27 | UI | proposed |
-| BR13 | The sidebar shows two new menus, "Finish Goods" and "Raw Material", beside "Daftar Produk" and "Daftar RM". The old menus stay until the last slice. | user, 2026-11-27 | UI | proposed |
-| BR14 | Each route of the FG item screen needs `item:fg:*`; each route of the RM item screen needs `item:rm:*` (read, write, delete as FG and RM today). | user, 2026-11-27 | route | proposed |
-| BR15 | Every role that holds `inventory:fg:read`, `:write`, or `:delete` also gets `item:fg:` with the same action; the same for RM. | user ("pakai key lama, ganti `inventory` dengan `item`"); ASSUMPTION A5 | data migration | proposed |
-| BR16 | Both lists use paged mode with the list window of ADR 0013. | codebase (FG and RM lists are paged); user: "follow the base code" | UI + API | proposed |
-| BR17 | Every create, edit, Trash, restore, Clean Trash, and import execute writes the activity log. | AGENTS.md → Backend rules | controller | proposed |
-| BR18 | No existing module reads or writes items in slice 1. FG, RM, and every other module keep their behavior. | user, 2026-11-27 | tests of those modules | proposed |
-| BR19 | An FG item is created and edited only through the FG Builder page. An RM item is created and edited through a dialog. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27 | UI | proposed |
-| BR20 | The SKU cannot change after create, for FG and RM items. An edit that sends another SKU is refused; an import row matches by SKU and never renames one. | user, 2026-11-27 (review of FG and RM behavior, N9); `inventory/fg/fg.service.ts:374` | contract + service | proposed |
-| BR21 | Unit, category, and FG size are picked from a list or typed new in the form and the import; a new name creates the master row. Unit, category, FG size, and FG gender are required: no silent default (no PCS, no UNISEX). | user, 2026-11-27 (N9); `apps/api/src/lib/get-or-create.ts` | contract + service + form | proposed |
-| BR22 | Bulk Others sets Others on or off for up to 500 selected items of the screen's type. | user, 2026-11-27 (N9); FG `PATCH /forecast-eligibility`, RM bulk Others | service | proposed |
-| BR23 | Import has two modes. Update (default) creates new SKUs, updates live items of the type, and restores trashed ones. Skip creates new SKUs only and skips every existing SKU, live or trashed, without a row error. | user, 2026-11-27 (N9); FG and RM import modes | import job | proposed |
-| BR24 | An import file that holds one SKU on two or more rows makes every such row a row error. | user, 2026-11-27 (N9) | import preview and job | proposed |
-| BR25 | Print (PDF) of all items (with the list filters) or of the selected items, with a column picker; the CSV export has the same column picker. Print writes the activity log, as export does. | user, 2026-11-27 (N9); FG and RM `POST /report/print` | report + UI | proposed |
-| BR26 | Row actions: "Ubah Status" for one item (the bulk status of one id), and "Hapus Permanen" for one item in Sampah (permanent delete; the SKU is free again, BR2). | user, 2026-11-27 (N9); FG row status, RM force delete | route + UI | proposed |
-| BR27 | The list search matches SKU, name, unit name, and category name. Filters: category, status, unit, Others, and for FG also size and gender. Sort keys include category. An invalid URL search value falls back to its default. | FG and RM list behavior (N9) | API + UI | proposed |
+| BR1 | An item has exactly one type, FG or RM, set at create. The type cannot change. | user (T1); "cannot change": ASSUMPTION A1 | DB + service | implemented (plan 1) |
+| BR2 | A SKU is unique over all items, FG and RM, live or in Trash. After Clean Trash or retention, the SKU is free again. | user, 2026-11-27 | DB unique | implemented (plan 1) |
+| BR3 | For a good that exists in FG or RM, the SKU is the FG code or the RM barcode. The system does not check this; it is the input rule for editors and the mapping key of later slices. | user, 2026-11-27 | SOP (editor) | implemented (plan 1) |
+| BR4 | The SKU is required, at most 100 characters, trimmed, and does not start with `'`, `=`, `+`, `-`, `@`, tab, or CR. | 100 = FG code limit (BR3); formula guard as `rm.schema.ts:54` | contract | implemented (plan 1) |
+| BR5 | Every item has: SKU, name, type, unit, category, status, and an optional description. | user, 2026-11-27 | contract + DB | implemented (plan 1) |
+| BR6 | An FG item also has a size and a gender. An RM item also has a min stock. Every item, FG and RM, has the Others flag (default off). An item never holds a field of the other type. | user, 2026-11-27 (Others for FG: correction during plan 1, N8) | contract + DB CHECK | implemented (plan 1) |
+| BR7 | The status is ACTIVE, NEW_LAUNCHING, or DISCONTINUE. A new item starts ACTIVE. | user, 2026-11-27 (v1 IM3); ASSUMPTION A2 for RM items | contract + DB enum | implemented (plan 1) |
+| BR8 | One item category list serves FG items and RM items. The item form creates a missing category; the import creates a missing category. | user, 2026-11-27 | service | implemented (plan 1) |
+| BR9 | Trash moves an item to Trash (soft delete). Restore brings it back. Clean Trash deletes every item in Trash permanently. A retention job archives items in Trash after 90 days and deletes archive rows after 365 days. | user, 2026-11-27; D11 | service + job | implemented (plan 1) |
+| BR10 | Import CSV per type runs as preview, then execute in the worker. A new SKU creates an item. A SKU of a live item of the same type updates it. A SKU of a trashed item of the same type restores and updates it. A SKU of the other type is a row error. | user, 2026-11-27; RM import revive (`bulk.upsert.ts:183`); ASSUMPTION A4 | import job | implemented (plan 1) |
+| BR11 | Export CSV per type uses the import columns, so an export file imports again without edits. | user, 2026-11-27; export-csv skill | export | implemented (plan 1) |
+| BR12 | The FG item screen and the RM item screen follow the flow of "Daftar Produk" and "Daftar RM": the same actions in the same places. | user, 2026-11-27 | UI | implemented (plan 1) |
+| BR13 | The sidebar shows two new menus, "Finish Goods" and "Raw Material", beside "Daftar Produk" and "Daftar RM". The old menus stay until the last slice. | user, 2026-11-27 | UI | implemented (plan 1) |
+| BR14 | Each route of the FG item screen needs `item:fg:*`; each route of the RM item screen needs `item:rm:*` (read, write, delete as FG and RM today). | user, 2026-11-27 | route | implemented (plan 1) |
+| BR15 | Every role that holds `inventory:fg:read`, `:write`, or `:delete` also gets `item:fg:` with the same action; the same for RM. | user ("pakai key lama, ganti `inventory` dengan `item`"); ASSUMPTION A5 | data migration | implemented (plan 1) |
+| BR16 | Both lists use paged mode with the list window of ADR 0013. | codebase (FG and RM lists are paged); user: "follow the base code" | UI + API | implemented (plan 1) |
+| BR17 | Every create, edit, Trash, restore, Clean Trash, and import execute writes the activity log. | AGENTS.md → Backend rules | controller | implemented (plan 1) |
+| BR18 | No existing module reads or writes items in slice 1. FG, RM, and every other module keep their behavior. | user, 2026-11-27 | tests of those modules | implemented (plan 1) |
+| BR19 | An FG item is created and edited only through the FG Builder page. An RM item is created and edited through a dialog. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27 | UI | planned (plan 1a) |
+| BR20 | The SKU cannot change after create, for FG and RM items. An edit that sends another SKU is refused; an import row matches by SKU and never renames one. | user, 2026-11-27 (review of FG and RM behavior, N9); `inventory/fg/fg.service.ts:374` | contract + service | implemented (plan 1) |
+| BR21 | Unit, category, and FG size are picked from a list or typed new in the form and the import; a new name creates the master row. Unit, category, FG size, and FG gender are required: no silent default (no PCS, no UNISEX). | user, 2026-11-27 (N9); `apps/api/src/lib/get-or-create.ts` | contract + service + form | implemented (plan 1) |
+| BR22 | Bulk Others sets Others on or off for up to 500 selected items of the screen's type. | user, 2026-11-27 (N9); FG `PATCH /forecast-eligibility`, RM bulk Others | service | implemented (plan 1) |
+| BR23 | Import has two modes. Update (default) creates new SKUs, updates live items of the type, and restores trashed ones. Skip creates new SKUs only and skips every existing SKU, live or trashed, without a row error. | user, 2026-11-27 (N9); FG and RM import modes | import job | implemented (plan 1) |
+| BR24 | An import file that holds one SKU on two or more rows makes every such row a row error. | user, 2026-11-27 (N9) | import preview and job | implemented (plan 1) |
+| BR25 | Print (PDF) of all items (with the list filters) or of the selected items, with a column picker; the CSV export has the same column picker. Print writes the activity log, as export does. | user, 2026-11-27 (N9); FG and RM `POST /report/print` | report + UI | implemented (plan 1) |
+| BR26 | Row actions: "Ubah Status" for one item (the bulk status of one id), and "Hapus Permanen" for one item in Sampah (permanent delete; the SKU is free again, BR2). | user, 2026-11-27 (N9); FG row status, RM force delete | route + UI | implemented (plan 1) |
+| BR27 | The list search matches SKU, name, unit name, and category name. Filters: category, status, unit, Others, and for FG also size and gender. Sort keys include category. An invalid URL search value falls back to its default. | FG and RM list behavior (N9) | API + UI | implemented (plan 1) |
 
 ## Acceptance criteria
 

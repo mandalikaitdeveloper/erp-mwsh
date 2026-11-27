@@ -38,9 +38,9 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `Item` (`items`) | One good of one type (BR1, BR5, BR6) | PK `id` (new UUID); unique `sku` (BR2, D13); CHECK `items_type_fields_check` (below); FK `category_id` → `item_categories` (Restrict); FK `unit_id` → `units` (Restrict); FK `size_id` → `finish_good_sizes` (Restrict) | `(type, deleted_at, status, updated_at)`; partial `(type, updated_at) WHERE deleted_at IS NULL` (D11); GIN trigram on `name` and `sku`; `category_id`; `unit_id` | planned |
-| `ItemCategory` (`item_categories`) | One category list for FG and RM items (BR8) | unique `slug` (from the name, as FG categories) | `name` | planned |
-| `ItemArchive` (`items_archive`) | Items archived by retention after 90 days in Trash (BR9, D11) | PK `id`; no unique on `sku`, so the SKU is free again (BR2); no FK | `archived_at` | planned |
+| `Item` (`items`) | One good of one type (BR1, BR5, BR6) | PK `id` (new UUID); unique `sku` (BR2, D13); CHECK `items_type_fields_check` (below); FK `category_id` → `item_categories` (Restrict); FK `unit_id` → `units` (Restrict); FK `size_id` → `finish_good_sizes` (Restrict) | `(type, deleted_at, status, updated_at)`; partial `(type, updated_at) WHERE deleted_at IS NULL` (D11); GIN trigram on `name` and `sku`; `category_id`; `unit_id` | implemented |
+| `ItemCategory` (`item_categories`) | One category list for FG and RM items (BR8) | unique `slug` (from the name, as FG categories) | `name` | implemented |
+| `ItemArchive` (`items_archive`) | Items archived by retention after 90 days in Trash (BR9, D11) | PK `id`; no unique on `sku`, so the SKU is free again (BR2); no FK | `archived_at` | implemented |
 
 CHECK `items_type_fields_check` (migration SQL, D13; `schema.prisma` does not show it, L261):
 
@@ -56,8 +56,8 @@ The type cannot change (BR1): the service never writes `type` on update, and a t
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `ItemType` | `ITEM_TYPE` in `packages/shared/src/enums.ts` | `FG`, `RM` | planned |
-| `ItemStatus` | `ITEM_STATUS` in `packages/shared/src/enums.ts` | `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE` | planned |
+| `ItemType` | `ITEM_TYPE` in `packages/shared/src/enums.ts` | `FG`, `RM` | implemented |
+| `ItemStatus` | `ITEM_STATUS` in `packages/shared/src/enums.ts` | `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE` | implemented |
 | `GENDER` (existing) | `GENDER` (existing) | `WOMEN`, `MEN`, `UNISEX` | implemented |
 
 ## Normalization

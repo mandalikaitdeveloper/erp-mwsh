@@ -24,11 +24,11 @@ Entry: the sidebar menu "Finish Goods" opens the list with type FG; "Raw Materia
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/item/fg` (`app/(application)/item/fg/index.tsx`) | FG item list | `item:fg:read` | create, edit, bulk status (`item:fg:write`); Trash, restore, Clean Trash (`item:fg:delete`); export (`item:fg:read`) | planned |
-| `/item/fg/import` | FG item import | `item:fg:read` | execute (`item:fg:write`) | planned |
+| `/item/fg` (`app/(application)/item/fg/index.tsx`) | FG item list | `item:fg:read` | create, edit, bulk status (`item:fg:write`); Trash, restore, Clean Trash (`item:fg:delete`); export (`item:fg:read`) | implemented (plan 1) |
+| `/item/fg/import` | FG item import | `item:fg:read` | execute (`item:fg:write`) | implemented (plan 1) |
 | `/item/fg/builder` (search `id` for edit) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit (with `id`): `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | planned (plan 1a) |
-| `/item/rm` (`app/(application)/item/rm/index.tsx`) | RM item list | `item:rm:read` | create, edit, bulk status (`item:rm:write`); Trash, restore, Clean Trash (`item:rm:delete`); export (`item:rm:read`) | planned |
-| `/item/rm/import` | RM item import | `item:rm:read` | execute (`item:rm:write`) | planned |
+| `/item/rm` (`app/(application)/item/rm/index.tsx`) | RM item list | `item:rm:read` | create, edit, bulk status (`item:rm:write`); Trash, restore, Clean Trash (`item:rm:delete`); export (`item:rm:read`) | implemented (plan 1) |
+| `/item/rm/import` | RM item import | `item:rm:read` | execute (`item:rm:write`) | implemented (plan 1) |
 
 The FG and RM screens are one component set with a type parameter. Labels below name the FG text first, the RM text second.
 
@@ -51,9 +51,9 @@ Paginasi @muted
 |---|---|---|---|---|
 | Tabs Daftar Utama, Discontinue, Sampah | – | filter → `GET /api/app/item/{fg,rm}?view=main\|discontinue\|trash` | read | AC19 |
 | Search, Kategori, Status | `item_categories.name` | filter → `GET /api/app/item/{fg,rm}?search&category_id&status`; categories → `GET /api/app/item/category` | read | AC19 |
-| Table row (FG) | `sku`, `name`, `category.name`, `unit.name`, `size`, `gender`, `status`, `updated_at` | – | `item:fg:read` | AC1 |
+| Table row (FG) | `sku`, `name`, `category`, `unit`, `size`, `gender`, `status`, `updated_at` | – | `item:fg:read` | AC1 |
 | Table row (FG), Others (N8) | `is_others` | – | `item:fg:read` | AC2a |
-| Table row (RM) | `sku`, `name`, `category.name`, `unit.name`, `min_stock`, `is_others`, `status`, `updated_at` | – | `item:rm:read` | AC9 |
+| Table row (RM) | `sku`, `name`, `category`, `unit`, `min_stock`, `is_others`, `status`, `updated_at` | – | `item:rm:read` | AC9 |
 | Tambah | – | FG → `/item/fg/builder`; RM → RM create dialog | write | AC1 |
 | Edit (row menu) | – | FG → `/item/fg/builder?id=<id>`; RM → RM edit dialog | write | AC3 |
 | Hapus (row menu) | `sku`, `name` | → Trash confirm → `DELETE /api/app/item/{fg,rm}/:id` | delete | AC10 |
