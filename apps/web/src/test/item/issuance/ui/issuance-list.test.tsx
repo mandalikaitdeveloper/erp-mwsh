@@ -201,6 +201,16 @@ describe("tab Rekap Bulanan", () => {
     expect(within(row).getAllByText("17").length).toBeGreaterThan(0);
   });
 
+  it("shows the columns of every channel of the lookup, also when the rows hold one channel only", () => {
+    const onlyShopee = rekapRow("GOR-30", { channels: [{ channel_code: "SHOPEE", channel_name: "Shopee", qty: 12 }], total_qty: 12 });
+    vi.mocked(useItemIssuanceRekap).mockReturnValue(rekapResult([onlyShopee]) as never);
+    render(<IssuanceRekapPage type="fg" />);
+
+    expect(screen.getByRole("columnheader", { name: /SHOPEE/ })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: /TOKOPEDIA/ })).toBeTruthy();
+    expect(within(rowOf("GOR-30")).getAllByText("0").length).toBeGreaterThan(0);
+  });
+
   it("AC28: page 2 of 30 rows shows the 5 rows of that page, and a bad page opens page 1", async () => {
     env.search = { year: 2026, month: 10, page: 2 };
     const rows = Array.from({ length: 5 }, (_, index) => rekapRow(`SKU-${index + 26}`));

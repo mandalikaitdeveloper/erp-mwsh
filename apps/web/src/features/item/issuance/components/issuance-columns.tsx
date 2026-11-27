@@ -123,15 +123,6 @@ export function periodsOf(rows: readonly ResponseItemIssuanceItemDTO[]): Issuanc
   return [...seen.entries()].sort(([a], [b]) => a - b).map(([, period]) => period);
 }
 
-/** The channels of the shown rows, in the order the server sends them. */
-export function channelsOf(rows: readonly ResponseItemIssuanceRekapItemDTO[]): Array<{ code: string; name: string }> {
-  const seen = new Map<string, string>();
-  for (const row of rows) {
-    for (const channel of row.channels) if (!seen.has(channel.channel_code)) seen.set(channel.channel_code, channel.channel_name);
-  }
-  return [...seen.entries()].map(([code, name]) => ({ code, name }));
-}
-
 /** Columns of the tab "Per Periode": SKU, name, unit, size (FG), one column per month, total, lock, updated (ui.md). */
 export function IssuancePeriodColumns(
   { type, periods, ...rest }: IssuanceColumnsProps<ResponseItemIssuanceItemDTO> & { type: "fg" | "rm"; periods: IssuancePeriod[] },
@@ -193,6 +184,7 @@ export function IssuanceRekapColumns(
           <TooltipContent>{channel.name}</TooltipContent>
         </Tooltip>
       ),
+      // A channel without a value in the row shows 0.
       cell: ({ row }) => quantityCell(row.original.channels.find((entry) => entry.channel_code === channel.code)?.qty),
     })),
     {
