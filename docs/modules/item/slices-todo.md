@@ -156,6 +156,8 @@ Writers only. Every other module keeps its tables and behavior (BR19).
 
 ### S1b — Issuance (expand, writers first)
 
+**Superseded 2026-11-27.** The text below uses the expand approach (`item_id` on `fg_issuances` and `rm_issuances`). It cannot run: the item module of slice 1 has no link to FG or RM. S1b is now new item issuance in the `item` module, filled by CSV import: [issuance/README.md](issuance/README.md). D1 and D2 do not apply; D9 moves to its design.
+
 Issuance is the demand history of the forecasts. Five modules read it, so its writers move before those readers.
 
 Tables:
