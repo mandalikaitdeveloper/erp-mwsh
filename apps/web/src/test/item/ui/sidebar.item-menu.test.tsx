@@ -38,7 +38,25 @@ describe("AC18 sidebar item menus (BR13)", () => {
     it("shows Raw Material and hides Finish Goods for a user with item:rm:read only", () => {
         state.permissions = [PERMISSIONS.item.rmRead];
         render(<SidebarNav />);
-        expect(screen.getByRole("link", { name: "Raw Material" }).getAttribute("href")).toBe("/item/rm");
+        // L055, N7: a user with the issuance key also sees a "Raw Material" link, so the item menu is found by href.
+        expect(screen.getAllByRole("link", { name: "Raw Material" }).map((link) => link.getAttribute("href"))).toEqual(["/item/rm"]);
         expect(screen.queryByRole("link", { name: "Finish Goods" })).toBeNull();
+    });
+
+    it("AC25: shows Finish Goods and the old menu as Finished Good (Lama) for item:fg-issuance:read", () => {
+        state.permissions = [PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.inventory.fgIssuanceRead];
+        state.location = { pathname: "/item/issuance/fg", search: {} };
+        render(<SidebarNav />);
+        expect(screen.getByRole("link", { name: "Finish Goods" }).getAttribute("href")).toBe("/item/issuance/fg");
+        expect(screen.getByRole("link", { name: "Finished Good (Lama)" }).getAttribute("href")).toBe("/inventory/issuance/fg");
+        expect(screen.queryByRole("link", { name: "Raw Material" })).toBeNull();
+    });
+
+    it("N7: shows both Raw Material links, scoped by href, for a user with both RM keys", () => {
+        state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmIssuanceRead];
+        state.location = { pathname: "/item/issuance/rm", search: {} };
+        render(<SidebarNav />);
+        const hrefs = screen.getAllByRole("link", { name: "Raw Material" }).map((link) => link.getAttribute("href"));
+        expect(hrefs.sort()).toEqual(["/item/issuance/rm", "/item/rm"]);
     });
 });
