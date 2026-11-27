@@ -1,7 +1,7 @@
 import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
-import type { ItemImportStatusDTO } from "./import.schema.js";
+import type { ItemImportMode, ItemImportStatusDTO } from "./import.schema.js";
 
 // Redis keys of one import. The preview and the status stay one hour (flow.md → Import).
 export const ITEM_IMPORT_PREVIEW_PREFIX = "item-import:preview";
@@ -10,7 +10,8 @@ export const ITEM_IMPORT_TTL_SECONDS = 3_600;
 export const itemImportLockKey = (importId: string): string => `item-import:${importId}`;
 
 // The status holds the type of its import, so a route of the other type answers 404.
-export type StoredItemImportStatus = { type: ItemTypeValue; status: ItemImportStatusDTO };
+// It also holds the mode of the first execute: the mode binds to the import (BR23, S11).
+export type StoredItemImportStatus = { type: ItemTypeValue; mode: ItemImportMode; status: ItemImportStatusDTO };
 
 export const readItemImportStatus = (importId: string, ownerEmail: string): Promise<StoredItemImportStatus | null> =>
     ImportCacheService.get<StoredItemImportStatus>(ITEM_IMPORT_STATUS_PREFIX, importId, ownerEmail);

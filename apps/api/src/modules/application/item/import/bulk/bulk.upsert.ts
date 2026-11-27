@@ -3,7 +3,7 @@ import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 import { findOrCreateItemCategories } from "../../category/category.service.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
 import { classifyImportRow, SKU_TAKEN_MESSAGE } from "../import-classify.shared.js";
-import type { ItemImportRecord } from "../import.schema.js";
+import type { ItemImportMode, ItemImportRecord } from "../import.schema.js";
 
 // One batch of at most 500 rows = one transaction with a fixed number of statements (D09, D14).
 // The caller owns the transaction. Lock, classify, find-or-create the masters, insert, update.
@@ -16,6 +16,8 @@ export type ItemImportBatchOutcome = {
     created: number;
     updated: number;
     restored: number;
+    // Skip mode (BR23): rows of an existing SKU that the batch left alone. Not a row error.
+    skipped: number;
     errors: ItemImportRowError[];
 };
 
@@ -42,6 +44,7 @@ export const bulkUpsertItemBatch = async (
     type: ItemTypeValue,
     rows: ItemImportBatchRow[],
     actorEmail: string,
+    mode: ItemImportMode = "update",
 ): Promise<ItemImportBatchOutcome> => {
     const errors: ItemImportRowError[] = [];
     const seen = new Set<string>();
@@ -54,7 +57,7 @@ export const bulkUpsertItemBatch = async (
         seen.add(item.record.sku);
         unique.push(item);
     }
-    if (unique.length === 0) return { created: 0, updated: 0, restored: 0, errors };
+    if (unique.length === 0) return { created: 0, updated: 0, restored: 0, skipped: 0, errors };
 
     // 1. Lock the existing items of the batch in id order, so two runs never wait on each other in a cycle.
     const locked = await tx.$queryRaw<LockedItem[]>`
@@ -66,11 +69,14 @@ export const bulkUpsertItemBatch = async (
     const toCreate: Prepared[] = [];
     const toUpdate: Prepared[] = [];
     let restored = 0;
+    let skipped = 0;
     for (const item of unique) {
         const existing = lockedBySku.get(item.record.sku);
         const classified = classifyImportRow(type, existing);
         if (classified.result === "error") {
             errors.push({ row: item.row, sku: item.record.sku, message: classified.message });
+        } else if (mode === "skip" && classified.result !== "create") {
+            skipped += 1;
         } else if (classified.result === "create") {
             toCreate.push({ ...item, id: crypto.randomUUID() });
         } else {
@@ -79,7 +85,7 @@ export const bulkUpsertItemBatch = async (
         }
     }
     const writable = [...toCreate, ...toUpdate];
-    if (writable.length === 0) return { created: 0, updated: 0, restored: 0, errors };
+    if (writable.length === 0) return { created: 0, updated: 0, restored: 0, skipped, errors };
 
     // 3. Find or create the masters of the batch.
     const categories = await findOrCreateItemCategories(tx, writable.map((item) => item.record.category));
@@ -108,7 +114,7 @@ export const bulkUpsertItemBatch = async (
         const c = columns(toCreate);
         const inserted = await tx.$queryRaw<Array<{ sku: string }>>`
             INSERT INTO items (id, sku, type, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, version, updated_by, created_at, updated_at)
-            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.description, t.size_id, t.gender::"GENDER", t.min_stock, t.is_others, 1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.description, t.size_id, t.gender::"GENDER", t.min_stock, COALESCE(t.is_others, false), 1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM unnest(${c.ids}::text[], ${c.skus}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[])
                 AS t(id, sku, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others)
             ON CONFLICT (sku) DO NOTHING
@@ -116,7 +122,10 @@ export const bulkUpsertItemBatch = async (
         const insertedSkus = new Set(inserted.map((row) => row.sku));
         created = insertedSkus.size;
         for (const item of toCreate) {
-            if (!insertedSkus.has(item.record.sku)) errors.push({ row: item.row, sku: item.record.sku, message: SKU_TAKEN_MESSAGE });
+            if (insertedSkus.has(item.record.sku)) continue;
+            // The SKU appeared after the lock. Skip mode leaves it alone; update mode reports it.
+            if (mode === "skip") skipped += 1;
+            else errors.push({ row: item.row, sku: item.record.sku, message: SKU_TAKEN_MESSAGE });
         }
     }
 
@@ -128,7 +137,7 @@ export const bulkUpsertItemBatch = async (
             UPDATE items AS i SET
                 name = t.name, category_id = t.category_id, unit_id = t.unit_id, status = t.status::"ItemStatus",
                 description = t.description, size_id = t.size_id, gender = t.gender::"GENDER",
-                min_stock = t.min_stock, is_others = t.is_others,
+                min_stock = t.min_stock, is_others = COALESCE(t.is_others, i.is_others),
                 deleted_at = NULL, version = i.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM unnest(${c.ids}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[])
                 AS t(id, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others)
@@ -137,5 +146,5 @@ export const bulkUpsertItemBatch = async (
     }
 
     errors.sort((a, b) => a.row - b.row);
-    return { created, updated, restored, errors };
+    return { created, updated, restored, skipped, errors };
 };

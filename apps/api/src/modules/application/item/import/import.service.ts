@@ -1,6 +1,6 @@
 import prisma from "../../../../config/prisma.js";
 import { ParseCSV } from "../../../../lib/csv.js";
-import { BadRequestError, NotFoundError, PayloadTooLargeError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../lib/errors.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
 import { classifyImportRow, type ExistingImportItem } from "./import-classify.shared.js";
@@ -20,6 +20,7 @@ import {
     ItemImportRmRowSchema,
     type ItemImportCache,
     type ItemImportCachedRow,
+    type ItemImportMode,
     type ItemImportPreviewResponseDTO,
     type ItemImportRecord,
     type ItemImportStatusDTO,
@@ -68,6 +69,9 @@ const issueMessages = (issues: Array<{ path: PropertyKey[]; message: string }>):
         return column === "" || issue.message.startsWith(column) ? issue.message : `${column}: ${issue.message}`;
     });
 
+// BR6: an empty OTHERS cell is not a value. A new row stores false and an update keeps the stored value.
+const othersOf = (cells: Record<string, string>, parsed: boolean): boolean | null => (cells.OTHERS!.trim() === "" ? null : parsed);
+
 const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow => {
     if (type === "FG") {
         const parsed = ItemImportFgRowSchema.safeParse(cells);
@@ -76,7 +80,7 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
         return {
             record: {
                 sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
-                description: data.DESCRIPTION ?? null, size: data.SIZE, gender: data.GENDER, min_stock: null, is_others: null,
+                description: data.DESCRIPTION ?? null, size: data.SIZE, gender: data.GENDER, min_stock: null, is_others: othersOf(cells, data.OTHERS),
             },
         };
     }
@@ -86,7 +90,7 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
     return {
         record: {
             sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
-            description: data.DESCRIPTION ?? null, size: null, gender: null, min_stock: data["MIN STOCK"], is_others: data.OTHERS,
+            description: data.DESCRIPTION ?? null, size: null, gender: null, min_stock: data["MIN STOCK"], is_others: othersOf(cells, data.OTHERS),
         },
     };
 };
@@ -135,14 +139,18 @@ export const preview = async (
     });
     const existing = new Map<string, ExistingImportItem>(found.map((item) => [item.sku, item]));
 
-    const firstRowOfSku = new Map<string, number>();
+    // BR24: a SKU on two or more rows makes every one of those rows a row error. A row that is invalid for
+    // another reason keeps its own errors.
+    const rowsOfSku = new Map<string, number[]>();
+    for (const { row, sku } of parsed) {
+        if (sku !== "") rowsOfSku.set(sku, [...(rowsOfSku.get(sku) ?? []), row]);
+    }
     const rows: ItemImportCachedRow[] = parsed.map(({ row, sku, parsed: result }) => {
         if (!result.record) return { row, sku, result: "error", errors: result.errors, record: null };
-        const firstRow = firstRowOfSku.get(result.record.sku);
-        if (firstRow !== undefined) {
-            return { row, sku, result: "error", errors: [`SKU duplikat di file (baris ${firstRow})`], record: null };
+        const sameSku = rowsOfSku.get(result.record.sku) ?? [];
+        if (sameSku.length > 1) {
+            return { row, sku, result: "error", errors: [`SKU duplikat di file (baris ${sameSku.join(", ")})`], record: null };
         }
-        firstRowOfSku.set(result.record.sku, row);
         const classified = classifyImportRow(type, existing.get(result.record.sku));
         if (classified.result === "error") return { row, sku, result: "error", errors: [classified.message], record: null };
         return { row, sku, result: classified.result, errors: [], record: result.record };
@@ -175,17 +183,23 @@ export const getPreview = async (
     ownerEmail: string,
 ): Promise<ItemImportPreviewResponseDTO> => toResponse(await readPreview(type, importId, ownerEmail));
 
+const modeMismatch = () =>
+    new ConflictError("Import ini sudah dijalankan dengan mode lain", "IMPORT_MODE_MISMATCH");
+
 // AB5: the first execute creates the status with `SET NX` and queues the job. A repeat, while the job
 // runs or after it ended, finds the status and answers it. `jobId` = `import_id` is the second guard (J03).
+// The first execute binds the mode (BR23, S11): a repeat with the other mode is 409 and starts nothing.
 export const execute = async (
     type: ItemTypeValue,
     importId: string,
     actorEmail: string,
+    mode: ItemImportMode = "update",
 ): Promise<ItemImportStatusDTO> => {
-    const payload = { import_id: importId, type, actorEmail };
+    const payload = { import_id: importId, type, mode, actorEmail };
     const stored = await readItemImportStatus(importId, actorEmail);
     if (stored) {
         if (stored.type !== type) throw previewExpired();
+        if (stored.mode !== mode) throw modeMismatch();
         // A job that was never queued (the first execute stopped after the status) is queued now; BullMQ adds nothing twice.
         if (stored.status.state === "queued") await enqueueItemImport(payload);
         return stored.status;
@@ -206,9 +220,10 @@ export const execute = async (
         errors: [],
         failed_reason: null,
     };
-    if (!(await createItemImportStatus(importId, actorEmail, { type, status }))) {
+    if (!(await createItemImportStatus(importId, actorEmail, { type, mode, status }))) {
         const winner = await readItemImportStatus(importId, actorEmail);
         if (!winner) throw previewExpired();
+        if (winner.mode !== mode) throw modeMismatch();
         return winner.status;
     }
     try {

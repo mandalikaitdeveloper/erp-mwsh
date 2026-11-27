@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { GENDER, ITEM_STATUS, ITEM_TYPE } from "@erp/shared/enums";
-import { ITEM_IMPORT_ROW_RESULT } from "@erp/shared/item/import/import.schema";
+import { ITEM_IMPORT_MODE, ITEM_IMPORT_ROW_RESULT } from "@erp/shared/item/import/import.schema";
 
 export * from "@erp/shared/item/import/import.schema";
 
@@ -49,7 +49,9 @@ export type ItemImportCache = ItemImportCacheDTO;
 export const ItemImportJobPayloadSchema = z.object({
     import_id: z.guid(),
     type: z.enum(ITEM_TYPE),
+    mode: z.enum(ITEM_IMPORT_MODE).default("update"),
     actorEmail: z.string().min(1),
 });
+export type ItemImportMode = (typeof ITEM_IMPORT_MODE)[number];
 export type ItemImportJobPayloadDTO = z.input<typeof ItemImportJobPayloadSchema>;
 export type ItemImportJobPayload = ItemImportJobPayloadDTO;

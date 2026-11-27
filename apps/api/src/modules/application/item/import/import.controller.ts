@@ -25,9 +25,9 @@ export const getPreviewHandler = (type: ItemTypeValue) => async (c: Context) => 
 };
 
 export const executeHandler = (type: ItemTypeValue) => async (c: Context) => {
-    const { import_id } = getValidated<RequestExecuteItemImportDTO>(c, "json");
-    const data = await importService.execute(type, import_id, actorOf(c));
-    await logActivity(c, "CREATE", `Queued ${type} item import ${import_id}`);
+    const { import_id, mode = "update" } = getValidated<RequestExecuteItemImportDTO>(c, "json");
+    const data = await importService.execute(type, import_id, actorOf(c), mode);
+    await logActivity(c, "CREATE", `Queued ${type} item import ${import_id} (mode ${mode})`);
     return sendSuccess(c, data, 202);
 };
 
