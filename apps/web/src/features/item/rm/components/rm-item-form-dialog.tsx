@@ -18,12 +18,12 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useItemCategories } from "../../category/use-item-categories";
 import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
+import { STALE_VERSION_MESSAGE } from "../../item-messages";
 import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
 } from "../rm-item-form.schema";
 import { useFormRmItem } from "../use.rm";
 
-const STALE_VERSION_MESSAGE = "Data sudah diubah pengguna lain. Muat ulang lalu coba lagi.";
 const SKU_TAKEN_MESSAGE = "SKU sudah dipakai item lain";
 
 interface RmItemFormDialogProps {
@@ -46,6 +46,8 @@ export function RmItemFormDialog({ open, onOpenChange, item }: RmItemFormDialogP
 
 function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: () => void }) {
   const { create, update } = useFormRmItem();
+  // D12 / F-1: the row and its version are taken once, at open. A newer version in a later render is not used.
+  const [loadedItem] = useState(item);
   const [unitSearch, setUnitSearch] = useState("");
   const units = useUnitSelector({ take: 100, search: unitSearch || undefined });
   const [categorySearch, setCategorySearch] = useState("");
@@ -79,8 +81,8 @@ function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: 
   const onSubmit = useSingleFlight(async (values: RmItemFormValues) => {
     setFormMessage(null);
     try {
-      if (item) {
-        await update.mutateAsync({ id: item.id, body: toRmItemUpdateRequest(values, item.version) });
+      if (loadedItem) {
+        await update.mutateAsync({ id: loadedItem.id, body: toRmItemUpdateRequest(values, loadedItem.version) });
       } else {
         await create.mutateAsync(toRmItemRequest(values));
       }

@@ -66,8 +66,8 @@ function renderCreate(onOpenChange = vi.fn()) {
   return onOpenChange;
 }
 
-function renderEdit(onOpenChange = vi.fn()) {
-  const item = itemRow({
+function editRow(version: number) {
+  return itemRow({
     id: RM_ID,
     sku: "A10M-GOR",
     type: "RM",
@@ -78,10 +78,13 @@ function renderEdit(onOpenChange = vi.fn()) {
     gender: null,
     min_stock: 12.5,
     is_others: true,
-    version: 3,
+    version,
     description: null,
   });
-  render(<RmItemFormDialog open item={item} onOpenChange={onOpenChange} />);
+}
+
+function renderEdit(onOpenChange = vi.fn()) {
+  render(<RmItemFormDialog open item={editRow(3)} onOpenChange={onOpenChange} />);
   return onOpenChange;
 }
 
@@ -288,6 +291,18 @@ describe("RM edit dialog", () => {
         version: 3,
       },
     }]]);
+  });
+
+  it("sends the version the dialog opened with, not a newer one that arrives while it is open (D12, F-1)", async () => {
+    const item = editRow(3);
+    const { rerender } = render(<RmItemFormDialog open item={item} onOpenChange={vi.fn()} />);
+    rerender(<RmItemFormDialog open item={{ ...item, version: 4 }} onOpenChange={vi.fn()} />);
+
+    submit();
+
+    await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
+    const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
+    expect(body.version).toBe(3);
   });
 
   it("shows the SKU read only and sends no SKU on edit (AC22, BR20)", async () => {
