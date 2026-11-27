@@ -210,7 +210,7 @@ the `QA` holder's session after the `ARC` records hand-off. `QA` runs the baseli
 coordinates the CODE branch review; no builder session runs them (`docs/team.md` → Hand-offs).
 1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
    `bun scripts/check-parity.ts --strict`. Both verify skills scan from the fetched merge base
-   of `origin/main` and `HEAD`. Record the last security output in the ledger and compare it
+   of the PR base (`bun scripts/base-branch.ts`, flow §2.0.1) and `HEAD`. Record the last security output in the ledger and compare it
    with each evidence file's `Re-review:` line. If a line differs, dispatch an evidence update
    to its owner. Merge the owner's commit into `<branch>` with `git merge --no-ff`, then rerun
    the scan. A failure in worker code goes to its owner as a fix dispatch, even
