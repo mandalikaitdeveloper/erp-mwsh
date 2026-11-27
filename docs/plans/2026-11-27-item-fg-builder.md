@@ -114,3 +114,5 @@ Notes:
 | launch | T13 | claude:haiku | 0c3130411 | Orca worker `ctx_7ddb8ce5564d` (fe2) | running | audit file /tmp/items-fg-rm/fiori-audit.md |
 | launch | T18 | claude:sonnet | 0c3130411 | Orca worker `ctx_7a458bf5301d` (be) | running | WB18, WB21 |
 | be | T18 | claude:sonnet | 0c3130411 → 052ffcbe0 | Orca `ctx_7a458bf5301d`; arch test GREEN, RED with an empty allowlist; import size test RED (wrong expectation) → GREEN; import 77 pass; api gate 0 | succeeded | WB18 and WB21 closed; production code unchanged |
+| fe | T13 | claude:haiku | 0c3130411 → 4f49a5810 | Orca `ctx_7ddb8ce5564d`; RED 14 fail → GREEN; item ui 104; full web ui 3019; gate 0; verify-greps 0; check:parity 0 | succeeded | orchestrator rerun item ui 104. Write-scope deviation accepted: `components/ui/table/list-report-toolbar.tsx` gained two optional props (`exportOptions`, `reloadLabel`) whose defaults keep the old text and aria-label; full UI suite green |
+| launch | T14 | claude:haiku | 4f49a5810 | Orca worker `ctx_58996a223ebf` | running | – |
