@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/warehouse, apps/web/src/app/(application)/warehouse
 Findings: none
 Remediation: not needed
-Re-review: pending — `bun run check:security -- --base 93903b7bbef237fadd170377a8c28f41cf6ca4a7 --head HEAD`
+Re-review: `bun run check:security -- --base 93903b7bbef237fadd170377a8c28f41cf6ca4a7 --head HEAD` (HEAD `ca38c33dc`) → `security-quality: PASS (22 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Review basis
