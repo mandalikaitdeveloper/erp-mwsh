@@ -34,7 +34,7 @@ Checked, no issue:
 - T18 (item screens): the 409 message uses the SKU of the row the user chose, shown as React text in a toast. The confirm text of Kosongkan Sampah holds a count only. `skipped ?? 0` handles the optional wire field.
 - Dependencies: no `package.json` change in the diff, so `check:audit` is not needed.
 
-Re-review after F-1 and F-2 (HEAD 179f4b819): F-1 and F-2 are closed. The diff of both fixes adds no `localStorage`, `sessionStorage`, `dangerouslySetInnerHTML`, `console.*`, `import.meta.env`, or raw `fetch`. Every call still goes through `issuance.service.ts` and `apiFetch`. The new channel lookup is read-only and the backend decides the access. The lock panel keeps the key and payload of the first attempt in a ref and does not use a client-made idempotency key (the lock contract has none).
+Re-review: after F-1 and F-2 (HEAD 179f4b819): F-1 and F-2 are closed. The diff of both fixes adds no `localStorage`, `sessionStorage`, `dangerouslySetInnerHTML`, `console.*`, `import.meta.env`, or raw `fetch`. Every call still goes through `issuance.service.ts` and `apiFetch`. The new channel lookup is read-only and the backend decides the access. The lock panel keeps the key and payload of the first attempt in a ref and does not use a client-made idempotency key (the lock contract has none).
 
 Earlier re-review: `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` printed `verify-greps: no hit (6a-6i, 4883 added line(s))` (exit 0). `bun run --cwd apps/web check:conventions` printed `0 error, 2 warn` (exit 0). The `check:security` scan runs in the orchestrator, after this commit.
 
