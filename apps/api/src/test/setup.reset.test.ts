@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
+import { createItem } from "../modules/application/item/shared/item.shared.js";
 import { resetDatabase } from "./setup.js";
 
 describe("resetDatabase", () => {
@@ -56,6 +57,28 @@ describe("resetDatabase", () => {
 
         expect(await prisma.purchaseOrderPaymentTermDocument.count()).toBe(0);
         expect(await prisma.purchaseOrder.count()).toBe(0);
+    });
+
+    test("removes item issuance before the item and the channel it restricts", async () => {
+        const item = await createItem(
+            { type: "RM", data: { sku: "RESET-ISS-RM", name: "Reset issuance RM", category: "RESET-ISS-CAT", unit: "RESET-ISS-UNIT" } },
+            "reset@test.local",
+        );
+        const channel = await prisma.issuanceChannel.create({
+            data: { code: "RESET-CH", name: "Reset channel", created_by: "reset@test.local" },
+        });
+        await prisma.itemIssuance.create({
+            data: {
+                item_id: item.id, item_type: "RM", channel_id: channel.id, year: 2026, month: 10, qty: 1.25,
+                created_by: "reset@test.local",
+            },
+        });
+
+        await resetDatabase();
+
+        expect(await prisma.itemIssuance.count()).toBe(0);
+        expect(await prisma.item.count({ where: { sku: "RESET-ISS-RM" } })).toBe(0);
+        expect(await prisma.issuanceChannel.count({ where: { code: "RESET-CH" } })).toBe(0);
     });
 
     test("removes forecast groups of any owner, so the seed can create its own", async () => {
