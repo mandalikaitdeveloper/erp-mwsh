@@ -124,3 +124,5 @@ Notes:
 | fe | T16 | claude:haiku | f79a853be → 8f26595e0 | Orca `ctx_1939a2d589bc`; RED → GREEN; item ui 142; gate 0; verify-greps 0; check:parity 0 | succeeded | RM form in a Sheet; dialog file removed (only the guard confirmations remain); RM unit lookup invalidated and tested (A3) |
 | launch | T17 | claude:haiku | 8f26595e0 | Orca worker `ctx_7e5c251bbaa5` | running | DS-M07, W03, import page |
 | fe | T17 | claude:haiku | 8f26595e0 → c0195b093, 34403df26, accf2d10b | Orca `ctx_7e5c251bbaa5`; item ui 160; logic 4176; gate 0; verify-greps 0; check:parity 0 | succeeded (partial) | DS-M07 uncertain outcome, W03, import page done; open: DS-M07 refresh failure after a confirmed save (MUST) and RED evidence of the reload tests → continuation |
+| fe cont. | T17 | claude:haiku | accf2d10b → e3342ca0c | Orca `ctx_5828f14fcfd2`; RED → GREEN; item ui 166; logic 4180; gate 0; verify-greps 0; check:parity 0 | succeeded | DS-M07 refresh-failure notice; reload tests RED by a temporary break (1 call instead of 2) then GREEN |
+| launch | T19 security | claude:haiku | e3342ca0c | Orca worker `ctx_c23aa126d175` | running | re-review of db907c4ec..HEAD apps/web |
