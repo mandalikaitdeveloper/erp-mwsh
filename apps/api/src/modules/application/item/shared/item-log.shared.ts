@@ -38,17 +38,37 @@ export const describeItemRestore = (item: ResponseItemDTO): string =>
 export const describePermanentDelete = (type: ResponseItemDTO["type"], sku: string): string =>
     `Permanently deleted ${type} item ${JSON.stringify(sku)} from Trash`;
 
+// S02: the activity description column holds 255 characters and the logger cuts the rest. A bulk
+// action writes the count, as many quoted SKUs as fit, and "dan N lainnya" for the rest, so the
+// count is never cut.
+export const ACTIVITY_DESCRIPTION_MAX = 255;
+
+const withSkus = (head: string, skus: readonly string[]): string => {
+    const quoted = skus.map((sku) => JSON.stringify(sku));
+    const rest = (shown: number): string => (shown < quoted.length ? ` dan ${quoted.length - shown} lainnya` : "");
+    let shown = 0;
+    let list = "";
+    while (shown < quoted.length) {
+        const next = `${list}${shown === 0 ? "" : ", "}${quoted[shown]}`;
+        if (`${head}: ${next}${rest(shown + 1)}`.length > ACTIVITY_DESCRIPTION_MAX) break;
+        list = next;
+        shown += 1;
+    }
+    if (quoted.length === 0) return head;
+    return shown === 0 ? `${head}${rest(0)}` : `${head}: ${list}${rest(shown)}`;
+};
+
 export const describeBulkOthers = (type: ResponseItemDTO["type"], isOthers: boolean, skus: string[]): string =>
-    `Set Others ${isOthers ? "on" : "off"} on ${skus.length} ${type} items: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}`;
+    withSkus(`Set Others ${isOthers ? "on" : "off"} on ${skus.length} ${type} items`, skus);
 
 export const describeCleanTrash = (type: ResponseItemDTO["type"], count: number, skus: string[]): string =>
-    `Cleaned ${count} ${type} items from Trash${count > 0 ? `: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}` : ""}`;
+    withSkus(`Cleaned ${count} ${type} items from Trash`, skus);
 
 export const describeBulkStatus = (
     type: ResponseItemDTO["type"],
     status: ResponseItemDTO["status"],
     skus: string[],
-): string => `Set status ${status} on ${skus.length} ${type} items: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}`;
+): string => withSkus(`Set status ${status} on ${skus.length} ${type} items`, skus);
 
 // S18: the report log names the type, the scope, and the column count. It never holds a row value.
 export const describeItemReport = (

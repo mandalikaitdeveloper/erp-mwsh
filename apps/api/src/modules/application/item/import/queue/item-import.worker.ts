@@ -9,6 +9,7 @@ import {
     ITEM_IMPORT_PREVIEW_PREFIX,
     ITEM_IMPORT_TTL_SECONDS,
     itemImportLockKey,
+    readItemImportPreview,
     readItemImportStatus,
     writeItemImportStatus,
 } from "../import-status.shared.js";
@@ -58,12 +59,15 @@ export async function processItemImportJob(job: Job<ItemImportJobPayload>): Prom
         throw new Error("Import sedang diproses oleh worker lain");
     }
     try {
-        const cache = await ImportCacheService.get<ItemImportCache>(ITEM_IMPORT_PREVIEW_PREFIX, import_id, actorEmail);
+        const cache = await readItemImportPreview(import_id, actorEmail);
         if (!cache || cache.type !== type) throw new Error("Sesi import tidak ditemukan atau sudah kedaluwarsa");
         await ImportCacheService.extendTTL(ITEM_IMPORT_PREVIEW_PREFIX, import_id, ITEM_IMPORT_TTL_SECONDS);
 
-        // A retry resumes at the first batch that the status did not count.
-        const status = (await readItemImportStatus(import_id, actorEmail))?.status ?? emptyStatus(cache);
+        // I1: every run starts from zero counters. A retry no longer resumes from the stored counts: the
+        // status write comes after the batch commit, so a stored count can lag behind the database. The
+        // rows of a batch that already committed classify again as update (or skip) and the data stays
+        // the same (BR23). The counts then describe this run only, never the sum of two runs.
+        const status = emptyStatus(cache);
         status.state = "running";
         await writeItemImportStatus(import_id, actorEmail, { type, mode, status });
 

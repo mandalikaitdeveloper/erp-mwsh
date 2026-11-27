@@ -175,6 +175,19 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
         expect([...statuses, xlsx.status]).toEqual([400, 400, 400, 400]);
     });
 
+    test("the 400 message of an unknown header shows at most its first 100 characters (T13 F5)", async () => {
+        // `ParseCSV` refuses a record over 100 KiB, so a header of 50,000 characters is the longest kind that reaches the check.
+        const longHeader = "Z".repeat(50_000);
+        // The data row has one cell per header, or the parser answers "Format CSV tidak valid" before the header check.
+        const response = await upload(type, `${[...ITEM_CSV_COLUMNS[type], longHeader].join(",")}\n${[...row(type, `${PREFIX}A`), "x"].join(",")}`, read());
+        const text = await response.text();
+
+        expect(response.status).toBe(400);
+        expect(text).toContain(`'${"Z".repeat(100)}...'`);
+        expect(text).not.toContain("Z".repeat(101));
+        expect(text.length).toBeLessThan(1_000);
+    });
+
     test("413 for a file of 5 MiB + 1 byte and for 10,001 data rows (S06)", async () => {
         const big = new Uint8Array(ITEM_IMPORT_MAX_BYTES + 1).fill(97);
         const rows = Array.from({ length: 10_001 }, (_, index) => row(type, `${PREFIX}R${index}`));

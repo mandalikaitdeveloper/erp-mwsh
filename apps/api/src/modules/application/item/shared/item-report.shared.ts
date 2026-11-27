@@ -19,6 +19,12 @@ export type ItemReportRequest = RequestReportFgItemDTO | RequestReportRmItemDTO;
 
 const ID_BATCH = 1_000;
 
+// S22: the request timeout in `app.ts` is 60 s. Wait for a connection at most 10 s and run at most
+// 45 s: 10 + 45 = 55 s, so the transaction ends before Hono answers 408 and nothing keeps running
+// after the client got its answer. The 50,000 row cap and the `count()` first keep a normal run far below 45 s.
+export const ITEM_REPORT_TX_MAX_WAIT_MS = 10_000;
+export const ITEM_REPORT_TX_TIMEOUT_MS = 45_000;
+
 const COLUMN_KEYS = { FG: ITEM_FG_REPORT_COLUMN_KEYS, RM: ITEM_RM_REPORT_COLUMN_KEYS } as const;
 
 // Report key -> header, by position: the key arrays and `ITEM_CSV_COLUMNS` share one order.
@@ -106,7 +112,11 @@ export const reportItemRows = async (type: ItemTypeValue, request: ItemReportReq
                 total: items.length,
             };
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 },
+        {
+            isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+            maxWait: ITEM_REPORT_TX_MAX_WAIT_MS,
+            timeout: ITEM_REPORT_TX_TIMEOUT_MS,
+        },
     );
 
 // BR25, S02: the print log names the type, scope, and column count. It never holds a SKU or a row value.

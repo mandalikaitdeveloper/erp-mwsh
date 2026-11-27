@@ -95,7 +95,8 @@ const queryItemFields = {
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
   view: z.enum(ITEM_VIEW).default("main"),
-  search: z.string().trim().optional(),
+  // S22: the longest searched column is the SKU, 100 characters.
+  search: z.string().trim().max(100).optional(),
   category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   status: itemStatus.optional(),
   unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),

@@ -103,6 +103,12 @@ describe("item list query", () => {
     const parsed = QueryItemSchema.parse({ page: "2", take: "50", category_id: "7", status: "ACTIVE", search: " abc " });
     expect(parsed).toMatchObject({ page: 2, take: 50, category_id: 7, status: "ACTIVE", search: "abc" });
   });
+  test("search holds at most 100 characters in the FG, RM, and base list queries (S22)", () => {
+    for (const schema of [QueryItemSchema, QueryFgItemSchema, QueryRmItemSchema]) {
+      expect(schema.safeParse({ search: "a".repeat(100) }).success).toBe(true);
+      expect(schema.safeParse({ search: "a".repeat(101) }).success).toBe(false);
+    }
+  });
   test("refuses a take over 100, an unknown sort key, and an unknown view", () => {
     expect(QueryItemSchema.safeParse({ take: "101" }).success).toBe(false);
     expect(QueryItemSchema.safeParse({ sortBy: "code" }).success).toBe(false);

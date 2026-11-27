@@ -8,6 +8,10 @@ describe("item category lookup", () => {
     expect(QueryItemCategorySchema.safeParse({ take: "101" }).success).toBe(false);
     expect(QueryItemCategorySchema.safeParse({ take: "0" }).success).toBe(false);
   });
+  test("search holds at most 100 characters (S22)", () => {
+    expect(QueryItemCategorySchema.safeParse({ search: "a".repeat(100) }).success).toBe(true);
+    expect(QueryItemCategorySchema.safeParse({ search: "a".repeat(101) }).success).toBe(false);
+  });
   test("response has id, slug, name", () => {
     expect(ResponseItemCategorySchema.safeParse({ id: 1, slug: "aroma", name: "Aroma" }).success).toBe(true);
     expect(ResponseItemCategorySchema.safeParse({ slug: "aroma", name: "Aroma" }).success).toBe(false);

@@ -8,6 +8,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as bulk from "../../../modules/application/item/import/bulk/bulk.upsert.js";
 import * as importService from "../../../modules/application/item/import/import.service.js";
 import type { ItemImportRecord } from "../../../modules/application/item/import/import.schema.js";
+import { writeItemImportStatus } from "../../../modules/application/item/import/import-status.shared.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
@@ -290,6 +291,41 @@ describe.each(["FG", "RM"] as const)("%s import mode and OTHERS (BR6, BR23)", (t
 
         expect(status).toMatchObject({ state: "completed", created: 1, failed: 1 });
         expect(status.errors).toEqual([{ row: 2, sku: other.sku, message: expect.stringContaining(OTHER[type]) }]);
+    });
+
+    test("I1: a retried job starts from zero counters and writes every row, with stale counters in the status", async () => {
+        const skus = [`${PREFIX}RT1`, `${PREFIX}RT2`, `${PREFIX}RT3`];
+        const preview = await importService.preview(type, Buffer.from(csv(type, skus.map((sku) => row(type, sku)))), ACTOR);
+        const queued = await importService.execute(type, preview.import_id, ACTOR);
+        // The state a failed attempt could leave: counters that do not match the database.
+        await writeItemImportStatus(preview.import_id, ACTOR, {
+            type,
+            mode: "update",
+            status: { ...queued, state: "running", processed: 1, created: 1, failed: 0 },
+        });
+        const job = (await itemImportQueue.getJob(preview.import_id))!;
+
+        await processItemImportJob(job);
+        const first = await importService.getStatus(type, preview.import_id, ACTOR);
+
+        expect(first).toMatchObject({ state: "completed", total: 3, processed: 3, created: 3, updated: 0, failed: 0 });
+        expect(await prisma.item.count({ where: { sku: { in: skus } } })).toBe(3);
+
+        // A second run of the same job: the rows exist now. The counts describe this run, not the sum of both.
+        await processItemImportJob(job);
+        const second = await importService.getStatus(type, preview.import_id, ACTOR);
+
+        expect(second).toMatchObject({ state: "completed", processed: 3, created: 0, updated: 3, failed: 0 });
+        expect(second.created + second.updated + second.restored).toBe(second.total);
+        expect(await prisma.item.count({ where: { sku: { in: skus } } })).toBe(3);
+    });
+
+    test("I2: a preview cache that fails its schema reads as an expired session", async () => {
+        const importId = crypto.randomUUID();
+        await redisClient.setex(`item-import:preview:${importId}`, 60, JSON.stringify({ owner: ACTOR, data: { type, rows: "not an array" } }));
+
+        await expect(importService.getPreview(type, importId, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(importService.execute(type, importId, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("Skip mode skips a SKU that a parallel writer took after the preview, without a row error", async () => {
