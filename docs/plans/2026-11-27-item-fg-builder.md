@@ -118,3 +118,4 @@ Notes:
 | launch | T14 | claude:haiku | 4f49a5810 | Orca worker `ctx_58996a223ebf` | running | – |
 | fe | T14 | claude:haiku | 4f49a5810 → d7b1aedc1 | Orca `ctx_58996a223ebf`; RED → GREEN; item ui 116; gate 0; verify-greps 0; check:parity 0 | succeeded (partial) | mass-edit Sheet with close guard; navigation guard missing → T15 builds one item panel guard hook and applies it to the mass-edit Sheet too |
 | launch | T15 | claude:haiku | d7b1aedc1 | Orca worker `ctx_96dccacaf62e` | running | guard hook + FG Builder side panel + redirect + QA A1/A2/A3 |
+| decision | T15 | claude:opus (orchestrator) | – | denied `bun add @radix-ui/react-radio-group` (apr_8da4299b8d22c6f2) | – | no new dependency; Gender and Status use the existing Select (DS-O02 allows 2–12 options); ui.md updated |
