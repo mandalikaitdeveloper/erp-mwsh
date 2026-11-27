@@ -124,7 +124,7 @@ belongs to `frontend-route` and `frontend-auth`.
 shared component (`src/components/ui/` for primitives, `src/components/` for composites).
 
 - When a `CardHeader` uses `flex flex-col`, add `items-stretch`; its base `items-start` keeps children content-wide (L329).
-- When the header and content of a `Card` set their own padding, add `gap-0 py-0` to the `Card` (L329).
+- When `Card` header and content set their own vertical padding, add `gap-0 py-0`; the base `Card` has `py-5 gap-4` (L329).
 
 ## States (FU04)
 

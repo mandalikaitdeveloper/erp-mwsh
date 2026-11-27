@@ -13,7 +13,7 @@ Stok and Transfer Stok cards also showed a double empty band above their content
 
 `CardHeader` (`apps/web/src/components/ui/card.tsx`) carries `grid … items-start`. A feature that overrides it with
 `flex flex-col` keeps `items-start`. In a column flex, every child then shrinks to its content width. `Card` itself carries
-`py-6 gap-6`; a header and content with their own padding then add a second band. Component tests in jsdom do not show
+`py-5 gap-4`; a header and content with their own vertical padding then add a second band. Component tests in jsdom do not show
 either problem.
 
 ## Rule
