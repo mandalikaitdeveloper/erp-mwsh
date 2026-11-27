@@ -9,7 +9,7 @@ A parser with `json.loads` per output line of `orca orchestration check --wait -
 
 ## Cause
 
-Orca 1.4.277 writes the message `body` with raw newline characters inside the JSON string, so a body spans several lines and no line is valid JSON. The parser assumed one JSON object per line and skipped every failed line without a warning.
+Orca 1.4.277 writes the message `body` with raw newline characters inside the JSON string. So a body spans several lines, and no line is valid JSON. The parser assumed one JSON object per line and skipped every failed line without a warning.
 
 ## Rule
 
@@ -21,4 +21,4 @@ Count worker_done messages and extract each body by regex; orca check JSON break
 
 ## Evidence
 
-Wait output of run `run_02787c85bb47` (fe CODE review r1, 2026-11-27): 5 `worker_done` by grep, 1 by `json.loads`; the regex parse read all five (`docs/reviews/2026-11-27-item-issuance-code-fe-r1.md`).
+Wait output of run `run_02787c85bb47` (fe CODE review r1, 2026-11-27): 5 `worker_done` by grep, 1 by `json.loads`. The regex parse read all five (`docs/reviews/2026-11-27-item-issuance-code-fe-r1.md`).

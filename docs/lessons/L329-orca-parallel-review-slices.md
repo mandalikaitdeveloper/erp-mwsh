@@ -5,7 +5,7 @@ Keywords: review, slice, parallel, orca, codex, worktree, detached, CODE review,
 
 ## Symptom
 
-The fe track diff of the item issuance plan had 68 files, and the be diff 38 files. Five Codex slices per track (at most 17 files each) ran at the same time as Orca workers. All five fe slices answered in one wait, against five rounds in sequence. The user asked to keep this practice ("review bisa pararel jadikan lessons-learned", 2026-11-27).
+The fe track diff of the item issuance plan had 68 files, and the be diff 38 files. Five Codex slices per track ran at the same time as Orca workers. Each slice held at most 17 files. All five fe slices answered in one wait, against five rounds in sequence. The user asked to keep this practice on 2026-11-27: "review bisa pararel jadikan lessons-learned".
 
 ## Cause
 
