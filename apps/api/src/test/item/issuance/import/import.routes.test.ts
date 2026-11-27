@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
     ResponseEnqueueItemIssuanceImportSchema,
     ResponseItemIssuanceImportPreviewSchema,
@@ -428,6 +428,37 @@ describe.each(["FG", "RM"] as const)("%s item issuance import: execute", (type) 
         expect(status).toMatchObject({ state: "completed", written: 1 });
         expect(await prisma.itemIssuance.count({ where: { item: { sku: `${PREFIX}ONCE` } } })).toBe(1);
         expect((await itemIssuanceImportQueue.getJobs(["waiting", "active", "delayed", "completed", "failed"])).length).toBe(1);
+    });
+
+    test("AB5 / J03: an execute that loses the status lock still leaves one queued job when the winner fails to enqueue", async () => {
+        await seed(type, `${PREFIX}RACE-Q`);
+        const preview = await previewOf(type, `SKU,QTY\n${PREFIX}RACE-Q,4`, singleFields("SHOPEE"));
+        const realAdd = itemIssuanceImportQueue.add.bind(itemIssuanceImportQueue);
+        let releaseWinner: () => void = () => {};
+        const gate = new Promise<void>((resolve) => { releaseWinner = resolve; });
+        const addSpy = spyOn(itemIssuanceImportQueue, "add");
+        addSpy.mockClear();
+        addSpy.mockImplementationOnce(async () => { await gate; throw new Error("redis enqueue failed"); });
+        try {
+            // Both requests read "no status" before either creates it, so one of them loses `SET NX`.
+            // The winner waits in its gated queue call; the first response to arrive is the loser's.
+            const calls = [execute(type, preview.import_id, token()), execute(type, preview.import_id, token())];
+            const first = await Promise.race(calls);
+            for (let attempt = 0; attempt < 100 && addSpy.mock.calls.length === 0; attempt++) await Bun.sleep(20);
+            addSpy.mockImplementation(realAdd as never);
+            releaseWinner();
+            const [a, b] = await Promise.all(calls);
+            const statuses = [a!.status, b!.status].sort();
+
+            // Never a 202 without a job: the loser answers 202 only with the job in the queue.
+            const jobs = await itemIssuanceImportQueue.getJobs(["waiting", "active", "delayed"]);
+            expect(first.status).toBe(202);
+            expect(statuses).toEqual([202, 500]);
+            expect(jobs.map((job) => job.id)).toEqual([preview.import_id]);
+        } finally {
+            releaseWinner();
+            addSpy.mockRestore();
+        }
     });
 
     test("execute with no valid entry answers 400 and queues nothing", async () => {

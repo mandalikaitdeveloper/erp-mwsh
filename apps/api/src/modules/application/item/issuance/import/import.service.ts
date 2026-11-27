@@ -276,7 +276,13 @@ export const execute = async (type: ItemTypeValue, importId: string, actorEmail:
         warnings: [],
         failed_reason: null,
     };
-    if (!(await createIssuanceImportStatus(importId, actorEmail, { type, status }))) return enqueued(importId);
+    if (!(await createIssuanceImportStatus(importId, actorEmail, { type, status }))) {
+        // Lost `SET NX`. The winner may still fail to enqueue and remove the status, so answer 202 only with a job:
+        // queue the job with the same `jobId` (BullMQ adds nothing twice) unless the status shows a job that ran.
+        const current = await readIssuanceImportStatus(importId, actorEmail);
+        if (!current || current.status.state === "queued") await enqueueItemIssuanceImport(payload);
+        return enqueued(importId);
+    }
     try {
         await enqueueItemIssuanceImport(payload);
     } catch (error) {
