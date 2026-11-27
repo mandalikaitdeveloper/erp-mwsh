@@ -90,7 +90,6 @@ test.each([
     { name: "Supplier", List: SupplierList, tableId: "supplier-table", reports: true },
     { name: "Fragrance", List: FragranceList, tableId: "fragrance-table", reports: true },
     { name: "Outlet", List: OutletList, tableId: "outlet-table", reports: false },
-    { name: "Gudang", List: WarehouseList, tableId: undefined, reports: false },
 ])("$name keeps cleanup and error recovery in Trash", ({ name, List, tableId, reports }) => {
     if (tableId) localStorage.setItem(`${tableId}-visibility`, '{"actions":false}');
     const { rerender } = render(<List />);
@@ -139,4 +138,36 @@ test.each([
     rerender(<List />);
     expect(screen.getByRole("button", { name: `Tambah ${name}` })).toBeTruthy();
     if (tableId) expect(screen.queryByRole("columnheader", { name: "AKSI" })).toBeNull();
+});
+
+// Gudang is a list report with view tabs Aktif | Sampah and one table toolbar (warehouse list layout plan, 2026-11-27).
+test("Gudang keeps cleanup and error recovery in Sampah", () => {
+    const { rerender } = render(<WarehouseList />);
+    expect(screen.getByRole("button", { name: "Tambah Gudang" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Muat Ulang Gudang" })).toBeTruthy();
+
+    view.trash = true;
+    rerender(<WarehouseList />);
+    expect(screen.getByRole("button", { name: "Sampah" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan Sampah" }));
+    const dialog = within(screen.getByRole("dialog", { name: /^Kosongkan Sampah/ }));
+    expect(dialog.getByText(/di luar hasil filter/)).toBeTruthy();
+    expect(dialog.getByText(/outlet atau dokumen QC/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Batal" }));
+    expect(screen.queryAllByRole("button", { name: /Tambah|Muat Ulang Gudang|Kolom|CSV|PDF/i })).toEqual([]);
+
+    view.isError = true;
+    rerender(<WarehouseList />);
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Daftar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+
+    view.isError = false;
+    view.canDelete = false;
+    rerender(<WarehouseList />);
+    expect(screen.queryByRole("button", { name: "Kosongkan Sampah" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Aktif" })).toBeTruthy();
+
+    view.trash = false;
+    rerender(<WarehouseList />);
+    expect(screen.getByRole("button", { name: "Tambah Gudang" })).toBeTruthy();
 });
