@@ -153,3 +153,4 @@ Notes:
 | fe | T23 | claude:haiku | 2046b1b8c → 5dc78990e; merged 1717da48b | Orca `ctx_25deaf40fd08`; RED 17 hook tests; gate, test:ui 3098, verify-greps, parity, check:security PASS | succeeded | Toasts use "Produk" / "Bahan Baku", "Ubah Others", and name the SKU or count; service calls unchanged. Kept: the shared "Item belum tersimpan" (module term "Item", product-context) |
 | review | CODE T23 r1 launch | codex:gpt-6-luna medium | 1717da48b | Orca `ctx_442d252b0a7f` (QA-fix delta loop) | running | – |
 | qa | QA R2 launch | claude:haiku | 1717da48b | Orca `ctx_46f4c1c843ab`: toast texts T1–T4 | running | – |
+| review | CODE T23 r1 | codex:gpt-6-luna medium | 1717da48b | Orca `ctx_442d252b0a7f`; `docs/reviews/2026-11-28-item-t23-code-r1.md` | APPROVED | no finding; the CODE review now covers the head code |
