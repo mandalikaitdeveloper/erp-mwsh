@@ -1,0 +1,92 @@
+# Item issuance S1b — CODE review fe r1
+
+- Reviewed SHA: 57e59069b (`git diff df20e5df4..57e59069b -- apps/web`, 5 slices)
+- Reviewer: Codex (Orca workers), `gpt-6-luna`, effort `medium`; run `run_02787c85bb47`; review worktree `../item-issuance-review` clean before and after
+- Dispatches: s1 ctx_66b4d333323f, s2 ctx_5364513c5163, s3 ctx_71292fb659e3, s4 ctx_80cbac9cf5cf, s5 ctx_6911483187f4
+- Verdicts: s1 APPROVED, s2 APPROVED, s3 APPROVED, s4 REVISE (1 medium), s5 REVISE (3 high, 1 medium)
+
+## Dispositions
+
+- s4 F1 (medium, DS-O05, FU04): channel inputs stay editable while the save runs; an edit made during the request is lost when the save succeeds and the page leaves. **Accepted:** freeze the channel inputs while busy (fix dispatch).
+- s5 F1 (high, FU01): `<input type="file" hidden>` in `import-upload-section.tsx:68`. Confirmed against `.agents/skills/import-pipeline/SKILL.md:167` and FU01 (`frontend-dev-flow/references/rules.md:106`). **Accepted:** use the `@/components/ui/input` primitive. Note: the slice 1 item import page has the same pattern (`apps/web/src/features/item/import/components/import-upload-section.tsx:28-35`); outside this plan, reported to the user.
+- s5 F2 (high, FU01): the preview renders with `Table`, not `DataTable`. **Accepted:** `DataTable` with the 200-row steps kept. Slice 1 `features/item/import/components/import-preview-section.tsx:19` has the same pattern (reported to the user).
+- s5 F3 (high, FT08): row key with the array index (`import-preview-section.tsx:45`). **Accepted:** key from `source_row` and `channel_code`.
+- s5 F4 (medium, FU04): a new file while an old preview shows keeps the old preview executable. **Accepted:** enter the upload state at once, hide or disable the old preview, block execute until the new preview settles.
+
+Severity note: s5 F1–F3 are rule violations without a data effect; they are fixed in this branch as the reviewer asks.
+
+## Replies (verbatim)
+
+## worker_done msg_034902cbf219 ctx_5364513c5163 CODE review approved: fe-s2
+Verdict: APPROVED
+Summary: [Certain] Tidak ada temuan terbuka pada slice fe-s2. Route guards, validasi search, urutan sidebar, dan scope seluruh sepuluh key sesuai dokumen dan aturan yang diperiksa.
+
+Findings:
+- None.
+
+Coverage: AGENTS.md; docs/modules/item/issuance/{README.md,ui.md,api.md,data.md,flow.md}; docs/plans/2026-11-27-item-issuance.md task rows and notes; frontend rule catalog, DESIGN.md screen rule index, testing policy, frontend-auth checklists, frontend-code-review checklist, frontend-security-review checklist; full target diff and all 14 named route/config/test files. Checked idempotency, race-condition, and N+1 scenarios; this slice introduces no writes or data fetching.
+Limitations: Did not run tests or gates, as instructed. Backend route behavior and runtime browser behavior were outside this slice.
+## worker_done msg_374bd28a6b9a ctx_66b4d333323f CODE review approved: fe-s1
+Verdict: APPROVED
+Summary: No actionable frontend defects were found in the reviewed API client, item delete messaging, or tests.
+
+Findings:
+- None.
+
+Coverage: Read AGENTS.md, all five item issuance module docs, plan rows T12 and T18 and notes N4/N8, frontend rule catalog and referenced review/auth checklists, docs/DESIGN.md DS-M07, and testing policy. Reviewed every listed source and test file plus the requested diff; assessed idempotency (absolute save and lock actions), races (query invalidation and outcomes), N+1 (single request per list/detail and paged channel lookup), auth/contract usage, exact service calls, query keys/invalidation, BR13, AC19, and AC20.
+Limitations: Did not run tests or gates as instructed; relied on source and the builder evidence recorded in the plan ledger.
+## worker_done msg_4060adaa799a ctx_80cbac9cf5cf REVISE: Catat inputs remain editable during save
+Verdict: REVISE
+Summary: [Certain] The page meets the reviewed Catat behavior, but channel quantities remain editable while a save is pending. A change made during that interval is discarded when the pending save succeeds and navigates away.
+
+Findings:
+- id: F1
+  severity: medium
+  rule: DS-O05, FU04
+  path: apps/web/src/features/item/issuance/catat/catat-page.tsx:197
+  evidence: `CatatChannelTable` receives only `frozen={uncertain}`, while `busy` is used to disable the item picker, period picker, and submit buttons. `catat-channel-table.tsx:48` therefore leaves active inputs editable during `save.mutateAsync`; scenario: submit quantity 20 → while request is pending edit to 25 → first request succeeds → `leave()` navigates away, discarding 25.
+  fix: Freeze channel inputs while `busy` as well as while `uncertain`, or otherwise preserve and guard changes made after the submitted snapshot.
+
+Coverage: Read AGENTS.md, issuance README/ui/api/data/flow docs, T15/N8 plan rows, all six requested slice files, frontend rule catalog, testing policy, DESIGN.md, and frontend code-review/security-review/auth skills. Checked shared-contract usage, Catat validation/conversion, route/API interaction via the mutation hook, auth relevance, and AC1/6/7/8/10 behavior in source and tests. Integrity scenarios: idempotency—resend retains the original absolute-value request body, so replaying it has the same intended result; race conditions—page sends the loaded item/period and server-side locking is outside this UI slice; N+1—page does not make API calls per channel row. No tests or gates were run, as instructed.
+Limitations: Could not execute tests, gates, or browser checks by instruction. This review covers only the assigned Catat FE slice; backend authorization and transaction guarantees were assessed from module docs and plan, not re-reviewed in implementation.
+## worker_done msg_2becf201a8ed ctx_71292fb659e3 CODE review approved: FE slice T14
+Verdict: APPROVED
+Summary: [Certain] Saya meninjau diff FE T14 terhadap dokumentasi modul, rencana, katalog aturan frontend, desain, dan kebijakan tes. Tidak ditemukan temuan berkeparahan tinggi atau sedang pada slice ini.
+
+Findings:
+- Tidak ada temuan.
+
+Coverage: Memeriksa 15 file slice yang disebutkan, termasuk komponen daftar FG/RM, tabel dan kolom rekap dari lookup channel, filter dan tab, toolbar laporan, menu baris, panel kunci, state kosong, serta tes UI dan fixture. Memeriksa dokumen modul README/ui/api/data/flow, baris T14 dan catatan rencana, aturan frontend, DESIGN.md, kebijakan testing, dan checklist code review/security/auth. Idempotency: lock/unlock mengirim aksi absolut; pengulangan lock atau unlock menghasilkan status yang sama. Race: komponen daftar tidak menulis data; submit panel memakai useSingleFlight untuk mencegah pengiriman ganda dalam satu interaksi. N+1: pemuatan daftar dan lookup berada pada hook tingkat layar; tidak ada permintaan API per baris yang terlihat pada slice ini.
+Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Tidak memeriksa perilaku runtime/browser atau implementasi backend di luar konteks yang diperlukan untuk memeriksa kontrak layar.
+## worker_done msg_1cb48e742a01 ctx_6911483187f4 CODE review fe-s5: REVISE
+Verdict: REVISE
+Summary: Empat temuan ditemukan: dua pelanggaran wajib pada kontrol file dan tabel, satu key baris memakai indeks, serta race antara unggah dan eksekusi preview lama.
+
+Findings:
+- id: F1
+  severity: high
+  rule: FU01
+  path: apps/web/src/features/item/issuance/import/components/import-upload-section.tsx:68
+  evidence: Komponen memakai `<input type="file" hidden>`. Import-pipeline §8 menyebut hidden native file input sebagai anti-pattern dan mengarahkan ke primitive `@/components/ui/input`; FU01 juga melarang raw input dalam fitur. Skenario: pengguna keyboard mengaktifkan tombol Pilih File; kontrol tersembunyi native menjadi jalur input yang tidak mengikuti primitive aksesibilitas standar proyek.
+  fix: Gunakan primitive Input yang disediakan proyek untuk memilih file dan pertahankan label serta batasan CSV.
+- id: F2
+  severity: high
+  rule: FU01
+  path: apps/web/src/features/item/issuance/import/components/import-preview-section.tsx:33
+  evidence: Tabel preview memakai primitive `Table` langsung; FU01 menetapkan DataTable untuk tabel data. Skenario: preview 201 baris dirender lewat tabel buatan sendiri, sehingga perilaku tabel tidak memakai komponen data tabel standar.
+  fix: Render preview dengan `DataTable` dan pertahankan pemuatan bertahap 200 baris.
+- id: F3
+  severity: high
+  rule: FT08
+  path: apps/web/src/features/item/issuance/import/components/import-preview-section.tsx:45
+  evidence: Key baris berisi indeks array: `key={`${row.source_row}-${row.channel_code}-${index}`}`. Skenario: saat daftar baris berubah urutan, indeks berubah dan React mengganti identitas baris meski source_row dan channel_code tetap sama.
+  fix: Gunakan identitas data yang stabil, seperti gabungan source_row dan channel_code, tanpa indeks array.
+- id: F4
+  severity: medium
+  rule: FU04
+  path: apps/web/src/features/item/issuance/import/components/issuance-import-page.tsx:56
+  evidence: Saat `readFileHead` menunggu, `uploaded` lama tetap tampil dan tombol eksekusi tidak dinonaktifkan oleh `preview.isPending` (baris 127 hanya meneruskan `execute.isPending`). Skenario race: pilih file B ketika preview A tampil, lalu eksekusi A sebelum B selesai dibaca; B dapat tampil setelahnya sementara status tetap menunjuk A. Ini dapat membuat operator mengira file B yang dieksekusi.
+  fix: Masuk ke status unggah segera saat file dipilih, sembunyikan/nonaktifkan preview lama dan cegah eksekusi sampai preview baru selesai atau gagal.
+
+Coverage: SHA HEAD cocok; membaca AGENTS.md, semua dokumen modul item issuance, task T16–T19 dan notes plan, katalog frontend, DESIGN.md, testing policy, checklist frontend-code-review, frontend-security-review, frontend-auth, import-pipeline; memeriksa semua file slice dan tes yang disebut; menilai idempotensi (execute mengirim import_id; API kontrak idempoten), race (unggah baru versus eksekusi preview lama), serta N+1 (tidak ada panggilan API per baris di FE).
+Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Review hanya mencakup slice FE yang ditentukan; detail perilaku backend dinilai dari kontrak modul dan bukti security yang tersedia.
