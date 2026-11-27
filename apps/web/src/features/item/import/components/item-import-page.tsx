@@ -7,7 +7,8 @@ import { validateItemListSearch } from "../../item-search";
 import { ITEM_ENTITY_LABEL, type ItemListType } from "../../components/item-labels";
 import { importWritableCount } from "../import-view";
 import type { ItemImportMode } from "../import.service";
-import { useActionItemImport, useItemImportStatus } from "../use.import";
+import { useActionItemImport, useItemImportPreview, useItemImportStatus } from "../use.import";
+import { useItemImportSearch } from "../use.import-search";
 import { ImportExecuteSection } from "./import-execute-section";
 import { ImportPreviewSection } from "./import-preview-section";
 import { ImportProgressSection } from "./import-progress-section";
@@ -19,7 +20,11 @@ export function ItemImportPage({ type }: { type: ItemListType }) {
   usePageTitle(title);
 
   const { preview, execute } = useActionItemImport(type);
-  const [previewData, setPreviewData] = useState<ItemImportPreviewResponseDTO | null>(null);
+  // The preview of this page's own upload. After a reload, the GET preview of the URL import id loads it.
+  const [uploaded, setUploaded] = useState<ItemImportPreviewResponseDTO | null>(null);
+  const { importId: urlImportId, setImportId } = useItemImportSearch(type);
+  const reloaded = useItemImportPreview(type, uploaded ? "" : urlImportId);
+  const previewData = uploaded ?? reloaded.data ?? null;
   const [mode, setMode] = useState<ItemImportMode>("update");
   // The import id of the job that was started. The status poll stays idle until it is set.
   const [submittedId, setSubmittedId] = useState("");
@@ -28,10 +33,13 @@ export function ItemImportPage({ type }: { type: ItemListType }) {
   const onFile = async (file: File) => {
     setSubmittedId("");
     try {
-      setPreviewData(await preview.mutateAsync(file));
+      const result = await preview.mutateAsync(file);
+      setUploaded(result);
+      setImportId(result.import_id);
     } catch {
       // The hook shows the error toast.
-      setPreviewData(null);
+      setUploaded(null);
+      setImportId(undefined);
     }
   };
 

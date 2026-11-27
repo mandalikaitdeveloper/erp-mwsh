@@ -37,6 +37,11 @@ export function useActionItemImport(type: ItemImportRoute) {
   return { preview, execute };
 }
 
+// ─── READ (preview of the import id in the URL, after a reload) ────
+export function useItemImportPreview(type: ItemImportRoute, importId: string) {
+  return useQuery(itemImportQueries.preview(type, importId));
+}
+
 // ─── READ (job status) ─────────────────────────────────────────────
 // The status query polls until the job is completed or failed (see import.queries.ts).
 export function useItemImportStatus(type: ItemImportRoute, importId: string) {

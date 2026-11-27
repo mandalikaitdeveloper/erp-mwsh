@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemImportPreviewResponseSchema, ItemImportStatusSchema } from "@erp/shared/item/import/import.schema";
 import { ItemImportPage } from "@/features/item/import/components/item-import-page";
-import { useActionItemImport, useItemImportStatus } from "@/features/item/import/use.import";
+import { useActionItemImport, useItemImportPreview, useItemImportStatus } from "@/features/item/import/use.import";
+import { useItemImportSearch } from "@/features/item/import/use.import-search";
 import { PERMISSIONS } from "@/shared/permissions";
 import { mutationStub } from "../fixtures";
 
@@ -24,7 +25,11 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/item/import/use.import", () => ({
   useActionItemImport: vi.fn(),
+  useItemImportPreview: vi.fn(),
   useItemImportStatus: vi.fn(),
+}));
+vi.mock("@/features/item/import/use.import-search", () => ({
+  useItemImportSearch: vi.fn(),
 }));
 
 const IMPORT_ID = "11111111-1111-4111-8111-111111111111";
@@ -102,6 +107,9 @@ beforeEach(() => {
   vi.mocked(useItemImportStatus).mockImplementation((_type, importId) => ({
     data: importId ? statusOf({}) : undefined,
   }) as unknown as ReturnType<typeof useItemImportStatus>);
+  // No import id in the URL and no preview loaded by default.
+  vi.mocked(useItemImportSearch).mockReturnValue({ importId: "", setImportId: vi.fn() });
+  vi.mocked(useItemImportPreview).mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useItemImportPreview>);
 });
 
 afterEach(cleanup);
@@ -229,6 +237,34 @@ describe("progress counts (Progress row of ui.md)", () => {
     expect(screen.getByText("Dipulihkan").nextElementSibling?.textContent).toBe("0");
     expect(screen.getByText("Gagal").nextElementSibling?.textContent).toBe("0");
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("60");
+  });
+});
+
+describe("import_id in the URL keeps the preview across a reload (ui.md → Preview table)", () => {
+  it("loads the preview of the import id in the URL with the GET preview query", async () => {
+    vi.mocked(useItemImportSearch).mockReturnValue({ importId: IMPORT_ID, setImportId: vi.fn() });
+    vi.mocked(useItemImportPreview).mockReturnValue({
+      data: previewOf([{ row: 2, sku: "FO-NEW", result: "create" }]),
+    } as unknown as ReturnType<typeof useItemImportPreview>);
+    renderRmImport();
+
+    expect(await screen.findByText("FO-NEW")).toBeTruthy();
+    expect(within(rowOf("FO-NEW")).getByText("baru")).toBeTruthy();
+    expect(vi.mocked(useItemImportPreview).mock.calls).toContainEqual(["rm", IMPORT_ID]);
+    expect(preview.previewMutate.mock.calls).toEqual([]);
+  });
+
+  it("writes the import id into the URL after an upload", async () => {
+    const setImportId = vi.fn();
+    vi.mocked(useItemImportSearch).mockReturnValue({ importId: "", setImportId });
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "FO-NEW", result: "create" },
+    ]));
+    renderRmImport();
+    upload();
+
+    expect(await screen.findByText("FO-NEW")).toBeTruthy();
+    expect(setImportId.mock.calls).toEqual([[IMPORT_ID]]);
   });
 });
 
