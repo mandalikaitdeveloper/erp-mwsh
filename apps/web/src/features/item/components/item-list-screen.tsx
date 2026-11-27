@@ -1,0 +1,242 @@
+import { useState, type ReactNode } from "react";
+import { useAtomValue } from "jotai";
+import type { BulkStatusItemDTO, RequestReportItemDTO, ResponseItemDTO } from "@erp/shared/item/item.schema";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { DataTable } from "@/components/ui/table/data";
+import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { Can } from "@/components/auth/can";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { formatNumber } from "@/lib/utils";
+import { PERMISSIONS } from "@/shared/permissions";
+import {
+  ITEM_ENTITY_LABEL, ITEM_LIST_TITLE, ITEM_VIEW_TABS, type ItemListType, type ItemStatus,
+} from "./item-labels";
+import type { ItemListState } from "./item-list-state";
+import { ItemBulkStatusDialog } from "./item-bulk-status-dialog";
+import { ItemEmptyState, type ItemEmptyKind } from "./item-empty-state";
+import { ItemFilterRow } from "./item-filter-row";
+import { ItemColumns } from "./table/columns";
+import type { ItemRowTarget } from "./table/row-actions";
+
+export interface ItemListActions {
+  trash: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
+  restore: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
+  cleanTrash: { mutateAsync: () => Promise<unknown>; isPending: boolean };
+  bulkStatus: { mutateAsync: (body: BulkStatusItemDTO) => Promise<unknown>; isPending: boolean };
+}
+
+export interface ItemListReport {
+  exportCsv: (body: RequestReportItemDTO) => Promise<void>;
+  isPending: boolean;
+}
+
+interface PendingConfirm {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  variant: "destructive" | "default";
+  run: () => Promise<void>;
+}
+
+interface ItemListScreenProps {
+  type: ItemListType;
+  state: ItemListState;
+  items: ResponseItemDTO[];
+  total?: number;
+  isLoading: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  onRefresh: () => void;
+  actions: ItemListActions;
+  report: ItemListReport;
+  /** Slot in the page header for a create action. The FG list leaves it empty in T16. */
+  headerAction?: ReactNode;
+}
+
+const ITEM_PERMISSIONS = {
+  fg: { read: PERMISSIONS.item.fgRead, write: PERMISSIONS.item.fgWrite, delete: PERMISSIONS.item.fgDelete },
+  rm: { read: PERMISSIONS.item.rmRead, write: PERMISSIONS.item.rmWrite, delete: PERMISSIONS.item.rmDelete },
+} as const;
+
+function emptyKindOf(state: ItemListState): ItemEmptyKind {
+  if (state.hasFilters) return "filtered";
+  if (state.view === "trash") return "trash";
+  if (state.view === "discontinue") return "discontinue";
+  return "main";
+}
+
+export function ItemListScreen({
+  type, state, items, total, isLoading, isError, isFetching, onRefresh, actions, report, headerAction,
+}: ItemListScreenProps) {
+  const user = useAtomValue(currentUserAtom);
+  const { has } = usePermissions();
+  const perms = ITEM_PERMISSIONS[type];
+  const canWrite = has(perms.write);
+  const canDelete = has(perms.delete);
+  const isTrash = state.view === "trash";
+  const entity = ITEM_ENTITY_LABEL[type];
+
+  const selection = useTableReportSelection({
+    actor: user?.id ?? null,
+    dataset: `item.${type}`,
+    query: state.reportQuery,
+  });
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+
+  const askTrash = (row: ItemRowTarget) => setConfirm({
+    title: "Hapus Item",
+    description: `Pindahkan "${row.name}" (${row.sku}) ke Sampah?`,
+    confirmLabel: "Hapus",
+    variant: "destructive",
+    run: async () => { await actions.trash.mutateAsync(row.id); },
+  });
+  const askRestore = (row: ItemRowTarget) => setConfirm({
+    title: "Pulihkan Item",
+    description: `Pulihkan "${row.name}" (${row.sku})?`,
+    confirmLabel: "Pulihkan",
+    variant: "default",
+    run: async () => { await actions.restore.mutateAsync(row.id); },
+  });
+
+  const exportAll = () => void report.exportCsv({ scope: "ALL", query: state.reportQuery });
+  const exportSelected = () => void report.exportCsv({
+    scope: "SELECTED",
+    selected_ids: selection.selectedIds,
+    query: state.reportQuery,
+  });
+
+  const columns = ItemColumns({
+    type,
+    sortBy: state.sortBy,
+    sortOrder: state.sortOrder,
+    onSort: state.onSort,
+    isTrash,
+    canDelete,
+    onTrash: askTrash,
+    onRestore: askRestore,
+  });
+
+  const toolbar = (columnSettings?: ReactNode) => (
+    <ListReportToolbar
+      entityLabel={entity}
+      title={isTrash ? `${entity} di Sampah` : entity}
+      total={total}
+      selectedCount={isTrash ? 0 : selection.selectedCount}
+      columnSettings={columnSettings}
+      showTableTools={!isTrash}
+      onClearSelection={selection.clearSelection}
+      selectedActions={canWrite && !isTrash && (
+        <ItemBulkStatusDialog
+          count={selection.selectedCount}
+          isPending={actions.bulkStatus.isPending}
+          onSubmit={(status: ItemStatus) => actions.bulkStatus.mutateAsync({ ids: selection.selectedIds, status })}
+        />
+      )}
+      selectedReports={(
+        <Can perm={perms.read}>
+          <Button size="sm" variant="outline" disabled={report.isPending} onClick={exportSelected}>CSV Terpilih</Button>
+        </Can>
+      )}
+      allReports={(
+        <Can perm={perms.read}>
+          <Button size="sm" variant="outline" disabled={report.isPending} onClick={exportAll}>Export CSV</Button>
+        </Can>
+      )}
+      manageData={canWrite && !isTrash && (
+        <Button variant="ghost" size="sm" className="justify-start" asChild>
+          <a href={`/item/${type}/import`}>Import</a>
+        </Button>
+      )}
+      trashAction={isTrash && canDelete && (total ?? 0) > 0 && (
+        <ConfirmDialog
+          trigger={<Button variant="outline" size="sm" className="text-destructive">Kosongkan Sampah</Button>}
+          title="Kosongkan Sampah"
+          description={`Hapus permanen ${formatNumber(total ?? 0)} item di Sampah? SKU-nya bisa dipakai lagi.`}
+          confirmLabel="Kosongkan Sampah"
+          variant="destructive"
+          isPending={actions.cleanTrash.isPending}
+          onConfirm={async () => { await actions.cleanTrash.mutateAsync(); }}
+        />
+      )}
+      isFetching={isFetching}
+      onRefresh={onRefresh}
+    />
+  );
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-5">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{ITEM_LIST_TITLE[type]}</h1>
+        {headerAction}
+      </header>
+
+      <Card className="min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
+        <CardHeader className="gap-0 p-0">
+          <div role="group" aria-label={`Tampilan Daftar ${entity}`}
+            className="flex flex-wrap items-center gap-1 border-b border-border px-3 pt-2 sm:px-4">
+            {ITEM_VIEW_TABS.map(({ view, label }) => (
+              <Button key={view} type="button" variant="ghost" aria-pressed={state.view === view}
+                className="h-10 rounded-none border-b-2 border-transparent px-3 text-muted-foreground aria-pressed:border-primary aria-pressed:text-primary"
+                onClick={() => state.setView(view)}>
+                {label}
+              </Button>
+            ))}
+          </div>
+          <ItemFilterRow state={state} />
+        </CardHeader>
+
+        <CardContent className="min-w-0 space-y-3 px-3 pb-3 sm:px-4 sm:pb-4 [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:border-b-0">
+          {(isLoading || items.length === 0) && toolbar()}
+          {isError && (
+            <Alert variant="destructive" className="rounded-md">
+              <AlertTitle>{items.length > 0 ? `Daftar ${entity} Gagal Diperbarui` : `Daftar ${entity} Gagal Dimuat`}</AlertTitle>
+              <AlertDescription>
+                <p>Periksa koneksi, lalu muat ulang daftar.</p>
+                <Button variant="outline" size="sm" disabled={isFetching} onClick={onRefresh}>Muat Ulang Daftar</Button>
+              </AlertDescription>
+            </Alert>
+          )}
+          {isLoading ? (
+            <TableSkeleton />
+          ) : items.length > 0 ? (
+            <DataTable
+              renderToolbar={toolbar}
+              tableId={isTrash ? `item-${type}-trash-table` : `item-${type}-table`}
+              columns={columns}
+              data={items}
+              page={state.page}
+              pageSize={state.take}
+              total={total ?? 0}
+              onPageChange={state.setPage}
+              onPageSizeChange={state.setPageSize}
+              enableMultiSelect={!isTrash}
+              rowSelection={isTrash ? undefined : selection.rowSelection}
+              onRowSelectionChange={isTrash ? undefined : selection.onRowSelectionChange}
+              getRowId={(row: ResponseItemDTO) => row.id}
+            />
+          ) : !isError && (
+            <ItemEmptyState type={type} kind={emptyKindOf(state)} />
+          )}
+        </CardContent>
+      </Card>
+
+      {confirm && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => { if (!open) setConfirm(null); }}
+          title={confirm.title}
+          description={confirm.description}
+          confirmLabel={confirm.confirmLabel}
+          variant={confirm.variant}
+          onConfirm={confirm.run}
+        />
+      )}
+    </div>
+  );
+}

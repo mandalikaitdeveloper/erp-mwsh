@@ -9,6 +9,8 @@ import type {
   RequestCreateFgItemDTO,
   RequestReportItemDTO,
   RequestUpdateFgItemDTO,
+  ResponseBulkStatusItemDTO,
+  ResponseCleanTrashItemDTO,
   ResponseItemDTO,
   ResponseReportItemDTO,
 } from "@erp/shared/item/item.schema";
@@ -67,7 +69,7 @@ export function useActionFgItem() {
   const setError = useSetAtom(errorAtom);
   const invalidate = useInvalidateItemFg();
 
-  const trash = useMutation<void, ApiClientError, string>({
+  const trash = useMutation<ResponseItemDTO, ApiClientError, string>({
     mutationFn: (id) => fgService.trash(id),
     onSuccess: () => {
       setNotif({ title: "Hapus Item FG", message: "Item dipindah ke Sampah" });
@@ -76,7 +78,7 @@ export function useActionFgItem() {
     onError: (err) => setError({ message: err.message || "Gagal memindahkan item ke Sampah" }),
   });
 
-  const restore = useMutation<void, ApiClientError, string>({
+  const restore = useMutation<ResponseItemDTO, ApiClientError, string>({
     mutationFn: (id) => fgService.restore(id),
     onSuccess: () => {
       setNotif({ title: "Pulihkan Item FG", message: "Item dipulihkan" });
@@ -85,7 +87,7 @@ export function useActionFgItem() {
     onError: (err) => setError({ message: err.message || "Gagal memulihkan item" }),
   });
 
-  const cleanTrash = useMutation<void, ApiClientError, void>({
+  const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
     mutationFn: () => fgService.cleanTrash(),
     onSuccess: () => {
       setNotif({ title: "Kosongkan Sampah", message: "Sampah item FG dikosongkan" });
@@ -94,7 +96,7 @@ export function useActionFgItem() {
     onError: (err) => setError({ message: err.message || "Gagal mengosongkan Sampah" }),
   });
 
-  const bulkStatus = useMutation<void, ApiClientError, BulkStatusItemDTO>({
+  const bulkStatus = useMutation<ResponseBulkStatusItemDTO, ApiClientError, BulkStatusItemDTO>({
     mutationFn: (body) => fgService.bulkStatus(body),
     onSuccess: () => {
       setNotif({ title: "Ubah Status Item FG", message: "Status item diubah" });

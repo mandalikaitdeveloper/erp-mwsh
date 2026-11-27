@@ -10,6 +10,7 @@ import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemR
 import { itemFgQueries, ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
 import * as fgService from "@/features/item/fg/fg.service";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
+import { itemRow } from "../ui/item-list.fixtures";
 
 vi.mock("@/features/item/fg/fg.service", () => ({
     list: vi.fn(),
@@ -135,7 +136,7 @@ describe("useFormFgItem", () => {
 
 describe("useActionFgItem", () => {
     it("trash calls the service once with the id and invalidates FG keys", async () => {
-        vi.mocked(fgService.trash).mockResolvedValueOnce(undefined);
+        vi.mocked(fgService.trash).mockResolvedValueOnce(itemRow());
         const { result, store, invalidate } = setup(() => useActionFgItem());
 
         await act(async () => { await result.current.trash.mutateAsync(ITEM_ID); });
@@ -146,7 +147,7 @@ describe("useActionFgItem", () => {
     });
 
     it("restore calls the service once with the id and invalidates FG keys", async () => {
-        vi.mocked(fgService.restore).mockResolvedValueOnce(undefined);
+        vi.mocked(fgService.restore).mockResolvedValueOnce(itemRow());
         const { result, invalidate } = setup(() => useActionFgItem());
 
         await act(async () => { await result.current.restore.mutateAsync(ITEM_ID); });
@@ -156,7 +157,7 @@ describe("useActionFgItem", () => {
     });
 
     it("cleanTrash calls the service with no argument and invalidates FG keys", async () => {
-        vi.mocked(fgService.cleanTrash).mockResolvedValueOnce(undefined);
+        vi.mocked(fgService.cleanTrash).mockResolvedValueOnce({ count: 1 });
         const { result, invalidate } = setup(() => useActionFgItem());
 
         await act(async () => { await result.current.cleanTrash.mutateAsync(); });
@@ -166,7 +167,7 @@ describe("useActionFgItem", () => {
     });
 
     it("bulkStatus sends one body with every id and invalidates FG keys", async () => {
-        vi.mocked(fgService.bulkStatus).mockResolvedValueOnce(undefined);
+        vi.mocked(fgService.bulkStatus).mockResolvedValueOnce({ count: 1 });
         const { result, invalidate } = setup(() => useActionFgItem());
         const body = { ids: [ITEM_ID], status: "DISCONTINUE" as const };
 

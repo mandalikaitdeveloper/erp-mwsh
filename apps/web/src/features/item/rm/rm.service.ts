@@ -7,6 +7,8 @@ import {
   type RequestCreateRmItemDTO,
   type RequestReportItemDTO,
   type RequestUpdateRmItemDTO,
+  type ResponseBulkStatusItemDTO,
+  type ResponseCleanTrashItemDTO,
   type ResponseItemDTO,
   type ResponseReportItemDTO,
 } from "@erp/shared/item/item.schema";
@@ -29,17 +31,17 @@ export const update = (id: string, body: RequestUpdateRmItemDTO): Promise<Respon
   apiFetch(`${BASE}/${id}`, { method: "PUT", json: body });
 
 // ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
-// The contract does not define the response body of these four routes. The client reads none of it.
-export const trash = (id: string): Promise<void> =>
+// Trash and restore answer with the item. Clean Trash and bulk status answer with a changed count (N7).
+export const trash = (id: string): Promise<ResponseItemDTO> =>
   apiFetch(`${BASE}/${id}`, { method: "DELETE" });
 
-export const restore = (id: string): Promise<void> =>
+export const restore = (id: string): Promise<ResponseItemDTO> =>
   apiFetch(`${BASE}/${id}/restore`, { method: "PATCH" });
 
-export const cleanTrash = (): Promise<void> =>
+export const cleanTrash = (): Promise<ResponseCleanTrashItemDTO> =>
   apiFetch(`${BASE}/trash`, { method: "DELETE" });
 
-export const bulkStatus = (body: BulkStatusItemDTO): Promise<void> =>
+export const bulkStatus = (body: BulkStatusItemDTO): Promise<ResponseBulkStatusItemDTO> =>
   apiFetch(`${BASE}/status`, { method: "PATCH", json: body });
 
 // ─── REPORT (export-csv: CSV blob and print JSON) ──────────────────

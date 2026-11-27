@@ -1,15 +1,12 @@
 import { usePageTitle } from "@/components/providers/page-title";
+import { FgItemList } from "./fg-item-list";
+import { ITEM_LIST_TITLE, type ItemListType } from "./item-labels";
+import { useItemListState } from "./item-list-state";
+import { RmItemList } from "./rm-item-list";
 
-export type ItemListType = "fg" | "rm";
-
-const ITEM_LIST_TITLE: Record<ItemListType, string> = {
-    fg: "Finish Goods",
-    rm: "Raw Material",
-};
-
-/** Minimal page shell. The list itself is built in T16. */
+/** The Finish Goods and Raw Material list. One component set with a type parameter (BR12). */
 export function ItemListPage({ type }: { type: ItemListType }) {
-    const title = ITEM_LIST_TITLE[type];
-    usePageTitle(title);
-    return <h1 className="text-xl font-semibold">{title}</h1>;
+  usePageTitle(ITEM_LIST_TITLE[type]);
+  const state = useItemListState();
+  return type === "fg" ? <FgItemList state={state} /> : <RmItemList state={state} />;
 }
