@@ -128,9 +128,12 @@ describe("item list query", () => {
     }
   });
   test("BR27: size and gender are FG only; the RM query refuses them", () => {
-    expect(QueryFgItemSchema.parse({ size_id: "4", gender: "MEN" })).toMatchObject({ size_id: 4, gender: "MEN" });
+    expect(QueryFgItemSchema.parse({ size: "4", gender: "MEN" })).toMatchObject({ size: 4, gender: "MEN" });
+    expect(QueryFgItemSchema.safeParse({ size: "0" }).success).toBe(false);
+    expect(QueryFgItemSchema.safeParse({ size: "1.5" }).success).toBe(false);
+    expect(QueryFgItemSchema.safeParse({ size_id: "4" }).success).toBe(false);
     expect(QueryFgItemSchema.safeParse({ gender: "ROBOT" }).success).toBe(false);
-    expect(QueryRmItemSchema.safeParse({ size_id: "4" }).success).toBe(false);
+    expect(QueryRmItemSchema.safeParse({ size: "4" }).success).toBe(false);
     expect(QueryRmItemSchema.safeParse({ gender: "MEN" }).success).toBe(false);
   });
 });
@@ -168,9 +171,9 @@ describe("bulk status and report", () => {
     expect(ResponsePrintRmItemSchema.safeParse(report("size")).success).toBe(false);
   });
   test("report filters accept the BR27 list filters; FG only for size and gender", () => {
-    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", query: { unit_id: 2, is_others: true, size_id: 3, gender: "MEN", sortBy: "category" } }).success).toBe(true);
+    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", query: { unit_id: 2, is_others: true, size: 3, gender: "MEN", sortBy: "category" } }).success).toBe(true);
     expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", query: { unit_id: 2, is_others: true } }).success).toBe(true);
-    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", query: { size_id: 3 } }).success).toBe(false);
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", query: { size: 3 } }).success).toBe(false);
   });
   test("report: scope ALL or SELECTED", () => {
     for (const schema of [RequestReportFgItemSchema, RequestReportRmItemSchema]) {

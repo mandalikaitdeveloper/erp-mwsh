@@ -160,19 +160,32 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
 
     test("400 for a missing required header, a header of the other type, a duplicate header, and a non-CSV file", async () => {
         const columns = [...ITEM_CSV_COLUMNS[type]];
-        const without = columns.filter((column) => column !== "NAME").join(",");
-        const withOther = [...columns, type === "FG" ? "MIN STOCK" : "SIZE"].join(",");
-        const duplicate = [...columns, "SKU"].join(",");
-        const sample = row(type, `${PREFIX}A`).join(",");
+        const otherColumn = type === "FG" ? "MIN STOCK" : "SIZE";
+        const cases: Array<{ header: string[]; message: string }> = [
+            { header: columns.filter((column) => column !== "NAME"), message: "Header wajib 'NAME' tidak ditemukan" },
+            { header: [...columns, otherColumn], message: `Header '${otherColumn}' tidak dikenal untuk item ${type}` },
+            { header: [...columns, "SKU"], message: "Header 'SKU' duplikat" },
+        ];
 
-        const statuses = await Promise.all(
-            [without, withOther, duplicate].map(async (header) => (await upload(type, `${header}\n${sample}`, read())).status),
+        // The data row has one cell per header, or the parser answers "Format CSV tidak valid" before the header check.
+        const answers = await Promise.all(
+            cases.map(async ({ header }) => {
+                const sample = row(type, `${PREFIX}A`);
+                const padded = Array.from({ length: header.length }, (_, index) => sample[index] ?? "x");
+                const response = await upload(type, `${header.join(",")}\n${padded.join(",")}`, read());
+                return { status: response.status, text: await response.text() };
+            }),
         );
         const form = new FormData();
         form.append("file", new File(["x"], "items.xlsx", { type: "application/vnd.ms-excel" }));
         const xlsx = await app.request(url(type, "/preview"), { method: "POST", headers: auth(read()), body: form });
 
-        expect([...statuses, xlsx.status]).toEqual([400, 400, 400, 400]);
+        expect(answers.map((answer) => answer.status)).toEqual([400, 400, 400]);
+        answers.forEach((answer, index) => {
+            expect(answer.text).toContain(cases[index]!.message);
+            expect(answer.text).not.toContain("Format CSV tidak valid");
+        });
+        expect(xlsx.status).toBe(400);
     });
 
     test("the 400 message of an unknown header shows at most its first 100 characters (T13 F5)", async () => {

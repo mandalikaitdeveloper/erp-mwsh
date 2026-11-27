@@ -100,7 +100,7 @@ export const buildWhere = (type: ItemTypeValue, query: ItemListQuery): Prisma.It
     if (query.unit_id !== undefined) and.push({ unit_id: Number(query.unit_id) });
     if (query.is_others !== undefined) and.push({ is_others: query.is_others === true || query.is_others === "true" });
     // The route schema of the type decides who may send these two (the RM query refuses them).
-    if (query.size_id !== undefined) and.push({ size_id: Number(query.size_id) });
+    if (query.size !== undefined) and.push({ size: { size: Number(query.size) } });
     if (query.gender) and.push({ gender: query.gender });
     // BR27: one statement; the unit and category names join into the same query (D09).
     if (query.search) {

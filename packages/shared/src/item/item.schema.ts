@@ -105,7 +105,8 @@ const queryItemFields = {
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 };
 const queryFgItemFields = {
-  size_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  // A size VALUE: `finish_good_sizes.size` is unique and the size lookup returns values without ids.
+  size: zQueryNumber.pipe(z.number().int().min(1)).optional(),
   gender: z.enum(GENDER).optional(),
 };
 
