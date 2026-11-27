@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/warehouse/transfer, apps/web/src/features/warehouse/stock, apps/web/src/features/outlet/stock
 Findings: none
 Remediation: not needed
-Re-review: pending
+Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (HEAD `33671da8e`) → `security-quality: PASS (49 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Review basis
