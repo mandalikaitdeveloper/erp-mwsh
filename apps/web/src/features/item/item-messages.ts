@@ -4,6 +4,8 @@ import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 
 /** Shown on 409 STALE_VERSION: another user saved the item after this editor loaded it (BR5, AC20a). */
 export const STALE_VERSION_MESSAGE = "Data sudah diubah pengguna lain. Muat ulang lalu coba lagi.";
+/** Shown on a resend that answers 409 STALE_VERSION: the first send may have saved the user's own change (DS-M07). */
+export const STALE_RESEND_MESSAGE = "Data sudah berubah. Muat Ulang untuk memeriksa data.";
 /** Shown under the SKU field when the first send answers 409 SKU_TAKEN. */
 export const SKU_TAKEN_MESSAGE = "SKU sudah dipakai item lain. Pakai SKU lain.";
 /** Shown when a resend of a create answers 409 SKU_TAKEN: the first send may have saved the item (DS-M07). */
@@ -24,7 +26,12 @@ export const UNCERTAIN_CLOSE_DESCRIPTION = "Periksa daftar item sebelum menyimpa
 export type ItemSaveOutcome =
   | { status: "idle" }
   | { status: "uncertain"; skuTaken: boolean }
-  | { status: "stale" };
+  | { status: "stale"; resend: boolean };
+
+/** The stale-version text of a failed send. A resend gets the neutral text, because its first send may have saved. */
+export function staleVersionMessage(resend: boolean): string {
+  return resend ? STALE_RESEND_MESSAGE : STALE_VERSION_MESSAGE;
+}
 
 /** What a failed save means for the form. */
 export type ItemSaveFailure = "stale" | "sku-taken" | "uncertain" | "other";

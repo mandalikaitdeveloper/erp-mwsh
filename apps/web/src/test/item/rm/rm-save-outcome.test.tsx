@@ -16,10 +16,14 @@ const state = vi.hoisted(() => ({
   refreshAfterSave: vi.fn(async () => true),
   navigate: vi.fn(),
   permissions: [] as string[],
+  blockOptions: undefined as undefined | { shouldBlockFn: () => boolean },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+  useBlocker: (options: { shouldBlockFn: () => boolean }) => {
+    state.blockOptions = options;
+    return { status: "idle", proceed: vi.fn(), reset: vi.fn() };
+  },
   useNavigate: () => state.navigate,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -60,6 +64,7 @@ const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
 const UNCERTAIN_TEXT = "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
 const SKU_TAKEN_UNCERTAIN_TEXT = "SKU sudah dipakai. Item ini mungkin sudah tersimpan. Pilih Periksa Data untuk memastikan.";
 const STALE_MESSAGE = "Data sudah diubah pengguna lain. Muat ulang lalu coba lagi.";
+const STALE_RESEND_TEXT = "Data sudah berubah. Muat Ulang untuk memeriksa data.";
 const FAILED_SAVE_TEXT = "Item belum tersimpan. Periksa isian lalu coba lagi.";
 
 class ResizeObserverStub {
@@ -255,11 +260,59 @@ describe("DS-M07 edit resend answering STALE_VERSION (RM side panel)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
 
-    expect(await screen.findByText(STALE_MESSAGE)).toBeTruthy();
+    expect(await screen.findByText(STALE_RESEND_TEXT)).toBeTruthy();
+    expect(screen.queryByText(STALE_MESSAGE)).toBeNull();
     expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull();
     expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
     await waitFor(() => expect(state.reloadAsync).toHaveBeenCalledWith(RM_ID));
+  });
+});
+
+describe("F-2 stale text by send (RM side panel)", () => {
+  it("keeps the stale message for a first-send 409", async () => {
+    state.updateAsync.mockRejectedValueOnce(new ApiClientError(409, "Item sudah berubah.", { code: "STALE_VERSION" }));
+    renderEdit();
+    typeInto("Nama", "Alkohol 96 B");
+    submitEdit();
+
+    expect(await screen.findByText(STALE_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText(STALE_RESEND_TEXT)).toBeNull();
+  });
+});
+
+describe("F-1 Muat Ulang resets the form (RM side panel)", () => {
+  it("shows the reloaded values and sends them with the reloaded version on the next save", async () => {
+    state.updateAsync.mockRejectedValueOnce(new ApiClientError(409, "Item sudah berubah.", { code: "STALE_VERSION" }));
+    state.reloadAsync.mockResolvedValueOnce(itemRow({ id: RM_ID, type: "RM", version: 4, name: "Nama Server" }));
+    renderEdit();
+    typeInto("Nama", "Nama Lokal");
+    submitEdit();
+    await screen.findByText(STALE_MESSAGE);
+
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect((screen.getByLabelText("Nama", { exact: false }) as HTMLInputElement).value).toBe("Nama Server"));
+    submitEdit();
+
+    await waitFor(() => expect(state.updateAsync).toHaveBeenCalledTimes(2));
+    expect(state.updateAsync).toHaveBeenLastCalledWith({ id: RM_ID, body: expect.objectContaining({ name: "Nama Server", version: 4 }) });
+  });
+});
+
+describe("F-3 guard while the save outcome is uncertain (RM side panel)", () => {
+  it("does not block a clean edit", () => {
+    renderEdit();
+
+    expect(state.blockOptions?.shouldBlockFn()).toBe(false);
+  });
+
+  it("blocks Back while the outcome is uncertain, even with no changed field", async () => {
+    state.updateAsync.mockRejectedValueOnce(lostAnswer());
+    renderEdit();
+    submitEdit();
+    await screen.findByText(UNCERTAIN_TITLE);
+
+    expect(state.blockOptions?.shouldBlockFn()).toBe(true);
   });
 });
 

@@ -6,6 +6,7 @@ import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import { ApiClientError } from "@/lib/api";
 import { useActionActAs } from "@/features/me/act-as/use.act-as";
+import { itemRefreshFailureAtom } from "@/features/item/item-refresh-notice";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
 import { postAuthSignal, removePersonalCaches } from "./auth.cross-tab";
@@ -137,6 +138,8 @@ export const useActionAuth = () => {
           return await authService.logout();
         } finally {
           clearSession();
+          // F-4: the refresh notice names the last user's saved item, so the next user must not see it.
+          store.set(itemRefreshFailureAtom, null);
           qc.removeQueries({ queryKey: ["auth.me"] });
           // Personal caches are user-scoped only by login/logout — clear them here too.
           removePersonalCaches(qc);

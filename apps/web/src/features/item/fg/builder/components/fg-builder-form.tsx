@@ -15,7 +15,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "@/features/item/components/item-panel-guard-dialogs";
 import {
   FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE, SKU_TAKEN_UNCERTAIN_MESSAGE,
-  STALE_VERSION_MESSAGE, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+  staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
 } from "@/features/item/item-messages";
 import { useCheckItemData } from "@/features/item/use-check-item-data";
 import { itemRefreshFailureAtom, savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
@@ -69,9 +69,10 @@ export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
     resolver: zodResolver(FgBuilderFormSchema),
     defaultValues: toFgBuilderFormValues(item),
   });
-  const guard = useItemPanelGuard({ dirty: form.formState.isDirty, onClose });
-
+  // F-3: an uncertain save keeps the guard on, even with no changed field, so Back asks first (DS-M07, DS-O05).
   const uncertain = outcome.status === "uncertain";
+  const guard = useItemPanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
+
   const pending = create.isPending || update.isPending;
   const stepIndex = FG_BUILDER_STEPS.indexOf(step);
   const title = loadedItem ? `Ubah Produk ${loadedItem.sku}` : "Produk Baru";
@@ -101,7 +102,7 @@ export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
       return;
     }
     if (failure === "stale") {
-      setOutcome({ status: "stale" });
+      setOutcome({ status: "stale", resend });
       return;
     }
     if (failure === "sku-taken" && resend) {
@@ -152,7 +153,10 @@ export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
   const reloadItem = async () => {
     if (!loadedItem) return;
     try {
-      setLoadedItem(await reload(loadedItem.id));
+      // F-1: the form shows the reloaded values, so the next save sends what the user sees with the reloaded version.
+      const fresh = await reload(loadedItem.id);
+      setLoadedItem(fresh);
+      form.reset(toFgBuilderFormValues(fresh));
       setOutcome(IDLE);
     } catch {
       setFormMessage(RELOAD_FAILED_MESSAGE);
@@ -187,7 +191,7 @@ export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
             )}
             {outcome.status === "stale" && (
               <div role="alert" className="flex flex-col items-start gap-3 text-sm text-destructive">
-                <p>{STALE_VERSION_MESSAGE}</p>
+                <p>{staleVersionMessage(outcome.resend)}</p>
                 <Button type="button" variant="outline" size="sm" onClick={() => void reloadItem()}>Muat Ulang</Button>
               </div>
             )}

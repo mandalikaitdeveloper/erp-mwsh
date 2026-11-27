@@ -22,7 +22,7 @@ import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
 import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "../../components/item-panel-guard-dialogs";
 import {
   FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE, SKU_TAKEN_UNCERTAIN_MESSAGE,
-  STALE_VERSION_MESSAGE, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+  staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
 } from "../../item-messages";
 import { useCheckItemData } from "../../use-check-item-data";
 import { itemRefreshFailureAtom, savedRefreshFailedMessage } from "../../item-refresh-notice";
@@ -67,9 +67,10 @@ export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
     resolver: zodResolver(RmItemFormSchema),
     defaultValues: toRmItemFormValues(item),
   });
-  const guard = useItemPanelGuard({ dirty: form.formState.isDirty, onClose });
-
+  // F-3: an uncertain save keeps the guard on, even with no changed field, so Back asks first (DS-M07, DS-O05).
   const uncertain = outcome.status === "uncertain";
+  const guard = useItemPanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
+
   const pending = create.isPending || update.isPending;
   const title = loadedItem ? `Ubah Bahan Baku ${loadedItem.sku}` : "Tambah Bahan Baku";
   const saveLabel = loadedItem ? "Simpan" : "Tambah";
@@ -93,7 +94,7 @@ export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
       return;
     }
     if (failure === "stale") {
-      setOutcome({ status: "stale" });
+      setOutcome({ status: "stale", resend });
       return;
     }
     if (failure === "sku-taken" && resend) {
@@ -135,7 +136,10 @@ export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
   const reloadItem = async () => {
     if (!loadedItem) return;
     try {
-      setLoadedItem(await reload(loadedItem.id));
+      // F-1: the form shows the reloaded values, so the next save sends what the user sees with the reloaded version.
+      const fresh = await reload(loadedItem.id);
+      setLoadedItem(fresh);
+      form.reset(toRmItemFormValues(fresh));
       setOutcome(IDLE);
     } catch {
       setFormMessage(RELOAD_FAILED_MESSAGE);
@@ -170,7 +174,7 @@ export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
               )}
               {outcome.status === "stale" && (
                 <div role="alert" className="flex flex-col items-start gap-3 text-sm text-destructive">
-                  <p>{STALE_VERSION_MESSAGE}</p>
+                  <p>{staleVersionMessage(outcome.resend)}</p>
                   <Button type="button" variant="outline" size="sm" onClick={() => void reloadItem()}>Muat Ulang</Button>
                 </div>
               )}
