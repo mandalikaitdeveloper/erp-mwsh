@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Ellipsis, History, Trash2 } from "lucide-react";
+import { Ellipsis, History, Pencil, Trash2 } from "lucide-react";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,17 +10,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 export type ItemRowTarget = Pick<ResponseItemDTO, "id" | "sku" | "name">;
 
 export interface ItemRowActionsProps {
-  row: ItemRowTarget;
+  row: ResponseItemDTO;
   isTrash: boolean;
   canDelete: boolean;
+  /** Opens the edit dialog of the row. Absent when the row has no Edit action (FG in plan 1, Sampah). */
+  onEdit?: (row: ResponseItemDTO) => void;
   onTrash: (row: ItemRowTarget) => void;
   onRestore: (row: ItemRowTarget) => void;
 }
 
-/** One row menu. Hapus in the main views, Pulihkan in Sampah. The action opens after the menu closes. */
-export function ItemRowActions({ row, isTrash, canDelete, onTrash, onRestore }: ItemRowActionsProps) {
+/** One row menu. Ubah when the list has Edit, Hapus in the main views, Pulihkan in Sampah. The action opens after the menu closes. */
+export function ItemRowActions({ row, isTrash, canDelete, onEdit, onTrash, onRestore }: ItemRowActionsProps) {
   const afterMenuClose = useRef<(() => void) | null>(null);
-  if (!canDelete) return null;
+  if (!canDelete && !onEdit) return null;
 
   return (
     <DropdownMenu>
@@ -41,7 +43,12 @@ export function ItemRowActions({ row, isTrash, canDelete, onTrash, onRestore }: 
         afterMenuClose.current = null;
         action();
       }}>
-        {isTrash ? (
+        {onEdit && (
+          <DropdownMenuItem onSelect={() => { afterMenuClose.current = () => onEdit(row); }}>
+            <Pencil aria-hidden="true" /> Ubah
+          </DropdownMenuItem>
+        )}
+        {canDelete && (isTrash ? (
           <DropdownMenuItem onSelect={() => { afterMenuClose.current = () => onRestore(row); }}>
             <History aria-hidden="true" /> Pulihkan
           </DropdownMenuItem>
@@ -49,7 +56,7 @@ export function ItemRowActions({ row, isTrash, canDelete, onTrash, onRestore }: 
           <DropdownMenuItem variant="destructive" onSelect={() => { afterMenuClose.current = () => onTrash(row); }}>
             <Trash2 aria-hidden="true" /> Hapus
           </DropdownMenuItem>
-        )}
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -62,6 +62,8 @@ interface ItemListScreenProps {
   report: ItemListReport;
   /** Slot in the page header for a create action. The FG list leaves it empty in T16. */
   headerAction?: ReactNode;
+  /** Opens the edit dialog of a row. Only the RM list passes it (plan 1, N5). */
+  onEdit?: (row: ResponseItemDTO) => void;
 }
 
 const ITEM_PERMISSIONS = {
@@ -77,7 +79,7 @@ function emptyKindOf(state: ItemListState): ItemEmptyKind {
 }
 
 export function ItemListScreen({
-  type, state, items, total, isLoading, isError, isFetching, onRefresh, actions, report, headerAction,
+  type, state, items, total, isLoading, isError, isFetching, onRefresh, actions, report, headerAction, onEdit,
 }: ItemListScreenProps) {
   const user = useAtomValue(currentUserAtom);
   const { has } = usePermissions();
@@ -123,6 +125,7 @@ export function ItemListScreen({
     onSort: state.onSort,
     isTrash,
     canDelete,
+    onEdit: isTrash || !canWrite ? undefined : onEdit,
     onTrash: askTrash,
     onRestore: askRestore,
   });
