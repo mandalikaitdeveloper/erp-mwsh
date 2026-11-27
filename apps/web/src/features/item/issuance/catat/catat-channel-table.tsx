@@ -9,7 +9,7 @@ interface CatatChannelTableProps {
   channels: readonly CatatEntryChannel[];
   control: Control<CatatFormValues>;
   total: number;
-  /** The whole form is read-only: the save outcome is uncertain (DS-M07). */
+  /** The whole form is read-only: a save runs, or its outcome is uncertain (DS-O05, DS-M07). */
   frozen: boolean;
 }
 

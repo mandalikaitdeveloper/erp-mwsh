@@ -196,7 +196,7 @@ export function CatatPage({ type, search }: CatatPageProps) {
           )}
           {loaded && (
             <div className="overflow-auto rounded border">
-              <CatatChannelTable channels={loaded.channels} control={form.control} total={catatTotal(type, watched)} frozen={uncertain} />
+              <CatatChannelTable channels={loaded.channels} control={form.control} total={catatTotal(type, watched)} frozen={uncertain || busy} />
             </div>
           )}
         </section>

@@ -115,6 +115,17 @@ describe("Catat page: load and save", () => {
   });
 });
 
+describe("Catat page: pending save (DS-O05, FU04)", () => {
+  it("makes the quantity fields read-only while the save runs, so a late edit cannot be lost", async () => {
+    vi.mocked(useFormItemIssuance).mockReturnValue({ save: { mutateAsync: save, isPending: true } } as never);
+    open();
+
+    expect(screen.getByRole("button", { name: "Menyimpan..." })).toBeTruthy();
+    expect(qtyInput("SHOPEE").readOnly).toBe(true);
+    expect(qtyInput("TOKOPEDIA").readOnly).toBe(true);
+  });
+});
+
 describe("Catat page: period limit (AC6)", () => {
   it("opens a period after the latest closed period as the latest closed period", () => {
     open("fg", { item_id: GOR_ID, year: 2026, month: 11 });
