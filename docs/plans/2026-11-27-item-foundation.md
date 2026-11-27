@@ -179,3 +179,4 @@ Notes:
 | launch | fix + T24 | claude:haiku | 1522781f8 | Orca worker `ctx_5578c60b8076` | running | – |
 | be | T28 | claude:sonnet | 2c719b34b → 931da334d | Orca `ctx_fe0c4344bf97`; RED 47 fail → GREEN 117 (import, report); api gate 0; check:parity 0 | succeeded | orchestrator rerun `src/test/item/` 285 pass, 0 fail. Low: the import status DTO has no `skipped` counter (derivable as total minus the others) |
 | launch | T13 security | claude:sonnet | 931da334d | Orca worker `ctx_9a71082b396d` | running | evidence file only; findings dispositioned by the orchestrator |
+| be security | T13 | claude:sonnet | 931da334d → 6a2e52b7a | Orca `ctx_9a71082b396d`; `check:security` PASS (54 files); evidence file | checkpoint, PASS | 0 high/medium; 6 low, 3 info. Fix: F1, F4, F5, F6, I1, I2, I3. Accept: F2 (read key for preview per ui.md and RM precedent; S15 as FG/RM), F3 (A4). Worker deviations: one `sed -i` and one amend on its own evidence file |
