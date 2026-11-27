@@ -137,9 +137,14 @@ export function ItemListScreen({
     ids,
     current: sharedItemValue(ids, items, (item) => item.is_others),
   });
-  const applyMassEdit = (change: MassEditChange) => (change.kind === "status"
-    ? actions.bulkStatus.mutateAsync({ ids: change.ids, status: change.status })
-    : actions.bulkOthers.mutateAsync({ ids: change.ids, is_others: change.isOthers }));
+  // A changed row can leave this view. Its selection must not reach the next bulk action, so a success clears it.
+  // A failed change throws before the clear, and the selection stays for a retry.
+  const applyMassEdit = async (change: MassEditChange) => {
+    await (change.kind === "status"
+      ? actions.bulkStatus.mutateAsync({ ids: change.ids, status: change.status })
+      : actions.bulkOthers.mutateAsync({ ids: change.ids, is_others: change.isOthers }));
+    selection.clearSelection();
+  };
 
   const askPermanentDelete = (row: ItemRowTarget) => setConfirm({
     title: `Hapus permanen ${entityNoun} ${row.sku}?`,

@@ -164,6 +164,23 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
     expect(body.status).toBe("DISCONTINUE");
   });
 
+  it("clears the row selection after a successful change, so no hidden row stays selected (DS list-and-table)", async () => {
+    render(<ItemListPage type="fg" />);
+    selectRows(2);
+    expect(screen.getByText("2 terpilih")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
+    await chooseOption(dialog, "Status baru", "Discontinue");
+    fireEvent.click(simpanOf(dialog));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ubah Status" })).toBeNull());
+    expect(screen.queryByText("2 terpilih")).toBeNull();
+    const rowBoxes = screen.queryAllByRole("checkbox", { name: "Select row" });
+    expect(rowBoxes.length).toBeGreaterThan(0);
+    expect(rowBoxes.every((box) => box.getAttribute("aria-checked") !== "true")).toBe(true);
+  });
+
   it("preselects the shared status when every selected row has the same status", async () => {
     setRows([ROW_ACTIVE, itemRow({ id: SECOND_ID, sku: "GOR-50", status: "ACTIVE" })]);
     render(<ItemListPage type="fg" />);
@@ -199,6 +216,7 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
 
     await waitFor(() => expect(actions.bulkStatus.mutateAsync).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("dialog", { name: "Ubah Status" })).toBeTruthy();
+    expect(screen.getByText("2 terpilih")).toBeTruthy();
   });
 });
 
@@ -227,6 +245,7 @@ describe("DS-O02 mass edit, Ubah Others (AC24)", () => {
     const [[body]] = vi.mocked(actions.bulkOthers.mutateAsync).mock.calls;
     expect([...body.ids].sort()).toEqual([GOR_ID, SECOND_ID].sort());
     expect(body.is_others).toBe(true);
+    expect(screen.queryByText("2 terpilih")).toBeNull();
   });
 
   it("no longer shows the two direct Others buttons", () => {

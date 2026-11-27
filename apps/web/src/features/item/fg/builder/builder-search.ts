@@ -10,14 +10,15 @@ export interface FgPanelSearch {
 /**
  * Keeps a valid panel. `panel=edit` needs a valid item `id`; without one no panel opens.
  * `panel=create` ignores an `id`. Any other `panel` value opens no panel.
+ * Both keys are always returned, undefined when unset, so a raw parent value cannot win the merge (A16).
  */
 export function validateFgPanelSearch(raw: Record<string, unknown>): FgPanelSearch {
-  if (raw.panel === "create") return { panel: "create" };
+  if (raw.panel === "create") return { panel: "create", id: undefined };
   if (raw.panel === "edit") {
     const parsed = ParamItemSchema.shape.id.safeParse(raw.id);
     if (parsed.success) return { panel: "edit", id: parsed.data };
   }
-  return {};
+  return { panel: undefined, id: undefined };
 }
 
 /** The `validateSearch` of the FG list route: the list filters and the panel state. */
