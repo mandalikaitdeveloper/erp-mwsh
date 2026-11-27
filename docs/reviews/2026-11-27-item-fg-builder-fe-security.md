@@ -66,7 +66,8 @@ Remediation:
 - F-1: fixed in commit d969ef4ba. `reloadItem` in fg-builder-form.tsx and rm-item-form-sheet.tsx calls `form.reset` with the reloaded values and the reloaded version. Tests (RED first): "F-1 Muat Ulang resets the form" in apps/web/src/test/item/ui/fg-save-outcome.test.tsx and apps/web/src/test/item/rm/rm-save-outcome.test.tsx.
 - F-2: fixed in commit d969ef4ba. A resend that answers STALE_VERSION shows `STALE_RESEND_MESSAGE` (item-messages.ts). A first-send 409 keeps `STALE_VERSION_MESSAGE`. Tests: "F-2 stale text by send" in both files.
 - F-3: fixed in commit d969ef4ba. Both forms pass `isDirty || uncertain` to `useItemPanelGuard`. Tests: "F-3 guard while the save outcome is uncertain" in both files; Back is the router `shouldBlockFn`.
-- F-4: fixed in commit d969ef4ba. Logout clears `itemRefreshFailureAtom` in its `finally` block (apps/web/src/features/auth/use.auth.ts). Test: apps/web/src/test/auth/use.auth.logout-item-notice.test.tsx.
+- F-4: fixed in commit d969ef4ba. Logout clears `itemRefreshFailureAtom` in its `finally` block (apps/web/src/features/auth/use.auth.ts). Test: apps/web/src/test/auth/use.auth.logout-item-notice.test.tsx. Superseded by the T20 change below; the test file is deleted.
+- F-4 (T20, fixed in commit 5d8038cf7): the atom is removed. The list container owns the notice in React state (`useItemRefreshNotice`, apps/web/src/features/item/item-refresh-notice.tsx). Logout unmounts the list, so the notice goes with it. The F-4 lines of use.auth.ts are reverted, which also removes the feature cycle auth → item (FA03, FT07). Tests: apps/web/src/test/item/ui/item-refresh-notice.test.tsx (save path and remount case).
 
 Checked, no issue:
 - Authorization, FG Builder panel: create needs `item:fg:write` (`apps/web/src/app/(application)/item/fg/index.tsx:12`). Edit needs `item:fg:read` and `item:fg:write` (`index.tsx:11-12`), also from a URL `panel=edit&id=`. Backend: POST `fg.route.ts:73` (fgWrite), GET `:id` `:72` (fgRead), PUT `:id` `:74-76` (fgWrite).
@@ -98,6 +99,13 @@ Re-review:
   - `bun run check:parity`: exit 0, 0 error, 0 warn.
   - `bun run check:security -- --base db907c4ec --head HEAD`: exit 0, `security-quality: PASS (75 changed files, 1 security scope(s))`.
 - Scan after the evidence commit: recorded in the T19 continuation report, because this file cannot hold its own commit's scan.
+- T20 re-review on commit 5d8038cf7 (F-4 list-owned notice, DS-M01 toasts):
+  - `bun run --cwd apps/web gate`: exit 0 (conventions 0 error, 2 warn; arch 4 files, 10 tests passed; tsc; logic 468 files, 4180 tests passed).
+  - `bun run --cwd apps/web test:ui`: exit 0 (312 files, 3089 tests passed).
+  - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: no hit (9628 added lines).
+  - `bun run check:parity`: exit 0, 0 error, 0 warn.
+  - `bun run check:security -- --base 93903b7bbef237fadd170377a8c28f41cf6ca4a7 --head HEAD`: exit 0, `security-quality: PASS (197 changed files, 2 security scope(s))`.
+  - Scan after the evidence commit: recorded in the T20 report.
 
 Section result: FAIL, fixed below
 
