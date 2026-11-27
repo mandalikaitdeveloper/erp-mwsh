@@ -9,23 +9,29 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { useSingleFlight } from "@/hooks/use-single-flight";
+import { PERMISSIONS } from "@/shared/permissions";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useItemCategories } from "../../category/use-item-categories";
 import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
-import { ItemPanelGuardDialogs } from "../../components/item-panel-guard-dialogs";
-import { STALE_VERSION_MESSAGE } from "../../item-messages";
+import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "../../components/item-panel-guard-dialogs";
+import {
+  FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE, SKU_TAKEN_UNCERTAIN_MESSAGE,
+  STALE_VERSION_MESSAGE, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+} from "../../item-messages";
+import { useCheckItemData } from "../../use-check-item-data";
 import { useItemPanelGuard } from "../../use-item-panel-guard";
 import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
 } from "../rm-item-form.schema";
 import { useFormRmItem } from "../use.rm";
 
-const SKU_TAKEN_MESSAGE = "SKU sudah dipakai item lain";
 const DISCARD_DESCRIPTION = "Perubahan pada bahan baku belum disimpan.";
+const IDLE: ItemSaveOutcome = { status: "idle" };
 
 interface RmItemFormSheetProps {
   /** The item to edit, or null to create one. The type is fixed to RM (BR1). */
@@ -37,16 +43,22 @@ interface RmItemFormSheetProps {
 /**
  * The RM create and edit side panel (ui.md → RM create and edit side panel, DS-F04). One column; the
  * finishing action is "Tambah" (create) or "Simpan" (edit). The panel asks before it drops changes (DS-O05).
+ * A lost save answer keeps the panel read-only until "Kirim Ulang" or a close (DS-M07).
  */
 export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
-  const { create, update } = useFormRmItem();
-  // D12 / F-1: the row and its version are taken once, at open. A newer version in a later render is not used.
-  const [loadedItem] = useState(item);
+  const { create, update, reload } = useFormRmItem();
+  // D12 / F-1: the row and its version are taken at open. A newer version in a later render is not used.
+  // Only Muat Ulang after a stale version replaces them.
+  const [loadedItem, setLoadedItem] = useState(item);
   const [unitSearch, setUnitSearch] = useState("");
   const units = useUnitSelector({ take: 100, search: unitSearch || undefined });
   const [categorySearch, setCategorySearch] = useState("");
   const categories = useItemCategories(categorySearch);
   const [formMessage, setFormMessage] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<ItemSaveOutcome>(IDLE);
+  const [askUncertainClose, setAskUncertainClose] = useState(false);
+  const checkData = useCheckItemData("rm");
+  const canReadItems = usePermissions().has(PERMISSIONS.item.rmRead);
 
   const form = useForm<RmItemFormValues>({
     resolver: zodResolver(RmItemFormSchema),
@@ -54,102 +66,168 @@ export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
   });
   const guard = useItemPanelGuard({ dirty: form.formState.isDirty, onClose });
 
+  const uncertain = outcome.status === "uncertain";
   const pending = create.isPending || update.isPending;
   const title = loadedItem ? `Ubah Bahan Baku ${loadedItem.sku}` : "Tambah Bahan Baku";
   const saveLabel = loadedItem ? "Simpan" : "Tambah";
   const categoryOptions = (categories.data ?? []).map((category) => ({ value: category.name, label: category.name }));
   const unitOptions = (units.data?.items ?? []).map((unit) => ({ value: unit.name, label: unit.name }));
 
-  // 409 SKU_TAKEN and 422 details name a field; 409 STALE_VERSION keeps the panel open with a message (AC20a).
-  const showSubmitError = (error: unknown) => {
-    if (apiErrorCode(error) === "SKU_TAKEN") {
-      form.setError("sku", { type: "server", message: error instanceof ApiClientError ? error.message : SKU_TAKEN_MESSAGE });
+  // A close while the save outcome is uncertain asks first. Other closes follow the unsaved-changes guard.
+  const closePanel = () => {
+    if (uncertain) {
+      setAskUncertainClose(true);
       return;
     }
-    if (apiErrorCode(error) === "STALE_VERSION") {
-      setFormMessage(STALE_VERSION_MESSAGE);
+    guard.requestClose();
+  };
+
+  // 409 SKU_TAKEN and 422 details name a field. A resend that answers SKU_TAKEN stays uncertain (DS-M07).
+  const showSubmitError = (error: unknown, resend: boolean) => {
+    const failure = itemSaveFailure(error);
+    if (failure === "uncertain") {
+      setOutcome({ status: "uncertain", skuTaken: false });
+      return;
+    }
+    if (failure === "stale") {
+      setOutcome({ status: "stale" });
+      return;
+    }
+    if (failure === "sku-taken" && resend) {
+      setOutcome({ status: "uncertain", skuTaken: true });
+      return;
+    }
+    setOutcome(IDLE);
+    if (failure === "sku-taken") {
+      form.setError("sku", { type: "server", message: SKU_TAKEN_MESSAGE });
       return;
     }
     if (handleApiFormError(error, form.setError, { onUnmappedIssue: setFormMessage })) return;
-    setFormMessage(error instanceof ApiClientError ? error.message : "Gagal menyimpan item.");
+    setFormMessage(FAILED_SAVE_MESSAGE);
   };
 
   // F-1: a second submit before the next render sends nothing (the mutation pending state updates too late).
-  const onSubmit = useSingleFlight(async (values: RmItemFormValues) => {
+  // A resend sends the same payload and version: the server decides whether the first send saved (DS-M07).
+  const send = useSingleFlight(async (input: RmItemFormValues, resend: boolean) => {
     setFormMessage(null);
     try {
       if (loadedItem) {
-        await update.mutateAsync({ id: loadedItem.id, body: toRmItemUpdateRequest(values, loadedItem.version) });
+        await update.mutateAsync({ id: loadedItem.id, body: toRmItemUpdateRequest(input, loadedItem.version) });
       } else {
-        await create.mutateAsync(toRmItemRequest(values));
+        await create.mutateAsync(toRmItemRequest(input));
       }
       // The save is ours: the guard must not ask about the data it just saved.
       guard.allowLeave();
       onClose();
     } catch (error) {
-      showSubmitError(error);
+      showSubmitError(error, resend);
     }
   });
 
+  const reloadItem = async () => {
+    if (!loadedItem) return;
+    try {
+      setLoadedItem(await reload(loadedItem.id));
+      setOutcome(IDLE);
+    } catch {
+      setFormMessage(RELOAD_FAILED_MESSAGE);
+    }
+  };
+
+  // The SKU of the item: the saved one on edit, the typed one on create. Its list opens from Periksa Data.
+  const checkSku = loadedItem ? loadedItem.sku : form.getValues("sku");
+  const openCheck = () => {
+    guard.allowLeave();
+    onClose();
+    checkData(checkSku);
+  };
+
   return (
     <>
-      <Sheet open onOpenChange={(open) => { if (!open) guard.requestClose(); }}>
+      <Sheet open onOpenChange={(open) => { if (!open) closePanel(); }}>
         <SheetContent className="sm:max-w-md">
-          <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+          <Form methods={form} onSubmit={form.handleSubmit((values) => send(values, false))} className="flex min-h-0 flex-1 flex-col">
             <SheetHeader>
               <SheetTitle>{title}</SheetTitle>
             </SheetHeader>
 
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
-              {loadedItem ? (
-                <div className="flex min-w-0 flex-col gap-1">
-                  <span className="text-sm font-medium text-foreground">SKU</span>
-                  <span className="break-words text-sm text-foreground">{loadedItem.sku}</span>
-                </div>
-              ) : (
-                <InputForm name="sku" control={form.control} label="SKU" required />
+              {uncertain && (
+                <MutationOutcomeNotice
+                  title={UNCERTAIN_TITLE}
+                  description={outcome.status === "uncertain" && outcome.skuTaken ? SKU_TAKEN_UNCERTAIN_MESSAGE : UNCERTAIN_MESSAGE}
+                  actionLabel={canReadItems ? "Periksa Data" : undefined}
+                  onAction={openCheck}
+                />
               )}
-              <InputForm name="name" control={form.control} label="Nama" required />
-              <EnhancedCreatableCombobox
-                name="category"
-                label="Kategori"
-                placeholder="Pilih atau buat baru"
-                options={categoryOptions}
-                isLoading={categories.isLoading}
-                isError={categories.isError}
-                refetch={categories.refetch}
-                onSearchChange={setCategorySearch}
-                required
-              />
-              <EnhancedCreatableCombobox
-                name="unit"
-                label="Satuan"
-                placeholder="Pilih atau buat baru"
-                options={unitOptions}
-                isLoading={units.isLoading}
-                isError={units.isError}
-                refetch={units.refetch}
-                onSearchChange={setUnitSearch}
-                required
-              />
-              <SelectForm name="status" control={form.control} label="Status" options={[...ITEM_STATUS_OPTIONS]} />
-              <TextareaForm name="description" control={form.control} label="Deskripsi" />
-              <InputForm name="min_stock" control={form.control} label="Min Stock" inputMode="decimal" />
-              <CheckboxForm name="is_others" control={form.control} label="Others" />
+              {outcome.status === "stale" && (
+                <div role="alert" className="flex flex-col items-start gap-3 text-sm text-destructive">
+                  <p>{STALE_VERSION_MESSAGE}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void reloadItem()}>Muat Ulang</Button>
+                </div>
+              )}
+              <fieldset disabled={uncertain} className="contents">
+                {loadedItem ? (
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="text-sm font-medium text-foreground">SKU</span>
+                    <span className="break-words text-sm text-foreground">{loadedItem.sku}</span>
+                  </div>
+                ) : (
+                  <InputForm name="sku" control={form.control} label="SKU" required />
+                )}
+                <InputForm name="name" control={form.control} label="Nama" required />
+                <EnhancedCreatableCombobox
+                  name="category"
+                  label="Kategori"
+                  placeholder="Pilih atau buat baru"
+                  options={categoryOptions}
+                  isLoading={categories.isLoading}
+                  isError={categories.isError}
+                  refetch={categories.refetch}
+                  onSearchChange={setCategorySearch}
+                  required
+                />
+                <EnhancedCreatableCombobox
+                  name="unit"
+                  label="Satuan"
+                  placeholder="Pilih atau buat baru"
+                  options={unitOptions}
+                  isLoading={units.isLoading}
+                  isError={units.isError}
+                  refetch={units.refetch}
+                  onSearchChange={setUnitSearch}
+                  required
+                />
+                <SelectForm name="status" control={form.control} label="Status" options={[...ITEM_STATUS_OPTIONS]} />
+                <TextareaForm name="description" control={form.control} label="Deskripsi" />
+                <InputForm name="min_stock" control={form.control} label="Min Stock" inputMode="decimal" />
+                <CheckboxForm name="is_others" control={form.control} label="Others" />
+              </fieldset>
               {formMessage && <p role="alert" className="text-sm text-destructive">{formMessage}</p>}
             </div>
 
             <SheetFooter className="flex-row justify-end">
-              <Button type="button" variant="outline" disabled={pending} onClick={guard.requestClose}>Batal</Button>
-              <Button type="submit" variant="success" disabled={pending}>
-                {pending ? "Menyimpan..." : saveLabel}
-              </Button>
+              <Button type="button" variant="outline" disabled={pending} onClick={closePanel}>Batal</Button>
+              {uncertain ? (
+                <Button type="button" variant="success" disabled={pending} onClick={() => void send(form.getValues(), true)}>
+                  {pending ? "Menyimpan..." : "Kirim Ulang"}
+                </Button>
+              ) : (
+                <Button type="submit" variant="success" disabled={pending}>
+                  {pending ? "Menyimpan..." : saveLabel}
+                </Button>
+              )}
             </SheetFooter>
           </Form>
         </SheetContent>
       </Sheet>
 
       <ItemPanelGuardDialogs guard={guard} discardDescription={DISCARD_DESCRIPTION} />
+      <ItemUncertainCloseDialog
+        open={askUncertainClose}
+        onOpenChange={setAskUncertainClose}
+        onConfirm={() => { guard.allowLeave(); onClose(); }}
+      />
     </>
   );
 }

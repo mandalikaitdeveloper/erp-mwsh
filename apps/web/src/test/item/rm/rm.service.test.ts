@@ -48,7 +48,7 @@ describe("rmService.create", () => {
 
         await rmService.create(body);
 
-        expect(apiFetchMock.mock.calls).toEqual([["/item/rm", { method: "POST", json: body }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/item/rm", { method: "POST", json: body, throwOnUnknownOutcome: true }]]);
     });
 });
 
@@ -59,7 +59,7 @@ describe("rmService.update", () => {
 
         await rmService.update(ITEM_ID, body);
 
-        expect(apiFetchMock.mock.calls).toEqual([[`/item/rm/${ITEM_ID}`, { method: "PUT", json: body }]]);
+        expect(apiFetchMock.mock.calls).toEqual([[`/item/rm/${ITEM_ID}`, { method: "PUT", json: body, throwOnUnknownOutcome: true }]]);
     });
 });
 

@@ -146,6 +146,19 @@ describe("useFormFgItem", () => {
     });
 });
 
+describe("useFormFgItem reload (DS-M07 Muat Ulang)", () => {
+    it("reads the item from the service on every reload, past the cache", async () => {
+        const fresh = { id: ITEM_ID, version: 4 };
+        vi.mocked(fgService.detail).mockResolvedValue(fresh as never);
+        const { result } = setup(() => useFormFgItem());
+
+        await act(async () => { await result.current.reload(ITEM_ID); });
+        await act(async () => { await result.current.reload(ITEM_ID); });
+
+        expect(vi.mocked(fgService.detail).mock.calls).toEqual([[ITEM_ID], [ITEM_ID]]);
+    });
+});
+
 describe("useActionFgItem", () => {
     it("trash calls the service once with the id and invalidates FG keys", async () => {
         vi.mocked(fgService.trash).mockResolvedValueOnce(itemRow());
@@ -189,14 +202,14 @@ describe("useActionFgItem", () => {
         expectFgKeysInvalidated(invalidate);
     });
 
-    it("a failed restore shows the server message and invalidates nothing", async () => {
+    it("a failed restore shows what to do, not the server message, and invalidates nothing", async () => {
         const error = new ApiClientError(409, "Item ini tidak ada di Sampah.");
         vi.mocked(fgService.restore).mockRejectedValueOnce(error);
         const { result, store, invalidate } = setup(() => useActionFgItem());
 
         await act(async () => { await expect(result.current.restore.mutateAsync(ITEM_ID)).rejects.toBe(error); });
 
-        expect(store.get(errorAtom)).toMatchObject({ message: "Item ini tidak ada di Sampah." });
+        expect(store.get(errorAtom)).toMatchObject({ message: "Item belum dipulihkan. Coba lagi." });
         expect(invalidate).not.toHaveBeenCalled();
     });
 });

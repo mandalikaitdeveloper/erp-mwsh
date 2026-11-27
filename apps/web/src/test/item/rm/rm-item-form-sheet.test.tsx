@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
 // The guard reads the router blocker. These tests keep it idle; the close question is tested with changed data.
 vi.mock("@tanstack/react-router", () => ({
   useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+  useNavigate: () => vi.fn(),
 }));
 vi.mock("@/features/item/rm/use.rm", () => ({
   useFormRmItem: () => ({
@@ -273,7 +274,7 @@ describe("RM create side panel", () => {
     fillCreateForm("A10M-GOR");
     submitCreate();
 
-    expect(await screen.findByText("SKU sudah dipakai item lain")).toBeTruthy();
+    expect(await screen.findByText("SKU sudah dipakai item lain. Pakai SKU lain.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Tambah Bahan Baku" })).toBeTruthy();
     expect(onClose.mock.calls).toEqual([]);
   });
@@ -312,7 +313,7 @@ describe("RM create side panel double submit (F-1)", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(state.createAsync.mock.calls).toHaveLength(1);
-    expect(screen.queryByText("SKU sudah dipakai item lain")).toBeNull();
+    expect(screen.queryByText("SKU sudah dipakai item lain. Pakai SKU lain.")).toBeNull();
   });
 });
 

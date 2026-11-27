@@ -56,6 +56,7 @@ function useInvalidateItemFg() {
 // ─── WRITE ─────────────────────────────────────────────────────────
 export function useFormFgItem() {
   const setNotif = useSetAtom(notificationAtom);
+  const qc = useQueryClient();
   const invalidate = useInvalidateItemFg();
 
   const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateFgItemDTO>({
@@ -74,7 +75,10 @@ export function useFormFgItem() {
     },
   });
 
-  return { create, update };
+  // Muat Ulang after a stale version: the row as the server holds it now, read past the cache (DS-M07).
+  const reload = (id: string) => qc.query({ ...itemFgQueries.detail(id), staleTime: 0 });
+
+  return { create, update, reload };
 }
 
 // ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
@@ -89,7 +93,7 @@ export function useActionFgItem() {
       setNotif({ title: "Hapus Item FG", message: "Item dipindah ke Sampah" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal memindahkan item ke Sampah" }),
+    onError: () => setError({ message: "Item belum dipindah ke Sampah. Coba lagi." }),
   });
 
   const restore = useMutation<ResponseItemDTO, ApiClientError, string>({
@@ -98,7 +102,7 @@ export function useActionFgItem() {
       setNotif({ title: "Pulihkan Item FG", message: "Item dipulihkan" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal memulihkan item" }),
+    onError: () => setError({ message: "Item belum dipulihkan. Coba lagi." }),
   });
 
   const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
@@ -107,7 +111,7 @@ export function useActionFgItem() {
       setNotif({ title: "Kosongkan Sampah", message: "Sampah item FG dikosongkan" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal mengosongkan Sampah" }),
+    onError: () => setError({ message: "Sampah belum dikosongkan. Coba lagi." }),
   });
 
   const bulkStatus = useMutation<ResponseBulkStatusItemDTO, ApiClientError, BulkStatusItemDTO>({
@@ -116,7 +120,7 @@ export function useActionFgItem() {
       setNotif({ title: "Ubah Status Item FG", message: "Status item diubah" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal mengubah status item" }),
+    onError: () => setError({ message: "Status item belum diubah. Coba lagi." }),
   });
 
   const bulkOthers = useMutation<ResponseBulkOthersItemDTO, ApiClientError, BulkOthersItemDTO>({
@@ -125,7 +129,7 @@ export function useActionFgItem() {
       setNotif({ title: "Tandai Others", message: "Others item diubah" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal mengubah Others item" }),
+    onError: () => setError({ message: "Others item belum diubah. Coba lagi." }),
   });
 
   const permanentDelete = useMutation<{ count: number }, ApiClientError, string>({
