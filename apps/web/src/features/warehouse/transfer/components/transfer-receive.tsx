@@ -2,20 +2,22 @@ import { useEffect, useMemo } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { RequestStockTransferReceiptSchema, StockTransferReceiptItemInputSchema } from "@erp/shared/warehouse/transfer/transfer.schema";
 import type { RequestStockTransferReceiptDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ObjectPageBackLink } from "@/components/layout/object-page";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { handleApiFormError } from "@/lib/utils/error";
-import { formatWib } from "@/lib/utils";
+import { formatQuantity, formatWib } from "@/lib/utils";
 import { useTransferDetail, useActionTransferReceive } from "../use.transfer";
+import { TransferFormPage, TransferFormSection } from "./transfer-form-layout";
 import { transferConditionLabels } from "../transfer.labels";
 import { usePageTitle } from "@/components/providers/page-title";
 
@@ -64,17 +66,36 @@ export function TransferReceive({ slug }: Props) {
 
   if (detail.isPending) return <div aria-label="Memuat penerimaan" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
   if (detail.isError || !transfer) return <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
-  return <Card><CardHeader><h1 className="text-xl font-bold">Catat Penerimaan: {transfer.document_number}</h1><p>{transfer.source_warehouse.name} → {transfer.destination_warehouse.name}</p><p>Tanggal kirim: {transfer.sent_at ? formatWib(transfer.sent_at) : "—"}</p></CardHeader><CardContent>
+  return <TransferFormPage
+    backLink={<Link to="/warehouse/transfer/$slug" params={{ slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>}
+    title={`Catat Penerimaan: ${transfer.document_number}`}
+    description={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · Tanggal kirim: ${transfer.sent_at ? formatWib(transfer.sent_at) : "—"}`}
+  >
     <Form methods={form} noValidate onSubmit={form.handleSubmit(save)}>
-      {form.formState.errors.items?.message && <p role="alert" className="text-destructive">{form.formState.errors.items.message}</p>}
-      <div className="my-4 grid grid-cols-6 gap-3 text-xs font-bold"><span>Barang</span><span>Kondisi</span><span>Dikirim</span><span>Sudah diterima</span><span>Sisa</span><span>Jumlah diterima</span></div>
-      {fields.fields.map((field, index) => {
-        const item = transfer.items?.find((line) => line.id === field.line_id);
-        if (!item) return null;
-        return <div key={field.id} className="grid grid-cols-6 items-center gap-3 border-t border-border py-3 text-sm"><span>{item.item.name}</span><span>{transferConditionLabels[item.stock_condition]}</span><span>{item.sent_qty}</span><span>{item.received_qty}</span><span>{item.free_qty}</span><InputForm control={form.control} name={`items.${index}.qty`} label={`Jumlah diterima ${item.item.name}`} type="number" min="0" max={item.free_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} error={form.formState.errors.items?.[index]?.qty} /></div>;
-      })}
+      <div className="flex flex-col gap-5">
+      <TransferFormSection title="Barang">
+        {form.formState.errors.items?.message && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items.message}</p>}
+        <Table>
+          <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Kondisi</TableHead><TableHead className="text-right">Dikirim</TableHead><TableHead className="text-right">Sudah Diterima</TableHead><TableHead className="text-right">Sisa</TableHead><TableHead className="w-44 text-right">Jumlah Diterima</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {fields.fields.map((field, index) => {
+              const item = transfer.items?.find((line) => line.id === field.line_id);
+              if (!item) return null;
+              return <TableRow key={field.id}>
+                <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
+                <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatQuantity(item.sent_qty)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatQuantity(item.received_qty)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatQuantity(item.free_qty)}</TableCell>
+                <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.qty`} aria-label={`Jumlah diterima ${item.item.name}`} type="number" min="0" max={item.free_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums" error={form.formState.errors.items?.[index]?.qty} /></TableCell>
+              </TableRow>;
+            })}
+          </TableBody>
+        </Table>
+      </TransferFormSection>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
       <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferReceive}><Button type="submit" disabled={receive.isPending}>{receive.isPending ? "Menyimpan..." : "Simpan Penerimaan"}</Button></Can></div>
+      </div>
     </Form>
-  </CardContent></Card>;
+  </TransferFormPage>;
 }

@@ -2,20 +2,22 @@ import { useEffect, useMemo } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { RequestStockTransferPrepareSchema, StockTransferPrepareItemSchema } from "@erp/shared/warehouse/transfer/transfer.schema";
 import type { RequestStockTransferPrepareDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ObjectPageBackLink } from "@/components/layout/object-page";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { handleApiFormError } from "@/lib/utils/error";
-import { formatWib } from "@/lib/utils";
+import { formatQuantity, formatWib } from "@/lib/utils";
 import { useTransferDetail, useActionTransferPrepare, useActionTransferRequestSend } from "../use.transfer";
+import { TransferFormPage, TransferFormSection } from "./transfer-form-layout";
 import { transferConditionLabels } from "../transfer.labels";
 import { usePageTitle } from "@/components/providers/page-title";
 
@@ -68,18 +70,35 @@ export function TransferPrepare({ slug }: Props) {
   if (detail.isError || !transfer) return <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
   const latestDecision = [...(transfer.timeline ?? [])].reverse().find((event) => event.action === "REJECT_SEND" || event.action === "APPROVE_SEND");
   const rejected = transfer.status === "PREPARED" && latestDecision?.action === "REJECT_SEND" ? latestDecision : undefined;
-  return <Card><CardHeader><h1 className="text-xl font-bold">Siapkan Barang: {transfer.document_number}</h1><p>{transfer.source_warehouse.name} → {transfer.destination_warehouse.name}</p></CardHeader><CardContent>
+  return <TransferFormPage
+    backLink={<Link to="/warehouse/transfer/$slug" params={{ slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>}
+    title={`Siapkan Barang: ${transfer.document_number}`}
+    description={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name}`}
+  >
     {rejected?.reason && <Alert><AlertDescription>Persetujuan ditolak: {rejected.reason} · {rejected.actor.name} · {formatWib(rejected.created_at)}</AlertDescription></Alert>}
-    {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
     <Form methods={form} noValidate onSubmit={form.handleSubmit((values) => submit("save", values))}>
-      <div className="my-4 grid grid-cols-4 gap-3 text-xs font-bold"><span>Barang</span><span>Kondisi</span><span>Jumlah packing list</span><span>Jumlah disiapkan</span></div>
-      {fields.fields.map((field, index) => {
-        const item = transfer.items?.find((line) => line.id === field.line_id);
-        if (!item) return null;
-        return <div key={field.id} className="grid grid-cols-4 items-center gap-3 border-t border-border py-3 text-sm"><span>{item.item.name}</span><span>{transferConditionLabels[item.stock_condition]}</span><span>{item.requested_qty}</span><InputForm control={form.control} name={`items.${index}.prepared_qty`} label={`Jumlah disiapkan ${item.item.name}`} type="number" min="0" max={item.requested_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} error={form.formState.errors.items?.[index]?.prepared_qty} /></div>;
-      })}
+      <div className="flex flex-col gap-5">
+      <TransferFormSection title="Barang">
+        {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
+        <Table>
+          <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Kondisi</TableHead><TableHead className="text-right">Jumlah Packing List</TableHead><TableHead className="w-44 text-right">Jumlah Disiapkan</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {fields.fields.map((field, index) => {
+              const item = transfer.items?.find((line) => line.id === field.line_id);
+              if (!item) return null;
+              return <TableRow key={field.id}>
+                <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
+                <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatQuantity(item.requested_qty)}</TableCell>
+                <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.prepared_qty`} aria-label={`Jumlah disiapkan ${item.item.name}`} type="number" min="0" max={item.requested_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums" error={form.formState.errors.items?.[index]?.prepared_qty} /></TableCell>
+              </TableRow>;
+            })}
+          </TableBody>
+        </Table>
+      </TransferFormSection>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferPrepare}><Button type="submit" variant="outline" disabled={prepare.isPending || requestSend.isPending}>{prepare.isPending ? "Menyimpan..." : "Simpan Persiapan"}</Button><Button type="button" disabled={prepare.isPending || requestSend.isPending} onClick={form.handleSubmit((values) => submit("request", values))}>{requestSend.isPending ? "Mengajukan..." : "Simpan dan Ajukan"}</Button></Can></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferPrepare}><Button type="submit" variant="outline" disabled={prepare.isPending || requestSend.isPending}>{prepare.isPending ? "Menyimpan..." : "Simpan Persiapan"}</Button><Button type="button" disabled={prepare.isPending || requestSend.isPending} onClick={form.handleSubmit((values) => submit("request", values))}>{requestSend.isPending ? "Mengajukan..." : "Simpan dan Ajukan"}</Button></Can></div>
+      </div>
     </Form>
-  </CardContent></Card>;
+  </TransferFormPage>;
 }
