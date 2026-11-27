@@ -74,4 +74,4 @@ Cross-module calls: none. No other module reads or writes items in this slice (B
 
 ## S1b delta (item issuance)
 
-Trash → deleted (Clean Trash) and Trash → archive (retention) skip items that have issuance; a permanent delete of such an item answers 409 `ITEM_HAS_ISSUANCE`. Planned by [issuance/flow.md](issuance/flow.md#item-delete-paths-br13).
+Trash → deleted (Clean Trash) and Trash → archive (retention) skip items that have issuance; a permanent delete of such an item answers 409 `ITEM_HAS_ISSUANCE`. Implemented by the S1b plan; design in [issuance/flow.md](issuance/flow.md#item-delete-paths-br13).

@@ -97,4 +97,4 @@ The type cannot change (BR1): the service never writes `type` on update, and a t
 
 ## S1b delta (item issuance)
 
-`item_issuances` references `items` through the composite FK `(item_id, item_type)` → `items(id, type)` with `onDelete: Restrict`, and `items` gets the unique key `(id, type)`. Permanent delete, Clean Trash, and retention keep an item that has issuance (D11 "unreferenced rows"). Planned by [issuance/data.md](issuance/data.md).
+`item_issuances` references `items` through the composite FK `(item_id, item_type)` → `items(id, type)` with `onDelete: Restrict`, and `items` gets the unique key `(id, type)`. Permanent delete, Clean Trash, and retention keep an item that has issuance (D11 "unreferenced rows"). Implemented by the S1b plan; design in [issuance/data.md](issuance/data.md).

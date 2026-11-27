@@ -201,4 +201,4 @@ Both entries sit in the "Data master" group, right after "Daftar Produk" and "Da
 
 ## S1b delta (item issuance)
 
-The Kosongkan Sampah confirm and result text, and the Hapus Permanen error, change for items with issuance: [issuance/ui.md](issuance/ui.md#item-screens-delta-of-br13). Planned (S1b).
+The Kosongkan Sampah confirm and result text, and the Hapus Permanen error, change for items with issuance: [issuance/ui.md](issuance/ui.md#item-screens-delta-of-br13). Implemented (S1b).

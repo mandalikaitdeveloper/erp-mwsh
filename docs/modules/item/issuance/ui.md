@@ -28,10 +28,10 @@ Entry: the sidebar group "Issuance" shows "Finish Goods" (`/item/issuance/fg`) w
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/item/issuance/{fg,rm}` | Tab "Per Periode": quantity per month over a period range | `item:{type}-issuance:read` | Catat (`:write`); Kunci atau Buka Kunci (`:lock`); Import (`:import`); CSV (`:export`); print (`:read`) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| `/item/issuance/{fg,rm}/rekap` | Tab "Rekap Bulanan": quantity per channel for one month | `item:{type}-issuance:read` | as the tab "Per Periode" | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| `/item/issuance/{fg,rm}/catat` | Catat page: quantities of one item for one period, per channel | `item:{type}-issuance:write` | Simpan (`:write`) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| `/item/issuance/{fg,rm}/import` | Import page | `item:{type}-issuance:import` | Jalankan Import (`:import`) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `/item/issuance/{fg,rm}` | Tab "Per Periode": quantity per month over a period range | `item:{type}-issuance:read` | Catat (`:write`); Kunci atau Buka Kunci (`:lock`); Import (`:import`); CSV (`:export`); print (`:read`) | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `/item/issuance/{fg,rm}/rekap` | Tab "Rekap Bulanan": quantity per channel for one month | `item:{type}-issuance:read` | as the tab "Per Periode" | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `/item/issuance/{fg,rm}/catat` | Catat page: quantities of one item for one period, per channel | `item:{type}-issuance:write` | Simpan (`:write`) | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `/item/issuance/{fg,rm}/import` | Import page | `item:{type}-issuance:import` | Jalankan Import (`:import`) | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
 ## Screen design decisions (frontend-design, 2026-11-27)
 
@@ -47,9 +47,9 @@ Entry: the sidebar group "Issuance" shows "Finish Goods" (`/item/issuance/fg`) w
 | Catat page | Channel table: one row per active channel, plus each inactive channel that has a stored value for the period (read-only, with the note "Nonaktif"). A locked record shows its value read-only with the pill "Terkunci". Qty inputs right-aligned; FG accepts whole numbers, RM up to 2 decimals. A total row under the table (display only) | BR5, BR6, BR7, DS-T02 |
 | Catat page | Footer: "Batal" and "Simpan" (success variant). "Simpan" sends only the channels whose value differs from the loaded value; with no difference it shows the inline note "Tidak ada perubahan". After success: toast "Issuance GOR-30 Oktober 2026 disimpan", back to the list it came from, with its filters. Unsaved-changes guard on close and navigation (`useBlocker`, as the FG Builder) | DS-B01, M01, O05 |
 | Catat page | A lost answer shows the uncertain outcome with `components/ui/mutation-outcome-notice.tsx`: read-only form, warning Alert "Status penyimpanan belum pasti", primary "Kirim Ulang". The save writes absolute values, so a resend gives the same result | DS-M07 |
-| Lock side panel | Side panel (4 fields, one group): Item (preset read-only, or combobox from "Lainnya"), Periode (month picker), Channel (select: "Semua Channel" first, then each channel), Aksi (select: "Kunci", "Buka Kunci"). The footer primary repeats the chosen action: "Kunci" or "Buka Kunci". Result toast: "4 data dikunci" / "4 data dibuka"; 0 rows: info toast "Tidak ada data issuance untuk pilihan ini." | DS-F04, O02, B01, M01 |
-| Import page | Wizard page (stand-alone), as the item import page: "1. Unggah" (Periode, Mode file read from the header, Channel for a single-mode file, "Unduh Template" menu with "Template Satu Channel" and "Template Semua Channel", "Pilih File"), "2. Pratinjau" (row table with the result), "3. Jalankan" (progress and counts). Submit "Jalankan Import" only from Pratinjau | DS-F05, M05 |
-| Messages | Errors say what happened and what to do, without code: "Periode Oktober 2026 sudah dikunci untuk ONLINE. Buka kunci dulu atau pilih periode lain." | DS-M01, W03 |
+| Lock side panel | Side panel (4 fields, one group): Item (preset read-only, or combobox from "Lainnya"), Periode (month picker), Channel (select: "Semua Channel" first, then each channel), Aksi (select: "Kunci", "Buka Kunci"). The footer primary repeats the chosen action: "Kunci" or "Buka Kunci". Result toast: "4 data dikunci" / "4 data dibuka"; 0 rows: info toast "Tidak ada data issuance untuk pilihan ini." A lost answer keeps the panel open read-only with the warning Alert \"Status penyimpanan belum pasti\" and the primary \"Kirim Ulang\" (same body; review fe F-1, DS-M07). | DS-F04, O02, B01, M01 |
+| Import page | Wizard page (stand-alone), as the item import page: "1. Unggah" (Periode, Mode file read from the header, Channel for a single-mode file, "Unduh Template" menu with "Template Satu Channel" and "Template Semua Channel", "Pilih File"), "2. Pratinjau" (row table with the result), "3. Jalankan" (progress and counts). Submit "Jalankan Import" only from Pratinjau The file is picked with the visible `Input` primitive (type file, CSV only). The preview is a `DataTable` that shows 200 rows per step with \"Tampilkan Lebih Banyak\"; picking a new file hides the old preview and blocks \"Jalankan Import\" until the new preview settles (CODE review fe r1 s5). | DS-F05, M05 |
+| Messages | Errors say what happened and what to do, without code. The Catat page maps `ISSUANCE_LOCKED` to "Data issuance terkunci dan tidak bisa diubah. Muat ulang untuk melihat kunci terbaru."; other errors show the server message through the shared error mapper | DS-M01, W03 |
 
 ## Elements
 
@@ -66,7 +66,7 @@ Paginasi @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Search, Dari Bulan, Sampai Bulan, Channel | – | filter → `GET /api/app/item/issuance/{fg,rm}?search&start_year&start_month&end_year&end_month&channel_code`; channels → `GET /api/app/inventory/issuance/channels` (existing) | read | AC18 |
+| Search, Dari Bulan, Sampai Bulan, Channel | – | filter → `GET /api/app/item/issuance/{fg,rm}?search&start_year&start_month&end_year&end_month&channel_code`; channels → `GET /api/app/inventory/issuance/channels` (existing endpoint, called through the item issuance feature's own service and hooks; review fe F-2) | read | AC18 |
 | Table row | `sku`, `name`, `unit`, `size` (FG), `period_qtys[].qty` per month, `total_qty`, `locked_at`, `updated_at` | sort → `sortBy` `sku`, `name`, `total_qty`, `updated_at` | read | AC1, AC5 |
 | Paginasi | `total`, `page`, `take` | `GET …?page&take` | read | AC28 |
 | Catat (header, row menu) | – | → `/item/issuance/{fg,rm}/catat` | write | AC1 |
@@ -173,7 +173,7 @@ Order in the group: "Finish Goods", "Raw Material", "Finished Good (Lama)", "Raw
 
 | Element | Change | Endpoint | AC |
 |---|---|---|---|
-| Kosongkan Sampah confirm | Text: "Kosongkan Sampah? <n> produk di Sampah dihapus permanen, termasuk yang tidak tampil karena filter. Produk yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi." (RM: "bahan baku") | `DELETE /api/app/item/{fg,rm}/trash` | AC20 |
+| Kosongkan Sampah confirm | Text: "Kosongkan Sampah? <n> produk di Sampah dihapus permanen. Produk yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi." (RM: "bahan baku"); while a filter is active the clause "termasuk yang tidak tampil karena filter" is added (slice 1 DS-B06 behavior) | `DELETE /api/app/item/{fg,rm}/trash` | AC20 |
 | Kosongkan Sampah result | Toast "3 produk dihapus permanen" and, when `skipped` > 0, the line "1 produk tetap di Sampah karena punya data issuance" | same | AC20 |
 | Hapus Permanen error | The 409 `ITEM_HAS_ISSUANCE` message in a toast: "Produk GOR-30 punya data issuance, jadi tidak bisa dihapus permanen." | `DELETE /api/app/item/{fg,rm}/:id/permanent` | AC19 |
 

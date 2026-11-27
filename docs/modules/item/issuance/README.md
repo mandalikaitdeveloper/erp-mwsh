@@ -1,6 +1,6 @@
 # Item issuance
 
-Status: designed (2026-11-27), slice S1b of the item master, branch `feature/item-issuance` (from `origin/main` c91971fc8)
+Status: implemented on `feature/item-issuance` (2026-11-27); QA next, slice S1b of the item master, branch `feature/item-issuance` (from `origin/main` c91971fc8)
 Owner modules: backend `apps/api/src/modules/application/item/` (extends slice 1); contract `packages/shared/src/item/`; frontend `apps/web/src/features/item/`
 Parent: [item module README](../README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../slices-todo.md) → S1b (superseded by this README, see Clarifications)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md) (2026-11-27)
@@ -54,12 +54,12 @@ Discovery on `origin/main` c91971fc8, 2026-11-27.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Issuance staff | See FG item issuance (list, rekap, print) | `item:fg-issuance:read` | global | proposed |
-| Issuance staff | Save FG item issuance | `item:fg-issuance:write` | global | proposed |
-| Issuance staff | Lock and unlock FG item issuance | `item:fg-issuance:lock` | global | proposed |
-| Issuance staff | Export FG item issuance CSV | `item:fg-issuance:export` | global | proposed |
-| Issuance staff | Import FG item issuance CSV | `item:fg-issuance:import` | global | proposed |
-| Issuance staff | The same five actions for RM item issuance | `item:rm-issuance:{read,write,lock,export,import}` | global | proposed |
+| Issuance staff | See FG item issuance (list, rekap, print) | `item:fg-issuance:read` | global | implemented |
+| Issuance staff | Save FG item issuance | `item:fg-issuance:write` | global | implemented |
+| Issuance staff | Lock and unlock FG item issuance | `item:fg-issuance:lock` | global | implemented |
+| Issuance staff | Export FG item issuance CSV | `item:fg-issuance:export` | global | implemented |
+| Issuance staff | Import FG item issuance CSV | `item:fg-issuance:import` | global | implemented |
+| Issuance staff | The same five actions for RM item issuance | `item:rm-issuance:{read,write,lock,export,import}` | global | implemented |
 | Channel admin | Manage channels (unchanged) | `inventory:issuance-channel:manage` | global | exists |
 
 ## Scope
@@ -82,26 +82,26 @@ Out of scope (S1b):
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Item issuance holds one quantity per item, channel, year, and month. A second save of the same key replaces the quantity. | current tables (unique key); user, 2026-11-27 (approach) | DB unique + service | proposed |
-| BR2 | FG item issuance accepts only FG items; RM item issuance accepts only RM items. | parent BR1; user, 2026-11-27 | service + import | proposed |
-| BR3 | An FG item gets issuance when it is live, in any status (ACTIVE, NEW_LAUNCHING, DISCONTINUE). An RM item gets issuance only when it is live and Others is on. An item in Trash, or an RM item with Others off, takes no new entry and does not show in the lists. | user, 2026-11-27 (same as current); `fg/issuance.service.ts:295`, `rm/issuance.service.ts:109` | service + import | proposed |
-| BR4 | Save, lock, unlock, and import accept only a closed period: up to the month before the current Asia/Jakarta month. | user decision 2026-11-12 (`issuance-period.shared.ts`); user, 2026-11-27 | service | proposed |
-| BR5 | The FG quantity is a whole number, 0 or more. The RM quantity is 0 or more with at most 2 decimals. | current contract; user, 2026-11-27 | contract + DB | proposed |
-| BR6 | Item issuance uses the current channel master. An inactive channel is refused. A channel that has item issuance cannot be deleted. | user, 2026-11-27; `channel.service.ts:100-113` | service + DB FK | proposed |
-| BR7 | A locked record cannot change through save or import. Lock and unlock work per item and period, for all channels or one channel. | current behavior; user, 2026-11-27 | service | proposed |
-| BR8 | Import per type runs as preview, then execute in the worker, for one chosen period. Single mode: columns `SKU,QTY` and one chosen channel. Multi mode: column `SKU` and one column per channel code; the channel `ALL` is a valid column like any other channel. Both modes exist for FG and RM. The key column is `SKU` only; `CODE` and `BARCODE` are refused. | user, 2026-11-27 (rounds 2, 3, 4) | contract + import | proposed |
-| BR9 | An import row is an error when its SKU is unknown, belongs to the other type, belongs to an item that BR3 excludes, appears twice in the file, or has an invalid quantity. Execute skips a locked record with a warning, and skips a 0 that writes over no record. | current import behavior; parent BR24 | import | proposed |
-| BR10 | Item issuance has the screens and actions of the current issuance: list over a period range (default 7 months to the latest closed period), rekap of one month, save, lock, import, CSV export, and print with a column picker. | user, 2026-11-27 ("alur sama") | UI + API | proposed |
-| BR11 | The rekap CSV export of item issuance has the columns `SKU` and one column per channel code, for FG and RM, so the file imports again in multi mode without edits. | parent BR11 (export uses the import columns); FG rekap CSV today; ASSUMPTION A1 for RM | export | proposed |
-| BR12 | The list search matches the SKU and the item name. The filters are the period range and the channel, as today. | user, 2026-11-27 | API + UI | proposed |
-| BR13 | An item that has issuance cannot be deleted permanently. "Hapus Permanen" answers 409. Clean Trash deletes the other items in Trash and reports how many it skipped. The retention job does not archive it. | user, 2026-11-27; D11 "unreferenced rows" | service + job + DB FK | proposed |
-| BR14 | Each route of FG item issuance needs `item:fg-issuance:*`; each route of RM item issuance needs `item:rm-issuance:*`, with the actions read, write, lock, export, import as today. | user, 2026-11-27 | route | proposed |
-| BR15 | Every role that holds `inventory:fg-issuance:<action>` also gets `item:fg-issuance:<action>`; the same for RM. | user, 2026-11-27 (as parent BR15) | data migration | proposed |
-| BR20 | The item issuance lists (period list and rekap, FG and RM) use paged mode with the list window of ADR 0013, as the current issuance lists. | user, 2026-11-27 (list mode); `apps/web/src/features/inventory/issuance/fg/components/index.tsx:239-246` | UI + API | proposed |
-| BR16 | The sidebar group "Issuance" shows two new menus, "Finish Goods" and "Raw Material". The current menus stay until the last slice, relabeled "Finished Good (Lama)" and "Raw Material (Lama)". | user, 2026-11-27 (as parent BR13; labels: design session) | UI | proposed |
-| BR17 | Every save, lock, unlock, import preview, import execute, print, and CSV export writes the activity log. | current controllers; AGENTS.md → Backend rules | controller | proposed |
-| BR18 | No existing module reads or writes item issuance in S1b. The current issuance and every reader keep their behavior. | user, 2026-11-27 (as parent BR18) | tests of those modules | proposed |
-| BR19 | The current issuance screens stay the data source for the forecasts until each reader slice. The user fills item issuance by import from the current exports: in staging to test, in production at the release. A current export with a column of an inactive channel is refused as a whole; the user removes that column first. | user, 2026-11-27 (review r1 F1: whole file refused) | SOP (Rollout note) | proposed |
+| BR1 | Item issuance holds one quantity per item, channel, year, and month. A second save of the same key replaces the quantity. | current tables (unique key); user, 2026-11-27 (approach) | DB unique + service | implemented (S1b plan) |
+| BR2 | FG item issuance accepts only FG items; RM item issuance accepts only RM items. | parent BR1; user, 2026-11-27 | service + import | implemented (S1b plan) |
+| BR3 | An FG item gets issuance when it is live, in any status (ACTIVE, NEW_LAUNCHING, DISCONTINUE). An RM item gets issuance only when it is live and Others is on. An item in Trash, or an RM item with Others off, takes no new entry and does not show in the lists. | user, 2026-11-27 (same as current); `fg/issuance.service.ts:295`, `rm/issuance.service.ts:109` | service + import | implemented (S1b plan) |
+| BR4 | Save, lock, unlock, and import accept only a closed period: up to the month before the current Asia/Jakarta month. | user decision 2026-11-12 (`issuance-period.shared.ts`); user, 2026-11-27 | service | implemented (S1b plan) |
+| BR5 | The FG quantity is a whole number, 0 or more. The RM quantity is 0 or more with at most 2 decimals. | current contract; user, 2026-11-27 | contract + DB | implemented (S1b plan) |
+| BR6 | Item issuance uses the current channel master. An inactive channel is refused. A channel that has item issuance cannot be deleted. | user, 2026-11-27; `channel.service.ts:100-113` | service + DB FK | implemented (S1b plan) |
+| BR7 | A locked record cannot change through save or import. Lock and unlock work per item and period, for all channels or one channel. | current behavior; user, 2026-11-27 | service | implemented (S1b plan) |
+| BR8 | Import per type runs as preview, then execute in the worker, for one chosen period. Single mode: columns `SKU,QTY` and one chosen channel. Multi mode: column `SKU` and one column per channel code; the channel `ALL` is a valid column like any other channel. Both modes exist for FG and RM. The key column is `SKU` only; `CODE` and `BARCODE` are refused. | user, 2026-11-27 (rounds 2, 3, 4) | contract + import | implemented (S1b plan) |
+| BR9 | An import row is an error when its SKU is unknown, belongs to the other type, belongs to an item that BR3 excludes, appears twice in the file, or has an invalid quantity. Execute skips a locked record with a warning, and skips a 0 that writes over no record. | current import behavior; parent BR24 | import | implemented (S1b plan) |
+| BR10 | Item issuance has the screens and actions of the current issuance: list over a period range (default 7 months to the latest closed period), rekap of one month, save, lock, import, CSV export, and print with a column picker. | user, 2026-11-27 ("alur sama") | UI + API | implemented (S1b plan) |
+| BR11 | The rekap CSV export of item issuance has the columns `SKU` and one column per channel code, for FG and RM, so the file imports again in multi mode without edits. | parent BR11 (export uses the import columns); FG rekap CSV today; ASSUMPTION A1 for RM | export | implemented (S1b plan) |
+| BR12 | The list search matches the SKU and the item name. The filters are the period range and the channel, as today. | user, 2026-11-27 | API + UI | implemented (S1b plan) |
+| BR13 | An item that has issuance cannot be deleted permanently. "Hapus Permanen" answers 409. Clean Trash deletes the other items in Trash and reports how many it skipped. The retention job does not archive it. | user, 2026-11-27; D11 "unreferenced rows" | service + job + DB FK | implemented (S1b plan) |
+| BR14 | Each route of FG item issuance needs `item:fg-issuance:*`; each route of RM item issuance needs `item:rm-issuance:*`, with the actions read, write, lock, export, import as today. | user, 2026-11-27 | route | implemented (S1b plan) |
+| BR15 | Every role that holds `inventory:fg-issuance:<action>` also gets `item:fg-issuance:<action>`; the same for RM. | user, 2026-11-27 (as parent BR15) | data migration | implemented (S1b plan) |
+| BR20 | The item issuance lists (period list and rekap, FG and RM) use paged mode with the list window of ADR 0013, as the current issuance lists. | user, 2026-11-27 (list mode); `apps/web/src/features/inventory/issuance/fg/components/index.tsx:239-246` | UI + API | implemented (S1b plan) |
+| BR16 | The sidebar group "Issuance" shows two new menus, "Finish Goods" and "Raw Material". The current menus stay until the last slice, relabeled "Finished Good (Lama)" and "Raw Material (Lama)". | user, 2026-11-27 (as parent BR13; labels: design session) | UI | implemented (S1b plan) |
+| BR17 | Every save, lock, unlock, import preview, import execute, print, and CSV export writes the activity log. | current controllers; AGENTS.md → Backend rules | controller | implemented (S1b plan) |
+| BR18 | No existing module reads or writes item issuance in S1b. The current issuance and every reader keep their behavior. | user, 2026-11-27 (as parent BR18) | tests of those modules | implemented (S1b plan) |
+| BR19 | The current issuance screens stay the data source for the forecasts until each reader slice. The user fills item issuance by import from the current exports: in staging to test, in production at the release. A current export with a column of an inactive channel is refused as a whole; the user removes that column first. | user, 2026-11-27 (review r1 F1: whole file refused) | SOP (Rollout note) | implemented (S1b plan) |
 
 ## Acceptance criteria
 
@@ -144,13 +144,13 @@ Examples use the current month 2026-11, so the latest closed period is 2026-10.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Cross-type write | A user with `item:fg-issuance:write` sends an RM item id to the FG save | Refused; no record | BR2, BR14 | route test | proposed |
-| AB2 | Open period | A client sends the current month or a future month | 400 `PERIOD_NOT_CLOSED` | BR4 | route test | proposed |
-| AB3 | Locked record change | A client saves or imports over a locked record | Save 409; import skips with a warning | BR7, BR9 | route + import test | proposed |
-| AB4 | Parallel saves | Two saves of the same item, channel, and period run in parallel | Both end with one record; no duplicate; a conflict answers 409 | BR1 | race test | proposed |
-| AB5 | Import double execute | The same import is executed twice | One effect; the second answers the running or finished job | S11 | import test | proposed |
-| AB6 | Formula in CSV export | An item name starts with `=` | The export escapes it | BR10, export-csv | export test | proposed |
-| AB7 | History loss | A user deletes an item with issuance permanently, or retention runs on it | Refused or skipped; the issuance stays | BR13 | route + job test | proposed |
+| AB1 | Cross-type write | A user with `item:fg-issuance:write` sends an RM item id to the FG save | Refused; no record | BR2, BR14 | route test | implemented (S1b plan) |
+| AB2 | Open period | A client sends the current month or a future month | 400 `PERIOD_NOT_CLOSED` | BR4 | route test | implemented (S1b plan) |
+| AB3 | Locked record change | A client saves or imports over a locked record | Save 409; import skips with a warning | BR7, BR9 | route + import test | implemented (S1b plan) |
+| AB4 | Parallel saves | Two saves of the same item, channel, and period run in parallel | Both end with one record; no duplicate; a conflict answers 409 | BR1 | race test | implemented (S1b plan) |
+| AB5 | Import double execute | The same import is executed twice | One effect; the second answers the running or finished job | S11 | import test | implemented (S1b plan) |
+| AB6 | Formula in CSV export | An item name starts with `=` | The export escapes it | BR10, export-csv | export test | implemented (S1b plan) |
+| AB7 | History loss | A user deletes an item with issuance permanently, or retention runs on it | Refused or skipped; the issuance stays | BR13 | route + job test | implemented (S1b plan) |
 
 ## SOP decisions
 

@@ -14,10 +14,10 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| none → Open | `item:{type}-issuance:write` (save) or `:import` (import job) | period closed (BR4); item live, of the path type, eligible (BR2, BR3); channel exists and is active (BR6); `qty` valid (BR5) | insert; activity log | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| Open → Open | same | same; record not locked | `qty`, `updated_by`, `updated_at` change; activity log | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| Open → Locked | `item:{type}-issuance:lock` | period closed; item live and of the path type | `locked_at` = now, `locked_by` = actor; activity log | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| Locked → Open | `item:{type}-issuance:lock` | same | `locked_at`, `locked_by` = null; activity log | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| none → Open | `item:{type}-issuance:write` (save) or `:import` (import job) | period closed (BR4); item live, of the path type, eligible (BR2, BR3); channel exists and is active (BR6); `qty` valid (BR5) | insert; activity log | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| Open → Open | same | same; record not locked | `qty`, `updated_by`, `updated_at` change; activity log | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| Open → Locked | `item:{type}-issuance:lock` | period closed; item live and of the path type | `locked_at` = now, `locked_by` = actor; activity log | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| Locked → Open | `item:{type}-issuance:lock` | same | `locked_at`, `locked_by` = null; activity log | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
 There is no delete transition (data.md → Delete strategy).
 
@@ -75,8 +75,8 @@ sequenceDiagram
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| `item-issuance-import` | `ITEM_ISSUANCE_IMPORT` (new; the type is in the payload, as `ITEM_IMPORT`) | import execute | `jobId` = `import_id`; Redis `SET NX` `item-issuance-import:<import_id>` | 3 times, exponential backoff | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| `item-retention` (existing) | `ITEM_RETENTION` | daily | unchanged | unchanged | planned ([plan](../../../plans/2026-11-27-item-issuance.md), changed query) |
+| `item-issuance-import` | `ITEM_ISSUANCE_IMPORT` (new; the type is in the payload, as `ITEM_IMPORT`) | import execute | `jobId` = `import_id`; Redis `SET NX` `item-issuance-import:<import_id>` | 3 times, exponential backoff | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `item-retention` (existing) | `ITEM_RETENTION` | daily | unchanged | unchanged | implemented ([plan](../../../plans/2026-11-27-item-issuance.md), changed query) |
 
 Cross-module reads and writes:
 
