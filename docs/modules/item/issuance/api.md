@@ -4,28 +4,28 @@ FG item issuance and RM item issuance have the same endpoint set under `/api/app
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/item/issuance/{type}` | Tab "Per Periode": items with issuance in the range, paged (BR10, BR12, BR20) | `item:{type}-issuance:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/item/issuance/{type}/rekap` | Tab "Rekap Bulanan": items with issuance in one month, quantity per channel, paged | `item:{type}-issuance:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/item/issuance/{type}/entry` | Catat page load: one item, one period, every channel with its stored `qty` and lock (`item_id`, `year`, `month`) | `item:{type}-issuance:write` | 200 | 400, 401, 403, 404, 422 | planned |
-| GET | `/api/app/item/issuance/{type}/items` | Eligible item lookup for the Catat page and the lock panel (`search`, `take` ≤ 50): FG live items; RM live items with Others on (BR3) | `item:{type}-issuance:write` | 200 | 401, 403, 422 | planned |
-| PUT | `/api/app/item/issuance/{type}` | Save one item, one period, 1–100 channels; absolute values, so a repeat gives the same result (BR1, BR4–BR7) | `item:{type}-issuance:write` | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/api/app/item/issuance/{type}/lock` | Lock or unlock one item, one period, all channels or one (`action` `lock` or `unlock`); response `{ affected }` (BR7) | `item:{type}-issuance:lock` | 200 | 400, 401, 403, 404, 422 | planned |
-| POST | `/api/app/item/issuance/{type}/report/print` | Print data of the tab "Per Periode", `scope` ALL (list filters) or SELECTED (`item_id` list), chosen columns | `item:{type}-issuance:read` | 200 | 400, 401, 403, 409, 413, 422 | planned |
-| POST | `/api/app/item/issuance/{type}/report/csv` | CSV of the tab "Per Periode"; default columns: `SKU` and each active channel code, summed over the range (multi import format) | `item:{type}-issuance:export` | 200 | 400, 401, 403, 409, 413, 422 | planned |
-| POST | `/api/app/item/issuance/{type}/rekap/report/print` | Print data of the tab "Rekap Bulanan" | `item:{type}-issuance:read` | 200 | 400, 401, 403, 409, 413, 422 | planned |
-| POST | `/api/app/item/issuance/{type}/rekap/report/csv` | CSV of the tab "Rekap Bulanan"; default columns: `SKU` and each active channel code (BR11) | `item:{type}-issuance:export` | 200 | 400, 401, 403, 409, 413, 422 | planned |
-| POST | `/api/app/item/issuance/{type}/import/preview` | Upload a CSV with `year`, `month`, and (single mode) `channel_code`; parse, classify, store the preview. `bodyLimit` 10 MiB before parsing (S06); at most 5,000 data rows and 50,000 entries | `item:{type}-issuance:import` | 200 | 400, 401, 403, 413, 422 | planned |
-| GET | `/api/app/item/issuance/{type}/import/preview/:import_id` | The stored preview of the caller | `item:{type}-issuance:import` | 200 | 401, 403, 404 | planned |
-| POST | `/api/app/item/issuance/{type}/import/execute` | Queue the import job (`import_id`). Period and channel come from the stored preview. Idempotent: a repeat answers 202 with the same job (AB5, J03) | `item:{type}-issuance:import` | 202 | 400, 401, 403, 404, 409 | planned |
-| GET | `/api/app/item/issuance/{type}/import/status/:import_id` | Job progress and counts | `item:{type}-issuance:import` | 200 | 401, 403, 404 | planned |
+| GET | `/api/app/item/issuance/{type}` | Tab "Per Periode": items with issuance in the range, paged (BR10, BR12, BR20) | `item:{type}-issuance:read` | 200 | 401, 403, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| GET | `/api/app/item/issuance/{type}/rekap` | Tab "Rekap Bulanan": items with issuance in one month, quantity per channel, paged | `item:{type}-issuance:read` | 200 | 401, 403, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| GET | `/api/app/item/issuance/{type}/entry` | Catat page load: one item, one period, every channel with its stored `qty` and lock (`item_id`, `year`, `month`) | `item:{type}-issuance:write` | 200 | 400, 401, 403, 404, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| GET | `/api/app/item/issuance/{type}/items` | Eligible item lookup for the Catat page and the lock panel (`search`, `take` ≤ 50): FG live items; RM live items with Others on (BR3) | `item:{type}-issuance:write` | 200 | 401, 403, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| PUT | `/api/app/item/issuance/{type}` | Save one item, one period, 1–100 channels; absolute values, so a repeat gives the same result (BR1, BR4–BR7) | `item:{type}-issuance:write` | 200 | 400, 401, 403, 404, 409, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| POST | `/api/app/item/issuance/{type}/lock` | Lock or unlock one item, one period, all channels or one (`action` `lock` or `unlock`); response `{ affected }` (BR7) | `item:{type}-issuance:lock` | 200 | 400, 401, 403, 404, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| POST | `/api/app/item/issuance/{type}/report/print` | Print data of the tab "Per Periode", `scope` ALL (list filters) or SELECTED (`item_id` list), chosen columns | `item:{type}-issuance:read` | 200 | 400, 401, 403, 409, 413, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| POST | `/api/app/item/issuance/{type}/report/csv` | CSV of the tab "Per Periode"; default columns: `SKU` and each active channel code, summed over the range (multi import format) | `item:{type}-issuance:export` | 200 | 400, 401, 403, 409, 413, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| POST | `/api/app/item/issuance/{type}/rekap/report/print` | Print data of the tab "Rekap Bulanan" | `item:{type}-issuance:read` | 200 | 400, 401, 403, 409, 413, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| POST | `/api/app/item/issuance/{type}/rekap/report/csv` | CSV of the tab "Rekap Bulanan"; default columns: `SKU` and each active channel code (BR11) | `item:{type}-issuance:export` | 200 | 400, 401, 403, 409, 413, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| POST | `/api/app/item/issuance/{type}/import/preview` | Upload a CSV with `year`, `month`, and (single mode) `channel_code`; parse, classify, store the preview. `bodyLimit` 10 MiB before parsing (S06); at most 5,000 data rows and 50,000 entries | `item:{type}-issuance:import` | 200 | 400, 401, 403, 413, 422 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| GET | `/api/app/item/issuance/{type}/import/preview/:import_id` | The stored preview of the caller | `item:{type}-issuance:import` | 200 | 401, 403, 404 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| POST | `/api/app/item/issuance/{type}/import/execute` | Queue the import job (`import_id`). Period and channel come from the stored preview. Idempotent: a repeat answers 202 with the same job (AB5, J03) | `item:{type}-issuance:import` | 202 | 400, 401, 403, 404, 409 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| GET | `/api/app/item/issuance/{type}/import/status/:import_id` | Job progress and counts | `item:{type}-issuance:import` | 200 | 401, 403, 404 | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
 Changed existing endpoints:
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| GET | `/api/app/inventory/issuance/channels`, `/:id` | `requireAnyPerm` also takes `item:fg-issuance:read` and `item:rm-issuance:read` | planned |
-| DELETE | `/api/app/item/{type}/:id/permanent` | An item with issuance answers 409 `ITEM_HAS_ISSUANCE` (BR13) | planned |
-| DELETE | `/api/app/item/{type}/trash` | Deletes only the items in Trash without issuance; response `{ count, skipped }` (additive: `skipped` is new) (BR13) | planned |
+| GET | `/api/app/inventory/issuance/channels`, `/:id` | `requireAnyPerm` also takes `item:fg-issuance:read` and `item:rm-issuance:read` | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| DELETE | `/api/app/item/{type}/:id/permanent` | An item with issuance answers 409 `ITEM_HAS_ISSUANCE` (BR13) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| DELETE | `/api/app/item/{type}/trash` | Deletes only the items in Trash without issuance; response `{ count, skipped }` (additive: `skipped` is new) (BR13) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
 Wire names: the item is `item_id` (UUID) in requests and `item_id`, `sku`, `name` in responses. No slug and no `code` or `barcode` (parent README, round 3). The schemas live in `packages/shared/src/item/issuance/`.
 
@@ -113,4 +113,4 @@ Execute classifies each row again against the locked rows (flow.md → Import); 
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-27 | New endpoints above; new permission keys `item:fg-issuance:{read,write,lock,export,import}`, `item:rm-issuance:{read,write,lock,export,import}`; Clean Trash response gains `skipped`; permanent delete gains 409 `ITEM_HAS_ISSUANCE`; the channel lookup accepts the new read keys | no (additive) | planned |
+| 2026-11-27 | New endpoints above; new permission keys `item:fg-issuance:{read,write,lock,export,import}`, `item:rm-issuance:{read,write,lock,export,import}`; Clean Trash response gains `skipped`; permanent delete gains 409 `ITEM_HAS_ISSUANCE`; the channel lookup accepts the new read keys | no (additive) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |

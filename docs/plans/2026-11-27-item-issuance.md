@@ -80,19 +80,19 @@ Notes (only decisions a skill template cannot show):
 |---|---|---|---|---|
 | contract | `claude:sonnet` (Main executor) | `feature/item-issuance` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/prisma/seed-data/rbac.ts`, `packages/shared/src/item/`, `packages/shared/src/rbac/permissions.ts` | `apps/web/`, `apps/api/src/` (flow §6.2:324) |
 | be | `claude:sonnet` | `feature/item-issuance-be` | `apps/api/src/modules/application/item/`, `apps/api/src/modules/application/inventory/issuance/channel/channel.route.ts` (N3 only), `apps/api/src/config/queue.ts`, `apps/api/src/worker.ts`, `apps/api/src/test/item/`, `apps/api/src/test/setup.ts`, `apps/api/src/test/setup.reset.test.ts`, `apps/api/src/test/migration/item-issuance.test.ts`, `docs/reviews/2026-11-27-item-issuance-be-security.md` | `apps/web/`, `packages/` |
-| fe | `PENDING` (start bundle) | `feature/item-issuance-fe` | `apps/web/src/features/item/`, `apps/web/src/app/(application)/item/`, `apps/web/src/test/item/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/routeTree.gen.ts`, `docs/reviews/2026-11-27-item-issuance-fe-security.md` | `apps/api/`, `packages/` |
+| fe | `claude:sonnet` | `feature/item-issuance-fe` | `apps/web/src/features/item/`, `apps/web/src/app/(application)/item/`, `apps/web/src/test/item/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/routeTree.gen.ts`, `docs/reviews/2026-11-27-item-issuance-fe-security.md` | `apps/api/`, `packages/` |
 | docs | orchestrator (this session) | `feature/item-issuance`, after the tracks merge | `docs/modules/item/`, `docs/modules/table-reports.md`, `docs/prd/README.md`, Postman collection, the plan ledger | `apps/*/src/`, `packages/` |
 | qa | orchestrator session as QA (solo) | `feature/item-issuance`, after the records commit | `docs/qa/2026-11-27-item-issuance.md`, its review records in `docs/reviews/`, the plan ledger | `apps/`, `packages/`, `docs/modules/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-27)
 - Transport: `orca`
 - Orchestrator: this session (`claude:opus`, Claude Code 2.1.325, Orca 1.4.277)
 - Doc author: this session (`claude:opus`)
 - Doc reviewer: `codex:gpt-6-luna`, effort `high`
 - Main executor (contract; solo: also `be`): `claude:sonnet` (user, 2026-11-27)
-- Parallel executors: `be = claude:sonnet` (Main executor, solo); `fe = PENDING`
+- Parallel executors: `be = claude:sonnet` (Main executor, solo); `fe = claude:sonnet` (user, start bundle 2026-11-27)
 - Code reviewer: `codex:gpt-6-luna`, effort `medium`
 - Review cap: 5 per stage (Full)
 - Finish: stop before push
@@ -109,9 +109,9 @@ Notes (only decisions a skill template cannot show):
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #42
+- Issues: contract #495, be #496, fe #497, docs #498
+- Branch cleanup: ask after merge (repo `delete_branch_on_merge` is off, `POLICY.md:41`; `hapus branch?` after the merge)
 
 ## Ledger
 
@@ -123,3 +123,4 @@ Filled by `github-tracking` after the approval.
 | review-DESIGN | r2 | codex:gpt-6-luna (high) | d8d30c678 | Orca worker `ctx_8fa6c360b3e3` | APPROVED, 0 open | same file, Round 2 |
 | review-PLAN | r1 | codex:gpt-6-luna (high) | 5c4da6251 | Orca worker `ctx_d8c6bf082358` | REVISE, 2 medium open | `docs/reviews/2026-11-27-item-issuance-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | 4e05cfcbb | Orca worker `ctx_ebd33275177c` | APPROVED, 0 open | `docs/reviews/2026-11-27-item-issuance-plan-r1.md` → Round 2 |
+| start-bundle | – | user | 3ddd710d2 | docs + plan approved, mode 1, fe = claude:sonnet | yes | user answer 2026-11-27 |

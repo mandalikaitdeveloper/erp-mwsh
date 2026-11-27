@@ -101,5 +101,5 @@ Planned by [issuance/api.md](issuance/api.md) (BR13 of [issuance/README.md](issu
 
 | Endpoint | Change | Status |
 |---|---|---|
-| `DELETE /api/app/item/{type}/:id/permanent` | An item with issuance answers 409 `ITEM_HAS_ISSUANCE` | planned (S1b) |
-| `DELETE /api/app/item/{type}/trash` | Deletes only items without issuance; response `{ count, skipped }` (`skipped` is additive) | planned (S1b) |
+| `DELETE /api/app/item/{type}/:id/permanent` | An item with issuance answers 409 `ITEM_HAS_ISSUANCE` | planned ([S1b plan](../../plans/2026-11-27-item-issuance.md)) |
+| `DELETE /api/app/item/{type}/trash` | Deletes only items without issuance; response `{ count, skipped }` (`skipped` is additive) | planned ([S1b plan](../../plans/2026-11-27-item-issuance.md)) |

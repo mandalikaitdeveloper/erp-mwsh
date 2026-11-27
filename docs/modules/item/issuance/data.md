@@ -29,8 +29,8 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ItemIssuance` (`item_issuances`) | One quantity per item, channel, year, and month (BR1), for FG and RM items (user 2026-11-27: one table, D9) | PK `id`; unique `(item_id, channel_id, year, month)`; composite FK `(item_id, item_type)` → `items(id, type)` `onDelete: Restrict`, `onUpdate: Restrict` (BR2, BR13); FK `channel_id` → `issuance_channels` `onDelete: Restrict` (BR6); CHECKs below | `(item_type, year, month)`; `(item_id, year, month)`; `(channel_id, year, month)` | planned |
-| `Item` (`items`), existing | Target of the composite FK | new unique `(id, type)` (`items_id_type_key`); redundant to the PK, needed by PostgreSQL for the composite FK | – | planned |
+| `ItemIssuance` (`item_issuances`) | One quantity per item, channel, year, and month (BR1), for FG and RM items (user 2026-11-27: one table, D9) | PK `id`; unique `(item_id, channel_id, year, month)`; composite FK `(item_id, item_type)` → `items(id, type)` `onDelete: Restrict`, `onUpdate: Restrict` (BR2, BR13); FK `channel_id` → `issuance_channels` `onDelete: Restrict` (BR6); CHECKs below | `(item_type, year, month)`; `(item_id, year, month)`; `(channel_id, year, month)` | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `Item` (`items`), existing | Target of the composite FK | new unique `(id, type)` (`items_id_type_key`); redundant to the PK, needed by PostgreSQL for the composite FK | – | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
 CHECKs on `item_issuances` (migration SQL; `schema.prisma` does not show them, L261):
 

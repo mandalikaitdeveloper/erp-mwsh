@@ -28,10 +28,10 @@ Entry: the sidebar group "Issuance" shows "Finish Goods" (`/item/issuance/fg`) w
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/item/issuance/{fg,rm}` | Tab "Per Periode": quantity per month over a period range | `item:{type}-issuance:read` | Catat (`:write`); Kunci atau Buka Kunci (`:lock`); Import (`:import`); CSV (`:export`); print (`:read`) | planned |
-| `/item/issuance/{fg,rm}/rekap` | Tab "Rekap Bulanan": quantity per channel for one month | `item:{type}-issuance:read` | as the tab "Per Periode" | planned |
-| `/item/issuance/{fg,rm}/catat` | Catat page: quantities of one item for one period, per channel | `item:{type}-issuance:write` | Simpan (`:write`) | planned |
-| `/item/issuance/{fg,rm}/import` | Import page | `item:{type}-issuance:import` | Jalankan Import (`:import`) | planned |
+| `/item/issuance/{fg,rm}` | Tab "Per Periode": quantity per month over a period range | `item:{type}-issuance:read` | Catat (`:write`); Kunci atau Buka Kunci (`:lock`); Import (`:import`); CSV (`:export`); print (`:read`) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `/item/issuance/{fg,rm}/rekap` | Tab "Rekap Bulanan": quantity per channel for one month | `item:{type}-issuance:read` | as the tab "Per Periode" | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `/item/issuance/{fg,rm}/catat` | Catat page: quantities of one item for one period, per channel | `item:{type}-issuance:write` | Simpan (`:write`) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| `/item/issuance/{fg,rm}/import` | Import page | `item:{type}-issuance:import` | Jalankan Import (`:import`) | planned ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
 ## Screen design decisions (frontend-design, 2026-11-27)
 
