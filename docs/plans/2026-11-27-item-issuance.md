@@ -152,3 +152,5 @@ Filled by `github-tracking` after the approval.
 | review-CODE fe | r1 | codex:gpt-6-luna (medium) | 57e59069b | Orca run `run_02787c85bb47`, 5 slices | REVISE, 3 high + 2 medium open (s4, s5) | `docs/reviews/2026-11-27-item-issuance-code-fe-r1.md` |
 | review-CODE be | r1 | codex:gpt-6-luna (medium) | a88a25ef1 | Orca run `run_86d8db2d4400`, 5 slices | REVISE, 4 medium + 1 low; accepted 3 medium, rejected 1 medium + 1 low with evidence | `docs/reviews/2026-11-27-item-issuance-code-be-r1.md` |
 | lesson | – | claude:opus (orchestrator) | 52cc31336 | `lessons.ts check` | 0 | L329 parallel Orca review slices (user request), L330 orca check JSON raw newlines |
+| fix fe r1 | T15, T17 | claude:sonnet (Orca `ctx_e2768661272c`) | 57e59069b → 420d7a1a2 | RED then GREEN per finding; web gate 0 (4307); `test:ui src/test/item` 238 pass; verify-greps no hit; `check:parity` 0 | 0 | orchestrator re-ran `test:ui import.test.tsx catat`: 39 pass |
+| review-CODE fe | r2 (delta) | codex:gpt-6-luna (medium) | 420d7a1a2 | Orca worker `ctx_ceceae3c3442` | APPROVED, 0 open | `docs/reviews/2026-11-27-item-issuance-code-fe-r1.md` → Round 2 |
