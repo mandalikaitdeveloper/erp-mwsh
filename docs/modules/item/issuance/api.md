@@ -68,7 +68,7 @@ Query values use `zQueryNumber` from `@erp/shared`, not `z.coerce`.
 | Single | exactly `SKU`, `QTY` | `year`, `month`, `channel_code` of the preview request (`channel_code` required) |
 | Multi | `SKU` plus one or more channel codes, no `QTY` | `year`, `month` of the preview request; a `channel_code` in the request answers 400 |
 
-Headers are trimmed and compared in upper case. A header of `CODE` or `BARCODE`, an empty or duplicate header, an unknown channel code, or an inactive channel answers 400 for the whole file (BR8). `ALL` is a valid channel column (BR8, round 4). An empty cell is no entry. A cell that starts with `'` loses that one character (as the current import, `fg/import/import.service.ts:88`).
+Headers are trimmed and compared in upper case. A header of `CODE` or `BARCODE`, an empty or duplicate header, an unknown channel code, or an inactive channel answers 400 for the whole file (BR8), also when the inactive column holds only zeros (BR19, AC16b). `ALL` is a valid channel column (BR8, round 4). An empty cell is no entry. A cell that starts with `'` loses that one character (as the current import, `fg/import/import.service.ts:88`).
 
 The default CSV export of both tabs is the multi format: `SKU` and each **active** channel code, in code order. A channel that is inactive is not in the default file, because the import refuses its column; the column picker can add it to a report file. The export escapes a cell that starts with `=`, `+`, `-`, `@`, tab, or CR (AB6), as `serializeReportCsv` today.
 

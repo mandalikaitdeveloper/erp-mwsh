@@ -16,9 +16,9 @@ Slice S1b adds issuance to the `item` module: FG item issuance and RM item issua
 - **Problem.** The item module of slice 1 has no issuance. Later slices (RM Recommendation S3, Forecast FG S8, Prodev S9, Integration S11) must read issuance by item, but issuance exists only by `fg_id` and `rm_id`. Items have no link to FG or RM; the only mapping key is the SKU (parent BR3, T6).
 - **Who has it.** Staff who enter or import issuance (FG and RM issuance menus); planners who read the forecasts later.
 - **Outcome.** Staff can enter, import, lock, export, and print issuance for FG items and RM items, with the same flow as the current FG and RM issuance screens.
-- **Success signal.** In staging, a user imports the FG rekap CSV of each month from the current FG issuance screen into FG item issuance without editing the file, and the item issuance rekap shows the same quantities per SKU and channel.
+- **Success signal.** In staging, a user imports the FG rekap CSV of each month from the current FG issuance screen into FG item issuance without editing the file, and the item issuance rekap shows the same quantities per SKU and channel. This holds while every channel of the master is active: the current export lists every channel, and the import refuses a file with an inactive channel column (BR8, review r1 F1).
 - **Non-goals.** See Scope → Out of scope.
-- **Affected modules and data.** New: item issuance (inside `item`). Changed: the permission registry and roles (new keys), the sidebar group "Issuance" (two new menus), item permanent delete, Clean Trash, and the item retention job (they skip items with issuance). Read only: the issuance channel master `issuance_channels`. No change to the current FG and RM issuance tables, screens, or their readers.
+- **Affected modules and data.** New: item issuance (inside `item`). Changed: the permission registry and roles (new keys), the permission editor scopes (`apps/web/src/features/rbac/permission/permission-scopes.ts`: two new prefixes), the sidebar group "Issuance" (two new menus), item permanent delete, Clean Trash, and the item retention job (they skip items with issuance). Read only: the issuance channel master `issuance_channels`. No change to the current FG and RM issuance tables, screens, or their readers.
 
 ## Codebase findings
 
@@ -76,7 +76,7 @@ Out of scope (S1b):
 - Any reader move: forecasts, RM Recommendation, sales analytics, Prodev, and the Integration API keep reading the current tables (S3, S8, S9, S11).
 - A copy job or script from the current tables. History moves by CSV export and import, done by the user.
 - A new channel master or channel screen.
-- Removal or rename of the current issuance menus (last slice, T7).
+- Removal of the current issuance menus and their final rename (last slice, T7). S1b adds only the transition label "(Lama)" (BR16).
 
 ## Business rules
 
@@ -101,7 +101,7 @@ Out of scope (S1b):
 | BR16 | The sidebar group "Issuance" shows two new menus, "Finish Goods" and "Raw Material". The current menus stay until the last slice, relabeled "Finished Good (Lama)" and "Raw Material (Lama)". | user, 2026-11-27 (as parent BR13; labels: design session) | UI | proposed |
 | BR17 | Every save, lock, unlock, import preview, import execute, print, and CSV export writes the activity log. | current controllers; AGENTS.md → Backend rules | controller | proposed |
 | BR18 | No existing module reads or writes item issuance in S1b. The current issuance and every reader keep their behavior. | user, 2026-11-27 (as parent BR18) | tests of those modules | proposed |
-| BR19 | The current issuance screens stay the data source for the forecasts until each reader slice. The user fills item issuance by import from the current exports: in staging to test, in production at the release. | user, 2026-11-27 | SOP (Rollout note) | proposed |
+| BR19 | The current issuance screens stay the data source for the forecasts until each reader slice. The user fills item issuance by import from the current exports: in staging to test, in production at the release. A current export with a column of an inactive channel is refused as a whole; the user removes that column first. | user, 2026-11-27 (review r1 F1: whole file refused) | SOP (Rollout note) | proposed |
 
 ## Acceptance criteria
 
@@ -124,7 +124,8 @@ Examples use the current month 2026-11, so the latest closed period is 2026-10.
 | AC13 | BR8 | Given an FG import file with header `CODE,QTY`, when the preview runs, then the whole file is refused with a header error | `/item/issuance/fg/import` | import test |
 | AC14 | BR9 | Given FG items `GOR-30` and `A10M-GOR-FG`, RM item `A10M-GOR`, and an FG import with rows `GOR-30`, `A10M-GOR`, `NEW-01`, `GOR-30`, when the preview runs, then both `GOR-30` rows are errors (duplicate), `A10M-GOR` is an error (other type), and `NEW-01` is an error (unknown) | `/item/issuance/fg/import` | import test |
 | AC15 | BR9 | Given `GOR-30` 2026-10 `SHOPEE` locked at 12, when an import for 2026-10 has `GOR-30` with `SHOPEE` 30, then execute keeps 12 and the result lists 1 skipped with a warning | `/item/issuance/fg/import` | import test |
-| AC16 | BR8, BR11, BR19 | Given the current FG issuance rekap CSV of 2026-10 (columns `SKU` and channel codes), and FG items whose SKUs equal those FG codes, when a user imports the file into FG item issuance for 2026-10 in multi mode, then the preview has no header error and the item rekap of 2026-10 equals the current rekap per SKU and channel | `/item/issuance/fg/import` | import test + QA black box |
+| AC16 | BR8, BR11, BR19 | Given the current FG issuance rekap CSV of 2026-10 (columns `SKU` and channel codes, every channel active), and FG items whose SKUs equal those FG codes, when a user imports the file into FG item issuance for 2026-10 in multi mode, then the preview has no header error and the item rekap of 2026-10 equals the current rekap per SKU and channel | `/item/issuance/fg/import` | import test + QA black box |
+| AC16b | BR6, BR8, BR19 | Given channel `LAMA` inactive and a current FG rekap CSV of 2026-10 with a `LAMA` column of zeros, when the user previews it in FG item issuance, then the whole file is refused with a header error that names `LAMA`; after the user removes the column, the preview has no header error | `/item/issuance/fg/import` | import test |
 | AC16a | BR8 | Given an FG import file `SKU,ALL,ONLINE` with row `GOR-30,4,6` for 2026-10, when the user executes it in multi mode, then `GOR-30` 2026-10 has 4 on `ALL` and 6 on `ONLINE` | `/item/issuance/fg/import` | import test |
 | AC17 | BR11 | Given RM item issuance in 2026-10, when a user exports the rekap CSV and imports the same file for 2026-10, then the preview shows no errors and execute changes no quantity | `/item/issuance/rm/rekap` | export + import test |
 | AC18 | BR12 | Given FG items `GOR-30` "GORGEOUS TUBEROSE 30ML" and `MYS-50` "MYSTIC 50ML" with issuance, when the list searches `GOR-3`, then only `GOR-30` shows; a search of `MYSTIC` shows only `MYS-50` | `/item/issuance/fg` | route test |
@@ -135,7 +136,7 @@ Examples use the current month 2026-11, so the latest closed period is 2026-10.
 | AC23 | BR14 | Given a user with `item:fg-issuance:read` and `item:fg-issuance:write` but not `:lock`, when they lock `GOR-30` 2026-10, then the API answers 403 | - | route test |
 | AC24 | BR15 | Given role "Staff Gudang" with `inventory:fg-issuance:read` and `inventory:rm-issuance:import`, when the slice is deployed, then the role has `item:fg-issuance:read` and `item:rm-issuance:import`, and no other new key | - | migration test |
 | AC25 | BR16 | Given a user with `item:fg-issuance:read`, when the sidebar renders, then the group "Issuance" shows "Finish Goods" (`/item/issuance/fg`) and the current menu as "Finished Good (Lama)" | sidebar | UI test |
-| AC26 | BR17 | Given a save of `GOR-30` 2026-10, when it succeeds, then the activity log has one row for it | - | route test |
+| AC26 | BR17 | Given one successful save, lock, unlock, import preview, import execute, print, and CSV export of FG item issuance, when each finishes, then the activity log has exactly one row per action | - | route test |
 | AC28 | BR20 | Given 30 FG items with issuance in 2026-10, when the rekap of 2026-10 opens with 25 rows per page, then page 2 shows 5 rows; the URL `?page=abc` opens page 1 | `/item/issuance/fg/rekap` | route + UI test |
 | AC27 | BR18 | Given the API test suite of every existing module, when it runs after S1b, then it passes without a change to those modules' code | - | full `bun run --cwd apps/api test` |
 
@@ -169,7 +170,7 @@ Examples use the current month 2026-11, so the latest closed period is 2026-10.
 | C1 | Problem and outcome | Clear | user 2026-11-27 (approach: new issuance in `item`) |
 | C2 | Actors, permissions, scope | Clear | BR14, BR15 (user 2026-11-27) |
 | C3 | Scope and non-goals | Clear | user 2026-11-27 (no reader move, no copy job) |
-| C4 | Rules and examples | Clear | BR1–BR20 with AC1–AC28 and AC16a |
+| C4 | Rules and examples | Clear | BR1–BR20 with AC1–AC28, AC16a, AC16b |
 | C5 | Data, lifecycle, delete strategy | Clear | BR13 (user 2026-11-27), D11 |
 | C6 | States and transitions | Clear | lock and unlock (BR7); item live, Trash, Others (BR3) |
 | C7 | UX flow and list mode | Clear | BR10, BR16, BR20 (paged, user 2026-11-27); menu labels and layout come in `ui.md` |
@@ -216,6 +217,9 @@ Design session (2026-11-27, `feature-design`):
 - Q: D9, one table or two? → A: One table `item_issuances` with `item_type` and a composite FK to `items(id, type)` (user). Applied: data.md.
 - Q: Labels of the new menus? → A: "Finish Goods" and "Raw Material" (user). Follow-up: the group already holds a current menu "Raw Material" (`sidebar.config.ts:487`); the user chose to relabel the current menus "Finished Good (Lama)" and "Raw Material (Lama)" during the transition. Applied: BR16, AC25, ui.md → Sidebar.
 - Design defaults without a question (technical, ARC): wire key `item_id` (as the item module); base path `/api/app/item/issuance/{type}`; an eligible-item lookup under `:write`; period and channel chosen at preview, not at execute; single-mode channel required (no silent `ALL` default, as parent BR21); default CSV columns = active channel codes; the channel lookup accepts the new read keys.
+
+DESIGN review r1 (2026-11-27):
+- Q (finding F1): the current FG rekap CSV lists every channel of the master, also inactive ones; the item import refuses a file with an inactive channel column. Ignore an all-zero inactive column, or keep refusing the whole file? → A: Keep refusing the whole file (user). Applied: BR19, success signal, AC16, AC16b.
 
 Assumptions:
 - ASSUMPTION A1: the RM item issuance rekap CSV uses the same import format as FG (`SKU` plus channel codes), by parent BR11. The current RM rekap CSV uses channel names and extra columns.

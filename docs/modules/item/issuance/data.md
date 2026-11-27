@@ -69,6 +69,8 @@ CHECKs on `item_issuances` (migration SQL; `schema.prisma` does not show them, L
 
 The keys are rows in the permission registry (`packages/shared/src/rbac/permissions.ts`). One data migration grants each role that holds `inventory:fg-issuance:<action>` the key `item:fg-issuance:<action>`, and the same for `rm`, for the actions `read`, `write`, `lock`, `export`, `import` (BR15). Precedent: the slice 1 grant migration (parent BR15) and `prisma/migrations/20260804000000_backfill_stock_permission_keys`.
 
+The permission editor classifies each key by prefix (`apps/web/src/features/rbac/permission/permission-scopes.ts:20-40`; the test `apps/web/src/test/rbac/permission-scopes.test.ts:55-66` keeps catalog keys out of `unknown`). The prefix `item:fg:` does not match `item:fg-issuance:`. Two new scope definitions are needed: `item-fg-issuance` (`item:fg-issuance:`, family `fg`, label "Item — FG Issuance") and `item-rm-issuance` (`item:rm-issuance:`, family `rm`, label "Item — RM Issuance") (frontend-auth Checklist A, review r1 F3).
+
 ## Data rules
 
 - No row is written for an item in Trash or an RM item with Others off (BR3). Old rows of such items stay and are hidden by the reads.
