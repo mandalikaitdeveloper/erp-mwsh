@@ -39,6 +39,10 @@ destructive; available stock as helper text, not inside the label · Prepare and
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| build | T1 | claude:sonnet-5.5 | 75fd74ddd | `bun run --cwd apps/web test:ui src/test/warehouse/transfer` + `tsc` | 0 | list report layout; no lesson |
+| build | T2 | claude:sonnet-5.5 | d527c1171 | same | 0 | object page header and sections; no lesson |
+| build | T3 | claude:sonnet-5.5 | 26502e2d9 | same | 0 | form, prepare, receive layout, ui.md wireframes; no lesson |
+| security | FE | claude:sonnet-5.5 | – | `bun run check:security` | 0 | `docs/reviews/2026-11-27-warehouse-transfer-layout-fe-security.md` |
 | T1 | fe | FE | D (UI) | `features/warehouse/transfer/components/transfer-list.tsx`, `transfer-list-table.tsx`, `src/test/warehouse/transfer/**` list tests | `frontend-ui` | `bun run --cwd apps/web test:ui src/test/warehouse/transfer` + `typecheck` | – |
 | T2 | fe | FE | D (UI) | `transfer-detail.tsx`, `transfer-detail-sections.tsx`, detail tests | `frontend-ui` | same | – |
 | T3 | fe | FE | D (UI) | `transfer-form.tsx`, `transfer-prepare.tsx`, `transfer-receive.tsx`, form tests; `docs/modules/warehouse/transfer/ui.md` wireframes; then `frontend-verify` and the Fast security check; hand-off: the user (merge) | `frontend-ui` | same + web gate, full `test:ui`, `check:security` | T1, T2 |
@@ -68,4 +72,27 @@ its hand-off.
 
 QA report: n/a — Fast refactor, presentation only
 
-Lessons: pending
+Lessons: no lesson
+
+Verify (run in this session, final code):
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 0 (conventions 0 error, arch 10 passed, tsc clean, logic 450 files / 4020 tests passed).
+- `bun run --cwd apps/web test:ui` → 298 files / 2928 tests passed.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` → no hit.
+- After the last commit (hide number spinners): `tsc` clean and `test:ui src/test/warehouse/transfer` 102 tests passed.
+
+Live QA (Orca browser, dev database `flamboyan`, QA account, desktop width):
+
+- List `/warehouse/transfer`: empty state with headline and description, one-row tabs with counts, filter row, toolbar. Fixed: filter width cut the placeholders.
+- Form `/warehouse/transfer/new`: back link, groups "Informasi Transfer" and "Barang", column header, "Keluarkan", helper text "Stok tersedia: n". Fixed: group action wrapped under the title; number spinners hid the value.
+- Detail at Draf, Packing List, Disiapkan, Menunggu Persetujuan Kirim: header, status pill, facts, anchors, one primary action per status (Ajukan, Siapkan, Ajukan Persetujuan, Setujui). Not fixed: the last column "Selisih" of the Barang table needs a horizontal scroll at 1112 px (the table scrolls inside its card, DS-L05).
+- Prepare page: checked in the browser. Receive page: tests only (as the brief says).
+- The QA account cannot approve its own preparation (server message "Penyiap barang tidak dapat menyetujui persiapannya sendiri"). The transfer stays at Menunggu Persetujuan Kirim. Siap Kirim was not reached.
+
+QA writes on the dev database `flamboyan` (the user can remove them later):
+
+1. Supply relation: Produksi (`grm-prd`) supplies Kandangan (`grm-kdn`), through Detail Gudang → Jaringan Pasokan → Gudang yang Dipasok. The coordinator relayed the user approval. Table `warehouse_supplies`, one row.
+2. Transfer `TRF-202611-00001` (RM, Produksi → Kandangan, A10M-F, 2 Baik), status Menunggu Persetujuan Kirim.
+
+Not done: no Kirim, Catat Penerimaan, Hapus, or Batalkan was clicked. No push.
+
