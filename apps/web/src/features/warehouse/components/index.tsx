@@ -21,6 +21,9 @@ import { WAREHOUSE_STOCK_ROLE_OPTIONS, WAREHOUSE_TYPE_LABELS } from "../warehous
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WarehouseColumns } from "./table/columns";
 
+// The identifier stays visible on the left and the row actions on the right while the table scrolls (DS-G02, DS-G04).
+const WAREHOUSE_DEFAULT_PINNING = { left: ["name"], right: ["actions"] };
+
 const TYPE_OPTIONS = WAREHOUSE_TYPE.map((type) => ({ value: type, label: WAREHOUSE_TYPE_LABELS[type] }));
 
 // List report (floorplans.md): title + one primary, view tabs, filter row, table toolbar, table.
@@ -186,6 +189,7 @@ export function WarehouseList() {
                         <DataTable
                             renderToolbar={renderToolbar}
                             tableId={table.isTrashMode ? "warehouse-trash-table" : "warehouse-table"}
+                            defaultPinning={WAREHOUSE_DEFAULT_PINNING}
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}

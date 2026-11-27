@@ -88,7 +88,7 @@ export function WarehouseStockSection({ slug, warehouseTypes, query, navigate }:
         : null;
 
     return (
-        <Card className="rounded-md border-border shadow-none">
+        <Card className="gap-0 rounded-md border-border py-0 shadow-none">
             {/* The page tab "Stok" names this section, so the card repeats no title (floorplans.md → Object page). */}
             <CardHeader className="p-4 md:p-6 border-b border-border flex flex-col gap-3">
                 {itemTypes.length > 1 && (

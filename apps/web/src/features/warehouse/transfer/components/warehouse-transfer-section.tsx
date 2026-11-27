@@ -43,7 +43,7 @@ function TransferSection({ warehouse }: WarehouseTransferSectionProps) {
 
   return (
     // The page tab "Transfer Stok" names this section, so the card repeats no title (floorplans.md → Object page).
-    <Card className="rounded-md border-border shadow-none">
+    <Card className="gap-0 rounded-md border-border py-0 shadow-none">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border p-4 md:p-6">
         <Tabs value={direction} onValueChange={(value) => { const next = value as Direction; setDirection(next); if (next === "outgoing") setOutgoingPage(1); else setIncomingPage(1); }}>
           <TabsList aria-label="Arah transfer">
