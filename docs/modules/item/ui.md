@@ -26,7 +26,7 @@ Entry: the sidebar menu "Finish Goods" opens the list with type FG; "Raw Materia
 |---|---|---|---|---|
 | `/item/fg` (`app/(application)/item/fg/index.tsx`) | FG item list | `item:fg:read` | create, edit, bulk status (`item:fg:write`); Trash, restore, Clean Trash (`item:fg:delete`); export (`item:fg:read`) | implemented (plan 1) |
 | `/item/fg/import` | FG item import | `item:fg:read` | execute (`item:fg:write`) | implemented (plan 1) |
-| `/item/fg/builder` (search `id` for edit) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit (with `id`): `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | implemented (plan 1a) |
+| `/item/fg?panel=create` or `?panel=edit&id=<id>` (side panel on the FG list) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit: `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | planned (plan 1a T15; the `/item/fg/builder` page route is removed) |
 | `/item/rm` (`app/(application)/item/rm/index.tsx`) | RM item list | `item:rm:read` | create, edit, bulk status (`item:rm:write`); Trash, restore, Clean Trash (`item:rm:delete`); export (`item:rm:read`) | implemented (plan 1) |
 | `/item/rm/import` | RM item import | `item:rm:read` | execute (`item:rm:write`) | implemented (plan 1) |
 
@@ -39,13 +39,15 @@ The FG and RM screens are one component set with a type parameter. Labels below 
 Floorplan: list report (DS-F), as "Daftar Produk".
 
 ```wireframe
-Finish Goods | Raw Material
-Daftar Utama | Discontinue | Sampah
-Cari SKU, nama, satuan, atau kategori | Kategori | Status | Satuan | Others | Ukuran (FG) | Gender (FG) | Atur Ulang | Muat Ulang Daftar | Import | Ekspor (CSV, Cetak PDF, pilih kolom) | Tambah @primary
-25 terpilih | Ubah Status | Tandai Others | Batal Others | CSV Terpilih | Cetak Terpilih | Batal
-SKU | Nama | Kategori | Satuan | Ukuran / Min Stock | Gender (FG) | Others | Status | Diperbarui | Aksi @table
+Finish Goods (h1) | Tambah @primary
+Daftar Utama (n) | Discontinue (n) | Sampah (n)
+Cari SKU, nama, satuan, atau kategori | Kategori | Status | Satuan | Others | Ukuran (FG) | Gender (FG) | Atur Ulang (only while a filter is active)
+Produk (374) · 25 terpilih [x] · Ubah Status · Ubah Others · … | Muat Ulang Daftar | Kolom | Ekspor ▾ (Baris Terpilih: CSV, Cetak / Semua Hasil Filter: CSV, Cetak, Pilih Kolom) | Lainnya ▾ (Import)
+[ ] SKU (bold, fixed) | Nama | Kategori | Satuan | Ukuran / Min Stock (right) | Gender (FG) | Others | Status (pill) | Diperbarui | ⋯ @table
 Paginasi @muted
 ```
+
+Sampah tab (DS-B06): no Tambah, no Import, no Ekspor or Cetak, no Kolom, no routine Muat Ulang; search, filters, and tabs stay; "Kosongkan Sampah" on the right of the toolbar; row actions "Pulihkan" and "Hapus Permanen" (destructive, last); row selection off.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -54,8 +56,8 @@ Paginasi @muted
 | Table row (FG) | `sku`, `name`, `category`, `unit`, `size`, `gender`, `status`, `updated_at` | – | `item:fg:read` | AC1 |
 | Table row (FG), Others (N8) | `is_others` | – | `item:fg:read` | AC2a |
 | Table row (RM) | `sku`, `name`, `category`, `unit`, `min_stock`, `is_others`, `status`, `updated_at` | – | `item:rm:read` | AC9 |
-| Tambah | – | FG → `/item/fg/builder`; RM → RM create dialog | write | AC1 |
-| Edit (row menu) | – | FG → `/item/fg/builder?id=<id>`; RM → RM edit dialog | write | AC3 |
+| Tambah | – | FG → FG Builder side panel (`panel=create`); RM → RM side panel | write | AC1, AC21a |
+| Ubah (row menu) | – | FG → FG Builder side panel (`panel=edit&id=<id>`); RM → RM side panel | read and write | AC3 |
 | Hapus (row menu) | `sku`, `name` | → Trash confirm → `DELETE /api/app/item/{fg,rm}/:id` | delete | AC10 |
 | Pulihkan (row menu, tab Sampah) | `sku`, `name` | → Restore confirm → `PATCH /api/app/item/{fg,rm}/:id/restore` | delete | AC10 |
 | Kosongkan Sampah (tab Sampah) | count of items in Trash | → Clean Trash confirm → `DELETE /api/app/item/{fg,rm}/trash` | delete | AC5 |
@@ -64,20 +66,44 @@ Paginasi @muted
 | Import | – | → `/item/{fg,rm}/import` | read | AC12 |
 | Empty state (DS-W05) | Headline "Belum Ada Produk" / "Belum Ada Bahan Baku"; description "Tambah item atau import CSV untuk mulai."; action Tambah (with write). Sampah: "Sampah Produk Kosong" / "Sampah Bahan Baku Kosong", description "Item yang dihapus muncul di sini.", no action | – | read | – |
 
-### FG Builder `/item/fg/builder` (plan 1a, implemented)
+### Screen design decisions (frontend-design, 2026-11-28)
+
+The first design skipped `frontend-design` (README Clarifications). These decisions follow `docs/DESIGN.md` → Screen
+Patterns, including the side-panel rule of DS-F04 (user decision 2026-11-28), and replace any older line of this file
+that differs. Audit of the built screens: plan 1a N10. Status: planned (plan 1a T13–T17).
+
+| Screen | Decision | Rules |
+|---|---|---|
+| Lists | Task: a master data editor finds FG or RM items and acts on them, daily. Floorplan: list report. Order: h1 with "Tambah" (the one primary action) beside it, tabs with counts, filter row, table | DS-F01, F02, F06, B01 |
+| Lists | One table toolbar: count and selected count with a clear control on the left, selection actions next to it ("Ubah Status", "Ubah Others"); on the right "Muat Ulang Daftar", "Kolom", "Ekspor", "Lainnya" (Import). "Ekspor" is one menu: group "Baris Terpilih" (CSV, Cetak) only with a selection, group "Semua Hasil Filter" (CSV, Cetak), and "Pilih Kolom" outside both groups because it applies to both | DS-B02, B04, `list-and-table.md` → Export |
+| Lists | SKU is the first data column, bold, not hideable (`enableHiding: false`); Ukuran, Min Stock, and the import row number right-aligned with their headers; headers written in title case in the source; Status as `StatusPill`; empty cell "—" | DS-G02, G03, W02 |
+| Lists | Row actions in one "Pilih aksi" menu (accessible name with the SKU): "Ubah Produk"/"Ubah Bahan Baku", "Ubah Status", separator, "Hapus" (destructive, ConfirmDialog "Hapus produk GOR-30?" with "Hapus" and "Batal"). Hide what the user cannot use | DS-G04, W04, O06 |
+| Lists | Sampah (DS-B06): hide Tambah, Import, Ekspor, Cetak, Kolom, routine reload; row actions "Pulihkan" (no confirmation, DS-M03) and, after a separator, "Hapus Permanen" (confirms); "Kosongkan Sampah" on the right; its confirmation names the whole Trash count of the type (from the server, not the filtered count) and says it includes items outside the filter; it shows whenever Trash has items | DS-B06, M03 |
+| Lists | Empty cases with their own text in sentence case: no item yet ("Belum ada produk", description, "Tambah" when permitted), no result ("Produk tidak ditemukan", hint, "Atur Ulang"), load failed (what failed, "Muat Ulang Daftar"), Sampah empty. Clear-search icon button: label "Kosongkan Pencarian" with a Tooltip | DS-G06, W02, W05, B05 |
+| Mass edit | "Ubah Status" and "Ubah Others" open a side panel (`Sheet`): one select with a visible label, "Pertahankan Nilai" first (preselected when values differ; the shared value when all match), the affected count, finishing action "Simpan" (success variant) enabled after a different value. Above 500 selected rows the action shows why it is unavailable | DS-F04, O02, O01, O03, B01 |
+| RM form | Side panel (`Sheet`) "Tambah Bahan Baku" / "Ubah Bahan Baku <SKU>": one column; every required field (SKU, Nama, Kategori, Satuan) shows the wrapper mark; SKU on edit as plain text; finishing action "Tambah" (create) or "Simpan" (edit), success variant, "Batal"; with changed data a close asks "Buang perubahan?" ("Buang", "Batal") | DS-F04, O01, O03, O05, W01, B01 |
+| FG Builder | Wizard in a side panel opened from the FG list (it belongs to the list, DS-F05): URL state on `/item/fg` (`panel=create` or `panel=edit&id=<id>`), so a reload reopens it; the `/item/fg/builder` page route is removed. One title "Produk Baru" / "Ubah Produk <SKU>", `Stepper` Identitas, Detail, Tinjau; the button before the summary is "Tinjau"; the read-only summary has "Ubah" per section; submit only from Tinjau: "Tambah" (create) or "Simpan" (edit), success variant; required marks on every required field; SKU on edit as plain text | DS-F04, F05, O01, O03, W01, B01 |
+| FG Builder | Unsaved-changes guard (user decision 2026-11-28): "Batal", Esc, outside click, or in-app navigation with changed data asks "Buang perubahan?" ("Buang", "Batal"); no question when nothing changed. Pattern: `features/purchase/po/use.po-unsaved-guard.ts` with `useBlocker`. A load failure in edit mode shows the Alert with "Muat Ulang" | DS-O05, G06 |
+| FG Builder | Gender and Status: radio groups; Kategori, Satuan, Ukuran: creatable comboboxes with server search | DS-O02 |
+| Import page | Wizard page (stand-alone): Unggah, Pratinjau, Jalankan; file picked through a hidden input and a "Pilih File" button; mode select with visible label "Mode Import" and options "Perbarui" (default) and "Lewati"; submit "Jalankan Import" only from Pratinjau; a failed preview reload or status poll shows its own load-failed Alert with a retry | DS-F05, G06, M05, `DESIGN.md` → Do's and Don'ts |
+| All saves | A lost answer shows the uncertain outcome (DS-M07) with `components/ui/mutation-outcome-notice.tsx` (precedent: `purchase/tracking/components/tracking-shipment-outcome.tsx`): read-only form, warning Alert "Status penyimpanan belum pasti", footer primary "Kirim Ulang", close question "Tutup tanpa memastikan status?". A resend of a create that answers SKU_TAKEN reloads the item by SKU and treats it as saved when it matches the sent values; an edit resend that answers STALE_VERSION reloads the item | DS-M07 |
+| Messages | Success toast names the object without "berhasil" ("Produk GOR-30 ditambahkan"); an error says what happened and what to do, with no code or API field name ("SKU sudah dipakai item lain. Pakai SKU lain."); the server message is shown only through the shared error mapper | DS-M01, W03 |
+| Wording | One term per meaning: "Ubah" (not "Edit"), "Ekspor" (not "Export"), "Tinjau" (not "Review"), "Kembali ke Daftar"; title case for titles, tabs, buttons, headers; sentence case for messages and empty states | DS-W01, W02 |
+
+### FG Builder (side panel on `/item/fg`; plan 1a, the panel form is planned T15)
 
 Floorplan: wizard page (DS-W), as the FG Builder of "Daftar Produk". Slice 1a has the item steps only; recipe, forecast, and supplier steps come with their slices (user, 2026-11-27). With `id`, the page loads the item and saves with `PUT`.
 
 ```wireframe
-Builder Finish Goods
-1 Identitas | 2 Detail | 3 Review
-Identitas: SKU | Nama | Kategori (pilih atau buat baru) | Satuan
-Detail: Ukuran | Gender | Others | Status | Deskripsi
-Review: ringkasan semua field
-Kembali @muted | Lanjut | Simpan @primary
+Side panel title: Produk Baru (edit: Ubah Produk <SKU>)
+Stepper: 1 Identitas | 2 Detail | 3 Tinjau
+Identitas: SKU (edit: plain text) | Nama | Kategori (combobox, creatable) | Satuan (combobox, creatable)
+Detail: Ukuran (combobox, creatable, right-aligned number) | Gender (radio: Women, Men, Unisex) | Others (checkbox) | Status (radio: Active, New Launching, Discontinue) | Deskripsi
+Tinjau: read-only summary per section, each with "Ubah" back to its step
+Footer: Batal | Kembali | Tinjau (before the summary) or Tambah @success (create) / Simpan @success (edit) on Tinjau
 ```
 
-### RM create and edit dialog
+### RM create and edit side panel
 
 Floorplan: object page in a dialog (DS-O), as the RM form. The type is fixed by the screen; the dialog shows no type field (BR1).
 
@@ -138,7 +164,7 @@ Floorplan: wizard page (DS-W), as the FG and RM import pages: upload, preview ta
 | Atur Ulang | – | clears search and filters (URL) | read | AC29 |
 | Ubah Status (row menu) | `status` | `PATCH /api/app/item/{fg,rm}/status` with one id | write | AC8 |
 | Hapus Permanen (row menu, tab Sampah) | `sku`, `name` | ConfirmDialog → `DELETE /api/app/item/{fg,rm}/:id/permanent` | delete | AC28 |
-| Tandai Others, Batal Others (selection) | count selected | `PATCH /api/app/item/{fg,rm}/others` | write | AC24 |
+| Ubah Others (selection) | count selected; select "Pertahankan Nilai" / "Aktif" / "Nonaktif" | mass-edit dialog → `PATCH /api/app/item/{fg,rm}/others` | write | AC24 |
 | Cetak PDF, Cetak Terpilih, pilih kolom | chosen columns | `POST /api/app/item/{fg,rm}/report/print` | read | AC27 |
 | Import mode (import page) | Update (default), Skip | `POST /api/app/item/{fg,rm}/import/execute` with `mode` | write | AC25 |
 | Empty states | no data: "Belum Ada Produk/Bahan Baku"; filtered: "Produk/Bahan Baku Tidak Ditemukan — Ubah kata kunci atau atur ulang filter." with Atur Ulang; Discontinue tab: "Belum Ada Produk Discontinue"; Sampah: "Sampah … Kosong"; error alert with "Muat Ulang Daftar" | – | read | – |

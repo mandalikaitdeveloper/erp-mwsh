@@ -49,7 +49,7 @@ Table: column headings, rows, paging
 - Show the reset action only while a filter is active.
 - A row click or the row title opens the object page.
 - After an edit, remove a row that no longer matches the filter. Do not leave a stale row.
-- Create in a dialog when the object passes the dialog test in `object-and-form.md`.
+- Create in a side panel when the object passes the side-panel test in `object-and-form.md`.
 - ERP pattern: `docs/DESIGN.md` → "List header with category and status tabs" and "Filter row".
 
 ## Worklist
@@ -108,7 +108,7 @@ Navigation and sections:
 - Put one form or one table in a subsection. Do not repeat the section title in its subsection.
 - A table inside a section shows up to 20 rows directly. Above that, show 10 rows and a
   "Lihat Semua (n)" action, or move the table to its own tab.
-- Edit a sub-object with fewer than 8 fields inline or in a dialog.
+- Edit a sub-object with fewer than 8 fields inline or in a side panel.
 
 Modes:
 
@@ -140,7 +140,7 @@ Use it for a long or unfamiliar create or edit task. ERP primitive: `Stepper`
 - Warn before a change in an early step deletes the data of later steps.
 - Confirm "Batal" with "Buang \<objek\> ini?" when the user entered data.
 - Show a busy state when a step loads for more than 1 second.
-- Use a wizard in a dialog only when it belongs to the page that opened it.
+- Run a wizard in a side panel when it belongs to the list that opened it; a stand-alone wizard is a page.
 
 ## Overview page
 
@@ -171,7 +171,7 @@ Use it when the user opens exactly one known object by its code or a scan.
 - Put page actions that do not finish the task at the top right.
 - Put finishing actions (save, cancel, submit) in the footer of the page or the dialog.
 - Use the full width for data-dense pages (DS-L01).
-- Use a side detail (`Sheet`) only for a list-to-detail look. Never split one object across panels.
+- Use a side panel (`Sheet`) for a list-to-detail look and for the create and edit forms of DS-F04. Never split one object across panels.
 - Never show an empty detail panel. Mark the row whose detail is open.
 
 ## Not transferred from Fiori
