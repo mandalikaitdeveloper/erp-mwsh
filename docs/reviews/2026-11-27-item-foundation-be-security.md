@@ -10,7 +10,7 @@ Scope: apps/api (`modules/application/item/**`, `config/queue.ts`, `worker.ts`, 
 Skill: backend-security-review
 Findings: none high or medium. Six low (F1–F6) and three info (I1–I3). Details in the section Findings. Disposition: F1, F4, F5, F6, I1, I2, I3 fixed; F2, F3 accepted as is.
 Remediation: commit `e34260c85` "fix(item): T13 security lows". F1 `.max(100)` on the list `search` of the base, FG, and RM item queries and the category query. F4 `withSkus` in `item-log.shared.ts`: count, as many quoted SKUs as fit in 255 characters, `dan N lainnya`. F5 `shownHeader` cuts a header at 100 characters in the two 400 messages. F6 report transaction `maxWait` 10 s + `timeout` 45 s = 55 s (below the 60 s request timeout; the 5 s margin covers the mapping and the response). I1 the worker starts every run with `emptyStatus` counters. I2 `readItemImportPreview` parses the cache with `ItemImportCacheSchema` (the BE cache schema: the shared preview response schema has no `record` field, which the worker needs); a value that fails reads as expired. I3 the lost-update tests carry `AB6`. Accepted, no code change: F2 (read key kept: the approved permission matrix `docs/modules/item/ui.md` and the RM import precedent `inventory/rm/import/import.route.ts:17`; S15: the item report and import routes follow the FG and RM routes, which have only the global limiter), F3 (README ASSUMPTION A4, accepted at Ready).
-Re-review: `bun run check:security -- --base 3a2dd7c7d --head HEAD` with the fixes at `e34260c85` and this file committed on top (the evidence commit is the HEAD that follows `e34260c85`): `security-quality: PASS (55 changed files, 1 security scope(s))`, exit 0. Tests and gates: `apps/api gate` exit 0 (conventions 0 error, arch 74 pass, `tsc` 0); `packages/shared gate` exit 0 (2054 pass, 0 fail); `apps/api test:serial src/test/item/` exit 0 (295 pass, 0 fail); `check:parity` exit 0. See the section Check.
+Re-review: `bun run check:security -- --base 3a2dd7c7d --head HEAD` run at HEAD `1955ca190` (fixes `e34260c85` + this file): `security-quality: PASS (57 changed files, 1 security scope(s))`, exit 0. One later commit corrects this line only; the scan result is the same at the final HEAD (rerun, see the section Check). Tests and gates: `apps/api gate` exit 0 (conventions 0 error, arch 74 pass, `tsc` 0); `packages/shared gate` exit 0 (2054 pass, 0 fail); `apps/api test:serial src/test/item/` exit 0 (295 pass, 0 fail); `check:parity` exit 0. See the section Check.
 Status: PASS
 
 ## Routes reviewed
@@ -193,3 +193,12 @@ Run 2, after this file was committed (`8fdf2ceb9`), exit 0:
 $ bun scripts/check-security-quality.ts --base "3a2dd7c7d" --head HEAD
 security-quality: PASS (54 changed files, 1 security scope(s))
 ```
+
+Launch 2 run, at HEAD `1955ca190`, exit 0:
+
+```
+$ bun scripts/check-security-quality.ts --base "3a2dd7c7d" --head HEAD
+security-quality: PASS (57 changed files, 1 security scope(s))
+```
+
+Other checks of launch 2, each with its exit code: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` 0 (conventions 0 error, arch 74 pass, `tsc` clean); `bun run --cwd packages/shared gate` 0 (2054 pass, 0 fail); `bun run --cwd apps/api test:serial src/test/item/` 0 (295 pass, 0 fail); `bun run check:parity` 0 (enum-parity 0 error, module-parity 0 warn).
