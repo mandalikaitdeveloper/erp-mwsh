@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { usePageTitle } from "@/components/providers/page-title";
-import { useAllChannels } from "@/features/inventory/issuance/fg/use.issuance";
-import { useActionItemIssuanceRekapReport, useItemIssuanceRekap } from "../use.issuance";
+import { useActionItemIssuanceRekapReport, useItemIssuanceAllChannels, useItemIssuanceRekap } from "../use.issuance";
 import type { ItemIssuanceType } from "../issuance.service";
 import { IssuanceRekapColumns } from "./issuance-columns";
 import { IssuanceRekapFilterRow } from "./issuance-filter-row";
@@ -21,7 +20,7 @@ export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
   const openCatat = useOpenIssuanceCatat(type);
   const rows = list.data?.items ?? [];
   // One column per channel of the lookup, in code order, so the column set does not change from page to page (ui.md).
-  const { channels: channelLookup } = useAllChannels();
+  const { channels: channelLookup } = useItemIssuanceAllChannels();
   const channels = useMemo(
     () => channelLookup.map(({ code, name }) => ({ code, name })).sort((a, b) => a.code.localeCompare(b.code)),
     [channelLookup],

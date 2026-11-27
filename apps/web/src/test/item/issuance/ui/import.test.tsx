@@ -24,8 +24,8 @@ vi.mock("@/features/item/issuance/import/use.import", () => ({
   useItemIssuanceImportStatus: vi.fn(),
 }));
 vi.mock("@/features/item/issuance/import/use.import-search", () => ({ useIssuanceImportSearch: vi.fn() }));
-vi.mock("@/features/inventory/issuance/fg/use.issuance", () => ({
-  useActiveChannels: () => ({ options: [{ value: "SHOPEE", label: "Shopee" }, { value: "TOKOPEDIA", label: "Tokopedia" }] }),
+vi.mock("@/features/item/issuance/use.issuance", () => ({
+  useItemIssuanceActiveChannels: () => ({ options: [{ value: "SHOPEE", label: "Shopee" }, { value: "TOKOPEDIA", label: "Tokopedia" }] }),
 }));
 vi.mock("@/lib/utils", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/utils")>()), downloadBlob: vi.fn() }));
 

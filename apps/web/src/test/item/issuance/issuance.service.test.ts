@@ -155,3 +155,15 @@ describe("issuanceService reports", () => {
         expect(apiFetchBlobMock.mock.calls).toEqual([]);
     });
 });
+
+describe("issuanceService channel lookup", () => {
+    it("GETs the channels of the issuance module with the window params", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 2, take: 100 });
+
+        await issuanceService.channels({ is_active: true, page: 2, take: 100 });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/issuance/channels", { searchParams: { is_active: true, page: 2, take: 100 } }],
+        ]);
+    });
+});

@@ -30,10 +30,8 @@ vi.mock("@/features/item/issuance/use.issuance", () => ({
   useActionItemIssuance: vi.fn(),
   useActionItemIssuanceReport: vi.fn(),
   useActionItemIssuanceRekapReport: vi.fn(),
-}));
-vi.mock("@/features/inventory/issuance/fg/use.issuance", () => ({
-  useActiveChannels: () => ({ options: [{ value: "SHOPEE", label: "Shopee" }, { value: "TOKOPEDIA", label: "Tokopedia" }] }),
-  useAllChannels: () => ({
+  useItemIssuanceActiveChannels: () => ({ options: [{ value: "SHOPEE", label: "Shopee" }, { value: "TOKOPEDIA", label: "Tokopedia" }] }),
+  useItemIssuanceAllChannels: () => ({
     channels: [{ code: "SHOPEE", name: "Shopee" }, { code: "TOKOPEDIA", name: "Tokopedia" }],
   }),
 }));

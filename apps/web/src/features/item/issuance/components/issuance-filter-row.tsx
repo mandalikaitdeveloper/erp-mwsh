@@ -6,7 +6,7 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useActiveChannels } from "@/features/inventory/issuance/fg/use.issuance";
+import { useItemIssuanceActiveChannels } from "../use.issuance";
 import { defaultListRange, type IssuancePeriod } from "./issuance-labels";
 import type { useIssuanceListState, useIssuanceRekapState } from "./issuance-list-state";
 
@@ -44,7 +44,7 @@ const ROW_CLASS = "grid grid-cols-2 items-start gap-2 border-b border-border p-3
 
 /** Search, month range, and channel of the tab "Per Periode" (BR12). Each change goes to the URL at once. */
 export function IssuanceListFilterRow({ state }: { state: ReturnType<typeof useIssuanceListState> }) {
-  const channels = useActiveChannels();
+  const channels = useItemIssuanceActiveChannels();
   const fallback = defaultListRange();
   const { query } = state;
   const start: IssuancePeriod = { year: query.start_year ?? fallback.start.year, month: query.start_month ?? fallback.start.month };

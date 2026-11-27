@@ -5,7 +5,7 @@ import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useActiveChannels } from "@/features/inventory/issuance/fg/use.issuance";
+import { useItemIssuanceActiveChannels } from "../../use.issuance";
 import { apiErrorCode, ApiClientError } from "@/lib/api";
 import { ImportLoadFailedAlert } from "../../../import/components/import-load-failed-alert";
 import { ISSUANCE_LIST_SEARCH, ISSUANCE_TITLE, type IssuancePeriod } from "../../components/issuance-labels";
@@ -38,7 +38,7 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
   usePageTitle(`Import ${ISSUANCE_TITLE[type]}`);
 
   const { preview, execute } = useActionItemIssuanceImport(type);
-  const channels = useActiveChannels();
+  const channels = useItemIssuanceActiveChannels();
   const [period, setPeriod] = useState<IssuancePeriod>(() => latestClosedPeriod());
   const [channel, setChannel] = useState("");
   const [fileMessage, setFileMessage] = useState<FileMessage | null>(null);

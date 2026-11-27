@@ -10,9 +10,8 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useAllChannels } from "@/features/inventory/issuance/fg/use.issuance";
 import { useSingleFlight } from "@/hooks/use-single-flight";
-import { useActionItemIssuance } from "../use.issuance";
+import { useActionItemIssuance, useItemIssuanceAllChannels } from "../use.issuance";
 import type { ItemIssuanceType } from "../issuance.service";
 import { IssuanceItemPicker, type IssuanceItemChoice } from "./issuance-item-picker";
 import type { IssuancePeriod } from "./issuance-labels";
@@ -41,7 +40,7 @@ export function IssuanceLockPanel({ type, target, onClose }: IssuanceLockPanelPr
 
 function LockPanel({ type, target, onClose }: IssuanceLockPanelProps & { target: IssuanceLockTarget }) {
   const { lock } = useActionItemIssuance(type);
-  const { channels } = useAllChannels();
+  const { channels } = useItemIssuanceAllChannels();
   const [item, setItem] = useState<IssuanceItemChoice | null>(target.item);
   const [period, setPeriod] = useState<IssuancePeriod>(target.period);
   const [channel, setChannel] = useState(target.channelCode ?? ALL_CHANNELS);

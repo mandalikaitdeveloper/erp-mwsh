@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
+import { ResponseIssuanceChannelSchema } from "@erp/shared/inventory/issuance/channel/channel.schema";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import {
@@ -11,6 +12,8 @@ import {
     useActionItemIssuanceReport,
     useActionItemIssuanceRekapReport,
     useFormItemIssuance,
+    useItemIssuanceActiveChannels,
+    useItemIssuanceAllChannels,
     useItemIssuanceEligibleItems,
     useItemIssuanceEntry,
     useItemIssuanceList,
@@ -24,6 +27,7 @@ vi.mock("@/features/item/issuance/issuance.service", () => ({
     rekap: vi.fn(),
     entry: vi.fn(),
     eligibleItems: vi.fn(),
+    channels: vi.fn(),
     save: vi.fn(),
     lock: vi.fn(),
     reportCsv: vi.fn(),
@@ -173,5 +177,38 @@ describe("item issuance report hooks", () => {
 
         expect(vi.mocked(issuanceService.rekapReportCsv).mock.calls).toEqual([["rm", body]]);
         expect(vi.mocked(downloadTableReportCsv).mock.calls).toEqual([[blob, "rekap-pengeluaran-item-rm.csv"]]);
+    });
+});
+
+describe("item issuance channel lookup hooks", () => {
+    // Built through the shared response schema, so the fake has the shape the server sends (L275).
+    const channel = (id: number, code: string, name: string, is_active = true) =>
+        ResponseIssuanceChannelSchema.parse({ id, code, name, is_active, created_at: "2026-11-01T00:00:00.000Z" });
+
+    it("active channels load every page and map to select options", async () => {
+        vi.mocked(issuanceService.channels)
+            .mockResolvedValueOnce({ items: [channel(1, "SHOPEE", "Shopee")], total: 101, page: 1, take: 100, query: {} })
+            .mockResolvedValueOnce({ items: [channel(2, "TOKOPEDIA", "Tokopedia")], total: 101, page: 2, take: 100, query: {} });
+
+        const { result } = setup(() => useItemIssuanceActiveChannels());
+
+        await waitFor(() => expect(result.current.options).toEqual([
+            { value: "SHOPEE", label: "Shopee" }, { value: "TOKOPEDIA", label: "Tokopedia" },
+        ]));
+        expect(vi.mocked(issuanceService.channels).mock.calls).toEqual([
+            [{ is_active: true, page: 1, take: 100 }],
+            [{ is_active: true, page: 2, take: 100 }],
+        ]);
+    });
+
+    it("all channels send no active filter and return the rows", async () => {
+        vi.mocked(issuanceService.channels).mockResolvedValueOnce({
+            items: [channel(1, "SHOPEE", "Shopee"), channel(3, "LAMA", "Lama", false)], total: 2, page: 1, take: 100, query: {},
+        });
+
+        const { result } = setup(() => useItemIssuanceAllChannels());
+
+        await waitFor(() => expect(result.current.channels.map((entry) => entry.code)).toEqual(["SHOPEE", "LAMA"]));
+        expect(vi.mocked(issuanceService.channels).mock.calls).toEqual([[{ page: 1, take: 100 }]]);
     });
 });

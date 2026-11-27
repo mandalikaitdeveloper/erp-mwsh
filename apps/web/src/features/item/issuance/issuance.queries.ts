@@ -1,4 +1,5 @@
-import { queryOptions, skipToken } from "@tanstack/react-query";
+import { nextListPage } from "@erp/shared/lib/boundary";
+import { infiniteQueryOptions, queryOptions, skipToken } from "@tanstack/react-query";
 import type {
   QueryItemIssuanceDTO,
   QueryItemIssuanceEntryDTO,
@@ -31,5 +32,13 @@ export const itemIssuanceQueries = {
     queryOptions({
       queryKey: [ITEM_ISSUANCE_KEY, type, "items", params],
       queryFn: params ? () => issuanceService.eligibleItems(type, params) : skipToken,
+    }),
+  // Every page of the channel lookup; the hooks load the pages until the last one (100 per page).
+  channels: (params: { is_active?: boolean } = {}) =>
+    infiniteQueryOptions({
+      queryKey: [ITEM_ISSUANCE_KEY, "channels", params],
+      initialPageParam: 1,
+      queryFn: ({ pageParam }) => issuanceService.channels({ ...params, page: pageParam, take: 100 }),
+      getNextPageParam: (lastPage) => nextListPage(lastPage),
     }),
 };

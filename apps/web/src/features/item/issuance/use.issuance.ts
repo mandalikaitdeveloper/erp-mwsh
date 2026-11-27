@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Option } from "@/components/ui/form/select";
 import { useSetAtom } from "jotai";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
@@ -46,6 +48,27 @@ export function useItemIssuanceEntry(type: ItemIssuanceType, params: QueryItemIs
 
 export function useItemIssuanceEligibleItems(type: ItemIssuanceType, params: QueryItemIssuanceItemsDTO | undefined) {
   return useQuery(itemIssuanceQueries.eligibleItems(type, params));
+}
+
+function useChannelPages(is_active?: boolean) {
+  const q = useInfiniteQuery(itemIssuanceQueries.channels(is_active === undefined ? {} : { is_active }));
+  useEffect(() => {
+    if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
+  }, [q.fetchNextPage, q.hasNextPage, q.isFetchingNextPage]);
+  const channels = useMemo(() => q.data?.pages.flatMap((page) => page.items) ?? [], [q.data]);
+  return { channels, isLoading: q.isLoading || q.isFetchingNextPage, isError: q.isError };
+}
+
+/** Active channels as select options (filters, import page). */
+export function useItemIssuanceActiveChannels() {
+  const { channels, isLoading, isError } = useChannelPages(true);
+  const options = useMemo<Option[]>(() => channels.map((entry) => ({ value: entry.code, label: entry.name })), [channels]);
+  return { options, isLoading, isError };
+}
+
+/** Every channel, active or not (lock panel, rekap page). */
+export function useItemIssuanceAllChannels() {
+  return useChannelPages();
 }
 
 function useInvalidateItemIssuance() {

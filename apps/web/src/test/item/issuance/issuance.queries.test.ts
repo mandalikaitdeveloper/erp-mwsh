@@ -6,6 +6,7 @@ vi.mock("@/lib/api", () => ({
     apiFetchBlob: vi.fn(),
 }));
 
+import { ResponseIssuanceChannelSchema } from "@erp/shared/inventory/issuance/channel/channel.schema";
 import { apiFetch } from "@/lib/api";
 import { ITEM_ISSUANCE_KEY, itemIssuanceQueries } from "@/features/item/issuance/issuance.queries";
 
@@ -51,5 +52,30 @@ describe("item issuance query gate", () => {
         await options.queryFn({} as never);
 
         expect(apiFetchMock.mock.calls).toEqual([["/item/issuance/rm", { searchParams: LIST }]]);
+    });
+});
+
+describe("item issuance channel lookup query", () => {
+    const CHANNEL = ResponseIssuanceChannelSchema.parse({ id: 1, code: "SHOPEE", name: "Shopee", is_active: true, created_at: "2026-11-01T00:00:00.000Z" });
+
+    it("nests the key under the root and splits the active filter from all channels", () => {
+        expect(itemIssuanceQueries.channels({ is_active: true }).queryKey).toEqual([ITEM_ISSUANCE_KEY, "channels", { is_active: true }]);
+        expect(itemIssuanceQueries.channels().queryKey).toEqual([ITEM_ISSUANCE_KEY, "channels", {}]);
+    });
+
+    it("fetches page 1 with take 100 and asks for the next page while the total is larger", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [CHANNEL], total: 150, page: 1, take: 100 });
+        const options = itemIssuanceQueries.channels({ is_active: true });
+        if (typeof options.queryFn !== "function") throw new Error("channels query must have a queryFn");
+
+        // reason: the factory's queryFn reads only pageParam of the QueryFunctionContext
+        const page = await options.queryFn({ pageParam: 1 } as never);
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/issuance/channels", { searchParams: { is_active: true, page: 1, take: 100 } }],
+        ]);
+        expect(options.initialPageParam).toBe(1);
+        expect(options.getNextPageParam(page, [page], 1, [1])).toBe(2);
+        expect(options.getNextPageParam({ ...page, total: 100 }, [page], 1, [1])).toBeUndefined();
     });
 });

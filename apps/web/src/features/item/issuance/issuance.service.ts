@@ -34,6 +34,8 @@ import {
   type ResponseItemIssuanceReportFgDTO,
   type ResponseItemIssuanceReportRmDTO,
 } from "@erp/shared/item/issuance/issuance.report.schema";
+import type { PaginatedResponse } from "@erp/shared";
+import type { ResponseIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 
 // URL segment of the item type: `/api/app/item/issuance/{type}/...` (docs/modules/item/issuance/api.md).
@@ -57,6 +59,15 @@ export const entry = (
 // The Catat page and the lock panel pick an item here (`:write`, N8).
 export const eligibleItems = (type: ItemIssuanceType, params: QueryItemIssuanceItemsDTO): Promise<ResponseItemIssuanceLookupDTO[]> =>
   apiFetch<ResponseItemIssuanceLookupDTO[]>(`${base(type)}/items`, { searchParams: params });
+
+// Channel lookup of the filters, the lock panel, and the import page. The endpoint stays in the issuance module;
+// after the be merge its `requireAnyPerm` takes the new read keys (plan N3).
+type ChannelLookupParams = { is_active?: boolean; page?: number; take?: number };
+
+export const channels = (
+  params: ChannelLookupParams = {},
+): Promise<PaginatedResponse<ResponseIssuanceChannelDTO, ChannelLookupParams>> =>
+  apiFetch<PaginatedResponse<ResponseIssuanceChannelDTO, ChannelLookupParams>>("/inventory/issuance/channels", { searchParams: params });
 
 // ─── WRITE ─────────────────────────────────────────────────────────
 // Absolute values: a repeat gives the same result (BR1). A lost answer becomes ApiOutcomeUnknownError.
