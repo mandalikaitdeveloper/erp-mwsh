@@ -350,3 +350,8 @@ Historical menu search review replies and ledger rows retain their original iden
 | L320 | 2026-11-26 | tooling | Decide a protected-path rule from the changed paths under the folder, not from parsed content. | protected path, label check, ci, git diff, golden fixtures, check:golden | folded → docs/ai-development-flow.md |
 | L321 | 2026-11-26 | database | Take an advisory lock on the checked key inside a guard trigger before it reads other rows. | trigger, guard, race, advisory, D13, lookup, check | active |
 | L322 | 2026-11-26 | process | Before a design sets a format rule on a stored column, query its value shapes in a dev database clone. | format, legacy, data, distribution, schema, discovery, live-qa, regex | active |
+| L323 | 2026-11-27 | security | Keep one final Status line in a security evidence file; earlier sections write Section result instead. | check:security, evidence, Status, re-review, FAIL, frontend-security-review | active |
+| L324 | 2026-11-27 | frontend | Return every known key from validateSearch, undefined when invalid; a parent route merges the raw search. | validateSearch, parent, merge, search, undefined, FD04, router, 422 | active |
+| L325 | 2026-11-27 | process | Make live QA specs judge every Expected sentence; the orchestrator rechecks each FAIL and one screenshot per batch. | qa, live, browser, haiku, worker, PASS, FAIL, spec, black | active |
+| L326 | 2026-11-27 | process | Write the ui.md Screen design decisions from frontend-design before any Elements table. | frontend-design, Fiori, ui.md, feature-design, Screen | active |
+| L327 | 2026-11-27 | process | When a module replaces old modules, list each old behavior from code as a BR or a non-goal. | replace, old | active |
