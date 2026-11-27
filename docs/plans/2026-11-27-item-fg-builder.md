@@ -154,3 +154,4 @@ Notes:
 | review | CODE T23 r1 launch | codex:gpt-6-luna medium | 1717da48b | Orca `ctx_442d252b0a7f` (QA-fix delta loop) | running | – |
 | qa | QA R2 launch | claude:haiku | 1717da48b | Orca `ctx_46f4c1c843ab`: toast texts T1–T4 | running | – |
 | review | CODE T23 r1 | codex:gpt-6-luna medium | 1717da48b | Orca `ctx_442d252b0a7f`; `docs/reviews/2026-11-28-item-t23-code-r1.md` | APPROVED | no finding; the CODE review now covers the head code |
+| qa | QA R2 | claude:haiku | 1717da48b | Orca `ctx_46f4c1c843ab`; /tmp/items-fg-rm/qa/results-R2.json | 7 PASS | T23 toasts live (Ubah, Hapus, Pulihkan Bahan Baku; Ubah Others; Ubah Status with counts). Orchestrator checked `R2-T4-newlaunching.png` (toast and cleared selection). Test data back to the start state |
