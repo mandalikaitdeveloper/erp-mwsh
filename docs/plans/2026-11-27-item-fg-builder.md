@@ -132,3 +132,8 @@ Notes:
 | review | CODE N10 r1 | codex:gpt-6-luna medium | c10b5f50f | Orca `ctx_53e1f8a7e2f3`; `docs/reviews/2026-11-28-item-n10-code-r1.md` | REVISE | F1 medium (auth imports item atom: cycle, FT07) accepted → T20 |
 | qa | QA A2 launch | claude:haiku | c10b5f50f | Orca `ctx_483fe8d9173a`, 21 cases on the N10 screens, SKU prefix Q2- | running | – |
 | fe | T20 launch | claude:haiku | c10b5f50f | Orca `ctx_3294bb3055e4` in fe2: remove the refresh atom (list owns the state), revert the F-4 auth line, toasts name the SKU | running | – |
+| fe | T20 | claude:haiku | c10b5f50f → 5d8038cf7, b18c7b524; merged d34789237 | Orca `ctx_3294bb3055e4`; gate, test:ui, verify-greps, parity, check:security PASS; orchestrator rerun: item test:ui 174, item logic 161 pass | succeeded | Atom removed, list owns the notice state, F-4 auth line reverted, toasts name the SKU |
+| review | CODE N10 r2 | codex:gpt-6-luna medium | d34789237 | Orca `ctx_e45647b5c6f9`; `docs/reviews/2026-11-28-item-n10-code-r2.md` | APPROVED | F1 closed, no new finding |
+| qa | QA A2 | claude:haiku | c10b5f50f (servers on the feature worktree) | Orca `ctx_483fe8d9173a`; /tmp/items-fg-rm/qa/results-A2.json | 20 PASS, 1 FAIL | A16 FAIL: `size=abc` leaks through the parent search merge (API log 422) → T21. A10 observation: selection stays after the rows leave the view → T21. A1 toasts are pre-T20 text (fixed in T20). A20 F-1 live PASS |
+| fe | T21 launch | claude:haiku | d34789237 | Orca `ctx_5a305938131d` in fe2: validator returns every known key, router-level RED test, clear selection after mass edit | running | – |
+| qa | QA B2 launch | claude:haiku | d34789237 | Orca `ctx_f49e501eeaaa`: import, export, print | running | – |
