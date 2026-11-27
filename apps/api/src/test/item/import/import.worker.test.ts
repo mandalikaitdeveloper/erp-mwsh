@@ -41,9 +41,9 @@ const trash = (id: string) => prisma.item.update({ where: { id }, data: { delete
 const bySku = (sku: string) => prisma.item.findUniqueOrThrow({ where: { sku } });
 
 // Preview, execute, and run the queued job the way the worker process does.
-const run = async (type: Type, content: string) => {
+const run = async (type: Type, content: string, mode: "update" | "skip" = "update") => {
     const preview = await importService.preview(type, Buffer.from(content), ACTOR);
-    await importService.execute(type, preview.import_id, ACTOR);
+    await importService.execute(type, preview.import_id, ACTOR, mode);
     const job = await itemImportQueue.getJob(preview.import_id);
     await processItemImportJob(job!);
     return { preview, status: await importService.getStatus(type, preview.import_id, ACTOR) };
@@ -120,7 +120,7 @@ describe.each(["FG", "RM"] as const)("%s item import worker", (type) => {
         expect((await bySku(b.sku)).version).toBe(b.version);
         const aRow = await bySku(a.sku);
         expect([aRow.size_id !== null, aRow.gender, aRow.min_stock === null ? null : Number(aRow.min_stock), aRow.is_others])
-            .toEqual(type === "FG" ? [true, "WOMEN", null, null] : [false, null, 5, false]);
+            .toEqual(type === "FG" ? [true, "WOMEN", null, false] : [false, null, 5, false]);
     });
 
     test("a SKU that a parallel writer takes between the lock and the insert is a row error; the other rows are written (D13)", async () => {
@@ -232,6 +232,79 @@ describe.each(["FG", "RM"] as const)("%s item import worker", (type) => {
     });
 });
 
+describe.each(["FG", "RM"] as const)("%s import mode and OTHERS (BR6, BR23)", (type) => {
+    const withOthers = (sku: string, others: string): string[] => {
+        const cells = row(type, sku);
+        cells[ITEM_CSV_COLUMNS[type].indexOf("OTHERS")] = others;
+        return cells;
+    };
+
+    test("OTHERS: TRUE and FALSE are stored; an empty cell is false on a new row and keeps the stored value on an update", async () => {
+        const keep = await seed(type, `${PREFIX}KEEP`);
+        const flip = await seed(type, `${PREFIX}FLIP`);
+        await prisma.item.updateMany({ where: { id: { in: [keep.id, flip.id] } }, data: { is_others: true } });
+
+        const { status } = await run(type, csv(type, [
+            withOthers(`${PREFIX}NEW-ON`, "TRUE"),
+            withOthers(`${PREFIX}NEW-OFF`, "FALSE"),
+            withOthers(`${PREFIX}NEW-EMPTY`, ""),
+            withOthers(keep.sku, ""),
+            withOthers(flip.sku, "FALSE"),
+        ]));
+
+        expect(status).toMatchObject({ state: "completed", created: 3, updated: 2, failed: 0 });
+        const stored = await prisma.item.findMany({ where: { sku: { startsWith: PREFIX } }, orderBy: { sku: "asc" }, select: { sku: true, is_others: true } });
+        expect(stored.map((item) => [item.sku, item.is_others])).toEqual([
+            [`${PREFIX}FLIP`, false],
+            [`${PREFIX}KEEP`, true],
+            [`${PREFIX}NEW-EMPTY`, false],
+            [`${PREFIX}NEW-OFF`, false],
+            [`${PREFIX}NEW-ON`, true],
+        ]);
+    });
+
+    test("AC25: Skip mode creates only the new SKU and skips a live and a trashed SKU without a row error", async () => {
+        const live = await seed(type, `${PREFIX}AAA`, `${PREFIX}Live name`);
+        const old = await seed(type, `${PREFIX}OLD`, `${PREFIX}Old name`);
+        await trash(old.id);
+
+        const { preview, status } = await run(type, csv(type, [
+            row(type, live.sku, `${PREFIX}Changed`),
+            row(type, old.sku, `${PREFIX}Changed`),
+            row(type, `${PREFIX}NEW`),
+        ]), "skip");
+
+        expect(preview).toMatchObject({ total: 3, create: 1, update: 1, restore: 1, invalid: 0 });
+        expect(status).toMatchObject({ state: "completed", total: 3, processed: 3, created: 1, updated: 0, restored: 0, failed: 0, errors: [] });
+        expect(await bySku(`${PREFIX}NEW`)).toMatchObject({ type, deleted_at: null, version: 1 });
+        expect(await bySku(live.sku)).toMatchObject({ name: `${PREFIX}Live name`, version: live.version, deleted_at: null });
+        const stillTrashed = await bySku(old.sku);
+        expect(stillTrashed).toMatchObject({ name: `${PREFIX}Old name`, version: old.version });
+        expect(stillTrashed.deleted_at).not.toBeNull();
+    });
+
+    test("Skip mode still reports a SKU of the other type as a row error", async () => {
+        const other = await seed(OTHER[type], `${PREFIX}GOR-30`);
+
+        const { status } = await run(type, csv(type, [row(type, other.sku), row(type, `${PREFIX}NEW`)]), "skip");
+
+        expect(status).toMatchObject({ state: "completed", created: 1, failed: 1 });
+        expect(status.errors).toEqual([{ row: 2, sku: other.sku, message: expect.stringContaining(OTHER[type]) }]);
+    });
+
+    test("Skip mode skips a SKU that a parallel writer took after the preview, without a row error", async () => {
+        const preview = await importService.preview(type, Buffer.from(csv(type, [row(type, `${PREFIX}RACE`), row(type, `${PREFIX}FREE`)])), ACTOR);
+        await seed(type, `${PREFIX}RACE`, `${PREFIX}Winner`);
+        await importService.execute(type, preview.import_id, ACTOR, "skip");
+        await processItemImportJob((await itemImportQueue.getJob(preview.import_id))!);
+
+        const status = await importService.getStatus(type, preview.import_id, ACTOR);
+
+        expect(status).toMatchObject({ state: "completed", created: 1, updated: 0, failed: 0 });
+        expect((await bySku(`${PREFIX}RACE`)).name).toBe(`${PREFIX}Winner`);
+    });
+});
+
 describe("AC14 import half: an exported file imports again", () => {
     test("3 FG items exported by the report route preview as 3 update rows without errors, and execute keeps the values", async () => {
         const skus = [`${PREFIX}E1`, `${PREFIX}E2`, `${PREFIX}E3`];
@@ -250,6 +323,26 @@ describe("AC14 import half: an exported file imports again", () => {
         expect(status).toMatchObject({ state: "completed", updated: 3, failed: 0 });
         expect((await bySku(skus[0]!)).name).toBe(`${PREFIX}=Formula ${skus[0]}`);
     });
+
+    test("an FG export keeps Others on both ways: an item with Others on exports TRUE and imports back with Others on", async () => {
+        const on = await seed("FG", `${PREFIX}O-ON`);
+        const off = await seed("FG", `${PREFIX}O-OFF`);
+        await prisma.item.update({ where: { id: on.id }, data: { is_others: true } });
+        const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["item:fg:read"], is_system: false, email: ACTOR });
+        const exported = await app.request("/api/app/item/fg/report/csv", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ scope: "ALL", query: { search: `${PREFIX}O-` } }),
+        });
+        const content = (await exported.text()).replace(/^﻿/, "");
+        await prisma.item.update({ where: { id: on.id }, data: { is_others: false } });
+        await prisma.item.update({ where: { id: off.id }, data: { is_others: true } });
+
+        const { status } = await run("FG", content);
+
+        expect(status).toMatchObject({ state: "completed", updated: 2, failed: 0 });
+        expect([(await bySku(on.sku)).is_others, (await bySku(off.sku)).is_others]).toEqual([true, false]);
+    });
 });
 
 describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (type) => {
@@ -263,7 +356,7 @@ describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (t
         size: type === "FG" ? SIZE + (index % 2) : null,
         gender: type === "FG" ? "UNISEX" : null,
         min_stock: type === "RM" ? 1 : null,
-        is_others: type === "RM" ? false : null,
+        is_others: false,
     });
 
     // 40% new, 40% live, 20% in Trash: the same mix at every batch size.

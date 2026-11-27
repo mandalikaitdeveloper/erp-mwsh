@@ -14,7 +14,7 @@ import {
     describeItemUpdate,
     describePermanentDelete,
 } from "../shared/item-log.shared.js";
-import { reportItemCsv } from "../shared/item-report.shared.js";
+import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item-report.shared.js";
 import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
 import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
@@ -85,6 +85,13 @@ export const reportCsvRMItemHandler = async (c: Context) => {
     const data = await reportItemCsv("RM", request);
     await logActivity(c, "CREATE", describeItemReport("RM", request));
     return csvResponse(data, "rm-item-report.csv");
+};
+
+export const reportPrintRMItemHandler = async (c: Context) => {
+    const request = getValidated<RequestReportRmItemDTO>(c, "json");
+    const data = await reportItemRows("RM", request);
+    await logActivity(c, "CREATE", describeItemPrint("RM", request));
+    return sendSuccess(c, data, 200);
 };
 
 export const bulkOthersRMItemHandler = async (c: Context) => {

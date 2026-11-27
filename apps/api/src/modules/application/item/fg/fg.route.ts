@@ -14,6 +14,7 @@ import {
     listFGItemsHandler,
     permanentDeleteFGItemHandler,
     reportCsvFGItemHandler,
+    reportPrintFGItemHandler,
     restoreFGItemHandler,
     trashFGItemHandler,
     updateFGItemHandler,
@@ -54,6 +55,17 @@ fgRoute.post(
     }),
     validate("json", RequestReportFgItemSchema),
     reportCsvFGItemHandler,
+);
+// S06: the body limit comes before `validate`, so an oversized body answers 413 first.
+fgRoute.post(
+    "/report/print",
+    requirePerm(PERMISSIONS.item.fgRead),
+    bodyLimit({
+        maxSize: REPORT_MAX_BODY_BYTES,
+        onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); },
+    }),
+    validate("json", RequestReportFgItemSchema),
+    reportPrintFGItemHandler,
 );
 
 fgRoute.get("/", requirePerm(PERMISSIONS.item.fgRead), validate("query", QueryFgItemSchema), listFGItemsHandler);

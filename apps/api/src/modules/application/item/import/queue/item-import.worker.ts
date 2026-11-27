@@ -50,7 +50,7 @@ const addErrors = (status: ItemImportStatusDTO, errors: ItemImportRowError[]): v
 };
 
 export async function processItemImportJob(job: Job<ItemImportJobPayload>): Promise<ItemImportStatusDTO> {
-    const { import_id, type, actorEmail } = ItemImportJobPayloadSchema.parse(job.data);
+    const { import_id, type, mode, actorEmail } = ItemImportJobPayloadSchema.parse(job.data);
 
     const token = crypto.randomUUID();
     const lock = itemImportLockKey(import_id);
@@ -65,7 +65,7 @@ export async function processItemImportJob(job: Job<ItemImportJobPayload>): Prom
         // A retry resumes at the first batch that the status did not count.
         const status = (await readItemImportStatus(import_id, actorEmail))?.status ?? emptyStatus(cache);
         status.state = "running";
-        await writeItemImportStatus(import_id, actorEmail, { type, status });
+        await writeItemImportStatus(import_id, actorEmail, { type, mode, status });
 
         // A row that failed the preview is a row error of the run; the other rows go to the batches.
         for (let start = status.processed; start < cache.rows.length; start += IMPORT_BATCH_SIZE) {
@@ -74,8 +74,8 @@ export async function processItemImportJob(job: Job<ItemImportJobPayload>): Prom
             const batch = slice.flatMap((row) => (row.record ? [{ row: row.row, record: row.record }] : []));
             try {
                 const outcome = batch.length === 0
-                    ? { created: 0, updated: 0, restored: 0, errors: [] }
-                    : await prisma.$transaction((tx) => bulkUpsertItemBatch(tx, type, batch, actorEmail), { maxWait: 10_000, timeout: 60_000 });
+                    ? { created: 0, updated: 0, restored: 0, skipped: 0, errors: [] }
+                    : await prisma.$transaction((tx) => bulkUpsertItemBatch(tx, type, batch, actorEmail, mode), { maxWait: 10_000, timeout: 60_000 });
                 status.created += outcome.created;
                 status.updated += outcome.updated;
                 status.restored += outcome.restored;
@@ -86,11 +86,11 @@ export async function processItemImportJob(job: Job<ItemImportJobPayload>): Prom
                 addErrors(status, slice.map((row) => ({ row: row.row, sku: row.sku, message: row.record ? BATCH_FAILED_MESSAGE : row.errors.join("; ") })));
             }
             status.processed = Math.min(start + slice.length, cache.rows.length);
-            await writeItemImportStatus(import_id, actorEmail, { type, status });
+            await writeItemImportStatus(import_id, actorEmail, { type, mode, status });
         }
 
         status.state = "completed";
-        await writeItemImportStatus(import_id, actorEmail, { type, status });
+        await writeItemImportStatus(import_id, actorEmail, { type, mode, status });
         return status;
     } finally {
         await redisClient.eval(RELEASE_LOCK, 1, lock, token);
@@ -116,7 +116,7 @@ export const createItemImportWorker = () => {
             const stored = await readItemImportStatus(payload.import_id, payload.actorEmail);
             if (!stored) return;
             await writeItemImportStatus(payload.import_id, payload.actorEmail, {
-                type: stored.type,
+                ...stored,
                 status: { ...stored.status, state: "failed", failed_reason: FAILED_REASON },
             });
         } catch (writeError) {

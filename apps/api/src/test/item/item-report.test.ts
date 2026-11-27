@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, ItemImportFgRowSchema, ItemImportRmRowSchema } from "@erp/shared/item/import/import.schema";
+import { ResponseTableReportSchema } from "@erp/shared/report/report.schema";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
@@ -249,5 +250,143 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         expect(logs).toHaveLength(1);
         expect(logs[0]!.activity).toBe("CREATE");
         expect(logs[0]!.description).toBe(`Report ${key} item: csv, scope=ALL, columns=default`);
+    });
+});
+
+// T28: POST /report/print (BR25, AC27, S06, S18) and the list order of the report (BR11).
+
+const printUrl = (type: Type) => `/api/app/item/${LOWER[type]}/report/print`;
+const printPost = (type: Type, body: unknown, token: string | null = tokens[`${LOWER[type]}Read`]!) =>
+    app.request(printUrl(type), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body),
+    });
+const dataOf = async (response: Response) =>
+    ResponseTableReportSchema.parse(((await response.json()) as { data: unknown }).data);
+
+describe.each(["FG", "RM"] as const)("%s item report print", (type) => {
+    const key = LOWER[type];
+
+    test("401 without a token", async () => {
+        expect((await printPost(type, { scope: "ALL" }, null)).status).toBe(401);
+    });
+
+    test("403 for a write-only token and for the read key of the other type, and no log row", async () => {
+        const writeOnly = await printPost(type, { scope: "ALL" }, tokens[`${key}Write`]!);
+        const otherType = await printPost(type, { scope: "ALL" }, tokens[`${LOWER[OTHER[type]]}Read`]!);
+
+        expect([writeOnly.status, otherType.status]).toEqual([403, 403]);
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(0);
+    });
+
+    test("AC27: 2 selected items and the columns SKU and NAME print 2 rows and 2 columns, and write one activity row", async () => {
+        const a = await seed(type, `${PREFIX}P-A`);
+        await seed(type, `${PREFIX}P-B`);
+        const c = await seed(type, `${PREFIX}P-C`);
+
+        const response = await printPost(type, { scope: "SELECTED", selected_ids: [a.id, c.id], columns: ["sku", "name"], query: { sortBy: "sku", sortOrder: "asc" } });
+
+        expect(response.status).toBe(200);
+        const report = await dataOf(response);
+        expect(report).toEqual({
+            title: `Item ${type}`,
+            columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "NAME" }],
+            rows: [{ sku: a.sku, name: a.name }, { sku: c.sku, name: c.name }],
+            total: 2,
+        });
+        const logs = await prisma.loggingActivity.findMany({ where: { email: ACTOR } });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]!).toMatchObject({ activity: "CREATE", description: `Report ${key} item: print, scope=SELECTED, columns=2` });
+        expect(logs[0]!.description).not.toContain(PREFIX);
+    });
+
+    test("ALL prints the import columns of the type by default, with the list filters, and writes the print log text", async () => {
+        const live = await seed(type, `${PREFIX}P-LIVE`);
+        const stop = await seed(type, `${PREFIX}P-STOP`);
+        await prisma.item.update({ where: { id: stop.id }, data: { status: "DISCONTINUE" } });
+
+        const report = await dataOf(await printPost(type, { scope: "ALL", query: { search: PREFIX } }));
+
+        expect(report.columns.map((column) => column.label)).toEqual([...ITEM_CSV_COLUMNS[type]]);
+        expect(report.rows.map((row) => row.sku)).toEqual([live.sku]);
+        expect((await prisma.loggingActivity.findFirstOrThrow({ where: { email: ACTOR } })).description).toBe(
+            `Report ${key} item: print, scope=ALL, columns=default`,
+        );
+    });
+
+    test("ALL orders by the category name, ascending and descending, and breaks ties by id", async () => {
+        const make = (sku: string, category: string) =>
+            type === "FG"
+                ? createItem({ type: "FG", data: { sku, name: sku, category, unit: UNIT, size: SIZE, gender: "WOMEN" } }, "seed@test.local")
+                : createItem({ type: "RM", data: { sku, name: sku, category, unit: UNIT } }, "seed@test.local");
+        await make(`${PREFIX}K-1`, `${PREFIX}Mmm`);
+        await make(`${PREFIX}K-2`, `${PREFIX}Aaa`);
+        await make(`${PREFIX}K-3`, `${PREFIX}Zzz`);
+
+        const asc = await dataOf(await printPost(type, { scope: "ALL", query: { search: PREFIX, sortBy: "category", sortOrder: "asc" }, columns: ["sku", "category"] }));
+        const desc = await dataOf(await printPost(type, { scope: "ALL", query: { search: PREFIX, sortBy: "category", sortOrder: "desc" }, columns: ["sku"] }));
+
+        expect(asc.rows.map((row) => row.sku)).toEqual([`${PREFIX}K-2`, `${PREFIX}K-1`, `${PREFIX}K-3`]);
+        expect(desc.rows.map((row) => row.sku)).toEqual([`${PREFIX}K-3`, `${PREFIX}K-1`, `${PREFIX}K-2`]);
+    });
+
+    test("SELECTED orders by the category name too", async () => {
+        const make = (sku: string, category: string) =>
+            type === "FG"
+                ? createItem({ type: "FG", data: { sku, name: sku, category, unit: UNIT, size: SIZE, gender: "WOMEN" } }, "seed@test.local")
+                : createItem({ type: "RM", data: { sku, name: sku, category, unit: UNIT } }, "seed@test.local");
+        const m = await make(`${PREFIX}K-1`, `${PREFIX}Mmm`);
+        const a = await make(`${PREFIX}K-2`, `${PREFIX}Aaa`);
+
+        const { rows } = await dataOf(await printPost(type, { scope: "SELECTED", selected_ids: [m.id, a.id], query: { sortBy: "category", sortOrder: "asc" }, columns: ["sku"] }));
+
+        expect(rows.map((row) => row.sku)).toEqual([a.sku, m.sku]);
+    });
+
+    test("409 for a stale selection and no log row", async () => {
+        const own = await seed(type, `${PREFIX}P-OWN`);
+        const gone = await seed(type, `${PREFIX}P-GONE`);
+        await prisma.item.update({ where: { id: gone.id }, data: { deleted_at: new Date() } });
+
+        const stale = await printPost(type, { scope: "SELECTED", selected_ids: [own.id, gone.id] });
+
+        expect(stale.status).toBe(409);
+        expect(((await stale.json()) as { message: string }).message).toBe("Pilihan data berubah. Refresh dan pilih ulang.");
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(0);
+    });
+
+    test("422 for a column of the other type, paging fields, and an empty selection", async () => {
+        const foreignColumn = type === "FG" ? "min_stock" : "size";
+
+        const statuses = [
+            (await printPost(type, { scope: "ALL", columns: ["sku", foreignColumn] })).status,
+            (await printPost(type, { scope: "ALL", query: { page: 2 } })).status,
+            (await printPost(type, { scope: "SELECTED", selected_ids: [] })).status,
+        ];
+
+        expect(statuses).toEqual([422, 422, 422]);
+    });
+
+    test("S06: 413 for a body over 16 MiB, before validation and before any log row", async () => {
+        const response = await app.request(printUrl(type), {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${tokens[`${key}Read`]!}` },
+            body: JSON.stringify({ scope: "ALL", query: { search: "x".repeat(17 * 1024 * 1024) } }),
+        });
+
+        expect(response.status).toBe(413);
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(0);
+    });
+});
+
+describe("CSV order by category", () => {
+    test("the CSV of ALL sorts by the category name, not by the object (FG)", async () => {
+        await createItem({ type: "FG", data: { sku: `${PREFIX}Q-1`, name: "q1", category: `${PREFIX}Mmm`, unit: UNIT, size: SIZE, gender: "WOMEN" } }, "seed@test.local");
+        await createItem({ type: "FG", data: { sku: `${PREFIX}Q-2`, name: "q2", category: `${PREFIX}Aaa`, unit: UNIT, size: SIZE, gender: "WOMEN" } }, "seed@test.local");
+
+        const { rows } = await readCsv(await post("FG", { scope: "ALL", query: { search: PREFIX, sortBy: "category", sortOrder: "asc" }, columns: ["sku"] }));
+
+        expect(rows.slice(1).map((row) => row[0])).toEqual([`${PREFIX}Q-2`, `${PREFIX}Q-1`]);
     });
 });

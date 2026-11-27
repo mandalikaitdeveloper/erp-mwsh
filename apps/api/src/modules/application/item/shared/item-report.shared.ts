@@ -10,7 +10,7 @@ import {
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
-import { buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
+import { buildOrderBy, buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
 
 // CSV export of FG and RM items (BR11, S18). The columns are the import columns of the type, so an
 // export file imports again. The controller owns the activity log (A04).
@@ -54,9 +54,10 @@ const chunk = <T>(values: readonly T[], size: number): T[][] => {
 
 type SortKey = "sku" | "name" | "category" | "status" | "updated_at" | "created_at";
 
+// A selected set sorts in memory; `category` compares by the category name, as the list order does (D05).
 const compareItems = (sortBy: SortKey, sortOrder: "asc" | "desc") => (left: ResponseItemDTO, right: ResponseItemDTO): number => {
-    const a = left[sortBy];
-    const b = right[sortBy];
+    const a = sortBy === "category" ? left.category.name : left[sortBy];
+    const b = sortBy === "category" ? right.category.name : right[sortBy];
     const first = a instanceof Date && b instanceof Date ? a.getTime() - b.getTime() : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
     const ordered = sortOrder === "desc" ? -first : first;
     return ordered !== 0 ? ordered : left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
@@ -93,7 +94,7 @@ export const reportItemRows = async (type: ItemTypeValue, request: ItemReportReq
                 const rows = await tx.item.findMany({
                     where: filter,
                     include: ITEM_INCLUDE,
-                    orderBy: [{ [sortBy]: sortOrder }, { id: "asc" }],
+                    orderBy: buildOrderBy(sortBy, sortOrder),
                 });
                 items = rows.map(mapItem);
             }
@@ -107,6 +108,12 @@ export const reportItemRows = async (type: ItemTypeValue, request: ItemReportReq
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 },
     );
+
+// BR25, S02: the print log names the type, scope, and column count. It never holds a SKU or a row value.
+export const describeItemPrint = (
+    type: ItemTypeValue,
+    request: { scope: "ALL" | "SELECTED"; columns?: readonly string[] | undefined },
+): string => `Report ${type.toLowerCase()} item: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`;
 
 // Name, category, and description carry the reversible marker (BR11, `encodeItemCsvText`). Any other
 // text cell that starts with a formula character gets a `'` prefix (S18, AB4). A number is not escaped.

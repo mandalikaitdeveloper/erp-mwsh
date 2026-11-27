@@ -41,11 +41,11 @@ const upload = (type: Type, content: string | Uint8Array<ArrayBuffer>, token: st
     form.append("file", new File([content], "items.csv", { type: "text/csv" }));
     return app.request(url(type, path), { method: "POST", headers: token ? auth(token) : {}, body: form });
 };
-const execute = (type: Type, importId: string, token: string | null) =>
+const execute = (type: Type, importId: string, token: string | null, mode?: string) =>
     app.request(url(type, "/execute"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? auth(token) : {}) },
-        body: JSON.stringify({ import_id: importId }),
+        body: JSON.stringify(mode === undefined ? { import_id: importId } : { import_id: importId, mode }),
     });
 const get = (type: Type, path: string, token: string | null) =>
     app.request(url(type, path), { headers: token ? auth(token) : {} });
@@ -130,9 +130,9 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
 
         expect(response.status).toBe(200);
         const preview = ItemImportPreviewResponseSchema.parse(await dataOf(response));
-        expect(preview).toMatchObject({ total: 6, create: 1, update: 1, restore: 1, invalid: 3 });
+        expect(preview).toMatchObject({ total: 6, create: 0, update: 1, restore: 1, invalid: 4 });
         expect(preview.rows.map(({ row: n, sku, result }) => [n, sku, result])).toEqual([
-            [2, `${PREFIX}NEW`, "create"],
+            [2, `${PREFIX}NEW`, "error"],
             [3, live.sku, "update"],
             [4, trashed.sku, "restore"],
             [5, `${PREFIX}OTHER`, "error"],
@@ -140,6 +140,7 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
             [7, `${PREFIX}BAD`, "error"],
         ]);
         expect(preview.rows[3]!.errors[0]).toContain(OTHER[type]);
+        expect(preview.rows[0]!.errors[0]).toContain("duplikat");
         expect(preview.rows[4]!.errors[0]).toContain("duplikat");
         expect(preview.rows[5]!.errors[0]).toContain("NAME");
         expect(await prisma.item.count({ where: { sku: { startsWith: PREFIX } } })).toBe(before);
@@ -160,7 +161,7 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
     test("400 for a missing required header, a header of the other type, a duplicate header, and a non-CSV file", async () => {
         const columns = [...ITEM_CSV_COLUMNS[type]];
         const without = columns.filter((column) => column !== "NAME").join(",");
-        const withOther = [...columns, type === "FG" ? "OTHERS" : "SIZE"].join(",");
+        const withOther = [...columns, type === "FG" ? "MIN STOCK" : "SIZE"].join(",");
         const duplicate = [...columns, "SKU"].join(",");
         const sample = row(type, `${PREFIX}A`).join(",");
 
@@ -248,6 +249,89 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
         expect((await prisma.item.findUniqueOrThrow({ where: { sku: live.sku } })).version).toBe(live.version + 1);
         const status = ItemImportStatusSchema.parse(await dataOf(await get(type, `/status/${import_id}`, read())));
         expect(status).toMatchObject({ state: "completed", total: 2, processed: 2, created: 1, updated: 1, restored: 0, failed: 0 });
+    });
+
+    test("AC26: a SKU on rows 2 and 5 makes both rows row errors, and the other rows stay valid", async () => {
+        const content = csv(type, [
+            row(type, `${PREFIX}X`),
+            row(type, `${PREFIX}A`),
+            row(type, `${PREFIX}B`),
+            row(type, `${PREFIX}X`, `${PREFIX}Second`),
+            row(type, `${PREFIX}C`),
+        ]);
+
+        const preview = ItemImportPreviewResponseSchema.parse(await dataOf(await upload(type, content, read())));
+
+        expect(preview).toMatchObject({ total: 5, create: 3, invalid: 2 });
+        expect(preview.rows.map(({ row: n, result }) => [n, result])).toEqual([[2, "error"], [3, "create"], [4, "create"], [5, "error"], [6, "create"]]);
+        expect(preview.rows[0]!.errors).toEqual(["SKU duplikat di file (baris 2, 5)"]);
+        expect(preview.rows[3]!.errors).toEqual(["SKU duplikat di file (baris 2, 5)"]);
+    });
+
+    test("AC26: execute writes none of the rows of a duplicated SKU and the other rows", async () => {
+        const content = csv(type, [row(type, `${PREFIX}X`), row(type, `${PREFIX}A`), row(type, `${PREFIX}X`)]);
+        const { import_id } = ItemImportPreviewResponseSchema.parse(await dataOf(await upload(type, content, read())));
+        await execute(type, import_id, write());
+        await processItemImportJob((await itemImportQueue.getJob(import_id))!);
+
+        const status = ItemImportStatusSchema.parse(await dataOf(await get(type, `/status/${import_id}`, read())));
+
+        expect(status).toMatchObject({ state: "completed", created: 1, failed: 2 });
+        expect((await prisma.item.findMany({ where: { sku: { startsWith: PREFIX } }, select: { sku: true } })).map((item) => item.sku)).toEqual([`${PREFIX}A`]);
+    });
+
+    test("S11, J03: a repeat execute with the same mode answers 202 with the same job and one effect; the explicit default equals none", async () => {
+        const { import_id } = ItemImportPreviewResponseSchema.parse(
+            await dataOf(await upload(type, csv(type, [row(type, `${PREFIX}NEW`)]), read())),
+        );
+
+        const first = await execute(type, import_id, write(), "skip");
+        const repeat = await execute(type, import_id, write(), "skip");
+        await processItemImportJob((await itemImportQueue.getJob(import_id))!);
+        const after = await execute(type, import_id, write(), "skip");
+
+        expect([first.status, repeat.status, after.status]).toEqual([202, 202, 202]);
+        expect(ItemImportStatusSchema.parse(await dataOf(after))).toMatchObject({ import_id, state: "completed", created: 1 });
+        expect((await itemImportQueue.getJobs(["waiting", "active", "completed", "failed", "delayed"])).map((job) => job.id)).toEqual([import_id]);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}NEW` } })).toBe(1);
+    });
+
+    test("S11, J03: a repeat execute with the other mode answers 409 IMPORT_MODE_MISMATCH and starts nothing", async () => {
+        const live = await seed(type, `${PREFIX}LIVE`, `${PREFIX}Before`);
+        const { import_id } = ItemImportPreviewResponseSchema.parse(
+            await dataOf(await upload(type, csv(type, [row(type, live.sku, `${PREFIX}After`)]), read())),
+        );
+        expect((await execute(type, import_id, write(), "skip")).status).toBe(202);
+
+        const mismatch = await execute(type, import_id, write(), "update");
+        const implicitUpdate = await execute(type, import_id, write());
+
+        expect([mismatch.status, implicitUpdate.status]).toEqual([409, 409]);
+        expect(((await mismatch.json()) as { code: string }).code).toBe("IMPORT_MODE_MISMATCH");
+        expect((await itemImportQueue.getJobs(["waiting", "active", "completed", "failed", "delayed"])).map((job) => job.id)).toEqual([import_id]);
+        await processItemImportJob((await itemImportQueue.getJob(import_id))!);
+        expect((await prisma.item.findUniqueOrThrow({ where: { sku: live.sku } })).name).toBe(`${PREFIX}Before`);
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(1);
+    });
+
+    test("S11: two parallel executes with different modes bind one mode; the other answers 409", async () => {
+        const { import_id } = ItemImportPreviewResponseSchema.parse(
+            await dataOf(await upload(type, csv(type, [row(type, `${PREFIX}A`)]), read())),
+        );
+
+        const responses = await Promise.all([execute(type, import_id, write(), "skip"), execute(type, import_id, write(), "update")]);
+
+        expect(responses.map((response) => response.status).sort()).toEqual([202, 409]);
+        expect(await itemImportQueue.getJobs(["waiting", "active", "completed", "failed", "delayed"])).toHaveLength(1);
+    });
+
+    test("422 for an unknown mode", async () => {
+        const { import_id } = ItemImportPreviewResponseSchema.parse(
+            await dataOf(await upload(type, csv(type, [row(type, `${PREFIX}A`)]), read())),
+        );
+
+        expect((await execute(type, import_id, write(), "replace")).status).toBe(422);
+        expect(await itemImportQueue.getJobs(["waiting", "active", "completed", "failed", "delayed"])).toHaveLength(0);
     });
 
     test("two parallel executes of one preview enqueue one job", async () => {
