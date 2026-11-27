@@ -355,3 +355,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L325 | 2026-11-27 | process | Make live QA specs judge every Expected sentence; the orchestrator rechecks each FAIL and one screenshot per batch. | qa, live, browser, haiku, worker, PASS, FAIL, spec, black | active |
 | L326 | 2026-11-27 | process | Write the ui.md Screen design decisions from frontend-design before any Elements table. | frontend-design, Fiori, ui.md, feature-design, Screen | active |
 | L327 | 2026-11-27 | process | When a module replaces old modules, list each old behavior from code as a BR or a non-goal. | replace, old | active |
+| L328 | 2026-11-27 | process | Keep impact maps and task-order drafts out of docs/plans/; check:plan-gate reads every file there as a plan. | check:plan-gate, docs/plans, impact, todo, draft, ADR | active |

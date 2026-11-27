@@ -17,12 +17,12 @@ Any status can change to any other, as FG today (README A2). The Trash state is 
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| any → any status (edit) | `item:{type}:write` | item is live, of the path type, and `version` = the sent `version` | `version` + 1; activity log | planned |
-| any → any status (bulk status) | `item:{type}:write` | every item is live and of the path type, under the row lock | `version` + 1 per item; activity log | planned |
-| live → Trash | `item:{type}:delete` | item is live | `deleted_at` = now; `version` + 1; activity log | planned |
-| Trash → live (restore) | `item:{type}:delete` | item is in Trash | `deleted_at` = null; `version` + 1; activity log | planned |
-| Trash → deleted (Clean Trash) | `item:{type}:delete` | items of the type in Trash | rows deleted; SKUs free (BR2); activity log with the count and SKUs | planned |
-| Trash → archive (retention) | retention job | in Trash for 90 days | row copied to `items_archive`, then deleted | planned |
+| any → any status (edit) | `item:{type}:write` | item is live, of the path type, and `version` = the sent `version` | `version` + 1; activity log | implemented |
+| any → any status (bulk status) | `item:{type}:write` | every item is live and of the path type, under the row lock | `version` + 1 per item; activity log | implemented |
+| live → Trash | `item:{type}:delete` | item is live | `deleted_at` = now; `version` + 1; activity log | implemented |
+| Trash → live (restore) | `item:{type}:delete` | item is in Trash | `deleted_at` = null; `version` + 1; activity log | implemented |
+| Trash → deleted (Clean Trash) | `item:{type}:delete` | items of the type in Trash | rows deleted; SKUs free (BR2); activity log with the count and SKUs | implemented |
+| Trash → archive (retention) | retention job | in Trash for 90 days | row copied to `items_archive`, then deleted | implemented |
 
 A state change is one conditional write (D12): `updateMany` with the id, the type, the expected `deleted_at` state, and (edit only) the expected `version`, then check `count`. On a count of 0, the service reads the row once: no row of the path type → 404; a stale `version` → 409 `STALE_VERSION`; a wrong Trash state → 409 `CONFLICT`.
 
@@ -65,8 +65,8 @@ SKU uniqueness: the unique key decides (AB1). The service maps P2002 on `sku` th
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| `item-import` | `ITEM_IMPORT` (new) | import execute | `jobId` = `import_id`; Redis `SET NX` `item-import:<import_id>` | 3 times, exponential backoff | planned |
-| `item-retention` | `ITEM_RETENTION` (new), repeatable daily | cron | fixed `jobId`; Redis `SET NX` `item-retention` | 3 times, exponential backoff | planned |
+| `item-import` | `ITEM_IMPORT` (new) | import execute | `jobId` = `import_id`; Redis `SET NX` `item-import:<import_id>` | 3 times, exponential backoff | implemented |
+| `item-retention` | `ITEM_RETENTION` (new), repeatable daily | cron | fixed `jobId`; Redis `SET NX` `item-retention` | 3 times, exponential backoff | implemented |
 
 The retention job moves rows in batches: in one transaction per batch, it locks the candidate rows (`SELECT … WHERE deleted_at < now() - 90 days ORDER BY id FOR UPDATE`), copies them to `items_archive`, and deletes them with the same age condition. A parallel restore either waits for the batch (then finds no row: 404) or commits first (then PostgreSQL re-checks the locked row, `deleted_at` is null, and retention skips it). A held-lock race test covers both orders. It is the first `_archive` table in the codebase (no precedent to copy).
 

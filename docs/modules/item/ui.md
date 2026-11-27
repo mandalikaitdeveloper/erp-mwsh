@@ -26,7 +26,7 @@ Entry: the sidebar menu "Finish Goods" opens the list with type FG; "Raw Materia
 |---|---|---|---|---|
 | `/item/fg` (`app/(application)/item/fg/index.tsx`) | FG item list | `item:fg:read` | create, edit, bulk status (`item:fg:write`); Trash, restore, Clean Trash (`item:fg:delete`); export (`item:fg:read`) | implemented (plan 1) |
 | `/item/fg/import` | FG item import | `item:fg:read` | execute (`item:fg:write`) | implemented (plan 1) |
-| `/item/fg?panel=create` or `?panel=edit&id=<id>` (side panel on the FG list) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit: `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | planned (plan 1a T15; the `/item/fg/builder` page route is removed) |
+| `/item/fg?panel=create` or `?panel=edit&id=<id>` (side panel on the FG list) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit: `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | implemented (plan 1a T15; `/item/fg/builder` redirects to the panel) |
 | `/item/rm` (`app/(application)/item/rm/index.tsx`) | RM item list | `item:rm:read` | create, edit, bulk status (`item:rm:write`); Trash, restore, Clean Trash (`item:rm:delete`); export (`item:rm:read`) | implemented (plan 1) |
 | `/item/rm/import` | RM item import | `item:rm:read` | execute (`item:rm:write`) | implemented (plan 1) |
 
@@ -70,7 +70,7 @@ Sampah tab (DS-B06): no Tambah, no Import, no Ekspor or Cetak, no Kolom, no rout
 
 The first design skipped `frontend-design` (README Clarifications). These decisions follow `docs/DESIGN.md` → Screen
 Patterns, including the side-panel rule of DS-F04 (user decision 2026-11-28), and replace any older line of this file
-that differs. Audit of the built screens: plan 1a N10. Status: planned (plan 1a T13–T17).
+that differs. Audit of the built screens: plan 1a N10. Status: implemented (plan 1a T13–T23).
 
 | Screen | Decision | Rules |
 |---|---|---|
@@ -90,7 +90,7 @@ that differs. Audit of the built screens: plan 1a N10. Status: planned (plan 1a 
 | Messages | Success toast names the object without "berhasil" ("Produk GOR-30 ditambahkan"); an error says what happened and what to do, with no code or API field name ("SKU sudah dipakai item lain. Pakai SKU lain."); the server message is shown only through the shared error mapper | DS-M01, W03 |
 | Wording | One term per meaning: "Ubah" (not "Edit"), "Ekspor" (not "Export"), "Tinjau" (not "Review"), "Kembali ke Daftar"; title case for titles, tabs, buttons, headers; sentence case for messages and empty states | DS-W01, W02 |
 
-### FG Builder (side panel on `/item/fg`; plan 1a, the panel form is planned T15)
+### FG Builder (side panel on `/item/fg`; plan 1a, the panel form implemented in T15)
 
 Floorplan: wizard page (DS-W), as the FG Builder of "Daftar Produk". Slice 1a has the item steps only; recipe, forecast, and supplier steps come with their slices (user, 2026-11-27). With `id`, the page loads the item and saves with `PUT`.
 

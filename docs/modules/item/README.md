@@ -105,7 +105,7 @@ Out of scope (slice 1):
 | BR16 | Both lists use paged mode with the list window of ADR 0013. | codebase (FG and RM lists are paged); user: "follow the base code" | UI + API | implemented (plan 1) |
 | BR17 | Every create, edit, Trash, restore, Clean Trash, and import execute writes the activity log. | AGENTS.md → Backend rules | controller | implemented (plan 1) |
 | BR18 | No existing module reads or writes items in slice 1. FG, RM, and every other module keep their behavior. | user, 2026-11-27 | tests of those modules | implemented (plan 1) |
-| BR19 | An FG item is created and edited only through the FG Builder, a wizard in a side panel opened from the FG list. An RM item is created and edited in a side panel form. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27; side panel: user, 2026-11-28 (DS-F04) | UI | implemented (plan 1a); side panel planned (plan 1a T15) |
+| BR19 | An FG item is created and edited only through the FG Builder, a wizard in a side panel opened from the FG list. An RM item is created and edited in a side panel form. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27; side panel: user, 2026-11-28 (DS-F04) | UI | implemented (plan 1a; side panel in T15) |
 | BR20 | The SKU cannot change after create, for FG and RM items. An edit that sends another SKU is refused; an import row matches by SKU and never renames one. | user, 2026-11-27 (review of FG and RM behavior, N9); `inventory/fg/fg.service.ts:374` | contract + service | implemented (plan 1) |
 | BR21 | Unit, category, and FG size are picked from a list or typed new in the form and the import; a new name creates the master row. Unit, category, FG size, and FG gender are required: no silent default (no PCS, no UNISEX). | user, 2026-11-27 (N9); `apps/api/src/lib/get-or-create.ts` | contract + service + form | implemented (plan 1) |
 | BR22 | Bulk Others sets Others on or off for up to 500 selected items of the screen's type. | user, 2026-11-27 (N9); FG `PATCH /forecast-eligibility`, RM bulk Others | service | implemented (plan 1) |
@@ -156,12 +156,12 @@ Out of scope (slice 1):
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Parallel same SKU | An FG item create and an RM item create with SKU `Z-01` run in parallel | One succeeds; the other gets the SKU error; one item holds `Z-01` | BR2, D13 | race test | planned |
-| AB2 | Type switch through the API | A client sends `type` or a field of the other type on edit | Refused or ignored as AC2 and AC3; the stored type never changes | BR1, BR6 | route test | planned |
-| AB3 | Cross-type access | A user with `item:rm:write` calls the FG item update with an FG item id | 403 | BR14 | route test | planned |
-| AB4 | Formula in CSV export | An item name starts with `=` | The export escapes it | BR11, export-csv | export test | planned |
-| AB6 | Lost update | Two editors open the same item; both save | The second save answers 409 `STALE_VERSION`; the first change stays | D12 | route test | planned |
-| AB5 | Import double execute | The same import is executed twice | One effect; the second answers the existing job result | S11 | import test | planned |
+| AB1 | Parallel same SKU | An FG item create and an RM item create with SKU `Z-01` run in parallel | One succeeds; the other gets the SKU error; one item holds `Z-01` | BR2, D13 | race test | implemented |
+| AB2 | Type switch through the API | A client sends `type` or a field of the other type on edit | Refused or ignored as AC2 and AC3; the stored type never changes | BR1, BR6 | route test | implemented |
+| AB3 | Cross-type access | A user with `item:rm:write` calls the FG item update with an FG item id | 403 | BR14 | route test | implemented |
+| AB4 | Formula in CSV export | An item name starts with `=` | The export escapes it | BR11, export-csv | export test | implemented |
+| AB6 | Lost update | Two editors open the same item; both save | The second save answers 409 `STALE_VERSION`; the first change stays | D12 | route test | implemented |
+| AB5 | Import double execute | The same import is executed twice | One effect; the second answers the existing job result | S11 | import test | implemented |
 
 ## SOP decisions
 
