@@ -43,6 +43,23 @@ describe("TransferDetail", () => {
     renderPage();
     expect(document.title).toBe("Transfer Stok: TRF-001");
   });
+  it("renders an object page header with the number, status pill, route and key facts", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { level: 1, name: "TRF-001" })).toBeDefined();
+    expect(screen.getByText("Draf")).toBeDefined();
+    expect(screen.getByText("Kembali ke Daftar Transfer")).toBeDefined();
+    for (const label of ["Dibuat Oleh", "Tanggal", "Dikirim Oleh", "Catatan"]) expect(screen.getByText(label)).toBeDefined();
+    const nav = screen.getByRole("navigation", { name: "Bagian Transfer Stok" });
+    expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Barang", "Penerimaan", "Riwayat"]);
+  });
+  it("makes the forward action the one primary action of a Draf transfer", () => {
+    state.scoped = ["warehouse:read:gudang-a"];
+    state.permissions.add(PERMISSIONS.warehouse.transferWrite);
+    renderPage();
+    expect(screen.getByRole("button", { name: "Ajukan" }).className).toContain("bg-primary");
+    expect(screen.getByRole("link", { name: "Ubah" }).className).not.toContain("bg-primary");
+    expect(screen.getByRole("button", { name: "Batalkan" }).className).not.toContain("bg-primary");
+  });
   it("shows source action only for source scope and destination action only for destination scope", () => {
     state.status = "IN_TRANSIT";
     state.permissions.add(PERMISSIONS.warehouse.transferReceive);
