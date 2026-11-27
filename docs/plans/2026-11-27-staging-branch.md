@@ -61,14 +61,14 @@ Risks: after O2, a local database that ran the item migrations shows 3 unknown m
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-27 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (other model family; DESIGN stage, effort high, `.agents/prompt-review.md`)
+- Main executor: claude:opus-5-5
+- Code reviewer: codex:gpt-6-luna high (DESIGN stage, `.agents/prompt-review.md`)
 - Review cap: 3
-- Finish: PENDING
+- Finish: push + PR; the user merges (manual merge rule)
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=n/a
 
