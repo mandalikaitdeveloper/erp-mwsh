@@ -21,8 +21,9 @@ Keep impact maps and task-order drafts out of docs/plans/; check:plan-gate reads
 
 ## Guard
 
-`check-plan-gate.ts` now ignores a `docs/plans` file with neither a `- Plan approved:` nor a `- Execution mode:` line
-(`isPlanDocument`, T25; tests in `scripts/__tests__/check-plan-gate.test.ts`; ADR 0018 D3). The two drafts moved to
+`check-plan-gate.ts` now ignores a `docs/plans` file with none of four markers: a `- Plan approved:` line, a
+`- Execution mode:` line, a `## Execution Context` heading, or a `## Discovery` heading
+(`isPlanDocument`, T25 and T25b; tests in `scripts/__tests__/check-plan-gate.test.ts`; ADR 0018 D3). The two drafts moved to
 `docs/modules/item/` (T26). The rule line is in `.agents/skills/feature-discovery/SKILL.md` → Where it writes. The
 `scripts/` change needs a reviewer of another model family at branch finish.
 

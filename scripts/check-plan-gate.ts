@@ -51,11 +51,12 @@ export function isPlanApproved(content: string): boolean {
 }
 
 /**
- * ADR 0018 D3 (L328). A docs/plans file is a plan only when it has a `- Plan approved:` line or a
- * `- Execution mode:` line. A draft with neither (an impact map, a task-order draft) is not a plan.
+ * ADR 0018 D3 (L328). A docs/plans file is a plan when it has a `- Plan approved:` line, a
+ * `- Execution mode:` line, a `## Execution Context` heading, or a `## Discovery` heading.
+ * A draft with none of the four (an impact map, a task-order draft) is not a plan.
  */
 export function isPlanDocument(content: string): boolean {
-    return /^- (?:Plan approved|Execution mode):/m.test(content);
+    return /^(?:- (?:Plan approved|Execution mode):|## (?:Execution Context|Discovery)[ \t]*$)/m.test(content);
 }
 
 /**
