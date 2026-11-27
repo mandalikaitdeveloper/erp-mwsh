@@ -78,13 +78,13 @@ describe("itemImportService.getPreview", () => {
 });
 
 describe("itemImportService.execute", () => {
-  it("POSTs only the import_id to /item/rm/import/execute", async () => {
+  it("POSTs the import_id and the chosen mode to /item/rm/import/execute (BR23)", async () => {
     apiFetchMock.mockResolvedValueOnce(null);
 
-    await importService.execute("rm", IMPORT_ID);
+    await importService.execute("rm", IMPORT_ID, "skip");
 
     expect(apiFetchMock.mock.calls).toEqual([
-      ["/item/rm/import/execute", { method: "POST", json: { import_id: IMPORT_ID } }],
+      ["/item/rm/import/execute", { method: "POST", json: { import_id: IMPORT_ID, mode: "skip" } }],
     ]);
   });
 });

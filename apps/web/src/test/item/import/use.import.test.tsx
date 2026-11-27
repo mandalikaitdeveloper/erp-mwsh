@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ItemImportStatusSchema } from "@erp/shared/item/import/import.schema";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
 import { useActionItemImport, useItemImportStatus } from "@/features/item/import/use.import";
 import * as importService from "@/features/item/import/import.service";
 import { ITEM_RM_KEY } from "@/features/item/rm/rm.queries";
@@ -47,17 +49,30 @@ function setup<T>(useHook: () => T) {
     const wrapper = ({ children }: { children: ReactNode }) => (
         <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
     );
-    return { ...renderHook(useHook, { wrapper }), invalidate };
+    return { ...renderHook(useHook, { wrapper }), invalidate, store };
 }
 
 describe("useActionItemImport", () => {
-    it("execute sends one execute call for the type and the import id", async () => {
+    it("execute sends one execute call for the type, the import id, and the mode (BR23)", async () => {
         vi.mocked(importService.execute).mockResolvedValueOnce(undefined);
         const { result } = setup(() => useActionItemImport("rm"));
 
-        await act(async () => { await result.current.execute.mutateAsync(IMPORT_ID); });
+        await act(async () => { await result.current.execute.mutateAsync({ importId: IMPORT_ID, mode: "skip" }); });
 
-        expect(vi.mocked(importService.execute).mock.calls).toEqual([["rm", IMPORT_ID]]);
+        expect(vi.mocked(importService.execute).mock.calls).toEqual([["rm", IMPORT_ID, "skip"]]);
+    });
+
+    it("shows the mode mismatch message when the import ran with another mode (409 IMPORT_MODE_MISMATCH)", async () => {
+        vi.mocked(importService.execute).mockRejectedValueOnce(
+            new ApiClientError(409, "Import mode conflict", { code: "IMPORT_MODE_MISMATCH" }),
+        );
+        const { result, store } = setup(() => useActionItemImport("rm"));
+
+        await act(async () => {
+            await result.current.execute.mutateAsync({ importId: IMPORT_ID, mode: "update" }).catch(() => undefined);
+        });
+
+        expect(store.get(errorAtom).message).toBe("Import ini sudah dijalankan dengan mode lain.");
     });
 });
 
