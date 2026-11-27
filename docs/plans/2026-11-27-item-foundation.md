@@ -200,3 +200,4 @@ Notes:
 | launch | T31 | claude:haiku | 66aa7b1de | Orca worker `ctx_efc9c2e5747e` | running | – |
 | fe | T31 | claude:haiku | 66aa7b1de → 38b653cc0 | Orca `ctx_efc9c2e5747e`; progress test RED → GREEN; web gate 0; full test:ui 0 (305 files, 2983 tests); verify-greps 0; check:parity 0 | succeeded | `value={value}` on the Radix root; item import ARIA workaround removed |
 | launch | T19 security | claude:haiku | 38b653cc0 | Orca worker `ctx_9e28f6fe7b37` | running | evidence file only |
+| fe security | T19 | claude:haiku | 38b653cc0 → 8bf53df75 | Orca `ctx_9e28f6fe7b37`; check:security PASS (128 files, 2 scopes) | checkpoint, PASS | 1 Low: F-1 double submit of the RM dialog (false SKU_TAKEN after a save; no duplicate row) → fix in the continuation; backend items in the evidence already covered by be tests (AB4, ownerEmail, 413, cap 500) |
