@@ -71,8 +71,13 @@ export const save = (
   });
 
 // ─── ACTION ────────────────────────────────────────────────────────
+// Lock and unlock set an absolute state (BR7). A lost answer becomes ApiOutcomeUnknownError (DS-M07).
 export const lock = (type: ItemIssuanceType, body: RequestItemIssuanceLockDTO): Promise<ResponseItemIssuanceLockDTO> =>
-  apiFetch<ResponseItemIssuanceLockDTO>(`${base(type)}/lock`, { method: "POST", json: RequestItemIssuanceLockSchema.parse(body) });
+  apiFetch<ResponseItemIssuanceLockDTO>(`${base(type)}/lock`, {
+    method: "POST",
+    json: RequestItemIssuanceLockSchema.parse(body),
+    throwOnUnknownOutcome: true,
+  });
 
 // ─── REPORT (export-csv, print-report) ─────────────────────────────
 const periodRequest = { fg: RequestItemIssuanceReportFgSchema, rm: RequestItemIssuanceReportRmSchema } as const;

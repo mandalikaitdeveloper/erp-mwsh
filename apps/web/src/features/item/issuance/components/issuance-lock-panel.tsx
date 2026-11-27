@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { RequestItemIssuanceLockDTO } from "@erp/shared/item/issuance/issuance.schema";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
+import { UNCERTAIN_MESSAGE, UNCERTAIN_TITLE } from "../../item-messages";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -43,48 +47,62 @@ function LockPanel({ type, target, onClose }: IssuanceLockPanelProps & { target:
   const [channel, setChannel] = useState(target.channelCode ?? ALL_CHANNELS);
   const [action, setAction] = useState<"lock" | "unlock">("lock");
   const [failure, setFailure] = useState<string | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const attemptRef = useRef<RequestItemIssuanceLockDTO | null>(null);
   const actionLabel = action === "lock" ? "Kunci" : "Buka Kunci";
 
   // A double click sends one request. The pending flag of the mutation updates too late to block a second click.
-  const submit = useSingleFlight(async () => {
+  // A resend sends the body of the first attempt (DS-M07); lock and unlock are absolute, so a repeat is safe.
+  const submit = useSingleFlight(async (resend: boolean) => {
     if (!item) return;
     setFailure(null);
+    const body: RequestItemIssuanceLockDTO = resend && attemptRef.current ? attemptRef.current : {
+      item_id: item.item_id, year: period.year, month: period.month, action,
+      ...(channel === ALL_CHANNELS ? {} : { channel_code: channel }),
+    };
+    attemptRef.current = body;
     try {
-      await lock.mutateAsync({
-        item_id: item.item_id, year: period.year, month: period.month, action,
-        ...(channel === ALL_CHANNELS ? {} : { channel_code: channel }),
-      });
+      await lock.mutateAsync(body);
       onClose();
     } catch (error) {
+      // A lost answer is not a failure: the change may have committed.
+      if (classifyMutationOutcome(error) === "uncertain") {
+        setUncertain(true);
+        return;
+      }
+      setUncertain(false);
+      attemptRef.current = null;
       setFailure(error instanceof Error ? error.message : "Gagal memproses kunci. Coba lagi.");
     }
   });
   const busy = lock.isPending;
+  const frozen = busy || uncertain;
 
   return (
     <Sheet open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <SheetContent className="sm:max-w-md">
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); void submit(false); }}>
           <SheetHeader>
             <SheetTitle>Kunci atau Buka Kunci</SheetTitle>
             <SheetDescription>Data issuance yang terkunci tidak bisa diubah lewat simpan atau import.</SheetDescription>
           </SheetHeader>
 
           <div className="flex flex-col gap-4 px-4">
+            {uncertain && <MutationOutcomeNotice title={UNCERTAIN_TITLE} description={UNCERTAIN_MESSAGE} />}
             {failure && <Alert variant="destructive" className="rounded-md"><AlertDescription>{failure}</AlertDescription></Alert>}
             <div className="grid gap-1.5">
               <Label>Item *</Label>
               {target.item
                 ? <p className="text-sm font-medium text-foreground">{`${target.item.sku} — ${target.item.name}`}</p>
-                : <IssuanceItemPicker type={type} value={item} onChange={setItem} disabled={busy} />}
+                : <IssuanceItemPicker type={type} value={item} onChange={setItem} disabled={frozen} />}
             </div>
             <div className="grid gap-1.5">
               <Label>Periode *</Label>
-              <MonthPicker value={period} onChange={setPeriod} className="w-full" disabled={busy} max={latestClosedPeriod()} />
+              <MonthPicker value={period} onChange={setPeriod} className="w-full" disabled={frozen} max={latestClosedPeriod()} />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="issuance-lock-channel">Channel</Label>
-              <Select value={channel} onValueChange={setChannel} disabled={busy}>
+              <Select value={channel} onValueChange={setChannel} disabled={frozen}>
                 <SelectTrigger id="issuance-lock-channel" aria-label="Channel" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL_CHANNELS}>Semua Channel</SelectItem>
@@ -94,7 +112,7 @@ function LockPanel({ type, target, onClose }: IssuanceLockPanelProps & { target:
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="issuance-lock-action">Aksi *</Label>
-              <Select value={action} onValueChange={(value) => setAction(value === "unlock" ? "unlock" : "lock")} disabled={busy}>
+              <Select value={action} onValueChange={(value) => setAction(value === "unlock" ? "unlock" : "lock")} disabled={frozen}>
                 <SelectTrigger id="issuance-lock-action" aria-label="Aksi" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="lock">Kunci</SelectItem>
@@ -106,7 +124,11 @@ function LockPanel({ type, target, onClose }: IssuanceLockPanelProps & { target:
 
           <SheetFooter className="flex-row justify-end">
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
-            <Button type="submit" disabled={!item || busy}>{busy ? "Memproses..." : actionLabel}</Button>
+            {uncertain ? (
+              <Button type="button" disabled={busy} onClick={() => void submit(true)}>{busy ? "Memproses..." : "Kirim Ulang"}</Button>
+            ) : (
+              <Button type="submit" disabled={!item || busy}>{busy ? "Memproses..." : actionLabel}</Button>
+            )}
           </SheetFooter>
         </form>
       </SheetContent>

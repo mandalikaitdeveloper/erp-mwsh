@@ -72,13 +72,15 @@ describe("issuanceService writes", () => {
         ]);
     });
 
-    it("POSTs the lock body to the RM lock route", async () => {
+    it("POSTs the lock body to the RM lock route with an uncertain-outcome guard", async () => {
         apiFetchMock.mockResolvedValueOnce({ affected: 3 });
         const body = { item_id: ITEM_ID, year: 2026, month: 10, action: "lock" as const };
 
         const result = await issuanceService.lock("rm", body);
 
-        expect(apiFetchMock.mock.calls).toEqual([["/item/issuance/rm/lock", { method: "POST", json: body }]]);
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/item/issuance/rm/lock", { method: "POST", json: body, throwOnUnknownOutcome: true }],
+        ]);
         expect(result).toEqual({ affected: 3 });
     });
 });

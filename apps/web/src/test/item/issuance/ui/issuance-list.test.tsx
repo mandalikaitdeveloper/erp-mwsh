@@ -7,6 +7,7 @@ import {
   useActionItemIssuance, useActionItemIssuanceReport, useActionItemIssuanceRekapReport,
   useItemIssuanceList, useItemIssuanceRekap,
 } from "@/features/item/issuance/use.issuance";
+import { ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { queryStub } from "../../fixtures";
 import {
@@ -133,6 +134,25 @@ describe("tab Per Periode", () => {
     fireEvent.click(within(second).getByRole("button", { name: "Buka Kunci" }));
     await vi.waitFor(() => expect(lockMutation.mutateAsync).toHaveBeenCalledTimes(2));
     expect(firstLockBody(1)).toMatchObject({ item_id: GOR_ID, action: "unlock" });
+  });
+
+  it("F-1: a lost lock answer keeps the panel read-only with Kirim Ulang, which sends the same body", async () => {
+    lockMutation.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("down")));
+    render(<IssuanceListPage type="fg" />);
+
+    openRowMenu("GOR-30");
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Kunci atau Buka Kunci/ }));
+    const panel = await screen.findByRole("dialog", { name: "Kunci atau Buka Kunci" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Kunci" }));
+
+    expect(await within(panel).findByText("Status penyimpanan belum pasti")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "Kunci" })).toBeNull();
+    expect(within(panel).getByRole("combobox", { name: "Aksi" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(within(panel).getByRole("button", { name: "Kirim Ulang" }));
+
+    await vi.waitFor(() => expect(lockMutation.mutateAsync).toHaveBeenCalledTimes(2));
+    expect(firstLockBody(1)).toEqual(firstLockBody(0));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("AC23: without :lock the row menu and Lainnya hide the lock action", async () => {
