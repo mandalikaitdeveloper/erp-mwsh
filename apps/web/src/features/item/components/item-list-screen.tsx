@@ -14,6 +14,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { formatNumber } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -118,10 +119,11 @@ export function ItemListScreen({
   const [statusIds, setStatusIds] = useState<string[] | null>(null);
   const overLimit = selection.selectedCount > ITEM_BULK_STATUS_MAX_IDS;
 
-  const setOthers = (isOthers: boolean) => {
+  // F-1: a double click sends one change. The isPending prop updates too late to block a second click.
+  const setOthers = useSingleFlight(async (isOthers: boolean) => {
     // The action hook shows the error toast; the rejection is not shown twice.
-    void actions.bulkOthers.mutateAsync({ ids: selection.selectedIds, is_others: isOthers }).catch(() => undefined);
-  };
+    await actions.bulkOthers.mutateAsync({ ids: selection.selectedIds, is_others: isOthers }).catch(() => undefined);
+  });
 
   const askPermanentDelete = (row: ItemRowTarget) => setConfirm({
     title: "Hapus Permanen Item",
@@ -187,9 +189,9 @@ export function ItemListScreen({
           <Button size="sm" variant="outline" disabled={overLimit || actions.bulkStatus.isPending}
             onClick={() => setStatusIds(selection.selectedIds)}>Ubah Status</Button>
           <Button size="sm" variant="outline" disabled={overLimit || actions.bulkOthers.isPending}
-            onClick={() => setOthers(true)}>Tandai Others</Button>
+            onClick={() => void setOthers(true)}>Tandai Others</Button>
           <Button size="sm" variant="outline" disabled={overLimit || actions.bulkOthers.isPending}
-            onClick={() => setOthers(false)}>Batal Others</Button>
+            onClick={() => void setOthers(false)}>Batal Others</Button>
         </>
       )}
       selectedReports={(

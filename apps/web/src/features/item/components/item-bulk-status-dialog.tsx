@@ -5,6 +5,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useSingleFlight } from "@/hooks/use-single-flight";
 import { formatNumber } from "@/lib/utils";
 import { ITEM_STATUS_OPTIONS, type ItemStatus } from "./item-labels";
 
@@ -27,7 +28,8 @@ export function ItemBulkStatusDialog({ open, onOpenChange, count, isPending, onS
     onOpenChange(nextOpen);
   }
 
-  async function submit() {
+  // F-1: a double click sends one change. The isPending prop updates too late to block a second click.
+  const submit = useSingleFlight(async () => {
     if (!status) return;
     try {
       await onSubmit(status);
@@ -35,7 +37,7 @@ export function ItemBulkStatusDialog({ open, onOpenChange, count, isPending, onS
     } catch {
       // The action hook shows the error and the dialog stays open for a retry.
     }
-  }
+  });
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

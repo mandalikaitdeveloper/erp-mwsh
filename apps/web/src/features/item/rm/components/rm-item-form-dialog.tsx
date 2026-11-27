@@ -14,6 +14,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { useSingleFlight } from "@/hooks/use-single-flight";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useItemCategories } from "../../category/use-item-categories";
 import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
@@ -74,7 +75,8 @@ function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: 
     setFormMessage(error instanceof ApiClientError ? error.message : "Gagal menyimpan item.");
   };
 
-  const onSubmit = async (values: RmItemFormValues) => {
+  // F-1: a second submit before the next render sends nothing (the mutation pending state updates too late).
+  const onSubmit = useSingleFlight(async (values: RmItemFormValues) => {
     setFormMessage(null);
     try {
       if (item) {
@@ -86,7 +88,7 @@ function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: 
     } catch (error) {
       showSubmitError(error);
     }
-  };
+  });
 
   return (
     <>

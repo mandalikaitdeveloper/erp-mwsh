@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RmItemFormDialog } from "@/features/item/rm/components/rm-item-form-dialog";
 import { ApiClientError } from "@/lib/api";
@@ -238,6 +238,31 @@ describe("RM create dialog", () => {
     submit();
 
     expect(await screen.findByText("Nama item sudah dipakai")).toBeTruthy();
+  });
+});
+
+describe("RM create dialog double submit (F-1)", () => {
+  it("sends one create for two fast submits and shows no SKU error", async () => {
+    const onOpenChange = renderCreate();
+    // A second request would meet the saved SKU: the backend answers 409 SKU_TAKEN.
+    let calls = 0;
+    state.createAsync.mockImplementation(() => {
+      calls += 1;
+      return calls === 1
+        ? Promise.resolve(itemRow({ type: "RM" }))
+        : Promise.reject(new ApiClientError(409, "SKU sudah dipakai item lain", { code: "SKU_TAKEN" }));
+    });
+
+    fillCreateForm("A10M-GOR");
+    submit();
+    submit();
+
+    await waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(state.createAsync.mock.calls).toHaveLength(1);
+    expect(screen.queryByText("SKU sudah dipakai item lain")).toBeNull();
   });
 });
 
