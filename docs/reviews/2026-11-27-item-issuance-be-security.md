@@ -9,9 +9,9 @@ Skill: backend-security-review
 
 Scope: apps/api (`modules/application/item/issuance/**`, `item/shared/item-trash.shared.ts`, `item/retention/item-retention.service.ts`, `item/{fg,rm}` Clean Trash controllers, `inventory/issuance/channel/channel.route.ts` (N3 only), `config/queue.ts`, `worker.ts`, tests under `src/test/item/`, `src/test/migration/item-issuance.test.ts`, `src/test/setup*.ts`)
 Findings: none high or medium. Two low (F1, F2) and one info (I1). F1 needs a fix. F2 and I1 follow a recorded precedent. Details in the section Findings.
-Remediation: none in this launch. The security launch fixes nothing. Proposed fix for F1: see its entry. F2 and I1: accepted as is, with the reasons given.
-Re-review: not run. The continuation launch applies the F1 fix, then re-checks `item-trash.shared.ts` and the two trash tests. The orchestrator runs `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (O7).
-Status: OPEN
+Remediation: F1 fixed in `08560be5f` (SQLSTATE check in the item module). F2 fixed in `58bf1b76a` (route limiter on the eight report routes). I1: no fix, BR7 keeps the current behavior. Orchestrator dispositions: F1 and F2 accepted, I1 no fix.
+Re-review: done at `58bf1b76a`. `item-trash.shared.ts`, `issuance.route.ts`, and the new test `item-trash-restrict.test.ts` re-read. Tests `item-trash`, `item-others-permanent` (AC19, AC20), and `retention` stay green. The orchestrator runs `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (O7).
+Status: PASS
 
 ## Routes reviewed
 
@@ -31,25 +31,26 @@ The static paths (`/report/*`, `/rekap`, `/entry`, `/items`, `/lock`) come befor
 
 ## Findings
 
-### F1 — Low — Permanent delete and Clean Trash detect the FK refusal by message text (E04, D13, D14)
+### F1 — Low — FIXED in `08560be5f` — Permanent delete and Clean Trash detect the FK refusal by message text (E04, D13, D14)
 
 Path: `apps/api/src/lib/prisma-errors.ts:36-40` (used at `apps/api/src/modules/application/item/shared/item-trash.shared.ts:65` and `:102`).
 Evidence: the DELETE runs as `$queryRaw`. A raw query never yields P2003, so `isPrismaForeignKeyError` matches the text `violates` + `foreign key constraint` of the driver message. The SQLSTATE is not read. A database with a non-English `lc_messages` gives another text; the refusal then becomes a 500 instead of 409 `ITEM_HAS_ISSUANCE` (AB7, BR13). The match also maps any other FK on `items` to `ITEM_HAS_ISSUANCE`. Today only `item_issuances` references `items(id, type)`. [Kemungkinan Besar] the text is stable on the current English server; no data is lost either way, because the FK still refuses the delete.
 Impact: wrong status code under a changed server locale or a later FK on `items`. No data exposure, no integrity loss.
 Proposed fix: in `item-trash.shared.ts`, test the SQLSTATE `23001` or `23503` (P2010 `meta.driverAdapterError.cause.originalCode`, as `isPrismaSerializationError` does for 40001) instead of the message. Keep the P2003 branch. Add one unit test with a fake P2010 error. This is the `item-trash.shared.ts` copy only; do not edit the shared helper that other modules use.
+Disposition: accepted by the orchestrator. Fixed in `08560be5f`: `isItemRestrictViolation` in `item-trash.shared.ts` reads P2003, or P2010 with `meta.driverAdapterError.cause.originalCode` of `23001` or `23503`. Both delete paths use it. Test first (`item-trash-restrict.test.ts`, RED: export missing; GREEN: 5 pass), including a Spanish and an Indonesian message. AC19 and AC20 stay green, so the real driver error carries the SQLSTATE. `lib/prisma-errors.ts` is untouched.
 
-### F2 — Low — The four report routes per type have only the global rate limit (S15, S22, S18)
+### F2 — Low — FIXED in `58bf1b76a` — The four report routes per type have only the global rate limit (S15, S22, S18)
 
 Path: `apps/api/src/modules/application/item/issuance/issuance.route.ts:33-36` and `:50-53`.
 Evidence: each report reads up to `REPORT_MAX_ROWS` (50,000) rows in a read-only transaction of at most 45 s. `app.ts:93` limits every client to 100 requests per 15 s. No per-route limiter exists, as in slice 1 (`item-foundation-be-security.md` F2, accepted).
 Impact: a user with `:export` or `:read` can start many large reads. The 60 s request timeout and the pool bound each one.
-Disposition: accepted as is. Same precedent as slice 1 and as the current FG and RM issuance reports. A route limiter, as in `forecast/sales-analytics/sales-analytics.route.ts:15`, stays a follow-up for all item reports together.
+Disposition: the first review accepted it as is. The orchestrator reversed this: no deferred low finding. Fixed in `58bf1b76a`: `rateLimiter({ namespace: "item-issuance-report", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false })` sits after `requirePerm` on the eight report routes (print, CSV, rekap print, rekap CSV, per type), as `sales-analytics.route.ts:15`. NODE_ENV=test skips the limiter (L190), so no 429 test exists. QA black box must check the 429 on the 31st request in a minute.
 
 ### I1 — Info — Unlock needs no reason and writes no before/after row (S14)
 
 Path: `issuance.service.ts:415-445`, `issuance.controller.ts:68-79`.
 Evidence: lock and unlock use one key `:lock` and one log row each (AC26). The current issuance has the same behavior (BR18, BR7). The docs ask for no reason.
-Disposition: accepted as is. Not a design gap of this change.
+Disposition: accepted as is, no fix (orchestrator: BR7 keeps the current behavior). Not a design gap of this change.
 
 ## Coverage (owasp.md)
 
@@ -96,4 +97,10 @@ Disposition: accepted as is. Not a design gap of this change.
 
 ## Business rule coverage (section 0)
 
-BR2, BR13, BR14, BR17, BR18, and AB1, AB3–AB7 each name a test (see the test names listed in `issuance.routes.test.ts`, `issuance.service.test.ts`, `import.routes.test.ts`, `issuance-report.test.ts`, `item-trash.test.ts`, `item-retention.test.ts`). BR18 (no change to current issuance) rests on the full API suite of T11, which this launch did not run. No other rule was found without a test.
+BR2, BR13, BR14, BR17, BR18, and AB1, AB3–AB7 each name a test (see the test names listed in `issuance.routes.test.ts`, `issuance.service.test.ts`, `import.routes.test.ts`, `issuance-report.test.ts`, `item-trash.test.ts`, `item-retention.test.ts`). BR18 (no change to current issuance) rests on the full API suite of T11: green in the continuation launch (8701 pass, 0 fail; see the T11 ledger row). No other rule was found without a test.
+
+## Re-review (continuation)
+
+- F1: both delete paths (`deleteTrashedItem`, `cleanItemTrash`) call `isItemRestrictViolation`. No message text is read. Other SQLSTATEs and plain errors are not mapped.
+- F2: `limitReports` follows `requirePerm` and precedes `reportBodyLimit` on all eight report routes. Unauthorized callers still answer 401/403 first, so they do not spend the quota.
+- No new finding.
