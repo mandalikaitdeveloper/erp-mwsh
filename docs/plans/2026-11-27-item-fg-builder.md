@@ -84,3 +84,4 @@ Notes:
 |---|---|---|---|---|---|---|
 | self-review ARC | – | claude:opus | plan commit | feature-plan checklist | pass | Every builder Elements row maps to T3–T5; AC21a, AC1, AC3, AC20a in T5; QA group covers AC1–AC21a and BR1–BR19 |
 | start-bundle | – | user | 9f12d6014 | AskUserQuestion | approved | Module docs, plan 1, plan 1a approved; mode 1 (2026-11-27) |
+| self-review ARC | T1 | claude:opus | – | feature-plan checklist | pass | builder Elements rows map to T3–T5; AC21a, AC1, AC2a, AC3, AC20a, AC22, AC23 in T5; QA covers AC1–AC29 and BR1–BR27 |

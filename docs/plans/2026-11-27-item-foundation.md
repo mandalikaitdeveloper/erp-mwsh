@@ -211,3 +211,5 @@ Notes:
 | fe fix | CODE r1 s5 F1 | claude:haiku | 52106fcfd → fe997a37f | Orca `ctx_458928c2b34e`; web gate 0 (4133); item logic 114 | succeeded | update body typed as RequestUpdateFgItemDTO |
 | integrate | – | claude:opus (orchestrator) | → 986cfb7fe, b0de354ba | merge be and fe fixes; migrate deploy contract DBs; test:migration 440/0; api gate 0; item logic 114; parity strict 0 | 0 | – |
 | review-CODE | r2 (delta) | codex:gpt-6-luna (medium) | b0de354ba | Orca worker `ctx_53397bd1c348` | running | – |
+| review-CODE | r2 (delta) | codex:gpt-6-luna (medium) | b0de354ba | Orca worker `ctx_53397bd1c348` | APPROVED, 0 open | review file → Round 2. Plan 1 CODE gate closed |
+| hand-off | T21 | claude:opus (orchestrator) | this commit | – | – | plan 1 done; next: plan 1a (FG Builder) from this commit |
