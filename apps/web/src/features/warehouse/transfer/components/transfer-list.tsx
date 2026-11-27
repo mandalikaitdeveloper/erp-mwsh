@@ -94,8 +94,8 @@ export function TransferList() {
               );
             })}
           </div>
-          <div role="group" aria-label="Cari dan Filter Transfer" className="grid grid-cols-2 items-start gap-2 border-b border-border p-3 sm:grid-cols-[minmax(12rem,2fr)_repeat(3,minmax(11rem,1fr))_auto] sm:p-4">
-            <InputGroup className="col-span-2 min-w-0 rounded-md bg-card shadow-none sm:col-span-1">
+          <div role="group" aria-label="Cari dan Filter Transfer" className="grid grid-cols-2 items-start gap-2 border-b border-border p-3 sm:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] sm:p-4">
+            <InputGroup className="col-span-2 min-w-0 rounded-md bg-card shadow-none sm:col-span-1 sm:min-w-52">
               <InputGroupAddon><Search aria-hidden="true" className="size-4 text-muted-foreground" /></InputGroupAddon>
               <InputGroupInput aria-label="Cari nomor" placeholder="Cari nomor transfer" value={table.search} className="h-9 text-sm" onChange={(event) => table.setSearch(event.target.value)} />
               {table.search && (

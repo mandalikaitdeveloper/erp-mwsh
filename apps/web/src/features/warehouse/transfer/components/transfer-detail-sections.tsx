@@ -36,6 +36,9 @@ function SectionCard({ title, children }: { title: string; children: ReactNode }
   );
 }
 
+// The item stays visible on the left and the difference with its action on the right while the middle scrolls.
+const PIN_LEFT = "sticky left-0 z-10 border-r border-border";
+const PIN_RIGHT = "sticky right-0 z-10 border-l border-border";
 const QUANTITY_HEADS = ["Diminta", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"];
 
 export function TransferDetailSections({ transfer, sourceInScope, destinationInScope, onResolve, onPrintReceipt }: TransferDetailSectionsProps) {
@@ -46,14 +49,14 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Barang</TableHead>
+              <TableHead className={`${PIN_LEFT} bg-muted`}>Barang</TableHead>
               <TableHead>Kondisi</TableHead>
-              {QUANTITY_HEADS.map((label) => <TableHead key={label} className={numberClass}>{label}</TableHead>)}
+              {QUANTITY_HEADS.map((label) => <TableHead key={label} className={label === "Selisih" ? `${numberClass} ${PIN_RIGHT} bg-muted` : numberClass}>{label}</TableHead>)}
             </TableRow>
           </TableHeader>
           <TableBody>
             {(transfer.items ?? []).map((item) => <TableRow key={item.id}>
-              <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
+              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
               <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.requested_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.prepared_qty)}</TableCell>
@@ -62,7 +65,7 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
               <TableCell className={numberClass}>{formatQuantity(item.received_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.returned_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.lost_qty)}</TableCell>
-              <TableCell className={numberClass}>
+              <TableCell className={`${numberClass} ${PIN_RIGHT} bg-card`}>
                 <div className="flex items-center justify-end gap-2">
                   {formatQuantity(Number((item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty).toFixed(2)) || 0)}
                   {destinationInScope && transfer.status === "IN_TRANSIT" && item.free_qty > 0 && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" variant="outline" onClick={() => onResolve(item.id, item.free_qty)}>Selesaikan Selisih</Button></Can>}
