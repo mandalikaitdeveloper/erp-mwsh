@@ -125,7 +125,7 @@ Floorplan: wizard page (DS-W), as the FG and RM import pages: upload, preview ta
 |---|---|---|---|---|
 | Download template | the import columns of the type ([api.md#csv-columns](api.md#csv-columns)) | client file | read | AC14 |
 | Upload | – | `POST /api/app/item/{fg,rm}/import/preview` | read | AC12 |
-| Preview table | row number, `sku`, `name`, result, row error | `GET /api/app/item/{fg,rm}/import/preview/:import_id` | read | AC12, AC13 |
+| Preview table | row number, `sku`, result ("baru", "update", "pulihkan", "dilewati"), row error | the `POST` preview response; after a page reload with `import_id` in the URL, `GET /api/app/item/{fg,rm}/import/preview/:import_id` loads it again | read | AC12, AC13, AC25, AC26 |
 | Jalankan Import | – | `POST /api/app/item/{fg,rm}/import/execute` | write | AC12 |
 | Progress | processed, created, updated, restored, failed | `GET /api/app/item/{fg,rm}/import/status/:import_id` | read | AC12 |
 
