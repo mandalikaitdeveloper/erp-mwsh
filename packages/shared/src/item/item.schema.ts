@@ -141,7 +141,9 @@ export type BulkOthersItemDTO = z.input<typeof BulkOthersItemSchema>;
 // `DELETE /:id` and `PATCH /:id/restore` answer with `ResponseItemSchema`.
 const itemChangedCount = z.object({ count: z.number().int().min(0) });
 
-export const ResponseCleanTrashItemSchema = itemChangedCount;
+// BR13, N4: `skipped` counts the Trash items that Clean Trash keeps because they have issuance.
+// Optional on the wire type so the lock stays additive for existing readers; T10 always sends it.
+export const ResponseCleanTrashItemSchema = itemChangedCount.extend({ skipped: z.number().int().min(0).optional() });
 export type ResponseCleanTrashItemDTO = z.infer<typeof ResponseCleanTrashItemSchema>;
 
 export const ResponseBulkStatusItemSchema = itemChangedCount;
