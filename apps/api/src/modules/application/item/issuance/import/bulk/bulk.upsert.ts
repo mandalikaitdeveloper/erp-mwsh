@@ -57,10 +57,14 @@ export const applyIssuanceImportBatch = async (
     `;
     const itemById = new Map(items.map((item) => [item.id, item]));
 
-    // 2. Read the channels of the batch.
+    // 2. Read and lock the channels of the batch, in id order (BR6, D14). A parallel deactivation waits for
+    // this batch; one that committed first shows `is_active = false` here. The FK of the insert takes only a key lock.
     const codes = [...new Set(entries.map((entry) => entry.channel_code))];
     const channels = await tx.$queryRaw<ChannelRow[]>`
-        SELECT id, code, is_active FROM issuance_channels WHERE code = ANY(${codes}::text[])
+        SELECT id, code, is_active FROM issuance_channels
+        WHERE code = ANY(${codes}::text[])
+        ORDER BY id
+        FOR SHARE
     `;
     const channelByCode = new Map(channels.map((channel) => [channel.code, channel]));
 

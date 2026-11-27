@@ -77,6 +77,43 @@ describe("applyIssuanceImportBatch", () => {
         expect(await prisma.itemIssuance.count({ where: { item: { sku: { startsWith: PREFIX } } } })).toBe(ISSUANCE_IMPORT_BATCH_SIZE);
     });
 
+    test("D14 / BR6: a channel deactivation waits for a running batch that wrote to the channel", async () => {
+        const entries = await seedItems(2);
+        let releaseBatch: () => void = () => {};
+        const hold = new Promise<void>((resolve) => { releaseBatch = resolve; });
+        let applied: () => void = () => {};
+        const batchApplied = new Promise<void>((resolve) => { applied = resolve; });
+
+        const batch = prisma.$transaction(async (tx) => {
+            const outcome = await applyIssuanceImportBatch(tx, "FG", PERIOD, entries, ACTOR);
+            applied();
+            await hold;
+            return outcome;
+        }, { timeout: 60_000 });
+        await batchApplied;
+        let deactivated = false;
+        const deactivation = prisma.issuanceChannel.update({ where: { code: CHANNEL }, data: { is_active: false } }).then(() => { deactivated = true; });
+        await Bun.sleep(400);
+        const waitedForBatch = !deactivated;
+        releaseBatch();
+        const outcome = await batch;
+        await deactivation;
+
+        expect(waitedForBatch).toBe(true);
+        expect(outcome).toMatchObject({ written: 2, failed: 0 });
+        expect(await prisma.itemIssuance.count({ where: { item: { sku: { startsWith: PREFIX } } } })).toBe(2);
+    });
+
+    test("D14 / BR6: a deactivation that committed before the batch leaves the channel without writes", async () => {
+        const entries = await seedItems(2);
+        await prisma.issuanceChannel.update({ where: { code: CHANNEL }, data: { is_active: false } });
+
+        const { result } = await withCount((tx) => applyIssuanceImportBatch(tx, "FG", PERIOD, entries, ACTOR));
+
+        expect(result).toMatchObject({ written: 0, failed: 2 });
+        expect(await prisma.itemIssuance.count({ where: { item: { sku: { startsWith: PREFIX } } } })).toBe(0);
+    });
+
     test("an empty batch runs no query", async () => {
         const { result, queries } = await withCount((tx) => applyIssuanceImportBatch(tx, "FG", PERIOD, [], ACTOR));
 
