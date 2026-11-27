@@ -1,9 +1,9 @@
 # Item issuance
 
-Status: ready (2026-11-27), slice S1b of the item master, branch `feature/item-issuance` (from `origin/main` c91971fc8)
+Status: designed (2026-11-27), slice S1b of the item master, branch `feature/item-issuance` (from `origin/main` c91971fc8)
 Owner modules: backend `apps/api/src/modules/application/item/` (extends slice 1); contract `packages/shared/src/item/`; frontend `apps/web/src/features/item/`
 Parent: [item module README](../README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../slices-todo.md) → S1b (superseded by this README, see Clarifications)
-Design: not started (`feature-design` after Ready)
+Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md) (2026-11-27)
 
 ## Purpose
 
@@ -98,7 +98,7 @@ Out of scope (S1b):
 | BR14 | Each route of FG item issuance needs `item:fg-issuance:*`; each route of RM item issuance needs `item:rm-issuance:*`, with the actions read, write, lock, export, import as today. | user, 2026-11-27 | route | proposed |
 | BR15 | Every role that holds `inventory:fg-issuance:<action>` also gets `item:fg-issuance:<action>`; the same for RM. | user, 2026-11-27 (as parent BR15) | data migration | proposed |
 | BR20 | The item issuance lists (period list and rekap, FG and RM) use paged mode with the list window of ADR 0013, as the current issuance lists. | user, 2026-11-27 (list mode); `apps/web/src/features/inventory/issuance/fg/components/index.tsx:239-246` | UI + API | proposed |
-| BR16 | The sidebar group "Issuance" shows two new menus beside "Finished Good" and "Raw Material". The current menus stay until the last slice. | user, 2026-11-27 (as parent BR13) | UI | proposed |
+| BR16 | The sidebar group "Issuance" shows two new menus, "Finish Goods" and "Raw Material". The current menus stay until the last slice, relabeled "Finished Good (Lama)" and "Raw Material (Lama)". | user, 2026-11-27 (as parent BR13; labels: design session) | UI | proposed |
 | BR17 | Every save, lock, unlock, import preview, import execute, print, and CSV export writes the activity log. | current controllers; AGENTS.md → Backend rules | controller | proposed |
 | BR18 | No existing module reads or writes item issuance in S1b. The current issuance and every reader keep their behavior. | user, 2026-11-27 (as parent BR18) | tests of those modules | proposed |
 | BR19 | The current issuance screens stay the data source for the forecasts until each reader slice. The user fills item issuance by import from the current exports: in staging to test, in production at the release. | user, 2026-11-27 | SOP (Rollout note) | proposed |
@@ -109,34 +109,34 @@ Examples use the current month 2026-11, so the latest closed period is 2026-10.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1, BR10 | Given FG item `GOR-30` and active channels `SHOPEE` and `TOKOPEDIA`, when a user with `item:fg-issuance:write` saves 2026-10 with `SHOPEE` 12 and `TOKOPEDIA` 5, then the list shows 17 for `GOR-30` in 2026-10; a second save with `SHOPEE` 20 makes it 25 | FG item issuance | route test |
-| AC2 | BR2 | Given RM item `FO-AAA`, when a user saves FG item issuance for `FO-AAA`, then the save is refused and no record exists | FG item issuance | route test |
-| AC3 | BR3 | Given RM item `FO-AAA` with Others off, when a user saves RM item issuance for it, then the save is refused; after Others is set on, the same save succeeds | RM item issuance | route test |
-| AC4 | BR3 | Given FG item `GOR-30` with status DISCONTINUE, when a user saves 2026-10, then the save succeeds | FG item issuance | route test |
-| AC5 | BR3 | Given FG item `GOR-30` with issuance in 2026-10, when it moves to Trash, then the list no longer shows it; after restore the list shows the same quantities | FG item issuance | route test |
-| AC6 | BR4 | Given the current month 2026-11, when a user saves 2026-11, then the save is refused with `PERIOD_NOT_CLOSED`; 2026-10 succeeds | FG item issuance | route test |
-| AC7 | BR5 | Given FG item `GOR-30`, when the quantity is 1.5, then the save is refused; given RM item `FO-AAA` (Others on), 1.25 succeeds and 1.255 is refused | FG and RM item issuance | contract test |
-| AC8 | BR6 | Given channel `OFFLINE` inactive, when a user saves `OFFLINE` for 2026-10, then the save is refused with `CHANNEL_INACTIVE` | FG item issuance | route test |
-| AC9 | BR6 | Given channel `SHOPEE` used only by item issuance, when a channel admin deletes `SHOPEE`, then the API answers 409 `CHANNEL_HAS_ISSUANCES` | Channel | route test |
-| AC10 | BR7 | Given `GOR-30` 2026-10 `SHOPEE` locked, when a user saves `SHOPEE` 20 for 2026-10, then the API answers 409 `ISSUANCE_LOCKED` and the quantity stays; after unlock the save succeeds | FG item issuance | route test |
-| AC11 | BR8 | Given an FG import file `SKU,QTY` with row `GOR-30,7` for 2026-10 and channel `SHOPEE`, when the user executes it, then `GOR-30` 2026-10 `SHOPEE` is 7 | FG item issuance import | import test |
-| AC12 | BR8 | Given an RM import file `SKU,SHOPEE,TOKOPEDIA` with row `FO-AAA,1.5,2` for 2026-10, when the user executes it, then `FO-AAA` has 1.5 on `SHOPEE` and 2 on `TOKOPEDIA` | RM item issuance import | import test |
-| AC13 | BR8 | Given an FG import file with header `CODE,QTY`, when the preview runs, then the whole file is refused with a header error | FG item issuance import | import test |
-| AC14 | BR9 | Given FG items `GOR-30` and `A10M-GOR-FG`, RM item `A10M-GOR`, and an FG import with rows `GOR-30`, `A10M-GOR`, `NEW-01`, `GOR-30`, when the preview runs, then both `GOR-30` rows are errors (duplicate), `A10M-GOR` is an error (other type), and `NEW-01` is an error (unknown) | FG item issuance import | import test |
-| AC15 | BR9 | Given `GOR-30` 2026-10 `SHOPEE` locked at 12, when an import for 2026-10 has `GOR-30` with `SHOPEE` 30, then execute keeps 12 and the result lists 1 skipped with a warning | FG item issuance import | import test |
-| AC16 | BR8, BR11, BR19 | Given the current FG issuance rekap CSV of 2026-10 (columns `SKU` and channel codes), and FG items whose SKUs equal those FG codes, when a user imports the file into FG item issuance for 2026-10 in multi mode, then the preview has no header error and the item rekap of 2026-10 equals the current rekap per SKU and channel | FG item issuance import | import test + QA black box |
-| AC16a | BR8 | Given an FG import file `SKU,ALL,ONLINE` with row `GOR-30,4,6` for 2026-10, when the user executes it in multi mode, then `GOR-30` 2026-10 has 4 on `ALL` and 6 on `ONLINE` | FG item issuance import | import test |
-| AC17 | BR11 | Given RM item issuance in 2026-10, when a user exports the rekap CSV and imports the same file for 2026-10, then the preview shows no errors and execute changes no quantity | RM item issuance | export + import test |
-| AC18 | BR12 | Given FG items `GOR-30` "GORGEOUS TUBEROSE 30ML" and `MYS-50` "MYSTIC 50ML" with issuance, when the list searches `GOR-3`, then only `GOR-30` shows; a search of `MYSTIC` shows only `MYS-50` | FG item issuance | route test |
-| AC19 | BR13 | Given FG item `GOR-30` in Trash with issuance, when a user with `item:fg:delete` deletes it permanently, then the API answers 409 and the item stays in Trash | FG item screen | route test |
-| AC20 | BR13 | Given FG items `GOR-30` (with issuance) and `OLD-01` (no issuance) in Trash, when a user runs Clean Trash, then `OLD-01` is gone, `GOR-30` stays, and the result reports 1 skipped | FG item screen | route test |
+| AC1 | BR1, BR10 | Given FG item `GOR-30` and active channels `SHOPEE` and `TOKOPEDIA`, when a user with `item:fg-issuance:write` saves 2026-10 with `SHOPEE` 12 and `TOKOPEDIA` 5, then the list shows 17 for `GOR-30` in 2026-10; a second save with `SHOPEE` 20 makes it 25 | `/item/issuance/fg` | route test |
+| AC2 | BR2 | Given RM item `FO-AAA`, when a user saves FG item issuance for `FO-AAA`, then the save is refused and no record exists | `/item/issuance/fg` | route test |
+| AC3 | BR3 | Given RM item `FO-AAA` with Others off, when a user saves RM item issuance for it, then the save is refused; after Others is set on, the same save succeeds | `/item/issuance/rm/catat` | route test |
+| AC4 | BR3 | Given FG item `GOR-30` with status DISCONTINUE, when a user saves 2026-10, then the save succeeds | `/item/issuance/fg` | route test |
+| AC5 | BR3 | Given FG item `GOR-30` with issuance in 2026-10, when it moves to Trash, then the list no longer shows it; after restore the list shows the same quantities | `/item/issuance/fg` | route test |
+| AC6 | BR4 | Given the current month 2026-11, when a user saves 2026-11, then the save is refused with `PERIOD_NOT_CLOSED`; 2026-10 succeeds | `/item/issuance/fg` | route test |
+| AC7 | BR5 | Given FG item `GOR-30`, when the quantity is 1.5, then the save is refused; given RM item `FO-AAA` (Others on), 1.25 succeeds and 1.255 is refused | `/item/issuance/{fg,rm}/catat` | contract test |
+| AC8 | BR6 | Given channel `OFFLINE` inactive, when a user saves `OFFLINE` for 2026-10, then the save is refused with `CHANNEL_INACTIVE` | `/item/issuance/fg` | route test |
+| AC9 | BR6 | Given channel `SHOPEE` used only by item issuance, when a channel admin deletes `SHOPEE`, then the API answers 409 `CHANNEL_HAS_ISSUANCES` | `/inventory/issuance/channels` | route test |
+| AC10 | BR7 | Given `GOR-30` 2026-10 `SHOPEE` locked, when a user saves `SHOPEE` 20 for 2026-10, then the API answers 409 `ISSUANCE_LOCKED` and the quantity stays; after unlock the save succeeds | `/item/issuance/fg` | route test |
+| AC11 | BR8 | Given an FG import file `SKU,QTY` with row `GOR-30,7` for 2026-10 and channel `SHOPEE`, when the user executes it, then `GOR-30` 2026-10 `SHOPEE` is 7 | `/item/issuance/fg/import` | import test |
+| AC12 | BR8 | Given an RM import file `SKU,SHOPEE,TOKOPEDIA` with row `FO-AAA,1.5,2` for 2026-10, when the user executes it, then `FO-AAA` has 1.5 on `SHOPEE` and 2 on `TOKOPEDIA` | `/item/issuance/rm/import` | import test |
+| AC13 | BR8 | Given an FG import file with header `CODE,QTY`, when the preview runs, then the whole file is refused with a header error | `/item/issuance/fg/import` | import test |
+| AC14 | BR9 | Given FG items `GOR-30` and `A10M-GOR-FG`, RM item `A10M-GOR`, and an FG import with rows `GOR-30`, `A10M-GOR`, `NEW-01`, `GOR-30`, when the preview runs, then both `GOR-30` rows are errors (duplicate), `A10M-GOR` is an error (other type), and `NEW-01` is an error (unknown) | `/item/issuance/fg/import` | import test |
+| AC15 | BR9 | Given `GOR-30` 2026-10 `SHOPEE` locked at 12, when an import for 2026-10 has `GOR-30` with `SHOPEE` 30, then execute keeps 12 and the result lists 1 skipped with a warning | `/item/issuance/fg/import` | import test |
+| AC16 | BR8, BR11, BR19 | Given the current FG issuance rekap CSV of 2026-10 (columns `SKU` and channel codes), and FG items whose SKUs equal those FG codes, when a user imports the file into FG item issuance for 2026-10 in multi mode, then the preview has no header error and the item rekap of 2026-10 equals the current rekap per SKU and channel | `/item/issuance/fg/import` | import test + QA black box |
+| AC16a | BR8 | Given an FG import file `SKU,ALL,ONLINE` with row `GOR-30,4,6` for 2026-10, when the user executes it in multi mode, then `GOR-30` 2026-10 has 4 on `ALL` and 6 on `ONLINE` | `/item/issuance/fg/import` | import test |
+| AC17 | BR11 | Given RM item issuance in 2026-10, when a user exports the rekap CSV and imports the same file for 2026-10, then the preview shows no errors and execute changes no quantity | `/item/issuance/rm/rekap` | export + import test |
+| AC18 | BR12 | Given FG items `GOR-30` "GORGEOUS TUBEROSE 30ML" and `MYS-50` "MYSTIC 50ML" with issuance, when the list searches `GOR-3`, then only `GOR-30` shows; a search of `MYSTIC` shows only `MYS-50` | `/item/issuance/fg` | route test |
+| AC19 | BR13 | Given FG item `GOR-30` in Trash with issuance, when a user with `item:fg:delete` deletes it permanently, then the API answers 409 and the item stays in Trash | `/item/fg` (tab Sampah) | route test |
+| AC20 | BR13 | Given FG items `GOR-30` (with issuance) and `OLD-01` (no issuance) in Trash, when a user runs Clean Trash, then `OLD-01` is gone, `GOR-30` stays, and the result reports 1 skipped | `/item/fg` (tab Sampah) | route test |
 | AC21 | BR13 | Given FG item `GOR-30` in Trash for 91 days with issuance, when the retention job runs, then `GOR-30` stays in `items` | - | job test |
 | AC22 | BR14 | Given a user with `item:rm-issuance:read` only, when they call the FG item issuance list, then the API answers 403; without a token, every item issuance route answers 401 | - | route test |
 | AC23 | BR14 | Given a user with `item:fg-issuance:read` and `item:fg-issuance:write` but not `:lock`, when they lock `GOR-30` 2026-10, then the API answers 403 | - | route test |
 | AC24 | BR15 | Given role "Staff Gudang" with `inventory:fg-issuance:read` and `inventory:rm-issuance:import`, when the slice is deployed, then the role has `item:fg-issuance:read` and `item:rm-issuance:import`, and no other new key | - | migration test |
-| AC25 | BR16 | Given a user with `item:fg-issuance:read`, when the sidebar renders, then the group "Issuance" shows the new FG item issuance menu beside "Finished Good" | sidebar | UI test |
+| AC25 | BR16 | Given a user with `item:fg-issuance:read`, when the sidebar renders, then the group "Issuance" shows "Finish Goods" (`/item/issuance/fg`) and the current menu as "Finished Good (Lama)" | sidebar | UI test |
 | AC26 | BR17 | Given a save of `GOR-30` 2026-10, when it succeeds, then the activity log has one row for it | - | route test |
-| AC28 | BR20 | Given 30 FG items with issuance in 2026-10, when the rekap of 2026-10 opens with 25 rows per page, then page 2 shows 5 rows; the URL `?page=abc` opens page 1 | FG item issuance | route + UI test |
+| AC28 | BR20 | Given 30 FG items with issuance in 2026-10, when the rekap of 2026-10 opens with 25 rows per page, then page 2 shows 5 rows; the URL `?page=abc` opens page 1 | `/item/issuance/fg/rekap` | route + UI test |
 | AC27 | BR18 | Given the API test suite of every existing module, when it runs after S1b, then it passes without a change to those modules' code | - | full `bun run --cwd apps/api test` |
 
 ## Abuse cases
@@ -158,6 +158,8 @@ Examples use the current month 2026-11, so the latest closed period is 2026-10.
 | D11 | Item issuance records have no delete path. An item with issuance has no permanent delete | BR13; issuance is demand history |
 | S01 | Every item issuance route has `requirePerm` with `item:fg-issuance:*` or `item:rm-issuance:*` | BR14 |
 | H06 | New paths only. No current issuance contract changes | BR18 |
+| D9 | One table `item_issuances`; composite FK `(item_id, item_type)` → `items(id, type)`; `qty Decimal(18,2)` with a CHECK for whole FG quantities | design session 2026-11-27 (user); BR2, BR5 |
+| D14 | Save locks the item row `FOR SHARE` and upserts with `WHERE locked_at IS NULL` in one statement; import batches lock items and records in key order | flow.md → Save, Import |
 | Rollout | The current issuance screens stay the source for the forecasts. Item issuance gets its history by user import from the current exports, in staging to test and in production at the release | BR19 |
 
 ## Coverage
@@ -207,6 +209,13 @@ Round 4:
 
 Ready stop:
 - Q: List mode of the item issuance screens? → A: Paged, as the current issuance lists (user). Applied: BR20, AC28.
+
+Design session (2026-11-27, `feature-design`):
+- Q: Catat form: page or side panel? → A: Page (user). DS-F04: the channel quantities are line items. Applied: ui.md → Catat page.
+- Q: Rekap: two tabs on one screen, or a separate page as today? → A: Two tabs, "Per Periode" and "Rekap Bulanan", each a route (user). Applied: ui.md.
+- Q: D9, one table or two? → A: One table `item_issuances` with `item_type` and a composite FK to `items(id, type)` (user). Applied: data.md.
+- Q: Labels of the new menus? → A: "Finish Goods" and "Raw Material" (user). Follow-up: the group already holds a current menu "Raw Material" (`sidebar.config.ts:487`); the user chose to relabel the current menus "Finished Good (Lama)" and "Raw Material (Lama)" during the transition. Applied: BR16, AC25, ui.md → Sidebar.
+- Design defaults without a question (technical, ARC): wire key `item_id` (as the item module); base path `/api/app/item/issuance/{type}`; an eligible-item lookup under `:write`; period and channel chosen at preview, not at execute; single-mode channel required (no silent `ALL` default, as parent BR21); default CSV columns = active channel codes; the channel lookup accepts the new read keys.
 
 Assumptions:
 - ASSUMPTION A1: the RM item issuance rekap CSV uses the same import format as FG (`SKU` plus channel codes), by parent BR11. The current RM rekap CSV uses channel names and extra columns.

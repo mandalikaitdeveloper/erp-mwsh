@@ -71,3 +71,7 @@ SKU uniqueness: the unique key decides (AB1). The service maps P2002 on `sku` th
 The retention job moves rows in batches: in one transaction per batch, it locks the candidate rows (`SELECT … WHERE deleted_at < now() - 90 days ORDER BY id FOR UPDATE`), copies them to `items_archive`, and deletes them with the same age condition. A parallel restore either waits for the batch (then finds no row: 404) or commits first (then PostgreSQL re-checks the locked row, `deleted_at` is null, and retention skips it). A held-lock race test covers both orders. It is the first `_archive` table in the codebase (no precedent to copy).
 
 Cross-module calls: none. No other module reads or writes items in this slice (BR18). The permission grant (BR15) is a data migration on `roles.permissions`, as `prisma/migrations/20260804000000_backfill_stock_permission_keys`.
+
+## S1b delta (item issuance)
+
+Trash → deleted (Clean Trash) and Trash → archive (retention) skip items that have issuance; a permanent delete of such an item answers 409 `ITEM_HAS_ISSUANCE`. Planned by [issuance/flow.md](issuance/flow.md#item-delete-paths-br13).
