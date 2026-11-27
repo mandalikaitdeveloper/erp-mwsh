@@ -52,6 +52,20 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("forecast:rm:buffer")).id).toBe("forecast-rm-buffer");
     });
 
+    test("classifies the ten item issuance keys into the FG and RM issuance scopes (BR14)", () => {
+        const actions = ["read", "write", "lock", "export", "import"];
+        for (const action of actions) {
+            expect(classifyPermission(permission(`item:fg-issuance:${action}`)).id).toBe("item-fg-issuance");
+            expect(classifyPermission(permission(`item:rm-issuance:${action}`)).id).toBe("item-rm-issuance");
+        }
+        const keys = getAllPermissions().map((entry) => entry.key).filter((key) => /^item:(fg|rm)-issuance:/.test(key));
+        expect(keys).toHaveLength(10);
+        expect(classifyPermission(permission("item:fg-issuance:read")).breadcrumb).toEqual(["Item", "FG", "Issuance"]);
+        expect(classifyPermission(permission("item:rm-issuance:read")).breadcrumb).toEqual(["Item", "RM", "Issuance"]);
+        // The longer namespace wins: an item issuance key never falls into the item master scope.
+        expect(classifyPermission(permission("item:fg:read")).id).toBe("item-fg");
+    });
+
     test("classifies every catalog item once and keeps unknown keys visible", () => {
         const scopes = getPermissionScopes([
             permission("inventory:fg:read"),
