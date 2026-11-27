@@ -81,7 +81,7 @@ export function ItemImportPage({ type }: { type: ItemListType }) {
           />
         </>
       )}
-      {submittedId && status.data && <ImportProgressSection status={status.data} />}
+      {submittedId && status.data && <ImportProgressSection type={type} status={status.data} />}
       {submittedId && status.isError && (
         <ImportLoadFailedAlert title="Status import tidak dapat dimuat" onRetry={() => void status.refetch()} />
       )}
