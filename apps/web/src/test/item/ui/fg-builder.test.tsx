@@ -367,6 +367,27 @@ describe("AC20a stale version (BR5)", () => {
   });
 });
 
+describe("edit version (D12, F-1)", () => {
+  it("sends the version the editor loaded, not a newer one from a refetch, and shows the stale message", async () => {
+    state.update.mockRejectedValueOnce(
+      new ApiClientError(409, "Item sudah berubah.", { code: "STALE_VERSION" }),
+    );
+    const { rerender } = renderEdit();
+
+    await screen.findByLabelText(SKU_LABEL);
+    // A refetch while the form is open moves the server version to 4. The field values stay from mount.
+    mockItem({ version: 4 });
+    rerender(<FgBuilderPage id={GOR_ID} />);
+    await goNext("Detail");
+    await goNext("Review");
+    save();
+
+    expect(await screen.findByText(STALE_MESSAGE)).toBeTruthy();
+    expect(state.update.mock.calls).toHaveLength(1);
+    expect((state.update.mock.calls[0] as [{ body: { version: number } }])[0].body.version).toBe(3);
+  });
+});
+
 describe("double Simpan (F-1)", () => {
   it("sends one create while the first save is still pending", async () => {
     state.create.mockImplementation(() => new Promise(() => undefined));

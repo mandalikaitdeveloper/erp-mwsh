@@ -6,6 +6,7 @@ import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { useSingleFlight } from "@/hooks/use-single-flight";
+import { STALE_VERSION_MESSAGE } from "@/features/item/item-messages";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -20,7 +21,6 @@ import { FgBuilderStepIdentitas } from "./fg-builder-step-identitas";
 import { FgBuilderStepList } from "./fg-builder-step-list";
 import { FgBuilderStepReview } from "./fg-builder-step-review";
 
-const STALE_VERSION_MESSAGE = "Data sudah diubah pengguna lain. Muat ulang lalu coba lagi.";
 const SKU_TAKEN_MESSAGE = "SKU sudah dipakai item lain";
 const FAILED_SAVE_MESSAGE = "Gagal menyimpan item.";
 
@@ -35,6 +35,8 @@ export function FgBuilderForm({ item }: FgBuilderFormProps) {
   const navigate = useNavigate();
   const [step, setStep] = useState<FgBuilderStep>("identitas");
   const [formMessage, setFormMessage] = useState<string | null>(null);
+  // D12 / F-1: the item and its version are taken once, with the field values at mount. A refetch does not move them.
+  const [loadedItem] = useState(item);
 
   const form = useForm<FgBuilderFormValues>({
     resolver: zodResolver(FgBuilderFormSchema),
@@ -79,8 +81,8 @@ export function FgBuilderForm({ item }: FgBuilderFormProps) {
   const save = useSingleFlight(async (input: FgBuilderFormValues) => {
     setFormMessage(null);
     try {
-      if (item) {
-        await update.mutateAsync({ id: item.id, body: toFgBuilderUpdateRequest(input, item.version) });
+      if (loadedItem) {
+        await update.mutateAsync({ id: loadedItem.id, body: toFgBuilderUpdateRequest(input, loadedItem.version) });
       } else {
         await create.mutateAsync(toFgBuilderRequest(input));
       }
