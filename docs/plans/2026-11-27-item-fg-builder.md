@@ -97,3 +97,5 @@ Notes:
 | records | T7 | claude:opus (orchestrator) | edbe67e9b → this commit | – | – | README BR19 implemented (plan 1a); ui.md FG Builder implemented; PRD row qa, Next QA |
 | review-CODE | r1 | codex:gpt-6-luna (medium) | 1010d9adf | Orca worker `ctx_5a1aa3fb55ea` | APPROVED, 0 open | `docs/reviews/2026-11-28-item-fg-builder-code-r1.md` |
 | hand-off | T8 | claude:opus (orchestrator) | this commit | – | – | records done, CODE review covers the head code (plan 1 r2, plan 1a r1); next QA |
+| qa setup | T9 | claude:opus (orchestrator) | 59c739160 | seed `flamboyan_item_contract` (SEED_TARGET_DB); `bun run dev` api + worker (:3000, Redis 6380/14), web dev (:3001); Orca browser split right | 0 | user approved live QA by an Orca `claude:haiku` worker with a script; fixtures /tmp/items-fg-rm/qa/fixtures |
+| launch | T9 batch A | claude:haiku | 59c739160 | Orca worker `ctx_88daed20ce04` (review worktree, browser in the feature worktree) | running | AC1–AC10, AC19, AC21a, AC22, AC23, AC28, AC29 |
