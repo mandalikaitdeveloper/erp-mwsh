@@ -1,0 +1,304 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { ResponseItemSchema } from "@erp/shared/item/item.schema";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+
+const PREFIX = "IFR-";
+const URL = "/api/app/item/fg";
+const UNIT = `${PREFIX}UNIT`;
+const SIZES = [9911, 9912];
+const WRITER_EMAIL = "item-fg-writer@test.local";
+
+const tokens: Record<"fgRead" | "fgWrite" | "rmRead" | "rmWrite" | "none", string> = {
+    fgRead: "",
+    fgWrite: "",
+    rmRead: "",
+    rmWrite: "",
+    none: "",
+};
+
+const mint = (perms: string[], email: string) =>
+    encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+const json = (token: string) => ({ ...auth(token), "Content-Type": "application/json" });
+
+const fgBody = (sku: string, overrides: Record<string, unknown> = {}) => ({
+    sku,
+    name: `${PREFIX}GORGEOUS TUBEROSE 30ML`,
+    category: `${PREFIX}Parfum`,
+    unit: UNIT,
+    size: SIZES[0]!,
+    gender: "WOMEN",
+    ...overrides,
+});
+// BR20: the update body has no `sku`.
+const fgUpdate = (overrides: Record<string, unknown> = {}) => {
+    const { sku: _sku, ...rest } = fgBody("unused", overrides);
+    return rest;
+};
+
+async function cleanup(): Promise<void> {
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
+    await prisma.unit.deleteMany({ where: { name: UNIT } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: { in: SIZES } } });
+    await prisma.loggingActivity.deleteMany({ where: { email: WRITER_EMAIL } });
+}
+
+const seedFg = (sku: string) =>
+    createItem(
+        { type: "FG", data: { ...fgBody(sku), gender: "WOMEN" as const } },
+        "seed@test.local",
+    );
+const seedRm = (sku: string) =>
+    createItem({ type: "RM", data: { sku, name: `${PREFIX}Botol`, category: `${PREFIX}Botol`, unit: UNIT } }, "seed@test.local");
+
+beforeAll(async () => {
+    tokens.fgRead = await mint(["item:fg:read"], "item-fg-reader@test.local");
+    tokens.fgWrite = await mint(["item:fg:read", "item:fg:write"], WRITER_EMAIL);
+    tokens.rmRead = await mint(["item:rm:read"], "item-rm-reader@test.local");
+    tokens.rmWrite = await mint(["item:rm:read", "item:rm:write"], "item-rm-writer@test.local");
+    tokens.none = await mint([], "item-none@test.local");
+});
+
+beforeEach(cleanup);
+afterAll(cleanup);
+
+describe("FG item routes: 401 and 403", () => {
+    test("AC16 answers 401 without a token on every route", async () => {
+        const calls = [
+            app.request(URL),
+            app.request(`${URL}/00000000-0000-4000-8000-000000000000`),
+            app.request(URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }),
+            app.request(`${URL}/00000000-0000-4000-8000-000000000000`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" }),
+        ];
+
+        const statuses = (await Promise.all(calls)).map((response) => response.status);
+
+        expect(statuses).toEqual([401, 401, 401, 401]);
+    });
+
+    test("AC15 answers 403 on the FG list for a token with item:rm:read only", async () => {
+        const response = await app.request(URL, { headers: auth(tokens.rmRead) });
+
+        expect(response.status).toBe(403);
+    });
+
+    test("answers 403 on the FG detail for a token with no key", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, { headers: auth(tokens.none) });
+
+        expect(response.status).toBe(403);
+    });
+
+    test("answers 403 on FG create for a token with item:fg:read only, and stores nothing", async () => {
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgRead),
+            body: JSON.stringify(fgBody(`${PREFIX}NOPE`)),
+        });
+
+        expect(response.status).toBe(403);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}NOPE` } })).toBe(0);
+    });
+
+    test("AB3 answers 403 when item:rm:write calls the FG update with an FG id, and the row stays", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.rmWrite),
+            body: JSON.stringify(fgUpdate({ version: fg.version })),
+        });
+
+        expect(response.status).toBe(403);
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: fg.id } });
+        expect(row.sku).toBe(`${PREFIX}GOR-30`);
+        expect(row.version).toBe(1);
+    });
+});
+
+describe("FG item routes: list and detail", () => {
+    test("lists only FG items as a paginated response and parses every row", async () => {
+        await seedFg(`${PREFIX}GOR-30`);
+        await seedRm(`${PREFIX}BTL-1`);
+
+        const response = await app.request(`${URL}?search=${PREFIX}`, { headers: auth(tokens.fgRead) });
+
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { data: { items: unknown[]; total: number; page: number; take: number } };
+        const items = z.array(ResponseItemSchema).parse(body.data.items);
+        expect(items.map((item) => [item.sku, item.type])).toEqual([[`${PREFIX}GOR-30`, "FG"]]);
+        expect(body.data).toMatchObject({ total: 1, page: 1, take: 25 });
+    });
+
+    test("answers 422 for a take above 100", async () => {
+        const response = await app.request(`${URL}?take=101`, { headers: auth(tokens.fgRead) });
+
+        expect(response.status).toBe(422);
+    });
+
+    test("returns one FG item by id", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, { headers: auth(tokens.fgRead) });
+
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { data: unknown };
+        expect(ResponseItemSchema.parse(body.data)).toMatchObject({ id: fg.id, sku: `${PREFIX}GOR-30`, type: "FG", size: SIZES[0] });
+    });
+
+    test("answers 404 for an RM id on the FG detail route with item:fg:read", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-1`);
+
+        const response = await app.request(`${URL}/${rm.id}`, { headers: auth(tokens.fgRead) });
+
+        expect(response.status).toBe(404);
+    });
+
+    test("answers 422 for an id that is not a guid", async () => {
+        const response = await app.request(`${URL}/not-a-guid`, { headers: auth(tokens.fgRead) });
+
+        expect(response.status).toBe(422);
+    });
+});
+
+describe("FG item routes: create", () => {
+    test("AC1 creates an FG item with 201 and writes one CREATE activity row", async () => {
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgBody(`${PREFIX}GOR-30`)),
+        });
+
+        expect(response.status).toBe(201);
+        const body = (await response.json()) as { data: unknown };
+        expect(ResponseItemSchema.parse(body.data)).toMatchObject({
+            sku: `${PREFIX}GOR-30`,
+            type: "FG",
+            updated_by: WRITER_EMAIL,
+            version: 1,
+        });
+        const logs = await prisma.loggingActivity.findMany({ where: { email: WRITER_EMAIL } });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]).toMatchObject({ activity: "CREATE" });
+        expect(logs[0]!.description).toContain(`${PREFIX}GOR-30`);
+    });
+
+    test("AB2 answers 422 for a body type field and stores nothing", async () => {
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgBody(`${PREFIX}TYPE`, { type: "RM" })),
+        });
+
+        expect(response.status).toBe(422);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}TYPE` } })).toBe(0);
+        expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
+    });
+
+    test("AC2 answers 422 for an RM field on FG create", async () => {
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgBody(`${PREFIX}MIN`, { min_stock: 5 })),
+        });
+
+        expect(response.status).toBe(422);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}MIN` } })).toBe(0);
+    });
+
+    test("answers 409 SKU_TAKEN for a duplicate SKU and writes no second activity row", async () => {
+        await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgBody(`${PREFIX}GOR-30`)),
+        });
+
+        expect(response.status).toBe(409);
+        expect(((await response.json()) as { code: string }).code).toBe("SKU_TAKEN");
+        expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
+    });
+});
+
+describe("FG item routes: update", () => {
+    test("AC20 updates an FG item and writes one UPDATE row with the old and new values", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgUpdate({ name: `${PREFIX}RENAMED`, version: fg.version })),
+        });
+
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { data: unknown };
+        expect(ResponseItemSchema.parse(body.data)).toMatchObject({ name: `${PREFIX}RENAMED`, version: 2, type: "FG" });
+        const logs = await prisma.loggingActivity.findMany({ where: { email: WRITER_EMAIL } });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]).toMatchObject({ activity: "UPDATE" });
+        expect(logs[0]!.description).toContain(`name "${PREFIX}GORGEOUS TUBEROSE 30ML" -> "${PREFIX}RENAMED"`);
+    });
+
+    test("AC3 and AB2 answer 422 for a body type of RM and the stored type stays FG", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgUpdate({ type: "RM", version: fg.version })),
+        });
+
+        expect(response.status).toBe(422);
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: fg.id } });
+        expect(row).toMatchObject({ type: "FG", version: 1 });
+    });
+
+    test("AB2 answers 422 for an RM field on FG update", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgUpdate({ min_stock: 5, version: fg.version })),
+        });
+
+        expect(response.status).toBe(422);
+    });
+
+    test("answers 404 for an RM id on the FG update route with item:fg:write, and the RM row stays", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-1`);
+
+        const response = await app.request(`${URL}/${rm.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgUpdate({ version: rm.version })),
+        });
+
+        expect(response.status).toBe(404);
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: rm.id } });
+        expect(row).toMatchObject({ type: "RM", version: 1 });
+        expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
+    });
+
+    test("AB6 answers 409 STALE_VERSION for an old version and writes no activity row", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgUpdate({ version: 7 })),
+        });
+
+        expect(response.status).toBe(409);
+        expect(((await response.json()) as { code: string }).code).toBe("STALE_VERSION");
+        expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
+    });
+});

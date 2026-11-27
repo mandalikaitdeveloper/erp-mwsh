@@ -128,6 +128,10 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rmForecastBuffer.deleteMany();
   await prisma.rawMaterial.deleteMany();
   await prisma.rawMatCategories.deleteMany();
+  // Item module (L144): items restrict their category, unit, and size, so they go before those parents.
+  await prisma.item.deleteMany();
+  await prisma.itemArchive.deleteMany();
+  await prisma.itemCategory.deleteMany();
   await prisma.finishGood.deleteMany();
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();

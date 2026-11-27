@@ -339,3 +339,32 @@ test("does not accept evidence skill names without a matching production scope",
         "Evidence Scope must name apps/api or apps/web",
     ]);
 });
+
+async function statusErrors(statusLines: string[]): Promise<string[]> {
+    const root = await fixture({
+        "docs/reviews/2026-09-21-topic-be-security.md": [
+            "backend-security-review",
+            "Scope: apps/api",
+            "Findings: none",
+            "Remediation: none",
+            "Re-review: completed",
+            ...statusLines,
+        ].join("\n"),
+    });
+    const result = await validateEvidence(root, ["docs/reviews/2026-09-21-topic-be-security.md"], new Set(["backend"]));
+    return result.errors;
+}
+
+test("rejects evidence whose last Status line is FAIL after an earlier PASS (L323)", async () => {
+    expect(await statusErrors(["Status: PASS", "Re-review 2", "Status: FAIL"])).toEqual([
+        "Evidence must contain exact Status: PASS",
+    ]);
+});
+
+test("accepts evidence whose last Status line is PASS after an earlier FAIL (L323)", async () => {
+    expect(await statusErrors(["Status: FAIL", "Re-review 2", "Status: PASS"])).toEqual([]);
+});
+
+test("accepts evidence with one Status: PASS line (L323)", async () => {
+    expect(await statusErrors(["Status: PASS"])).toEqual([]);
+});
