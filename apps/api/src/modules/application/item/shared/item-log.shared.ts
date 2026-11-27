@@ -35,6 +35,12 @@ export const describeItemTrash = (item: ResponseItemDTO): string =>
 export const describeItemRestore = (item: ResponseItemDTO): string =>
     `Restored ${item.type} item ${JSON.stringify(item.sku)} from Trash`;
 
+export const describePermanentDelete = (type: ResponseItemDTO["type"], sku: string): string =>
+    `Permanently deleted ${type} item ${JSON.stringify(sku)} from Trash`;
+
+export const describeBulkOthers = (type: ResponseItemDTO["type"], isOthers: boolean, skus: string[]): string =>
+    `Set Others ${isOthers ? "on" : "off"} on ${skus.length} ${type} items: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}`;
+
 export const describeCleanTrash = (type: ResponseItemDTO["type"], count: number, skus: string[]): string =>
     `Cleaned ${count} ${type} items from Trash${count > 0 ? `: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}` : ""}`;
 

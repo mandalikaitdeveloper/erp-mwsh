@@ -4,6 +4,7 @@ import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
+    describeBulkOthers,
     describeBulkStatus,
     describeCleanTrash,
     describeItemCreate,
@@ -11,15 +12,17 @@ import {
     describeItemRestore,
     describeItemTrash,
     describeItemUpdate,
+    describePermanentDelete,
 } from "../shared/item-log.shared.js";
 import { reportItemCsv } from "../shared/item-report.shared.js";
+import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
-import { cleanItemTrash, restoreItem, trashItem } from "../shared/item-trash.shared.js";
+import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
 import * as itemService from "../shared/item.shared.js";
-import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
+import type { BulkOthersItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryFgItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
 
 export const listFGItemsHandler = async (c: Context) => {
-    const query = getValidated<QueryItemDTO>(c, "query");
+    const query = getValidated<QueryFgItemDTO>(c, "query");
     return sendSuccess(c, await itemService.listItems("FG", query), 200);
 };
 
@@ -82,4 +85,19 @@ export const reportCsvFGItemHandler = async (c: Context) => {
     const data = await reportItemCsv("FG", request);
     await logActivity(c, "CREATE", describeItemReport("FG", request));
     return csvResponse(data, "fg-item-report.csv");
+};
+
+export const bulkOthersFGItemHandler = async (c: Context) => {
+    const data = getValidated<BulkOthersItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { count, skus } = await bulkChangeItemOthers("FG", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkOthers("FG", data.is_others, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+export const permanentDeleteFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const { sku } = await deleteTrashedItem("FG", id);
+    await logActivity(c, "DELETE", describePermanentDelete("FG", sku));
+    return sendSuccess(c, { count: 1 }, 200);
 };

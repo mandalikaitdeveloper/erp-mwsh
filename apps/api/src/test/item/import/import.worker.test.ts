@@ -29,7 +29,7 @@ const csv = (type: Type, rows: string[][]): string =>
     [ITEM_CSV_COLUMNS[type].join(","), ...rows.map((row) => row.map(cell).join(","))].join("\n");
 const row = (type: Type, sku: string, name = `${PREFIX}Item`, category = `${PREFIX}Cat`): string[] =>
     type === "FG"
-        ? [sku, name, category, UNIT, "ACTIVE", String(SIZE), "WOMEN", ""]
+        ? [sku, name, category, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", ""]
         : [sku, name, category, UNIT, "ACTIVE", "5", "FALSE", ""];
 
 const seed = (type: Type, sku: string, name = `${PREFIX}Seed`) =>
@@ -280,7 +280,7 @@ describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (t
             size_id: type === "FG" ? sizeRow.id : null,
             gender: type === "FG" ? ("WOMEN" as const) : null,
             min_stock: null,
-            is_others: type === "RM" ? false : null,
+            is_others: false,
             deleted_at: index % 3 === 2 ? new Date() : null,
         }));
         await prisma.item.createMany({ data: existing });

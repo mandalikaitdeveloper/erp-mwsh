@@ -4,6 +4,7 @@ import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
+    describeBulkOthers,
     describeBulkStatus,
     describeCleanTrash,
     describeItemCreate,
@@ -11,15 +12,17 @@ import {
     describeItemRestore,
     describeItemTrash,
     describeItemUpdate,
+    describePermanentDelete,
 } from "../shared/item-log.shared.js";
 import { reportItemCsv } from "../shared/item-report.shared.js";
+import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
-import { cleanItemTrash, restoreItem, trashItem } from "../shared/item-trash.shared.js";
+import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
 import * as itemService from "../shared/item.shared.js";
-import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestReportRmItemDTO, RequestCreateRmItemDTO, RequestUpdateRmItemDTO } from "./rm.schema.js";
+import type { BulkOthersItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryRmItemDTO, RequestReportRmItemDTO, RequestCreateRmItemDTO, RequestUpdateRmItemDTO } from "./rm.schema.js";
 
 export const listRMItemsHandler = async (c: Context) => {
-    const query = getValidated<QueryItemDTO>(c, "query");
+    const query = getValidated<QueryRmItemDTO>(c, "query");
     return sendSuccess(c, await itemService.listItems("RM", query), 200);
 };
 
@@ -82,4 +85,19 @@ export const reportCsvRMItemHandler = async (c: Context) => {
     const data = await reportItemCsv("RM", request);
     await logActivity(c, "CREATE", describeItemReport("RM", request));
     return csvResponse(data, "rm-item-report.csv");
+};
+
+export const bulkOthersRMItemHandler = async (c: Context) => {
+    const data = getValidated<BulkOthersItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { count, skus } = await bulkChangeItemOthers("RM", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkOthers("RM", data.is_others, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+export const permanentDeleteRMItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const { sku } = await deleteTrashedItem("RM", id);
+    await logActivity(c, "DELETE", describePermanentDelete("RM", sku));
+    return sendSuccess(c, { count: 1 }, 200);
 };

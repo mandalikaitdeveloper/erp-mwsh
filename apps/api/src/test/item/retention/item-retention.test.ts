@@ -38,7 +38,7 @@ async function seedArchiveRow(sku: string, daysArchived: number): Promise<string
     await prisma.itemArchive.create({
         data: {
             id: row.id, sku: row.sku, type: row.type, name: row.name, category_id: row.category_id, unit_id: row.unit_id,
-            status: row.status, version: row.version, created_at: row.created_at, updated_at: row.updated_at,
+            status: row.status, is_others: row.is_others, version: row.version, created_at: row.created_at, updated_at: row.updated_at,
             deleted_at: daysAgo(daysArchived + 90), archived_at: daysAgo(daysArchived),
         },
     });

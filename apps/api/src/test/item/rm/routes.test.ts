@@ -33,6 +33,11 @@ const rmBody = (sku: string, overrides: Record<string, unknown> = {}) => ({
     unit: UNIT,
     ...overrides,
 });
+// BR20: the update body has no `sku`.
+const rmUpdate = (overrides: Record<string, unknown> = {}) => {
+    const { sku: _sku, ...rest } = rmBody("unused", overrides);
+    return rest;
+};
 
 async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
@@ -108,7 +113,7 @@ describe("RM item routes: 401 and 403", () => {
         const response = await app.request(`${URL}/${rm.id}`, {
             method: "PUT",
             headers: json(tokens.fgWrite),
-            body: JSON.stringify(rmBody(`${PREFIX}HACK`, { version: rm.version })),
+            body: JSON.stringify(rmUpdate({ version: rm.version })),
         });
 
         expect(response.status).toBe(403);
@@ -212,7 +217,7 @@ describe("RM item routes: update", () => {
         const response = await app.request(`${URL}/${rm.id}`, {
             method: "PUT",
             headers: json(tokens.rmWrite),
-            body: JSON.stringify(rmBody(`${PREFIX}BTL-1`, { min_stock: 9, version: rm.version })),
+            body: JSON.stringify(rmUpdate({ min_stock: 9, version: rm.version })),
         });
 
         expect(response.status).toBe(200);
@@ -230,7 +235,7 @@ describe("RM item routes: update", () => {
         const response = await app.request(`${URL}/${rm.id}`, {
             method: "PUT",
             headers: json(tokens.rmWrite),
-            body: JSON.stringify(rmBody(`${PREFIX}BTL-1`, { type: "FG", version: rm.version })),
+            body: JSON.stringify(rmUpdate({ type: "FG", version: rm.version })),
         });
 
         expect(response.status).toBe(422);
@@ -244,7 +249,7 @@ describe("RM item routes: update", () => {
         const response = await app.request(`${URL}/${fg.id}`, {
             method: "PUT",
             headers: json(tokens.rmWrite),
-            body: JSON.stringify(rmBody(`${PREFIX}GOR-30`, { version: fg.version })),
+            body: JSON.stringify(rmUpdate({ version: fg.version })),
         });
 
         expect(response.status).toBe(404);
@@ -259,7 +264,7 @@ describe("RM item routes: update", () => {
         const response = await app.request(`${URL}/${rm.id}`, {
             method: "PUT",
             headers: json(tokens.rmWrite),
-            body: JSON.stringify(rmBody(`${PREFIX}BTL-1`, { version: 7 })),
+            body: JSON.stringify(rmUpdate({ version: 7 })),
         });
 
         expect(response.status).toBe(409);

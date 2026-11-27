@@ -35,6 +35,11 @@ const fgBody = (sku: string, overrides: Record<string, unknown> = {}) => ({
     gender: "WOMEN",
     ...overrides,
 });
+// BR20: the update body has no `sku`.
+const fgUpdate = (overrides: Record<string, unknown> = {}) => {
+    const { sku: _sku, ...rest } = fgBody("unused", overrides);
+    return rest;
+};
 
 async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
@@ -108,7 +113,7 @@ describe("FG item routes: 401 and 403", () => {
         const response = await app.request(`${URL}/${fg.id}`, {
             method: "PUT",
             headers: json(tokens.rmWrite),
-            body: JSON.stringify(fgBody(`${PREFIX}HACK`, { version: fg.version })),
+            body: JSON.stringify(fgUpdate({ version: fg.version })),
         });
 
         expect(response.status).toBe(403);
@@ -230,7 +235,7 @@ describe("FG item routes: update", () => {
         const response = await app.request(`${URL}/${fg.id}`, {
             method: "PUT",
             headers: json(tokens.fgWrite),
-            body: JSON.stringify(fgBody(`${PREFIX}GOR-30`, { name: `${PREFIX}RENAMED`, version: fg.version })),
+            body: JSON.stringify(fgUpdate({ name: `${PREFIX}RENAMED`, version: fg.version })),
         });
 
         expect(response.status).toBe(200);
@@ -248,7 +253,7 @@ describe("FG item routes: update", () => {
         const response = await app.request(`${URL}/${fg.id}`, {
             method: "PUT",
             headers: json(tokens.fgWrite),
-            body: JSON.stringify(fgBody(`${PREFIX}GOR-30`, { type: "RM", version: fg.version })),
+            body: JSON.stringify(fgUpdate({ type: "RM", version: fg.version })),
         });
 
         expect(response.status).toBe(422);
@@ -262,7 +267,7 @@ describe("FG item routes: update", () => {
         const response = await app.request(`${URL}/${fg.id}`, {
             method: "PUT",
             headers: json(tokens.fgWrite),
-            body: JSON.stringify(fgBody(`${PREFIX}GOR-30`, { is_others: true, version: fg.version })),
+            body: JSON.stringify(fgUpdate({ min_stock: 5, version: fg.version })),
         });
 
         expect(response.status).toBe(422);
@@ -274,7 +279,7 @@ describe("FG item routes: update", () => {
         const response = await app.request(`${URL}/${rm.id}`, {
             method: "PUT",
             headers: json(tokens.fgWrite),
-            body: JSON.stringify(fgBody(`${PREFIX}BTL-1`, { version: rm.version })),
+            body: JSON.stringify(fgUpdate({ version: rm.version })),
         });
 
         expect(response.status).toBe(404);
@@ -289,7 +294,7 @@ describe("FG item routes: update", () => {
         const response = await app.request(`${URL}/${fg.id}`, {
             method: "PUT",
             headers: json(tokens.fgWrite),
-            body: JSON.stringify(fgBody(`${PREFIX}GOR-30`, { version: 7 })),
+            body: JSON.stringify(fgUpdate({ version: 7 })),
         });
 
         expect(response.status).toBe(409);

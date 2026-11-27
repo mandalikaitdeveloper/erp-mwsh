@@ -58,7 +58,7 @@ describe("item service: create", () => {
             size: SIZES[0],
             gender: "WOMEN",
             min_stock: null,
-            is_others: null,
+            is_others: false,
             description: null,
             version: 1,
             updated_by: ACTOR,
@@ -166,10 +166,11 @@ describe("item service: get", () => {
 });
 
 describe("item service: update", () => {
-    test("AC3 keeps the type when the body carries another type, and ignores fields of the other type", async () => {
+    test("AC3 keeps the type when the body carries another type, ignores RM-only fields, and stores Others on an FG item (BR6)", async () => {
         const fg = await seedFg(`${PREFIX}GOR-30`);
 
-        const hostileBody = { ...fgBody(`${PREFIX}GOR-30`), version: fg.version, type: "RM", min_stock: 5, is_others: true };
+        const { sku: _sku, ...updateBody } = fgBody(`${PREFIX}GOR-30`);
+        const hostileBody = { ...updateBody, version: fg.version, type: "RM", min_stock: 5, is_others: true };
 
         const updated = await updateItem({ type: "FG", id: fg.id, data: hostileBody }, ACTOR);
 
@@ -177,7 +178,7 @@ describe("item service: update", () => {
         const row = await prisma.item.findUniqueOrThrow({ where: { id: fg.id } });
         expect(row.type).toBe("FG");
         expect(row.min_stock).toBeNull();
-        expect(row.is_others).toBeNull();
+        expect(row.is_others).toBe(true);
     });
 
     test("AC8 sets DISCONTINUE; the discontinue view lists it and the main view hides it", async () => {
@@ -258,20 +259,17 @@ describe("item service: update", () => {
         expect((await prisma.item.findUniqueOrThrow({ where: { id: rm.id } })).version).toBe(1);
     });
 
-    test("refuses a SKU that another item holds with SKU_TAKEN and leaves the version unchanged", async () => {
+    test("BR20 never writes a SKU on update, even when the caller passes one, and a taken SKU cannot collide", async () => {
         await seedRm(`${PREFIX}R-1`);
         const fg = await seedFg(`${PREFIX}G-1`);
 
-        const attempt = updateItem(
-            { type: "FG", id: fg.id, data: { ...fgBody(`${PREFIX}R-1`), version: 1 } },
+        const updated = await updateItem(
+            { type: "FG", id: fg.id, data: { ...fgBody(`${PREFIX}R-1`, { name: `${PREFIX}Baru` }), version: 1 } },
             ACTOR,
         );
 
-        await expect(attempt).rejects.toMatchObject({ statusCode: 409, code: "SKU_TAKEN" });
-        expect(await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).toMatchObject({
-            sku: `${PREFIX}G-1`,
-            version: 1,
-        });
+        expect(updated).toMatchObject({ sku: `${PREFIX}G-1`, name: `${PREFIX}Baru`, version: 2 });
+        expect(await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).toMatchObject({ sku: `${PREFIX}G-1`, version: 2 });
     });
 
     test("edits an RM item: min stock, Others flag, and clears the description", async () => {

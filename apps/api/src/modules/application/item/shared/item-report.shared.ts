@@ -52,7 +52,7 @@ const chunk = <T>(values: readonly T[], size: number): T[][] => {
     return parts;
 };
 
-type SortKey = "sku" | "name" | "status" | "updated_at" | "created_at";
+type SortKey = "sku" | "name" | "category" | "status" | "updated_at" | "created_at";
 
 const compareItems = (sortBy: SortKey, sortOrder: "asc" | "desc") => (left: ResponseItemDTO, right: ResponseItemDTO): number => {
     const a = left[sortBy];

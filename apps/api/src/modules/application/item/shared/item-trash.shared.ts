@@ -43,6 +43,21 @@ export const trashItem = (type: ItemTypeValue, id: string, actorEmail: string) =
 export const restoreItem = (type: ItemTypeValue, id: string, actorEmail: string) =>
     changeTrashState("RESTORE", type, id, actorEmail);
 
+// BR26: one conditional delete of one item of the type in Trash. A count of 0 means 404 or 409.
+// The SKU is free again afterwards (BR2). A live item or an item of the other type stays.
+export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promise<{ sku: string }> =>
+    prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ sku: string }>>`
+            DELETE FROM items
+            WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL
+            RETURNING sku`;
+        const [deleted] = rows;
+        if (deleted) return deleted;
+        const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
+        if (!current || current.type !== type) throw itemNotFound();
+        throw new ConflictError("Item belum ada di Trash", "CONFLICT");
+    });
+
 // One statement deletes and returns the SKUs for the log, so the count matches the rows removed.
 // The SKU is free again afterwards (BR2). Other types and live items stay.
 export const cleanItemTrash = async (type: ItemTypeValue): Promise<{ count: number; skus: string[] }> => {

@@ -6,17 +6,19 @@ import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import {
+    bulkOthersRMItemHandler,
     bulkStatusRMItemHandler,
     cleanRMItemTrashHandler,
     createRMItemHandler,
     detailRMItemHandler,
     listRMItemsHandler,
+    permanentDeleteRMItemHandler,
     reportCsvRMItemHandler,
     restoreRMItemHandler,
     trashRMItemHandler,
     updateRMItemHandler,
 } from "./rm.controller.js";
-import { BulkStatusItemSchema, ParamItemSchema, QueryItemSchema, RequestReportRmItemSchema, RequestCreateRmItemSchema, RequestUpdateRmItemSchema } from "./rm.schema.js";
+import { BulkOthersItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryRmItemSchema, RequestReportRmItemSchema, RequestCreateRmItemSchema, RequestUpdateRmItemSchema } from "./rm.schema.js";
 
 const rmRoute = new Hono();
 
@@ -32,6 +34,16 @@ rmRoute.patch(
     validate("json", BulkStatusItemSchema),
     bulkStatusRMItemHandler,
 );
+rmRoute.patch(
+    "/others",
+    requirePerm(PERMISSIONS.item.rmWrite),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan ubah Others melebihi 512 KiB."); },
+    }),
+    validate("json", BulkOthersItemSchema),
+    bulkOthersRMItemHandler,
+);
 
 rmRoute.post(
     "/report/csv",
@@ -44,7 +56,7 @@ rmRoute.post(
     reportCsvRMItemHandler,
 );
 
-rmRoute.get("/", requirePerm(PERMISSIONS.item.rmRead), validate("query", QueryItemSchema), listRMItemsHandler);
+rmRoute.get("/", requirePerm(PERMISSIONS.item.rmRead), validate("query", QueryRmItemSchema), listRMItemsHandler);
 rmRoute.get("/:id", requirePerm(PERMISSIONS.item.rmRead), validate("param", ParamItemSchema), detailRMItemHandler);
 rmRoute.post("/", requirePerm(PERMISSIONS.item.rmWrite), validate("json", RequestCreateRmItemSchema), createRMItemHandler);
 rmRoute.put(
@@ -55,6 +67,12 @@ rmRoute.put(
     updateRMItemHandler,
 );
 
+rmRoute.delete(
+    "/:id/permanent",
+    requirePerm(PERMISSIONS.item.rmDelete),
+    validate("param", ParamItemSchema),
+    permanentDeleteRMItemHandler,
+);
 rmRoute.delete("/:id", requirePerm(PERMISSIONS.item.rmDelete), validate("param", ParamItemSchema), trashRMItemHandler);
 rmRoute.patch("/:id/restore", requirePerm(PERMISSIONS.item.rmDelete), validate("param", ParamItemSchema), restoreRMItemHandler);
 
