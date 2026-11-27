@@ -12,9 +12,9 @@ Findings:
 3. F-3 (Info, FS08) — apps/web/src/features/item/issuance/components/issuance-report.ts:35 and :46 cast the body `as RequestItemIssuanceReportFgDTO` (also for RM). No effect: `issuance.service.ts:82-99` parses the body again with the schema of the type before the request leaves the browser.
 
 Remediation:
-- F-1: accepted as is. Reason: the lock request is an absolute set and the backend answer for a repeat is the same count. A lost answer needs only a second click. No fix in this launch.
-- F-2: accepted as is for the fe track. Reason: the plan N3 adds the new read keys to `channel.route.ts` (`requireAnyPerm`). The lock panel, filters, and import page need that change. A shared channel hook would move to `apps/web/src/lib` or the item module in a follow-up if the user asks; the plan does not require it. The orchestrator decides.
-- F-3: not needed. The runtime parse closes the gap.
+- F-1: ACCEPTED, fixed in commit 24291feb6 (`fix(item): fe security F-1 lock uncertain outcome`). The lock request now sends `throwOnUnknownOutcome: true`. A lost answer keeps the lock panel open and read-only, with the warning Alert "Status penyimpanan belum pasti" (`MutationOutcomeNotice`) and the footer primary "Kirim Ulang". A resend sends the body of the first attempt. A confirmed failure returns to the editable panel with its message. Tests: `issuance.service.test.ts` (the service passes the option) and `issuance-list.test.tsx` (a lost answer shows Kirim Ulang, and the resend sends the same body).
+- F-2: ACCEPTED, fixed in commit 179f4b819 (`fix(item): fe security F-2 own channel lookup`). `issuance.service.ts` has `channels(params)` for `GET /api/app/inventory/issuance/channels`. `issuance.queries.ts` has the `channels` infinite query factory under the `item.issuance` root. `use.issuance.ts` has `useItemIssuanceActiveChannels` and `useItemIssuanceAllChannels`. The four components use them. `grep -rn "features/inventory" apps/web/src/features/item` prints nothing. Exact-call-list tests are in `issuance.service.test.ts`, `issuance.queries.test.ts`, and `use.issuance.test.tsx`. The endpoint stays in the issuance module. After the be merge its `requireAnyPerm` takes the new read keys (plan N3), so a user with only the new keys loads the channels.
+- F-3: no fix (runtime parse). The service parses the body again with the schema of the type before the request leaves the browser, so the cast has no effect.
 - Verify after merge (route side, not findings):
   - `GET …/channels` accepts `item:fg-issuance:read` and `item:rm-issuance:read` (N3).
   - `GET /api/app/item/issuance/{fg,rm}` and `/rekap` need `:read`. `/entry`, `/items`, and `PUT /{fg,rm}` need `:write`. `POST …/lock` needs `:lock`. `POST …/report/csv` and `…/rekap/report/csv` need `:export`. The print endpoints need `:read`. The import `preview`, `execute`, and `status` need `:import`. The keys come from `api.md`.
@@ -34,6 +34,8 @@ Checked, no issue:
 - T18 (item screens): the 409 message uses the SKU of the row the user chose, shown as React text in a toast. The confirm text of Kosongkan Sampah holds a count only. `skipped ?? 0` handles the optional wire field.
 - Dependencies: no `package.json` change in the diff, so `check:audit` is not needed.
 
-Re-review: `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` printed `verify-greps: no hit (6a-6i, 4883 added line(s))` (exit 0). `bun run --cwd apps/web check:conventions` printed `0 error, 2 warn` (exit 0). The `check:security` scan runs in the orchestrator, after this commit.
+Re-review after F-1 and F-2 (HEAD 179f4b819): F-1 and F-2 are closed. The diff of both fixes adds no `localStorage`, `sessionStorage`, `dangerouslySetInnerHTML`, `console.*`, `import.meta.env`, or raw `fetch`. Every call still goes through `issuance.service.ts` and `apiFetch`. The new channel lookup is read-only and the backend decides the access. The lock panel keeps the key and payload of the first attempt in a ref and does not use a client-made idempotency key (the lock contract has none).
+
+Earlier re-review: `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` printed `verify-greps: no hit (6a-6i, 4883 added line(s))` (exit 0). `bun run --cwd apps/web check:conventions` printed `0 error, 2 warn` (exit 0). The `check:security` scan runs in the orchestrator, after this commit.
 
 Status: PASS
