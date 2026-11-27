@@ -138,7 +138,7 @@ export function useActionFgItem() {
       setNotif({ title: "Hapus Permanen", message: "Item dihapus permanen" });
       invalidate();
     },
-    onError: (err) => setError({ message: err.message || "Gagal menghapus item secara permanen" }),
+    onError: () => setError({ message: "Item belum dihapus permanen. Coba lagi." }),
   });
 
   return { trash, restore, cleanTrash, bulkStatus, bulkOthers, permanentDelete };
