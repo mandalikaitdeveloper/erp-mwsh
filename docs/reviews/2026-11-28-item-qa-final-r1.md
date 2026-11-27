@@ -30,6 +30,5 @@ Limitations: Tidak membuka browser sesuai instruksi; tampilan cetak tidak diperi
 
 - F1 accepted: Q5 now names the fix commits (`831c8a31e`, `8f26595e0`, `4f49a5810`, `6be4c189d`) and the reruns (BB1, BB3, R1).
 - F2 rejected: report line 81 already quotes the exact title `AC2a: an FG row with Others on is accepted; a row without
-  Others stores false; null is refused`, the same as `apps/api/src/test/migration/item-module.test.ts:110`. The phrase
-  "an FG item with Others on" is the title of a different test (`item-others-permanent.test.ts`, `AC2a stores Others on
-  for an FG item created with Others on`), cited in the same cell.
+  Others stores false; null is refused`, the same as `apps/api/src/test/migration/item-module.test.ts:110`
+  (`grep -n 'Others on is accepted'` on both files gives the same text).
