@@ -113,3 +113,4 @@ Notes:
 | review-DESIGN | r1–r3 (delta: side-panel rule, item UI, T13–T19) | codex:gpt-6-luna (high) | d6bcc6e25, 2db86b09a, 48ed00ce1 | Orca workers `ctx_b490e80f6523`, `ctx_d8865a7f2b36`, `ctx_0e72ab3379fc` | REVISE 6M → REVISE 2M → APPROVED | `docs/reviews/2026-11-28-item-ui-design-r1.md` |
 | launch | T13 | claude:haiku | 0c3130411 | Orca worker `ctx_7ddb8ce5564d` (fe2) | running | audit file /tmp/items-fg-rm/fiori-audit.md |
 | launch | T18 | claude:sonnet | 0c3130411 | Orca worker `ctx_7a458bf5301d` (be) | running | WB18, WB21 |
+| be | T18 | claude:sonnet | 0c3130411 → 052ffcbe0 | Orca `ctx_7a458bf5301d`; arch test GREEN, RED with an empty allowlist; import size test RED (wrong expectation) → GREEN; import 77 pass; api gate 0 | succeeded | WB18 and WB21 closed; production code unchanged |
