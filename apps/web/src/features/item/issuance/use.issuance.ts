@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
+import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import type { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import type {
@@ -29,8 +30,6 @@ import type {
 import { ITEM_ISSUANCE_KEY, itemIssuanceQueries } from "./issuance.queries";
 import * as issuanceService from "./issuance.service";
 import type { ItemIssuanceType } from "./issuance.service";
-
-const TYPE_LABEL: Record<ItemIssuanceType, string> = { fg: "FG", rm: "RM" };
 
 // ─── READ ──────────────────────────────────────────────────────────
 export function useItemIssuanceList(type: ItemIssuanceType, params: QueryItemIssuanceDTO) {
@@ -66,8 +65,9 @@ export function useFormItemIssuance(type: ItemIssuanceType) {
   >({
     mutationKey: [ITEM_ISSUANCE_KEY, type, "save"],
     mutationFn: (body) => issuanceService.save(type, body),
-    onSuccess: () => {
-      setNotif({ title: "Simpan Pengeluaran", message: `Data pengeluaran ${TYPE_LABEL[type]} berhasil disimpan` });
+    onSuccess: (data) => {
+      // ui.md: "Issuance GOR-30 Oktober 2026 disimpan".
+      setNotif({ title: "Simpan Issuance", message: `Issuance ${data.sku} ${formatSignOffPeriod(data.month, data.year)} disimpan` });
       invalidate();
     },
   });

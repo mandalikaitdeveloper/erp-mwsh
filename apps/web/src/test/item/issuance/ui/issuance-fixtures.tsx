@@ -16,6 +16,8 @@ export const env = {
   search: {} as Record<string, unknown>,
   permissions: [] as string[],
   navigate: vi.fn(),
+  canGoBack: true,
+  back: vi.fn(),
 };
 
 export function routerMock(validate: (raw: Record<string, unknown>) => unknown) {
@@ -23,6 +25,7 @@ export function routerMock(validate: (raw: Record<string, unknown>) => unknown) 
     useSearch: () => validate(env.search),
     useNavigate: () => env.navigate,
     useBlocker: () => ({ status: "idle" }),
+    useRouter: () => ({ history: { canGoBack: () => env.canGoBack, back: env.back } }),
     Link: ({ to, children, search: _search, ...rest }: { to: string; children: ReactNode; search?: unknown }) => (
       <a href={to} {...rest}>{children}</a>
     ),

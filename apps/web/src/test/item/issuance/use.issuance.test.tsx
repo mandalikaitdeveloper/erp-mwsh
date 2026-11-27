@@ -92,7 +92,7 @@ describe("item issuance read hooks", () => {
 
 describe("useFormItemIssuance", () => {
     const body = { item_id: ITEM_ID, year: 2026, month: 10, channels: [{ channel_code: "SHP", qty: 5 }] };
-    const saved = { item_id: ITEM_ID, sku: "A", name: "A", year: 2026, month: 10, channels: [], updated: 1 };
+    const saved = { item_id: ITEM_ID, sku: "GOR-30", name: "GORGEOUS TUBEROSE 30ML", year: 2026, month: 10, channels: [], updated: 1 };
 
     it("save sends the body with the type, invalidates the root with type all, and shows a toast", async () => {
         vi.mocked(issuanceService.save).mockResolvedValueOnce(saved);
@@ -102,16 +102,16 @@ describe("useFormItemIssuance", () => {
 
         expect(vi.mocked(issuanceService.save).mock.calls).toEqual([["fg", body]]);
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["item.issuance"], type: "all" });
-        expect(store.get(notificationAtom).message).toBe("Data pengeluaran FG berhasil disimpan");
+        expect(store.get(notificationAtom).message).toBe("Issuance GOR-30 Oktober 2026 disimpan");
     });
 
-    it("save names RM in the toast", async () => {
+    it("save names the SKU and the period of the answer in the toast, for RM too", async () => {
         vi.mocked(issuanceService.save).mockResolvedValueOnce(saved);
         const { result, store } = setup(() => useFormItemIssuance("rm"));
 
         await act(async () => { await result.current.save.mutateAsync(body); });
 
-        expect(store.get(notificationAtom).message).toBe("Data pengeluaran RM berhasil disimpan");
+        expect(store.get(notificationAtom).message).toBe("Issuance GOR-30 Oktober 2026 disimpan");
     });
 
     it("save keeps the ApiClientError and does not invalidate on failure", async () => {
