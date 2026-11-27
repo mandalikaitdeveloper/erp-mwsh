@@ -255,4 +255,28 @@ describe("item issuance routes: channel master", () => {
 
         expect(statuses).toEqual([200, 200, 200, 200]);
     });
+
+    test("S01 answers 200 on the channel list and detail for a token with only a write or import key", async () => {
+        const channel = await prisma.issuanceChannel.findUniqueOrThrow({ where: { code: SHOPEE } });
+        const url = "/api/app/inventory/issuance/channels";
+        const fgWriteOnly = tokens.fgWriteOnly;
+        const rmImportOnly = await mint(["item:rm-issuance:import"], "item-iss-rm-importer@test.local");
+
+        const statuses = [
+            (await app.request(url, { headers: auth(fgWriteOnly) })).status,
+            (await app.request(`${url}/${channel.id}`, { headers: auth(fgWriteOnly) })).status,
+            (await app.request(url, { headers: auth(rmImportOnly) })).status,
+            (await app.request(`${url}/${channel.id}`, { headers: auth(rmImportOnly) })).status,
+        ];
+
+        expect(statuses).toEqual([200, 200, 200, 200]);
+    });
+
+    test("S01 answers 403 on the channel list for a token with only a lock key", async () => {
+        const fgLockOnly = await mint(["item:fg-issuance:lock"], "item-iss-lock-only@test.local");
+
+        const response = await app.request("/api/app/inventory/issuance/channels", { headers: auth(fgLockOnly) });
+
+        expect(response.status).toBe(403);
+    });
 });
