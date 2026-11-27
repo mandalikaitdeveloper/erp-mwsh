@@ -161,7 +161,7 @@ describe("AC10 Trash and restore (BR9)", () => {
     expect(within(dialog).getByRole("heading", { name: "Hapus produk GOR-30?" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
 
-    expect(actions.trash.mutateAsync).toHaveBeenCalledWith(GOR_ID);
+    expect(actions.trash.mutateAsync).toHaveBeenCalledWith({ id: GOR_ID, sku: "GOR-30" });
   });
 
   it("restores an item from the Sampah tab at once, without a confirm dialog (DS-M03)", async () => {
@@ -173,7 +173,7 @@ describe("AC10 Trash and restore (BR9)", () => {
     openRowMenu("GOR-30");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Pulihkan" }));
 
-    expect(actions.restore.mutateAsync).toHaveBeenCalledWith(GOR_ID);
+    expect(actions.restore.mutateAsync).toHaveBeenCalledWith({ id: GOR_ID, sku: "GOR-30" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

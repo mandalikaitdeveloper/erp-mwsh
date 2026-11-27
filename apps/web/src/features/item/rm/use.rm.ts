@@ -63,7 +63,7 @@ export function useFormRmItem() {
   const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateRmItemDTO>({
     mutationFn: (body) => rmService.create(body),
     onSuccess: (item) => {
-      setNotif({ title: "Tambah Item RM", message: `Bahan baku ${item.sku} ditambahkan` });
+      setNotif({ title: "Tambah Bahan Baku", message: `Bahan baku ${item.sku} ditambahkan` });
       invalidate(UNIT_PICKER_KEY);
     },
   });
@@ -71,7 +71,7 @@ export function useFormRmItem() {
   const update = useMutation<ResponseItemDTO, ApiClientError, { id: string; body: RequestUpdateRmItemDTO }>({
     mutationFn: ({ id, body }) => rmService.update(id, body),
     onSuccess: (item) => {
-      setNotif({ title: "Ubah Item RM", message: `Bahan baku ${item.sku} diperbarui` });
+      setNotif({ title: "Ubah Bahan Baku", message: `Bahan baku ${item.sku} diperbarui` });
       invalidate(UNIT_PICKER_KEY);
     },
   });
@@ -98,58 +98,60 @@ export function useActionRmItem() {
   const setError = useSetAtom(errorAtom);
   const invalidate = useInvalidateItemRm();
 
-  const trash = useMutation<ResponseItemDTO, ApiClientError, string>({
-    mutationFn: (id) => rmService.trash(id),
-    onSuccess: () => {
-      setNotif({ title: "Hapus Item RM", message: "Item dipindah ke Sampah" });
+  // A single-row action takes the SKU for its toast. Only the id reaches the service.
+  const trash = useMutation<ResponseItemDTO, ApiClientError, { id: string; sku: string }>({
+    mutationFn: ({ id }) => rmService.trash(id),
+    onSuccess: (_item, { sku }) => {
+      setNotif({ title: "Hapus Bahan Baku", message: `Bahan baku ${sku} dipindah ke Sampah` });
       invalidate();
     },
-    onError: () => setError({ message: "Item belum dipindah ke Sampah. Coba lagi." }),
+    onError: () => setError({ message: "Bahan baku belum dipindah ke Sampah. Coba lagi." }),
   });
 
-  const restore = useMutation<ResponseItemDTO, ApiClientError, string>({
-    mutationFn: (id) => rmService.restore(id),
-    onSuccess: () => {
-      setNotif({ title: "Pulihkan Item RM", message: "Item dipulihkan" });
+  const restore = useMutation<ResponseItemDTO, ApiClientError, { id: string; sku: string }>({
+    mutationFn: ({ id }) => rmService.restore(id),
+    onSuccess: (_item, { sku }) => {
+      setNotif({ title: "Pulihkan Bahan Baku", message: `Bahan baku ${sku} dipulihkan` });
       invalidate();
     },
-    onError: () => setError({ message: "Item belum dipulihkan. Coba lagi." }),
+    onError: () => setError({ message: "Bahan baku belum dipulihkan. Coba lagi." }),
   });
 
   const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
     mutationFn: () => rmService.cleanTrash(),
     onSuccess: () => {
-      setNotif({ title: "Kosongkan Sampah", message: "Sampah item RM dikosongkan" });
+      setNotif({ title: "Kosongkan Sampah", message: "Sampah bahan baku dikosongkan" });
       invalidate();
     },
     onError: () => setError({ message: "Sampah belum dikosongkan. Coba lagi." }),
   });
 
+  // A bulk action names the count the server changed, not the count sent.
   const bulkStatus = useMutation<ResponseBulkStatusItemDTO, ApiClientError, BulkStatusItemDTO>({
     mutationFn: (body) => rmService.bulkStatus(body),
-    onSuccess: () => {
-      setNotif({ title: "Ubah Status Item RM", message: "Status item diubah" });
+    onSuccess: (result) => {
+      setNotif({ title: "Ubah Status", message: `Status ${result.count} bahan baku diubah` });
       invalidate();
     },
-    onError: () => setError({ message: "Status item belum diubah. Coba lagi." }),
+    onError: () => setError({ message: "Status bahan baku belum diubah. Coba lagi." }),
   });
 
   const bulkOthers = useMutation<ResponseBulkOthersItemDTO, ApiClientError, BulkOthersItemDTO>({
     mutationFn: (body) => rmService.bulkOthers(body),
-    onSuccess: () => {
-      setNotif({ title: "Tandai Others", message: "Others item diubah" });
+    onSuccess: (result) => {
+      setNotif({ title: "Ubah Others", message: `Others ${result.count} bahan baku diubah` });
       invalidate();
     },
-    onError: () => setError({ message: "Others item belum diubah. Coba lagi." }),
+    onError: () => setError({ message: "Others bahan baku belum diubah. Coba lagi." }),
   });
 
-  const permanentDelete = useMutation<{ count: number }, ApiClientError, string>({
-    mutationFn: (id) => rmService.permanentDelete(id),
-    onSuccess: () => {
-      setNotif({ title: "Hapus Permanen", message: "Item dihapus permanen" });
+  const permanentDelete = useMutation<{ count: number }, ApiClientError, { id: string; sku: string }>({
+    mutationFn: ({ id }) => rmService.permanentDelete(id),
+    onSuccess: (_result, { sku }) => {
+      setNotif({ title: "Hapus Permanen", message: `Bahan baku ${sku} dihapus permanen` });
       invalidate();
     },
-    onError: () => setError({ message: "Item belum dihapus permanen. Coba lagi." }),
+    onError: () => setError({ message: "Bahan baku belum dihapus permanen. Coba lagi." }),
   });
 
   return { trash, restore, cleanTrash, bulkStatus, bulkOthers, permanentDelete };

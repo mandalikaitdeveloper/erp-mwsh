@@ -30,9 +30,9 @@ import { ItemColumns } from "./table/columns";
 import type { ItemRowTarget } from "./table/row-actions";
 
 export interface ItemListActions {
-  trash: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
-  restore: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
-  permanentDelete: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
+  trash: { mutateAsync: (target: { id: string; sku: string }) => Promise<unknown>; isPending: boolean };
+  restore: { mutateAsync: (target: { id: string; sku: string }) => Promise<unknown>; isPending: boolean };
+  permanentDelete: { mutateAsync: (target: { id: string; sku: string }) => Promise<unknown>; isPending: boolean };
   cleanTrash: { mutateAsync: () => Promise<unknown>; isPending: boolean };
   bulkStatus: { mutateAsync: (body: BulkStatusItemDTO) => Promise<unknown>; isPending: boolean };
   bulkOthers: { mutateAsync: (body: BulkOthersItemDTO) => Promise<unknown>; isPending: boolean };
@@ -151,7 +151,7 @@ export function ItemListScreen({
     description: `"${row.name}" dihapus dari Sampah. SKU-nya bisa dipakai lagi.`,
     confirmLabel: "Hapus Permanen",
     variant: "destructive",
-    run: async () => { await actions.permanentDelete.mutateAsync(row.id); },
+    run: async () => { await actions.permanentDelete.mutateAsync({ id: row.id, sku: row.sku }); },
   });
 
   const askTrash = (row: ItemRowTarget) => setConfirm({
@@ -159,12 +159,12 @@ export function ItemListScreen({
     description: `"${row.name}" pindah ke Sampah. Pulihkan dari Sampah bila perlu.`,
     confirmLabel: "Hapus",
     variant: "destructive",
-    run: async () => { await actions.trash.mutateAsync(row.id); },
+    run: async () => { await actions.trash.mutateAsync({ id: row.id, sku: row.sku }); },
   });
 
   // A reversible action runs at once without a confirmation (DS-M03). The hook shows the error toast.
   const restoreRow = (row: ItemRowTarget) => {
-    void actions.restore.mutateAsync(row.id).catch(() => undefined);
+    void actions.restore.mutateAsync({ id: row.id, sku: row.sku }).catch(() => undefined);
   };
 
   const allBody = (): ItemReportRequest => ({ scope: "ALL", columns: reportColumns, query: state.reportQuery });
