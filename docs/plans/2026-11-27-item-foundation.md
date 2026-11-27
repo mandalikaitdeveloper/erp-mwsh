@@ -140,3 +140,4 @@ Notes:
 | forward | – | claude:opus (orchestrator) | d1462f16e → 1206d24bb | `git merge --no-ff feature/items-fg-rm-be` in the fe worktree; `prisma generate`; `bun run build` | exit 0 | fe gets the N7 schemas |
 | launch | T10 | claude:sonnet | 1065be9a8 | Orca worker `ctx_c768f14a4c54` | running | adds the per-type report keys (N7) |
 | launch | T16 | claude:haiku | 1206d24bb | Orca worker `ctx_0a5ab82d523d` | running | – |
+| be | T10 | claude:sonnet | 1065be9a8 → ddb1b4699 | Orca `ctx_c768f14a4c54`; shared RED → GREEN 21; report RED 24 fail → GREEN 26; api gate, shared gate 0; `src/test/item/` 137 pass; check:parity 0 | succeeded, fix sent | checked against export-csv: 409 for a stale SELECTED id is the skill rule (spec said exclude: our error); cap must be 400 not 413 (api.md error, fixed 7c86fddc2); plain `'` prefix does not round-trip (BR11) → reversible marker. Fix dispatch sent; S15 rate limit left to the security checkpoint |
