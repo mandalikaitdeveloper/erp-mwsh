@@ -109,6 +109,7 @@ beforeEach(() => {
   vi.mocked(useFormFgItem).mockReturnValue({
     create: mutationStub(state.create),
     update: mutationStub(state.update),
+    refreshAfterSave: vi.fn(async () => true),
   } as unknown as ReturnType<typeof useFormFgItem>);
   vi.mocked(useFgItem).mockReturnValue(queryStub(undefined) as unknown as ReturnType<typeof useFgItem>);
   vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()])) as unknown as ReturnType<typeof useFgItems>);
@@ -122,6 +123,7 @@ beforeEach(() => {
   vi.mocked(useFormRmItem).mockReturnValue({
     create: mutationStub(vi.fn(async () => ({}))),
     update: mutationStub(vi.fn(async () => ({}))),
+    refreshAfterSave: vi.fn(async () => true),
   } as unknown as ReturnType<typeof useFormRmItem>);
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
   vi.mocked(useUnitSelector).mockReturnValue(

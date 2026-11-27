@@ -20,6 +20,7 @@ vi.mock("@/features/item/rm/use.rm", () => ({
   useFormRmItem: () => ({
     create: { mutateAsync: (body: unknown) => state.createAsync(body), isPending: false },
     update: { mutateAsync: (input: unknown) => state.updateAsync(input), isPending: false },
+    refreshAfterSave: async () => true,
   }),
 }));
 vi.mock("@/features/item/category/use-item-categories", () => ({

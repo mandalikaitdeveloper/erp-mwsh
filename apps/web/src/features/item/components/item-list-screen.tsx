@@ -68,6 +68,8 @@ interface ItemListScreenProps {
   isError: boolean;
   isFetching: boolean;
   onRefresh: () => void;
+  /** The notice of a confirmed save whose list refetch failed (DS-M07). It shows above the table. */
+  refreshNotice?: ReactNode;
   actions: ItemListActions;
   report: ItemListReport;
   /** The create action of the header. The container sets its permission gate. Sampah hides it. */
@@ -91,7 +93,7 @@ function emptyKindOf(state: ItemListState): ItemEmptyKind {
 }
 
 export function ItemListScreen({
-  type, state, items, total, trashTotal, isLoading, isError, isFetching, onRefresh, actions, report, headerAction,
+  type, state, items, total, trashTotal, isLoading, isError, isFetching, onRefresh, refreshNotice, actions, report, headerAction,
   onCreate, onEdit,
 }: ItemListScreenProps) {
   const user = useAtomValue(currentUserAtom);
@@ -267,6 +269,7 @@ export function ItemListScreen({
         </CardHeader>
 
         <CardContent className="min-w-0 space-y-3 px-3 pb-3 sm:px-4 sm:pb-4 [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:border-b-0">
+          {refreshNotice}
           {(isLoading || items.length === 0) && toolbar()}
           {isError && (
             <Alert variant="destructive" className="rounded-md">

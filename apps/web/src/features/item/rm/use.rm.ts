@@ -79,7 +79,17 @@ export function useFormRmItem() {
   // Muat Ulang after a stale version: the row as the server holds it now, read past the cache (DS-M07).
   const reload = (id: string) => qc.query({ ...itemRmQueries.detail(id), staleTime: 0 });
 
-  return { create, update, reload };
+  // The list refetch after a confirmed save. A failure returns false: it never throws and never toasts (DS-M07).
+  const refreshAfterSave = async (): Promise<boolean> => {
+    try {
+      await qc.refetchQueries({ queryKey: [ITEM_RM_KEY], type: "active" }, { throwOnError: true });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return { create, update, reload, refreshAfterSave };
 }
 
 // ─── ACTION (Trash lifecycle and bulk status) ──────────────────────

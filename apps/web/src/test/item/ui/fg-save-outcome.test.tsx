@@ -2,11 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FgBuilderForm } from "@/features/item/fg/builder/components/fg-builder-form";
+import { itemRefreshFailureAtom } from "@/features/item/item-refresh-notice";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useFormFgItem } from "@/features/item/fg/use.fg";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
+import { getDefaultStore } from "jotai";
 import { PERMISSIONS } from "@/shared/permissions";
 import { CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, queryStub } from "../fixtures";
 
@@ -14,6 +17,7 @@ const state = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   reload: vi.fn(),
+  refreshAfterSave: vi.fn(async () => true),
   navigate: vi.fn(),
   permissions: [] as string[],
 }));
@@ -69,10 +73,12 @@ beforeEach(() => {
   state.create.mockResolvedValue(itemRow());
   state.update.mockResolvedValue(itemRow({ version: 4 }));
   state.reload.mockResolvedValue(itemRow({ version: 4 }));
+  state.refreshAfterSave.mockResolvedValue(true);
   vi.mocked(useFormFgItem).mockReturnValue({
     create: mutationStub(state.create),
     update: mutationStub(state.update),
     reload: state.reload,
+    refreshAfterSave: () => state.refreshAfterSave(),
   } as unknown as ReturnType<typeof useFormFgItem>);
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
   vi.mocked(useUnitSelector).mockReturnValue(
@@ -83,7 +89,10 @@ beforeEach(() => {
   );
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  getDefaultStore().set(itemRefreshFailureAtom, null);
+});
 
 function lostAnswer() {
   return new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
@@ -199,6 +208,24 @@ describe("DS-M07 lost answer on create (FG Builder)", () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("DS-M07 refresh failure after a confirmed create (FG Builder)", () => {
+  it("closes the panel and sets the save notice, with no error toast, when the list refetch fails", async () => {
+    state.refreshAfterSave.mockResolvedValueOnce(false);
+    const onClose = renderCreate();
+    await reachTinjau(SKU_NEW);
+    const toastBefore = getDefaultStore().get(errorAtom);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(getDefaultStore().get(itemRefreshFailureAtom)).toEqual({
+      type: "fg",
+      message: "Produk GOR-30 tersimpan. Data terbaru gagal dimuat.",
+    });
+    expect(getDefaultStore().get(errorAtom)).toBe(toastBefore);
   });
 });
 

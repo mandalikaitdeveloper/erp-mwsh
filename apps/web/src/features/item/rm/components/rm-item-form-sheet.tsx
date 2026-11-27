@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSetAtom } from "jotai";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
@@ -24,6 +25,7 @@ import {
   STALE_VERSION_MESSAGE, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
 } from "../../item-messages";
 import { useCheckItemData } from "../../use-check-item-data";
+import { itemRefreshFailureAtom, savedRefreshFailedMessage } from "../../item-refresh-notice";
 import { useItemPanelGuard } from "../../use-item-panel-guard";
 import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
@@ -46,7 +48,8 @@ interface RmItemFormSheetProps {
  * A lost save answer keeps the panel read-only until "Kirim Ulang" or a close (DS-M07).
  */
 export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
-  const { create, update, reload } = useFormRmItem();
+  const { create, update, reload, refreshAfterSave } = useFormRmItem();
+  const setRefreshFailure = useSetAtom(itemRefreshFailureAtom);
   // D12 / F-1: the row and its version are taken at open. A newer version in a later render is not used.
   // Only Muat Ulang after a stale version replaces them.
   const [loadedItem, setLoadedItem] = useState(item);
@@ -115,6 +118,11 @@ export function RmItemFormSheet({ item, onClose }: RmItemFormSheetProps) {
         await update.mutateAsync({ id: loadedItem.id, body: toRmItemUpdateRequest(input, loadedItem.version) });
       } else {
         await create.mutateAsync(toRmItemRequest(input));
+      }
+      // The save is confirmed. A failed list refetch goes to the list as a notice, never as an error toast (DS-M07).
+      const refreshed = await refreshAfterSave();
+      if (!refreshed) {
+        setRefreshFailure({ type: "rm", message: savedRefreshFailedMessage("Bahan baku", loadedItem ? loadedItem.sku : input.sku) });
       }
       // The save is ours: the guard must not ask about the data it just saved.
       guard.allowLeave();

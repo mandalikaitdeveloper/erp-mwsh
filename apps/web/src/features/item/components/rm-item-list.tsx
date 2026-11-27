@@ -4,6 +4,7 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
+import { useItemRefreshNotice } from "@/features/item/item-refresh-notice";
 import { useActionRmItem, useActionRmItemReport, useRmItems, useRmTrashTotal } from "@/features/item/rm/use.rm";
 import { ItemListScreen, type ItemListReport } from "./item-list-screen";
 import type { ItemListState } from "./item-list-state";
@@ -18,6 +19,8 @@ interface RmPanelState {
 /** RM list container. Tambah and the row Ubah action open the RM create and edit side panel (BR19). */
 export function RmItemList({ state }: { state: ItemListState }) {
   const list = useRmItems(state.query);
+  // A confirmed save whose refetch failed shows its notice here, and the generic list error waits (DS-M07).
+  const refresh = useItemRefreshNotice("rm", () => list.refetch());
   // The whole Trash count is read only while a filter narrows Sampah (DS-B06).
   const trashCount = useRmTrashTotal(state.view === "trash" && state.hasFilters);
   const actions = useActionRmItem();
@@ -40,9 +43,10 @@ export function RmItemList({ state }: { state: ItemListState }) {
         total={list.data?.total}
         trashTotal={state.hasFilters ? trashCount.data?.total : list.data?.total}
         isLoading={list.isLoading}
-        isError={list.isError}
+        isError={list.isError && !refresh.failed}
         isFetching={list.isFetching}
         onRefresh={() => void list.refetch()}
+        refreshNotice={refresh.notice}
         actions={actions}
         report={rmReport}
         headerAction={(

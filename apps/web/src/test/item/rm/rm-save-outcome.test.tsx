@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDefaultStore } from "jotai";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
+import { itemRefreshFailureAtom } from "@/features/item/item-refresh-notice";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { itemRow } from "../fixtures";
 
@@ -10,6 +13,7 @@ const state = vi.hoisted(() => ({
   createAsync: vi.fn(),
   updateAsync: vi.fn(),
   reloadAsync: vi.fn(),
+  refreshAfterSave: vi.fn(async () => true),
   navigate: vi.fn(),
   permissions: [] as string[],
 }));
@@ -30,6 +34,7 @@ vi.mock("@/features/item/rm/use.rm", () => ({
     create: { mutateAsync: (body: unknown) => state.createAsync(body), isPending: false },
     update: { mutateAsync: (input: unknown) => state.updateAsync(input), isPending: false },
     reload: (id: string) => state.reloadAsync(id),
+    refreshAfterSave: () => state.refreshAfterSave(),
   }),
 }));
 vi.mock("@/features/item/category/use-item-categories", () => ({
@@ -76,9 +81,13 @@ beforeEach(() => {
   state.createAsync.mockResolvedValue(itemRow({ type: "RM" }));
   state.updateAsync.mockResolvedValue(itemRow({ type: "RM" }));
   state.reloadAsync.mockResolvedValue(itemRow({ type: "RM" }));
+  state.refreshAfterSave.mockResolvedValue(true);
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  getDefaultStore().set(itemRefreshFailureAtom, null);
+});
 
 function lostAnswer() {
   return new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch"));
@@ -275,5 +284,33 @@ describe("W03 error texts (RM side panel)", () => {
 
     expect(await screen.findByText(FAILED_SAVE_TEXT)).toBeTruthy();
     expect(screen.queryByText("Akses ditolak server internal")).toBeNull();
+  });
+});
+
+describe("DS-M07 refresh failure after a confirmed create (RM side panel)", () => {
+  it("closes the panel and sets the save notice, with no error toast, when the list refetch fails", async () => {
+    state.refreshAfterSave.mockResolvedValueOnce(false);
+    const onClose = renderCreate();
+    fillCreateForm(FO_SKU);
+    const toastBefore = getDefaultStore().get(errorAtom);
+
+    submitCreate();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(getDefaultStore().get(itemRefreshFailureAtom)).toEqual({
+      type: "rm",
+      message: "Bahan baku FO-NEW tersimpan. Data terbaru gagal dimuat.",
+    });
+    expect(getDefaultStore().get(errorAtom)).toBe(toastBefore);
+  });
+
+  it("sets no save notice when the list refetch succeeds", async () => {
+    const onClose = renderCreate();
+    fillCreateForm(FO_SKU);
+
+    submitCreate();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(getDefaultStore().get(itemRefreshFailureAtom)).toBeNull();
   });
 });

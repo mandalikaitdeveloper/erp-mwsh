@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSetAtom } from "jotai";
 import { useForm, type FieldErrors, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
@@ -17,6 +18,7 @@ import {
   STALE_VERSION_MESSAGE, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
 } from "@/features/item/item-messages";
 import { useCheckItemData } from "@/features/item/use-check-item-data";
+import { itemRefreshFailureAtom, savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
 import { useItemPanelGuard } from "@/features/item/use-item-panel-guard";
 import { useFormFgItem } from "../../use.fg";
 import { FgBuilderFormSchema, type FgBuilderFormValues } from "../builder.schema";
@@ -51,7 +53,8 @@ interface FgBuilderFormProps {
  * A lost save answer keeps the steps read-only until "Kirim Ulang" or a close (DS-M07).
  */
 export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
-  const { create, update, reload } = useFormFgItem();
+  const { create, update, reload, refreshAfterSave } = useFormFgItem();
+  const setRefreshFailure = useSetAtom(itemRefreshFailureAtom);
   const [step, setStep] = useState<FgBuilderStep>("identitas");
   const [formMessage, setFormMessage] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ItemSaveOutcome>(IDLE);
@@ -132,6 +135,11 @@ export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
         await update.mutateAsync({ id: loadedItem.id, body: toFgBuilderUpdateRequest(input, loadedItem.version) });
       } else {
         await create.mutateAsync(toFgBuilderRequest(input));
+      }
+      // The save is confirmed. A failed list refetch goes to the list as a notice, never as an error toast (DS-M07).
+      const refreshed = await refreshAfterSave();
+      if (!refreshed) {
+        setRefreshFailure({ type: "fg", message: savedRefreshFailedMessage("Produk", loadedItem ? loadedItem.sku : input.sku) });
       }
       // The save is ours: the guard must not ask about the data it just saved.
       guard.allowLeave();

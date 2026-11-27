@@ -108,6 +108,36 @@ describe("useFormRmItem reload (DS-M07 Muat Ulang)", () => {
     });
 });
 
+describe("refreshAfterSave of the RM form (DS-M07 refresh failure)", () => {
+    const page = { items: [], total: 0, page: 1, take: 25, query: { view: "main" } };
+
+    it("reports true when the active list refetch succeeds", async () => {
+        vi.mocked(rmService.list).mockResolvedValue(page as never);
+        const { result } = setup(() => ({ list: useRmItems({ view: "main", page: 1 }), form: useFormRmItem() }));
+        await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+
+        let refreshed = false;
+        await act(async () => { refreshed = await result.current.form.refreshAfterSave(); });
+
+        expect(refreshed).toBe(true);
+    });
+
+    it("reports false and shows no error toast when the active list refetch rejects", async () => {
+        vi.mocked(rmService.list)
+            .mockResolvedValueOnce(page as never)
+            .mockRejectedValue(new ApiClientError(500, "Server error"));
+        const { result, store } = setup(() => ({ list: useRmItems({ view: "main", page: 1 }), form: useFormRmItem() }));
+        await vi.waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+        const toastBefore = store.get(errorAtom);
+
+        let refreshed = true;
+        await act(async () => { refreshed = await result.current.form.refreshAfterSave(); });
+
+        expect(refreshed).toBe(false);
+        expect(store.get(errorAtom)).toBe(toastBefore);
+    });
+});
+
 describe("useActionRmItem", () => {
     it("trash calls the service once with the id and invalidates only RM and category keys", async () => {
         vi.mocked(rmService.trash).mockResolvedValueOnce(itemRow());
