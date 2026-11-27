@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -8,6 +8,7 @@ import { requirePerm } from "../../../../middleware/permission.js";
 import { rateLimiter } from "../../../../middleware/rate.limit.js";
 import importRoute from "./import/import.route.js";
 import { createIssuanceHandlers } from "./issuance.controller.js";
+import { clientIpIdentity } from "./issuance-report.shared.js";
 import {
     QueryItemIssuanceEntrySchema,
     QueryItemIssuanceItemsSchema,
@@ -28,8 +29,13 @@ const reportBodyLimit = bodyLimit({
     onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); },
 });
 
-// Security F2, S15: each report reads up to 50,000 rows; 30 per account per minute. NODE_ENV=test skips it (L190).
-const limitReports = rateLimiter({ namespace: "item-issuance-report", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
+// Security F2, S15: each report reads up to 50,000 rows; 30 per account per minute and 30 per client IP per minute
+// (rules.md S15: per account and per IP). NODE_ENV=test skips both (L190).
+const limitReportsPerAccount = rateLimiter({ namespace: "item-issuance-report", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
+const limitReportsPerIp = rateLimiter({ namespace: "item-issuance-report-ip", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false, identify: clientIpIdentity });
+const limitReports: MiddlewareHandler = async (c, next) => {
+    await limitReportsPerAccount(c, async () => { await limitReportsPerIp(c, next); });
+};
 
 // Each type has its own keys (BR14). Static paths come before `/`; the `/` routes match one path only.
 const item = PERMISSIONS.item;

@@ -1,4 +1,6 @@
 import { Prisma } from "@prisma/client";
+import type { Context } from "hono";
+import { getConnInfo } from "hono/bun";
 import { yearMonthRange, type YearMonth } from "@erp/shared/lib/period-month";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
@@ -26,6 +28,17 @@ import type {
 // Print data and CSV of item issuance, both tabs, FG and RM (BR10, BR11, S18). The default CSV is the
 // multi import format: `SKU` plus the active channel codes, so the file imports again (BR11, AC17).
 // The controller owns the activity log (A04).
+
+// S15: rate limit identity by the trusted connection address, as `middleware/rate.limit.ts` does.
+// A forwarded header can be spoofed, so it is never read.
+export const clientIpIdentity = (c: Context): string => {
+    let ip = "127.0.0.1";
+    try {
+        const address = getConnInfo(c).remote.address;
+        if (address) ip = address;
+    } catch { /* No connection info (for example in a unit test): use the shared fallback bucket. */ }
+    return `ip:${ip}`;
+};
 
 export type IssuancePeriodReportRequest = RequestItemIssuanceReportFgDTO | RequestItemIssuanceReportRmDTO;
 export type IssuanceRekapReportRequest = RequestItemIssuanceRekapReportFgDTO | RequestItemIssuanceRekapReportRmDTO;
