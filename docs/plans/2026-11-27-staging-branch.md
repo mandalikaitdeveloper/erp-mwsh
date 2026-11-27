@@ -86,6 +86,10 @@ its hand-off.
 | build | T1 | claude:opus-5-5 | `3f5237d5d` → `60ec64e92` | new tests RED, then `bun run test:scripts`; `bun run typecheck:scripts`; tsc on the 3 skill scripts | 0 | 280 pass, 0 fail |
 | build | T2 | claude:opus-5-5 | → `6500b9f35` | `bun run check:workflow`; `bun test scripts/__tests__/check-workflow.test.ts scripts/__tests__/ci-changes.test.ts` | 0 | `workflow-check: 0 error`; 25 pass |
 | build | T3 | claude:opus-5-5 | → `8fc51729e` | stale-ref grep (`merge-base origin/main`, `range origin/main`, `origin/main...HEAD`, `trunk-based`) | 1 (no match) | 15 files |
+| review | r1 | codex:gpt-6-luna high | `3c8219e67` | Orca run `run_553af44dd21d`, slices S1–S3 | REVISE | 8 findings, fixed in `c023b892f` (`docs/reviews/2026-11-28-staging-branch-design-review.md`) |
+| review | r2 | codex:gpt-6-luna high | `750e95d8b` | delta `3c8219e67..750e95d8b` | REVISE | 1 low, fixed in `e532f5431` |
+| review | r3 | codex:gpt-6-luna high | `e532f5431` | delta `750e95d8b..e532f5431` | APPROVED | no open finding |
+| self-review ARC | T1–T3 | claude:opus-5-5 | `e532f5431` | branch-finish §1 checks, `bun run test:scripts` | 0 | 281 pass; reviewer APPROVED |
 
 ## Record
 

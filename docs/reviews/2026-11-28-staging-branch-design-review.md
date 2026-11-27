@@ -42,3 +42,10 @@ The reviewer checked every head and base pair of `validatePrBase` and the track 
 | R2-F1 | low | `POLICY.md:93-94` | Hotfix instruction joins two steps in one sentence over 20 words | Accepted. Split into two sentences |
 
 Candidate lessons: none (writing-standard slip in a fix).
+
+## Round 3 — reviewed commit `e532f5431` (delta from `750e95d8b`)
+
+Dispatch `ctx_cdb803e4dfc3` (follow-up of the round 2 session). Verdict: **APPROVED**. R2-F1 is
+fixed; the delta adds no defect. Open findings: none.
+
+Final: APPROVED at `e532f5431` after 3 rounds (cap 3).
