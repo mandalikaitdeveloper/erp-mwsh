@@ -177,3 +177,5 @@ Notes:
 | launch | T28 | claude:sonnet | 2c719b34b | Orca worker `ctx_fe0c4344bf97` | running | fixes the 12 import tests first |
 | forward | – | claude:opus (orchestrator) | cf5b6c949 → 1522781f8 | merge be (T27) into fe; api build 0 | web typecheck 2 | 4 fe callers (per-type list query, sku in update tests) → fix commit before T24 |
 | launch | fix + T24 | claude:haiku | 1522781f8 | Orca worker `ctx_5578c60b8076` | running | – |
+| be | T28 | claude:sonnet | 2c719b34b → 931da334d | Orca `ctx_fe0c4344bf97`; RED 47 fail → GREEN 117 (import, report); api gate 0; check:parity 0 | succeeded | orchestrator rerun `src/test/item/` 285 pass, 0 fail. Low: the import status DTO has no `skipped` counter (derivable as total minus the others) |
+| launch | T13 security | claude:sonnet | 931da334d | Orca worker `ctx_9a71082b396d` | running | evidence file only; findings dispositioned by the orchestrator |
