@@ -166,3 +166,4 @@ Notes:
 | decision | – | user | – | – | – | N9: BR20–BR27 (SKU immutable; print with column picker; bulk Others; import mode; row actions; creatable but required unit, category, size, gender; duplicate SKU rows are errors). T25 widened; new T27, T28, T29, T30. DESIGN+PLAN delta review before T25 phase B |
 | review-PLAN | r3 (delta) | codex:gpt-6-luna (high) | 8efb69bab | Orca worker `ctx_596630ea6694` | REVISE, 6 medium open | `docs/reviews/2026-11-27-item-plan-r1.md` → Round 3 |
 | review-PLAN | r4 (delta) | codex:gpt-6-luna (high) | bb0e89876 | Orca worker `ctx_e8a4bfe166f5` | REVISE, 2 medium open | review file → Round 4 |
+| review-PLAN | r5 (delta) | codex:gpt-6-luna (high) | 13d3ca818 | Orca worker `ctx_7e5900f55d6c` | APPROVED, 0 open | review file → Round 5 |
