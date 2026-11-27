@@ -1,13 +1,14 @@
 name: SOP Gate
 
-# Enforces the monorepo gate on every push to main and every ready PR into main (trunk-based,
-# docs/ai-development-flow.md). A draft PR runs no job; marking it ready starts the run.
+# Enforces the monorepo gate on every push to main or staging and every ready PR into them
+# (branch model: docs/ai-development-flow.md §2.0.1). A draft PR runs no job; marking it ready starts the run.
 # `changes` (scripts/ci-changes.ts) decides which heavy jobs a PR needs; a push to main runs
-# all of them. `ci-ok` is the one check to read before a merge (docs/testing/ci.md, POLICY.md).
+# all of them, and so does a push to staging. `ci-ok` is the one check to read before a merge (docs/testing/ci.md, POLICY.md).
 #   changes:             path filter, outputs gate / api / web / migration.
 #   workflow:            always: workflow check, script and skill tests, script typecheck. The
 #                         repo installs no Git hooks (docs/ai-development-flow.md §8.2).
-#   positions:           every PR: check-positions.ts from the BASE checkout (docs/team.md).
+#   positions:           every PR: check-positions.ts and the PR-base check (only staging and
+#                         hotfix/* into main) from the BASE checkout (docs/team.md, flow §2.0.1).
 #   sop-gate:            `turbo run gate`, parity, and the canonical greps (code changes only).
 #                         turbo fans `gate` out per package:
 #                           BE (apps/api):    conventions + arch + typecheck
@@ -23,9 +24,9 @@ name: SOP Gate
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
-    branches: [main]
+    branches: [main, staging]
     # labeled/unlabeled rerun the golden fixture check when the approval label changes (ADR 0019).
     types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
 
@@ -130,6 +131,19 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+
+      # PR base (docs/ai-development-flow.md §2.0.1): only staging (release) and hotfix/* target
+      # main; a hotfix never targets staging. The refs reach the script only through env.
+      - name: PR base (checker from the base)
+        run: |
+          if ! grep -q validatePrBase scripts/check-protected-branch.ts; then
+            echo "PR-base check not on base yet — skipped"
+            exit 0
+          fi
+          bun scripts/check-protected-branch.ts --branch "$HEAD_REF" --base "$BASE_REF"
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
 
       # Golden fixtures (rule T13, ADR 0019 Decision 7): the base copy of the checker reads the
       # PR head as git objects only. Labels, SHAs, and refs reach the script only through env:
