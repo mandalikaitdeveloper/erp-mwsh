@@ -127,7 +127,7 @@ describe("useFormItemIssuance", () => {
 describe("useActionItemIssuance", () => {
     const body = { item_id: ITEM_ID, year: 2026, month: 10, action: "lock" as const };
 
-    it("lock calls the service with the type, invalidates the root, and names the affected count", async () => {
+    it("lock calls the service with the type, invalidates the root, and names the affected count (ui.md toast)", async () => {
         vi.mocked(issuanceService.lock).mockResolvedValueOnce({ affected: 3 });
         const { result, invalidate, store } = setup(() => useActionItemIssuance("rm"));
 
@@ -135,7 +135,18 @@ describe("useActionItemIssuance", () => {
 
         expect(vi.mocked(issuanceService.lock).mock.calls).toEqual([["rm", body]]);
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["item.issuance"], type: "all" });
-        expect(store.get(notificationAtom).message).toBe("3 baris terpengaruh");
+        expect(store.get(notificationAtom).message).toBe("3 data dikunci");
+    });
+
+    it("unlock names the opened rows, and a lock of no row says so (ui.md, Lock side panel)", async () => {
+        vi.mocked(issuanceService.lock).mockResolvedValueOnce({ affected: 4 }).mockResolvedValueOnce({ affected: 0 });
+        const { result, store } = setup(() => useActionItemIssuance("fg"));
+
+        await act(async () => { await result.current.lock.mutateAsync({ ...body, action: "unlock" }); });
+        expect(store.get(notificationAtom).message).toBe("4 data dibuka");
+
+        await act(async () => { await result.current.lock.mutateAsync(body); });
+        expect(store.get(notificationAtom).message).toBe("Tidak ada data issuance untuk pilihan ini.");
     });
 });
 

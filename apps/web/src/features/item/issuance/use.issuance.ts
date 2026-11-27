@@ -83,11 +83,11 @@ export function useActionItemIssuance(type: ItemIssuanceType) {
   const lock = useMutation<ResponseItemIssuanceLockDTO, ApiClientError, RequestItemIssuanceLockDTO>({
     mutationKey: [ITEM_ISSUANCE_KEY, type, "lock"],
     mutationFn: (body) => issuanceService.lock(type, body),
-    onSuccess: (data) => {
-      setNotif({
-        title: data.affected > 0 ? "Kunci Pengeluaran" : "Tidak Ada Perubahan",
-        message: `${data.affected} baris terpengaruh`,
-      });
+    onSuccess: (data, body) => {
+      // Result text of the lock side panel (ui.md): the count with the action, or a note for no row.
+      setNotif(data.affected > 0
+        ? { title: body.action === "lock" ? "Kunci Issuance" : "Buka Kunci Issuance", message: `${data.affected} data ${body.action === "lock" ? "dikunci" : "dibuka"}` }
+        : { title: "Tidak Ada Perubahan", message: "Tidak ada data issuance untuk pilihan ini." });
       invalidate();
     },
   });
