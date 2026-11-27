@@ -28,3 +28,17 @@ Three slices of at most 10 files (`.agents/prompt-review.md` rule 8).
 
 Candidate lessons: S1-F1 is a missing case in new code, caught by review; no repeat pattern yet
 (`no lesson`). S3-F1 is the same (`no lesson`).
+
+## Round 2 — reviewed commit `750e95d8b` (delta from `3c8219e67`)
+
+Dispatch `ctx_7e6964f0adb0`. Verdict: REVISE. All 8 round-1 findings fixed (reviewer evidence:
+`check-protected-branch.ts:31-40`, test `:68-73`, `POLICY.md:89-94`, flow `:118-122`,
+`backend-verify.ts:214-229`, `branch-finish/SKILL.md:8,121-125,233-236`, `prompt-review.md:66-70`).
+The reviewer checked every head and base pair of `validatePrBase` and the track PR path of
+`gh.ts` `prCreateBase`.
+
+| ID | Sev | Path | Finding | Disposition |
+|---|---|---|---|---|
+| R2-F1 | low | `POLICY.md:93-94` | Hotfix instruction joins two steps in one sentence over 20 words | Accepted. Split into two sentences |
+
+Candidate lessons: none (writing-standard slip in a fix).
