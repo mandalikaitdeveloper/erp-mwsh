@@ -114,3 +114,20 @@ Limitations: Did not run tests or gates, as instructed; round 1 s1 rejections we
 ### Disposition of round 2
 
 - F1 (medium, S15): "no test covers `clientIpIdentity`". **Rejected:** the delta adds `apps/api/src/test/item/issuance/issuance-report-limiter.test.ts`. Lines 17–26 call `clientIpIdentity` through a Hono probe with a connection address and a spoofed `X-Forwarded-For`; they assert the key is `ip:<connection address>` for two different tokens and forwarded headers, and a different key for another address. Lines 28–30 cover the unknown-address fallback; lines 32–42 check that all eight report routes chain the per-account and the per-IP limiter. Sent to the reviewer as round 3 on the same SHA.
+
+## Round 3 (same SHA, confirmation of the round 2 rejection)
+
+- Reviewed SHA: 44ac3a96f
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_f0dc5cd5f1b2`; review worktree clean before and after
+- Verdict: **APPROVED** (0 open)
+
+## worker_done msg_5870a3416fd4 ctx_f0dc5cd5f1b2 CODE review round 3: F1 closed
+Verdict: APPROVED
+Summary: F1 is closed. The test invokes clientIpIdentity through a Hono probe with connection info and spoofed X-Forwarded-For values, and confirms the trusted remote address determines the key.
+
+Findings:
+- none
+
+Coverage: Reviewed apps/api/src/test/item/issuance/issuance-report-limiter.test.ts, including its connection address, spoofed forwarded header, unknown-address fallback, and report-route limiter wiring.
+Limitations: Did not run tests or gates, as instructed.
+
