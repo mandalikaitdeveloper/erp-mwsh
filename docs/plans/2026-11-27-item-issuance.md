@@ -122,3 +122,4 @@ Filled by `github-tracking` after the approval.
 | review-DESIGN | r1 | codex:gpt-6-luna (high) | 8235c6369 | Orca worker `ctx_459807e82ace` | REVISE, 1 high + 3 medium open | `docs/reviews/2026-11-27-item-issuance-design-r1.md` |
 | review-DESIGN | r2 | codex:gpt-6-luna (high) | d8d30c678 | Orca worker `ctx_8fa6c360b3e3` | APPROVED, 0 open | same file, Round 2 |
 | review-PLAN | r1 | codex:gpt-6-luna (high) | 5c4da6251 | Orca worker `ctx_d8c6bf082358` | REVISE, 2 medium open | `docs/reviews/2026-11-27-item-issuance-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna (high) | 4e05cfcbb | Orca worker `ctx_ebd33275177c` | APPROVED, 0 open | `docs/reviews/2026-11-27-item-issuance-plan-r1.md` → Round 2 |
