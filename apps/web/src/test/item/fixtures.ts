@@ -1,0 +1,56 @@
+import { vi } from "vitest";
+import { ResponseItemSchema, type ResponseItemDTO } from "@erp/shared/item/item.schema";
+import type { PaginatedResponse } from "@erp/shared/types";
+
+export const GOR_ID = "5f3c1a2e-9b7d-4c1e-8a2b-0d9e8f7a6b51";
+export const GOR_NAME = "GORGEOUS TUBEROSE 30ML";
+export const BTL_ID = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+
+/** Builds a row through the shared response schema, so every fake matches the wire shape. */
+export function itemRow(overrides: Partial<ResponseItemDTO> = {}): ResponseItemDTO {
+  return ResponseItemSchema.parse({
+    id: GOR_ID,
+    sku: "GOR-30",
+    type: "FG",
+    name: GOR_NAME,
+    category: { id: 1, slug: "parfum", name: "Parfum" },
+    unit: "PCS",
+    status: "ACTIVE",
+    description: null,
+    size: 30,
+    gender: "WOMEN",
+    min_stock: null,
+    is_others: false,
+    version: 1,
+    updated_by: null,
+    created_at: "2026-11-01T00:00:00.000Z",
+    updated_at: "2026-11-20T03:00:00.000Z",
+    deleted_at: null,
+    ...overrides,
+  });
+}
+
+export function pageOf(items: ResponseItemDTO[], total = items.length, page = 1, take = 25): PaginatedResponse<ResponseItemDTO> {
+  return { items, total, page, take, query: {} };
+}
+
+/** A react-query result with the fields the list reads. */
+export function queryStub<T>(data: T | undefined, extra: { isLoading?: boolean; isError?: boolean } = {}) {
+  return {
+    data,
+    isLoading: extra.isLoading ?? false,
+    isError: extra.isError ?? false,
+    isFetching: false,
+    refetch: vi.fn(),
+  };
+}
+
+/** A mutation result with the fields the screen reads. */
+export function mutationStub<Args extends unknown[], R>(mutateAsync: (...args: Args) => Promise<R>) {
+  return { mutateAsync, isPending: false };
+}
+
+export const CATEGORIES = [
+  { id: 1, slug: "parfum", name: "Parfum" },
+  { id: 2, slug: "botol", name: "Botol" },
+];

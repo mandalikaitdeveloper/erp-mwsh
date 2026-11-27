@@ -98,7 +98,7 @@ Follow [Trash views](#trash-views) for deleted records (DS-B06).
 - Before a partial run, warn with the numbers: "2 dari 5 PO tidak dapat diproses. Proses sisanya?".
 - Full success shows a toast. A partial result shows the failed rows with their reason.
 - Keep the rows that still exist selected after the action.
-- Open a mass-edit dialog to change a shared attribute across selected rows (`object-and-form.md`).
+- Open a mass-edit side panel to change a shared attribute across selected rows (`object-and-form.md`).
 - Show the affected count before the user saves. Name the scope when it covers fewer rows than the selection.
 - Show the count on the action: "Hapus (3)".
 

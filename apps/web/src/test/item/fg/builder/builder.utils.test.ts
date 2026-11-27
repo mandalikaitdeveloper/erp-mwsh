@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { ResponseItemSchema, type ResponseItemDTO } from "@erp/shared/item/item.schema";
+import type { FgBuilderFormValues } from "@/features/item/fg/builder/builder.schema";
+import {
+  stepForError, toFgBuilderFormValues, toFgBuilderRequest, toFgBuilderUpdateRequest,
+} from "@/features/item/fg/builder/builder.utils";
+import { GOR_ID, itemRow } from "../../fixtures";
+
+const createForm: FgBuilderFormValues = {
+  sku: "GOR-30",
+  name: "GORGEOUS TUBEROSE 30ML",
+  category: "Parfum",
+  unit: "PCS",
+  status: "ACTIVE",
+  description: "",
+  size: "30",
+  gender: "WOMEN",
+  is_others: false,
+};
+
+const savedItem: ResponseItemDTO = itemRow({ id: GOR_ID, size: 30, gender: "WOMEN", version: 3 });
+
+describe("toFgBuilderRequest (create)", () => {
+  it("converts the form strings to the create body with a numeric size (AC1)", () => {
+    expect(toFgBuilderRequest(createForm)).toEqual({
+      sku: "GOR-30",
+      name: "GORGEOUS TUBEROSE 30ML",
+      category: "Parfum",
+      unit: "PCS",
+      status: "ACTIVE",
+      description: "",
+      size: 30,
+      gender: "WOMEN",
+      is_others: false,
+    });
+  });
+
+  it("keeps the Others flag as chosen (AC2a)", () => {
+    expect(toFgBuilderRequest({ ...createForm, is_others: true }).is_others).toBe(true);
+  });
+});
+
+describe("toFgBuilderUpdateRequest (edit)", () => {
+  it("sends the version and no SKU (BR20, AC22)", () => {
+    const body = toFgBuilderUpdateRequest(createForm, 3);
+
+    expect(body).not.toHaveProperty("sku");
+    expect(body).toEqual({
+      name: "GORGEOUS TUBEROSE 30ML",
+      category: "Parfum",
+      unit: "PCS",
+      status: "ACTIVE",
+      description: "",
+      size: 30,
+      gender: "WOMEN",
+      is_others: false,
+      version: 3,
+    });
+  });
+});
+
+describe("toFgBuilderFormValues", () => {
+  it("starts a new item with no unit, category, size, or gender (BR21)", () => {
+    expect(toFgBuilderFormValues(null)).toEqual({
+      sku: "",
+      name: "",
+      category: "",
+      unit: "",
+      status: "ACTIVE",
+      description: "",
+      size: "",
+      gender: undefined,
+      is_others: false,
+    });
+  });
+
+  it("loads a saved FG item into the form strings", () => {
+    expect(toFgBuilderFormValues(savedItem)).toEqual({
+      sku: "GOR-30",
+      name: "GORGEOUS TUBEROSE 30ML",
+      category: "Parfum",
+      unit: "PCS",
+      status: "ACTIVE",
+      description: "",
+      size: "30",
+      gender: "WOMEN",
+      is_others: false,
+    });
+  });
+
+  it("loads a null description as an empty field and a null size as no value", () => {
+    const item = ResponseItemSchema.parse({ ...savedItem, description: null, size: null });
+
+    expect(toFgBuilderFormValues(item)).toMatchObject({ description: "", size: "" });
+  });
+});
+
+describe("stepForError", () => {
+  it.each([
+    ["sku", "identitas"],
+    ["name", "identitas"],
+    ["category", "identitas"],
+    ["unit", "identitas"],
+    ["size", "detail"],
+    ["gender", "detail"],
+    ["is_others", "detail"],
+    ["status", "detail"],
+    ["description", "detail"],
+    ["unexpected", "identitas"],
+  ])("routes a %s error to step %s", (path, step) => {
+    expect(stepForError(path)).toBe(step);
+  });
+});

@@ -433,6 +433,7 @@ model Unit {
   name         String        @db.VarChar(100)
   finishGoods  FinishGood[]
   rawMaterials RawMaterial[]
+  items        Item[]
 
   @@index([name])
   // Created by raw SQL in 20260914100000_add_unit_name_indexes; declared so migrate dev keeps it.
@@ -444,6 +445,7 @@ model FinishGoodSize {
   id          Int          @id @default(autoincrement())
   size        Int          @unique
   finishGoods FinishGood[]
+  items       Item[]
 
   @@map("finish_good_sizes")
 }
@@ -3723,4 +3725,88 @@ model StockOpnameDecision {
   @@index([stock_opname_id, decided_at])
   @@index([decided_by_id])
   @@map("stock_opname_decisions")
+}
+
+enum ItemType {
+  FG
+  RM
+}
+
+enum ItemStatus {
+  ACTIVE
+  NEW_LAUNCHING
+  DISCONTINUE
+}
+
+// Item module (docs/modules/item/data.md). CHECK items_type_fields_check and items_min_stock_check
+// are hand-written SQL in the migration (D13); schema.prisma cannot show them.
+model Item {
+  id          String     @id @default(uuid())
+  sku         String     @unique @db.VarChar(100)
+  type        ItemType
+  name        String     @db.VarChar(255)
+  category_id Int
+  unit_id     Int
+  status      ItemStatus @default(ACTIVE)
+  description String?
+  // FG only
+  size_id     Int?
+  gender      GENDER?
+  // RM only
+  min_stock   Decimal?   @db.Decimal(18, 2)
+  // FG and RM
+  is_others   Boolean    @default(false)
+  version     Int        @default(1)
+  updated_by  String?
+  created_at  DateTime   @default(now())
+  updated_at  DateTime   @updatedAt
+  deleted_at  DateTime?
+
+  category ItemCategory    @relation(fields: [category_id], references: [id], onDelete: Restrict)
+  unit     Unit            @relation(fields: [unit_id], references: [id], onDelete: Restrict)
+  size     FinishGoodSize? @relation(fields: [size_id], references: [id], onDelete: Restrict)
+
+  @@index([type, deleted_at, status, updated_at])
+  @@index([type, updated_at], where: raw("deleted_at IS NULL"), map: "items_type_updated_at_live_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_name_trgm_idx")
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_sku_trgm_idx")
+  @@index([category_id])
+  @@index([unit_id])
+  @@index([size_id])
+  @@map("items")
+}
+
+model ItemCategory {
+  id    Int    @id @default(autoincrement())
+  slug  String @unique @db.VarChar(100)
+  name  String @db.VarChar(100)
+  items Item[]
+
+  @@index([name])
+  @@map("item_categories")
+}
+
+// Retention copy of an items row (D11). No unique on sku (BR2) and no FK.
+model ItemArchive {
+  id          String     @id
+  sku         String     @db.VarChar(100)
+  type        ItemType
+  name        String     @db.VarChar(255)
+  category_id Int
+  unit_id     Int
+  status      ItemStatus
+  description String?
+  size_id     Int?
+  gender      GENDER?
+  min_stock   Decimal?   @db.Decimal(18, 2)
+  is_others   Boolean
+  version     Int
+  updated_by  String?
+  created_at  DateTime
+  updated_at  DateTime
+  deleted_at  DateTime?
+  archived_at DateTime   @default(now())
+
+  @@index([archived_at])
+  @@map("items_archive")
 }

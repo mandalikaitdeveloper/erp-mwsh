@@ -1,0 +1,110 @@
+import type { Context } from "hono";
+import { logActivity } from "../../../../lib/activity-logger.js";
+import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
+import { getValidated } from "../../../../lib/validator.js";
+import type { RequestUser } from "../../../../types/index.js";
+import {
+    describeBulkOthers,
+    describeBulkStatus,
+    describeCleanTrash,
+    describeItemCreate,
+    describeItemReport,
+    describeItemRestore,
+    describeItemTrash,
+    describeItemUpdate,
+    describePermanentDelete,
+} from "../shared/item-log.shared.js";
+import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item-report.shared.js";
+import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
+import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
+import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
+import * as itemService from "../shared/item.shared.js";
+import type { BulkOthersItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryFgItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
+
+export const listFGItemsHandler = async (c: Context) => {
+    const query = getValidated<QueryFgItemDTO>(c, "query");
+    return sendSuccess(c, await itemService.listItems("FG", query), 200);
+};
+
+export const detailFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    return sendSuccess(c, await itemService.getItem("FG", id), 200);
+};
+
+export const createFGItemHandler = async (c: Context) => {
+    const data = getValidated<RequestCreateFgItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const created = await itemService.createItem({ type: "FG", data }, actorEmail);
+    await logActivity(c, "CREATE", describeItemCreate(created));
+    return sendSuccess(c, created, 201);
+};
+
+export const updateFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const data = getValidated<RequestUpdateFgItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
+    const before = await itemService.getItem("FG", id);
+    const updated = await itemService.updateItem({ type: "FG", id, data }, actorEmail);
+    await logActivity(c, "UPDATE", describeItemUpdate(before, updated));
+    return sendSuccess(c, updated, 200);
+};
+
+export const trashFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const trashed = await trashItem("FG", id, actorEmail);
+    await logActivity(c, "DELETE", describeItemTrash(trashed));
+    return sendSuccess(c, trashed, 200);
+};
+
+export const restoreFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const restored = await restoreItem("FG", id, actorEmail);
+    await logActivity(c, "UPDATE", describeItemRestore(restored));
+    return sendSuccess(c, restored, 200);
+};
+
+export const cleanFGItemTrashHandler = async (c: Context) => {
+    const { count, skus } = await cleanItemTrash("FG");
+    await logActivity(c, "CLEAN", describeCleanTrash("FG", count, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+export const bulkStatusFGItemHandler = async (c: Context) => {
+    const data = getValidated<BulkStatusItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { count, skus } = await bulkChangeItemStatus("FG", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkStatus("FG", data.status, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+export const reportCsvFGItemHandler = async (c: Context) => {
+    const request = getValidated<RequestReportFgItemDTO>(c, "json");
+    const data = await reportItemCsv("FG", request);
+    await logActivity(c, "CREATE", describeItemReport("FG", request));
+    return csvResponse(data, "fg-item-report.csv");
+};
+
+export const reportPrintFGItemHandler = async (c: Context) => {
+    const request = getValidated<RequestReportFgItemDTO>(c, "json");
+    const data = await reportItemRows("FG", request);
+    await logActivity(c, "CREATE", describeItemPrint("FG", request));
+    return sendSuccess(c, data, 200);
+};
+
+export const bulkOthersFGItemHandler = async (c: Context) => {
+    const data = getValidated<BulkOthersItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { count, skus } = await bulkChangeItemOthers("FG", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkOthers("FG", data.is_others, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+export const permanentDeleteFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const { sku } = await deleteTrashedItem("FG", id);
+    await logActivity(c, "DELETE", describePermanentDelete("FG", sku));
+    return sendSuccess(c, { count: 1 }, 200);
+};

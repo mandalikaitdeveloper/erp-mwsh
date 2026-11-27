@@ -33,6 +33,8 @@ now. A platform change has no module folder. Create its plan file now,
 `docs/plans/YYYY-MM-DD-<topic>.md`, with only a `## Discovery` section that holds these
 sections. `feature-plan` later fills the rest of the same file.
 
+Keep impact maps and task-order drafts in `docs/modules/<module>/` or `/tmp/<topic>/`, never `docs/plans/` (L328).
+
 Discovery writes requirements only. It writes no table, endpoint, or screen layout.
 
 ## Steps
