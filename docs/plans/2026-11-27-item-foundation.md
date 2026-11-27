@@ -167,3 +167,5 @@ Notes:
 | review-PLAN | r3 (delta) | codex:gpt-6-luna (high) | 8efb69bab | Orca worker `ctx_596630ea6694` | REVISE, 6 medium open | `docs/reviews/2026-11-27-item-plan-r1.md` → Round 3 |
 | review-PLAN | r4 (delta) | codex:gpt-6-luna (high) | bb0e89876 | Orca worker `ctx_e8a4bfe166f5` | REVISE, 2 medium open | review file → Round 4 |
 | review-PLAN | r5 (delta) | codex:gpt-6-luna (high) | 13d3ca818 | Orca worker `ctx_7e5900f55d6c` | APPROVED, 0 open | review file → Round 5 |
+| be phase B | T25 | claude:sonnet | ac6b3726b → df221eb6b | Orca `ctx_578f893731bc`; migrate deploy dev+test; test:migration RED 4 → GREEN; shared RED → 44 pass; shared gate 0; turbo typecheck 2 (4 caller errors left for T27, allowed) | succeeded | orchestrator check: SQL order DROP CONSTRAINT → backfill → NOT NULL → ADD CONSTRAINT, no other DROP; shared rerun 44 pass. Deviation: one python heredoc edit of the migration test before the orchestrator denied the second (apr_83c75f5d10996ecd) |
+| launch | T27 | claude:sonnet | df221eb6b | Orca worker `ctx_8e5b6ba4d9c2` | running | includes the 4 T25 caller type fixes |
