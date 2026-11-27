@@ -9,7 +9,7 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import { useRmItems, useFormRmItem, useActionRmItem } from "@/features/item/rm/use.rm";
 import { itemRmQueries, ITEM_RM_KEY } from "@/features/item/rm/rm.queries";
 import * as rmService from "@/features/item/rm/rm.service";
-import { itemRow } from "../ui/item-list.fixtures";
+import { itemRow } from "../fixtures";
 
 vi.mock("@/features/item/rm/rm.service", () => ({
     list: vi.fn(),

@@ -1,54 +1,21 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ITEM_SORT_KEYS, ITEM_VIEW, type QueryItemDTO } from "@erp/shared/item/item.schema";
-import { ITEM_STATUS } from "@erp/shared/enums";
+import { ITEM_SORT_KEYS, type QueryItemDTO } from "@erp/shared/item/item.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import type { ItemStatus, ItemView } from "./item-labels";
-
-const DEFAULT_TAKE = 25;
-const MAX_TAKE = 100;
-
-type SortKey = (typeof ITEM_SORT_KEYS)[number];
-
-export interface ItemListSearch {
-  view: ItemView;
-  search?: string;
-  category_id?: number;
-  status?: ItemStatus;
-  page: number;
-  take: number;
-  sortBy: SortKey;
-  sortOrder: "asc" | "desc";
-}
+import type { ItemListSearch } from "../item-search";
+import type { ItemListType, ItemStatus, ItemView } from "./item-labels";
 
 /** The fields the Excel-style CSV report accepts. Paging fields are not part of it. */
 export type ItemReportQuery = Pick<ItemListSearch, "view" | "search" | "category_id" | "status" | "sortBy" | "sortOrder">;
 
-function pick<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
+/** The route id of each list. The search is validated by the route (`validateSearch`). */
+const ITEM_ROUTE_ID = {
+  fg: "/(application)/item/fg/",
+  rm: "/(application)/item/rm/",
+} as const;
+
+function pick<T extends string>(value: string, allowed: readonly T[]): T | undefined {
   return allowed.find((item) => item === value);
-}
-
-function positiveInteger(value: unknown): number | undefined {
-  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : undefined;
-}
-
-/**
- * The route has no `validateSearch`, so the router passes raw URL values.
- * A number-like search text (`123`) arrives as a number; this function reads it back as text.
- */
-export function readItemListSearch(raw: Record<string, unknown>): ItemListSearch {
-  const search = raw.search === undefined || raw.search === null ? "" : String(raw.search).trim();
-  return {
-    view: pick(raw.view, ITEM_VIEW) ?? "main",
-    search: search || undefined,
-    category_id: positiveInteger(raw.category_id),
-    status: pick(raw.status, ITEM_STATUS),
-    page: positiveInteger(raw.page) ?? 1,
-    take: Math.min(positiveInteger(raw.take) ?? DEFAULT_TAKE, MAX_TAKE),
-    sortBy: pick(raw.sortBy, ITEM_SORT_KEYS) ?? "updated_at",
-    sortOrder: raw.sortOrder === "asc" ? "asc" : "desc",
-  };
 }
 
 export function toItemQuery(state: ItemListSearch): QueryItemDTO {
@@ -76,15 +43,15 @@ export function toItemReportQuery(state: ItemListSearch): ItemReportQuery {
 }
 
 /** Filter, view, and page state of the list. The URL holds it and the API applies it (FU06). */
-export function useItemListState() {
-  const raw = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const state = useMemo(() => readItemListSearch(raw), [raw]);
+export function useItemListState(type: ItemListType) {
+  const state = useSearch({ from: ITEM_ROUTE_ID[type] });
+  // One navigate per route: the router types `from` per literal path, not per union.
+  const navigateFg = useNavigate({ from: "/item/fg/" });
+  const navigateRm = useNavigate({ from: "/item/rm/" });
+  const navigate = type === "fg" ? navigateFg : navigateRm;
 
   const patch = useCallback((next: Partial<ItemListSearch>) => {
-    const updateSearch = (prev: Record<string, unknown>) => ({ ...prev, ...next });
-    // reason: the item routes declare no validateSearch (app/ is outside T16), so the router types search as never.
-    void navigate({ search: updateSearch as never });
+    void navigate({ search: (prev: ItemListSearch) => ({ ...prev, ...next }) });
   }, [navigate]);
 
   const commitSearch = useCallback((value: string) => {

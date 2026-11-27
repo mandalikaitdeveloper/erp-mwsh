@@ -7,12 +7,12 @@ import type {
   BulkStatusItemDTO,
   QueryItemDTO,
   RequestCreateFgItemDTO,
-  RequestReportItemDTO,
+  RequestReportFgItemDTO,
   RequestUpdateFgItemDTO,
   ResponseBulkStatusItemDTO,
   ResponseCleanTrashItemDTO,
   ResponseItemDTO,
-  ResponseReportItemDTO,
+  ResponseReportFgItemDTO,
 } from "@erp/shared/item/item.schema";
 import { ITEM_CATEGORY_KEY } from "../category/category.queries";
 import { ITEM_FG_KEY, itemFgQueries } from "./fg.queries";
@@ -110,7 +110,7 @@ export function useActionFgItem() {
 
 // ─── REPORT (export-csv: CSV download and print) ───────────────────
 export function useActionFgItemReport() {
-  return useActionTableReport<RequestReportItemDTO, ResponseReportItemDTO>({
+  return useActionTableReport<RequestReportFgItemDTO, ResponseReportFgItemDTO>({
     csv: (body) => fgService.reportCsv(body),
     report: (body) => fgService.report(body),
     filename: "daftar-item-fg.csv",

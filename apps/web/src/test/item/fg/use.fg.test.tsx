@@ -10,7 +10,7 @@ import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemR
 import { itemFgQueries, ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
 import * as fgService from "@/features/item/fg/fg.service";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
-import { itemRow } from "../ui/item-list.fixtures";
+import { itemRow } from "../fixtures";
 
 vi.mock("@/features/item/fg/fg.service", () => ({
     list: vi.fn(),

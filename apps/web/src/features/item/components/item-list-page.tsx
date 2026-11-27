@@ -7,6 +7,6 @@ import { RmItemList } from "./rm-item-list";
 /** The Finish Goods and Raw Material list. One component set with a type parameter (BR12). */
 export function ItemListPage({ type }: { type: ItemListType }) {
   usePageTitle(ITEM_LIST_TITLE[type]);
-  const state = useItemListState();
+  const state = useItemListState(type);
   return type === "fg" ? <FgItemList state={state} /> : <RmItemList state={state} />;
 }

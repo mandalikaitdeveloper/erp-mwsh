@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
-import type { BulkStatusItemDTO, RequestReportItemDTO, ResponseItemDTO } from "@erp/shared/item/item.schema";
+import type { BulkStatusItemDTO, ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -17,7 +17,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import {
   ITEM_ENTITY_LABEL, ITEM_LIST_TITLE, ITEM_VIEW_TABS, type ItemListType, type ItemStatus,
 } from "./item-labels";
-import type { ItemListState } from "./item-list-state";
+import type { ItemListState, ItemReportQuery } from "./item-list-state";
 import { ItemBulkStatusDialog } from "./item-bulk-status-dialog";
 import { ItemEmptyState, type ItemEmptyKind } from "./item-empty-state";
 import { ItemFilterRow } from "./item-filter-row";
@@ -31,8 +31,13 @@ export interface ItemListActions {
   bulkStatus: { mutateAsync: (body: BulkStatusItemDTO) => Promise<unknown>; isPending: boolean };
 }
 
+/** The list sends no columns, so one shape serves the FG and the RM report request (N7). */
+export type ItemReportRequest =
+  | { scope: "ALL"; query: ItemReportQuery }
+  | { scope: "SELECTED"; selected_ids: string[]; query: ItemReportQuery };
+
 export interface ItemListReport {
-  exportCsv: (body: RequestReportItemDTO) => Promise<void>;
+  exportCsv: (body: ItemReportRequest) => Promise<void>;
   isPending: boolean;
 }
 

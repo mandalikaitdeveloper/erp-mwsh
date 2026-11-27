@@ -4,7 +4,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ITEM_STATUS_OPTIONS } from "./item-labels";
 import type { ItemListState } from "./item-list-state";
-import { useItemCategories } from "./use-item-categories";
+import { useItemCategories } from "../category/use-item-categories";
 
 const ALL = "ALL";
 

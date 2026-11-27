@@ -7,12 +7,12 @@ import type {
   BulkStatusItemDTO,
   QueryItemDTO,
   RequestCreateRmItemDTO,
-  RequestReportItemDTO,
+  RequestReportRmItemDTO,
   RequestUpdateRmItemDTO,
   ResponseBulkStatusItemDTO,
   ResponseCleanTrashItemDTO,
   ResponseItemDTO,
-  ResponseReportItemDTO,
+  ResponseReportRmItemDTO,
 } from "@erp/shared/item/item.schema";
 import { ITEM_CATEGORY_KEY } from "../category/category.queries";
 import { ITEM_RM_KEY, itemRmQueries } from "./rm.queries";
@@ -110,7 +110,7 @@ export function useActionRmItem() {
 
 // ─── REPORT (export-csv: CSV download and print) ───────────────────
 export function useActionRmItemReport() {
-  return useActionTableReport<RequestReportItemDTO, ResponseReportItemDTO>({
+  return useActionTableReport<RequestReportRmItemDTO, ResponseReportRmItemDTO>({
     csv: (body) => rmService.reportCsv(body),
     report: (body) => rmService.report(body),
     filename: "daftar-item-rm.csv",

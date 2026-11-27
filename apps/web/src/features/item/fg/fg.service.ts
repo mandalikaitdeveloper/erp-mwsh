@@ -1,16 +1,16 @@
 import type { PaginatedResponse } from "@erp/shared/types";
 import {
-  RequestReportItemSchema,
-  ResponseReportItemSchema,
+  RequestReportFgItemSchema,
+  ResponseReportFgItemSchema,
   type BulkStatusItemDTO,
   type QueryItemDTO,
   type RequestCreateFgItemDTO,
-  type RequestReportItemDTO,
+  type RequestReportFgItemDTO,
   type RequestUpdateFgItemDTO,
   type ResponseBulkStatusItemDTO,
   type ResponseCleanTrashItemDTO,
   type ResponseItemDTO,
-  type ResponseReportItemDTO,
+  type ResponseReportFgItemDTO,
 } from "@erp/shared/item/item.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 
@@ -45,11 +45,11 @@ export const bulkStatus = (body: BulkStatusItemDTO): Promise<ResponseBulkStatusI
   apiFetch(`${BASE}/status`, { method: "PATCH", json: body });
 
 // ─── REPORT (export-csv: CSV blob and print JSON) ──────────────────
-export const reportCsv = async (body: RequestReportItemDTO): Promise<Blob> =>
-  apiFetchBlob(`${BASE}/report/csv`, { method: "POST", json: RequestReportItemSchema.parse(body) });
+export const reportCsv = async (body: RequestReportFgItemDTO): Promise<Blob> =>
+  apiFetchBlob(`${BASE}/report/csv`, { method: "POST", json: RequestReportFgItemSchema.parse(body) });
 
-export const report = async (body: RequestReportItemDTO): Promise<ResponseReportItemDTO> =>
-  ResponseReportItemSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, {
+export const report = async (body: RequestReportFgItemDTO): Promise<ResponseReportFgItemDTO> =>
+  ResponseReportFgItemSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, {
     method: "POST",
-    json: RequestReportItemSchema.parse(body),
+    json: RequestReportFgItemSchema.parse(body),
   }));

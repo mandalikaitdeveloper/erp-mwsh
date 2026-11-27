@@ -2,10 +2,11 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
-import { useItemCategories } from "@/features/item/components/use-item-categories";
+import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
+import { validateItemListSearch } from "@/features/item/item-search";
 import { PERMISSIONS } from "@/shared/permissions";
-import { CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, pageOf, queryStub } from "./item-list.fixtures";
+import { CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
 
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -13,8 +14,9 @@ const state = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
 
+// The router returns the search after the route's validateSearch, so the mock does the same.
 vi.mock("@tanstack/react-router", () => ({
-  useSearch: () => state.search,
+  useSearch: () => validateItemListSearch(state.search),
   useNavigate: () => state.navigate,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -29,7 +31,7 @@ vi.mock("@/features/item/fg/use.fg", () => ({
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
 }));
-vi.mock("@/features/item/components/use-item-categories", () => ({
+vi.mock("@/features/item/category/use-item-categories", () => ({
   useItemCategories: vi.fn(),
 }));
 

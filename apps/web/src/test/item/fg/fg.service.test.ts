@@ -7,7 +7,7 @@ vi.mock("@/lib/api", () => ({
 
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import * as fgService from "@/features/item/fg/fg.service";
-import type { RequestCreateFgItemDTO, RequestReportItemDTO, RequestUpdateFgItemDTO } from "@erp/shared/item/item.schema";
+import type { RequestCreateFgItemDTO, RequestReportFgItemDTO, RequestUpdateFgItemDTO } from "@erp/shared/item/item.schema";
 
 const apiFetchMock = vi.mocked(apiFetch);
 const apiFetchBlobMock = vi.mocked(apiFetchBlob);
@@ -138,7 +138,7 @@ describe("fgService.bulkStatus", () => {
 });
 
 describe("fgService report", () => {
-    const body: RequestReportItemDTO = { scope: "SELECTED", selected_ids: [ITEM_ID], columns: ["sku", "name"] };
+    const body: RequestReportFgItemDTO = { scope: "SELECTED", selected_ids: [ITEM_ID], columns: ["sku", "name"] };
 
     it("POSTs a valid report request to /item/fg/report/csv and returns the blob", async () => {
         const blob = new Blob(["SKU\r\nGOR-30\r\n"], { type: "text/csv" });
