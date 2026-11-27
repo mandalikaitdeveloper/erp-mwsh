@@ -145,15 +145,15 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 ## Unsaved changes
 
-- A long page form warns when "Batal" or in-app navigation would drop unsaved changes (DS-O05).
+- A long page form or a side-panel form warns when "Batal" or in-app navigation would drop unsaved changes (DS-O05).
 - Skip the warning when nothing changed.
 - The navigation guard asks "Tinggalkan halaman tanpa menyimpan?" with `[Tinggalkan] [Batal]`,
   as in the `frontend-forms` recipe.
 - The page "Batal" action on a changed form asks "Buang perubahan?" with `[Buang] [Batal]`.
 - A side-panel form with changed data asks "Buang perubahan?" before it closes ("Batal", Esc, outside click, navigation). With no change it closes at once (DS-O05).
-- **ERP:** no screen has a guard yet. Build it with the `useBlocker` recipe in
-  `frontend-forms` → `references/server-errors-and-dialogs.md` §7. Ask the user before you add
-  the first one.
+- **ERP:** the PO form has the first page guard (`features/purchase/po/use.po-unsaved-guard.ts`); the item module adds
+  the first side-panel guard (user decision 2026-11-28). Build a guard with the `useBlocker` recipe in
+  `frontend-forms` → `references/server-errors-and-dialogs.md` §7.
 
 ## Delete
 

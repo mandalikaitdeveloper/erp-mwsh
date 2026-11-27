@@ -139,11 +139,11 @@ Out of scope (slice 1):
 | AC17 | BR15 | Given role "Staff Gudang" with `inventory:fg:read` and `inventory:rm:write`, when the slice is deployed, then the role has `item:fg:read` and `item:rm:write`, and no other new key | - | migration test |
 | AC18 | BR13 | Given a user with `item:fg:read`, when the sidebar renders, then it shows the new FG item menu beside "Daftar Produk" | sidebar | UI test |
 | AC19 | BR16 | Given 30 FG items, when the list opens with 25 rows per page, then page 2 shows 5 rows | FG item screen | route test |
-| AC20a | BR5 | Given FG item `GOR-30` at version 3, when one editor saves with version 3 and a second editor then saves with version 3, then the first save succeeds and the second answers 409 `STALE_VERSION` | `/item/fg/builder` | route test |
+| AC20a | BR5 | Given FG item `GOR-30` at version 3, when one editor saves with version 3 and a second editor then saves with version 3, then the first save succeeds and the second answers 409 `STALE_VERSION` | `/item/fg` (FG Builder side panel) | route test |
 | AC20 | BR17 | Given an FG item edit, when it saves, then the activity log has one row with the old and new values | - | route test |
 | AC21a | BR19 | Given the FG item list, when an editor clicks Tambah, then the FG Builder side panel opens with the steps Identitas, Detail, Tinjau; on the RM item list, Tambah opens the RM side panel | `/item/fg`, `/item/rm` | UI test |
-| AC22 | BR20 | Given FG item `GOR-30`, when an edit sends SKU `GOR-31`, then the edit is refused with 422 and the SKU stays `GOR-30`; the edit form shows SKU read only | `/item/fg/builder`, RM dialog | contract + route + UI test |
-| AC23 | BR21 | Given no unit "ROLL", when an editor creates an RM item with unit "ROLL", then the unit and the item exist; a create without a category is refused with a field error | RM dialog | route test |
+| AC22 | BR20 | Given FG item `GOR-30`, when an edit sends SKU `GOR-31`, then the edit is refused with 422 and the SKU stays `GOR-30`; the edit form shows SKU read only | `/item/fg` (FG Builder side panel), RM side panel | contract + route + UI test |
+| AC23 | BR21 | Given no unit "ROLL", when an editor creates an RM item with unit "ROLL", then the unit and the item exist; a create without a category is refused with a field error | RM side panel | route test |
 | AC24 | BR22 | Given 3 selected RM items, when an editor sets Others on, then all 3 store Others on and the response count is 3 | `/item/rm` | route + UI test |
 | AC25 | BR23 | Given RM item `FO-AAA` live and `FO-OLD` in Trash, when an RM import in Skip mode has rows `FO-AAA`, `FO-OLD`, `FO-NEW`, then only `FO-NEW` is created and the other two are "dilewati" | `/item/rm/import` | import test |
 | AC26 | BR24 | Given an import file with `FO-X` on rows 2 and 5, when the preview runs, then rows 2 and 5 are both row errors and the other rows are valid | `/item/rm/import` | import test |
