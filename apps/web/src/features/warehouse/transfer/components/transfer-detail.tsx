@@ -13,13 +13,15 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import { usePageTitle } from "@/components/providers/page-title";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { errorAtom } from "@/shared/store";
 import { printFailureMessage, printHtmlInHost } from "@/lib/utils/print-host";
 import { formatWib } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { transferQueries } from "../transfer.queries";
 import { renderTransferPrintHtml } from "../transfer-print";
+import { isTransferPreparer } from "../transfer-preparer";
 import { transferEntityLabels, transferPrintLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 import { useActionTransferApproveSend, useActionTransferCancel, useTransferDetail, useActionTransferRejectSend, useActionTransferRequestSend, useActionTransferResolveDifference, useActionTransferSend, useActionTransferSubmit } from "../use.transfer";
 import { TransferDecisionDialog } from "./transfer-decision-dialog";
@@ -59,6 +61,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const setError = useSetAtom(errorAtom);
+  const currentUser = useAtomValue(currentUserAtom);
   const submit = useActionTransferSubmit(slug);
   const requestSend = useActionTransferRequestSend(slug);
   const approve = useActionTransferApproveSend(slug);
@@ -92,6 +95,8 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const hasAcceptedReceiptDifference = hasAcceptedReceipt && transfer.items?.some((item) => item.sent_qty > item.received_qty) === true;
   const canPrintDifferenceReport = transfer.sent_at !== null && (hasAcceptedReceiptDifference || (transfer.resolutions?.length ?? 0) > 0);
   const acceptedReceipts = transfer.receipts?.filter((receipt) => receipt.status === "ACCEPTED") ?? [];
+  // BR6: the server refuses the send decision from a preparer, so the preparer sees a note instead.
+  const isPreparer = isTransferPreparer(transfer, currentUser?.id);
   const hasPrintOptions = canPrintPackingList || canPrintDeliveryNote || canPrintDifferenceReport || acceptedReceipts.length > 0;
   const detailSections = transferDetailSectionLinks(transfer);
   return <div className="flex w-full flex-col gap-5">
@@ -113,7 +118,9 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       {transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button><Button size="sm" disabled={submit.isPending} onClick={() => void submit.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan</Button></Can>}
       {transfer.status === "PACKING_LIST" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" asChild><Link to="/warehouse/transfer/$slug/prepare" params={{ slug }}>Siapkan</Link></Button></Can>}
       {transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button><Button size="sm" disabled={requestSend.isPending} onClick={() => void requestSend.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan Persetujuan</Button></Can>}
-      {transfer.status === "PENDING_SEND_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveSend}><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></Can>}
+      {transfer.status === "PENDING_SEND_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveSend}>{isPreparer
+        ? <p className="max-w-64 text-xs text-muted-foreground">Anda ikut menyiapkan transfer ini. Persetujuan kirim dilakukan oleh pengguna lain.</p>
+        : <><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></>}</Can>}
       {transfer.status === "READY_TO_SEND" && <Can perm={PERMISSIONS.warehouse.transferSend}><Button size="sm" onClick={() => { setInsufficientStockMessage(null); setInsufficientStockLines([]); setDialog("send"); }}>Kirim</Button></Can>}
       </>}
       {destinationInScope && transfer.status === "IN_TRANSIT" && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" asChild><Link to="/warehouse/transfer/$slug/receive" params={{ slug }}>Catat Penerimaan</Link></Button></Can>}
