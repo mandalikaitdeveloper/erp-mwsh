@@ -200,7 +200,6 @@ describe("RM edit dialog", () => {
     expect(state.updateAsync.mock.calls).toEqual([[{
       id: RM_ID,
       body: {
-        sku: "A10M-GOR",
         name: "Alkohol 70",
         category: "Parfum",
         unit: "Botol",
@@ -211,6 +210,14 @@ describe("RM edit dialog", () => {
         version: 3,
       },
     }]]);
+  });
+
+  it("shows the SKU read only and sends no SKU on edit (BR20)", async () => {
+    renderEdit();
+
+    const sku = screen.getByLabelText("SKU") as HTMLInputElement;
+    expect(sku.value).toBe("A10M-GOR");
+    expect(sku.readOnly).toBe(true);
   });
 
   it("shows the stale message and keeps the dialog open on 409 STALE_VERSION (AC20a)", async () => {

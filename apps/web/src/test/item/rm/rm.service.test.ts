@@ -54,7 +54,7 @@ describe("rmService.create", () => {
 
 describe("rmService.update", () => {
     it("PUTs the body with the expected version on /item/rm/:id", async () => {
-        const body: RequestUpdateRmItemDTO = { sku: "FO-AAA", name: "Fixative B", category: "Bahan", unit: "Gram", status: "ACTIVE", min_stock: null, is_others: true, version: 2 };
+        const body: RequestUpdateRmItemDTO = { name: "Fixative B", category: "Bahan", unit: "Gram", status: "ACTIVE", min_stock: null, is_others: true, version: 2 };
         apiFetchMock.mockResolvedValueOnce({ id: ITEM_ID, version: 3 });
 
         await rmService.update(ITEM_ID, body);

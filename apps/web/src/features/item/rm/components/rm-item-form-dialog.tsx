@@ -18,7 +18,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { useItemCategories } from "../../category/use-item-categories";
 import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
 import {
-  RmItemFormSchema, toRmItemFormValues, toRmItemRequest, type RmItemFormValues,
+  RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
 } from "../rm-item-form.schema";
 import { useFormRmItem } from "../use.rm";
 
@@ -75,12 +75,11 @@ function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: 
 
   const onSubmit = async (values: RmItemFormValues) => {
     setFormMessage(null);
-    const body = toRmItemRequest(values);
     try {
       if (item) {
-        await update.mutateAsync({ id: item.id, body: { ...body, version: item.version } });
+        await update.mutateAsync({ id: item.id, body: toRmItemUpdateRequest(values, item.version) });
       } else {
-        await create.mutateAsync(body);
+        await create.mutateAsync(toRmItemRequest(values));
       }
       onClose();
     } catch (error) {
@@ -96,7 +95,7 @@ function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: 
       </DialogHeader>
       <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <InputForm name="sku" control={form.control} label="SKU" />
+          <InputForm name="sku" control={form.control} label="SKU" readOnly={item !== null} />
           <InputForm name="name" control={form.control} label="Nama" />
           <EnhancedCreatableCombobox
             name="category"

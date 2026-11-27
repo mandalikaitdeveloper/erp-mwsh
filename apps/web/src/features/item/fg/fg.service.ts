@@ -13,12 +13,13 @@ import {
   type ResponseReportFgItemDTO,
 } from "@erp/shared/item/item.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
+import { toItemSearchParams } from "../item-query-params";
 
 const BASE = "/item/fg";
 
 // ─── READ ──────────────────────────────────────────────────────────
 export const list = (params: QueryItemDTO = {}): Promise<PaginatedResponse<ResponseItemDTO, QueryItemDTO>> =>
-  apiFetch(BASE, { searchParams: params });
+  apiFetch(BASE, { searchParams: toItemSearchParams(params) });
 
 export const detail = (id: string): Promise<ResponseItemDTO> =>
   apiFetch(`${BASE}/${id}`);

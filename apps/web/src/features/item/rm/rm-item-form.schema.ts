@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  RequestCreateRmItemSchema, type RequestCreateRmItemDTO, type ResponseItemDTO,
+  RequestCreateRmItemSchema, type RequestCreateRmItemDTO, type RequestUpdateRmItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 
 const MIN_STOCK_MESSAGE = "Stok minimum harus angka 0 atau lebih";
@@ -29,6 +29,12 @@ export function toRmItemRequest(values: RmItemFormValues): RequestCreateRmItemDT
     min_stock: values.min_stock === "" ? null : Number(values.min_stock.replace(",", ".")),
     is_others: values.is_others,
   };
+}
+
+// BR20: the edit body has no SKU. The backend refuses a SKU on update.
+export function toRmItemUpdateRequest(values: RmItemFormValues, version: number): RequestUpdateRmItemDTO {
+  const { sku: _sku, ...body } = toRmItemRequest(values);
+  return { ...body, version };
 }
 
 export function toRmItemFormValues(item: ResponseItemDTO | null): RmItemFormValues {

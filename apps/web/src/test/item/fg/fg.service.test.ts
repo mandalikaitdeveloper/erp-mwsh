@@ -88,7 +88,7 @@ describe("fgService.create", () => {
 
 describe("fgService.update", () => {
     it("PUTs the body with the expected version on /item/fg/:id", async () => {
-        const body: RequestUpdateFgItemDTO = { sku: "GOR-30", name: "Gordon 30 B", category: "Parfum", unit: "Botol", status: "ACTIVE", size: 30, gender: "UNISEX", version: 3 };
+        const body: RequestUpdateFgItemDTO = { name: "Gordon 30 B", category: "Parfum", unit: "Botol", status: "ACTIVE", size: 30, gender: "UNISEX", version: 3 };
         apiFetchMock.mockResolvedValueOnce({ ...fgItem, version: 4 });
 
         const result = await fgService.update(ITEM_ID, body);

@@ -20,7 +20,7 @@ export function itemRow(overrides: Partial<ResponseItemDTO> = {}): ResponseItemD
     size: 30,
     gender: "WOMEN",
     min_stock: null,
-    is_others: null,
+    is_others: false,
     version: 1,
     updated_by: null,
     created_at: "2026-11-01T00:00:00.000Z",
