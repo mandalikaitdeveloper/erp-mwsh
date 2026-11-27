@@ -12,7 +12,7 @@ Design decisions (`frontend-design` steps 1–8):
 
 - Task: the master data owner sets which Warehouses supply which, a few times per year; every
   reader checks it before a transfer.
-- Floorplan: Detail Gudang stays an object page (DS-F01). The new card is a section of it.
+- Floorplan: Detail Gudang stays an object page (DS-F01). The relation is its tab "Jaringan Pasokan".
 - Create or edit: a dialog. One field, one group, no line items (DS-F04).
 - Control: a multi-select combobox, because the option count is about 5–50 Warehouses (DS-O02).
 - Actions: each section has one text button "Ubah" in its header; the dialog has one primary
@@ -37,25 +37,33 @@ the "Ubah" buttons. A maker enters from the transfer form when the source suppli
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/$slug` (existing; new card "Jaringan Pasokan Gudang") | Show and change the relation of one Warehouse | warehouse read access of the Warehouse (access-scope) | change either side (`warehouse:update` and `warehouse:read`) | implemented |
+| `/warehouse/$slug` (tab "Jaringan Pasokan") | Show and change the relation of one Warehouse | warehouse read access of the Warehouse (access-scope) | change either side (`warehouse:update` and `warehouse:read`) | implemented |
 
 ## Elements
 
-### Detail Gudang `/warehouse/$slug` — card "Jaringan Pasokan Gudang"
+### Detail Gudang `/warehouse/$slug` — tab "Jaringan Pasokan"
 
-Floorplan: object page (existing). The card comes right after "Outlet Yang Disuplai" and before
-"Stok", so the two supply relations sit together (README BR7). It shows only for a Warehouse with
-the `STANDARD` stock role that is not in the trash.
+Floorplan: object page with tabs (revision 2026-11-27, plan
+`docs/plans/2026-11-27-warehouse-list-detail-layout.md`). The header holds the title, the status,
+"Ubah" and "Hapus" (Trash: "Pulihkan"), and the key facts Tipe, Peran Stok, and Toleransi SO. The
+tabs are Stok, Transfer Stok, Jaringan Pasokan, and Informasi; `?tab=` keeps the active tab in the
+URL. A hidden tab in the URL falls back to the first visible tab.
+
+The tab "Jaringan Pasokan" reads upstream to downstream: "Dipasok dari", then this Warehouse, then
+"Gudang yang Dipasok" and "Outlet yang Disuplai" (README BR7). The two Warehouse groups show only
+for a Warehouse with the `STANDARD` stock role that is not in the trash; the outlet group always
+shows.
 
 ```wireframe
-Detail Gudang: Gudang RM Utama @primary
-Outlet Yang Disuplai (existing)
-Jaringan Pasokan Gudang
+Gudang RM Utama [Aktif] | Ubah @muted | Hapus @muted
+Tipe: Raw Material | Peran Stok: Standard | Toleransi SO: 2 % Ubah Toleransi @muted
+Stok | Transfer Stok | Jaringan Pasokan @primary | Informasi
 Dipasok dari (1) | Ubah @muted
 Gudang Pusat RM @muted
+→ Gudang RM Utama → @primary
 Gudang yang Dipasok (2) | Ubah @muted
 Gudang Produksi | Gudang Cabang SBY @muted
-Stok (existing)
+Outlet yang Disuplai (0) @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -64,7 +72,7 @@ Stok (existing)
 | Gudang yang Dipasok (count) | `supplies_to[]`: same fields | same read | warehouse read access | AC1, AC2, AC8 |
 | Ubah (Dipasok dari) | – | → Dialog Ubah Gudang Pemasok | `warehouse:update` and `warehouse:read` (hidden otherwise) | AC1, AC5, AC9 |
 | Ubah (Gudang yang Dipasok) | – | → Dialog Ubah Gudang yang Dipasok | `warehouse:update` and `warehouse:read` (hidden otherwise) | AC2, AC5 |
-| Outlet Yang Disuplai (existing) | unchanged | unchanged | unchanged | AC8 |
+| Outlet yang Disuplai | `outlets[]`: `name`, `code`, `type`, `priority` | same read | warehouse read access | AC8 |
 
 ### Dialog "Ubah Gudang Pemasok" and dialog "Ubah Gudang yang Dipasok"
 

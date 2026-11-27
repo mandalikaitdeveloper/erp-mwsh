@@ -46,17 +46,17 @@ flowchart LR
 
 ## Elements
 
-### Detail Gudang `/warehouse/$slug` — section "Transfer Stok"
+### Detail Gudang `/warehouse/$slug` — tab "Transfer Stok"
 
-Floorplan: object page (existing). The section is a table inside a section, with two tabs. The
-section and the button show only for a Warehouse with the `STANDARD` stock role that is not in
-the trash.
+Floorplan: object page with tabs (revision 2026-11-27, see [supply/ui.md](../supply/ui.md) →
+Detail Gudang). The tab holds one table with two views, Keluar and Masuk. The tab and the button
+show only for a Warehouse with the `STANDARD` stock role that is not in the trash, and only with
+`warehouse:transfer:read`.
 
 ```wireframe
-Detail Gudang: Gudang RM Utama @primary
-Informasi gudang (existing)
-Transfer Stok | Buat Transfer Stok @primary
-Keluar (n) | Masuk (n)
+Gudang RM Utama [Aktif] | Ubah @muted | Hapus @muted
+Stok | Transfer Stok @primary | Jaringan Pasokan | Informasi
+Keluar (n) | Masuk (n) | Buat Transfer Stok @primary
 Nomor | Jenis | Gudang lawan | Status | Tanggal @table
 < 1 2 3 > @muted
 ```

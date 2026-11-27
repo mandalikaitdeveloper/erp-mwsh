@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { expect, test, vi } from "vitest";
-import { WarehouseSupplySection } from "@/features/warehouse/components/warehouse-supply-section";
+import { afterEach, expect, test, vi } from "vitest";
+import { WarehouseNetworkSection } from "@/features/warehouse/components/warehouse-network-section";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 const access = vi.hoisted(() => ({ permissions: new Set<string>() }));
@@ -19,16 +19,18 @@ const warehouse: ResponseWarehouseDTO = {
     supplies_to: [],
 };
 
+afterEach(() => cleanup());
+
 test("shows both supply relations and edits only with global read and update", () => {
     access.permissions = new Set(["warehouse:read:warehouse-a"]);
-    const { rerender } = render(<WarehouseSupplySection warehouse={warehouse} />);
+    const { rerender } = render(<WarehouseNetworkSection warehouse={warehouse} />);
     expect(screen.getByRole("heading", { name: "Dipasok dari (1)" })).toBeDefined();
     expect(screen.getByText("Gudang B").closest("a")).toBeNull();
     expect(screen.getByText("Gudang ini belum memasok gudang lain.")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Ubah Dipasok dari" })).toBeNull();
 
     access.permissions = new Set(["warehouse:read", "warehouse:update"]);
-    rerender(<WarehouseSupplySection warehouse={warehouse} />);
+    rerender(<WarehouseNetworkSection warehouse={warehouse} />);
     fireEvent.click(screen.getByRole("button", { name: "Ubah Gudang yang Dipasok" }));
     expect(screen.getByRole("dialog", { name: "Ubah Gudang yang Dipasok" })).toBeDefined();
 });
@@ -37,6 +39,6 @@ test.each([
     ["QC_INCOMING", null],
     ["STANDARD", new Date("2026-01-03")],
 ] as const)("hides supply network for %s Warehouses", (stock_role, deleted_at) => {
-    render(<WarehouseSupplySection warehouse={{ ...warehouse, stock_role, deleted_at }} />);
+    render(<WarehouseNetworkSection warehouse={{ ...warehouse, stock_role, deleted_at }} />);
     expect(screen.queryByText("Jaringan Pasokan Gudang")).toBeNull();
 });

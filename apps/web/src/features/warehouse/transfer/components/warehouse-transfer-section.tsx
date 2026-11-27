@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Can } from "@/components/auth/can";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -15,6 +16,8 @@ import { useTransferList } from "../use.transfer";
 import { transferEntityLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 
 const TAKE = 10;
+
+type Direction = "outgoing" | "incoming";
 
 interface WarehouseTransferSectionProps { warehouse: ResponseWarehouseDTO }
 
@@ -28,7 +31,7 @@ export function WarehouseTransferSection({ warehouse }: WarehouseTransferSection
 }
 
 function TransferSection({ warehouse }: WarehouseTransferSectionProps) {
-  const [direction, setDirection] = useState<"outgoing" | "incoming">("outgoing");
+  const [direction, setDirection] = useState<Direction>("outgoing");
   const [outgoingPage, setOutgoingPage] = useState(1);
   const [incomingPage, setIncomingPage] = useState(1);
   const page = direction === "outgoing" ? outgoingPage : incomingPage;
@@ -39,24 +42,20 @@ function TransferSection({ warehouse }: WarehouseTransferSectionProps) {
   const total = data?.total ?? 0;
 
   return (
+    // The page tab "Transfer Stok" names this section, so the card repeats no title (floorplans.md → Object page).
     <Card className="rounded-md border-border shadow-none">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4 md:p-6">
-        <h2 className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-foreground">
-          <ArrowRightLeft aria-hidden="true" className="h-4 w-4 text-muted-foreground" /> Transfer Stok
-        </h2>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border p-4 md:p-6">
+        <Tabs value={direction} onValueChange={(value) => { const next = value as Direction; setDirection(next); if (next === "outgoing") setOutgoingPage(1); else setIncomingPage(1); }}>
+          <TabsList aria-label="Arah transfer">
+            <TabsTrigger value="outgoing">Keluar ({outgoing.data?.total ?? 0})</TabsTrigger>
+            <TabsTrigger value="incoming">Masuk ({incoming.data?.total ?? 0})</TabsTrigger>
+          </TabsList>
+        </Tabs>
         <Can perm={PERMISSIONS.warehouse.transferWrite}>
-          <Button asChild size="sm"><Link to="/warehouse/transfer/new" search={{ source: warehouse.slug }}>Buat Transfer Stok</Link></Button>
+          <Button asChild size="sm"><Link to="/warehouse/transfer/new" search={{ source: warehouse.slug }}><Plus aria-hidden="true" /> Buat Transfer Stok</Link></Button>
         </Can>
       </CardHeader>
       <CardContent className="space-y-4 p-4 md:p-6">
-        <div className="flex gap-2 border-b border-border" role="tablist" aria-label="Arah transfer">
-          <Button type="button" role="tab" variant="ghost" aria-selected={direction === "outgoing"} className="h-auto rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-bold aria-selected:border-primary aria-selected:text-primary" onClick={() => { setDirection("outgoing"); setOutgoingPage(1); }}>
-            Keluar ({outgoing.data?.total ?? 0})
-          </Button>
-          <Button type="button" role="tab" variant="ghost" aria-selected={direction === "incoming"} className="h-auto rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-bold aria-selected:border-primary aria-selected:text-primary" onClick={() => { setDirection("incoming"); setIncomingPage(1); }}>
-            Masuk ({incoming.data?.total ?? 0})
-          </Button>
-        </div>
         {result.isPending ? <div aria-label="Memuat transfer" className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div> : result.isError ? (
           <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void result.refetch()}>Coba Lagi</Button></Alert>
         ) : total === 0 ? (
