@@ -83,7 +83,7 @@ const rethrowSkuTaken = (error: unknown): never => {
     throw error;
 };
 
-const buildWhere = (type: ItemTypeValue, query: QueryItemDTO): Prisma.ItemWhereInput => {
+export const buildWhere = (type: ItemTypeValue, query: QueryItemDTO): Prisma.ItemWhereInput => {
     const view = query.view ?? "main";
     const and: Prisma.ItemWhereInput[] = [{ type }];
     if (view === "trash") and.push({ deleted_at: { not: null } });

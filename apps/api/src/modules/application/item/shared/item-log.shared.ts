@@ -43,3 +43,9 @@ export const describeBulkStatus = (
     status: ResponseItemDTO["status"],
     skus: string[],
 ): string => `Set status ${status} on ${skus.length} ${type} items: ${skus.map((sku) => JSON.stringify(sku)).join(", ")}`;
+
+// S18: the report log names the type, the scope, and the column count. It never holds a row value.
+export const describeItemReport = (
+    type: "FG" | "RM",
+    request: { scope: "ALL" | "SELECTED"; columns?: readonly string[] | undefined },
+): string => `Report ${type.toLowerCase()} item: csv, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`;
