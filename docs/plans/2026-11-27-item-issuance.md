@@ -102,8 +102,12 @@ Notes (only decisions a skill template cannot show):
 - QA report: `docs/qa/2026-11-27-item-issuance.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (`feature-execute` §2 and `orchestrator` O3 fill it)
+- Base commit: `2cf09ce31`
+- Environment per track (owner, dev database, test database, Redis, command scope):
+  - contract: feature worktree `item-issuance`; `flamboyan_iss_contract` / `flamboyan_iss_contract_test`; Redis 6380 index 10 (`.env`), 11 (`.env.test`); migration and `packages/shared` commands
+  - be: `../item-issuance-be`; `flamboyan_iss_be` / `flamboyan_iss_be_test`; Redis 6380 index 12 (`.env`), 13 (`.env.test`); `test:serial src/test/item/`, `test:migration`, one full `bun run --cwd apps/api test` in T11
+  - fe: `../item-issuance-fe`; no database, no Redis; Vitest only
+  - Redis 6380 checked 2026-11-27 (L105): indexes 9 and 14 hold keys, the chosen ones were empty
 
 ## GitHub
 
@@ -124,3 +128,4 @@ Filled by `github-tracking` after the approval.
 | review-PLAN | r1 | codex:gpt-6-luna (high) | 5c4da6251 | Orca worker `ctx_d8c6bf082358` | REVISE, 2 medium open | `docs/reviews/2026-11-27-item-issuance-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | 4e05cfcbb | Orca worker `ctx_ebd33275177c` | APPROVED, 0 open | `docs/reviews/2026-11-27-item-issuance-plan-r1.md` → Round 2 |
 | start-bundle | – | user | 3ddd710d2 | docs + plan approved, mode 1, fe = claude:sonnet | yes | user answer 2026-11-27 |
+| o3-readiness | – | claude:opus (orchestrator) | 2cf09ce31 | createdb x4; migrate deploy on the contract dev and test databases; `bunx prisma generate`; Redis 6380 dbsize 0–15 | 0 | smoke rows already verified today: claude:sonnet worker (Orca 1.4.277, Claude 2.1.325, slice 1 ledger 2026-11-27), codex:gpt-6-luna reviewer (DESIGN and PLAN rounds of this plan) |
