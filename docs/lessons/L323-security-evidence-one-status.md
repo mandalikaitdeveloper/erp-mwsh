@@ -19,9 +19,11 @@ Keep one final Status line in a security evidence file; earlier sections write S
 
 ## Guard
 
-The evidence file now has one final `Status: PASS` line. The T20–T22 worker specs asked for exactly one. The script
-check is "none yet". Follow-up: `check-security-quality.ts` reads the last `Status:` line. That is a `scripts/` change,
-so it needs a reviewer of another model family.
+The evidence file now has one final `Status: PASS` line. The T20–T22 worker specs asked for exactly one.
+`check-security-quality.ts` reads the last `Status:` line (T24); three tests in
+`scripts/__tests__/check-security-quality.test.ts` cover PASS then FAIL, FAIL then PASS, and one PASS. The rule line is in
+`.agents/skills/orchestrator/references/worker-spec.md` (next to L240). The `scripts/` change needs a reviewer of another
+model family at branch finish.
 
 ## Evidence
 

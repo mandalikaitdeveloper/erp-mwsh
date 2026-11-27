@@ -4,10 +4,10 @@ Status: discovery draft (2026-11-26). Input for `feature-design` and `feature-pl
 
 **Update 2026-11-27 (user).** Sections §1 "one release" and §4 are replaced. The target is one type per item
 (FG or RM) and no pair; a sold good that is bought becomes an FG item with "Bisa hitung rekomendasi"
-([README → Target](../modules/item/README.md#target-later-slices-for-direction-only)).
+([README → Target](README.md#target-later-slices-for-direction-only)).
 Each slice is one PR merged to `main`; production takes the item master after the last slice.
 
-**Update 2026-11-27, round 3 (user).** S1 is a new `item` module beside FG and RM, filled by hand or CSV, with no data migration and no change to FG or RM ([README](../modules/item/README.md)). The S1 row below is replaced; later slices map history through SKU = FG code or RM barcode (T6). Proposed order:
+**Update 2026-11-27, round 3 (user).** S1 is a new `item` module beside FG and RM, filled by hand or CSV, with no data migration and no change to FG or RM ([README](README.md)). The S1 row below is replaced; later slices map history through SKU = FG code or RM barcode (T6). Proposed order:
 
 | Slice | Content | Modules |
 |---|---|---|
@@ -16,7 +16,7 @@ Each slice is one PR merged to `main`; production takes the item master after th
 | S3+ | Each remaining consumer moves to the item id, one module per PR | M6–M10, M13–M14, M18–M19 |
 
 With one type per item, one stock table (`item_stocks`) is no longer required. S3 decides it.
-Requirements: [item master README](../modules/inventory/item-master/README.md).
+Requirements: [item module README](README.md).
 v1 input: `origin/feature/item-master` (PR #346), `docs/plans/2026-11-14-item-master-impact-checklist.md` §3–§7.
 
 ## 1. Why slices

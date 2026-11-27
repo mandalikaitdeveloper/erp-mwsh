@@ -21,8 +21,10 @@ Keep impact maps and task-order drafts out of docs/plans/; check:plan-gate reads
 
 ## Guard
 
-none yet: the gate checks history, so these 6 commits stay red on this branch. Follow-up: put such drafts under
-`docs/modules/<module>/` or `/tmp/<topic>/`, and add this rule to `feature-discovery` at the next fold.
+`check-plan-gate.ts` now ignores a `docs/plans` file with neither a `- Plan approved:` nor a `- Execution mode:` line
+(`isPlanDocument`, T25; tests in `scripts/__tests__/check-plan-gate.test.ts`; ADR 0018 D3). The two drafts moved to
+`docs/modules/item/` (T26). The rule line is in `.agents/skills/feature-discovery/SKILL.md` → Where it writes. The
+`scripts/` change needs a reviewer of another model family at branch finish.
 
 ## Evidence
 
