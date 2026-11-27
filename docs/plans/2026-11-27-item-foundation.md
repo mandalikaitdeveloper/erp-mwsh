@@ -154,3 +154,4 @@ Notes:
 | decision | – | user | – | – | – | N8: Others applies to FG and RM items (correction of a discovery option error). New tasks T25 (be), T26 (fe); docs updated |
 | be | T12 | claude:sonnet | e1a072150 → ac6b3726b | Orca `ctx_261b1297d347`; retention RED → GREEN 11; api gate 0; `src/test/item/` 199 pass; check:parity 0 | succeeded | orchestrator rerun 11 pass; race restore vs retention both orders; mutation without FOR UPDATE makes the race test fail (worker check) |
 | launch | T25 phase A | claude:sonnet | ac6b3726b | Orca worker `ctx_bc34ebfd94eb` | running | schema only |
+| be phase A | T25 | claude:sonnet | ac6b3726b → uncommitted | Orca `ctx_bc34ebfd94eb`; `prisma validate` 0 | checkpoint | `Item.is_others Boolean @default(false)`, `ItemArchive.is_others Boolean`; stale comment `// RM only` left for phase B. Phase B held: user asked for an FG/RM behavior review first, so all schema gaps go into one migration |
