@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/warehouse/transfer
 Findings: none
 Remediation: not needed
-Re-review: PENDING
+Re-review: `bun run check:security -- --base 93903b7bbef237fadd170377a8c28f41cf6ca4a7 --head HEAD` → `security-quality: PASS (38 changed files, 1 security scope(s))`. Later commits changed only this file and the plan record; no new request, permission, or URL value
 Status: PASS
 
 ## Review basis
