@@ -153,7 +153,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
             }} />
             <SelectForm control={form.control} name={`items.${index}.stock_condition`} label="Kondisi" error={form.formState.errors.items?.[index]?.stock_condition} options={[{ value: "GOOD", label: transferConditionLabels.GOOD }, { value: "REJECT", label: transferConditionLabels.REJECT }]} />
             <div className="space-y-1">
-              <InputForm control={form.control} name={`items.${index}.qty`} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums" />
+              <InputForm control={form.control} name={`items.${index}.qty`} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
               <p className="text-xs text-muted-foreground">Stok tersedia: <span className="tabular-nums">{formatQuantity(availableQty)}</span></p>
             </div>
             <Button type="button" variant="outline" size="sm" className="h-9 md:mt-0" aria-label={`Keluarkan baris ${index + 1}`} onClick={() => itemFields.remove(index)}>Keluarkan</Button>
