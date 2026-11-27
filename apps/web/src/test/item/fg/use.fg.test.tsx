@@ -10,6 +10,7 @@ import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemR
 import { itemFgQueries, ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
 import * as fgService from "@/features/item/fg/fg.service";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
+import type { RequestUpdateFgItemDTO } from "@erp/shared/item/item.schema";
 import { itemRow } from "../fixtures";
 
 vi.mock("@/features/item/fg/fg.service", () => ({
@@ -109,7 +110,7 @@ describe("useFormFgItem", () => {
     });
 
     it("update passes the id and the versioned body to the service", async () => {
-        const body = { sku: "GOR-30", name: "Gordon 30 B", category: "Parfum", unit: "Botol", status: "ACTIVE" as const, size: 30, gender: "UNISEX" as const, version: 3 };
+        const body: RequestUpdateFgItemDTO = { name: "Gordon 30 B", category: "Parfum", unit: "Botol", status: "ACTIVE", size: 30, gender: "UNISEX", version: 3 };
         vi.mocked(fgService.update).mockResolvedValueOnce({ id: ITEM_ID, version: 4 } as never);
         const { result, invalidate } = setup(() => useFormFgItem());
 
