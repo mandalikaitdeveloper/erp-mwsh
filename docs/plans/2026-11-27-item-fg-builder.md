@@ -146,3 +146,4 @@ Notes:
 | review | CODE N10 r4 launch | codex:gpt-6-luna medium | fb540b5e0 | Orca `ctx_22fb29bc4540`, T22 delta | running | – |
 | qa | QA C2 | claude:haiku | c01534675 | Orca `ctx_78654214ff99`; /tmp/items-fg-rm/qa/results-C2.json | 10 PASS | C1–C10 incl. staff read-only UI and API 403/200/403, STALE_VERSION, print API; orchestrator checked C7 screenshot. Read-only staff sees Import (preview only): matches ui.md route table |
 | qa | QA R launch | claude:haiku | fb540b5e0 | Orca `ctx_2db0229bc488`: reruns of A16, A10, B1 and the SKU toast | running | – |
+| review | CODE N10 r4 | codex:gpt-6-luna medium | fb540b5e0 | Orca `ctx_22fb29bc4540`; `docs/reviews/2026-11-28-item-n10-code-r4.md` | REVISE | F1 low (FQ02: the Link mock ignores `search`) accepted → T22b `ctx_5eee62187071` (test only) |
