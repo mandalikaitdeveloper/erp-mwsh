@@ -198,3 +198,5 @@ Notes:
 | fe | size filter | claude:haiku | 261b7234d → 41061cec4 | Orca `ctx_c4f408d1a362`; ui RED 8 fail → 40; typecheck 2 → 0 | succeeded | FG Ukuran filter by size value; RM has none |
 | fe | T30 | claude:haiku | 41061cec4 → 264395db9, 66aa7b1de | same launch; RM dialog RED 2 fail → 13; gate 0 (4131); verify-greps 0; check:parity 0 | succeeded | orchestrator rerun: typecheck 0, ui 68, logic 114. AC22 and the category-required rule already held (regression tests, no RED); Satuan now creatable. Deviations: frontend-route/ui SKILL.md not read in full; feature-context-load after the first commit |
 | launch | T31 | claude:haiku | 66aa7b1de | Orca worker `ctx_efc9c2e5747e` | running | – |
+| fe | T31 | claude:haiku | 66aa7b1de → 38b653cc0 | Orca `ctx_efc9c2e5747e`; progress test RED → GREEN; web gate 0; full test:ui 0 (305 files, 2983 tests); verify-greps 0; check:parity 0 | succeeded | `value={value}` on the Radix root; item import ARIA workaround removed |
+| launch | T19 security | claude:haiku | 38b653cc0 | Orca worker `ctx_9e28f6fe7b37` | running | evidence file only |
