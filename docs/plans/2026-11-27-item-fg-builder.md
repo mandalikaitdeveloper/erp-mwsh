@@ -89,3 +89,5 @@ Notes:
 | launch | T4 | claude:haiku | 7be372a1b | Orca worker `ctx_bf3424bc9ba9` | running | – |
 | fe | T4 | claude:haiku | 7be372a1b → 03c343a3e | Orca `ctx_bf3424bc9ba9`; guard RED → GREEN; web gate 0 (4167); check:parity 0 | succeeded | orchestrator rerun builder 34 pass |
 | launch | T5 | claude:haiku | 03c343a3e | Orca worker `ctx_b3ccafae08c9` | running | T25 ancestor check df221eb6b in the spec |
+| fe | T5 | claude:haiku | 03c343a3e → db907c4ec | Orca `ctx_b3ccafae08c9`; fg-builder UI RED → 13 pass; item UI 82; web gate 0; verify-greps 0; check:parity 0; T25 ancestor ok | succeeded | orchestrator rerun item UI 82; components split per step (≤ 60 lines). Low: the STALE_VERSION text duplicates the RM dialog constant (DRY) → T6 continuation |
+| launch | T6 security | claude:haiku | db907c4ec | Orca worker `ctx_c57215de0ca4` | running | evidence only |
