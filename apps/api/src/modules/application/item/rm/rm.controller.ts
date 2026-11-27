@@ -1,0 +1,76 @@
+import type { Context } from "hono";
+import { logActivity } from "../../../../lib/activity-logger.js";
+import { sendSuccess } from "../../../../lib/api.response.js";
+import { getValidated } from "../../../../lib/validator.js";
+import type { RequestUser } from "../../../../types/index.js";
+import {
+    describeBulkStatus,
+    describeCleanTrash,
+    describeItemCreate,
+    describeItemRestore,
+    describeItemTrash,
+    describeItemUpdate,
+} from "../shared/item-log.shared.js";
+import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
+import { cleanItemTrash, restoreItem, trashItem } from "../shared/item-trash.shared.js";
+import * as itemService from "../shared/item.shared.js";
+import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestCreateRmItemDTO, RequestUpdateRmItemDTO } from "./rm.schema.js";
+
+export const listRMItemsHandler = async (c: Context) => {
+    const query = getValidated<QueryItemDTO>(c, "query");
+    return sendSuccess(c, await itemService.listItems("RM", query), 200);
+};
+
+export const detailRMItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    return sendSuccess(c, await itemService.getItem("RM", id), 200);
+};
+
+export const createRMItemHandler = async (c: Context) => {
+    const data = getValidated<RequestCreateRmItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const created = await itemService.createItem({ type: "RM", data }, actorEmail);
+    await logActivity(c, "CREATE", describeItemCreate(created));
+    return sendSuccess(c, created, 201);
+};
+
+export const updateRMItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const data = getValidated<RequestUpdateRmItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
+    const before = await itemService.getItem("RM", id);
+    const updated = await itemService.updateItem({ type: "RM", id, data }, actorEmail);
+    await logActivity(c, "UPDATE", describeItemUpdate(before, updated));
+    return sendSuccess(c, updated, 200);
+};
+
+export const trashRMItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const trashed = await trashItem("RM", id, actorEmail);
+    await logActivity(c, "DELETE", describeItemTrash(trashed));
+    return sendSuccess(c, trashed, 200);
+};
+
+export const restoreRMItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const restored = await restoreItem("RM", id, actorEmail);
+    await logActivity(c, "UPDATE", describeItemRestore(restored));
+    return sendSuccess(c, restored, 200);
+};
+
+export const cleanRMItemTrashHandler = async (c: Context) => {
+    const { count, skus } = await cleanItemTrash("RM");
+    await logActivity(c, "CLEAN", describeCleanTrash("RM", count, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+export const bulkStatusRMItemHandler = async (c: Context) => {
+    const data = getValidated<BulkStatusItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { count, skus } = await bulkChangeItemStatus("RM", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkStatus("RM", data.status, skus));
+    return sendSuccess(c, { count }, 200);
+};

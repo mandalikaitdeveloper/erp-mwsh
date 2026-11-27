@@ -1,0 +1,76 @@
+import type { Context } from "hono";
+import { logActivity } from "../../../../lib/activity-logger.js";
+import { sendSuccess } from "../../../../lib/api.response.js";
+import { getValidated } from "../../../../lib/validator.js";
+import type { RequestUser } from "../../../../types/index.js";
+import {
+    describeBulkStatus,
+    describeCleanTrash,
+    describeItemCreate,
+    describeItemRestore,
+    describeItemTrash,
+    describeItemUpdate,
+} from "../shared/item-log.shared.js";
+import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
+import { cleanItemTrash, restoreItem, trashItem } from "../shared/item-trash.shared.js";
+import * as itemService from "../shared/item.shared.js";
+import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
+
+export const listFGItemsHandler = async (c: Context) => {
+    const query = getValidated<QueryItemDTO>(c, "query");
+    return sendSuccess(c, await itemService.listItems("FG", query), 200);
+};
+
+export const detailFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    return sendSuccess(c, await itemService.getItem("FG", id), 200);
+};
+
+export const createFGItemHandler = async (c: Context) => {
+    const data = getValidated<RequestCreateFgItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const created = await itemService.createItem({ type: "FG", data }, actorEmail);
+    await logActivity(c, "CREATE", describeItemCreate(created));
+    return sendSuccess(c, created, 201);
+};
+
+export const updateFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const data = getValidated<RequestUpdateFgItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
+    const before = await itemService.getItem("FG", id);
+    const updated = await itemService.updateItem({ type: "FG", id, data }, actorEmail);
+    await logActivity(c, "UPDATE", describeItemUpdate(before, updated));
+    return sendSuccess(c, updated, 200);
+};
+
+export const trashFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const trashed = await trashItem("FG", id, actorEmail);
+    await logActivity(c, "DELETE", describeItemTrash(trashed));
+    return sendSuccess(c, trashed, 200);
+};
+
+export const restoreFGItemHandler = async (c: Context) => {
+    const { id } = getValidated<ParamItemDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const restored = await restoreItem("FG", id, actorEmail);
+    await logActivity(c, "UPDATE", describeItemRestore(restored));
+    return sendSuccess(c, restored, 200);
+};
+
+export const cleanFGItemTrashHandler = async (c: Context) => {
+    const { count, skus } = await cleanItemTrash("FG");
+    await logActivity(c, "CLEAN", describeCleanTrash("FG", count, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+export const bulkStatusFGItemHandler = async (c: Context) => {
+    const data = getValidated<BulkStatusItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { count, skus } = await bulkChangeItemStatus("FG", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkStatus("FG", data.status, skus));
+    return sendSuccess(c, { count }, 200);
+};

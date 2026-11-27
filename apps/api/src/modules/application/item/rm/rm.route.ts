@@ -1,0 +1,48 @@
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
+import { validate } from "../../../../lib/validator.js";
+import { requirePerm } from "../../../../middleware/permission.js";
+import {
+    bulkStatusRMItemHandler,
+    cleanRMItemTrashHandler,
+    createRMItemHandler,
+    detailRMItemHandler,
+    listRMItemsHandler,
+    restoreRMItemHandler,
+    trashRMItemHandler,
+    updateRMItemHandler,
+} from "./rm.controller.js";
+import { BulkStatusItemSchema, ParamItemSchema, QueryItemSchema, RequestCreateRmItemSchema, RequestUpdateRmItemSchema } from "./rm.schema.js";
+
+const rmRoute = new Hono();
+
+// Static paths first: `/trash` and `/status` must not match `/:id`.
+rmRoute.delete("/trash", requirePerm(PERMISSIONS.item.rmDelete), cleanRMItemTrashHandler);
+rmRoute.patch(
+    "/status",
+    requirePerm(PERMISSIONS.item.rmWrite),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan ubah status melebihi 512 KiB."); },
+    }),
+    validate("json", BulkStatusItemSchema),
+    bulkStatusRMItemHandler,
+);
+
+rmRoute.get("/", requirePerm(PERMISSIONS.item.rmRead), validate("query", QueryItemSchema), listRMItemsHandler);
+rmRoute.get("/:id", requirePerm(PERMISSIONS.item.rmRead), validate("param", ParamItemSchema), detailRMItemHandler);
+rmRoute.post("/", requirePerm(PERMISSIONS.item.rmWrite), validate("json", RequestCreateRmItemSchema), createRMItemHandler);
+rmRoute.put(
+    "/:id",
+    requirePerm(PERMISSIONS.item.rmWrite),
+    validate("param", ParamItemSchema),
+    validate("json", RequestUpdateRmItemSchema),
+    updateRMItemHandler,
+);
+
+rmRoute.delete("/:id", requirePerm(PERMISSIONS.item.rmDelete), validate("param", ParamItemSchema), trashRMItemHandler);
+rmRoute.patch("/:id/restore", requirePerm(PERMISSIONS.item.rmDelete), validate("param", ParamItemSchema), restoreRMItemHandler);
+
+export default rmRoute;
