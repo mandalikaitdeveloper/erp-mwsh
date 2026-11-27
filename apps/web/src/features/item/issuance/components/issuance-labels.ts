@@ -51,11 +51,11 @@ export function defaultListRange(): { start: IssuancePeriod; end: IssuancePeriod
   return { start: fromIndex(toIndex(end) - (LIST_RANGE_MONTHS - 1)), end };
 }
 
-/**
- * The import page route. The route file comes with the import task, so its path is not in the router types yet.
- * The cast goes with that task.
- */
+/** The import page route of each type (T17). */
 export const ISSUANCE_IMPORT_PATH = {
-  fg: "/item/issuance/fg/import" as never,
-  rm: "/item/issuance/rm/import" as never,
+  fg: "/item/issuance/fg/import",
+  rm: "/item/issuance/rm/import",
 } as const;
+
+/** The default list state: a link to a list route sets each key, as the tabs do (an empty `sortBy` would not parse). */
+export const ISSUANCE_LIST_SEARCH = { page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc" } as const;

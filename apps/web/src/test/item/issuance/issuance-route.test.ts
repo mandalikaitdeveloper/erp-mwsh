@@ -178,3 +178,35 @@ describe("item issuance Catat search", () => {
         expect(searchOf(leaf).month).toBeUndefined();
     });
 });
+
+const IMPORT_ID = "11111111-1111-4111-8111-111111111111";
+const IMPORT_CASES = [
+    { type: "fg", read: P.fgIssuanceRead, write: P.fgIssuanceWrite, importKey: P.fgIssuanceImport, other: P.rmIssuanceImport },
+    { type: "rm", read: P.rmIssuanceRead, write: P.rmIssuanceWrite, importKey: P.rmIssuanceImport, other: P.fgIssuanceImport },
+] as const;
+
+describe.each(IMPORT_CASES)("$type item issuance import route guard (BR14, BR8)", ({ type, read, write, importKey, other }) => {
+    const importId = `/(application)/item/issuance/${type}/import`;
+
+    it("opens the import page with :import", async () => {
+        expect((await loadRoute(`/item/issuance/${type}/import`, user([importKey]))).leaf?.routeId).toBe(importId);
+    });
+
+    it("redirects with :read only, with :write only, and with the key of the other type", async () => {
+        for (const permissions of [[], [read], [write], [other]]) {
+            expect((await loadRoute(`/item/issuance/${type}/import`, user(permissions))).leaf?.routeId).not.toBe(importId);
+        }
+    });
+
+    it("lets is_system pass", async () => {
+        expect((await loadRoute(`/item/issuance/${type}/import`, user([], true))).leaf?.routeId).toBe(importId);
+    });
+
+    it("keeps a valid import_id and drops an invalid one", async () => {
+        const valid = await loadRoute(`/item/issuance/${type}/import?import_id=${IMPORT_ID}`, user([importKey]));
+        const invalid = await loadRoute(`/item/issuance/${type}/import?import_id=abc`, user([importKey]));
+
+        expect(searchOf(valid.leaf).import_id).toBe(IMPORT_ID);
+        expect(searchOf(invalid.leaf).import_id).toBeUndefined();
+    });
+});

@@ -76,9 +76,11 @@ import { Route as applicationItemFgBuilderIndexRouteImport } from './app/(applic
 import { Route as applicationItemFgImportIndexRouteImport } from './app/(application)/item/fg/import/index'
 import { Route as applicationItemIssuanceFgIndexRouteImport } from './app/(application)/item/issuance/fg/index'
 import { Route as applicationItemIssuanceFgCatatRouteImport } from './app/(application)/item/issuance/fg/catat'
+import { Route as applicationItemIssuanceFgImportRouteImport } from './app/(application)/item/issuance/fg/import'
 import { Route as applicationItemIssuanceFgRekapRouteImport } from './app/(application)/item/issuance/fg/rekap'
 import { Route as applicationItemIssuanceRmIndexRouteImport } from './app/(application)/item/issuance/rm/index'
 import { Route as applicationItemIssuanceRmCatatRouteImport } from './app/(application)/item/issuance/rm/catat'
+import { Route as applicationItemIssuanceRmImportRouteImport } from './app/(application)/item/issuance/rm/import'
 import { Route as applicationItemIssuanceRmRekapRouteImport } from './app/(application)/item/issuance/rm/rekap'
 import { Route as applicationItemRmImportIndexRouteImport } from './app/(application)/item/rm/import/index'
 import { Route as applicationPurchaseCandidatesFragranceIndexRouteImport } from './app/(application)/purchase/candidates/fragrance/index'
@@ -502,6 +504,12 @@ const applicationItemIssuanceFgCatatRoute =
     path: '/item/issuance/fg/catat',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationItemIssuanceFgImportRoute =
+  applicationItemIssuanceFgImportRouteImport.update({
+    id: '/item/issuance/fg/import',
+    path: '/item/issuance/fg/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationItemIssuanceFgRekapRoute =
   applicationItemIssuanceFgRekapRouteImport.update({
     id: '/item/issuance/fg/rekap',
@@ -518,6 +526,12 @@ const applicationItemIssuanceRmCatatRoute =
   applicationItemIssuanceRmCatatRouteImport.update({
     id: '/item/issuance/rm/catat',
     path: '/item/issuance/rm/catat',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationItemIssuanceRmImportRoute =
+  applicationItemIssuanceRmImportRouteImport.update({
+    id: '/item/issuance/rm/import',
+    path: '/item/issuance/rm/import',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationItemIssuanceRmRekapRoute =
@@ -775,8 +789,10 @@ export interface FileRoutesByFullPath {
   '/warehouse/transfer/': typeof applicationWarehouseTransferIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/item/issuance/fg/catat': typeof applicationItemIssuanceFgCatatRoute
+  '/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
   '/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
   '/item/issuance/rm/catat': typeof applicationItemIssuanceRmCatatRoute
+  '/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
   '/item/issuance/rm/rekap': typeof applicationItemIssuanceRmRekapRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
@@ -877,8 +893,10 @@ export interface FileRoutesByTo {
   '/warehouse/transfer': typeof applicationWarehouseTransferIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/item/issuance/fg/catat': typeof applicationItemIssuanceFgCatatRoute
+  '/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
   '/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
   '/item/issuance/rm/catat': typeof applicationItemIssuanceRmCatatRoute
+  '/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
   '/item/issuance/rm/rekap': typeof applicationItemIssuanceRmRekapRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
@@ -983,8 +1001,10 @@ export interface FileRoutesById {
   '/(application)/warehouse/transfer/': typeof applicationWarehouseTransferIndexRoute
   '/(application)/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/(application)/item/issuance/fg/catat': typeof applicationItemIssuanceFgCatatRoute
+  '/(application)/item/issuance/fg/import': typeof applicationItemIssuanceFgImportRoute
   '/(application)/item/issuance/fg/rekap': typeof applicationItemIssuanceFgRekapRoute
   '/(application)/item/issuance/rm/catat': typeof applicationItemIssuanceRmCatatRoute
+  '/(application)/item/issuance/rm/import': typeof applicationItemIssuanceRmImportRoute
   '/(application)/item/issuance/rm/rekap': typeof applicationItemIssuanceRmRekapRoute
   '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/(application)/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
@@ -1089,8 +1109,10 @@ export interface FileRouteTypes {
     | '/warehouse/transfer/'
     | '/forecast/recipe/materials/$rm_slug'
     | '/item/issuance/fg/catat'
+    | '/item/issuance/fg/import'
     | '/item/issuance/fg/rekap'
     | '/item/issuance/rm/catat'
+    | '/item/issuance/rm/import'
     | '/item/issuance/rm/rekap'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
@@ -1191,8 +1213,10 @@ export interface FileRouteTypes {
     | '/warehouse/transfer'
     | '/forecast/recipe/materials/$rm_slug'
     | '/item/issuance/fg/catat'
+    | '/item/issuance/fg/import'
     | '/item/issuance/fg/rekap'
     | '/item/issuance/rm/catat'
+    | '/item/issuance/rm/import'
     | '/item/issuance/rm/rekap'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
@@ -1296,8 +1320,10 @@ export interface FileRouteTypes {
     | '/(application)/warehouse/transfer/'
     | '/(application)/forecast/recipe/materials/$rm_slug'
     | '/(application)/item/issuance/fg/catat'
+    | '/(application)/item/issuance/fg/import'
     | '/(application)/item/issuance/fg/rekap'
     | '/(application)/item/issuance/rm/catat'
+    | '/(application)/item/issuance/rm/import'
     | '/(application)/item/issuance/rm/rekap'
     | '/(application)/purchase/po/$slug/edit'
     | '/(application)/purchase/po/deleted-drafts/$id'
@@ -1821,6 +1847,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationItemIssuanceFgCatatRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/item/issuance/fg/import': {
+      id: '/(application)/item/issuance/fg/import'
+      path: '/item/issuance/fg/import'
+      fullPath: '/item/issuance/fg/import'
+      preLoaderRoute: typeof applicationItemIssuanceFgImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/item/issuance/fg/rekap': {
       id: '/(application)/item/issuance/fg/rekap'
       path: '/item/issuance/fg/rekap'
@@ -1840,6 +1873,13 @@ declare module '@tanstack/react-router' {
       path: '/item/issuance/rm/catat'
       fullPath: '/item/issuance/rm/catat'
       preLoaderRoute: typeof applicationItemIssuanceRmCatatRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/item/issuance/rm/import': {
+      id: '/(application)/item/issuance/rm/import'
+      path: '/item/issuance/rm/import'
+      fullPath: '/item/issuance/rm/import'
+      preLoaderRoute: typeof applicationItemIssuanceRmImportRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/item/issuance/rm/rekap': {
@@ -2164,8 +2204,10 @@ interface applicationRouteRouteChildren {
   applicationWarehouseStockOpnameIndexRoute: typeof applicationWarehouseStockOpnameIndexRoute
   applicationWarehouseTransferIndexRoute: typeof applicationWarehouseTransferIndexRoute
   applicationItemIssuanceFgCatatRoute: typeof applicationItemIssuanceFgCatatRoute
+  applicationItemIssuanceFgImportRoute: typeof applicationItemIssuanceFgImportRoute
   applicationItemIssuanceFgRekapRoute: typeof applicationItemIssuanceFgRekapRoute
   applicationItemIssuanceRmCatatRoute: typeof applicationItemIssuanceRmCatatRoute
+  applicationItemIssuanceRmImportRoute: typeof applicationItemIssuanceRmImportRoute
   applicationItemIssuanceRmRekapRoute: typeof applicationItemIssuanceRmRekapRoute
   applicationPurchasePoSlugEditRoute: typeof applicationPurchasePoSlugEditRoute
   applicationPurchasePoDeletedDraftsIdRoute: typeof applicationPurchasePoDeletedDraftsIdRoute
@@ -2273,8 +2315,10 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationWarehouseTransferIndexRoute:
     applicationWarehouseTransferIndexRoute,
   applicationItemIssuanceFgCatatRoute: applicationItemIssuanceFgCatatRoute,
+  applicationItemIssuanceFgImportRoute: applicationItemIssuanceFgImportRoute,
   applicationItemIssuanceFgRekapRoute: applicationItemIssuanceFgRekapRoute,
   applicationItemIssuanceRmCatatRoute: applicationItemIssuanceRmCatatRoute,
+  applicationItemIssuanceRmImportRoute: applicationItemIssuanceRmImportRoute,
   applicationItemIssuanceRmRekapRoute: applicationItemIssuanceRmRekapRoute,
   applicationPurchasePoSlugEditRoute: applicationPurchasePoSlugEditRoute,
   applicationPurchasePoDeletedDraftsIdRoute:

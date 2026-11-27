@@ -1,0 +1,136 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { checkItemIssuanceImportHeaders, type ResponseItemIssuanceImportPreviewDTO } from "@erp/shared/item/issuance/import/import.schema";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { useActiveChannels } from "@/features/inventory/issuance/fg/use.issuance";
+import { apiErrorCode, ApiClientError } from "@/lib/api";
+import { ImportLoadFailedAlert } from "../../../import/components/import-load-failed-alert";
+import { ISSUANCE_LIST_SEARCH, ISSUANCE_TITLE, type IssuancePeriod } from "../../components/issuance-labels";
+import type { ItemIssuanceType } from "../../issuance.service";
+import { importExecutableCount, importFileHeaders, readFileHead } from "../import-view";
+import {
+  INVALID_CSV_FORMAT, useActionItemIssuanceImport, useItemIssuanceImportPreview, useItemIssuanceImportStatus,
+} from "../use.import";
+import { useIssuanceImportSearch } from "../use.import-search";
+import { ImportExecuteSection } from "./import-execute-section";
+import { ImportPreviewSection } from "./import-preview-section";
+import { ImportProgressSection } from "./import-progress-section";
+import { ImportUploadSection } from "./import-upload-section";
+
+interface FileMessage {
+  title: string;
+  message: string;
+}
+
+const CHANNEL_REQUIRED: FileMessage = {
+  title: "Channel belum dipilih",
+  message: "File SKU,QTY butuh satu channel. Pilih channel, lalu pilih file lagi.",
+};
+
+/**
+ * The import wizard of one issuance type (ui.md → Import page, BR8): period and file, preview, execute, progress.
+ * The file mode comes from its header row: a `SKU,QTY` file sends the chosen channel, a channel-column file sends none.
+ */
+export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
+  usePageTitle(`Import ${ISSUANCE_TITLE[type]}`);
+
+  const { preview, execute } = useActionItemIssuanceImport(type);
+  const channels = useActiveChannels();
+  const [period, setPeriod] = useState<IssuancePeriod>(() => latestClosedPeriod());
+  const [channel, setChannel] = useState("");
+  const [fileMessage, setFileMessage] = useState<FileMessage | null>(null);
+  // The preview of this page's own upload. After a reload, the GET preview of the URL import id loads it.
+  const [uploaded, setUploaded] = useState<ResponseItemIssuanceImportPreviewDTO | null>(null);
+  const { importId: urlImportId, setImportId } = useIssuanceImportSearch(type);
+  const reloaded = useItemIssuanceImportPreview(type, uploaded ? "" : urlImportId);
+  const previewData = uploaded ?? reloaded.data ?? null;
+  // The import id of the job that was started. The status poll stays idle until it is set.
+  const [submittedId, setSubmittedId] = useState("");
+  const status = useItemIssuanceImportStatus(type, submittedId);
+
+  const channelOptions = channels.options.map((option) => ({ code: String(option.value), name: option.label }));
+
+  const onFile = async (file: File) => {
+    setSubmittedId("");
+    setFileMessage(null);
+    // A header the contract refuses is sent as it is: the API answers with the message that names the column.
+    const check = checkItemIssuanceImportHeaders(importFileHeaders(await readFileHead(file)));
+    const single = "mode" in check && check.mode === "single";
+    if (single && channel === "") {
+      setFileMessage(CHANNEL_REQUIRED);
+      return;
+    }
+    try {
+      const result = await preview.mutateAsync({
+        file,
+        request: { year: period.year, month: period.month, ...(single ? { channel_code: channel } : {}) },
+      });
+      setUploaded(result);
+      setImportId(result.import_id);
+    } catch (error) {
+      setUploaded(null);
+      setImportId(undefined);
+      // The hook shows a toast for every other failure.
+      if (error instanceof ApiClientError && apiErrorCode(error) === INVALID_CSV_FORMAT) {
+        setFileMessage({ title: "File ditolak", message: error.message });
+      }
+    }
+  };
+
+  const onExecute = async () => {
+    if (!previewData) return;
+    try {
+      await execute.mutateAsync(previewData.import_id);
+      setSubmittedId(previewData.import_id);
+    } catch {
+      // The hook shows the error toast.
+    }
+  };
+
+  const canExecute = previewData !== null && submittedId === "" && importExecutableCount(previewData) > 0;
+
+  return (
+    <section className="grid gap-4 p-4 sm:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{`Import ${ISSUANCE_TITLE[type]}`}</h1>
+        <Button variant="outline" size="sm" asChild>
+          {type === "fg"
+            ? <Link to="/item/issuance/fg" search={ISSUANCE_LIST_SEARCH}>Kembali</Link>
+            : <Link to="/item/issuance/rm" search={ISSUANCE_LIST_SEARCH}>Kembali</Link>}
+        </Button>
+      </header>
+      <ImportUploadSection
+        type={type}
+        period={period}
+        onPeriodChange={setPeriod}
+        channel={channel}
+        onChannelChange={setChannel}
+        channels={channelOptions}
+        pending={preview.isPending}
+        onFile={(file) => void onFile(file)}
+      />
+      {fileMessage && (
+        <Alert variant="destructive">
+          <AlertTitle>{fileMessage.title}</AlertTitle>
+          <AlertDescription>{fileMessage.message}</AlertDescription>
+        </Alert>
+      )}
+      {!uploaded && reloaded.isError && (
+        <ImportLoadFailedAlert title="Pratinjau tidak dapat dimuat" onRetry={() => void reloaded.refetch()} />
+      )}
+      {previewData && (
+        <>
+          <ImportPreviewSection key={previewData.import_id} preview={previewData} />
+          <ImportExecuteSection type={type} canExecute={canExecute} pending={execute.isPending} onExecute={() => void onExecute()} />
+        </>
+      )}
+      {submittedId && status.data && <ImportProgressSection type={type} status={status.data} />}
+      {submittedId && status.isError && (
+        <ImportLoadFailedAlert title="Status import tidak dapat dimuat" onRetry={() => void status.refetch()} />
+      )}
+    </section>
+  );
+}
