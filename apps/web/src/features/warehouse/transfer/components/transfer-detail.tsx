@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ObjectPageBackLink, ObjectPageHeader } from "@/components/layout/object-page";
+import { StatusPill } from "@/components/ui/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -19,14 +20,18 @@ import { formatWib } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { transferQueries } from "../transfer.queries";
 import { renderTransferPrintHtml } from "../transfer-print";
-import { transferEntityLabels, transferPrintLabels, transferStatusLabels } from "../transfer.labels";
+import { transferEntityLabels, transferPrintLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 import { useActionTransferApproveSend, useActionTransferCancel, useTransferDetail, useActionTransferRejectSend, useActionTransferRequestSend, useActionTransferResolveDifference, useActionTransferSend, useActionTransferSubmit } from "../use.transfer";
 import { TransferDecisionDialog } from "./transfer-decision-dialog";
-import { TransferDetailSections } from "./transfer-detail-sections";
+import { TransferDetailSections, transferDetailSectionLinks } from "./transfer-detail-sections";
 import { TransferResolutionDialog } from "./transfer-resolution-dialog";
 import type { StockTransferPrintKindEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 
 interface TransferDetailProps { slug: string }
+
+function KeyFact({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="min-w-0"><dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="text-sm font-semibold text-foreground">{children}</dd></div>;
+}
 
 function stockShortLines(body: unknown): string[] {
   if (typeof body !== "object" || body === null || !("details" in body) || !Array.isArray(body.details)) return [];
@@ -88,19 +93,32 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const canPrintDifferenceReport = transfer.sent_at !== null && (hasAcceptedReceiptDifference || (transfer.resolutions?.length ?? 0) > 0);
   const acceptedReceipts = transfer.receipts?.filter((receipt) => receipt.status === "ACCEPTED") ?? [];
   const hasPrintOptions = canPrintPackingList || canPrintDeliveryNote || canPrintDifferenceReport || acceptedReceipts.length > 0;
-  return <div className="space-y-4">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><Link to="/warehouse/transfer" className="text-xs text-muted-foreground">Kembali ke daftar</Link><h1 className="mt-2 text-2xl font-bold">Transfer Stok: {transfer.document_number}</h1><p className="text-sm text-muted-foreground">{transferStatusLabels[transfer.status]}</p></div>
-      <div className="flex flex-wrap gap-2"><Can perm={PERMISSIONS.warehouse.transferRead}>{hasPrintOptions && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline">Cetak</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canPrintPackingList && <DropdownMenuItem onSelect={() => void runPrint("PACKING_LIST")}>{transferPrintLabels.PACKING_LIST}</DropdownMenuItem>}{canPrintDeliveryNote && <DropdownMenuItem onSelect={() => void runPrint("DELIVERY_NOTE")}>{transferPrintLabels.DELIVERY_NOTE}</DropdownMenuItem>}{canPrintDifferenceReport && <DropdownMenuItem onSelect={() => void runPrint("DIFFERENCE_REPORT")}>{transferPrintLabels.DIFFERENCE_REPORT}</DropdownMenuItem>}{acceptedReceipts.map((receipt) => <DropdownMenuItem key={receipt.id} onSelect={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</Can>
+  const detailSections = transferDetailSectionLinks(transfer);
+  return <div className="flex w-full flex-col gap-5">
+    <ObjectPageHeader
+      navigationLabel="Bagian Transfer Stok"
+      backLink={<Link to="/warehouse/transfer"><ObjectPageBackLink>Kembali ke Daftar Transfer</ObjectPageBackLink></Link>}
+      title={transfer.document_number}
+      statuses={<StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>}
+      subtitle={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · ${transferEntityLabels[transfer.entity_type]}`}
+      note={<dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:flex sm:flex-wrap">
+        <KeyFact label="Dibuat Oleh">{transfer.created_by}</KeyFact>
+        <KeyFact label="Tanggal">{formatWib(transfer.created_at)}</KeyFact>
+        <KeyFact label="Dikirim Oleh">{transfer.sent_by?.name ?? "—"}</KeyFact>
+        <KeyFact label="Catatan">{transfer.notes?.trim() ? transfer.notes : "—"}</KeyFact>
+      </dl>}
+      sections={detailSections}
+      actions={<div className="flex shrink-0 flex-wrap items-center gap-2"><Can perm={PERMISSIONS.warehouse.transferRead}>{hasPrintOptions && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Cetak</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canPrintPackingList && <DropdownMenuItem onSelect={() => void runPrint("PACKING_LIST")}>{transferPrintLabels.PACKING_LIST}</DropdownMenuItem>}{canPrintDeliveryNote && <DropdownMenuItem onSelect={() => void runPrint("DELIVERY_NOTE")}>{transferPrintLabels.DELIVERY_NOTE}</DropdownMenuItem>}{canPrintDifferenceReport && <DropdownMenuItem onSelect={() => void runPrint("DIFFERENCE_REPORT")}>{transferPrintLabels.DIFFERENCE_REPORT}</DropdownMenuItem>}{acceptedReceipts.map((receipt) => <DropdownMenuItem key={receipt.id} onSelect={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</Can>
       {sourceInScope && <>
-      {transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button><Button variant="outline" disabled={submit.isPending} onClick={() => void submit.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan</Button></Can>}
-      {transfer.status === "PACKING_LIST" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button asChild><Link to="/warehouse/transfer/$slug/prepare" params={{ slug }}>Siapkan</Link></Button></Can>}
-      {transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button><Button disabled={requestSend.isPending} onClick={() => void requestSend.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan Persetujuan</Button></Can>}
-      {transfer.status === "PENDING_SEND_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveSend}><Button disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></Can>}
-      {transfer.status === "READY_TO_SEND" && <Can perm={PERMISSIONS.warehouse.transferSend}><Button onClick={() => { setInsufficientStockMessage(null); setInsufficientStockLines([]); setDialog("send"); }}>Kirim</Button></Can>}
+      {transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button><Button size="sm" disabled={submit.isPending} onClick={() => void submit.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan</Button></Can>}
+      {transfer.status === "PACKING_LIST" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" asChild><Link to="/warehouse/transfer/$slug/prepare" params={{ slug }}>Siapkan</Link></Button></Can>}
+      {transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button><Button size="sm" disabled={requestSend.isPending} onClick={() => void requestSend.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan Persetujuan</Button></Can>}
+      {transfer.status === "PENDING_SEND_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveSend}><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></Can>}
+      {transfer.status === "READY_TO_SEND" && <Can perm={PERMISSIONS.warehouse.transferSend}><Button size="sm" onClick={() => { setInsufficientStockMessage(null); setInsufficientStockLines([]); setDialog("send"); }}>Kirim</Button></Can>}
       </>}
-      {destinationInScope && transfer.status === "IN_TRANSIT" && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button asChild><Link to="/warehouse/transfer/$slug/receive" params={{ slug }}>Catat Penerimaan</Link></Button></Can>}
-      {sourceInScope && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div></div>
-    <Card><CardHeader><h2 className="font-bold">Informasi Transfer</h2></CardHeader><CardContent className="grid gap-3 text-sm md:grid-cols-3"><p>Gudang asal: {transfer.source_warehouse.name}</p><p>Gudang tujuan: {transfer.destination_warehouse.name}</p><p>Jenis: {transferEntityLabels[transfer.entity_type]}</p><p>Dibuat oleh: {transfer.created_by}</p><p>Tanggal: {formatWib(transfer.created_at)}</p><p>Dikirim: {transfer.sent_by?.name ?? "—"}</p></CardContent></Card>
+      {destinationInScope && transfer.status === "IN_TRANSIT" && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" asChild><Link to="/warehouse/transfer/$slug/receive" params={{ slug }}>Catat Penerimaan</Link></Button></Can>}
+      {sourceInScope && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div>}
+    />
     {insufficientStockMessage && <Alert variant="destructive"><AlertDescription><p>{insufficientStockMessage}</p>{insufficientStockLines.length > 0 && <ul className="list-disc pl-5">{insufficientStockLines.map((line) => <li key={line}>{line}</li>)}</ul>}</AlertDescription></Alert>}
     <TransferDetailSections transfer={transfer} sourceInScope={sourceInScope} destinationInScope={destinationInScope} onResolve={(lineId, maximum) => setResolution({ lineId, maximum })} onPrintReceipt={(receiptId) => void runPrint("RECEIPT_PROOF", receiptId)} />
     {dialog === "send" && <ConfirmDialog open title={`Kirim ${transfer.document_number} (${transfer.summary.total_prepared} barang)?`} description={`Kirim ${transfer.summary.total_prepared} barang dari ${transfer.document_number}?`} confirmLabel="Kirim" isPending={send.isPending} onOpenChange={(open) => !open && setDialog(null)} onConfirm={async () => { try { await send.mutateAsync({ expected_version: transfer.version }); setDialog(null); } catch (error) { if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") { setInsufficientStockMessage(error.message); setInsufficientStockLines(stockShortLines(error.body)); setDialog(null); return; } throw error; } }} />}
