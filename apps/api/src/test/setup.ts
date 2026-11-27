@@ -128,6 +128,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rmForecastBuffer.deleteMany();
   await prisma.rawMaterial.deleteMany();
   await prisma.rawMatCategories.deleteMany();
+  // Item issuance restricts its item and its channel (L144): it goes before both.
+  await prisma.itemIssuance.deleteMany();
   // Item module (L144): items restrict their category, unit, and size, so they go before those parents.
   await prisma.item.deleteMany();
   await prisma.itemArchive.deleteMany();

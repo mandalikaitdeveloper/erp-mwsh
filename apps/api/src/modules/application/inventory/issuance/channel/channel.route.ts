@@ -14,7 +14,7 @@ import type { RequestUser } from "../../../../../types/index.js";
 const channelRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 channelRoute.get("/",
-    requireAnyPerm("inventory:fg-issuance:read", "inventory:rm-issuance:read", "inventory:issuance-channel:manage"),
+    requireAnyPerm("inventory:fg-issuance:read", "inventory:rm-issuance:read", "item:fg-issuance:read", "item:rm-issuance:read", "inventory:issuance-channel:manage"),
     validate("query", QueryIssuanceChannelSchema),
     listHandler,
 );
@@ -26,7 +26,7 @@ channelRoute.post("/",
 );
 
 channelRoute.get("/:id",
-    requireAnyPerm("inventory:fg-issuance:read", "inventory:rm-issuance:read", "inventory:issuance-channel:manage"),
+    requireAnyPerm("inventory:fg-issuance:read", "inventory:rm-issuance:read", "item:fg-issuance:read", "item:rm-issuance:read", "inventory:issuance-channel:manage"),
     validate("param", ParamIssuanceChannelSchema),
     detailHandler,
 );
