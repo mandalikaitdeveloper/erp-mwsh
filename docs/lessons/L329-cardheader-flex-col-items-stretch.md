@@ -1,7 +1,7 @@
 # L329 — Stretch a flex-col CardHeader
 
 Date: 2026-11-27 · Area: frontend · Source: browser · Status: active
-Keywords: cardheader, card, items-start, items-stretch, flex-col, py-6, padding, filter
+Keywords: cardheader, card, items-start, items-stretch, flex-col, py-5, padding, filter
 
 ## Symptom
 
