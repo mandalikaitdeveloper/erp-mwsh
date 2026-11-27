@@ -26,10 +26,12 @@ async function fixtures() {
 async function insertItem(f: Awaited<ReturnType<typeof fixtures>>, v: {
   sku: string; type: "FG" | "RM"; size?: boolean; gender?: string | null; minStock?: number | null; isOthers?: boolean | null; deleted?: boolean;
 }) {
+  // `undefined` leaves is_others out, so the column default applies (N8).
+  const withOthers = v.isOthers !== undefined;
   await client.query(
-    `INSERT INTO "items" ("id","sku","type","name","category_id","unit_id","size_id","gender","min_stock","is_others","updated_at","deleted_at")
-     VALUES (gen_random_uuid()::text,$1,$2::"ItemType",'Name',$3,$4,$5,$6::"GENDER",$7,$8,now(),$9)`,
-    [v.sku, v.type, f.category, f.unit, v.size ? f.size : null, v.gender ?? null, v.minStock ?? null, v.isOthers ?? null, v.deleted ? new Date() : null],
+    `INSERT INTO "items" ("id","sku","type","name","category_id","unit_id","size_id","gender","min_stock",${withOthers ? '"is_others",' : ""}"updated_at","deleted_at")
+     VALUES (gen_random_uuid()::text,$1,$2::"ItemType",'Name',$3,$4,$5,$6::"GENDER",$7,${withOthers ? "$8," : ""}now(),$${withOthers ? 9 : 8})`,
+    [v.sku, v.type, f.category, f.unit, v.size ? f.size : null, v.gender ?? null, v.minStock ?? null, ...(withOthers ? [v.isOthers] : []), v.deleted ? new Date() : null],
   );
 }
 
@@ -61,10 +63,9 @@ describe("Migration: item module, CHECK items_type_fields_check (BR6)", () => {
     expect(message).toContain("items_type_fields_check");
   });
 
-  test("an RM row with a gender, or without the Others flag, is refused", async () => {
+  test("an RM row with a gender is refused", async () => {
     const f = await fixtures();
     expect(await refused(() => insertItem(f, { sku: "RM-G", type: "RM", gender: "MEN", isOthers: false }))).toContain("items_type_fields_check");
-    expect(await refused(() => insertItem(f, { sku: "RM-NO", type: "RM" }))).toContain("items_type_fields_check");
   });
 
   test("an FG row without size or gender, or with an RM field, is refused", async () => {
@@ -72,7 +73,20 @@ describe("Migration: item module, CHECK items_type_fields_check (BR6)", () => {
     expect(await refused(() => insertItem(f, { sku: "FG-NS", type: "FG", gender: "MEN" }))).toContain("items_type_fields_check");
     expect(await refused(() => insertItem(f, { sku: "FG-NG", type: "FG", size: true }))).toContain("items_type_fields_check");
     expect(await refused(() => insertItem(f, { sku: "FG-MS", type: "FG", size: true, gender: "MEN", minStock: 1 }))).toContain("items_type_fields_check");
-    expect(await refused(() => insertItem(f, { sku: "FG-OT", type: "FG", size: true, gender: "MEN", isOthers: false }))).toContain("items_type_fields_check");
+  });
+
+  test("AC2a: an FG row with Others on is accepted; a row without Others stores false; null is refused", async () => {
+    const f = await fixtures();
+    await insertItem(f, { sku: "FG-ON", type: "FG", size: true, gender: "MEN", isOthers: true });
+    await insertItem(f, { sku: "FG-DEF", type: "FG", size: true, gender: "MEN" });
+    await insertItem(f, { sku: "RM-DEF", type: "RM" });
+    const rows = await client.query<{ sku: string; is_others: boolean }>(
+      `SELECT sku, is_others FROM "items" WHERE sku IN ('FG-ON','FG-DEF','RM-DEF') ORDER BY sku`);
+    expect(rows.rows).toEqual([
+      { sku: "FG-DEF", is_others: false }, { sku: "FG-ON", is_others: true }, { sku: "RM-DEF", is_others: false },
+    ]);
+    const message = await refused(() => insertItem(f, { sku: "RM-NULL", type: "RM", isOthers: null }));
+    expect(message).toContain("is_others");
   });
 
   test("a negative min stock is refused", async () => {
@@ -94,8 +108,8 @@ describe("Migration: item module, SKU unique (BR2)", () => {
     const f = await fixtures();
     for (const id of ["a1", "a2"]) {
       await client.query(
-        `INSERT INTO "items_archive" ("id","sku","type","name","category_id","unit_id","status","version","created_at","updated_at")
-         VALUES ($1,'DUP','RM','N',$2,$3,'ACTIVE',1,now(),now())`, [id, f.category, f.unit]);
+        `INSERT INTO "items_archive" ("id","sku","type","name","category_id","unit_id","status","is_others","version","created_at","updated_at")
+         VALUES ($1,'DUP','RM','N',$2,$3,'ACTIVE',false,1,now(),now())`, [id, f.category, f.unit]);
     }
     const rows = await client.query(`SELECT 1 FROM "items_archive" WHERE sku = 'DUP'`);
     expect(rows.rowCount).toBe(2);

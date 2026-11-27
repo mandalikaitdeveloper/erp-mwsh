@@ -3754,7 +3754,8 @@ model Item {
   gender      GENDER?
   // RM only
   min_stock   Decimal?   @db.Decimal(18, 2)
-  is_others   Boolean?
+  // FG and RM
+  is_others   Boolean    @default(false)
   version     Int        @default(1)
   updated_by  String?
   created_at  DateTime   @default(now())
@@ -3798,7 +3799,7 @@ model ItemArchive {
   size_id     Int?
   gender      GENDER?
   min_stock   Decimal?   @db.Decimal(18, 2)
-  is_others   Boolean?
+  is_others   Boolean
   version     Int
   updated_by  String?
   created_at  DateTime

@@ -6,13 +6,13 @@ import {
 
 describe("item CSV columns (BR11)", () => {
   test("one column set per type", () => {
-    expect(ITEM_CSV_COLUMNS.FG).toEqual(["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "DESCRIPTION"]);
+    expect(ITEM_CSV_COLUMNS.FG).toEqual(["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION"]);
     expect(ITEM_CSV_COLUMNS.RM).toEqual(["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION"]);
   });
 });
 
 describe("item import rows", () => {
-  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", DESCRIPTION: "" };
+  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "", DESCRIPTION: "" };
   const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "discontinue", "MIN STOCK": "1.5", OTHERS: "TRUE", DESCRIPTION: "x" };
   test("an FG row: blank status is ACTIVE, size is a number, gender is upper-cased", () => {
     expect(ItemImportFgRowSchema.parse(fg)).toMatchObject({ STATUS: "ACTIVE", SIZE: 30, GENDER: "MEN" });
@@ -25,9 +25,14 @@ describe("item import rows", () => {
     expect(ItemImportFgRowSchema.safeParse({ ...fg, SKU: "=1+1" }).success).toBe(false);
     expect(ItemImportRmRowSchema.safeParse({ ...rm, SKU: "a".repeat(101) }).success).toBe(false);
   });
+  test("AC2a: an FG row takes OTHERS; blank is false", () => {
+    expect(ItemImportFgRowSchema.parse({ ...fg, OTHERS: "TRUE" }).OTHERS).toBe(true);
+    expect(ItemImportFgRowSchema.parse({ ...fg, OTHERS: "" }).OTHERS).toBe(false);
+    expect(ItemImportFgRowSchema.safeParse({ ...fg, OTHERS: "maybe" }).success).toBe(false);
+  });
   test("a column of the other type is refused", () => {
     expect(ItemImportRmRowSchema.safeParse({ ...rm, SIZE: "30" }).success).toBe(false);
-    expect(ItemImportFgRowSchema.safeParse({ ...fg, OTHERS: "TRUE" }).success).toBe(false);
+    expect(ItemImportFgRowSchema.safeParse({ ...fg, "MIN STOCK": "1" }).success).toBe(false);
   });
 });
 
@@ -43,8 +48,11 @@ describe("item import preview, execute, and status", () => {
     });
     expect(parsed.rows).toHaveLength(2);
   });
-  test("execute takes an import id only", () => {
-    expect(RequestExecuteItemImportSchema.safeParse({ import_id: id }).success).toBe(true);
+  test("BR23: execute takes an import id and a mode; the mode defaults to update", () => {
+    expect(RequestExecuteItemImportSchema.parse({ import_id: id })).toEqual({ import_id: id, mode: "update" });
+    expect(RequestExecuteItemImportSchema.parse({ import_id: id, mode: "skip" }).mode).toBe("skip");
+    expect(RequestExecuteItemImportSchema.safeParse({ import_id: id, mode: "replace" }).success).toBe(false);
+    expect(RequestExecuteItemImportSchema.safeParse({ import_id: id, extra: 1 }).success).toBe(false);
     expect(RequestExecuteItemImportSchema.safeParse({ import_id: "x" }).success).toBe(false);
   });
   test("status: states, counts, at most 100 errors", () => {
@@ -73,7 +81,7 @@ describe("reversible CSV text marker (BR11, AB4)", () => {
   });
   test("the FG and RM rows decode NAME, CATEGORY, and DESCRIPTION", () => {
     const marked = encodeItemCsvText("=SUM(A1)");
-    const fg = { SKU: "A1", NAME: marked, CATEGORY: encodeItemCsvText("@c"), UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "MEN", DESCRIPTION: encodeItemCsvText("-d") };
+    const fg = { SKU: "A1", NAME: marked, CATEGORY: encodeItemCsvText("@c"), UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "MEN", OTHERS: "", DESCRIPTION: encodeItemCsvText("-d") };
     expect(ItemImportFgRowSchema.parse(fg)).toMatchObject({ NAME: "=SUM(A1)", CATEGORY: "@c", DESCRIPTION: "-d" });
     const rm = { SKU: "R1", NAME: marked, CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "", DESCRIPTION: "" };
     expect(ItemImportRmRowSchema.parse(rm)).toMatchObject({ NAME: "=SUM(A1)" });

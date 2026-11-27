@@ -5,7 +5,7 @@ import { ItemSkuSchema } from "../item.schema.js";
 
 // One column set per type for the template, the import, and the export (BR11).
 export const ITEM_CSV_COLUMNS = {
-  FG: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "DESCRIPTION"],
+  FG: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION"],
   RM: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION"],
 } as const;
 
@@ -49,6 +49,7 @@ const commonColumns = {
   CATEGORY: csvText.pipe(z.string().min(1, "CATEGORY wajib diisi").max(100)),
   UNIT: z.string().trim().min(1, "UNIT wajib diisi").max(100),
   STATUS: upperEnum(ITEM_STATUS, "ACTIVE"),
+  OTHERS: importBool,
   DESCRIPTION: csvText.pipe(z.string().max(2000)).optional().transform((value) => (value === "" ? undefined : value)),
 };
 
@@ -63,7 +64,6 @@ export type ItemImportFgRowDTO = z.input<typeof ItemImportFgRowSchema>;
 export const ItemImportRmRowSchema = z.object({
   ...commonColumns,
   "MIN STOCK": z.preprocess((value) => sanitizeNumber(value) ?? null, z.number().min(0).nullable()),
-  OTHERS: importBool,
 }).strict();
 export type ItemImportRmRowDTO = z.input<typeof ItemImportRmRowSchema>;
 
@@ -91,7 +91,13 @@ export type ItemImportPreviewResponseDTO = z.infer<typeof ItemImportPreviewRespo
 export const ParamItemImportSchema = z.object({ import_id: z.guid("Import ID tidak valid") });
 export type ParamItemImportDTO = z.infer<typeof ParamItemImportSchema>;
 
-export const RequestExecuteItemImportSchema = z.object({ import_id: z.guid("Import ID tidak valid") }).strict();
+// BR23: `update` (default) creates, updates, and restores; `skip` creates new SKUs only.
+export const ITEM_IMPORT_MODE = ["update", "skip"] as const;
+
+export const RequestExecuteItemImportSchema = z.object({
+  import_id: z.guid("Import ID tidak valid"),
+  mode: z.enum(ITEM_IMPORT_MODE).default("update"),
+}).strict();
 export type RequestExecuteItemImportDTO = z.input<typeof RequestExecuteItemImportSchema>;
 
 export const ITEM_IMPORT_STATE = ["queued", "running", "completed", "failed"] as const;
