@@ -64,4 +64,11 @@ describe("validatePrBase (flow §2.0.1)", () => {
     test("a track PR into a job branch is not checked", () => {
         expect(validatePrBase("feature/item-issuance-be", "feature/item-issuance")).toEqual([]);
     });
+
+    test("a protected head targets only the other protected branch", () => {
+        expect(validatePrBase("staging", "feature/x")).toHaveLength(1);
+        expect(validatePrBase("main", "feature/x")).toHaveLength(1);
+        expect(validatePrBase("main", "main")).toHaveLength(1);
+        expect(validatePrBase("staging", "staging")).toHaveLength(1);
+    });
 });

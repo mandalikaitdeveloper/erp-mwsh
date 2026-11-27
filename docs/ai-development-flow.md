@@ -116,8 +116,10 @@ Two long-lived branches exist. They change only through a pull request.
 3. Start a `hotfix/` branch from `main` and open its PR into `main`. After the merge, open a
    back-merge PR from `main` into `staging`.
 4. To remove work from `main` that `staging` still needs, revert it on `main`. Then absorb the
-   revert: on a `chore/` branch from `staging`, run `git merge -s ours <revert sha>`, and open
-   its PR into `staging`. Without this step, the next back-merge removes the work from `staging`.
+   revert into `staging`:
+   1. On a `chore/` branch from `staging`, run `git merge -s ours <revert sha>`.
+   2. Open the PR of that branch into `staging`.
+   Without this step, the next back-merge removes the work from `staging`.
 5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
    `origin/main`). Use it as the diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
    The repo scripts use it as their default base.

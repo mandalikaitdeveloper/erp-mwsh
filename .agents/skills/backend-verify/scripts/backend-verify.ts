@@ -211,12 +211,15 @@ const steps: Step[] = [
         rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)",
         commands: () => {
             // The diff base is the PR base of this branch (flow §2.0.1): origin/staging or origin/main.
-            console.log(`\n$ git fetch origin ${RELEASE_BRANCH} ${INTEGRATION_BRANCH}`);
-            const fetch = spawnSync("git", ["fetch", "origin", RELEASE_BRANCH, INTEGRATION_BRANCH], {
+            console.log(`\n$ git fetch origin ${RELEASE_BRANCH}`);
+            const fetch = spawnSync("git", ["fetch", "origin", RELEASE_BRANCH], {
                 cwd: root,
                 stdio: "inherit",
             });
-            if (fetch.status !== 0) return `could not fetch origin/${RELEASE_BRANCH} and origin/${INTEGRATION_BRANCH}`;
+            if (fetch.status !== 0) return `could not fetch origin/${RELEASE_BRANCH}`;
+            // A remote without staging is allowed: currentBaseRef then falls back to origin/main.
+            console.log(`$ git fetch origin ${INTEGRATION_BRANCH}`);
+            spawnSync("git", ["fetch", "origin", INTEGRATION_BRANCH], { cwd: root, stdio: "inherit" });
             const baseRef = currentBaseRef(root);
             const base = spawnSync("git", ["merge-base", baseRef, "HEAD"], {
                 cwd: root,

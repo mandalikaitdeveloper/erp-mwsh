@@ -118,11 +118,11 @@ Check these. The status edits were made before the last CODE review round (`feat
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
 - The QA report is linked from the plan's `Execution Context` (`QA report:`), or the plan says
   `n/a — <reason>`.
-- When a merge of `main` conflicts in `docs/lessons/README.md`, renumber this branch's lessons to free ids. Update every citation (L118).
+- When a merge of the PR base conflicts in `docs/lessons/README.md`, renumber this branch's lessons to free ids. Update every citation (L118).
   After the approval this is a change: send the new head to the reviewer, as the end of this section says.
-- Before merging main, compare module README AC and AB ids; renumber this branch's colliding ids and citations (L141).
-- Before merging main, compare ADR and lesson numbers with `origin/main`; on a collision, renumber this branch's file and citations (L280).
-- After a merge of main, grep new readers of each table whose rows this branch hides; apply the filter (L241).
+- Before merging the PR base, compare module README AC and AB ids; renumber this branch's colliding ids and citations (L141).
+- Before merging the PR base, compare ADR and lesson numbers with the PR base (`bun scripts/base-branch.ts`); on a collision, renumber this branch's file and citations (L280).
+- After a merge of the PR base, grep new readers of each table whose rows this branch hides; apply the filter (L241).
 - `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a
   failed command, a retry, or an accepted review finding names a lesson or says `no lesson`.
 - Run the `lessons-learned` close-out, also for a docs job without a plan or a code track. The
@@ -232,8 +232,8 @@ milestone when every issue is closed (`github-tracking` → PR merged).
 
 Team mode (`docs/team.md`): a track PR targets `<branch>`, not `staging`, and the peer developer
 reviews it (`BE` ↔ `FE`). After its track PR, a `BE` or `FE` session stops and hands off to `QA`
-(`docs/team.md` → Position boundary). Only the final PR from `<branch>` to `staging` runs this
-section in full, after the QA sign-off.
+(`docs/team.md` → Position boundary). Only the final PR from `<branch>` to its PR base runs this
+section in full, after the QA sign-off: `staging`, or `main` for a hotfix (flow §2.0.1).
 
 ## Never
 

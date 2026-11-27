@@ -87,11 +87,11 @@ Check every item before you click **Merge** on a pull request into `main` or `st
    When `docs/qa/README.md` requires a QA report (team mode, Standard and Full), its result is
    PASS and it carries the QA sign-off.
 5. Use a merge commit (not squash or rebase), so the reviewed SHAs in `docs/reviews/` stay in
-   `main`.
+   the target branch. The release PR carries them from `staging` into `main`.
 
 Never push to `main` directly and never force-push `main`, from any machine or the GitHub UI.
-If `main` breaks anyway, fix it with a new pull request (`hotfix/` or `bugfix/`); never rewrite
-its history.
+If `main` breaks anyway, fix it with a new `hotfix/` pull request into `main`, then a back-merge
+into `staging` (flow §2.0.1). Never rewrite its history.
 
 When the plan allows it (GitHub Pro, or a public repository), turn on branch protection on
 `main`: require the `ci-ok` check, require the branch to be up to date, block force

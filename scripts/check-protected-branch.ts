@@ -24,12 +24,17 @@ export function validateBranch(name: string): string[] {
 
 /**
  * Checks the base of a PR from `head` (flow §2.0.1). `main` accepts only the `staging` release
- * PR and `hotfix/*`. `staging` accepts every other branch and the `main` back-merge. A PR into
- * any other branch (a track PR into a job branch) is not checked.
+ * PR and `hotfix/*`. `staging` accepts every other branch and the `main` back-merge. A protected
+ * head targets only the other protected branch. A PR from a job branch into another job branch
+ * (a track PR) is not checked.
  */
 export function validatePrBase(head: string, base: string): string[] {
-    if (!isProtected(base)) return [];
     if (head === RELEASE_BRANCH && base === INTEGRATION_BRANCH) return [];
+    if (head === INTEGRATION_BRANCH && base === RELEASE_BRANCH) return [];
+    if (isProtected(head)) {
+        return [`${head} → ${base}: ${INTEGRATION_BRANCH} targets only ${RELEASE_BRANCH} (release), and ${RELEASE_BRANCH} targets only ${INTEGRATION_BRANCH} (back-merge).`];
+    }
+    if (!isProtected(base)) return [];
     const expected = prBase(head);
     if (expected === base) return [];
     return [`${head} → ${base}: this branch targets ${expected}. Only ${INTEGRATION_BRANCH} (release) and hotfix/* target ${RELEASE_BRANCH}; every other branch targets ${INTEGRATION_BRANCH}.`];
@@ -76,7 +81,8 @@ if (import.meta.main) {
         const name = option("--branch");
         const base = option("--base");
         if (base && !name) throw new Error("--base needs --branch");
-        // The release PR (`staging` → `main`) and the back-merge (`main` → `staging`) skip the name check.
+        // A protected head skips the name check. validatePrBase then allows only the release PR
+        // (`staging` → `main`) and the back-merge (`main` → `staging`).
         const nameErrors = name && !(base && isProtected(name)) ? validateBranch(name) : [];
         const errors = name
             ? [...nameErrors, ...(base ? validatePrBase(name, base) : [])]
