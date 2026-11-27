@@ -95,3 +95,5 @@ Notes:
 | fe security cont. | T6 | claude:haiku | db2196e70 → e907f3839, 84e282688 | Orca `ctx_3d8a04d45c17`; RED (version 4 sent) → GREEN; item UI 84; web gate 0; verify-greps 0; check:parity 0; check:security PASS (20 files) | succeeded | F-1 fixed in the FG Builder and the RM dialog (version taken once at mount); stale message in `item-messages.ts`; F-2 accepted. fe2 track settled |
 | integrate | – | claude:opus (orchestrator) | → edbe67e9b | merge fe2; web gate 0 (4167); web test:ui 0 (2999); web build 0; verify-greps 0; parity strict 0; check:security PASS (170 files, from 93903b7bb) | 0 | – |
 | records | T7 | claude:opus (orchestrator) | edbe67e9b → this commit | – | – | README BR19 implemented (plan 1a); ui.md FG Builder implemented; PRD row qa, Next QA |
+| review-CODE | r1 | codex:gpt-6-luna (medium) | 1010d9adf | Orca worker `ctx_5a1aa3fb55ea` | APPROVED, 0 open | `docs/reviews/2026-11-28-item-fg-builder-code-r1.md` |
+| hand-off | T8 | claude:opus (orchestrator) | this commit | – | – | records done, CODE review covers the head code (plan 1 r2, plan 1a r1); next QA |
