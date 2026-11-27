@@ -45,7 +45,8 @@ export function RmItemFormDialog({ open, onOpenChange, item }: RmItemFormDialogP
 
 function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: () => void }) {
   const { create, update } = useFormRmItem();
-  const units = useUnitSelector({ take: 100 });
+  const [unitSearch, setUnitSearch] = useState("");
+  const units = useUnitSelector({ take: 100, search: unitSearch || undefined });
   const [categorySearch, setCategorySearch] = useState("");
   const categories = useItemCategories(categorySearch);
   const [formMessage, setFormMessage] = useState<string | null>(null);
@@ -106,13 +107,18 @@ function RmItemForm({ item, onClose }: { item: ResponseItemDTO | null; onClose: 
             isError={categories.isError}
             refetch={categories.refetch}
             onSearchChange={setCategorySearch}
+            required
           />
-          <SelectForm
+          <EnhancedCreatableCombobox
             name="unit"
-            control={form.control}
             label="Satuan"
+            placeholder="Pilih atau buat baru"
             options={unitOptions}
             isLoading={units.isLoading}
+            isError={units.isError}
+            refetch={units.refetch}
+            onSearchChange={setUnitSearch}
+            required
           />
           <SelectForm name="status" control={form.control} label="Status" options={[...ITEM_STATUS_OPTIONS]} />
           <TextareaForm name="description" control={form.control} label="Deskripsi" />

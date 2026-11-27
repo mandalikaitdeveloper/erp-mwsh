@@ -96,7 +96,7 @@ function fillCreateForm(sku: string) {
   fireEvent.click(screen.getByRole("combobox", { name: "Kategori" }));
   fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "Botol" } });
   fireEvent.click(screen.getByRole("option", { name: "Buat baru: Botol" }));
-  fireEvent.click(screen.getByLabelText("Satuan"));
+  fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
   fireEvent.click(screen.getByRole("option", { name: "Botol" }));
 }
 
@@ -129,6 +129,59 @@ describe("RM create dialog", () => {
       min_stock: null,
       is_others: false,
     }]]);
+  });
+
+  it("sends a new unit typed by name, and the category from the list (BR21, AC23)", async () => {
+    const onOpenChange = renderCreate();
+
+    typeInto("SKU", "A10M-GOR");
+    typeInto("Nama", "Alkohol 96");
+    fireEvent.click(screen.getByRole("combobox", { name: "Kategori" }));
+    fireEvent.click(screen.getByRole("option", { name: "Parfum" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
+    fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "ROLL" } });
+    fireEvent.click(screen.getByRole("option", { name: "Buat baru: ROLL" }));
+    submit();
+
+    await waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]));
+    expect(state.createAsync.mock.calls).toEqual([[{
+      sku: "A10M-GOR",
+      name: "Alkohol 96",
+      category: "Parfum",
+      unit: "ROLL",
+      status: "ACTIVE",
+      description: "",
+      min_stock: null,
+      is_others: false,
+    }]]);
+  });
+
+  it("refuses a create without a category with a field error and sends nothing (AC23)", async () => {
+    const onOpenChange = renderCreate();
+
+    typeInto("SKU", "A10M-GOR");
+    typeInto("Nama", "Alkohol 96");
+    fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
+    fireEvent.click(screen.getByRole("option", { name: "Botol" }));
+    submit();
+
+    expect(await screen.findByText("Kategori wajib diisi")).toBeTruthy();
+    expect(state.createAsync.mock.calls).toEqual([]);
+    expect(onOpenChange.mock.calls).toEqual([]);
+  });
+
+  it("refuses a create without a unit with a field error and sends nothing (BR21)", async () => {
+    const onOpenChange = renderCreate();
+
+    typeInto("SKU", "A10M-GOR");
+    typeInto("Nama", "Alkohol 96");
+    fireEvent.click(screen.getByRole("combobox", { name: "Kategori" }));
+    fireEvent.click(screen.getByRole("option", { name: "Parfum" }));
+    submit();
+
+    expect(await screen.findByText("Unit wajib diisi")).toBeTruthy();
+    expect(state.createAsync.mock.calls).toEqual([]);
+    expect(onOpenChange.mock.calls).toEqual([]);
   });
 
   it("refuses a SKU that starts with a formula with a SKU field error and sends nothing (AC6)", async () => {
@@ -212,12 +265,18 @@ describe("RM edit dialog", () => {
     }]]);
   });
 
-  it("shows the SKU read only and sends no SKU on edit (BR20)", async () => {
+  it("shows the SKU read only and sends no SKU on edit (AC22, BR20)", async () => {
     renderEdit();
 
     const sku = screen.getByLabelText("SKU") as HTMLInputElement;
     expect(sku.value).toBe("A10M-GOR");
     expect(sku.readOnly).toBe(true);
+
+    submit();
+
+    await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
+    const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
+    expect(body).not.toHaveProperty("sku");
   });
 
   it("shows the stale message and keeps the dialog open on 409 STALE_VERSION (AC20a)", async () => {
