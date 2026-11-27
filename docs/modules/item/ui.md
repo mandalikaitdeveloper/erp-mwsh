@@ -26,7 +26,7 @@ Entry: the sidebar menu "Finish Goods" opens the list with type FG; "Raw Materia
 |---|---|---|---|---|
 | `/item/fg` (`app/(application)/item/fg/index.tsx`) | FG item list | `item:fg:read` | create, edit, bulk status (`item:fg:write`); Trash, restore, Clean Trash (`item:fg:delete`); export (`item:fg:read`) | implemented (plan 1) |
 | `/item/fg/import` | FG item import | `item:fg:read` | execute (`item:fg:write`) | implemented (plan 1) |
-| `/item/fg/builder` (search `id` for edit) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit (with `id`): `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | planned (plan 1a) |
+| `/item/fg/builder` (search `id` for edit) | FG Builder: create and edit an FG item | create: `item:fg:write`; edit (with `id`): `item:fg:read` and `item:fg:write` | save (`item:fg:write`) | implemented (plan 1a) |
 | `/item/rm` (`app/(application)/item/rm/index.tsx`) | RM item list | `item:rm:read` | create, edit, bulk status (`item:rm:write`); Trash, restore, Clean Trash (`item:rm:delete`); export (`item:rm:read`) | implemented (plan 1) |
 | `/item/rm/import` | RM item import | `item:rm:read` | execute (`item:rm:write`) | implemented (plan 1) |
 
@@ -64,7 +64,7 @@ Paginasi @muted
 | Import | – | → `/item/{fg,rm}/import` | read | AC12 |
 | Empty state (DS-W05) | Headline "Belum Ada Produk" / "Belum Ada Bahan Baku"; description "Tambah item atau import CSV untuk mulai."; action Tambah (with write). Sampah: "Sampah Produk Kosong" / "Sampah Bahan Baku Kosong", description "Item yang dihapus muncul di sini.", no action | – | read | – |
 
-### FG Builder `/item/fg/builder` (plan 1a)
+### FG Builder `/item/fg/builder` (plan 1a, implemented)
 
 Floorplan: wizard page (DS-W), as the FG Builder of "Daftar Produk". Slice 1a has the item steps only; recipe, forecast, and supplier steps come with their slices (user, 2026-11-27). With `id`, the page loads the item and saves with `PUT`.
 

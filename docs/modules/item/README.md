@@ -1,6 +1,6 @@
 # Item
 
-Status: plan 1 implemented on `feature/items-fg-rm` (2026-11-28); plan 1a (FG Builder) planned (`feature/items-fg-rm`, from `origin/main` 93903b7bb)
+Status: plan 1 and plan 1a implemented on `feature/items-fg-rm` (2026-11-28); QA next (`feature/items-fg-rm`, from `origin/main` 93903b7bb)
 Owner modules: backend `apps/api/src/modules/application/item/` (new); contract `packages/shared/src/item/` (new); frontend `apps/web/src/features/item/` (new)
 Plans: [plan 1 — foundation](../../plans/2026-11-27-item-foundation.md), [plan 1a — FG Builder](../../plans/2026-11-27-item-fg-builder.md) (approved 2026-11-27)
 Base paths: `/api/app/item/fg`, `/api/app/item/rm`, `/api/app/item/category` ([api.md](api.md)). Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
@@ -105,7 +105,7 @@ Out of scope (slice 1):
 | BR16 | Both lists use paged mode with the list window of ADR 0013. | codebase (FG and RM lists are paged); user: "follow the base code" | UI + API | implemented (plan 1) |
 | BR17 | Every create, edit, Trash, restore, Clean Trash, and import execute writes the activity log. | AGENTS.md → Backend rules | controller | implemented (plan 1) |
 | BR18 | No existing module reads or writes items in slice 1. FG, RM, and every other module keep their behavior. | user, 2026-11-27 | tests of those modules | implemented (plan 1) |
-| BR19 | An FG item is created and edited only through the FG Builder page. An RM item is created and edited through a dialog. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27 | UI | planned (plan 1a) |
+| BR19 | An FG item is created and edited only through the FG Builder page. An RM item is created and edited through a dialog. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27 | UI | implemented (plan 1a) |
 | BR20 | The SKU cannot change after create, for FG and RM items. An edit that sends another SKU is refused; an import row matches by SKU and never renames one. | user, 2026-11-27 (review of FG and RM behavior, N9); `inventory/fg/fg.service.ts:374` | contract + service | implemented (plan 1) |
 | BR21 | Unit, category, and FG size are picked from a list or typed new in the form and the import; a new name creates the master row. Unit, category, FG size, and FG gender are required: no silent default (no PCS, no UNISEX). | user, 2026-11-27 (N9); `apps/api/src/lib/get-or-create.ts` | contract + service + form | implemented (plan 1) |
 | BR22 | Bulk Others sets Others on or off for up to 500 selected items of the screen's type. | user, 2026-11-27 (N9); FG `PATCH /forecast-eligibility`, RM bulk Others | service | implemented (plan 1) |
