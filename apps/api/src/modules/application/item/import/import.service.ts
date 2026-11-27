@@ -8,6 +8,7 @@ import {
     createItemImportStatus,
     ITEM_IMPORT_PREVIEW_PREFIX,
     ITEM_IMPORT_TTL_SECONDS,
+    readItemImportPreview,
     readItemImportStatus,
     removeItemImportStatus,
 } from "./import-status.shared.js";
@@ -48,12 +49,16 @@ const parseCsv = (buffer: Buffer): { cells: string[][]; sourceRows: number[] } =
     }
 };
 
+// S22, S26: a header cell can be as long as the file. The message shows its first 100 characters.
+const HEADER_SHOWN_MAX = 100;
+const shownHeader = (header: string): string => (header.length > HEADER_SHOWN_MAX ? `${header.slice(0, HEADER_SHOWN_MAX)}...` : header);
+
 const checkHeaders = (type: ItemTypeValue, headers: string[]): void => {
     const allowed: readonly string[] = ITEM_CSV_COLUMNS[type];
     const seen = new Set<string>();
     for (const header of headers) {
-        if (!allowed.includes(header)) throw new BadRequestError(`Header '${header}' tidak dikenal untuk item ${type}`);
-        if (seen.has(header)) throw new BadRequestError(`Header '${header}' duplikat`);
+        if (!allowed.includes(header)) throw new BadRequestError(`Header '${shownHeader(header)}' tidak dikenal untuk item ${type}`);
+        if (seen.has(header)) throw new BadRequestError(`Header '${shownHeader(header)}' duplikat`);
         seen.add(header);
     }
     for (const required of REQUIRED_COLUMNS[type]) {
@@ -172,7 +177,7 @@ export const preview = async (
 };
 
 const readPreview = async (type: ItemTypeValue, importId: string, ownerEmail: string): Promise<ItemImportCache> => {
-    const cache = await ImportCacheService.get<ItemImportCache>(ITEM_IMPORT_PREVIEW_PREFIX, importId, ownerEmail);
+    const cache = await readItemImportPreview(importId, ownerEmail);
     if (!cache || cache.type !== type) throw previewExpired();
     return cache;
 };

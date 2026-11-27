@@ -288,7 +288,7 @@ describe("FG item routes: update", () => {
         expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
     });
 
-    test("answers 409 STALE_VERSION for an old version and writes no activity row", async () => {
+    test("AB6 answers 409 STALE_VERSION for an old version and writes no activity row", async () => {
         const fg = await seedFg(`${PREFIX}GOR-30`);
 
         const response = await app.request(`${URL}/${fg.id}`, {

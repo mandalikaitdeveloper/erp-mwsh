@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test";
+import {
+    ACTIVITY_DESCRIPTION_MAX,
+    describeBulkOthers,
+    describeBulkStatus,
+    describeCleanTrash,
+} from "../../modules/application/item/shared/item-log.shared.js";
+import { ITEM_REPORT_TX_MAX_WAIT_MS, ITEM_REPORT_TX_TIMEOUT_MS } from "../../modules/application/item/shared/item-report.shared.js";
+
+// T13 F4 (S02): a bulk description stays within the 255-character column and keeps its count.
+
+const skus = (count: number) => Array.from({ length: count }, (_, index) => `ITEM-SKU-${String(index).padStart(4, "0")}`);
+
+describe("report transaction bounds (T13 F6, S22)", () => {
+    test("wait plus run stays below the 60 s request timeout", () => {
+        expect(ITEM_REPORT_TX_MAX_WAIT_MS + ITEM_REPORT_TX_TIMEOUT_MS).toBeLessThan(60_000);
+    });
+});
+
+describe("bulk activity descriptions", () => {
+    test("60 SKUs fit in 255 characters with the count and 'dan N lainnya'", () => {
+        const list = skus(60);
+        const descriptions = [
+            describeCleanTrash("FG", 60, list),
+            describeBulkStatus("RM", "DISCONTINUE", list),
+            describeBulkOthers("FG", true, list),
+        ];
+        expect(descriptions[0]).toStartWith("Cleaned 60 FG items from Trash: ");
+        expect(descriptions[1]).toStartWith("Set status DISCONTINUE on 60 RM items: ");
+        expect(descriptions[2]).toStartWith("Set Others on on 60 FG items: ");
+        for (const description of descriptions) {
+            expect(description.length).toBeLessThanOrEqual(ACTIVITY_DESCRIPTION_MAX);
+            const shown = description.match(/"ITEM-SKU-/g)?.length ?? 0;
+            expect(shown).toBeGreaterThan(5);
+            expect(description).toEndWith(` dan ${60 - shown} lainnya`);
+            expect(description).toContain(`"${list[0]}"`);
+        }
+    });
+
+    test("a short list names every SKU and has no suffix", () => {
+        expect(describeCleanTrash("RM", 2, ["A-1", "B-2"])).toBe('Cleaned 2 RM items from Trash: "A-1", "B-2"');
+        expect(describeCleanTrash("RM", 0, [])).toBe("Cleaned 0 RM items from Trash");
+    });
+
+    test("a SKU that does not fit is left to the count", () => {
+        const description = describeBulkStatus("FG", "ACTIVE", ["X".repeat(300), "Y"]);
+        expect(description.length).toBeLessThanOrEqual(ACTIVITY_DESCRIPTION_MAX);
+        expect(description).toEndWith(" dan 2 lainnya");
+    });
+});

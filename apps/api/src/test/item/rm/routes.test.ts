@@ -258,7 +258,7 @@ describe("RM item routes: update", () => {
         expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
     });
 
-    test("answers 409 STALE_VERSION for an old version and writes no activity row", async () => {
+    test("AB6 answers 409 STALE_VERSION for an old version and writes no activity row", async () => {
         const rm = await seedRm(`${PREFIX}BTL-1`);
 
         const response = await app.request(`${URL}/${rm.id}`, {

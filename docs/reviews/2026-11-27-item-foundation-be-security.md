@@ -2,15 +2,15 @@
 
 Task: T13 · Branch: `feature/items-fg-rm-be` · Base: fork `3a2dd7c7d` (contract lock)
 Reviewed: `git diff 3a2dd7c7d..931da334d -- apps/api packages/shared scripts` (T6 `730037304`, T22 `4c197be0f`, T7 `7baa37498`, T8 `fb4359e2b`, T9 `1065be9a8`, T10 `ddb1b4699` + fix `eab58d83e`, T11 `e1a072150`, T12 `ac6b3726b`, T25 `df221eb6b`, T27 `2c719b34b`, T28 `931da334d`). 53 files, 5,863 insertions, 73 deletions.
-Plan: [2026-11-27-item-foundation](../plans/2026-11-27-item-foundation.md), task T13 (checkpoint, fixes nothing)
+Plan: [2026-11-27-item-foundation](../plans/2026-11-27-item-foundation.md), task T13 (launch 1: checkpoint, `8fdf2ceb9`→`6a2e52b7a`; launch 2: fixes `e34260c85`, then this update)
 Module docs: `docs/modules/item/` (README Abuse cases AB1–AB6, SOP decisions; `api.md`; `flow.md`)
 Rules: S01, S02, S05, S06, S10–S15, S18, S19, S22, S26, D04, D05, D09, D10, D12–D14, E04, H02–H04, J03, J04, J06, T11
 
 Scope: apps/api (`modules/application/item/**`, `config/queue.ts`, `worker.ts`, `prisma/migrations/20261127200000_item_others_both_types`, tests under `src/test/item/`) and packages/shared (`src/item/**`) and `scripts/check-security-quality.ts`
 Skill: backend-security-review
-Findings: none high or medium. Six low (F1–F6) and three info (I1–I3). Details in the section Findings.
-Remediation: none in this launch (checkpoint). The continuation launch fixes F1, F4, F5, F6 and records the owner decision on F2, F3. Proposed fixes are in the section Findings.
-Re-review: `bun run check:security -- --base 3a2dd7c7d --head HEAD` after this file was committed (`8fdf2ceb9`): `security-quality: PASS (54 changed files, 1 security scope(s))`, exit 0. No code changed in this launch, so no code re-check is due. See the section Check.
+Findings: none high or medium. Six low (F1–F6) and three info (I1–I3). Details in the section Findings. Disposition: F1, F4, F5, F6, I1, I2, I3 fixed; F2, F3 accepted as is.
+Remediation: commit `e34260c85` "fix(item): T13 security lows". F1 `.max(100)` on the list `search` of the base, FG, and RM item queries and the category query. F4 `withSkus` in `item-log.shared.ts`: count, as many quoted SKUs as fit in 255 characters, `dan N lainnya`. F5 `shownHeader` cuts a header at 100 characters in the two 400 messages. F6 report transaction `maxWait` 10 s + `timeout` 45 s = 55 s (below the 60 s request timeout; the 5 s margin covers the mapping and the response). I1 the worker starts every run with `emptyStatus` counters. I2 `readItemImportPreview` parses the cache with `ItemImportCacheSchema` (the BE cache schema: the shared preview response schema has no `record` field, which the worker needs); a value that fails reads as expired. I3 the lost-update tests carry `AB6`. Accepted, no code change: F2 (read key kept: the approved permission matrix `docs/modules/item/ui.md` and the RM import precedent `inventory/rm/import/import.route.ts:17`; S15: the item report and import routes follow the FG and RM routes, which have only the global limiter), F3 (README ASSUMPTION A4, accepted at Ready).
+Re-review: `bun run check:security -- --base 3a2dd7c7d --head HEAD` run at HEAD `1955ca190` (fixes `e34260c85` + this file): `security-quality: PASS (57 changed files, 1 security scope(s))`, exit 0. Fix dispatch `d3bec30d6` (FG size filter by value, import header tests): the same scan at HEAD `d3bec30d6` gives `security-quality: PASS (57 changed files, 1 security scope(s))`, exit 0. One later commit corrects this line only. Tests and gates: `apps/api gate` exit 0 (conventions 0 error, arch 74 pass, `tsc` 0); `packages/shared gate` exit 0 (2054 pass, 0 fail); `apps/api test:serial src/test/item/` exit 0 (295 pass, 0 fail); `check:parity` exit 0. See the section Check.
 Status: PASS
 
 ## Routes reviewed
@@ -33,6 +33,8 @@ No finding is high or medium. Severity: low = hardening or accepted gap with a p
 
 ### F1 — Low — search strings have no `.max()` (S22, S06)
 
+- Disposition: **fixed** in `e34260c85`. `.max(100)` in `item.schema.ts` and `category.schema.ts`; tests: `item.schema.test.ts` (base, FG, RM: 100 passes, 101 fails) and `category.schema.test.ts`. The route answers 422 through `validate("query", …)`.
+
 - Path: `packages/shared/src/item/item.schema.ts:98` (`queryItemFields.search`) and `packages/shared/src/item/category/category.schema.ts:5`.
 - Evidence: `search: z.string().trim().optional()`. `buildWhere` (`item.shared.ts:106-111`) binds the value into four `contains` predicates (`sku`, `name`, unit name, category name, `mode: "insensitive"`). The category list uses it on a route with no `requirePerm` (row 1). The only bound is the HTTP line limit. [Pasti] for the missing cap, read in both files.
 - Impact: one request carries a very long pattern into ILIKE on `items`. The trigram indexes on `name` and `sku` (`items_name_trgm_idx`, `items_sku_trgm_idx`) help, but the unit and category branches have none. The route with no permission is open to any active account.
@@ -40,12 +42,16 @@ No finding is high or medium. Severity: low = hardening or accepted gap with a p
 
 ### F2 — Low — import preview needs only the read key; only the global rate limit applies (S15, S22, S06)
 
+- Disposition: **accepted as is** (orchestrator, launch 2). The preview keeps the read key: the approved permission matrix (`docs/modules/item/ui.md`) and the RM import precedent (`inventory/rm/import/import.route.ts:17`). S15: the item report and import routes follow the FG and RM routes, which have only the global limiter. No code change.
+
 - Path: `apps/api/src/modules/application/item/import/import.route.ts:26-30` and `:36-40` (preview), `import/import.service.ts:170` (`ImportCacheService.save`).
 - Evidence: `POST /{type}/import/preview` uses `item:{type}:read`. It parses up to 5 MiB, up to 10,000 rows, and stores the whole parsed preview in Redis for 1 hour. `docs/modules/item/api.md:16` documents the read key. The RM import route has the same key (`inventory/rm/import/import.route.ts:17`); the FG import route uses write (`inventory/fg/import/import.route.ts:17`). The report routes and the import routes have no own limiter. `app.ts:93-104` applies one global limiter (100 requests per 15 s per account, blocking only in production). [Pasti] for the code; [Likely] that the Redis cost per preview is in the megabytes, not measured.
 - Decision recorded (S15): no route-specific limiter on report, import, or bulk routes. The FG and RM routes are the precedent: they carry the global limiter only. The item routes follow it. The gap is the same as before this branch.
 - Proposed fix (owner decision, pick one): (a) accept, same as RM; (b) move preview to `item:{type}:write`, as FG, with the API doc and FE gate changed in the same commit; (c) cap the preview per account (one live preview per owner, replace on a new upload).
 
 ### F3 — Low (accepted, ASSUMPTION A4) — import in update mode restores Trash items with the write key (S01, S14)
+
+- Disposition: **accepted as is**. README ASSUMPTION A4, accepted at Ready. No code change.
 
 - Path: `import/bulk/bulk.upsert.ts:83-84,136-144`, `import-classify.shared.ts:17`.
 - Evidence: an import row whose SKU is in Trash (same type) classifies as `restore`. The batch sets `deleted_at = NULL`. The caller needs `item:{type}:write` only. The route `PATCH /:id/restore` needs `item:{type}:delete`. [Pasti].
@@ -55,12 +61,16 @@ No finding is high or medium. Severity: low = hardening or accepted gap with a p
 
 ### F4 — Low — the 255-character activity description loses SKUs of a bulk delete (S02)
 
+- Disposition: **fixed** in `e34260c85`. `describeCleanTrash`, `describeBulkStatus`, and `describeBulkOthers` use `withSkus`: the count in the head, as many quoted SKUs as fit in 255 characters, then `dan N lainnya`. Test `item-log.test.ts` with 60 SKUs (length ≤ 255, count kept, suffix equals the SKUs not shown). Note: the logger's `[act-as …]` prefix, when present, can still cut the end of a long description (BR12); the count is at the start and survives.
+
 - Path: `shared/item-log.shared.ts:41-51` (`describeBulkOthers`, `describeCleanTrash`, `describeBulkStatus`), `lib/activity-logger.ts:36-39`, `schema.prisma:389` (`description VarChar(255)`).
 - Evidence: the descriptions list every SKU. `describeFor` cuts the text at 252 characters plus `...`. Bulk status and bulk Others take up to 500 ids. `DELETE /trash` has no cap on the number of rows. After the cut, the log does not name the SKUs of a Clean Trash that deleted them for good. [Pasti]; the cut is the documented BR12 behavior of the logger.
 - Impact: a permanent, irreversible delete of many items leaves an audit row that names only the first 10–20 SKUs. Item rows have no other history (the archive holds only retention rows).
 - Proposed fix: for Clean Trash, write the log in chunks (one `logActivity` per 15 SKUs), or log the count and the date range and keep the SKUs in a second row per chunk. Add a test with 100 SKUs that counts the SKUs in the stored rows.
 
 ### F5 — Low — import 400 message echoes an unbounded header (S26, S22)
+
+- Disposition: **fixed** in `e34260c85`. `shownHeader` keeps the first 100 characters and adds `...`. Test in `import.routes.test.ts` (FG and RM): a 50,000-character header gives 400 with a message under 1,000 characters. Correction to the evidence below: `ParseCSV` refuses a record over 100 KiB (`lib/csv.ts:4`), so the echo was bounded by 100 KiB, not by the 5 MiB file. The severity stays low.
 
 - Path: `import/import.service.ts:55-56`.
 - Evidence: `Header '${header}' tidak dikenal ...` and `Header '${header}' duplikat`. The header is uppercase user text from the first CSV row. A single cell can be as long as the file (5 MiB). The message goes into the response and into `errorHandler` (`error.handler.ts` logs `err.message`). [Pasti].
@@ -69,11 +79,15 @@ No finding is high or medium. Severity: low = hardening or accepted gap with a p
 
 ### F6 — Low — report transaction timeout is longer than the request timeout (S22)
 
+- Disposition: **fixed** in `e34260c85`. `ITEM_REPORT_TX_MAX_WAIT_MS` = 10,000 and `ITEM_REPORT_TX_TIMEOUT_MS` = 45,000 in `item-report.shared.ts`. Reason for 45 s: wait + run = 55 s, below the 60 s `timeout(60000)` of `app.ts`, so the transaction ends before Hono answers 408; the 50,000 row cap and the `count()` first keep a normal run far below 45 s. Test `item-log.test.ts`: the sum is below 60,000.
+
 - Path: `shared/item-report.shared.ts:109` (`timeout: 120_000`), `app.ts` `timeout(60000)`.
 - Evidence: the transaction may run 120 s; Hono answers 408 after 60 s but the handler and the transaction continue. S22 lists "no transaction timeout longer than the request on a request path". The issuance services have the same value (`issuance.service.ts:517`), so this is the precedent. The `count()` before the read and the 50,000 row cap (`REPORT_MAX_ROWS`) bound the work. [Pasti] for the value, [Likely] that 60 s is enough for 50,000 rows.
 - Proposed fix: `timeout: 55_000`, or accept as the issuance precedent and say so in the module doc.
 
 ### I1 — Info — import counters can double count after a worker retry
+
+- Disposition: **fixed** in `e34260c85`. `processItemImportJob` starts from `emptyStatus` on every run; it no longer resumes from the stored counts. Rows that already committed classify again as update (or skip), so the data stays the same and the counts describe the current run. Test `import.worker.test.ts` (FG and RM): a status with stale counters (`processed: 1`, `created: 1`) before the run still gives 3 rows in the database and `created: 3`; a second run of the same job gives `created: 0`, `updated: 3`, and the three counts sum to `total`. Known limit: after a retry that follows a committed batch, rows that the first attempt created show as `updated`.
 
 - Path: `import/queue/item-import.worker.ts:71-90`.
 - Evidence: a batch commits in its own transaction; the status write comes after. If the process stops between the two, the retry resumes at `status.processed` and runs the batch again. The rows then classify as `update` (the SKU now exists), so no row is lost or doubled in `items`; the `created` and `updated` counts are off by the size of one batch. Integrity of `items` is not affected. [Likely]; not tested.
@@ -81,10 +95,14 @@ No finding is high or medium. Severity: low = hardening or accepted gap with a p
 
 ### I2 — Info — `ImportCacheService.get` parses the cache without a schema
 
+- Disposition: **fixed** in `e34260c85`. `readItemImportPreview` (`import-status.shared.ts`) reads `unknown` and parses with `ItemImportCacheSchema`; `import.service.ts` and the worker use it. A value that fails the schema reads as an expired session (404). The shared preview response schema has no `record` field, so the BE cache schema is the one that fits. Test `import.worker.test.ts`: a malformed cache gives 404 for preview read and execute.
+
 - Path: `lib/utils/import.cache.ts:19-25` (unchanged file, used by the new import).
 - Evidence: `JSON.parse(raw) as CacheEnvelope<T>`. The API alone writes the key, the owner is checked, and the worker validates `job.data` with `ItemImportJobPayloadSchema` before it reads the cache (BSEC005). Redis is a trusted store here. No change needed.
 
 ### I3 — Info — AB6 has a test with no AB6 label
+
+- Disposition: **fixed** in `e34260c85`. The test titles in `fg/routes.test.ts:291` and `rm/routes.test.ts:261` start with `AB6`.
 
 - Path: `src/test/item/fg/routes.test.ts:291` (`answers 409 STALE_VERSION for an old version and writes no activity row`) and the same test in `rm/routes.test.ts`.
 - Evidence: T11 asks that each README abuse row names a test. AB1 (`item.service.test.ts:138`), AB2, AB3, AB4 (`item-report.test.ts:133`), AB5 (`import.routes.test.ts:228`) carry their id. AB6 does not. Proposed fix: add `AB6` to the test titles and set the README Status column to `tested`.
@@ -167,7 +185,7 @@ EVIDENCE Security evidence file is required for changed backend/frontend scope
 security-quality: FAIL (0 finding(s), 1 evidence error(s))
 ```
 
-0 BSEC findings. The one evidence error was this file.
+Launch 1, run 1: 0 BSEC findings. The one evidence error was this file.
 
 Run 2, after this file was committed (`8fdf2ceb9`), exit 0:
 
@@ -175,3 +193,12 @@ Run 2, after this file was committed (`8fdf2ceb9`), exit 0:
 $ bun scripts/check-security-quality.ts --base "3a2dd7c7d" --head HEAD
 security-quality: PASS (54 changed files, 1 security scope(s))
 ```
+
+Launch 2 run, at HEAD `1955ca190`, exit 0:
+
+```
+$ bun scripts/check-security-quality.ts --base "3a2dd7c7d" --head HEAD
+security-quality: PASS (57 changed files, 1 security scope(s))
+```
+
+Other checks of launch 2, each with its exit code: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` 0 (conventions 0 error, arch 74 pass, `tsc` clean); `bun run --cwd packages/shared gate` 0 (2054 pass, 0 fail); `bun run --cwd apps/api test:serial src/test/item/` 0 (295 pass, 0 fail); `bun run check:parity` 0 (enum-parity 0 error, module-parity 0 warn).

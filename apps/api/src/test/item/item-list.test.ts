@@ -96,7 +96,7 @@ describe("AC29 FG list filters and search (BR27)", () => {
         const size = await prisma.finishGoodSize.findFirstOrThrow({ where: { size: SIZES[1]! } });
 
         const others = await list("fg", `search=${PREFIX}&is_others=true`);
-        const bySize = await list("fg", `search=${PREFIX}&size_id=${size.id}`);
+        const bySize = await list("fg", `search=${PREFIX}&size=${size.size}`);
         const byGender = await list("fg", `search=${PREFIX}&gender=UNISEX`);
 
         expect(skus(others.items)).toEqual([`${PREFIX}B`]);
@@ -114,8 +114,8 @@ describe("AC29 FG list filters and search (BR27)", () => {
         expect(desc.items.map((item) => item.category.name)).toEqual([`${PREFIX}Parfum`, `${PREFIX}Parfum`, `${PREFIX}Lotion`]);
     });
 
-    test("the RM list refuses the FG-only filters size_id and gender with 422", async () => {
-        const statuses = [(await list("rm", "gender=WOMEN")).status, (await list("rm", "size_id=1")).status];
+    test("the RM list refuses the FG-only filters size and gender with 422", async () => {
+        const statuses = [(await list("rm", "gender=WOMEN")).status, (await list("rm", "size=1")).status];
 
         expect(statuses).toEqual([422, 422]);
     });
