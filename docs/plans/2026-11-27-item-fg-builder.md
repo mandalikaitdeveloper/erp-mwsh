@@ -87,3 +87,5 @@ Notes:
 | self-review ARC | T1 | claude:opus | – | feature-plan checklist | pass | builder Elements rows map to T3–T5; AC21a, AC1, AC2a, AC3, AC20a, AC22, AC23 in T5; QA covers AC1–AC29 and BR1–BR27 |
 | fe | T3 | claude:haiku | ce60f033f → 7be372a1b | Orca `ctx_09abcf12af78`; builder logic RED → 26 pass; web gate 0 (4159); check:parity 0 | succeeded | orchestrator rerun 26 pass; edit sends version and no sku; BR21 no defaults |
 | launch | T4 | claude:haiku | 7be372a1b | Orca worker `ctx_bf3424bc9ba9` | running | – |
+| fe | T4 | claude:haiku | 7be372a1b → 03c343a3e | Orca `ctx_bf3424bc9ba9`; guard RED → GREEN; web gate 0 (4167); check:parity 0 | succeeded | orchestrator rerun builder 34 pass |
+| launch | T5 | claude:haiku | 03c343a3e | Orca worker `ctx_b3ccafae08c9` | running | T25 ancestor check df221eb6b in the spec |
