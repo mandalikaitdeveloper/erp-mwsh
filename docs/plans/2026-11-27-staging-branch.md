@@ -33,14 +33,16 @@ same check on every PR. CI is blocked by billing (since 2026-11-11), so `POLICY.
 same rule as a manual merge item. The GitHub default branch becomes `staging`, so a new PR
 targets `staging` by default.
 
-This chore PR is the bootstrap exception: it targets `main` (the old rule), then the back-merge
-brings it to `staging`.
+This chore PR targets `staging` (deviation from the first plan text, which said `main`). Reason:
+the new PR-base check refuses a `chore/` branch into `main`, and this branch already starts at
+`c91971fc8`, the `staging` start. `main` gets the new rules with the first release PR.
+`gh.ts pr create` also defaulted to base `main`; T1 changes that default (found during T1).
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | scripts | ARC | tooling | `scripts/base-branch.ts` (new), `scripts/check-protected-branch.ts`, `scripts/check-plan-gate.ts`, `scripts/check-golden-fixtures.ts`, `scripts/check-commit-msg.ts` (comment), `.agents/skills/frontend-verify/scripts/verify-greps.ts`, `.agents/skills/backend-verify/scripts/backend-verify.ts`, tests in `scripts/__tests__/` | – | `bun test scripts/__tests__/check-protected-branch.test.ts scripts/__tests__/base-branch.test.ts` fails first, then `bun run test:scripts` | – |
+| T1 | scripts | ARC | tooling | `scripts/base-branch.ts` (new), `scripts/check-protected-branch.ts`, `scripts/check-plan-gate.ts`, `scripts/check-golden-fixtures.ts`, `scripts/check-commit-msg.ts` (comment), `.agents/skills/frontend-verify/scripts/verify-greps.ts`, `.agents/skills/backend-verify/scripts/backend-verify.ts`, `scripts/check-security-quality.ts`, `.agents/skills/github-tracking/scripts/gh.ts`, tests in `scripts/__tests__/` and `gh.test.ts` | – | `bun test scripts/__tests__/check-protected-branch.test.ts scripts/__tests__/base-branch.test.ts` fails first, then `bun run test:scripts` | – |
 | T2 | ci | ARC | workflow | `.github/workflows/sop-gate.yml` (triggers on `staging`, PR-base check), `docs/testing/ci.md` | – | `bun run check:workflow`; `bun test scripts/__tests__/check-workflow.test.ts` | T1 |
 | T3 | docs | ARC | docs | `docs/ai-development-flow.md` §2.0 + §2.0.1, `AGENTS.md` (Decided line, DoD commands), `POLICY.md` (merge rule for `main` and `staging`), skills `start-feature`, `branch-finish`, `bug-fix`, `backend-verify`, `backend-security-review`, `frontend-security-review`, `orchestrator`, `github-tracking` | – | `grep -rn 'merge-base origin/main' AGENTS.md docs/ai-development-flow.md docs/testing .agents` prints nothing; `bun run test:scripts` | T1 |
 
@@ -53,7 +55,7 @@ Operations (outside the file tasks, in this order):
 | O3 | user | Merge the O2 PR (manual merge rule) |
 | O4 | this session | Branch `chore/staging-absorb-revert` from `staging`, `git merge -s ours <O2 revert sha>`, PR into `staging` |
 | O5 | user | GitHub Settings → General → Default branch = `staging` |
-| O6 | user | Merge this chore PR into `main`; then a back-merge PR `main` → `staging` (after O4) |
+| O6 | user | Merge this chore PR into `staging` (after O4) |
 | O7 | this session | Tell open job branches (`feature/item-issuance*`, `refactor/warehouse-detail-layout`, others) to rebase or retarget onto `staging` |
 
 Risks: after O2, a local database that ran the item migrations shows 3 unknown migrations on a
@@ -79,6 +81,11 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| ops | O1 | claude:opus-5-5 | – → `c91971fc8` | `git push origin c91971fc8:refs/heads/staging` | 0 | `git ls-remote --heads origin staging` = `c91971fc8` |
+| ops | O2 | claude:opus-5-5 | `c91971fc8` → `afc02d2e7` | `git revert -m 1 c91971fc8`; `git diff --quiet c91971fc8^1 HEAD` | 0 | PR #499 into `main` |
+| build | T1 | claude:opus-5-5 | `3f5237d5d` → `60ec64e92` | new tests RED, then `bun run test:scripts`; `bun run typecheck:scripts`; tsc on the 3 skill scripts | 0 | 280 pass, 0 fail |
+| build | T2 | claude:opus-5-5 | → `6500b9f35` | `bun run check:workflow`; `bun test scripts/__tests__/check-workflow.test.ts scripts/__tests__/ci-changes.test.ts` | 0 | `workflow-check: 0 error`; 25 pass |
+| build | T3 | claude:opus-5-5 | → `8fc51729e` | stale-ref grep (`merge-base origin/main`, `range origin/main`, `origin/main...HEAD`, `trunk-based`) | 1 (no match) | 15 files |
 
 ## Record
 
@@ -86,4 +93,4 @@ Fast: the verify output goes here.
 
 QA report: n/a — tooling and docs only, no product behavior
 
-Lessons: PENDING — candidate: "unfinished slice merged into `main`; guard = staging branch + PR-base check"
+Lessons: L329 (`docs/lessons/L329-unfinished-work-reached-main.md`)
