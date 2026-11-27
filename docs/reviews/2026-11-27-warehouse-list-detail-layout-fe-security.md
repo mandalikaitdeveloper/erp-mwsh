@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/warehouse, apps/web/src/app/(application)/warehouse
 Findings: none
 Remediation: not needed
-Re-review: `bun run check:security -- --base 93903b7bbef237fadd170377a8c28f41cf6ca4a7 --head HEAD` (HEAD `ca38c33dc`) → `security-quality: PASS (22 changed files, 1 security scope(s))`
+Re-review: `bun run check:security -- --base 93903b7bbef237fadd170377a8c28f41cf6ca4a7 --head HEAD` (HEAD `b56c7ab2c`) → `security-quality: PASS (23 changed files, 1 security scope(s))`. QA round 2 changed only layout classes and dialog wording; no new request, permission, or URL value
 Status: PASS
 
 ## Review basis
