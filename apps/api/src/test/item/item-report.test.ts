@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { ITEM_CSV_COLUMNS, ItemImportFgRowSchema, ItemImportRmRowSchema } from "@erp/shared/item/import/import.schema";
+import { ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, ItemImportFgRowSchema, ItemImportRmRowSchema } from "@erp/shared/item/import/import.schema";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
@@ -129,16 +129,30 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         expect(rows.some((row) => row[0] === `${PREFIX}OTHER`)).toBe(false);
     });
 
-    test("AB4: a name that starts with a formula character is escaped, and commas and quotes are quoted", async () => {
+    test("AB4: a text cell that starts with a formula character carries the marker, so a spreadsheet shows text", async () => {
         await seed(type, `${PREFIX}F1`, "=HYPERLINK(\"http://x\")");
         await seed(type, `${PREFIX}F2`, "Name, with \"quote\"");
 
         const { text, rows } = await readCsv(await post(type, { scope: "ALL", query: { search: PREFIX, sortBy: "sku", sortOrder: "asc" } }));
 
-        expect(rows[1]![1]).toBe("'=HYPERLINK(\"http://x\")");
+        expect(rows[1]![1]).toBe(`${ITEM_CSV_TEXT_MARKER}=HYPERLINK("http://x")`);
         expect(rows[2]![1]).toBe("Name, with \"quote\"");
         expect(text).toContain(`"Name, with ""quote"""`);
-        expect(text).not.toContain(",=HYPERLINK");
+        expect(rows.slice(1).every((row) => !/^[=+\-@\t\r]/.test(row[1]!))).toBe(true);
+    });
+
+    test("BR11 round trip: a name, category, and description with a formula prefix come back unchanged", async () => {
+        const created =
+            type === "FG"
+                ? await createItem({ type: "FG", data: { sku: `${PREFIX}RT`, name: "=SUM(A1)", category: "@cat", unit: UNIT, size: SIZE, gender: "MEN", description: "-note" } }, "seed@test.local")
+                : await createItem({ type: "RM", data: { sku: `${PREFIX}RT`, name: "=SUM(A1)", category: "@cat", unit: UNIT, description: "-note" } }, "seed@test.local");
+
+        const { rows } = await readCsv(await post(type, { scope: "ALL", query: { search: `${PREFIX}RT` } }));
+
+        expect(rows).toHaveLength(2);
+        const schema = type === "FG" ? ItemImportFgRowSchema : ItemImportRmRowSchema;
+        const parsed = schema.parse(Object.fromEntries(columns.map((column, index) => [column, rows[1]![index]!])));
+        expect(parsed).toMatchObject({ SKU: created.sku, NAME: "=SUM(A1)", CATEGORY: "@cat", DESCRIPTION: "-note" });
     });
 
     test("ALL applies the list filters: view and search", async () => {
@@ -201,7 +215,7 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         expect([wrongColumn.status, paging.status, mixed.status]).toEqual([422, 422, 422]);
     });
 
-    test("413 when the filter holds more than 50,000 rows, before any row is read", async () => {
+    test("400 when the filter holds more than 50,000 rows, before any row is read", async () => {
         const seeded = await seed(type, `${PREFIX}CAP-0`);
         await prisma.$executeRaw`
             INSERT INTO items (id, sku, type, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, updated_at)
@@ -211,8 +225,8 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
 
         const response = await post(type, { scope: "ALL", query: { search: PREFIX } });
 
-        expect(response.status).toBe(413);
-        expect(((await response.json()) as { code: string }).code).toBe("PAYLOAD_TOO_LARGE");
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as { message: string }).message).toBe("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
         expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(0);
     }, 120_000);
 

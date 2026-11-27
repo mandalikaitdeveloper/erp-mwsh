@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  ITEM_CSV_COLUMNS, ItemImportFgRowSchema, ItemImportPreviewResponseSchema, ItemImportRmRowSchema,
+  ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, decodeItemCsvText, encodeItemCsvText, ItemImportFgRowSchema, ItemImportPreviewResponseSchema, ItemImportRmRowSchema,
   ItemImportStatusSchema, RequestExecuteItemImportSchema,
 } from "./import.schema.ts";
 
@@ -53,5 +53,29 @@ describe("item import preview, execute, and status", () => {
     expect(ItemImportStatusSchema.safeParse({ ...base, state: "done" }).success).toBe(false);
     const many = Array.from({ length: 101 }, (_, index) => ({ row: index + 2, sku: "A", message: "m" }));
     expect(ItemImportStatusSchema.safeParse({ ...base, errors: many }).success).toBe(false);
+  });
+});
+
+describe("reversible CSV text marker (BR11, AB4)", () => {
+  test("encode marks text that starts with a formula character, a tab, or a CR, and decode undoes it", () => {
+    for (const value of ["=SUM(A1)", "+1", "-1", "@x", " =1", "\tx", "\rx", `${ITEM_CSV_TEXT_MARKER}x`]) {
+      const encoded = encodeItemCsvText(value);
+      expect(encoded).toBe(ITEM_CSV_TEXT_MARKER + value);
+      expect(encoded.startsWith("'")).toBe(true);
+      expect(decodeItemCsvText(encoded)).toBe(value);
+    }
+  });
+  test("encode leaves safe text alone, decode leaves unmarked text alone", () => {
+    for (const value of ["Gorgeous", "", "a=b", "1-2"]) {
+      expect(encodeItemCsvText(value)).toBe(value);
+      expect(decodeItemCsvText(value)).toBe(value);
+    }
+  });
+  test("the FG and RM rows decode NAME, CATEGORY, and DESCRIPTION", () => {
+    const marked = encodeItemCsvText("=SUM(A1)");
+    const fg = { SKU: "A1", NAME: marked, CATEGORY: encodeItemCsvText("@c"), UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "MEN", DESCRIPTION: encodeItemCsvText("-d") };
+    expect(ItemImportFgRowSchema.parse(fg)).toMatchObject({ NAME: "=SUM(A1)", CATEGORY: "@c", DESCRIPTION: "-d" });
+    const rm = { SKU: "R1", NAME: marked, CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "", DESCRIPTION: "" };
+    expect(ItemImportRmRowSchema.parse(rm)).toMatchObject({ NAME: "=SUM(A1)" });
   });
 });

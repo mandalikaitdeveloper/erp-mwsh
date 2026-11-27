@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { ITEM_CSV_COLUMNS } from "@erp/shared/item/import/import.schema";
+import { encodeItemCsvText, ITEM_CSV_COLUMNS } from "@erp/shared/item/import/import.schema";
 import {
     ITEM_FG_REPORT_COLUMN_KEYS,
     ITEM_RM_REPORT_COLUMN_KEYS,
@@ -9,7 +9,7 @@ import {
 } from "@erp/shared/item/item.schema";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
-import { ConflictError, PayloadTooLargeError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
 import { buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
 
 // CSV export of FG and RM items (BR11, S18). The columns are the import columns of the type, so an
@@ -29,21 +29,21 @@ const headerOf = (type: ItemTypeValue, key: string): string => {
 
 const cellOf = (item: ResponseItemDTO, key: string): ReportCellDTO => {
     switch (key) {
-        case "category": return item.category.name;
-        case "description": return item.description ?? "";
+        case "category": return encodeItemCsvText(item.category.name);
+        case "description": return encodeItemCsvText(item.description ?? "");
         case "size": return item.size;
         case "gender": return item.gender;
         case "min_stock": return item.min_stock;
         case "is_others": return item.is_others;
         case "sku": return item.sku;
-        case "name": return item.name;
+        case "name": return encodeItemCsvText(item.name);
         case "unit": return item.unit;
         case "status": return item.status;
         default: return null;
     }
 };
 
-const tooLarge = () => new PayloadTooLargeError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+const tooLarge = () => new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
 const staleSelection = () => new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
 
 const chunk = <T>(values: readonly T[], size: number): T[][] => {
@@ -108,7 +108,8 @@ export const reportItemRows = async (type: ItemTypeValue, request: ItemReportReq
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 },
     );
 
-// A text cell that starts with a formula character gets a `'` prefix (S18, AB4). A number is not escaped.
+// Name, category, and description carry the reversible marker (BR11, `encodeItemCsvText`). Any other
+// text cell that starts with a formula character gets a `'` prefix (S18, AB4). A number is not escaped.
 const escapeCell = (value: ReportCellDTO): string => {
     if (value === null) return "";
     if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
