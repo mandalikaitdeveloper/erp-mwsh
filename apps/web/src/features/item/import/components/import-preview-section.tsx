@@ -19,7 +19,7 @@ export function ImportPreviewSection({ rows, mode }: ImportPreviewSectionProps) 
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Baris</TableHead>
+              <TableHead className="text-right">Baris</TableHead>
               <TableHead>SKU</TableHead>
               <TableHead>Hasil</TableHead>
               <TableHead>Keterangan</TableHead>
@@ -28,7 +28,7 @@ export function ImportPreviewSection({ rows, mode }: ImportPreviewSectionProps) 
           <TableBody>
             {rows.map((row) => (
               <TableRow key={row.row}>
-                <TableCell>{row.row}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.row}</TableCell>
                 <TableCell className="font-mono">{row.sku}</TableCell>
                 <TableCell>{previewResultLabel(row.result, mode)}</TableCell>
                 <TableCell className="text-destructive">{row.errors.join("; ")}</TableCell>

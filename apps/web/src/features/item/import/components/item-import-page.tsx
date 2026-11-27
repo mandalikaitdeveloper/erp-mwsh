@@ -10,6 +10,7 @@ import type { ItemImportMode } from "../import.service";
 import { useActionItemImport, useItemImportPreview, useItemImportStatus } from "../use.import";
 import { useItemImportSearch } from "../use.import-search";
 import { ImportExecuteSection } from "./import-execute-section";
+import { ImportLoadFailedAlert } from "./import-load-failed-alert";
 import { ImportPreviewSection } from "./import-preview-section";
 import { ImportProgressSection } from "./import-progress-section";
 import { ImportUploadSection } from "./import-upload-section";
@@ -64,6 +65,9 @@ export function ItemImportPage({ type }: { type: ItemListType }) {
         </Button>
       </header>
       <ImportUploadSection type={type} pending={preview.isPending} onFile={onFile} />
+      {!uploaded && reloaded.isError && (
+        <ImportLoadFailedAlert title="Pratinjau tidak dapat dimuat" onRetry={() => void reloaded.refetch()} />
+      )}
       {previewData && (
         <>
           <ImportPreviewSection rows={previewData.rows} mode={mode} />
@@ -78,6 +82,9 @@ export function ItemImportPage({ type }: { type: ItemListType }) {
         </>
       )}
       {submittedId && status.data && <ImportProgressSection status={status.data} />}
+      {submittedId && status.isError && (
+        <ImportLoadFailedAlert title="Status import tidak dapat dimuat" onRetry={() => void status.refetch()} />
+      )}
     </section>
   );
 }

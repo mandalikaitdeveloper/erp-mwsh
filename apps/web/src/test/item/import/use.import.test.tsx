@@ -72,7 +72,7 @@ describe("useActionItemImport", () => {
             await result.current.execute.mutateAsync({ importId: IMPORT_ID, mode: "update" }).catch(() => undefined);
         });
 
-        expect(store.get(errorAtom).message).toBe("Import ini sudah dijalankan dengan mode lain.");
+        expect(store.get(errorAtom).message).toBe("Import ini sudah dijalankan dengan mode lain. Unggah file lagi lalu pilih mode yang sama.");
     });
 });
 
