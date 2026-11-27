@@ -5,6 +5,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
+import importRoute from "./import/import.route.js";
 import { createIssuanceHandlers } from "./issuance.controller.js";
 import {
     QueryItemIssuanceEntrySchema,
@@ -58,5 +59,7 @@ rmIssuanceRoute.put("/", requirePerm(item.rmIssuanceWrite), validate("json", Req
 const issuanceRoute = new Hono();
 issuanceRoute.route("/fg", fgIssuanceRoute);
 issuanceRoute.route("/rm", rmIssuanceRoute);
+// `/{type}/import/*` paths: they have more segments than the `/{type}` routes above.
+issuanceRoute.route("/", importRoute);
 
 export default issuanceRoute;
