@@ -3,18 +3,19 @@ import { RequestReportRmItemSchema, type ResponseItemDTO } from "@erp/shared/ite
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/shared/permissions";
-import { RmItemFormDialog } from "@/features/item/rm/components/rm-item-form-dialog";
+import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
 import { useActionRmItem, useActionRmItemReport, useRmItems, useRmTrashTotal } from "@/features/item/rm/use.rm";
 import { ItemListScreen, type ItemListReport } from "./item-list-screen";
 import type { ItemListState } from "./item-list-state";
 
-interface RmDialogState {
+interface RmPanelState {
+  /** True while the RM side panel is open. */
   open: boolean;
-  /** The row being edited, or null for a new item. It stays set while the dialog closes. */
+  /** The row being edited, or null for a new item. */
   item: ResponseItemDTO | null;
 }
 
-/** RM list container. Tambah and the row Ubah action open the RM create and edit dialog (BR19). */
+/** RM list container. Tambah and the row Ubah action open the RM create and edit side panel (BR19). */
 export function RmItemList({ state }: { state: ItemListState }) {
   const list = useRmItems(state.query);
   // The whole Trash count is read only while a filter narrows Sampah (DS-B06).
@@ -27,8 +28,8 @@ export function RmItemList({ state }: { state: ItemListState }) {
     exportCsv: (body) => report.exportCsv(RequestReportRmItemSchema.parse(body)),
     printPdf: (body) => report.printPdf(RequestReportRmItemSchema.parse(body)),
   };
-  const [dialog, setDialog] = useState<RmDialogState>({ open: false, item: null });
-  const openCreate = () => setDialog({ open: true, item: null });
+  const [panel, setPanel] = useState<RmPanelState>({ open: false, item: null });
+  const openCreate = () => setPanel({ open: true, item: null });
 
   return (
     <>
@@ -50,13 +51,15 @@ export function RmItemList({ state }: { state: ItemListState }) {
           </Can>
         )}
         onCreate={openCreate}
-        onEdit={(row) => setDialog({ open: true, item: row })}
+        onEdit={(row) => setPanel({ open: true, item: row })}
       />
-      <RmItemFormDialog
-        open={dialog.open}
-        item={dialog.item}
-        onOpenChange={(open) => setDialog((prev) => ({ ...prev, open }))}
-      />
+      {panel.open && (
+        <RmItemFormSheet
+          key={panel.item?.id ?? "create"}
+          item={panel.item}
+          onClose={() => setPanel({ open: false, item: null })}
+        />
+      )}
     </>
   );
 }

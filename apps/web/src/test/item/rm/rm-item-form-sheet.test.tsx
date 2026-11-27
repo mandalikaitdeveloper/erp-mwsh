@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { RmItemFormDialog } from "@/features/item/rm/components/rm-item-form-dialog";
+import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
 import { ApiClientError } from "@/lib/api";
 import { itemRow } from "../fixtures";
 
@@ -10,6 +11,10 @@ const state = vi.hoisted(() => ({
   updateAsync: vi.fn(),
 }));
 
+// The guard reads the router blocker. These tests keep it idle; the close question is tested with changed data.
+vi.mock("@tanstack/react-router", () => ({
+  useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+}));
 vi.mock("@/features/item/rm/use.rm", () => ({
   useFormRmItem: () => ({
     create: { mutateAsync: (body: unknown) => state.createAsync(body), isPending: false },
@@ -61,9 +66,9 @@ afterEach(() => {
   cleanup();
 });
 
-function renderCreate(onOpenChange = vi.fn()) {
-  render(<RmItemFormDialog open item={null} onOpenChange={onOpenChange} />);
-  return onOpenChange;
+function renderCreate(onClose = vi.fn()) {
+  render(<RmItemFormSheet item={null} onClose={onClose} />);
+  return onClose;
 }
 
 function editRow(version: number) {
@@ -83,13 +88,13 @@ function editRow(version: number) {
   });
 }
 
-function renderEdit(onOpenChange = vi.fn()) {
-  render(<RmItemFormDialog open item={editRow(3)} onOpenChange={onOpenChange} />);
-  return onOpenChange;
+function renderEdit(onClose = vi.fn()) {
+  render(<RmItemFormSheet item={editRow(3)} onClose={onClose} />);
+  return onClose;
 }
 
 function typeInto(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(screen.getByLabelText(label, { exact: false }), { target: { value } });
 }
 
 // Fills every required field. The category is a new name, so it goes in through "Buat baru".
@@ -103,25 +108,67 @@ function fillCreateForm(sku: string) {
   fireEvent.click(screen.getByRole("option", { name: "Botol" }));
 }
 
-function submit() {
+// The text of each field label in DOM order. A required mark is its own element, so getByText cannot read it.
+function formLabels() {
+  return Array.from(document.querySelectorAll("label")).map((label) => label.textContent?.replace(/\s+/g, " ").trim());
+}
+
+function submitCreate() {
+  fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
+}
+
+function submitEdit() {
   fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 }
 
-describe("RM create dialog", () => {
+describe("RM create side panel", () => {
   it("shows the create title and no type field (BR1)", () => {
     renderCreate();
 
-    expect(screen.getByRole("heading", { name: "Tambah Raw Material" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Tambah Bahan Baku" })).toBeTruthy();
     expect(screen.queryByLabelText("Tipe")).toBeNull();
   });
 
+  it("lists the fields in one column in the order of ui.md (O01)", () => {
+    renderCreate();
+
+    expect(formLabels()).toEqual([
+      "SKU*",
+      "Nama*",
+      "Kategori *",
+      "Satuan *",
+      "Status",
+      "Deskripsi",
+      "Min Stock",
+      "Others",
+    ]);
+  });
+
+  it("marks SKU, Nama, Kategori, and Satuan as required (DS-O01)", () => {
+    renderCreate();
+
+    expect(screen.getByRole("textbox", { name: "SKU*" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Nama*" })).toBeTruthy();
+    expect(formLabels()).toContain("Kategori *");
+    expect(formLabels()).toContain("Satuan *");
+  });
+
+  it("finishes with Tambah in the success variant and Batal beside it (W01, B01)", () => {
+    renderCreate();
+
+    const tambah = screen.getByRole("button", { name: "Tambah" });
+    expect(tambah.className).toContain("bg-success");
+    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy();
+  });
+
   it("sends the new category by name, the unit, and the default status (AC9)", async () => {
-    const onOpenChange = renderCreate();
+    const onClose = renderCreate();
 
     fillCreateForm("A10M-GOR");
-    submit();
+    submitCreate();
 
-    await waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]));
+    await waitFor(() => expect(onClose.mock.calls).toEqual([[]]));
     expect(state.createAsync.mock.calls).toEqual([[{
       sku: "A10M-GOR",
       name: "Alkohol 96",
@@ -135,7 +182,7 @@ describe("RM create dialog", () => {
   });
 
   it("sends a new unit typed by name, and the category from the list (BR21, AC23)", async () => {
-    const onOpenChange = renderCreate();
+    const onClose = renderCreate();
 
     typeInto("SKU", "A10M-GOR");
     typeInto("Nama", "Alkohol 96");
@@ -144,9 +191,9 @@ describe("RM create dialog", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
     fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "ROLL" } });
     fireEvent.click(screen.getByRole("option", { name: "Buat baru: ROLL" }));
-    submit();
+    submitCreate();
 
-    await waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]));
+    await waitFor(() => expect(onClose.mock.calls).toEqual([[]]));
     expect(state.createAsync.mock.calls).toEqual([[{
       sku: "A10M-GOR",
       name: "Alkohol 96",
@@ -160,49 +207,49 @@ describe("RM create dialog", () => {
   });
 
   it("refuses a create without a category with a field error and sends nothing (AC23)", async () => {
-    const onOpenChange = renderCreate();
+    const onClose = renderCreate();
 
     typeInto("SKU", "A10M-GOR");
     typeInto("Nama", "Alkohol 96");
     fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
     fireEvent.click(screen.getByRole("option", { name: "Botol" }));
-    submit();
+    submitCreate();
 
     expect(await screen.findByText("Kategori wajib diisi")).toBeTruthy();
     expect(state.createAsync.mock.calls).toEqual([]);
-    expect(onOpenChange.mock.calls).toEqual([]);
+    expect(onClose.mock.calls).toEqual([]);
   });
 
   it("refuses a create without a unit with a field error and sends nothing (BR21)", async () => {
-    const onOpenChange = renderCreate();
+    const onClose = renderCreate();
 
     typeInto("SKU", "A10M-GOR");
     typeInto("Nama", "Alkohol 96");
     fireEvent.click(screen.getByRole("combobox", { name: "Kategori" }));
     fireEvent.click(screen.getByRole("option", { name: "Parfum" }));
-    submit();
+    submitCreate();
 
     expect(await screen.findByText("Unit wajib diisi")).toBeTruthy();
     expect(state.createAsync.mock.calls).toEqual([]);
-    expect(onOpenChange.mock.calls).toEqual([]);
+    expect(onClose.mock.calls).toEqual([]);
   });
 
   it("refuses a SKU that starts with a formula with a SKU field error and sends nothing (AC6)", async () => {
-    const onOpenChange = renderCreate();
+    const onClose = renderCreate();
 
     fillCreateForm("=SUM(A1)");
-    submit();
+    submitCreate();
 
     expect(await screen.findByText(SKU_MESSAGE)).toBeTruthy();
     expect(state.createAsync.mock.calls).toEqual([]);
-    expect(onOpenChange.mock.calls).toEqual([]);
+    expect(onClose.mock.calls).toEqual([]);
   });
 
   it("refuses a SKU of 101 characters with a SKU field error (AC7)", async () => {
     renderCreate();
 
     fillCreateForm("A".repeat(101));
-    submit();
+    submitCreate();
 
     expect(await screen.findByText("SKU tidak boleh lebih dari 100 karakter")).toBeTruthy();
     expect(state.createAsync.mock.calls).toEqual([]);
@@ -212,23 +259,23 @@ describe("RM create dialog", () => {
     renderCreate();
 
     fillCreateForm("A".repeat(100));
-    submit();
+    submitCreate();
 
     await waitFor(() => expect(state.createAsync.mock.calls.map(([body]) => body.sku)).toEqual(["A".repeat(100)]));
   });
 
   it("shows the SKU field error when another item already uses the SKU (AC4)", async () => {
-    const onOpenChange = renderCreate();
+    const onClose = renderCreate();
     state.createAsync.mockRejectedValueOnce(new ApiClientError(409, "SKU sudah dipakai item lain", {
       code: "SKU_TAKEN",
     }));
 
     fillCreateForm("A10M-GOR");
-    submit();
+    submitCreate();
 
     expect(await screen.findByText("SKU sudah dipakai item lain")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Tambah Raw Material" })).toBeTruthy();
-    expect(onOpenChange.mock.calls).toEqual([]);
+    expect(screen.getByRole("heading", { name: "Tambah Bahan Baku" })).toBeTruthy();
+    expect(onClose.mock.calls).toEqual([]);
   });
 
   it("maps a 422 detail onto the field it names", async () => {
@@ -238,15 +285,15 @@ describe("RM create dialog", () => {
     }));
 
     fillCreateForm("A10M-GOR");
-    submit();
+    submitCreate();
 
     expect(await screen.findByText("Nama item sudah dipakai")).toBeTruthy();
   });
 });
 
-describe("RM create dialog double submit (F-1)", () => {
+describe("RM create side panel double submit (F-1)", () => {
   it("sends one create for two fast submits and shows no SKU error", async () => {
-    const onOpenChange = renderCreate();
+    const onClose = renderCreate();
     // A second request would meet the saved SKU: the backend answers 409 SKU_TAKEN.
     let calls = 0;
     state.createAsync.mockImplementation(() => {
@@ -257,10 +304,10 @@ describe("RM create dialog double submit (F-1)", () => {
     });
 
     fillCreateForm("A10M-GOR");
-    submit();
-    submit();
+    submitCreate();
+    submitCreate();
 
-    await waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]));
+    await waitFor(() => expect(onClose.mock.calls).toEqual([[]]));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
@@ -269,13 +316,28 @@ describe("RM create dialog double submit (F-1)", () => {
   });
 });
 
-describe("RM edit dialog", () => {
+describe("RM edit side panel", () => {
+  it("shows the title with the SKU and the SKU as plain text, not an input (AC22, O03)", () => {
+    renderEdit();
+
+    expect(screen.getByRole("heading", { name: "Ubah Bahan Baku A10M-GOR" })).toBeTruthy();
+    expect(screen.getByText("A10M-GOR")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /^SKU/ })).toBeNull();
+  });
+
+  it("finishes with Simpan in the success variant (W01, B01)", () => {
+    renderEdit();
+
+    const simpan = screen.getByRole("button", { name: "Simpan" });
+    expect(simpan.className).toContain("bg-success");
+    expect(screen.queryByRole("button", { name: "Tambah" })).toBeNull();
+  });
+
   it("sends the version the row was read at", async () => {
     renderEdit();
 
-    expect(screen.getByRole("heading", { name: "Edit Raw Material" })).toBeTruthy();
     typeInto("Nama", "Alkohol 70");
-    submit();
+    submitEdit();
 
     await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
     expect(state.updateAsync.mock.calls).toEqual([[{
@@ -293,42 +355,74 @@ describe("RM edit dialog", () => {
     }]]);
   });
 
-  it("sends the version the dialog opened with, not a newer one that arrives while it is open (D12, F-1)", async () => {
+  it("sends the version the panel opened with, not a newer one that arrives while it is open (D12, F-1)", async () => {
     const item = editRow(3);
-    const { rerender } = render(<RmItemFormDialog open item={item} onOpenChange={vi.fn()} />);
-    rerender(<RmItemFormDialog open item={{ ...item, version: 4 }} onOpenChange={vi.fn()} />);
+    const { rerender } = render(<RmItemFormSheet item={item} onClose={vi.fn()} />);
+    rerender(<RmItemFormSheet item={{ ...item, version: 4 }} onClose={vi.fn()} />);
 
-    submit();
+    submitEdit();
 
     await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
     const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
     expect(body.version).toBe(3);
   });
 
-  it("shows the SKU read only and sends no SKU on edit (AC22, BR20)", async () => {
+  it("sends no SKU on edit (AC22, BR20)", async () => {
     renderEdit();
 
-    const sku = screen.getByLabelText("SKU") as HTMLInputElement;
-    expect(sku.value).toBe("A10M-GOR");
-    expect(sku.readOnly).toBe(true);
-
-    submit();
+    submitEdit();
 
     await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
     const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
     expect(body).not.toHaveProperty("sku");
   });
 
-  it("shows the stale message and keeps the dialog open on 409 STALE_VERSION (AC20a)", async () => {
-    const onOpenChange = renderEdit();
+  it("shows the stale message and keeps the panel open on 409 STALE_VERSION (AC20a)", async () => {
+    const onClose = renderEdit();
     state.updateAsync.mockRejectedValueOnce(new ApiClientError(409, "Item sudah berubah. Muat ulang lalu coba lagi.", {
       code: "STALE_VERSION",
     }));
 
-    submit();
+    submitEdit();
 
     expect(await screen.findByText("Data sudah diubah pengguna lain. Muat ulang lalu coba lagi.")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Edit Raw Material" })).toBeTruthy();
-    expect(onOpenChange.mock.calls).toEqual([]);
+    expect(screen.getByRole("heading", { name: "Ubah Bahan Baku A10M-GOR" })).toBeTruthy();
+    expect(onClose.mock.calls).toEqual([]);
+  });
+});
+
+describe("DS-O05 unsaved changes in the RM side panel", () => {
+  it("asks Buang perubahan? on Batal with changed data and closes after Buang", async () => {
+    const onClose = renderEdit();
+    typeInto("Nama", "Alkohol 70");
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    const question = await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Buang" }));
+
+    expect(onClose.mock.calls).toEqual([[]]);
+    expect(state.updateAsync.mock.calls).toEqual([]);
+  });
+
+  it("keeps the panel open when Batal stops the close question", async () => {
+    const onClose = renderEdit();
+    typeInto("Nama", "Alkohol 70");
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    const question = await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Batal" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull());
+    expect(onClose.mock.calls).toEqual([]);
+    expect(screen.getByRole("heading", { name: "Ubah Bahan Baku A10M-GOR" })).toBeTruthy();
+  });
+
+  it("closes at once without a question when nothing changed", () => {
+    const onClose = renderEdit();
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+
+    expect(onClose.mock.calls).toEqual([[]]);
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
   });
 });

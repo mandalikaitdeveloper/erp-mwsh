@@ -63,7 +63,7 @@ describe("useRmItems", () => {
 });
 
 describe("useFormRmItem", () => {
-    it("create sends the RM body once and invalidates the RM and category keys", async () => {
+    it("create sends the RM body once and invalidates the RM, category, and unit keys (QA A3)", async () => {
         const body = { sku: "FO-NEW", name: "Fixative", category: "Bahan", unit: "Gram", status: "ACTIVE" as const, min_stock: 5, is_others: false };
         vi.mocked(rmService.create).mockResolvedValueOnce({ id: ITEM_ID } as never);
         const { result, store, invalidate } = setup(() => useFormRmItem());
@@ -75,6 +75,22 @@ describe("useFormRmItem", () => {
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
+            [{ queryKey: ["master.unit"], type: "all" }],
+        ]);
+    });
+
+    it("update invalidates the RM, category, and unit keys, so a new unit shows in Satuan (QA A3)", async () => {
+        const body = { name: "Fixative", category: "Bahan", unit: "ROLL", status: "ACTIVE" as const, min_stock: 5, is_others: false, version: 2 };
+        vi.mocked(rmService.update).mockResolvedValueOnce({ id: ITEM_ID } as never);
+        const { result, invalidate } = setup(() => useFormRmItem());
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
+
+        expect(vi.mocked(rmService.update).mock.calls).toEqual([[ITEM_ID, body]]);
+        expect(invalidate.mock.calls).toEqual([
+            [{ queryKey: ["item.rm"], type: "all" }],
+            [{ queryKey: ["item.category"], type: "all" }],
+            [{ queryKey: ["master.unit"], type: "all" }],
         ]);
     });
 });

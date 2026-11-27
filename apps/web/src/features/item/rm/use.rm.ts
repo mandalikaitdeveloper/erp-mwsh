@@ -42,13 +42,17 @@ export function useRmItem(id: string | undefined) {
 }
 
 // Every RM write refreshes the RM root and the category lookup: a save can create a category (BR8).
+// A save can also create a unit (BR21); its key is the query key of the Satuan picker (use.unit-picker).
 function useInvalidateItemRm() {
   const qc = useQueryClient();
-  return () => {
+  return (...extraKeys: string[]) => {
     void qc.invalidateQueries({ queryKey: [ITEM_RM_KEY], type: "all" });
     void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
+    extraKeys.forEach((key) => void qc.invalidateQueries({ queryKey: [key], type: "all" }));
   };
 }
+
+const UNIT_PICKER_KEY = "master.unit";
 
 // ─── WRITE ─────────────────────────────────────────────────────────
 export function useFormRmItem() {
@@ -59,7 +63,7 @@ export function useFormRmItem() {
     mutationFn: (body) => rmService.create(body),
     onSuccess: () => {
       setNotif({ title: "Tambah Item RM", message: "Item RM ditambahkan" });
-      invalidate();
+      invalidate(UNIT_PICKER_KEY);
     },
   });
 
@@ -67,7 +71,7 @@ export function useFormRmItem() {
     mutationFn: ({ id, body }) => rmService.update(id, body),
     onSuccess: () => {
       setNotif({ title: "Ubah Item RM", message: "Item RM diperbarui" });
-      invalidate();
+      invalidate(UNIT_PICKER_KEY);
     },
   });
 
