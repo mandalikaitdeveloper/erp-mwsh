@@ -1,16 +1,16 @@
-import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { ITEM_BULK_STATUS_MAX_IDS, type ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { formatNumber } from "@/lib/utils";
+import { useItemPanelGuard } from "../use-item-panel-guard";
+import { ItemPanelGuardDialogs } from "./item-panel-guard-dialogs";
 import { ITEM_STATUS_OPTIONS } from "./item-labels";
 
 /** The value that keeps every row as it is. It is the first option and the preselected value of mixed rows. */
@@ -83,7 +83,6 @@ function changeOf(target: MassEditTarget, chosen: string): MassEditChange | null
 }
 
 function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEditSheetProps, "target"> & { target: MassEditTarget }) {
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const initial = initialValueOf(target);
   const form = useForm<z.infer<typeof MassEditFormSchema>>({
     resolver: zodResolver(MassEditFormSchema),
@@ -95,6 +94,7 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
   const overLimit = target.ids.length > ITEM_BULK_STATUS_MAX_IDS;
   const change = changeOf(target, value);
   const canSave = dirty && change !== null && !overLimit && !busy;
+  const guard = useItemPanelGuard({ dirty, onClose });
 
   const isStatus = target.kind === "status";
   const title = isStatus ? "Ubah Status" : "Ubah Others";
@@ -112,18 +112,9 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
     }
   });
 
-  function requestClose() {
-    if (busy) return;
-    if (dirty) {
-      setConfirmDiscard(true);
-      return;
-    }
-    onClose();
-  }
-
   return (
     <>
-      <Sheet open onOpenChange={(open) => { if (!open) requestClose(); }}>
+      <Sheet open onOpenChange={(open) => { if (!open && !busy) guard.requestClose(); }}>
         <SheetContent className="sm:max-w-md">
           <Form methods={form} onSubmit={form.handleSubmit(({ massEditValue: chosen }) => apply(chosen))} className="flex min-h-0 flex-1 flex-col">
             <SheetHeader>
@@ -149,7 +140,7 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
             </div>
 
             <SheetFooter className="flex-row justify-end">
-              <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>Batal</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={guard.requestClose}>Batal</Button>
               <Button type="submit" variant="success" disabled={!canSave}>
                 {busy ? "Menyimpan..." : "Simpan"}
               </Button>
@@ -158,16 +149,7 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
         </SheetContent>
       </Sheet>
 
-      <ConfirmDialog
-        open={confirmDiscard}
-        onOpenChange={setConfirmDiscard}
-        title="Buang perubahan?"
-        description={`Perubahan pada ${fieldLabel} belum disimpan.`}
-        confirmLabel="Buang"
-        cancelLabel="Batal"
-        variant="destructive"
-        onConfirm={onClose}
-      />
+      <ItemPanelGuardDialogs guard={guard} discardDescription={`Perubahan pada ${fieldLabel} belum disimpan.`} />
     </>
   );
 }
