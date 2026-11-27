@@ -55,3 +55,10 @@ Findings:
 
 Coverage: Checked the requested DESIGN and JSON rules, relevant frontend-design/frontend-forms/frontend-ui/frontend-dev-flow references, item README/API/UI/flow docs, plan tasks T13-T19, DS-M07 and guard behavior, deep-link removal, listed Known Deviations and cited file existence. `jq empty docs/design.rules.json` passed; all checked deviation paths exist.
 Limitations: Did not run tests or gates, as instructed. I did not inspect runtime behavior or the external Fiori audit artifact under `/tmp`.
+
+## Round 2 (reviewed SHA of the r1 record commit; delta `git diff d6bcc6e25..<r2 SHA>`)
+
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `high`; dispatch `ctx_d8865a7f2b36`; review worktree clean
+- Verdict: **REVISE** (2 medium). F1–F5 fixed.
+  - F6 (still open): the Per position table was malformed (the BE row was inserted inside the FE row). **Accepted:** both rows restored to five cells.
+  - F7 (DS-F04): the plan brief and T5 still said the RM form is a dialog. **Accepted:** the brief names the side panel; T5's dialog clause is marked superseded by T15 and T16.
