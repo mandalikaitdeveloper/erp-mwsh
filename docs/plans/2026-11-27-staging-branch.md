@@ -90,6 +90,8 @@ its hand-off.
 | review | r2 | codex:gpt-6-luna high | `750e95d8b` | delta `3c8219e67..750e95d8b` | REVISE | 1 low, fixed in `e532f5431` |
 | review | r3 | codex:gpt-6-luna high | `e532f5431` | delta `750e95d8b..e532f5431` | APPROVED | no open finding |
 | self-review ARC | T1–T3 | claude:opus-5-5 | `e532f5431` | branch-finish §1 checks, `bun run test:scripts` | 0 | 281 pass; reviewer APPROVED |
+| ops | O3 | user | `c91971fc8` → `db9cb90e3` | merge PR #499 into `main` | 0 | `gh pr view 499`: MERGED `db9cb90e3` |
+| ops | O4 | claude:opus-5-5 | `c91971fc8` → `8eabc6cba` | `git merge -s ours --no-ff db9cb90e3` on `chore/staging-absorb-revert`; `git diff --quiet origin/staging HEAD`; `git merge-tree --write-tree HEAD origin/main` | 0 | tree unchanged; test back-merge adds no change; PR #505 into `staging` (merge commit only) |
 
 ## Record
 
