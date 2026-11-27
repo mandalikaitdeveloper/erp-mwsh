@@ -4,6 +4,7 @@
 - Reviewer: Codex (Orca workers), `gpt-6-luna`, effort `medium`; run `run_86d8db2d4400`; review worktree `../item-issuance-review-be` clean before and after
 - Dispatches: s1 ctx_0fff03e90433, s2 ctx_ce91ff56e189, s3 ctx_55f0b21810f7, s4 ctx_08381a719880, s5 ctx_cc71393b6758
 - Verdicts: s1 REVISE (1 medium, 1 low), s2 REVISE (1 medium), s3 REVISE (2 medium), s4 APPROVED, s5 APPROVED
+- Fix commits: c293d870e (s2 F1), f82ea1d29 (s3 F1), 44ac3a96f (s3 F2), 4669dc09a (S06 test timeout); fix dispatch ctx_6ffa1b243649
 
 ## Dispositions
 
@@ -88,3 +89,28 @@ Findings:
 
 Coverage: Read AGENTS.md; all item issuance module docs; plan task T9 and notes; backend rules and review/security/auth skill checklists; testing policy. Opened every requested slice file, both import test files, and the AC16 CSV fixture. Checked idempotency: jobId plus SET NX prevents duplicate jobs/effects, with F1 above for enqueue failure; race conditions: item and issuance row locks are used, with F2 above for the channel state; N+1: preview performs bounded bulk reads and the worker uses a fixed batch query sequence, covered by the query-count test. Reviewed header modes, period/channel cached in preview, owner-scoped cache reads, status, auth 401/403/scope tests, activity logging, and input limits.
 Limitations: Did not run tests or gates as instructed. Did not perform live concurrency reproduction; findings follow from the read paths and transaction ordering.
+
+## Round 2 (delta)
+
+- Reviewed SHA: 44ac3a96f (delta `git diff a88a25ef1..44ac3a96f`, 8 files)
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_53a8ca2d94b0`; review worktree clean before and after
+- Verdict: **REVISE** (1 medium)
+
+## worker_done msg_9529447f16fa ctx_53a8ca2d94b0 CODE review round 2: REVISE
+Verdict: REVISE
+Summary: [Certain] The accepted import races are closed by a deterministic channel lock and a queue repair after losing SET NX; the S06 test timeout adjustment is present. The S15 delta adds a separate trusted-IP limiter, but omits the required unit test for its identity function.
+
+Findings:
+- id: F1
+  severity: medium
+  rule: S15
+  path: apps/api/src/modules/application/item/issuance/issuance-report.shared.ts:34
+  evidence: The new clientIpIdentity derives its bucket from getConnInfo, but no test in the delta covers this function or proves that forwarded headers cannot select the bucket. The report limiter is skipped whenever NODE_ENV=test (rate.limit.ts:133), so the existing report route tests cannot verify the new IP bucket.
+  fix: Add a unit test for clientIpIdentity using connection info and a spoofed forwarded header, asserting the trusted remote address determines the key.
+
+Coverage: Reviewed only git diff a88a25ef1..44ac3a96f; checked round 1 dispositions s2 F1, s3 F1/F2, and S06 timeout, plus S15, S11, J03, D14, T07, backend-jobs, backend-testing, and testing policy requirements. Confirmed the account limiter remains alongside the IP limiter, import enqueue recovery uses import_id as the deterministic job id, and channel rows are locked in id order.
+Limitations: Did not run tests or gates, as instructed; round 1 s1 rejections were accepted based on their recorded schema and test evidence.
+
+### Disposition of round 2
+
+- F1 (medium, S15): "no test covers `clientIpIdentity`". **Rejected:** the delta adds `apps/api/src/test/item/issuance/issuance-report-limiter.test.ts`. Lines 17–26 call `clientIpIdentity` through a Hono probe with a connection address and a spoofed `X-Forwarded-For`; they assert the key is `ip:<connection address>` for two different tokens and forwarded headers, and a different key for another address. Lines 28–30 cover the unknown-address fallback; lines 32–42 check that all eight report routes chain the per-account and the per-IP limiter. Sent to the reviewer as round 3 on the same SHA.
