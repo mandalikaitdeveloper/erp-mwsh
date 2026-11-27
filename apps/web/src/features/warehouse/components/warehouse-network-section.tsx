@@ -55,7 +55,7 @@ export function WarehouseNetworkSection({ warehouse }: Props) {
                 <div className="flex flex-col items-center gap-1 py-1 lg:pt-10">
                     <ArrowDown aria-hidden="true" className="size-4 text-muted-foreground lg:hidden" />
                     <ArrowRight aria-hidden="true" className="hidden size-4 text-muted-foreground lg:block" />
-                    <span className="max-w-48 truncate rounded-md border border-primary/25 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">
+                    <span className="max-w-48 break-words text-center rounded-md border border-primary/25 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">
                         {warehouse.name}
                     </span>
                     <ArrowDown aria-hidden="true" className="size-4 text-muted-foreground lg:hidden" />
@@ -110,11 +110,11 @@ function WarehouseItems({ items, canRead }: { items: LinkedWarehouse[]; canRead:
                 <li key={item.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
                     {/* The link needs the global read key; a scoped reader sees the name as text (supply ui.md). */}
                     {canRead ? (
-                        <Link to="/warehouse/$slug" params={{ slug: item.slug }} className="min-w-0 truncate text-sm font-semibold text-foreground hover:text-primary hover:underline">
+                        <Link to="/warehouse/$slug" params={{ slug: item.slug }} className="min-w-0 break-words text-sm font-semibold text-foreground hover:text-primary hover:underline">
                             {item.name}
                         </Link>
                     ) : (
-                        <span className="min-w-0 truncate text-sm font-semibold text-foreground">{item.name}</span>
+                        <span className="min-w-0 break-words text-sm font-semibold text-foreground">{item.name}</span>
                     )}
                     <span className="flex shrink-0 flex-wrap justify-end gap-1">
                         {item.type.map((type) => (
@@ -135,8 +135,9 @@ function OutletGroup({ outlets }: { outlets: NonNullable<ResponseWarehouseDTO["o
             <ul className="flex flex-col gap-2">
                 {outlets.map((outlet) => (
                     <li key={outlet.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-foreground">{outlet.name}</span>
+                        {/* The user reads the outlet name, so it wraps instead of truncating (list-and-table.md → Wrapping). */}
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                            <span className="break-words text-sm font-semibold text-foreground">{outlet.name}</span>
                             <span className="shrink-0 font-mono text-[10px] uppercase text-muted-foreground">{outlet.code}</span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
