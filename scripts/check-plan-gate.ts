@@ -5,6 +5,8 @@
 //   bun run check:plan-gate
 // Design: docs/architecture/0018-agent-plan-gate-check.md.
 
+import { currentBaseRef } from "./base-branch";
+
 /** One non-merge commit of the first-parent line, oldest first. */
 export interface GateCommit {
     sha: string;
@@ -128,7 +130,7 @@ function option(name: string): string | undefined {
 if (import.meta.main) {
     try {
         const head = option("--head") ?? "HEAD";
-        const base = option("--base") ?? git(["merge-base", "origin/main", head], process.cwd()).trim();
+        const base = option("--base") ?? git(["merge-base", currentBaseRef(process.cwd()), head], process.cwd()).trim();
         const errors = checkPlanGate(collectCommits(base, head));
         for (const error of errors) console.error(`✗ ${error}`);
         if (errors.length > 0) {
@@ -139,7 +141,7 @@ if (import.meta.main) {
         console.log(`plan-gate: ok (${base.slice(0, 9)}..${head})`);
     } catch (error) {
         console.error(`plan-gate: ${error instanceof Error ? error.message : String(error)}`);
-        console.error("Pass --base <sha> when origin/main is not available.");
+        console.error("Pass --base <sha> when the PR base (origin/staging or origin/main, flow §2.0.1) is not available.");
         process.exit(1);
     }
 }
