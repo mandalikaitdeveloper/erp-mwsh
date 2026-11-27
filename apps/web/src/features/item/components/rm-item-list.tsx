@@ -20,7 +20,7 @@ interface RmPanelState {
 export function RmItemList({ state }: { state: ItemListState }) {
   const list = useRmItems(state.query);
   // A confirmed save whose refetch failed shows its notice here, and the generic list error waits (DS-M07).
-  const refresh = useItemRefreshNotice("rm", () => list.refetch());
+  const refresh = useItemRefreshNotice(() => list.refetch());
   // The whole Trash count is read only while a filter narrows Sampah (DS-B06).
   const trashCount = useRmTrashTotal(state.view === "trash" && state.hasFilters);
   const actions = useActionRmItem();
@@ -62,6 +62,7 @@ export function RmItemList({ state }: { state: ItemListState }) {
           key={panel.item?.id ?? "create"}
           item={panel.item}
           onClose={() => setPanel({ open: false, item: null })}
+          onSavedRefreshFailed={refresh.reportSavedRefreshFailed}
         />
       )}
     </>

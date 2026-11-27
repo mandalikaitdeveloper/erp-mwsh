@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 function renderCreate(onClose = vi.fn()) {
-  render(<RmItemFormSheet item={null} onClose={onClose} />);
+  render(<RmItemFormSheet item={null} onClose={onClose} onSavedRefreshFailed={vi.fn()} />);
   return onClose;
 }
 
@@ -91,7 +91,7 @@ function editRow(version: number) {
 }
 
 function renderEdit(onClose = vi.fn()) {
-  render(<RmItemFormSheet item={editRow(3)} onClose={onClose} />);
+  render(<RmItemFormSheet item={editRow(3)} onClose={onClose} onSavedRefreshFailed={vi.fn()} />);
   return onClose;
 }
 
@@ -359,8 +359,8 @@ describe("RM edit side panel", () => {
 
   it("sends the version the panel opened with, not a newer one that arrives while it is open (D12, F-1)", async () => {
     const item = editRow(3);
-    const { rerender } = render(<RmItemFormSheet item={item} onClose={vi.fn()} />);
-    rerender(<RmItemFormSheet item={{ ...item, version: 4 }} onClose={vi.fn()} />);
+    const { rerender } = render(<RmItemFormSheet item={item} onClose={vi.fn()} onSavedRefreshFailed={vi.fn()} />);
+    rerender(<RmItemFormSheet item={{ ...item, version: 4 }} onClose={vi.fn()} onSavedRefreshFailed={vi.fn()} />);
 
     submitEdit();
 

@@ -2,7 +2,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FgBuilderForm } from "@/features/item/fg/builder/components/fg-builder-form";
-import { itemRefreshFailureAtom } from "@/features/item/item-refresh-notice";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useFormFgItem } from "@/features/item/fg/use.fg";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
@@ -18,6 +17,7 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
   reload: vi.fn(),
   refreshAfterSave: vi.fn(async () => true),
+  savedRefreshFailed: vi.fn(),
   navigate: vi.fn(),
   permissions: [] as string[],
   blockOptions: undefined as undefined | { shouldBlockFn: () => boolean },
@@ -96,7 +96,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  getDefaultStore().set(itemRefreshFailureAtom, null);
 });
 
 function lostAnswer() {
@@ -105,13 +104,13 @@ function lostAnswer() {
 
 function renderCreate() {
   const onClose = vi.fn();
-  render(<FgBuilderForm item={null} onClose={onClose} />);
+  render(<FgBuilderForm item={null} onClose={onClose} onSavedRefreshFailed={state.savedRefreshFailed} />);
   return onClose;
 }
 
 function renderEdit() {
   const onClose = vi.fn();
-  render(<FgBuilderForm item={itemRow({ id: GOR_ID, version: 3 })} onClose={onClose} />);
+  render(<FgBuilderForm item={itemRow({ id: GOR_ID, version: 3 })} onClose={onClose} onSavedRefreshFailed={state.savedRefreshFailed} />);
   return onClose;
 }
 
@@ -226,10 +225,7 @@ describe("DS-M07 refresh failure after a confirmed create (FG Builder)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(getDefaultStore().get(itemRefreshFailureAtom)).toEqual({
-      type: "fg",
-      message: "Produk GOR-30 tersimpan. Data terbaru gagal dimuat.",
-    });
+    expect(state.savedRefreshFailed).toHaveBeenCalledWith("Produk GOR-30 tersimpan. Data terbaru gagal dimuat.");
     expect(getDefaultStore().get(errorAtom)).toBe(toastBefore);
   });
 });

@@ -3,6 +3,7 @@ import { RequestReportFgItemSchema } from "@erp/shared/item/item.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { openCreatePanel, openEditPanel } from "@/features/item/fg/builder/builder-search";
+import { FgBuilderPanelHost } from "@/features/item/fg/builder/components/fg-builder-panel-host";
 import { useActionFgItem, useActionFgItemReport, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { useItemRefreshNotice } from "@/features/item/item-refresh-notice";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -15,7 +16,7 @@ export function FgItemList({ state }: { state: ItemListState }) {
   const navigate = useNavigate({ from: "/item/fg/" });
   const list = useFgItems(state.query);
   // A confirmed save whose refetch failed shows its notice here, and the generic list error waits (DS-M07).
-  const refresh = useItemRefreshNotice("fg", () => list.refetch());
+  const refresh = useItemRefreshNotice(() => list.refetch());
   // The whole Trash count is read only while a filter narrows Sampah (DS-B06).
   const trashCount = useFgTrashTotal(state.view === "trash" && state.hasFilters);
   const actions = useActionFgItem();
@@ -27,28 +28,31 @@ export function FgItemList({ state }: { state: ItemListState }) {
     printPdf: (body) => report.printPdf(RequestReportFgItemSchema.parse(body)),
   };
 
-  // FG items are created and edited only on the FG Builder page (BR19).
+  // FG items are created and edited only in the FG Builder side panel, opened by the URL (BR19).
   return (
-    <ItemListScreen
-      type="fg"
-      state={state}
-      items={list.data?.items ?? []}
-      total={list.data?.total}
-      trashTotal={state.hasFilters ? trashCount.data?.total : list.data?.total}
-      isLoading={list.isLoading}
-      isError={list.isError && !refresh.failed}
-      isFetching={list.isFetching}
-      onRefresh={() => void list.refetch()}
-      refreshNotice={refresh.notice}
-      actions={actions}
-      report={fgReport}
-      headerAction={(
-        <Can perm={PERMISSIONS.item.fgWrite}>
-          <Button onClick={() => void navigate({ search: openCreatePanel })}>Tambah</Button>
-        </Can>
-      )}
-      onCreate={() => void navigate({ search: openCreatePanel })}
-      onEdit={(row) => void navigate({ search: openEditPanel(row.id) })}
-    />
+    <>
+      <ItemListScreen
+        type="fg"
+        state={state}
+        items={list.data?.items ?? []}
+        total={list.data?.total}
+        trashTotal={state.hasFilters ? trashCount.data?.total : list.data?.total}
+        isLoading={list.isLoading}
+        isError={list.isError && !refresh.failed}
+        isFetching={list.isFetching}
+        onRefresh={() => void list.refetch()}
+        refreshNotice={refresh.notice}
+        actions={actions}
+        report={fgReport}
+        headerAction={(
+          <Can perm={PERMISSIONS.item.fgWrite}>
+            <Button onClick={() => void navigate({ search: openCreatePanel })}>Tambah</Button>
+          </Can>
+        )}
+        onCreate={() => void navigate({ search: openCreatePanel })}
+        onEdit={(row) => void navigate({ search: openEditPanel(row.id) })}
+      />
+      <FgBuilderPanelHost onSavedRefreshFailed={refresh.reportSavedRefreshFailed} />
+    </>
   );
 }

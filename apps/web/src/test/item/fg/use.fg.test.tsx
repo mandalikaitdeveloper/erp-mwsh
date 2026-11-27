@@ -108,25 +108,26 @@ describe("useFgItem", () => {
 describe("useFormFgItem", () => {
     it("create sends the body once, toasts, and invalidates FG and category keys", async () => {
         const body = { sku: "GOR-30", name: "Gordon 30", category: "Parfum", unit: "Botol", status: "ACTIVE" as const, size: 30, gender: "UNISEX" as const };
-        vi.mocked(fgService.create).mockResolvedValueOnce({ id: ITEM_ID } as never);
+        vi.mocked(fgService.create).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30" } as never);
         const { result, store, invalidate } = setup(() => useFormFgItem());
 
         await act(async () => { await result.current.create.mutateAsync(body); });
 
         expect(vi.mocked(fgService.create).mock.calls).toEqual([[body]]);
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item FG" });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Tambah Item FG", message: "Produk GOR-30 ditambahkan" });
         expectFgKeysInvalidated(invalidate);
         expectSaveLookupsInvalidated(invalidate);
     });
 
     it("update passes the id and the versioned body to the service", async () => {
         const body: RequestUpdateFgItemDTO = { name: "Gordon 30 B", category: "Parfum", unit: "Botol", status: "ACTIVE", size: 30, gender: "UNISEX", version: 3 };
-        vi.mocked(fgService.update).mockResolvedValueOnce({ id: ITEM_ID, version: 4 } as never);
-        const { result, invalidate } = setup(() => useFormFgItem());
+        vi.mocked(fgService.update).mockResolvedValueOnce({ id: ITEM_ID, sku: "GOR-30", version: 4 } as never);
+        const { result, store, invalidate } = setup(() => useFormFgItem());
 
         await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
 
         expect(vi.mocked(fgService.update).mock.calls).toEqual([[ITEM_ID, body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Item FG", message: "Produk GOR-30 diperbarui" });
         expectFgKeysInvalidated(invalidate);
         expectSaveLookupsInvalidated(invalidate);
     });

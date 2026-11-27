@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useSetAtom } from "jotai";
 import { useForm, type FieldErrors, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
@@ -18,7 +17,7 @@ import {
   staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
 } from "@/features/item/item-messages";
 import { useCheckItemData } from "@/features/item/use-check-item-data";
-import { itemRefreshFailureAtom, savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
+import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
 import { useItemPanelGuard } from "@/features/item/use-item-panel-guard";
 import { useFormFgItem } from "../../use.fg";
 import { FgBuilderFormSchema, type FgBuilderFormValues } from "../builder.schema";
@@ -45,6 +44,8 @@ interface FgBuilderFormProps {
   item: ResponseItemDTO | null;
   /** Closes the panel after a save or on a confirmed close. The form asks first when it has changes. */
   onClose: () => void;
+  /** Reports a confirmed save whose list refetch failed; the list container shows the notice (DS-M07). */
+  onSavedRefreshFailed: (message: string) => void;
 }
 
 /**
@@ -52,9 +53,8 @@ interface FgBuilderFormProps {
  * Only Tambah or Simpan on Tinjau saves (QA A1, A2). The panel asks before it drops changes (DS-O05).
  * A lost save answer keeps the steps read-only until "Kirim Ulang" or a close (DS-M07).
  */
-export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
+export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilderFormProps) {
   const { create, update, reload, refreshAfterSave } = useFormFgItem();
-  const setRefreshFailure = useSetAtom(itemRefreshFailureAtom);
   const [step, setStep] = useState<FgBuilderStep>("identitas");
   const [formMessage, setFormMessage] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ItemSaveOutcome>(IDLE);
@@ -140,7 +140,7 @@ export function FgBuilderForm({ item, onClose }: FgBuilderFormProps) {
       // The save is confirmed. A failed list refetch goes to the list as a notice, never as an error toast (DS-M07).
       const refreshed = await refreshAfterSave();
       if (!refreshed) {
-        setRefreshFailure({ type: "fg", message: savedRefreshFailedMessage("Produk", loadedItem ? loadedItem.sku : input.sku) });
+        onSavedRefreshFailed(savedRefreshFailedMessage("Produk", loadedItem ? loadedItem.sku : input.sku));
       }
       // The save is ours: the guard must not ask about the data it just saved.
       guard.allowLeave();

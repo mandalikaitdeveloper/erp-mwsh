@@ -62,16 +62,16 @@ export function useFormRmItem() {
 
   const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateRmItemDTO>({
     mutationFn: (body) => rmService.create(body),
-    onSuccess: () => {
-      setNotif({ title: "Tambah Item RM", message: "Item RM ditambahkan" });
+    onSuccess: (item) => {
+      setNotif({ title: "Tambah Item RM", message: `Bahan baku ${item.sku} ditambahkan` });
       invalidate(UNIT_PICKER_KEY);
     },
   });
 
   const update = useMutation<ResponseItemDTO, ApiClientError, { id: string; body: RequestUpdateRmItemDTO }>({
     mutationFn: ({ id, body }) => rmService.update(id, body),
-    onSuccess: () => {
-      setNotif({ title: "Ubah Item RM", message: "Item RM diperbarui" });
+    onSuccess: (item) => {
+      setNotif({ title: "Ubah Item RM", message: `Bahan baku ${item.sku} diperbarui` });
       invalidate(UNIT_PICKER_KEY);
     },
   });
