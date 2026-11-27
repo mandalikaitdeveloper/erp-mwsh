@@ -1,10 +1,15 @@
+import { Link, useNavigate } from "@tanstack/react-router";
 import { RequestReportFgItemSchema } from "@erp/shared/item/item.schema";
+import { Can } from "@/components/auth/can";
+import { Button } from "@/components/ui/button";
 import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
+import { PERMISSIONS } from "@/shared/permissions";
 import { ItemListScreen, type ItemListReport } from "./item-list-screen";
 import type { ItemListState } from "./item-list-state";
 
 /** FG list container: reads the Finish Goods hooks and hands the data to the shared screen. */
 export function FgItemList({ state }: { state: ItemListState }) {
+  const navigate = useNavigate();
   const list = useFgItems(state.query);
   const actions = useActionFgItem();
   const report = useActionFgItemReport();
@@ -15,6 +20,7 @@ export function FgItemList({ state }: { state: ItemListState }) {
     printPdf: (body) => report.printPdf(RequestReportFgItemSchema.parse(body)),
   };
 
+  // FG items are created and edited only on the FG Builder page (BR19).
   return (
     <ItemListScreen
       type="fg"
@@ -27,6 +33,14 @@ export function FgItemList({ state }: { state: ItemListState }) {
       onRefresh={() => void list.refetch()}
       actions={actions}
       report={fgReport}
+      headerAction={(
+        <Can perm={PERMISSIONS.item.fgWrite}>
+          <Button asChild>
+            <Link to="/item/fg/builder">Tambah</Link>
+          </Button>
+        </Can>
+      )}
+      onEdit={(row) => void navigate({ to: "/item/fg/builder", search: { id: row.id } })}
     />
   );
 }
