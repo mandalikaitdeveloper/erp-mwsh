@@ -1,6 +1,8 @@
+import type { Prisma } from "@prisma/client";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError } from "../../../../lib/errors.js";
+import { isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
 import { ITEM_INCLUDE, itemNotFound, mapItem, type ItemTypeValue } from "./item.shared.js";
 
 // Trash, restore, and Clean Trash of items (BR9). Controllers own the activity log (A04).
@@ -43,25 +45,63 @@ export const trashItem = (type: ItemTypeValue, id: string, actorEmail: string) =
 export const restoreItem = (type: ItemTypeValue, id: string, actorEmail: string) =>
     changeTrashState("RESTORE", type, id, actorEmail);
 
-// BR26: one conditional delete of one item of the type in Trash. A count of 0 means 404 or 409.
+// BR26, BR13: one conditional delete of one item of the type in Trash. A count of 0 means 404 or 409.
 // The SKU is free again afterwards (BR2). A live item or an item of the other type stays.
-export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promise<{ sku: string }> =>
-    prisma.$transaction(async (tx) => {
-        const rows = await tx.$queryRaw<Array<{ sku: string }>>`
-            DELETE FROM items
-            WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL
-            RETURNING sku`;
-        const [deleted] = rows;
-        if (deleted) return deleted;
-        const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
-        if (!current || current.type !== type) throw itemNotFound();
-        throw new ConflictError("Item belum ada di Trash", "CONFLICT");
-    });
+// The Restrict FK refuses an item with issuance: P2010 or P2003 maps to 409 ITEM_HAS_ISSUANCE (no count first).
+export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promise<{ sku: string }> => {
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const rows = await tx.$queryRaw<Array<{ sku: string }>>`
+                DELETE FROM items
+                WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL
+                RETURNING sku`;
+            const [deleted] = rows;
+            if (deleted) return deleted;
+            const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
+            if (!current || current.type !== type) throw itemNotFound();
+            throw new ConflictError("Item belum ada di Trash", "CONFLICT");
+        });
+    } catch (error) {
+        if (isPrismaForeignKeyError(error)) {
+            throw new ConflictError(
+                "Item tidak dapat dihapus permanen karena masih memiliki data pengeluaran",
+                "ITEM_HAS_ISSUANCE",
+            );
+        }
+        throw error;
+    }
+};
 
-// One statement deletes and returns the SKUs for the log, so the count matches the rows removed.
+export type CleanTrashResult = { count: number; skipped: number; skus: string[] };
+
+// N6, D14: locks the Trash rows of the type in id order, counts the rows with issuance as `skipped`, and
+// deletes the other locked ids in one statement (its RETURNING gives `count` and the SKUs for the log).
+// A restore of a locked row waits for the commit: it then finds the row gone (404), or restores a skipped
+// row after the answer. The answer describes the locked snapshot. A new issuance row for a trashed item is
+// impossible (BR3); the FK refuses a row that slipped through (409 CONFLICT, mapped by the caller).
+export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemTypeValue): Promise<CleanTrashResult> {
+    const locked = await tx.$queryRaw<Array<{ id: string; has_issuance: boolean }>>`
+        SELECT id, EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance
+        FROM items
+        WHERE type = ${type}::"ItemType" AND deleted_at IS NOT NULL
+        ORDER BY id
+        FOR UPDATE`;
+    const skipped = locked.filter((row) => row.has_issuance).length;
+    const ids = locked.filter((row) => !row.has_issuance).map((row) => row.id);
+    if (ids.length === 0) return { count: 0, skipped, skus: [] };
+    const rows = await tx.$queryRaw<Array<{ sku: string }>>`
+        DELETE FROM items WHERE id = ANY(${ids}::text[]) RETURNING sku`;
+    return { count: rows.length, skipped, skus: rows.map((row) => row.sku).sort() };
+}
+
 // The SKU is free again afterwards (BR2). Other types and live items stay.
-export const cleanItemTrash = async (type: ItemTypeValue): Promise<{ count: number; skus: string[] }> => {
-    const rows = await prisma.$queryRaw<Array<{ sku: string }>>`
-        DELETE FROM items WHERE type = ${type}::"ItemType" AND deleted_at IS NOT NULL RETURNING sku`;
-    return { count: rows.length, skus: rows.map((row) => row.sku).sort() };
+export const cleanItemTrash = async (type: ItemTypeValue): Promise<CleanTrashResult> => {
+    try {
+        return await prisma.$transaction((tx) => cleanItemTrashIn(tx, type), { maxWait: 10_000, timeout: 60_000 });
+    } catch (error) {
+        if (isPrismaForeignKeyError(error)) {
+            throw new ConflictError("Sampah item berubah saat dibersihkan, coba lagi", "CONFLICT");
+        }
+        throw error;
+    }
 };

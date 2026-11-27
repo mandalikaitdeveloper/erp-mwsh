@@ -61,8 +61,8 @@ const withSkus = (head: string, skus: readonly string[]): string => {
 export const describeBulkOthers = (type: ResponseItemDTO["type"], isOthers: boolean, skus: string[]): string =>
     withSkus(`Set Others ${isOthers ? "on" : "off"} on ${skus.length} ${type} items`, skus);
 
-export const describeCleanTrash = (type: ResponseItemDTO["type"], count: number, skus: string[]): string =>
-    withSkus(`Cleaned ${count} ${type} items from Trash`, skus);
+export const describeCleanTrash = (type: ResponseItemDTO["type"], count: number, skus: string[], skipped = 0): string =>
+    withSkus(`Cleaned ${count} ${type} items from Trash${skipped > 0 ? `, skipped ${skipped} with issuance` : ""}`, skus);
 
 export const describeBulkStatus = (
     type: ResponseItemDTO["type"],
