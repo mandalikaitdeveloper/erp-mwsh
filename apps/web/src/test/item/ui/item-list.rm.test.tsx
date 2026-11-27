@@ -1,0 +1,261 @@
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ItemListPage } from "@/features/item/components/item-list-page";
+import { useItemCategories } from "@/features/item/category/use-item-categories";
+import { useActionRmItem, useActionRmItemReport, useRmItems } from "@/features/item/rm/use.rm";
+import { validateItemListSearch } from "@/features/item/item-search";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import { PERMISSIONS } from "@/shared/permissions";
+import { CATEGORIES, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
+
+const state = vi.hoisted(() => ({
+  search: {} as Record<string, unknown>,
+  permissions: [] as string[],
+  navigate: vi.fn(),
+}));
+
+// The router returns the search after the route's validateSearch, so the mock does the same.
+vi.mock("@tanstack/react-router", () => ({
+  useSearch: () => validateItemListSearch(state.search),
+  useNavigate: () => state.navigate,
+  Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => <a href={to} {...rest}>{children}</a>,
+}));
+vi.mock("@/features/auth/use.permissions", () => ({
+  usePermissions: () => ({
+    has: (key: string) => state.permissions.includes(key),
+    hasAny: (keys: string[]) => keys.some((key) => state.permissions.includes(key)),
+    hasAll: (keys: string[]) => keys.every((key) => state.permissions.includes(key)),
+  }),
+}));
+vi.mock("@/features/item/rm/use.rm", () => ({
+  useRmItems: vi.fn(),
+  useActionRmItem: vi.fn(),
+  useActionRmItemReport: vi.fn(),
+}));
+vi.mock("@/features/item/category/use-item-categories", () => ({
+  useItemCategories: vi.fn(),
+}));
+vi.mock("@/features/master/unit/use.unit-picker", () => ({
+  useUnitSelector: vi.fn(),
+}));
+
+const RM_ID = "9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a";
+const BOTOL = "BOTOL KACA 30 ML";
+const UNITS = [{ id: 2, slug: "box", name: "BOX" }, { id: 1, slug: "pcs", name: "PCS" }];
+
+const rmRow = () => itemRow({
+  id: RM_ID,
+  sku: "BTL-30",
+  type: "RM",
+  name: BOTOL,
+  category: { id: 2, slug: "botol", name: "Botol" },
+  unit: "PCS",
+  size: null,
+  gender: null,
+  min_stock: 12,
+  is_others: true,
+});
+
+const actions = {
+  trash: mutationStub(vi.fn(async (_id: string) => ({}))),
+  restore: mutationStub(vi.fn(async (_id: string) => ({}))),
+  cleanTrash: mutationStub(vi.fn(async () => ({ count: 0 }))),
+  bulkStatus: mutationStub(vi.fn(async (_body: { ids: string[]; status: string }) => ({ count: 0 }))),
+  bulkOthers: mutationStub(vi.fn(async (_body: { ids: string[]; is_others: boolean }) => ({ count: 0 }))),
+  permanentDelete: mutationStub(vi.fn(async (_id: string) => ({ count: 1 }))),
+};
+
+function openRowMenu(name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih Aksi untuk ${name}` }), { button: 0, ctrlKey: false });
+}
+
+function rmRowOf(index: number) {
+  return itemRow({
+    id: `00000000-0000-4000-8000-00000000010${index}`,
+    sku: `BTL-${index}`,
+    type: "RM",
+    name: `BOTOL ${index}`,
+    category: { id: 2, slug: "botol", name: "Botol" },
+    unit: "PCS",
+    size: null,
+    gender: null,
+    min_stock: 12,
+    is_others: false,
+  });
+}
+
+function renderRm() {
+  return render(<ItemListPage type="rm" />);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.search = {};
+  state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmDelete];
+  vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([rmRow()])) as unknown as ReturnType<typeof useRmItems>);
+  vi.mocked(useActionRmItem).mockReturnValue(actions as unknown as ReturnType<typeof useActionRmItem>);
+  vi.mocked(useActionRmItemReport).mockReturnValue(
+    { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false } as unknown as ReturnType<typeof useActionRmItemReport>,
+  );
+  vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
+  vi.mocked(useUnitSelector).mockReturnValue(
+    queryStub({ items: UNITS, total: UNITS.length, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
+  );
+});
+
+afterEach(cleanup);
+
+describe("print and column picker, RM (BR25, AC27)", () => {
+  it("prints all RM rows with the RM columns: min_stock in, size and gender out", () => {
+    const rmReport = { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false };
+    vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
+    renderRm();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+
+    expect(screen.getByRole("checkbox", { name: "Stok Minimum" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Ukuran" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Gender" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+    expect(rmReport.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: ["sku", "name", "category", "unit", "status", "min_stock", "is_others", "description"],
+      query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
+    });
+  });
+});
+
+describe("AC9 RM list rows (BR8)", () => {
+  it("renders the RM fields of a row with its new category name", () => {
+    renderRm();
+
+    expect(useRmItems).toHaveBeenCalledWith({ view: "main", page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" });
+    const row = screen.getByText("BTL-30").closest("tr") as HTMLElement;
+    expect(within(row).getByText(BOTOL)).toBeTruthy();
+    expect(within(row).getByText("Botol")).toBeTruthy();
+    expect(within(row).getByText("PCS")).toBeTruthy();
+    expect(within(row).getByText("12")).toBeTruthy();
+    expect(within(row).getByText("Ya")).toBeTruthy();
+    expect(within(row).getByText("Active")).toBeTruthy();
+  });
+
+  it("moves an RM item to Trash after the confirm dialog", async () => {
+    renderRm();
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih Aksi untuk ${BOTOL}` }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+
+    expect(actions.trash.mutateAsync).toHaveBeenCalledWith(RM_ID);
+  });
+});
+
+describe("AC24 bulk Others (BR22)", () => {
+  it("sets Others on for the three selected RM items in one request", async () => {
+    state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmWrite];
+    const rows = [rmRowOf(1), rmRowOf(2), rmRowOf(3)];
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf(rows)) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    // Query the row boxes again for each click: a selection re-renders the table and replaces the nodes.
+    rows.forEach((_row, index) => {
+      fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[index]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tandai Others" }));
+
+    expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: rows.map((row) => row.id), is_others: true });
+  });
+
+  it("sets Others off for the selected RM item with Batal Others", () => {
+    state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmWrite];
+    renderRm();
+
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Batal Others" }));
+
+    expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: [RM_ID], is_others: false });
+  });
+});
+
+describe("AC28 Hapus Permanen in Sampah (BR26)", () => {
+  it("deletes an RM item permanently from Sampah after the confirm dialog", async () => {
+    state.search = { view: "trash" };
+    renderRm();
+
+    openRowMenu(BOTOL);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Permanen" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(`Hapus permanen "${BOTOL}" (BTL-30)? SKU-nya bisa dipakai lagi.`)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus Permanen" }));
+
+    expect(actions.permanentDelete.mutateAsync).toHaveBeenCalledWith(RM_ID);
+  });
+
+  it("does not offer Hapus Permanen for a live RM item", async () => {
+    renderRm();
+
+    openRowMenu(BOTOL);
+    await screen.findByRole("menuitem", { name: "Hapus" });
+
+    expect(screen.queryByRole("menuitem", { name: "Hapus Permanen" })).toBeNull();
+  });
+});
+
+describe("AC29 RM filters and URL fallback (BR27)", () => {
+  it("sends the Satuan and Others filters, opens page 1 for ?page=abc, and sends no FG-only filter", () => {
+    state.search = { unit_id: "2", is_others: "false", page: "abc", size: "4" };
+    renderRm();
+
+    const query = vi.mocked(useRmItems).mock.calls[0]?.[0];
+    expect(query).toEqual(expect.objectContaining({ unit_id: 2, is_others: false, page: 1 }));
+    expect(query).not.toHaveProperty("size");
+  });
+
+  it("shows no Ukuran filter on the RM list (BR27)", () => {
+    renderRm();
+
+    expect(screen.queryByRole("combobox", { name: "Ukuran" })).toBeNull();
+  });
+});
+
+describe("empty states of filters and tabs (DS-W05)", () => {
+  it("shows the filter empty state with Atur Ulang when the filters match nothing", () => {
+    state.search = { is_others: "true" };
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    const emptyState = screen.getByRole("heading", { name: "Bahan Baku Tidak Ditemukan" }).parentElement as HTMLElement;
+    expect(within(emptyState).getByRole("button", { name: "Atur Ulang" })).toBeTruthy();
+  });
+
+  it("shows the Discontinue empty headline on the Discontinue tab", () => {
+    state.search = { view: "discontinue" };
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    expect(screen.getByRole("heading", { name: "Belum Ada Bahan Baku Discontinue" })).toBeTruthy();
+  });
+});
+
+describe("empty states (DS-W05)", () => {
+  it("shows the RM empty headline and description", () => {
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    expect(screen.getByRole("heading", { name: "Belum Ada Bahan Baku" })).toBeTruthy();
+    expect(screen.getByText("Tambah item atau import CSV untuk mulai.")).toBeTruthy();
+  });
+
+  it("shows the RM Sampah empty headline without an action", () => {
+    state.search = { view: "trash" };
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    expect(screen.getByRole("heading", { name: "Sampah Bahan Baku Kosong" })).toBeTruthy();
+    expect(screen.getByText("Item yang dihapus muncul di sini.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Kosongkan Sampah" })).toBeNull();
+  });
+});

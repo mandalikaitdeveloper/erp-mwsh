@@ -1,0 +1,142 @@
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import { printTableReportInHost } from "@/lib/utils/print-host";
+import { renderItemReport } from "@/features/item/item-print";
+import type { ApiClientError } from "@/lib/api";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import type {
+  BulkOthersItemDTO,
+  BulkStatusItemDTO,
+  QueryFgItemDTO,
+  RequestCreateFgItemDTO,
+  RequestReportFgItemDTO,
+  RequestUpdateFgItemDTO,
+  ResponseBulkOthersItemDTO,
+  ResponseBulkStatusItemDTO,
+  ResponseCleanTrashItemDTO,
+  ResponseItemDTO,
+  ResponseReportFgItemDTO,
+} from "@erp/shared/item/item.schema";
+import { ITEM_CATEGORY_KEY } from "../category/category.queries";
+import { ITEM_FG_KEY, itemFgQueries } from "./fg.queries";
+import * as fgService from "./fg.service";
+
+// ─── READ ──────────────────────────────────────────────────────────
+export function useFgItems(params: QueryFgItemDTO) {
+  return useQuery(itemFgQueries.list(params));
+}
+
+export function useFgItem(id: string | undefined) {
+  return useQuery({
+    queryKey: itemFgQueries.detail(id ?? "").queryKey,
+    queryFn: id ? itemFgQueries.detail(id).queryFn : skipToken,
+  });
+}
+
+// Every FG write refreshes the FG root and the category lookup: a save can create a category (BR8).
+function useInvalidateItemFg() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: [ITEM_FG_KEY], type: "all" });
+    void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
+  };
+}
+
+// ─── WRITE ─────────────────────────────────────────────────────────
+export function useFormFgItem() {
+  const setNotif = useSetAtom(notificationAtom);
+  const invalidate = useInvalidateItemFg();
+
+  const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateFgItemDTO>({
+    mutationFn: (body) => fgService.create(body),
+    onSuccess: () => {
+      setNotif({ title: "Tambah Item FG", message: "Item FG ditambahkan" });
+      invalidate();
+    },
+  });
+
+  const update = useMutation<ResponseItemDTO, ApiClientError, { id: string; body: RequestUpdateFgItemDTO }>({
+    mutationFn: ({ id, body }) => fgService.update(id, body),
+    onSuccess: () => {
+      setNotif({ title: "Ubah Item FG", message: "Item FG diperbarui" });
+      invalidate();
+    },
+  });
+
+  return { create, update };
+}
+
+// ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
+export function useActionFgItem() {
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const invalidate = useInvalidateItemFg();
+
+  const trash = useMutation<ResponseItemDTO, ApiClientError, string>({
+    mutationFn: (id) => fgService.trash(id),
+    onSuccess: () => {
+      setNotif({ title: "Hapus Item FG", message: "Item dipindah ke Sampah" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal memindahkan item ke Sampah" }),
+  });
+
+  const restore = useMutation<ResponseItemDTO, ApiClientError, string>({
+    mutationFn: (id) => fgService.restore(id),
+    onSuccess: () => {
+      setNotif({ title: "Pulihkan Item FG", message: "Item dipulihkan" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal memulihkan item" }),
+  });
+
+  const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
+    mutationFn: () => fgService.cleanTrash(),
+    onSuccess: () => {
+      setNotif({ title: "Kosongkan Sampah", message: "Sampah item FG dikosongkan" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal mengosongkan Sampah" }),
+  });
+
+  const bulkStatus = useMutation<ResponseBulkStatusItemDTO, ApiClientError, BulkStatusItemDTO>({
+    mutationFn: (body) => fgService.bulkStatus(body),
+    onSuccess: () => {
+      setNotif({ title: "Ubah Status Item FG", message: "Status item diubah" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal mengubah status item" }),
+  });
+
+  const bulkOthers = useMutation<ResponseBulkOthersItemDTO, ApiClientError, BulkOthersItemDTO>({
+    mutationFn: (body) => fgService.bulkOthers(body),
+    onSuccess: () => {
+      setNotif({ title: "Tandai Others", message: "Others item diubah" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal mengubah Others item" }),
+  });
+
+  const permanentDelete = useMutation<{ count: number }, ApiClientError, string>({
+    mutationFn: (id) => fgService.permanentDelete(id),
+    onSuccess: () => {
+      setNotif({ title: "Hapus Permanen", message: "Item dihapus permanen" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal menghapus item secara permanen" }),
+  });
+
+  return { trash, restore, cleanTrash, bulkStatus, bulkOthers, permanentDelete };
+}
+
+// ─── REPORT (export-csv: CSV download and print) ───────────────────
+export function useActionFgItemReport() {
+  return useActionTableReport<RequestReportFgItemDTO, ResponseReportFgItemDTO>({
+    csv: (body) => fgService.reportCsv(body),
+    report: (body) => fgService.report(body),
+    filename: "daftar-item-fg.csv",
+    render: renderItemReport,
+    print: printTableReportInHost,
+  });
+}
