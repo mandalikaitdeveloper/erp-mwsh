@@ -25,14 +25,14 @@ export function FgBuilderStepIdentitas({ control, savedSku }: FgBuilderStepIdent
   return (
     <section aria-label="Identitas" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {savedSku === undefined ? (
-        <InputForm name="sku" control={control} label="SKU" />
+        <InputForm name="sku" control={control} label="SKU" required />
       ) : (
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-sm font-medium text-foreground">SKU</span>
           <span className="break-words text-sm text-foreground">{savedSku}</span>
         </div>
       )}
-      <InputForm name="name" control={control} label="Nama" />
+      <InputForm name="name" control={control} label="Nama" required />
       <EnhancedCreatableCombobox
         name="category"
         label="Kategori"

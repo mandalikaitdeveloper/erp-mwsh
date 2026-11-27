@@ -162,8 +162,9 @@ function searchOf(call: unknown) {
   return (call as { search: (prev: Record<string, unknown>) => Record<string, unknown> }).search;
 }
 
+// A required field's label carries the mark "*" (DS-O01), so the match is on the label text, not the exact name.
 function typeInto(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(screen.getByLabelText(label, { exact: false }), { target: { value } });
 }
 
 function pickOption(comboboxName: string, optionName: string) {
@@ -422,6 +423,15 @@ describe("AC23 Satuan, Kategori, and Ukuran creatable; all required (BR21)", () 
     expect(await screen.findByText("Kategori wajib diisi")).toBeTruthy();
     expect(currentStep()).toBe("Identitas");
     expect(state.create.mock.calls).toEqual([]);
+  });
+});
+
+describe("DS-O01 required marks on the Identitas step", () => {
+  it("marks SKU and Nama as required on create", () => {
+    renderCreate();
+
+    expect(screen.getByRole("textbox", { name: "SKU*" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Nama*" })).toBeTruthy();
   });
 });
 
