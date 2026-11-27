@@ -66,7 +66,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onT
             />
 
             <Tabs value={activeTab} onValueChange={(value) => onTabChange(value as WarehouseDetailTab)} className="gap-4">
-                <TabsList aria-label="Bagian Gudang" className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-transparent p-0">
+                <TabsList aria-label="Bagian Gudang" className="h-auto w-full flex-wrap justify-start gap-x-1 rounded-none border-b border-border bg-transparent p-0">
                     {tabs.map((value) => (
                         <TabsTrigger
                             key={value}
