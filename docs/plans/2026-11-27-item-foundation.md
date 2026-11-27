@@ -152,3 +152,5 @@ Notes:
 | be | T11 | claude:sonnet | eab58d83e → e1a072150 | Orca `ctx_e92ed50b228b`; 49 new tests RED → GREEN; api gate 0; `src/test/item/` 188 pass; check:parity 0 | succeeded | orchestrator rerun import 49 pass; tests: 413 (5 MiB + 1, 10,001 rows), AB5 before/during/after, parallel executes → one job, SKU race row error, batch rollback, N4 statement count 500 = 50. bodyLimit 5 MiB + 64 KiB for multipart framing, file checked at 5 MiB |
 | launch | T12 | claude:sonnet | e1a072150 | Orca worker `ctx_261b1297d347` | running | – |
 | decision | – | user | – | – | – | N8: Others applies to FG and RM items (correction of a discovery option error). New tasks T25 (be), T26 (fe); docs updated |
+| be | T12 | claude:sonnet | e1a072150 → ac6b3726b | Orca `ctx_261b1297d347`; retention RED → GREEN 11; api gate 0; `src/test/item/` 199 pass; check:parity 0 | succeeded | orchestrator rerun 11 pass; race restore vs retention both orders; mutation without FOR UPDATE makes the race test fail (worker check) |
+| launch | T25 phase A | claude:sonnet | ac6b3726b | Orca worker `ctx_bc34ebfd94eb` | running | schema only |
