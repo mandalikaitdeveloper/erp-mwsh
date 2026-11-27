@@ -94,5 +94,11 @@ QA writes on the dev database `flamboyan` (the user can remove them later):
 1. Supply relation: Produksi (`grm-prd`) supplies Kandangan (`grm-kdn`), through Detail Gudang → Jaringan Pasokan → Gudang yang Dipasok. The coordinator relayed the user approval. Table `warehouse_supplies`, one row.
 2. Transfer `TRF-202611-00001` (RM, Produksi → Kandangan, A10M-F, 2 Baik), status Menunggu Persetujuan Kirim.
 
+Follow-up fixes (user browser check at 1112 px):
+
+- Detail "Barang" table: the column "Barang" is sticky left and "Selisih" (with "Selesaikan Selisih") is sticky right, with `bg-muted` head, `bg-card` body, and a border. Column order and numbers are unchanged. Screenshot of the detail confirms "SELISIH" visible while "Hilang" scrolls under it.
+- List filter row: grid tracks `repeat(auto-fit, minmax(13rem, 1fr))`. Screenshot confirms "Semua Jenis", "Semua Gudang Asal", and "Semua Gudang Tujuan" are fully readable.
+- Re-run: `test:ui src/test/warehouse` 21 files / 196 tests, `src/test/reports` pass, web `check` 0 error, `verify-greps` no hit. No database write.
+
 Not done: no Kirim, Catat Penerimaan, Hapus, or Batalkan was clicked. No push.
 
