@@ -141,3 +141,5 @@ Notes:
 | launch | T10 | claude:sonnet | 1065be9a8 | Orca worker `ctx_c768f14a4c54` | running | adds the per-type report keys (N7) |
 | launch | T16 | claude:haiku | 1206d24bb | Orca worker `ctx_0a5ab82d523d` | running | – |
 | be | T10 | claude:sonnet | 1065be9a8 → ddb1b4699 | Orca `ctx_c768f14a4c54`; shared RED → GREEN 21; report RED 24 fail → GREEN 26; api gate, shared gate 0; `src/test/item/` 137 pass; check:parity 0 | succeeded, fix sent | checked against export-csv: 409 for a stale SELECTED id is the skill rule (spec said exclude: our error); cap must be 400 not 413 (api.md error, fixed 7c86fddc2); plain `'` prefix does not round-trip (BR11) → reversible marker. Fix dispatch sent; S15 rate limit left to the security checkpoint |
+| be fix | T10 | claude:sonnet | ddb1b4699 → eab58d83e | Orca `ctx_6367a45204ef`; shared import RED → 11 pass; report RED → 28 pass; gates 0; `src/test/item/` 139 pass | succeeded | orchestrator rerun report 28 pass; round trip `=SUM(A1)`, `@cat`, `-note` unchanged; cap 400 with the standard message |
+| launch | T11 | claude:sonnet | eab58d83e | Orca worker `ctx_e92ed50b228b` | running | – |
