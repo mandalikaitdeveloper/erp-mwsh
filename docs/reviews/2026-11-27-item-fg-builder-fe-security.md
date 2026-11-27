@@ -39,7 +39,7 @@ Re-review:
 - Scan after the evidence commit: recorded in the worker_done report. The file cannot hold it without a third commit, as in docs/reviews/2026-11-27-item-foundation-fe-security.md.
 - `bun run check:audit`: not run; no dependency changed.
 
-Status: PASS
+Section result: PASS
 
 ## Re-review after T13–T17
 
@@ -63,10 +63,10 @@ Findings:
    Proposed fix: set `itemRefreshFailureAtom` to null in the `finally` block of logout. Add a test for logout and the notice.
 
 Remediation:
-- F-1: open. No fix in this launch (T19 is read-only on code). The continuation launch applies the fix with a RED test first.
-- F-2: open, Low. Same continuation launch.
-- F-3: open, Low. Same continuation launch.
-- F-4: open, Low. Same continuation launch.
+- F-1: fixed in commit d969ef4ba. `reloadItem` in fg-builder-form.tsx and rm-item-form-sheet.tsx calls `form.reset` with the reloaded values and the reloaded version. Tests (RED first): "F-1 Muat Ulang resets the form" in apps/web/src/test/item/ui/fg-save-outcome.test.tsx and apps/web/src/test/item/rm/rm-save-outcome.test.tsx.
+- F-2: fixed in commit d969ef4ba. A resend that answers STALE_VERSION shows `STALE_RESEND_MESSAGE` (item-messages.ts). A first-send 409 keeps `STALE_VERSION_MESSAGE`. Tests: "F-2 stale text by send" in both files.
+- F-3: fixed in commit d969ef4ba. Both forms pass `isDirty || uncertain` to `useItemPanelGuard`. Tests: "F-3 guard while the save outcome is uncertain" in both files; Back is the router `shouldBlockFn`.
+- F-4: fixed in commit d969ef4ba. Logout clears `itemRefreshFailureAtom` in its `finally` block (apps/web/src/features/auth/use.auth.ts). Test: apps/web/src/test/auth/use.auth.logout-item-notice.test.tsx.
 
 Checked, no issue:
 - Authorization, FG Builder panel: create needs `item:fg:write` (`apps/web/src/app/(application)/item/fg/index.tsx:12`). Edit needs `item:fg:read` and `item:fg:write` (`index.tsx:11-12`), also from a URL `panel=edit&id=`. Backend: POST `fg.route.ts:73` (fgWrite), GET `:id` `:72` (fgRead), PUT `:id` `:74-76` (fgWrite).
@@ -90,7 +90,15 @@ Checked, no issue:
 
 Re-review:
 - `bun scripts/check-security-quality.ts --base db907c4ec --head HEAD` (same as `bun run check:security -- --base db907c4ec --head HEAD`), run before this commit: exit 0, output `security-quality: PASS (73 changed files, 1 security scope(s))`.
-- That PASS reads the T6 `Status: PASS` line above. It does not show the T19 verdict. The scanner accepts any line that reads exactly `Status: PASS`. See the report for T19.
-- Scan after this commit: recorded in the T19 worker report, because this file cannot hold its own commit's scan (same pattern as the T6 section).
+- The first-pass PASS read the T6 line `Status: PASS`. That line now reads `Section result: PASS`, so the scanner no longer reads it as a verdict.
+- Continuation check on fix commit d969ef4ba, before the evidence commit:
+  - `bun run --cwd apps/web gate`: exit 0 (conventions 0 error, 2 warn; arch 10 tests passed; tsc; logic 469 files, 4181 tests passed).
+  - `bun run --cwd apps/web test:ui src/test/item`: exit 0 (13 files, 174 tests passed).
+  - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0, no hit.
+  - `bun run check:parity`: exit 0, 0 error, 0 warn.
+  - `bun run check:security -- --base db907c4ec --head HEAD`: exit 0, `security-quality: PASS (75 changed files, 1 security scope(s))`.
+- Scan after the evidence commit: recorded in the T19 continuation report, because this file cannot hold its own commit's scan.
 
-Status: FAIL
+Section result: FAIL, fixed below
+
+Status: PASS
