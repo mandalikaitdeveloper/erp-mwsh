@@ -10,6 +10,7 @@ import { ACTIVITY_LOG_QUEUE, releaseCleanLock } from './queues/activity-log.queu
 import { bootstrapSheetFailureCleanup, sheetFailureCleanupProcessor } from './queues/sheet-failure-cleanup.processor.js';
 import { createFGSheetSyncWorker } from './modules/application/inventory/fg/sheet/sheet.worker.js';
 import { createFGImportWorker } from './modules/application/inventory/fg/import/queue/import.worker.js';
+import { createItemImportWorker } from './modules/application/item/import/queue/item-import.worker.js';
 import { createRMImportWorker } from './modules/application/inventory/rm/import/queue/rm-import.worker.js';
 import { createSupplierImportWorker } from './modules/application/suppliers/import/queue/supplier-import.worker.js';
 import { createSupplierFragranceImportWorker } from './modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js';
@@ -83,6 +84,7 @@ registerQueue(QUEUES.SHEET_FAILURE_CLEANUP, sheetFailureCleanupProcessor);
 attachWorkerLogging(QUEUES.FG_SHEET_SYNC, createFGSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_IMPORT, createFGImportWorker());
 attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
+attachWorkerLogging(QUEUES.ITEM_IMPORT, createItemImportWorker());
 attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_ISSUANCE_IMPORT, createFGIssuanceImportWorker());
 attachWorkerLogging(QUEUES.RM_ISSUANCE_IMPORT, createRMIssuanceImportWorker());
