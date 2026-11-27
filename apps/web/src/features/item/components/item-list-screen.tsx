@@ -24,6 +24,8 @@ import type { ItemListState, ItemReportQuery } from "./item-list-state";
 import { ItemBulkStatusDialog } from "./item-bulk-status-dialog";
 import { ItemEmptyState, type ItemEmptyKind } from "./item-empty-state";
 import { ItemFilterRow } from "./item-filter-row";
+import { ItemReportColumnPicker } from "./item-report-column-picker";
+import { itemReportColumnKeys, type ItemReportColumnKey } from "./item-report-columns";
 import { ItemColumns } from "./table/columns";
 import type { ItemRowTarget } from "./table/row-actions";
 
@@ -36,13 +38,14 @@ export interface ItemListActions {
   bulkOthers: { mutateAsync: (body: BulkOthersItemDTO) => Promise<unknown>; isPending: boolean };
 }
 
-/** The list sends no columns, so one shape serves the FG and the RM report request (N7). */
+/** One shape serves the FG and the RM report request (N7). The columns come from the picker (BR25). */
 export type ItemReportRequest =
-  | { scope: "ALL"; query: ItemReportQuery }
-  | { scope: "SELECTED"; selected_ids: string[]; query: ItemReportQuery };
+  | { scope: "ALL"; columns: ItemReportColumnKey[]; query: ItemReportQuery }
+  | { scope: "SELECTED"; selected_ids: string[]; columns: ItemReportColumnKey[]; query: ItemReportQuery };
 
 export interface ItemListReport {
   exportCsv: (body: ItemReportRequest) => Promise<void>;
+  printPdf: (body: ItemReportRequest) => Promise<void>;
   isPending: boolean;
 }
 
@@ -99,6 +102,17 @@ export function ItemListScreen({
     dataset: `item.${type}`,
     query: state.reportQuery,
   });
+  // The report columns: all of them by default, in the import order (BR11, BR25).
+  const typeColumnKeys = itemReportColumnKeys(type);
+  const [chosenColumns, setChosenColumns] = useState<ReadonlySet<ItemReportColumnKey>>(() => new Set(typeColumnKeys));
+  const reportColumns = typeColumnKeys.filter((key) => chosenColumns.has(key));
+  const noReportColumns = reportColumns.length === 0;
+  const toggleColumn = (key: ItemReportColumnKey) => setChosenColumns((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   // The ids of the status dialog: the selection (many) or one row. Null means the dialog is closed.
   const [statusIds, setStatusIds] = useState<string[] | null>(null);
@@ -132,12 +146,17 @@ export function ItemListScreen({
     run: async () => { await actions.restore.mutateAsync(row.id); },
   });
 
-  const exportAll = () => void report.exportCsv({ scope: "ALL", query: state.reportQuery });
-  const exportSelected = () => void report.exportCsv({
+  const allBody = (): ItemReportRequest => ({ scope: "ALL", columns: reportColumns, query: state.reportQuery });
+  const selectedBody = (): ItemReportRequest => ({
     scope: "SELECTED",
     selected_ids: selection.selectedIds,
+    columns: reportColumns,
     query: state.reportQuery,
   });
+  const exportAll = () => void report.exportCsv(allBody());
+  const exportSelected = () => void report.exportCsv(selectedBody());
+  const printAll = () => void report.printPdf(allBody());
+  const printSelected = () => void report.printPdf(selectedBody());
 
   const columns = ItemColumns({
     type,
@@ -175,12 +194,15 @@ export function ItemListScreen({
       )}
       selectedReports={(
         <Can perm={perms.read}>
-          <Button size="sm" variant="outline" disabled={report.isPending} onClick={exportSelected}>CSV Terpilih</Button>
+          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={exportSelected}>CSV Terpilih</Button>
+          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={printSelected}>Cetak Terpilih</Button>
         </Can>
       )}
       allReports={(
         <Can perm={perms.read}>
-          <Button size="sm" variant="outline" disabled={report.isPending} onClick={exportAll}>Export CSV</Button>
+          <ItemReportColumnPicker keys={typeColumnKeys} selected={chosenColumns} onToggle={toggleColumn} />
+          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={exportAll}>Export CSV</Button>
+          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={printAll}>Cetak PDF</Button>
         </Can>
       )}
       manageData={has(perms.read) && !isTrash && (

@@ -107,6 +107,26 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+describe("print and column picker, RM (BR25, AC27)", () => {
+  it("prints all RM rows with the RM columns: min_stock in, size and gender out", () => {
+    const rmReport = { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false };
+    vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
+    renderRm();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+
+    expect(screen.getByRole("checkbox", { name: "Stok Minimum" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Ukuran" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Gender" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+    expect(rmReport.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: ["sku", "name", "category", "unit", "status", "min_stock", "is_others", "description"],
+      query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
+    });
+  });
+});
+
 describe("AC9 RM list rows (BR8)", () => {
   it("renders the RM fields of a row with its new category name", () => {
     renderRm();

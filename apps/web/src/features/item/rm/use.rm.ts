@@ -1,6 +1,8 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import { printTableReportInHost } from "@/lib/utils/print-host";
+import { renderItemReport } from "@/features/item/item-print";
 import type { ApiClientError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
@@ -133,6 +135,8 @@ export function useActionRmItemReport() {
   return useActionTableReport<RequestReportRmItemDTO, ResponseReportRmItemDTO>({
     csv: (body) => rmService.reportCsv(body),
     report: (body) => rmService.report(body),
+    render: renderItemReport,
+    print: printTableReportInHost,
     filename: "daftar-item-rm.csv",
   });
 }

@@ -8,7 +8,7 @@ import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { PERMISSIONS } from "@/shared/permissions";
-import { CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
+import { BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
 
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -303,8 +303,16 @@ describe("empty states of filters and tabs (DS-W05)", () => {
   });
 });
 
+const FG_COLUMNS = ["sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description"];
+const FG_COLUMN_LABELS = ["SKU", "Nama", "Kategori", "Satuan", "Status", "Ukuran", "Gender", "Others", "Deskripsi"];
+const LIST_QUERY = { view: "main", sortBy: "updated_at", sortOrder: "desc" };
+
+function uncheckColumns(labels: string[]) {
+  for (const label of labels) fireEvent.click(screen.getByRole("checkbox", { name: label }));
+}
+
 describe("export actions (export-csv)", () => {
-  it("exports all rows of the filter with scope ALL and no paging fields", () => {
+  it("exports all rows of the filter with scope ALL, the default columns and no paging fields", () => {
     renderFg();
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
@@ -312,11 +320,12 @@ describe("export actions (export-csv)", () => {
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
-      query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
+      columns: FG_COLUMNS,
+      query: LIST_QUERY,
     });
   });
 
-  it("exports the selected row with scope SELECTED", () => {
+  it("exports the selected row with scope SELECTED and the default columns", () => {
     renderFg();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
@@ -326,7 +335,80 @@ describe("export actions (export-csv)", () => {
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "SELECTED",
       selected_ids: [GOR_ID],
-      query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
+      columns: FG_COLUMNS,
+      query: LIST_QUERY,
     });
+  });
+
+  it("sends the chosen columns in the CSV export, without the unchecked column", () => {
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    uncheckColumns(["Deskripsi"]);
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+
+    expect(report.exportCsv).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: FG_COLUMNS.filter((key) => key !== "description"),
+      query: LIST_QUERY,
+    });
+  });
+});
+
+describe("print and column picker (BR25, AC27)", () => {
+  it("AC27 prints the 2 selected rows with the 2 chosen columns and scope SELECTED", () => {
+    vi.mocked(useFgItems).mockReturnValue(
+      queryStub(pageOf([itemRow(), itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" })])) as unknown as ReturnType<typeof useFgItems>,
+    );
+    renderFg();
+
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
+    // Query again after the first click: the toolbar changes when a row is selected.
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    uncheckColumns(["Kategori", "Satuan", "Status", "Ukuran", "Gender", "Others", "Deskripsi"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cetak Terpilih" }));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "SELECTED",
+      selected_ids: [GOR_ID, BTL_ID],
+      columns: ["sku", "name"],
+      query: LIST_QUERY,
+    });
+  });
+
+  it("prints all rows with scope ALL, the list filters and the chosen columns", () => {
+    state.search = { search: "GOR" };
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    uncheckColumns(["Deskripsi"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: FG_COLUMNS.filter((key) => key !== "description"),
+      query: { ...LIST_QUERY, search: "GOR" },
+    });
+  });
+
+  it("lists every FG column in the picker with its Indonesian label", () => {
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+
+    for (const label of FG_COLUMN_LABELS) {
+      expect(screen.getByRole("checkbox", { name: label })).toBeTruthy();
+    }
+  });
+
+  it("disables the print and CSV actions when no column is chosen", () => {
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    uncheckColumns(FG_COLUMN_LABELS);
+
+    expect((screen.getByRole("button", { name: "Cetak PDF" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
