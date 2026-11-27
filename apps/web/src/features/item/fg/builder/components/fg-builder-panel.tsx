@@ -11,19 +11,23 @@ interface FgBuilderPanelProps {
   mode: "create" | "edit";
   /** The item to edit. Create has none. */
   id: string | undefined;
+  /** Passed to the form: reports a confirmed save whose list refetch failed (DS-M07). */
+  onSavedRefreshFailed: (message: string) => void;
 }
 
 /**
  * The FG Builder side panel (ui.md → FG Builder). Edit loads the item first. A load failure shows
  * an Alert with "Muat Ulang"; the panel closes without a question, because nothing was entered.
  */
-export function FgBuilderPanel({ mode, id }: FgBuilderPanelProps) {
+export function FgBuilderPanel({ mode, id, onSavedRefreshFailed }: FgBuilderPanelProps) {
   const navigate = useNavigate({ from: "/item/fg/" });
   const close = () => void navigate({ search: closePanelSearch });
   const item = useFgItem(mode === "edit" ? id : undefined);
 
-  if (mode === "create") return <FgBuilderForm item={null} onClose={close} />;
-  if (item.data) return <FgBuilderForm key={item.data.id} item={item.data} onClose={close} />;
+  if (mode === "create") return <FgBuilderForm item={null} onClose={close} onSavedRefreshFailed={onSavedRefreshFailed} />;
+  if (item.data) {
+    return <FgBuilderForm key={item.data.id} item={item.data} onClose={close} onSavedRefreshFailed={onSavedRefreshFailed} />;
+  }
 
   return (
     <FgBuilderPanelShell title="Ubah Produk" onRequestClose={close}>

@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { requirePermission } from "@/features/auth/require-permission";
 import { validateFgListSearch } from "@/features/item/fg/builder/builder-search";
-import { FgBuilderPanelHost } from "@/features/item/fg/builder/components/fg-builder-panel-host";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/item/fg/")({
@@ -15,11 +14,7 @@ export const Route = createFileRoute("/(application)/item/fg/")({
     component: FgItemPage,
 });
 
+// The FG list renders its own FG Builder side panel from the URL (FgItemList).
 function FgItemPage() {
-    return (
-        <>
-            <ItemListPage type="fg" />
-            <FgBuilderPanelHost />
-        </>
-    );
+    return <ItemListPage type="fg" />;
 }

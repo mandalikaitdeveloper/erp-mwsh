@@ -61,16 +61,16 @@ export function useFormFgItem() {
 
   const create = useMutation<ResponseItemDTO, ApiClientError, RequestCreateFgItemDTO>({
     mutationFn: (body) => fgService.create(body),
-    onSuccess: () => {
-      setNotif({ title: "Tambah Item FG", message: "Item FG ditambahkan" });
+    onSuccess: (item) => {
+      setNotif({ title: "Tambah Item FG", message: `Produk ${item.sku} ditambahkan` });
       invalidate();
     },
   });
 
   const update = useMutation<ResponseItemDTO, ApiClientError, { id: string; body: RequestUpdateFgItemDTO }>({
     mutationFn: ({ id, body }) => fgService.update(id, body),
-    onSuccess: () => {
-      setNotif({ title: "Ubah Item FG", message: "Item FG diperbarui" });
+    onSuccess: (item) => {
+      setNotif({ title: "Ubah Item FG", message: `Produk ${item.sku} diperbarui` });
       invalidate();
     },
   });

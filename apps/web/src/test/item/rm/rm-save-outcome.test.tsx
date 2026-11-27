@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDefaultStore } from "jotai";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
-import { itemRefreshFailureAtom } from "@/features/item/item-refresh-notice";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -14,6 +13,7 @@ const state = vi.hoisted(() => ({
   updateAsync: vi.fn(),
   reloadAsync: vi.fn(),
   refreshAfterSave: vi.fn(async () => true),
+  savedRefreshFailed: vi.fn(),
   navigate: vi.fn(),
   permissions: [] as string[],
   blockOptions: undefined as undefined | { shouldBlockFn: () => boolean },
@@ -91,7 +91,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  getDefaultStore().set(itemRefreshFailureAtom, null);
 });
 
 function lostAnswer() {
@@ -116,12 +115,12 @@ function editRow(version: number) {
 }
 
 function renderCreate(onClose = vi.fn()) {
-  render(<RmItemFormSheet item={null} onClose={onClose} />);
+  render(<RmItemFormSheet item={null} onClose={onClose} onSavedRefreshFailed={state.savedRefreshFailed} />);
   return onClose;
 }
 
 function renderEdit(onClose = vi.fn()) {
-  render(<RmItemFormSheet item={editRow(3)} onClose={onClose} />);
+  render(<RmItemFormSheet item={editRow(3)} onClose={onClose} onSavedRefreshFailed={state.savedRefreshFailed} />);
   return onClose;
 }
 
@@ -350,10 +349,7 @@ describe("DS-M07 refresh failure after a confirmed create (RM side panel)", () =
     submitCreate();
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(getDefaultStore().get(itemRefreshFailureAtom)).toEqual({
-      type: "rm",
-      message: "Bahan baku FO-NEW tersimpan. Data terbaru gagal dimuat.",
-    });
+    expect(state.savedRefreshFailed).toHaveBeenCalledWith("Bahan baku FO-NEW tersimpan. Data terbaru gagal dimuat.");
     expect(getDefaultStore().get(errorAtom)).toBe(toastBefore);
   });
 
@@ -364,6 +360,6 @@ describe("DS-M07 refresh failure after a confirmed create (RM side panel)", () =
     submitCreate();
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(getDefaultStore().get(itemRefreshFailureAtom)).toBeNull();
+    expect(state.savedRefreshFailed).not.toHaveBeenCalled();
   });
 });

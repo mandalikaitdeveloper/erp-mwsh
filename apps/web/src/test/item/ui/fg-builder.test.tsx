@@ -142,21 +142,21 @@ function mockItem(overrides: Parameters<typeof itemRow>[0] = {}) {
   );
 }
 
-/** The FG list with the panel host, as the route renders them. */
+/** The FG list. The list renders the panel host, as the list page does. */
 function renderList() {
-  return render(<><ItemListPage type="fg" /><FgBuilderPanelHost /></>);
+  return render(<ItemListPage type="fg" />);
 }
 
 // The panel alone: the list behind it would repeat the SKU and the item code as text.
 function renderCreate() {
   state.search = { panel: "create" };
-  return render(<FgBuilderPanelHost />);
+  return render(<FgBuilderPanelHost onSavedRefreshFailed={vi.fn()} />);
 }
 
 function renderEdit() {
   mockItem({ version: 3 });
   state.search = { panel: "edit", id: GOR_ID };
-  return render(<FgBuilderPanelHost />);
+  return render(<FgBuilderPanelHost onSavedRefreshFailed={vi.fn()} />);
 }
 
 /** The search update that a navigate call passes. The router applies it to the current search. */
@@ -499,7 +499,7 @@ describe("edit version (D12, F-1)", () => {
     await screen.findByText("GOR-30");
     // A refetch while the panel is open moves the server version to 4. The field values stay from mount.
     mockItem({ version: 4 });
-    rerender(<FgBuilderPanelHost />);
+    rerender(<FgBuilderPanelHost onSavedRefreshFailed={vi.fn()} />);
     await goNext("Detail");
     await goTinjau();
     save();
