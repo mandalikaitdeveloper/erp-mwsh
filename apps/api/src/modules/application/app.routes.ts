@@ -13,7 +13,6 @@ import purchaseRoute from "./purchase/purchase.route.js";
 import integrationClientRoute from "./integration-client/integration-client.route.js";
 import qcRoute from "./qc/qc.route.js";
 import prodevRoute from "./prodev/prodev.route.js";
-import itemRoute from "./item/item.route.js";
 import { authenticate } from "../../middleware/auth.js";
 import { requireActive } from "../../middleware/active.js";
 
@@ -34,7 +33,6 @@ const appRoutes = new Hono()
     .route("/purchase", purchaseRoute)
     .route("/integration-clients", integrationClientRoute)
     .route("/qc", qcRoute)
-    .route("/prodev", prodevRoute)
-    .route("/item", itemRoute);
+    .route("/prodev", prodevRoute);
 
 export default appRoutes;

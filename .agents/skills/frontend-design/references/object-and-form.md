@@ -5,15 +5,12 @@ the form is built (react-hook-form, Zod, `handleApiFormError`). A row marked **E
 decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-F04,
 DS-O01–O06.
 
-## Side panel or page
+## Dialog or page
 
-**ERP** (user decision 2026-11-28, DS-F04): create and edit forms open in a side panel (`Sheet`, from the
-right), not in a `Dialog`. A `Dialog` stays for decisions and confirmations (`ConfirmDialog`).
-
-Check the wizard first (`floorplans.md`). For a form that is not a wizard, use a side panel only
+Check the wizard first (`floorplans.md`). For a form that is not a wizard, use a dialog only
 when every line is true. Otherwise use an object page.
 
-| Test | Side panel allowed when |
+| Test | Dialog allowed when |
 |---|---|
 | Field count | 8 fields or fewer |
 | Structure | One group, no section navigation |
@@ -21,10 +18,10 @@ when every line is true. Otherwise use an object page.
 | Context | The user stays on the page that opened it |
 | Guidance | No ordered steps (that is a wizard) |
 
-- Never use a form panel for a plain message or a success confirmation.
-- A side panel saves only on its save action. Closing it changes nothing; with changed data it asks first (DS-O05).
-- A side panel has its finishing actions in its footer, right-aligned, with one primary. Never make "Batal" primary.
-- Open a side panel full width on a phone and about 480–640 px wide from `md`; a wizard panel may be wider. Let long content scroll inside the panel; keep the header and footer visible.
+- Never use a form dialog for a plain message or a success confirmation.
+- A dialog saves only on its save action. Closing it changes nothing.
+- A dialog has one or two actions, right-aligned, with one primary. Never make "Batal" primary.
+- Open a form dialog full screen on a phone. Let long content scroll inside the dialog.
 - Put the first focus on the first meaningful field.
 
 ### Single-field quantity dialogs
@@ -47,7 +44,7 @@ Enter to save from this field is an ERP adaptation for fast draft entry.
 - Order fields in the sequence the user thinks in. Group related fields under a title.
 - A form with one group uses the form title only.
 - Put labels above the fields.
-- Use one column on a phone and in a side panel. Use up to 2 columns from `md` on a page and 3 from `lg`.
+- Use one column on a phone and in a dialog. Use up to 2 columns from `md` and 3 from `lg`.
 - Balance groups across columns to reduce scrolling.
 - Do not hide groups behind collapsible panels. Reduce the number of fields.
 - Keep the unit on the row of its field.
@@ -68,7 +65,7 @@ Start with the simplest control that fits.
 | Need | Control |
 |---|---|
 | On or off for one setting or one object, applied at once | `Switch` |
-| On or off across selected objects | `SelectForm` in a mass-edit side panel |
+| On or off across selected objects | `SelectForm` in a mass-edit dialog |
 | On or off, saved with the form | `CheckboxForm` |
 | One of up to 8 options that must stay visible | `RadioGroup` (not installed: DS-N04) |
 | One of 2 to 12 options | `SelectForm` |
@@ -145,15 +142,15 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 ## Unsaved changes
 
-- A long page form or a side-panel form warns when "Batal" or in-app navigation would drop unsaved changes (DS-O05).
+- A long page form warns when "Batal" or in-app navigation would drop unsaved changes (DS-O05).
 - Skip the warning when nothing changed.
 - The navigation guard asks "Tinggalkan halaman tanpa menyimpan?" with `[Tinggalkan] [Batal]`,
   as in the `frontend-forms` recipe.
 - The page "Batal" action on a changed form asks "Buang perubahan?" with `[Buang] [Batal]`.
-- A side-panel form with changed data asks "Buang perubahan?" before it closes ("Batal", Esc, outside click, navigation). With no change it closes at once (DS-O05).
-- **ERP:** the PO form has the first page guard (`features/purchase/po/use.po-unsaved-guard.ts`); the item module adds
-  the first side-panel guard (user decision 2026-11-28). Build a guard with the `useBlocker` recipe in
-  `frontend-forms` → `references/server-errors-and-dialogs.md` §7.
+- A dialog form has no guard. It closes without a warning.
+- **ERP:** no screen has a guard yet. Build it with the `useBlocker` recipe in
+  `frontend-forms` → `references/server-errors-and-dialogs.md` §7. Ask the user before you add
+  the first one.
 
 ## Delete
 
@@ -169,7 +166,7 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 - Allow a copy for one selected object. Open a prefilled create form. Finish with the create
   verb of the object.
-- Offer mass edit only when the selected rows share editable fields. Open it in a side panel.
+- Offer mass edit only when the selected rows share editable fields. Open it in a dialog.
 - Offer "Pertahankan Nilai" first in a mass-edit field. Preselect it when the affected values differ.
 - Preselect the current value when all affected rows share it.
 - Use a select with "Aktif" and "Nonaktif" for a boolean field.

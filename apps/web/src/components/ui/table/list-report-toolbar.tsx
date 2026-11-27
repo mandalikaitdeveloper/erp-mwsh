@@ -16,10 +16,6 @@ interface Props {
     allReports: ReactNode;
     manageData?: ReactNode;
     trashAction?: ReactNode;
-    /** Options that apply to both export scopes, shown after the scope groups. */
-    exportOptions?: ReactNode;
-    /** Label of the routine reload. Defaults to "Muat Ulang" with the entity label. */
-    reloadLabel?: string;
     showTableTools?: boolean;
     isFetching: boolean;
     onClearSelection: () => void;
@@ -28,10 +24,8 @@ interface Props {
 
 export function ListReportToolbar({
     entityLabel, title, total, selectedCount, columnSettings, selectedActions, selectedReports,
-    allReports, manageData, trashAction, exportOptions, reloadLabel, showTableTools = true, isFetching,
-    onClearSelection, onRefresh,
+    allReports, manageData, trashAction, showTableTools = true, isFetching, onClearSelection, onRefresh,
 }: Props) {
-    const reloadText = reloadLabel ?? `Muat Ulang ${entityLabel}`;
     return (
         <div role="group" aria-label={`Toolbar Daftar ${entityLabel}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -72,7 +66,7 @@ export function ListReportToolbar({
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Button variant="ghost" size="icon" className="hidden text-muted-foreground xl:inline-flex"
-                                    disabled={isFetching} onClick={onRefresh} aria-label={isFetching ? `Memuat ${entityLabel}` : reloadText}>
+                                    disabled={isFetching} onClick={onRefresh} aria-label={`${isFetching ? "Memuat" : "Muat Ulang"} ${entityLabel}`}>
                                     <RefreshCw aria-hidden="true" className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
                                 </Button>
                             </TooltipTrigger>
@@ -96,7 +90,6 @@ export function ListReportToolbar({
                                     <p className="text-xs font-semibold text-muted-foreground">Semua Hasil Filter</p>
                                     {allReports}
                                 </div>
-                                {exportOptions}
                             </PopoverContent>
                         </Popover>
                         <Popover>
@@ -114,7 +107,7 @@ export function ListReportToolbar({
                             <PopoverContent align="end" aria-label="Aksi Lainnya" className="grid w-52 gap-2 p-2">
                                 <div className="grid gap-1 xl:hidden">
                                     <Button variant="ghost" size="sm" className="justify-start" disabled={isFetching} onClick={onRefresh}>
-                                        <RefreshCw aria-hidden="true" /> {reloadText}
+                                        <RefreshCw aria-hidden="true" /> Muat Ulang {entityLabel}
                                     </Button>
                                 </div>
                                 {manageData && (

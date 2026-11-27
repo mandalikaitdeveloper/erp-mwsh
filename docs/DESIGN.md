@@ -562,15 +562,11 @@ screen that differs is a Known Deviation.
 - **DS-F03** An object page MUST keep one layout for display, edit, and create.
   Its header shows the object name or code and the status. A key-fact group
   shows at most 5 label and value pairs.
-- **DS-F04** Create and edit that is not a wizard (DS-F05) MUST use a side
-  panel (`Sheet`, from the right) when the form has 8 fields or fewer, one
-  group, and no line items or sub-objects. Otherwise use an object page. A
-  `Dialog` is for decisions and confirmations, not for create or edit forms.
-  **ERP** (user decision 2026-11-28): this replaces the Fiori dialog for small
-  create and edit forms.
+- **DS-F04** Create and edit that is not a wizard (DS-F05) MUST use a dialog
+  only when the form has 8 fields or fewer, one group, and no line items or
+  sub-objects. Otherwise use an object page.
 - **DS-F05** A wizard MUST have 3 to 8 steps and end with a read-only summary.
-  The user submits only from the summary. A wizard that belongs to the list
-  that opens it runs in a side panel (`Sheet`); a stand-alone wizard is a page.
+  The user submits only from the summary.
 - **DS-F06** Every page MUST have one `h1`. Keep the title, status, and page
   actions visible during scroll. A list report may scroll its header with the
   page when the screen design calls for it.
@@ -601,12 +597,12 @@ screen that differs is a Known Deviation.
 
 - **DS-O01** Labels MUST sit above their fields. The form wrapper renders the
   required mark; never type an asterisk. Use one column on a phone and in a
-  side panel.
+  dialog.
 - **DS-O02** Choose the control by option count: radio group up to 8 visible
   options, select for 2 to 12, combobox for 13 to about 200, combobox with
   server search above that. A switch applies at once to one setting or object.
   A checkbox saves with the form. For a bulk boolean change, use a select in a
-  side panel. Show the affected count. Preselect "Pertahankan Nilai" for mixed values.
+  dialog. Show the affected count. Preselect "Pertahankan Nilai" for mixed values.
 - **DS-O03** Hide a control the user can never use. Show a value that is never
   editable as plain text. Disable a control only when the way to enable it is
   obvious.
@@ -615,12 +611,9 @@ screen that differs is a Known Deviation.
   the form is invalid; disable it only while required data loads or the
   mutation is pending.
 - **DS-O05** A long page form in edit or create mode MUST warn before "Batal"
-  or in-app navigation drops unsaved changes. A side-panel form with changed
-  data MUST ask before it closes ("Batal", Esc, a click outside, or in-app
-  navigation): "Buang perubahan?" with "Buang" and "Batal". Skip the warning
-  when nothing changed. Build the guard with the `useBlocker` recipe of
-  `frontend-forms`; the first guard is `features/purchase/po/use.po-unsaved-guard.ts`, and the item
-  module adds the first side-panel guard (user decision 2026-11-28).
+  or in-app navigation drops unsaved changes. Skip the warning when nothing
+  changed. A dialog form has no guard. Build the guard with the `useBlocker`
+  recipe of `frontend-forms`; ask the user before the first guard is added.
 - **DS-O06** Deleting a saved object MUST go through `ConfirmDialog` and name
   the object type and its code, or the count for several. MUST NOT promise an
   undo.
@@ -678,13 +671,13 @@ screen that differs is a Known Deviation.
   field or in display mode. A business status and a page message keep their
   semantic color in every mode (DS-C08).
 - **DS-M07** A save whose answer was lost MUST show an uncertain outcome, never
-  a failure. Keep the dialog or side panel open and its fields read-only. Show a warning
+  a failure. Keep the dialog open and its fields read-only. Show a warning
   `Alert` at the top of the body: title "Status penyimpanan belum pasti", body
   "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk
   memastikan. Data tidak akan tersimpan dua kali.", and "Periksa Data". The
   footer primary becomes "Kirim Ulang". A close asks "Tutup tanpa memastikan
   status?" with the verbs "Tutup" and "Batal". When the save is confirmed but
-  the refresh fails, show the success toast, close the dialog or side panel, and show the
+  the refresh fails, show the success toast, close the dialog, and show the
   warning `Alert` "<Objek> tersimpan. Data terbaru gagal dimuat." with "Muat
   Ulang" on the screen that stays. Never show an error toast for that refresh.
   Reference: the tracking shipment sheet (FS12).
@@ -907,9 +900,7 @@ jangan menambah yang baru.
 | DS-E02 Tailwind `shadow-md` / `shadow-lg` in overlay primitives | `components/ui/dialog.tsx`, `sheet.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `select.tsx`, `tooltip.tsx` (target: Fiori Visual Alignment) |
 | DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
 | DS-F04 dialog with line items | QC Incoming `Hitung Kuantitas` and `Keputusan Kualitas` dialogs hold several lot rows (`features/qc/incoming/components/incoming-{count,decision}-dialog.tsx`); kept by `docs/modules/qc/count-decision-ux/ui.md` → Known deviations kept |
-| DS-O05 no unsaved-change guard | Long page forms other than the PO form (`features/purchase/po/use.po-unsaved-guard.ts`) and the item module drop changes silently |
-| DS-O02 mass edit in a `Dialog` (rule changed 2026-11-28) | `components/ui/dialog/bulk-others-dialog.tsx` and its callers (for example `features/inventory/fg/components/index.tsx`). Move it to a side panel when touched |
-| DS-F04 create or edit in a `Dialog` (rule changed 2026-11-28) | Every create and edit dialog built before 2026-11-28 (for example `features/inventory/rm/components/rm-form-dialog.tsx`, `features/inventory/fg/components/fg-form-dialog.tsx`). Move it to a side panel when its file is touched |
+| DS-O05 no unsaved-change guard | No screen has a guard yet; long page forms drop changes silently |
 | DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet; the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
 
 ## Change Process

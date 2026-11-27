@@ -31,7 +31,6 @@ const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set([
     "apps/api/src/modules/application/master/fg-category/fg-category.route.ts",
     "apps/api/src/modules/application/master/rm-category/rm-category.route.ts",
     "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts",
-    "apps/api/src/modules/application/item/category/category.route.ts",
 ]);
 const LIST_ROUTE_REGISTRATION = /^\.get\s*\(\s*["'`]\/["'`]\s*,/;
 
@@ -260,10 +259,7 @@ export async function validateEvidence(
             !/^Findings\s*:/m.test(content) ? "Evidence is missing Findings:" : undefined,
             !/^Remediation\s*:/m.test(content) ? "Evidence is missing Remediation:" : undefined,
             !/^Re-review\s*:/m.test(content) ? "Evidence is missing Re-review:" : undefined,
-            // L323: the LAST line that starts with `Status:` decides; an earlier PASS cannot hide a later FAIL.
-            content.split(/\r?\n/).filter((line) => line.startsWith("Status:")).at(-1) !== "Status: PASS"
-                ? "Evidence must contain exact Status: PASS"
-                : undefined,
+            !/^Status:\s*PASS$/m.test(content) ? "Evidence must contain exact Status: PASS" : undefined,
         ].filter((error): error is string => error !== undefined);
         for (const error of commonErrors) documentErrors.add(error);
         if (documentScopes.has("backend") && !content.includes("backend-security-review")) {
