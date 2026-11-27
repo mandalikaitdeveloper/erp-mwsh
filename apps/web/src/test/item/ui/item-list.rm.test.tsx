@@ -206,12 +206,18 @@ describe("AC28 Hapus Permanen in Sampah (BR26)", () => {
 
 describe("AC29 RM filters and URL fallback (BR27)", () => {
   it("sends the Satuan and Others filters, opens page 1 for ?page=abc, and sends no FG-only filter", () => {
-    state.search = { unit_id: "2", is_others: "false", page: "abc", size_id: "4" };
+    state.search = { unit_id: "2", is_others: "false", page: "abc", size: "4" };
     renderRm();
 
     const query = vi.mocked(useRmItems).mock.calls[0]?.[0];
     expect(query).toEqual(expect.objectContaining({ unit_id: 2, is_others: false, page: 1 }));
-    expect(query).not.toHaveProperty("size_id");
+    expect(query).not.toHaveProperty("size");
+  });
+
+  it("shows no Ukuran filter on the RM list (BR27)", () => {
+    renderRm();
+
+    expect(screen.queryByRole("combobox", { name: "Ukuran" })).toBeNull();
   });
 });
 

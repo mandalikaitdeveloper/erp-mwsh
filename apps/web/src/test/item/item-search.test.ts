@@ -39,8 +39,13 @@ describe("validateItemListSearch", () => {
         });
     });
 
-    it("reads the FG size and gender filters from the URL (BR27)", () => {
-        expect(validateItemListSearch({ size_id: "4", gender: "MEN" })).toMatchObject({ size_id: 4, gender: "MEN" });
+    it("reads the FG size value and gender filters from the URL (BR27)", () => {
+        expect(validateItemListSearch({ size: "30", gender: "MEN" })).toMatchObject({ size: 30, gender: "MEN" });
+    });
+
+    it("opens the list without a size for a size that is not a number, such as ?size=abc (AC29)", () => {
+        expect(validateItemListSearch({ size: "abc", unit_id: "2" })).toMatchObject({ unit_id: 2 });
+        expect(validateItemListSearch({ size: "abc" }).size).toBeUndefined();
     });
 
     it("drops an unknown gender value and keeps the rest of the search (BR27)", () => {

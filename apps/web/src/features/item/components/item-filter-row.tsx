@@ -2,6 +2,7 @@ import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { ITEM_GENDER_OPTIONS, ITEM_STATUS_OPTIONS, type ItemListType } from "./item-labels";
 import type { ItemListState } from "./item-list-state";
@@ -9,13 +10,32 @@ import { useItemCategories } from "../category/use-item-categories";
 
 const ALL = "ALL";
 
-// Five filter columns for FG (category, status, unit, Others, gender); four for RM (no gender).
+// Six filter columns for FG (category, status, unit, Others, size, gender); four for RM (no size, no gender).
 const FILTER_GRID: Record<ItemListType, string> = {
-  fg: "xl:grid-cols-[minmax(12rem,2fr)_repeat(5,minmax(8rem,1fr))_auto]",
+  fg: "xl:grid-cols-[minmax(12rem,2fr)_repeat(6,minmax(8rem,1fr))_auto]",
   rm: "xl:grid-cols-[minmax(12rem,2fr)_repeat(4,minmax(8rem,1fr))_auto]",
 };
 
-/** Search and filters (BR27). Each change goes to the URL at once (no apply button). Gender is FG only. */
+/** The FG Ukuran filter. It sends a size value (BR27), fed by the size lookup of the FG form. */
+function SizeFilter({ state }: { state: ItemListState }) {
+  const sizes = useSizeSelector();
+  return (
+    <Select value={state.size ? String(state.size) : ALL}
+      onValueChange={(value) => state.setSize(value === ALL ? undefined : Number(value))}>
+      <SelectTrigger aria-label="Ukuran" className="h-9 w-full bg-card">
+        <SelectValue placeholder="Semua Ukuran" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL}>Semua Ukuran</SelectItem>
+        {sizes.options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Search and filters (BR27). Each change goes to the URL at once (no apply button). Size and gender are FG only. */
 export function ItemFilterRow({ state, type }: { state: ItemListState; type: ItemListType }) {
   const categories = useItemCategories();
   const units = useUnitSelector({ take: 100 });
@@ -82,6 +102,7 @@ export function ItemFilterRow({ state, type }: { state: ItemListState; type: Ite
           <SelectItem value="false">Tidak</SelectItem>
         </SelectContent>
       </Select>
+      {type === "fg" && <SizeFilter state={state} />}
       {type === "fg" && (
         <Select value={state.gender ?? ALL}
           onValueChange={(value) => state.setGender(ITEM_GENDER_OPTIONS.find((option) => option.value === value)?.value)}>

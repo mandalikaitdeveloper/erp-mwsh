@@ -8,7 +8,7 @@ import type { ItemGender, ItemListType, ItemStatus, ItemView } from "./item-labe
 /** The fields the Excel-style CSV report accepts. Paging fields are not part of it. */
 export type ItemReportQuery = Pick<
   ItemListSearch,
-  "view" | "search" | "category_id" | "status" | "unit_id" | "is_others" | "size_id" | "gender" | "sortBy" | "sortOrder"
+  "view" | "search" | "category_id" | "status" | "unit_id" | "is_others" | "size" | "gender" | "sortBy" | "sortOrder"
 >;
 
 /** The route id of each list. The search is validated by the route (`validateSearch`). */
@@ -35,7 +35,7 @@ export function toItemQuery(state: ItemListSearch, type: ItemListType): QueryFgI
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
   };
-  return type === "fg" ? { ...query, size_id: state.size_id, gender: state.gender } : query;
+  return type === "fg" ? { ...query, size: state.size, gender: state.gender } : query;
 }
 
 export function toItemReportQuery(state: ItemListSearch, type: ItemListType): ItemReportQuery {
@@ -49,7 +49,7 @@ export function toItemReportQuery(state: ItemListSearch, type: ItemListType): It
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
   };
-  return type === "fg" ? { ...query, size_id: state.size_id, gender: state.gender } : query;
+  return type === "fg" ? { ...query, size: state.size, gender: state.gender } : query;
 }
 
 /** Filter, view, and page state of the list. The URL holds it and the API applies it (FU06). */
@@ -77,6 +77,7 @@ export function useItemListState(type: ItemListType) {
     status: state.status,
     unitId: state.unit_id,
     isOthers: state.is_others,
+    size: state.size,
     gender: state.gender,
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
@@ -84,7 +85,7 @@ export function useItemListState(type: ItemListType) {
     take: state.take,
     hasFilters: Boolean(
       state.search || state.category_id || state.status || state.unit_id
-      || state.is_others !== undefined || state.size_id || state.gender,
+      || state.is_others !== undefined || state.size || state.gender,
     ),
     query: toItemQuery(state, type),
     reportQuery: toItemReportQuery(state, type),
@@ -93,6 +94,7 @@ export function useItemListState(type: ItemListType) {
     setStatus: (status: ItemStatus | undefined) => patch({ status, page: 1 }),
     setUnitId: (unit_id: number | undefined) => patch({ unit_id, page: 1 }),
     setIsOthers: (is_others: boolean | undefined) => patch({ is_others, page: 1 }),
+    setSize: (size: number | undefined) => patch({ size, page: 1 }),
     setGender: (gender: ItemGender | undefined) => patch({ gender, page: 1 }),
     setPage: (page: number) => patch({ page }),
     setPageSize: (take: number) => patch({ take, page: 1 }),
@@ -113,7 +115,7 @@ export function useItemListState(type: ItemListType) {
         status: undefined,
         unit_id: undefined,
         is_others: undefined,
-        size_id: undefined,
+        size: undefined,
         gender: undefined,
         page: 1,
       });

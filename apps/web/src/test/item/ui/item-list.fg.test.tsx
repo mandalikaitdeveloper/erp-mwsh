@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -41,9 +42,13 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
   useUnitSelector: vi.fn(),
 }));
+vi.mock("@/features/master/size/use.size-picker", () => ({
+  useSizeSelector: vi.fn(),
+}));
 
 const ALL_FG_KEYS = [PERMISSIONS.item.fgRead, PERMISSIONS.item.fgWrite, PERMISSIONS.item.fgDelete];
 const UNITS = [{ id: 2, slug: "box", name: "BOX" }, { id: 1, slug: "pcs", name: "PCS" }];
+const SIZE_OPTIONS = [{ value: "30", label: "30 ml" }, { value: "50", label: "50 ml" }];
 
 const actions = {
   trash: mutationStub(vi.fn(async (_id: string) => ({}))),
@@ -84,6 +89,9 @@ beforeEach(() => {
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
   vi.mocked(useUnitSelector).mockReturnValue(
     queryStub({ items: UNITS, total: UNITS.length, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
+  );
+  vi.mocked(useSizeSelector).mockReturnValue(
+    { ...queryStub(null), options: SIZE_OPTIONS } as unknown as ReturnType<typeof useSizeSelector>,
   );
 });
 
@@ -246,15 +254,34 @@ describe("AC29 list filters and Atur Ulang (BR27)", () => {
     expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ unit_id: 2, is_others: true, gender: "MEN" }));
   });
 
+  it("sends the Ukuran filter from the URL as a size value (BR27)", () => {
+    state.search = { size: "30" };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ size: 30, page: 1 }));
+  });
+
+  it("opens the Ukuran list and sends the chosen size value (BR27)", async () => {
+    renderFg();
+
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Ukuran" }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "30 ml" }));
+
+    const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({ view: "main", sortBy: "updated_at", sortOrder: "desc" })).toEqual({
+      view: "main", page: 1, size: 30, sortBy: "updated_at", sortOrder: "desc",
+    });
+  });
+
   it("clears the search and every filter and opens page 1 with Atur Ulang", () => {
-    state.search = { search: "gor", unit_id: "2", is_others: "true", gender: "MEN", page: "3" };
+    state.search = { search: "gor", unit_id: "2", is_others: "true", gender: "MEN", size: "30", page: "3" };
     renderFg();
 
     fireEvent.click(screen.getByRole("button", { name: "Atur Ulang" }));
 
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({
-      view: "main", search: "gor", unit_id: 2, is_others: true, gender: "MEN", page: 3, sortBy: "updated_at", sortOrder: "desc",
+      view: "main", search: "gor", unit_id: 2, is_others: true, gender: "MEN", size: 30, page: 3, sortBy: "updated_at", sortOrder: "desc",
     })).toEqual({ view: "main", page: 1, sortBy: "updated_at", sortOrder: "desc" });
   });
 });
