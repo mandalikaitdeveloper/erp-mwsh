@@ -12,7 +12,7 @@ FG items and RM items have the same endpoint set under two base paths. `{type}` 
 | DELETE | `/api/app/item/{type}/:id` | Move to Trash | `item:{type}:delete` | 200 | 401, 403, 404, 409 | planned |
 | PATCH | `/api/app/item/{type}/:id/restore` | Restore from Trash | `item:{type}:delete` | 200 | 401, 403, 404, 409 | planned |
 | DELETE | `/api/app/item/{type}/trash` | Clean Trash: delete every item of the type in Trash | `item:{type}:delete` | 200 | 401, 403 | planned |
-| POST | `/api/app/item/{type}/report/csv` | Export CSV, `scope` ALL (with the list filters) or SELECTED (ids); cap 50,000 rows (S18) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
+| POST | `/api/app/item/{type}/report/csv` | Export CSV, `scope` ALL (with the list filters) or SELECTED (ids); cap 50,000 rows (S18), as `.agents/skills/export-csv/SKILL.md:60-62` | `item:{type}:read` | 200 | 400 over the cap, 401, 403, 409 stale selection, 413 body over 16 MiB, 422 | planned |
 | POST | `/api/app/item/{type}/import/preview` | Upload a CSV, parse, store the preview. `bodyLimit` 5 MiB, checked before parsing (S06); at most 10,000 data rows, as the RM import (`inventory/rm/import/import.service.ts:26`) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
 | GET | `/api/app/item/{type}/import/preview/:import_id` | Preview rows with their result | `item:{type}:read` | 200 | 401, 403, 404 | planned |
 | POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`). Idempotent: a repeat answers 202 with the same job, one effect (AB5, J03); an expired or unknown preview answers 404 | `item:{type}:write` | 202 | 401, 403, 404 | planned |
@@ -69,6 +69,8 @@ The report column keys are split by type: the FG keys hold `size` and `gender`, 
 | `errors` | At most 100 entries: `row` (file row number), `sku`, `message` |
 | `failed_reason` | Set when `state` is `failed` |
 
+A text cell that starts with `=`, `+`, `-`, or `@` (name, category, description) is written with a reversible marker from `packages/shared/src/item/import/`, and the import decodes it, so an export file re-imports with the same values (BR11; `.agents/skills/export-csv/references/backend.md:83-88`). The plain `'` prefix does not round-trip.
+
 ## Error cases
 
 | Status | `code` | When | Status |
@@ -76,7 +78,9 @@ The report column keys are split by type: the FG keys hold `size` and `gender`, 
 | 409 | `SKU_TAKEN` | The SKU belongs to another item, of any type, live or in Trash (BR2); `details` names the field `sku` | planned |
 | 409 | `STALE_VERSION` | The edit sends a `version` that is not the stored one (D12) | planned |
 | 409 | `CONFLICT` | Trash of an item in Trash, restore of a live item; bulk status with a missing or trashed item (the message lists the SKUs) | planned |
-| 413 | `PAYLOAD_TOO_LARGE` | Import file over 5 MiB or over 10,000 data rows; export over 50,000 rows | planned |
+| 413 | `PAYLOAD_TOO_LARGE` | Import file over 5 MiB or over 10,000 data rows; report request body over 16 MiB | planned |
+| 400 | `BAD_REQUEST` | Export over 50,000 rows: "Data terlalu besar. Persempit filter; maksimal 50.000 baris." | planned |
+| 409 | `CONFLICT` | SELECTED export with an id that is not a live item of the path type: "Pilihan data berubah. Refresh dan pilih ulang." | planned |
 | 422 | `VALIDATION_ERROR` | A field fails the shared schema, a field of the other type is sent (BR6), or `status` is not an `ItemStatus` value | planned |
 | 404 | `NOT_FOUND` | The id does not exist, or belongs to the other type | planned |
 
