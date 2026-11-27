@@ -262,6 +262,41 @@ test("a docs/plans file is a plan only with a Plan approved or an Execution mode
     expect(isPlanDocument("# Impact map\n\nNo approval line here.\n")).toBe(false);
 });
 
+// T25b (review F1): a Discovery section or an Execution Context heading also marks a plan.
+test("a docs/plans file with a Discovery or an Execution Context heading is a plan", () => {
+    expect(isPlanDocument("# Topic\n\n## Discovery\n\nBR1 ...\n")).toBe(true);
+    expect(isPlanDocument("# Topic\n\n## Execution Context\n\n- Mode: 1\n")).toBe(true);
+    expect(isPlanDocument("# Impact map\n\nA Discovery of facts, no heading.\n")).toBe(false);
+});
+
+test("a plan with only a Discovery section is unapproved and blocks a work commit", () => {
+    const base = rootSha;
+    git("switch", "-q", "-c", "docs/discovery", base);
+    write(PLAN, "# Topic\n\n## Discovery\n\nBR1 ...\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "docs(plan): discovery only");
+    write("scripts/work.ts", "export {};\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "chore(scripts): work before approval");
+
+    const commits = collectCommits(base, "HEAD", repo);
+    expect(commits[0]?.plans[PLAN]).toBe(false);
+    const errors = checkPlanGate(commits);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("scripts/work.ts");
+});
+
+test("a legacy plan with an Execution Context and Mode 1 is a plan", () => {
+    const base = rootSha;
+    git("switch", "-q", "-c", "docs/legacy", base);
+    write(PLAN, "# Topic\n\n## Execution Context\n\n- Mode: 1\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "docs(plan): legacy plan");
+
+    const commits = collectCommits(base, "HEAD", repo);
+    expect(commits[0]?.plans[PLAN]).toBe(false);
+});
+
 test("a branch with an approved plan and a draft without an approval line passes", () => {
     const base = rootSha;
     const draft = "docs/plans/2026-11-26-topic-impact.md";
