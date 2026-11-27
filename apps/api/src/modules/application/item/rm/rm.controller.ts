@@ -1,20 +1,22 @@
 import type { Context } from "hono";
 import { logActivity } from "../../../../lib/activity-logger.js";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
     describeBulkStatus,
     describeCleanTrash,
     describeItemCreate,
+    describeItemReport,
     describeItemRestore,
     describeItemTrash,
     describeItemUpdate,
 } from "../shared/item-log.shared.js";
+import { reportItemCsv } from "../shared/item-report.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
 import { cleanItemTrash, restoreItem, trashItem } from "../shared/item-trash.shared.js";
 import * as itemService from "../shared/item.shared.js";
-import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestCreateRmItemDTO, RequestUpdateRmItemDTO } from "./rm.schema.js";
+import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestReportRmItemDTO, RequestCreateRmItemDTO, RequestUpdateRmItemDTO } from "./rm.schema.js";
 
 export const listRMItemsHandler = async (c: Context) => {
     const query = getValidated<QueryItemDTO>(c, "query");
@@ -73,4 +75,11 @@ export const bulkStatusRMItemHandler = async (c: Context) => {
     const { count, skus } = await bulkChangeItemStatus("RM", data, actorEmail);
     await logActivity(c, "UPDATE", describeBulkStatus("RM", data.status, skus));
     return sendSuccess(c, { count }, 200);
+};
+
+export const reportCsvRMItemHandler = async (c: Context) => {
+    const request = getValidated<RequestReportRmItemDTO>(c, "json");
+    const data = await reportItemCsv("RM", request);
+    await logActivity(c, "CREATE", describeItemReport("RM", request));
+    return csvResponse(data, "rm-item-report.csv");
 };

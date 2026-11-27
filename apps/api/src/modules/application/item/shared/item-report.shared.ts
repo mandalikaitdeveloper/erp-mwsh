@@ -1,0 +1,128 @@
+import { Prisma } from "@prisma/client";
+import { encodeItemCsvText, ITEM_CSV_COLUMNS } from "@erp/shared/item/import/import.schema";
+import {
+    ITEM_FG_REPORT_COLUMN_KEYS,
+    ITEM_RM_REPORT_COLUMN_KEYS,
+    type RequestReportFgItemDTO,
+    type RequestReportRmItemDTO,
+    type ResponseItemDTO,
+} from "@erp/shared/item/item.schema";
+import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import prisma from "../../../../config/prisma.js";
+import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
+
+// CSV export of FG and RM items (BR11, S18). The columns are the import columns of the type, so an
+// export file imports again. The controller owns the activity log (A04).
+
+export type ItemReportRequest = RequestReportFgItemDTO | RequestReportRmItemDTO;
+
+const ID_BATCH = 1_000;
+
+const COLUMN_KEYS = { FG: ITEM_FG_REPORT_COLUMN_KEYS, RM: ITEM_RM_REPORT_COLUMN_KEYS } as const;
+
+// Report key -> header, by position: the key arrays and `ITEM_CSV_COLUMNS` share one order.
+const headerOf = (type: ItemTypeValue, key: string): string => {
+    const keys: readonly string[] = COLUMN_KEYS[type];
+    return ITEM_CSV_COLUMNS[type][keys.indexOf(key)] ?? key;
+};
+
+const cellOf = (item: ResponseItemDTO, key: string): ReportCellDTO => {
+    switch (key) {
+        case "category": return encodeItemCsvText(item.category.name);
+        case "description": return encodeItemCsvText(item.description ?? "");
+        case "size": return item.size;
+        case "gender": return item.gender;
+        case "min_stock": return item.min_stock;
+        case "is_others": return item.is_others;
+        case "sku": return item.sku;
+        case "name": return encodeItemCsvText(item.name);
+        case "unit": return item.unit;
+        case "status": return item.status;
+        default: return null;
+    }
+};
+
+const tooLarge = () => new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+const staleSelection = () => new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
+
+const chunk = <T>(values: readonly T[], size: number): T[][] => {
+    const parts: T[][] = [];
+    for (let index = 0; index < values.length; index += size) parts.push(values.slice(index, index + size));
+    return parts;
+};
+
+type SortKey = "sku" | "name" | "status" | "updated_at" | "created_at";
+
+const compareItems = (sortBy: SortKey, sortOrder: "asc" | "desc") => (left: ResponseItemDTO, right: ResponseItemDTO): number => {
+    const a = left[sortBy];
+    const b = right[sortBy];
+    const first = a instanceof Date && b instanceof Date ? a.getTime() - b.getTime() : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
+    const ordered = sortOrder === "desc" ? -first : first;
+    return ordered !== 0 ? ordered : left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+};
+
+// One read-only snapshot: the count and the rows share a RepeatableRead transaction (C05, D09).
+// The count runs first, so an over-cap filter is refused before any row is read (S18).
+export const reportItemRows = async (type: ItemTypeValue, request: ItemReportRequest): Promise<ResponseTableReportDTO> =>
+    prisma.$transaction(
+        async (tx) => {
+            await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+            const requested: readonly string[] | undefined = request.columns;
+            const keys: readonly string[] = requested ?? COLUMN_KEYS[type];
+            const filter = buildWhere(type, request.query ?? {});
+            const sortBy = request.query?.sortBy ?? "updated_at";
+            const sortOrder = request.query?.sortOrder ?? "desc";
+
+            let items: ResponseItemDTO[];
+            if (request.scope === "SELECTED") {
+                const batches = chunk(request.selected_ids, ID_BATCH);
+                const counts = await Promise.all(batches.map((ids) => tx.item.count({ where: { AND: [filter, { id: { in: ids } }] } })));
+                const total = counts.reduce((sum, count) => sum + count, 0);
+                if (total > REPORT_MAX_ROWS) throw tooLarge();
+                if (total !== request.selected_ids.length) throw staleSelection();
+                const rows = (
+                    await Promise.all(
+                        batches.map((ids) => tx.item.findMany({ where: { AND: [filter, { id: { in: ids } }] }, include: ITEM_INCLUDE })),
+                    )
+                ).flat();
+                items = rows.map(mapItem).sort(compareItems(sortBy, sortOrder));
+            } else {
+                const total = await tx.item.count({ where: filter });
+                if (total > REPORT_MAX_ROWS) throw tooLarge();
+                const rows = await tx.item.findMany({
+                    where: filter,
+                    include: ITEM_INCLUDE,
+                    orderBy: [{ [sortBy]: sortOrder }, { id: "asc" }],
+                });
+                items = rows.map(mapItem);
+            }
+
+            return {
+                title: `Item ${type}`,
+                columns: keys.map((key) => ({ key, label: headerOf(type, key) })),
+                rows: items.map((item) => Object.fromEntries(keys.map((key) => [key, cellOf(item, key)]))),
+                total: items.length,
+            };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 },
+    );
+
+// Name, category, and description carry the reversible marker (BR11, `encodeItemCsvText`). Any other
+// text cell that starts with a formula character gets a `'` prefix (S18, AB4). A number is not escaped.
+const escapeCell = (value: ReportCellDTO): string => {
+    if (value === null) return "";
+    if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+    const text = String(value);
+    const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+
+export const reportItemCsv = async (type: ItemTypeValue, request: ItemReportRequest): Promise<Buffer> => {
+    const report = await reportItemRows(type, request);
+    const lines = [
+        report.columns.map((column) => escapeCell(column.label)).join(","),
+        ...report.rows.map((row) => report.columns.map((column) => escapeCell(row[column.key] ?? null)).join(",")),
+    ];
+    return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
+};

@@ -8,8 +8,12 @@ export const ITEM_SKU_MAX_LENGTH = 100;
 export const ITEM_BULK_STATUS_MAX_IDS = 500;
 export const ITEM_VIEW = ["main", "discontinue", "trash"] as const;
 export const ITEM_SORT_KEYS = ["sku", "name", "status", "updated_at", "created_at"] as const;
-export const ITEM_REPORT_COLUMN_KEYS = [
-  "sku", "name", "category", "unit", "status", "size", "gender", "minStock", "others", "description",
+// N7, BR6: the report keys split by type. Order = the import column order (BR11).
+export const ITEM_FG_REPORT_COLUMN_KEYS = [
+  "sku", "name", "category", "unit", "status", "size", "gender", "description",
+] as const;
+export const ITEM_RM_REPORT_COLUMN_KEYS = [
+  "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
 ] as const;
 
 // BR4: required, at most 100 characters, trimmed, no spreadsheet formula prefix.
@@ -118,7 +122,6 @@ export type ResponseCleanTrashItemDTO = z.infer<typeof ResponseCleanTrashItemSch
 export const ResponseBulkStatusItemSchema = itemChangedCount;
 export type ResponseBulkStatusItemDTO = z.infer<typeof ResponseBulkStatusItemSchema>;
 
-const itemReportColumns = z.enum(ITEM_REPORT_COLUMN_KEYS);
 const itemReportQuery = z.object({
   view: QueryItemSchema.shape.view,
   search: QueryItemSchema.shape.search,
@@ -128,14 +131,23 @@ const itemReportQuery = z.object({
   sortOrder: QueryItemSchema.shape.sortOrder,
 }).strict();
 
-export const RequestReportItemSchema = createReportRequestSchema(z.guid(), itemReportQuery, itemReportColumns);
-export type RequestReportItemDTO = z.input<typeof RequestReportItemSchema>;
-
-export const ResponseReportItemSchema = ResponseTableReportSchema.superRefine((report, context) => {
-  report.columns.forEach((column, index) => {
-    if (!itemReportColumns.safeParse(column.key).success) {
-      context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown item report column" });
-    }
+const createItemReportResponseSchema = (keys: readonly [string, ...string[]]) => {
+  const allowed = z.enum(keys);
+  return ResponseTableReportSchema.superRefine((report, context) => {
+    report.columns.forEach((column, index) => {
+      if (!allowed.safeParse(column.key).success) {
+        context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown item report column" });
+      }
+    });
   });
-});
-export type ResponseReportItemDTO = z.infer<typeof ResponseReportItemSchema>;
+};
+
+export const RequestReportFgItemSchema = createReportRequestSchema(z.guid(), itemReportQuery, z.enum(ITEM_FG_REPORT_COLUMN_KEYS));
+export type RequestReportFgItemDTO = z.input<typeof RequestReportFgItemSchema>;
+export const RequestReportRmItemSchema = createReportRequestSchema(z.guid(), itemReportQuery, z.enum(ITEM_RM_REPORT_COLUMN_KEYS));
+export type RequestReportRmItemDTO = z.input<typeof RequestReportRmItemSchema>;
+
+export const ResponseReportFgItemSchema = createItemReportResponseSchema(ITEM_FG_REPORT_COLUMN_KEYS);
+export type ResponseReportFgItemDTO = z.infer<typeof ResponseReportFgItemSchema>;
+export const ResponseReportRmItemSchema = createItemReportResponseSchema(ITEM_RM_REPORT_COLUMN_KEYS);
+export type ResponseReportRmItemDTO = z.infer<typeof ResponseReportRmItemSchema>;

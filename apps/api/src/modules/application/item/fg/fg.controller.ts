@@ -1,20 +1,22 @@
 import type { Context } from "hono";
 import { logActivity } from "../../../../lib/activity-logger.js";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
     describeBulkStatus,
     describeCleanTrash,
     describeItemCreate,
+    describeItemReport,
     describeItemRestore,
     describeItemTrash,
     describeItemUpdate,
 } from "../shared/item-log.shared.js";
+import { reportItemCsv } from "../shared/item-report.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
 import { cleanItemTrash, restoreItem, trashItem } from "../shared/item-trash.shared.js";
 import * as itemService from "../shared/item.shared.js";
-import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
+import type { BulkStatusItemDTO, ParamItemDTO, QueryItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
 
 export const listFGItemsHandler = async (c: Context) => {
     const query = getValidated<QueryItemDTO>(c, "query");
@@ -73,4 +75,11 @@ export const bulkStatusFGItemHandler = async (c: Context) => {
     const { count, skus } = await bulkChangeItemStatus("FG", data, actorEmail);
     await logActivity(c, "UPDATE", describeBulkStatus("FG", data.status, skus));
     return sendSuccess(c, { count }, 200);
+};
+
+export const reportCsvFGItemHandler = async (c: Context) => {
+    const request = getValidated<RequestReportFgItemDTO>(c, "json");
+    const data = await reportItemCsv("FG", request);
+    await logActivity(c, "CREATE", describeItemReport("FG", request));
+    return csvResponse(data, "fg-item-report.csv");
 };

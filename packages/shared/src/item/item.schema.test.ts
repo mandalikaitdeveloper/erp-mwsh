@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   BulkStatusItemSchema, QueryItemSchema, ResponseCleanTrashItemSchema, ResponseBulkStatusItemSchema, RequestCreateFgItemSchema, RequestCreateRmItemSchema,
-  RequestReportItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema,
+  RequestReportFgItemSchema, RequestReportRmItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema, ResponseReportFgItemSchema, ResponseReportRmItemSchema,
 } from "./item.schema.ts";
 
 const fg = { sku: "A10M-GOR", name: "Gorgeous", category: "Perfume", unit: "Pcs", size: 30, gender: "UNISEX" };
@@ -94,9 +94,26 @@ describe("bulk status and report", () => {
     expect(BulkStatusItemSchema.safeParse({ ids: [id, id], status: "ACTIVE" }).success).toBe(false);
   });
   test("report: scope ALL or SELECTED", () => {
-    expect(RequestReportItemSchema.safeParse({ scope: "ALL" }).success).toBe(true);
-    expect(RequestReportItemSchema.safeParse({ scope: "SELECTED", selected_ids: [id] }).success).toBe(true);
-    expect(RequestReportItemSchema.safeParse({ scope: "SELECTED" }).success).toBe(false);
+    for (const schema of [RequestReportFgItemSchema, RequestReportRmItemSchema]) {
+      expect(schema.safeParse({ scope: "ALL" }).success).toBe(true);
+      expect(schema.safeParse({ scope: "SELECTED", selected_ids: [id] }).success).toBe(true);
+      expect(schema.safeParse({ scope: "SELECTED" }).success).toBe(false);
+    }
+  });
+  test("report columns split by type (BR6, N7): the other type's column is refused", () => {
+    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", columns: ["sku", "size", "gender"] }).success).toBe(true);
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["sku", "min_stock", "is_others"] }).success).toBe(true);
+    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", columns: ["sku", "min_stock"] }).success).toBe(false);
+    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", columns: ["is_others"] }).success).toBe(false);
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["size"] }).success).toBe(false);
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["gender"] }).success).toBe(false);
+  });
+  test("report response refuses a column of the other type", () => {
+    const report = (key: string) => ({ title: "t", columns: [{ key, label: key }], rows: [{ [key]: 1 }], total: 1 });
+    expect(ResponseReportFgItemSchema.safeParse(report("size")).success).toBe(true);
+    expect(ResponseReportFgItemSchema.safeParse(report("min_stock")).success).toBe(false);
+    expect(ResponseReportRmItemSchema.safeParse(report("min_stock")).success).toBe(true);
+    expect(ResponseReportRmItemSchema.safeParse(report("size")).success).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
@@ -10,11 +11,12 @@ import {
     createRMItemHandler,
     detailRMItemHandler,
     listRMItemsHandler,
+    reportCsvRMItemHandler,
     restoreRMItemHandler,
     trashRMItemHandler,
     updateRMItemHandler,
 } from "./rm.controller.js";
-import { BulkStatusItemSchema, ParamItemSchema, QueryItemSchema, RequestCreateRmItemSchema, RequestUpdateRmItemSchema } from "./rm.schema.js";
+import { BulkStatusItemSchema, ParamItemSchema, QueryItemSchema, RequestReportRmItemSchema, RequestCreateRmItemSchema, RequestUpdateRmItemSchema } from "./rm.schema.js";
 
 const rmRoute = new Hono();
 
@@ -29,6 +31,17 @@ rmRoute.patch(
     }),
     validate("json", BulkStatusItemSchema),
     bulkStatusRMItemHandler,
+);
+
+rmRoute.post(
+    "/report/csv",
+    requirePerm(PERMISSIONS.item.rmRead),
+    bodyLimit({
+        maxSize: REPORT_MAX_BODY_BYTES,
+        onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); },
+    }),
+    validate("json", RequestReportRmItemSchema),
+    reportCsvRMItemHandler,
 );
 
 rmRoute.get("/", requirePerm(PERMISSIONS.item.rmRead), validate("query", QueryItemSchema), listRMItemsHandler);
