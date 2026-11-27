@@ -27,6 +27,13 @@ export function useRmItems(params: QueryItemDTO) {
   return useQuery(itemRmQueries.list(params));
 }
 
+const RM_TRASH_COUNT_QUERY: QueryItemDTO = { view: "trash", page: 1, take: 1 };
+
+/** The whole Trash count of the type, without the list filters (DS-B06). Runs only while a filter narrows Sampah. */
+export function useRmTrashTotal(enabled: boolean) {
+  return useQuery({ ...itemRmQueries.list(RM_TRASH_COUNT_QUERY), enabled });
+}
+
 export function useRmItem(id: string | undefined) {
   return useQuery({
     queryKey: itemRmQueries.detail(id ?? "").queryKey,

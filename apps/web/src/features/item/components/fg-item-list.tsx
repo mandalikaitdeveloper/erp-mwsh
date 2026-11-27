@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { RequestReportFgItemSchema } from "@erp/shared/item/item.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
-import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
+import { useActionFgItem, useActionFgItemReport, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ItemListScreen, type ItemListReport } from "./item-list-screen";
 import type { ItemListState } from "./item-list-state";
@@ -11,6 +11,8 @@ import type { ItemListState } from "./item-list-state";
 export function FgItemList({ state }: { state: ItemListState }) {
   const navigate = useNavigate();
   const list = useFgItems(state.query);
+  // The whole Trash count is read only while a filter narrows Sampah (DS-B06).
+  const trashCount = useFgTrashTotal(state.view === "trash" && state.hasFilters);
   const actions = useActionFgItem();
   const report = useActionFgItemReport();
   // The shared screen sends one request shape; the FG schema checks it for the FG columns.
@@ -27,6 +29,7 @@ export function FgItemList({ state }: { state: ItemListState }) {
       state={state}
       items={list.data?.items ?? []}
       total={list.data?.total}
+      trashTotal={state.hasFilters ? trashCount.data?.total : list.data?.total}
       isLoading={list.isLoading}
       isError={list.isError}
       isFetching={list.isFetching}
@@ -40,6 +43,7 @@ export function FgItemList({ state }: { state: ItemListState }) {
           </Button>
         </Can>
       )}
+      onCreate={() => void navigate({ to: "/item/fg/builder" })}
       onEdit={(row) => void navigate({ to: "/item/fg/builder", search: { id: row.id } })}
     />
   );

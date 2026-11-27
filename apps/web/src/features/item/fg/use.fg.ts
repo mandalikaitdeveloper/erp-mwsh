@@ -27,6 +27,13 @@ export function useFgItems(params: QueryFgItemDTO) {
   return useQuery(itemFgQueries.list(params));
 }
 
+const FG_TRASH_COUNT_QUERY: QueryFgItemDTO = { view: "trash", page: 1, take: 1 };
+
+/** The whole Trash count of the type, without the list filters (DS-B06). Runs only while a filter narrows Sampah. */
+export function useFgTrashTotal(enabled: boolean) {
+  return useQuery({ ...itemFgQueries.list(FG_TRASH_COUNT_QUERY), enabled });
+}
+
 export function useFgItem(id: string | undefined) {
   return useQuery({
     queryKey: itemFgQueries.detail(id ?? "").queryKey,

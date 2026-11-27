@@ -3,7 +3,7 @@ import { Ellipsis, History, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -14,33 +14,38 @@ export interface ItemRowActionsProps {
   isTrash: boolean;
   canWrite: boolean;
   canDelete: boolean;
-  /** Opens the edit dialog of the row. Absent when the row has no Edit action (FG in plan 1, Sampah). */
+  /** Opens the edit flow of the row. Absent when the row has no edit action (Sampah). */
   onEdit?: (row: ResponseItemDTO) => void;
+  /** Menu label of the edit action, such as "Ubah Produk" (DS-G04). */
+  editLabel: string;
   /** Opens the status dialog for this one item (BR26). Used in the main views only. */
   onChangeStatus: (row: ItemRowTarget) => void;
   onTrash: (row: ItemRowTarget) => void;
+  /** Restores one item from Sampah at once; a reversible action needs no confirmation (DS-M03). */
   onRestore: (row: ItemRowTarget) => void;
   /** Permanent delete of one item in Sampah (BR26, AC28). */
   onDeletePermanent: (row: ItemRowTarget) => void;
 }
 
 /**
- * One row menu. Ubah when the list has Edit, Ubah Status in the main views, Hapus in the main views,
- * Pulihkan and Hapus Permanen in Sampah. The action opens after the menu closes.
+ * One row menu, in this order: the edit action and Ubah Status (main views), a separator, then the
+ * destructive action last. Sampah shows Pulihkan, a separator, and Hapus Permanen. The confirmed action
+ * runs after the menu closes.
  */
 export function ItemRowActions({
-  row, isTrash, canWrite, canDelete, onEdit, onChangeStatus, onTrash, onRestore, onDeletePermanent,
+  row, isTrash, canWrite, canDelete, onEdit, editLabel, onChangeStatus, onTrash, onRestore, onDeletePermanent,
 }: ItemRowActionsProps) {
   const afterMenuClose = useRef<(() => void) | null>(null);
   const canChangeStatus = canWrite && !isTrash;
   if (!canDelete && !onEdit && !canChangeStatus) return null;
+  const hasActionAbove = Boolean(onEdit) || canChangeStatus;
 
   return (
     <DropdownMenu>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label={`Pilih Aksi untuk ${row.name}`}>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Pilih aksi untuk ${row.sku}`}>
               <Ellipsis aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
@@ -56,7 +61,7 @@ export function ItemRowActions({
       }}>
         {onEdit && (
           <DropdownMenuItem onSelect={() => { afterMenuClose.current = () => onEdit(row); }}>
-            <Pencil aria-hidden="true" /> Ubah
+            <Pencil aria-hidden="true" /> {editLabel}
           </DropdownMenuItem>
         )}
         {canChangeStatus && (
@@ -64,20 +69,25 @@ export function ItemRowActions({
             <RefreshCw aria-hidden="true" /> Ubah Status
           </DropdownMenuItem>
         )}
-        {canDelete && (isTrash ? (
+        {canDelete && isTrash && (
           <>
-            <DropdownMenuItem onSelect={() => { afterMenuClose.current = () => onRestore(row); }}>
+            <DropdownMenuItem onSelect={() => onRestore(row)}>
               <History aria-hidden="true" /> Pulihkan
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={() => { afterMenuClose.current = () => onDeletePermanent(row); }}>
               <Trash2 aria-hidden="true" /> Hapus Permanen
             </DropdownMenuItem>
           </>
-        ) : (
-          <DropdownMenuItem variant="destructive" onSelect={() => { afterMenuClose.current = () => onTrash(row); }}>
-            <Trash2 aria-hidden="true" /> Hapus
-          </DropdownMenuItem>
-        ))}
+        )}
+        {canDelete && !isTrash && (
+          <>
+            {hasActionAbove && <DropdownMenuSeparator />}
+            <DropdownMenuItem variant="destructive" onSelect={() => { afterMenuClose.current = () => onTrash(row); }}>
+              <Trash2 aria-hidden="true" /> Hapus
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

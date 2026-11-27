@@ -6,9 +6,11 @@ import { FgBuilderPage } from "@/features/item/fg/builder/components/fg-builder-
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import {
-  useActionFgItem, useActionFgItemReport, useFgItem, useFgItems, useFormFgItem,
+  useActionFgItem, useActionFgItemReport, useFgItem, useFgItems, useFgTrashTotal, useFormFgItem,
 } from "@/features/item/fg/use.fg";
-import { useActionRmItem, useActionRmItemReport, useFormRmItem, useRmItems } from "@/features/item/rm/use.rm";
+import {
+  useActionRmItem, useActionRmItemReport, useFormRmItem, useRmItems, useRmTrashTotal,
+} from "@/features/item/rm/use.rm";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
@@ -41,11 +43,13 @@ vi.mock("@/features/item/fg/use.fg", () => ({
   useFgItems: vi.fn(),
   useFgItem: vi.fn(),
   useFormFgItem: vi.fn(),
+  useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
 }));
 vi.mock("@/features/item/rm/use.rm", () => ({
   useRmItems: vi.fn(),
+  useRmTrashTotal: vi.fn(),
   useFormRmItem: vi.fn(),
   useActionRmItem: vi.fn(),
   useActionRmItemReport: vi.fn(),
@@ -106,9 +110,11 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useFormFgItem>);
   vi.mocked(useFgItem).mockReturnValue(queryStub(undefined) as unknown as ReturnType<typeof useFgItem>);
   vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()])) as unknown as ReturnType<typeof useFgItems>);
+  vi.mocked(useFgTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useFgTrashTotal>);
   vi.mocked(useActionFgItem).mockReturnValue(listActions as unknown as ReturnType<typeof useActionFgItem>);
   vi.mocked(useActionFgItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionFgItemReport>);
   vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+  vi.mocked(useRmTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useRmTrashTotal>);
   vi.mocked(useActionRmItem).mockReturnValue(listActions as unknown as ReturnType<typeof useActionRmItem>);
   vi.mocked(useActionRmItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionRmItemReport>);
   vi.mocked(useFormRmItem).mockReturnValue({
@@ -203,7 +209,8 @@ describe("AC21a Tambah opens the FG Builder (BR19)", () => {
   it("opens the RM create dialog from the RM list Tambah", async () => {
     render(<ItemListPage type="rm" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
+    // The header Tambah comes first; the no-item state repeats it as a secondary button (DS-B01).
+    fireEvent.click(screen.getAllByRole("button", { name: "Tambah" })[0]);
 
     expect(await screen.findByRole("heading", { name: "Tambah Raw Material" })).toBeTruthy();
   });
@@ -221,8 +228,8 @@ describe("AC21a Tambah opens the FG Builder (BR19)", () => {
   it("opens the edit page from the FG row Ubah action (BR19)", async () => {
     render(<ItemListPage type="fg" />);
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih Aksi untuk ${GOR_NAME}` }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Pilih aksi untuk GOR-30" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Produk" }));
 
     await waitFor(() => expect(state.navigate.mock.calls).toEqual([[{ to: "/item/fg/builder", search: { id: GOR_ID } }]]));
   });

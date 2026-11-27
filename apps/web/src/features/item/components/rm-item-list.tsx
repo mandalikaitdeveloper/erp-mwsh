@@ -4,7 +4,7 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RmItemFormDialog } from "@/features/item/rm/components/rm-item-form-dialog";
-import { useActionRmItem, useActionRmItemReport, useRmItems } from "@/features/item/rm/use.rm";
+import { useActionRmItem, useActionRmItemReport, useRmItems, useRmTrashTotal } from "@/features/item/rm/use.rm";
 import { ItemListScreen, type ItemListReport } from "./item-list-screen";
 import type { ItemListState } from "./item-list-state";
 
@@ -17,6 +17,8 @@ interface RmDialogState {
 /** RM list container. Tambah and the row Ubah action open the RM create and edit dialog (BR19). */
 export function RmItemList({ state }: { state: ItemListState }) {
   const list = useRmItems(state.query);
+  // The whole Trash count is read only while a filter narrows Sampah (DS-B06).
+  const trashCount = useRmTrashTotal(state.view === "trash" && state.hasFilters);
   const actions = useActionRmItem();
   const report = useActionRmItemReport();
   // The shared screen sends one request shape; the RM schema checks it for the RM columns.
@@ -26,6 +28,7 @@ export function RmItemList({ state }: { state: ItemListState }) {
     printPdf: (body) => report.printPdf(RequestReportRmItemSchema.parse(body)),
   };
   const [dialog, setDialog] = useState<RmDialogState>({ open: false, item: null });
+  const openCreate = () => setDialog({ open: true, item: null });
 
   return (
     <>
@@ -34,6 +37,7 @@ export function RmItemList({ state }: { state: ItemListState }) {
         state={state}
         items={list.data?.items ?? []}
         total={list.data?.total}
+        trashTotal={state.hasFilters ? trashCount.data?.total : list.data?.total}
         isLoading={list.isLoading}
         isError={list.isError}
         isFetching={list.isFetching}
@@ -42,9 +46,10 @@ export function RmItemList({ state }: { state: ItemListState }) {
         report={rmReport}
         headerAction={(
           <Can perm={PERMISSIONS.item.rmWrite}>
-            <Button onClick={() => setDialog({ open: true, item: null })}>Tambah</Button>
+            <Button onClick={openCreate}>Tambah</Button>
           </Can>
         )}
+        onCreate={openCreate}
         onEdit={(row) => setDialog({ open: true, item: row })}
       />
       <RmItemFormDialog

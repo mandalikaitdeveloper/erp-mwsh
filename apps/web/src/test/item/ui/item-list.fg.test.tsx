@@ -6,7 +6,7 @@ import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
-import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
+import { useActionFgItem, useActionFgItemReport, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { PERMISSIONS } from "@/shared/permissions";
 import { BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
@@ -32,6 +32,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/item/fg/use.fg", () => ({
   useFgItems: vi.fn(),
+  useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
 }));
@@ -68,8 +69,13 @@ function rowOf(sku: string) {
   return screen.getByText(sku).closest("tr") as HTMLElement;
 }
 
-function openRowMenu(name: string) {
-  fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih Aksi untuk ${name}` }), { button: 0, ctrlKey: false });
+function openRowMenu(sku: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih aksi untuk ${sku}` }), { button: 0, ctrlKey: false });
+}
+
+/** The CSV or Cetak action of one export scope in the Ekspor menu. */
+function exportAction(scope: "Semua Hasil Filter" | "Baris Terpilih", name: "CSV" | "Cetak") {
+  return within(screen.getByRole("group", { name: scope })).getByRole("button", { name });
 }
 
 beforeAll(() => {
@@ -84,6 +90,7 @@ beforeEach(() => {
   state.search = {};
   state.permissions = ALL_FG_KEYS;
   vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()])) as unknown as ReturnType<typeof useFgItems>);
+  vi.mocked(useFgTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useFgTrashTotal>);
   vi.mocked(useActionFgItem).mockReturnValue(actions as unknown as ReturnType<typeof useActionFgItem>);
   vi.mocked(useActionFgItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionFgItemReport>);
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
@@ -140,28 +147,26 @@ describe("AC10 Trash and restore (BR9)", () => {
   it("moves an item to Trash after the confirm dialog", async () => {
     renderFg();
 
-    openRowMenu(GOR_NAME);
+    openRowMenu("GOR-30");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(`Pindahkan "${GOR_NAME}" (GOR-30) ke Sampah?`)).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Hapus produk GOR-30?" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
 
     expect(actions.trash.mutateAsync).toHaveBeenCalledWith(GOR_ID);
   });
 
-  it("restores an item from the Sampah tab after the confirm dialog", async () => {
+  it("restores an item from the Sampah tab at once, without a confirm dialog (DS-M03)", async () => {
     state.search = { view: "trash" };
     vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()])) as unknown as ReturnType<typeof useFgItems>);
     renderFg();
 
     expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ view: "trash" }));
-    openRowMenu(GOR_NAME);
+    openRowMenu("GOR-30");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Pulihkan" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(`Pulihkan "${GOR_NAME}" (GOR-30)?`)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Pulihkan" }));
 
     expect(actions.restore.mutateAsync).toHaveBeenCalledWith(GOR_ID);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("empties Trash after the confirm dialog that shows the item count", async () => {
@@ -210,8 +215,8 @@ describe("empty states (DS-W05)", () => {
     vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useFgItems>);
     renderFg();
 
-    expect(screen.getByRole("heading", { name: "Belum Ada Produk" })).toBeTruthy();
-    expect(screen.getByText("Tambah item atau import CSV untuk mulai.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Belum ada produk" })).toBeTruthy();
+    expect(screen.getByText("Tambah produk untuk mulai.")).toBeTruthy();
   });
 
   it("shows the Sampah empty headline and description without an action", () => {
@@ -219,7 +224,7 @@ describe("empty states (DS-W05)", () => {
     vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useFgItems>);
     renderFg();
 
-    expect(screen.getByRole("heading", { name: "Sampah Produk Kosong" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sampah produk kosong" })).toBeTruthy();
     expect(screen.getByText("Item yang dihapus muncul di sini.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kosongkan Sampah" })).toBeNull();
   });
@@ -229,8 +234,8 @@ describe("empty states (DS-W05)", () => {
     vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useFgItems>);
     renderFg();
 
-    expect(screen.getByRole("heading", { name: "Produk Tidak Ditemukan" })).toBeTruthy();
-    expect(screen.getByText("Ubah kata kunci atau atur ulang filter.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Produk tidak ditemukan" })).toBeTruthy();
+    expect(screen.getByText("Ubah pencarian atau filter.")).toBeTruthy();
   });
 });
 
@@ -241,7 +246,7 @@ describe("AC2a FG Others flag (BR6)", () => {
     );
     renderFg();
 
-    expect(screen.getByText("OTHERS")).toBeTruthy();
+    expect(screen.getByText("Others")).toBeTruthy();
     expect(within(rowOf("GOR-30")).getByText("Ya")).toBeTruthy();
   });
 });
@@ -290,7 +295,7 @@ describe("row Ubah Status (BR26)", () => {
   it("changes the status of one item from its row menu", async () => {
     renderFg();
 
-    openRowMenu(GOR_NAME);
+    openRowMenu("GOR-30");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Status" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.keyDown(within(dialog).getByRole("combobox"), { key: "ArrowDown" });
@@ -304,7 +309,7 @@ describe("row Ubah Status (BR26)", () => {
     state.search = { view: "trash" };
     renderFg();
 
-    openRowMenu(GOR_NAME);
+    openRowMenu("GOR-30");
     await screen.findByRole("menuitem", { name: "Pulihkan" });
 
     expect(screen.queryByRole("menuitem", { name: "Ubah Status" })).toBeNull();
@@ -317,7 +322,7 @@ describe("empty states of filters and tabs (DS-W05)", () => {
     vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useFgItems>);
     renderFg();
 
-    const emptyState = screen.getByRole("heading", { name: "Produk Tidak Ditemukan" }).parentElement as HTMLElement;
+    const emptyState = screen.getByRole("heading", { name: "Produk tidak ditemukan" }).parentElement as HTMLElement;
     expect(within(emptyState).getByRole("button", { name: "Atur Ulang" })).toBeTruthy();
   });
 
@@ -326,7 +331,7 @@ describe("empty states of filters and tabs (DS-W05)", () => {
     vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useFgItems>);
     renderFg();
 
-    expect(screen.getByRole("heading", { name: "Belum Ada Produk Discontinue" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Belum ada produk discontinue" })).toBeTruthy();
   });
 });
 
@@ -343,7 +348,7 @@ describe("export actions (export-csv)", () => {
     renderFg();
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    fireEvent.click(exportAction("Semua Hasil Filter", "CSV"));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
@@ -357,7 +362,7 @@ describe("export actions (export-csv)", () => {
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(screen.getByRole("button", { name: "CSV Terpilih" }));
+    fireEvent.click(exportAction("Baris Terpilih", "CSV"));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -372,7 +377,7 @@ describe("export actions (export-csv)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
     uncheckColumns(["Deskripsi"]);
-    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    fireEvent.click(exportAction("Semua Hasil Filter", "CSV"));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
@@ -394,7 +399,7 @@ describe("print and column picker (BR25, AC27)", () => {
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1]);
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
     uncheckColumns(["Kategori", "Satuan", "Status", "Ukuran", "Gender", "Others", "Deskripsi"]);
-    fireEvent.click(screen.getByRole("button", { name: "Cetak Terpilih" }));
+    fireEvent.click(exportAction("Baris Terpilih", "Cetak"));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -410,7 +415,7 @@ describe("print and column picker (BR25, AC27)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
     uncheckColumns(["Deskripsi"]);
-    fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+    fireEvent.click(exportAction("Semua Hasil Filter", "Cetak"));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -435,7 +440,7 @@ describe("print and column picker (BR25, AC27)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
     uncheckColumns(FG_COLUMN_LABELS);
 
-    expect((screen.getByRole("button", { name: "Cetak PDF" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((exportAction("Semua Hasil Filter", "Cetak") as HTMLButtonElement).disabled).toBe(true);
+    expect((exportAction("Semua Hasil Filter", "CSV") as HTMLButtonElement).disabled).toBe(true);
   });
 });
