@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useActionRmItem, useActionRmItemReport, useRmItems, useRmTrashTotal } from "@/features/item/rm/use.rm";
@@ -91,6 +91,16 @@ function renderRm() {
   return render(<ItemListPage type="rm" />);
 }
 
+beforeAll(() => {
+  Element.prototype.scrollIntoView = () => undefined;
+  // jsdom lacks ResizeObserver, which the cmdk list of SelectForm reads when it opens.
+  vi.stubGlobal("ResizeObserver", class {
+    observe() { /* no layout in jsdom */ }
+    unobserve() { /* no layout in jsdom */ }
+    disconnect() { /* no layout in jsdom */ }
+  });
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.search = {};
@@ -166,19 +176,27 @@ describe("AC24 bulk Others (BR22)", () => {
     rows.forEach((_row, index) => {
       fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[index]);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Tandai Others" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Others" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Aktif" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
-    expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: rows.map((row) => row.id), is_others: true });
+    await waitFor(() => expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: rows.map((row) => row.id), is_others: true }));
   });
 
-  it("sets Others off for the selected RM item with Batal Others", () => {
+  it("sets Others off for the selected RM item with Ubah Others and Nonaktif", async () => {
     state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmWrite];
     renderRm();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Batal Others" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Others" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Nonaktif" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
-    expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: [RM_ID], is_others: false });
+    await waitFor(() => expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: [RM_ID], is_others: false }));
   });
 });
 

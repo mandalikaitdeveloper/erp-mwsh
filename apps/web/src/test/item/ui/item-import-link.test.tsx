@@ -60,6 +60,7 @@ const actions = {
   restore: mutationStub(vi.fn(async (_id: string) => ({}))),
   cleanTrash: mutationStub(vi.fn(async () => ({ count: 0 }))),
   bulkStatus: mutationStub(vi.fn(async (_body: { ids: string[]; status: string }) => ({ count: 0 }))),
+  bulkOthers: mutationStub(vi.fn(async (_body: { ids: string[]; is_others: boolean }) => ({ count: 0 }))),
 };
 
 function mockLists() {

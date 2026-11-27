@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
@@ -79,6 +79,12 @@ function exportAction(scope: "Semua Hasil Filter" | "Baris Terpilih", name: "CSV
 }
 
 beforeAll(() => {
+  // jsdom lacks ResizeObserver, which the cmdk list of SelectForm reads when it opens.
+  vi.stubGlobal("ResizeObserver", class {
+    observe() { /* no layout in jsdom */ }
+    unobserve() { /* no layout in jsdom */ }
+    disconnect() { /* no layout in jsdom */ }
+  });
   // jsdom lacks the pointer and scroll APIs that Radix Select calls.
   Element.prototype.hasPointerCapture = () => false;
   Element.prototype.releasePointerCapture = () => undefined;
@@ -135,11 +141,11 @@ describe("AC8 bulk status (BR7)", () => {
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
     fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.keyDown(within(dialog).getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Status baru" }));
     fireEvent.click(await screen.findByRole("option", { name: "Discontinue" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
-    expect(actions.bulkStatus.mutateAsync).toHaveBeenCalledWith({ ids: [GOR_ID], status: "DISCONTINUE" });
+    await waitFor(() => expect(actions.bulkStatus.mutateAsync).toHaveBeenCalledWith({ ids: [GOR_ID], status: "DISCONTINUE" }));
   });
 });
 
@@ -298,11 +304,11 @@ describe("row Ubah Status (BR26)", () => {
     openRowMenu("GOR-30");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Status" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.keyDown(within(dialog).getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Status baru" }));
     fireEvent.click(await screen.findByRole("option", { name: "Discontinue" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
-    expect(actions.bulkStatus.mutateAsync).toHaveBeenCalledWith({ ids: [GOR_ID], status: "DISCONTINUE" });
+    await waitFor(() => expect(actions.bulkStatus.mutateAsync).toHaveBeenCalledWith({ ids: [GOR_ID], status: "DISCONTINUE" }));
   });
 
   it("does not offer Ubah Status for an item in Sampah", async () => {

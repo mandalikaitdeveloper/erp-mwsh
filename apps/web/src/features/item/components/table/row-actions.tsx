@@ -18,7 +18,7 @@ export interface ItemRowActionsProps {
   onEdit?: (row: ResponseItemDTO) => void;
   /** Menu label of the edit action, such as "Ubah Produk" (DS-G04). */
   editLabel: string;
-  /** Opens the status dialog for this one item (BR26). Used in the main views only. */
+  /** Opens the mass-edit side panel for this one item (BR26). Used in the main views only. */
   onChangeStatus: (row: ItemRowTarget) => void;
   onTrash: (row: ItemRowTarget) => void;
   /** Restores one item from Sampah at once; a reversible action needs no confirmation (DS-M03). */

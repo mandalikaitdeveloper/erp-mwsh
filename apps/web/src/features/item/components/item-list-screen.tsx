@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
 import {
-  ITEM_BULK_STATUS_MAX_IDS, type BulkOthersItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
+  type BulkOthersItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,16 +14,15 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { formatNumber } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
-  ITEM_ENTITY_LABEL, ITEM_LIST_TITLE, ITEM_VIEW_TABS, sentenceCase, type ItemListType, type ItemStatus,
+  ITEM_ENTITY_LABEL, ITEM_LIST_TITLE, ITEM_VIEW_TABS, sentenceCase, type ItemListType,
 } from "./item-labels";
 import type { ItemListState, ItemReportQuery } from "./item-list-state";
-import { ItemBulkStatusDialog } from "./item-bulk-status-dialog";
 import { ItemEmptyState, type ItemEmptyKind } from "./item-empty-state";
+import { ItemMassEditSheet, sharedItemValue, type MassEditChange, type MassEditTarget } from "./item-mass-edit-sheet";
 import { ItemFilterRow } from "./item-filter-row";
 import { ItemReportColumnPicker } from "./item-report-column-picker";
 import { itemReportColumnKeys, type ItemReportColumnKey } from "./item-report-columns";
@@ -122,15 +121,23 @@ export function ItemListScreen({
     return next;
   });
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
-  // The ids of the status dialog: the selection (many) or one row. Null means the dialog is closed.
-  const [statusIds, setStatusIds] = useState<string[] | null>(null);
-  const overLimit = selection.selectedCount > ITEM_BULK_STATUS_MAX_IDS;
+  // The mass-edit side panel for Ubah Status or Ubah Others, for the selection or one row. Null means closed.
+  const [massEdit, setMassEdit] = useState<MassEditTarget | null>(null);
 
-  // F-1: a double click sends one change. The isPending prop updates too late to block a second click.
-  const setOthers = useSingleFlight(async (isOthers: boolean) => {
-    // The action hook shows the error toast; the rejection is not shown twice.
-    await actions.bulkOthers.mutateAsync({ ids: selection.selectedIds, is_others: isOthers }).catch(() => undefined);
+  // The current value of the selected rows comes from the rows on screen; a row not on screen counts as mixed.
+  const openStatus = (ids: string[]) => setMassEdit({
+    kind: "status",
+    ids,
+    current: sharedItemValue(ids, items, (item) => item.status),
   });
+  const openOthers = (ids: string[]) => setMassEdit({
+    kind: "others",
+    ids,
+    current: sharedItemValue(ids, items, (item) => item.is_others),
+  });
+  const applyMassEdit = (change: MassEditChange) => (change.kind === "status"
+    ? actions.bulkStatus.mutateAsync({ ids: change.ids, status: change.status })
+    : actions.bulkOthers.mutateAsync({ ids: change.ids, is_others: change.isOthers }));
 
   const askPermanentDelete = (row: ItemRowTarget) => setConfirm({
     title: `Hapus permanen ${entityNoun} ${row.sku}?`,
@@ -174,7 +181,7 @@ export function ItemListScreen({
     canDelete,
     canWrite,
     onEdit: isTrash || !canWrite ? undefined : onEdit,
-    onChangeStatus: (row: ItemRowTarget) => setStatusIds([row.id]),
+    onChangeStatus: (row: ItemRowTarget) => openStatus([row.id]),
     onTrash: askTrash,
     onRestore: restoreRow,
     onDeletePermanent: askPermanentDelete,
@@ -195,12 +202,8 @@ export function ItemListScreen({
       onClearSelection={selection.clearSelection}
       selectedActions={canWrite && !isTrash && (
         <>
-          <Button size="sm" variant="outline" disabled={overLimit || actions.bulkStatus.isPending}
-            onClick={() => setStatusIds(selection.selectedIds)}>Ubah Status</Button>
-          <Button size="sm" variant="outline" disabled={overLimit || actions.bulkOthers.isPending}
-            onClick={() => void setOthers(true)}>Tandai Others</Button>
-          <Button size="sm" variant="outline" disabled={overLimit || actions.bulkOthers.isPending}
-            onClick={() => void setOthers(false)}>Batal Others</Button>
+          <Button size="sm" variant="outline" onClick={() => openStatus(selection.selectedIds)}>Ubah Status</Button>
+          <Button size="sm" variant="outline" onClick={() => openOthers(selection.selectedIds)}>Ubah Others</Button>
         </>
       )}
       selectedReports={(
@@ -303,12 +306,11 @@ export function ItemListScreen({
         </CardContent>
       </Card>
 
-      <ItemBulkStatusDialog
-        open={statusIds !== null}
-        onOpenChange={(open) => { if (!open) setStatusIds(null); }}
-        count={statusIds?.length ?? 0}
-        isPending={actions.bulkStatus.isPending}
-        onSubmit={(status: ItemStatus) => actions.bulkStatus.mutateAsync({ ids: statusIds ?? [], status })}
+      <ItemMassEditSheet
+        target={massEdit}
+        isPending={actions.bulkStatus.isPending || actions.bulkOthers.isPending}
+        onClose={() => setMassEdit(null)}
+        onApply={applyMassEdit}
       />
 
       {confirm && (
