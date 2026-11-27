@@ -106,6 +106,14 @@ Out of scope (slice 1):
 | BR17 | Every create, edit, Trash, restore, Clean Trash, and import execute writes the activity log. | AGENTS.md → Backend rules | controller | proposed |
 | BR18 | No existing module reads or writes items in slice 1. FG, RM, and every other module keep their behavior. | user, 2026-11-27 | tests of those modules | proposed |
 | BR19 | An FG item is created and edited only through the FG Builder page. An RM item is created and edited through a dialog. In this slice the builder has the item steps only (identity, detail, review). | user, 2026-11-27 | UI | proposed |
+| BR20 | The SKU cannot change after create, for FG and RM items. An edit that sends another SKU is refused; an import row matches by SKU and never renames one. | user, 2026-11-27 (review of FG and RM behavior, N9); `inventory/fg/fg.service.ts:374` | contract + service | proposed |
+| BR21 | Unit, category, and FG size are picked from a list or typed new in the form and the import; a new name creates the master row. Unit, category, FG size, and FG gender are required: no silent default (no PCS, no UNISEX). | user, 2026-11-27 (N9); `apps/api/src/lib/get-or-create.ts` | contract + service + form | proposed |
+| BR22 | Bulk Others sets Others on or off for up to 500 selected items of the screen's type. | user, 2026-11-27 (N9); FG `PATCH /forecast-eligibility`, RM bulk Others | service | proposed |
+| BR23 | Import has two modes. Update (default) creates new SKUs, updates live items of the type, and restores trashed ones. Skip creates new SKUs only and skips every existing SKU, live or trashed, without a row error. | user, 2026-11-27 (N9); FG and RM import modes | import job | proposed |
+| BR24 | An import file that holds one SKU on two or more rows makes every such row a row error. | user, 2026-11-27 (N9) | import preview and job | proposed |
+| BR25 | Print (PDF) of all items (with the list filters) or of the selected items, with a column picker; the CSV export has the same column picker. Print writes the activity log, as export does. | user, 2026-11-27 (N9); FG and RM `POST /report/print` | report + UI | proposed |
+| BR26 | Row actions: "Ubah Status" for one item (the bulk status of one id), and "Hapus Permanen" for one item in Sampah (permanent delete; the SKU is free again, BR2). | user, 2026-11-27 (N9); FG row status, RM force delete | route + UI | proposed |
+| BR27 | The list search matches SKU, name, unit name, and category name. Filters: category, status, unit, Others, and for FG also size and gender. Sort keys include category. An invalid URL search value falls back to its default. | FG and RM list behavior (N9) | API + UI | proposed |
 
 ## Acceptance criteria
 
@@ -134,6 +142,14 @@ Out of scope (slice 1):
 | AC20a | BR5 | Given FG item `GOR-30` at version 3, when one editor saves with version 3 and a second editor then saves with version 3, then the first save succeeds and the second answers 409 `STALE_VERSION` | `/item/fg/builder` | route test |
 | AC20 | BR17 | Given an FG item edit, when it saves, then the activity log has one row with the old and new values | - | route test |
 | AC21a | BR19 | Given the FG item list, when an editor clicks Tambah, then the FG Builder page opens with the steps Identitas, Detail, Review; on the RM item list, Tambah opens a dialog | `/item/fg`, `/item/rm` | UI test |
+| AC22 | BR20 | Given FG item `GOR-30`, when an edit sends SKU `GOR-31`, then the edit is refused with 422 and the SKU stays `GOR-30`; the edit form shows SKU read only | `/item/fg/builder`, RM dialog | contract + route + UI test |
+| AC23 | BR21 | Given no unit "ROLL", when an editor creates an RM item with unit "ROLL", then the unit and the item exist; a create without a category is refused with a field error | RM dialog | route test |
+| AC24 | BR22 | Given 3 selected RM items, when an editor sets Others on, then all 3 store Others on and the response count is 3 | `/item/rm` | route + UI test |
+| AC25 | BR23 | Given RM item `FO-AAA` live and `FO-OLD` in Trash, when an RM import in Skip mode has rows `FO-AAA`, `FO-OLD`, `FO-NEW`, then only `FO-NEW` is created and the other two are "dilewati" | `/item/rm/import` | import test |
+| AC26 | BR24 | Given an import file with `FO-X` on rows 2 and 5, when the preview runs, then rows 2 and 5 are both row errors and the other rows are valid | `/item/rm/import` | import test |
+| AC27 | BR25 | Given 2 selected FG items and the columns SKU and Nama, when an editor prints, then the print holds those 2 rows and those 2 columns, and one activity row is written | `/item/fg` | route + UI test |
+| AC28 | BR26 | Given RM item `FO-DEL` in Sampah, when an editor with `item:rm:delete` deletes it permanently, then the row is gone and an FG item can take `FO-DEL`; the same action on a live item answers 409 | `/item/rm` | route test |
+| AC29 | BR27 | Given FG items with units PCS and BOX, when the list filters unit BOX and searches the category name, then only matching items show; the URL `?page=abc` opens page 1 | `/item/fg` | route + UI test |
 | AC21 | BR18 | Given the API test suite of every existing module, when it runs after slice 1, then it passes without a change to those modules' code | - | full `bun run --cwd apps/api test` |
 
 ## Abuse cases
@@ -167,7 +183,7 @@ Out of scope (slice 1):
 | C1 | Problem and outcome | Clear | user 2026-11-27 |
 | C2 | Actors, permissions, scope | Clear | BR14, BR15 (A5 to confirm) |
 | C3 | Scope and non-goals | Clear | user 2026-11-27 (new module, no migration, FG and RM untouched) |
-| C4 | Rules and examples | Clear | BR1–BR19 with AC1–AC21a |
+| C4 | Rules and examples | Clear | BR1–BR27 with AC1–AC29 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR9, D11 |
 | C6 | States and transitions | Clear | BR7; any status to any status, as FG today (ASSUMPTION A2) |
 | C7 | UX flow and list mode | Clear | BR12, BR13, BR16 |
@@ -220,6 +236,7 @@ Round 4 (design):
 - Q: Menu labels during the transition? → A: "Finish Goods" and "Raw Material" (user). Applied: BR13.
 - Q: Where does the FG Builder go? → A: Its own plan 1a, on the same branch as plan 1 (user).
 - Q (execution, user correction): "OTHERS only in RM? FG can also be is_others" → A: Others applies to FG and RM items (`finish_goods.is_others` exists, Codebase findings). The discovery option had left it out for FG: an agent error. Applied: BR6, AC2a, data.md CHECK, api.md CSV and report columns, ui.md (plan 1 N8).
+- Q (review of FG and RM behavior, asked by the user after the Others miss): SKU editable? → A: No, for both types (BR20). Old screen features in slice 1? → A: Print PDF with column picker, bulk Others, import mode Skip/Update, row actions (BR22, BR23, BR25, BR26). Unit, size, category, gender? → A: creatable in the form and the import, but required, with no silent default (BR21). Duplicate SKU in one import file? → A: every such row is an error (BR24). Applied without a question (FG and RM behavior or rule-driven): search, filters, and sort of BR27; the empty states and reset of ui.md; the sidebar group "Data master"; `updated_by` in data.md (N9).
 - Q (execution, T15): the title "Raw Material" also names the Issuance sub-menu. Rename? → A: Keep "Finish Goods" and "Raw Material"; the sidebar test finds the Issuance link by URL (user, 2026-11-27).
 - ASSUMPTION A1: the type of an item cannot change after create. A wrong type is fixed by Trash and a new item.
 - ASSUMPTION A2: RM items use the same three statuses as FG items, and any status can change to any other, as FG today.
@@ -227,7 +244,7 @@ Round 4 (design):
 - ASSUMPTION A4: an import row whose SKU belongs to a trashed item of the same type restores it, as the RM import does today.
 - ASSUMPTION A5: the new keys are granted by a data migration to each role that holds the matching old key, at the same action.
 - ASSUMPTION A6: SKU equality is exact and case-sensitive, as the current unique keys on FG code and RM barcode.
-- ASSUMPTION A7: units come from the master unit list, and FG item sizes from the FG size list (`finish_good_sizes`).
+- ASSUMPTION A7 (replaced by BR21, 2026-11-27): units and FG sizes are master rows (`units`, `finish_good_sizes`); the form and the import may create a missing one.
 
 ## Ready
 

@@ -41,8 +41,8 @@ Floorplan: list report (DS-F), as "Daftar Produk".
 ```wireframe
 Finish Goods | Raw Material
 Daftar Utama | Discontinue | Sampah
-Cari SKU atau nama | Kategori | Status | Muat Ulang Daftar | Import | Export CSV | Tambah @primary
-25 terpilih | Ubah Status | CSV Terpilih | Batal
+Cari SKU, nama, satuan, atau kategori | Kategori | Status | Satuan | Others | Ukuran (FG) | Gender (FG) | Atur Ulang | Muat Ulang Daftar | Import | Ekspor (CSV, Cetak PDF, pilih kolom) | Tambah @primary
+25 terpilih | Ubah Status | Tandai Others | Batal Others | CSV Terpilih | Cetak Terpilih | Batal
 SKU | Nama | Kategori | Satuan | Ukuran / Min Stock | Gender (FG) | Others | Status | Diperbarui | Aksi @table
 Paginasi @muted
 ```
@@ -96,8 +96,8 @@ The fields below serve both the FG Builder and the RM dialog.
 |---|---|---|---|---|
 | SKU | `sku` | – | write | AC4, AC6, AC7 |
 | Kategori combobox (creatable) | `item_categories.name` | lookup → `GET /api/app/item/category?search`; a new name goes in the body as `category` | write | AC9 |
-| Satuan | master unit list | lookup → existing unit list | write | AC1 |
-| Ukuran (FG) | FG size list (`finish_good_sizes`) | lookup → existing size list | `item:fg:write` | AC1 |
+| Satuan | master unit list, creatable (BR21) | lookup; a new name in the body | write | AC1, AC23 |
+| Ukuran (FG) | FG size list (`finish_good_sizes`), creatable (BR21) | lookup; a new size in the body | `item:fg:write` | AC1, AC23 |
 | Gender (FG), Min Stock (RM), Others (both, N8) | `gender`; `min_stock`; `is_others` | – | write | AC1, AC2, AC2a |
 | Simpan (create) | – | `POST /api/app/item/{fg,rm}` | write | AC1, AC4 |
 | Simpan (edit) | – | `PUT /api/app/item/{fg,rm}/:id`; the builder loads with `GET /api/app/item/fg/:id` | write | AC3, AC20 |
@@ -129,6 +129,22 @@ Floorplan: wizard page (DS-W), as the FG and RM import pages: upload, preview ta
 | Jalankan Import | – | `POST /api/app/item/{fg,rm}/import/execute` | write | AC12 |
 | Progress | processed, created, updated, restored, failed | `GET /api/app/item/{fg,rm}/import/status/:import_id` | read | AC12 |
 
+
+### Additions of the FG and RM behavior review (N9)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Filters Satuan, Others; FG: Ukuran, Gender | `unit`, `is_others`, `size`, `gender` | `GET /api/app/item/{fg,rm}?unit_id&is_others&size_id&gender` | read | AC29 |
+| Atur Ulang | – | clears search and filters (URL) | read | AC29 |
+| Ubah Status (row menu) | `status` | `PATCH /api/app/item/{fg,rm}/status` with one id | write | AC8 |
+| Hapus Permanen (row menu, tab Sampah) | `sku`, `name` | ConfirmDialog → `DELETE /api/app/item/{fg,rm}/:id/permanent` | delete | AC28 |
+| Tandai Others, Batal Others (selection) | count selected | `PATCH /api/app/item/{fg,rm}/others` | write | AC24 |
+| Cetak PDF, Cetak Terpilih, pilih kolom | chosen columns | `POST /api/app/item/{fg,rm}/report/print` | read | AC27 |
+| Import mode (import page) | Update (default), Skip | `POST /api/app/item/{fg,rm}/import/execute` with `mode` | write | AC25 |
+| Empty states | no data: "Belum Ada Produk/Bahan Baku"; filtered: "Produk/Bahan Baku Tidak Ditemukan — Ubah kata kunci atau atur ulang filter." with Atur Ulang; Discontinue tab: "Belum Ada Produk Discontinue"; Sampah: "Sampah … Kosong"; error alert with "Muat Ulang Daftar" | – | read | – |
+| SKU on edit (FG Builder, RM dialog) | `sku` read only | – | write | AC22 |
+| Satuan, Kategori, Ukuran (FG) | creatable combobox: pick or type a new name (BR21) | lookups; a new name goes in the body by name | write | AC23 |
+
 ### Sidebar
 
 | Element | Data shown | Action | Permission | AC |
@@ -136,7 +152,7 @@ Floorplan: wizard page (DS-W), as the FG and RM import pages: upload, preview ta
 | "Finish Goods" | – | → `/item/fg` | `item:fg:read` | AC18 |
 | "Raw Material" | – | → `/item/rm` | `item:rm:read` | AC18 |
 
-Both entries sit in the Inventory group, right after "Daftar Produk" and "Daftar RM" (BR13).
+Both entries sit in the "Data master" group, right after "Daftar Produk" and "Daftar RM" (BR13).
 
 ## Permission matrix
 

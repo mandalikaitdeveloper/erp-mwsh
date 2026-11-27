@@ -24,6 +24,7 @@ erDiagram
     decimal min_stock "RM only, nullable"
     boolean is_others "both types, NOT NULL, default false"
     int version "optimistic lock (D12)"
+    string updated_by "actor email; SYSTEM_IMPORT for the import job"
     datetime deleted_at "Trash"
   }
   item_categories {
@@ -88,7 +89,8 @@ The type cannot change (BR1): the service never writes `type` on update, and a t
 
 ## Data rules
 
-- The SKU is stored as entered after trim; equality is exact (README A6).
+- The SKU is stored as entered after trim; equality is exact (README A6). It never changes after create (BR20).
+- `name` is at most 255 characters; category and unit names at most 100 (the shared schemas).
 - The partial index on live rows and the unique key on `sku` (all rows, Trash included) together give BR2: a trashed item keeps its SKU until Clean Trash or retention removes the row.
 - `min_stock` uses `Decimal(18,2)`, as `raw_materials.min_stock`.
 - `version` starts at 1 and every edit, status change, Trash, and restore increments it in the same conditional write (D12).

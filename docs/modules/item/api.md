@@ -7,15 +7,18 @@ FG items and RM items have the same endpoint set under two base paths. `{type}` 
 | GET | `/api/app/item/{type}` | List, page and take (D10, ADR 0013 list window) | `item:{type}:read` | 200 | 401, 403, 422 | planned |
 | GET | `/api/app/item/{type}/:id` | One item (FG Builder edit load, RM dialog) | `item:{type}:read` | 200 | 401, 403, 404, 422 | planned |
 | POST | `/api/app/item/{type}` | Create | `item:{type}:write` | 201 | 401, 403, 409, 422 | planned |
-| PUT | `/api/app/item/{type}/:id` | Edit with the expected `version` (D12); the type never changes (BR1) | `item:{type}:write` | 200 | 401, 403, 404, 409, 422 | planned |
+| PUT | `/api/app/item/{type}/:id` | Edit with the expected `version` (D12); the type and the SKU never change (BR1, BR20): the body has no `sku` | `item:{type}:write` | 200 | 401, 403, 404, 409, 422 | planned |
 | PATCH | `/api/app/item/{type}/status` | Bulk status, at most 500 ids | `item:{type}:write` | 200 | 401, 403, 409, 422 | planned |
 | DELETE | `/api/app/item/{type}/:id` | Move to Trash | `item:{type}:delete` | 200 | 401, 403, 404, 409 | planned |
 | PATCH | `/api/app/item/{type}/:id/restore` | Restore from Trash | `item:{type}:delete` | 200 | 401, 403, 404, 409 | planned |
+| DELETE | `/api/app/item/{type}/:id/permanent` | Permanent delete of one item in Trash (BR26); a live item answers 409 | `item:{type}:delete` | 200 | 401, 403, 404, 409 | planned |
+| PATCH | `/api/app/item/{type}/others` | Bulk Others on or off, at most 500 ids (BR22); response `{ count }` | `item:{type}:write` | 200 | 401, 403, 409, 413, 422 | planned |
+| POST | `/api/app/item/{type}/report/print` | Print data, `scope` ALL or SELECTED, chosen columns (BR25); same cap and errors as the CSV report | `item:{type}:read` | 200 | 400, 401, 403, 409, 413, 422 | planned |
 | DELETE | `/api/app/item/{type}/trash` | Clean Trash: delete every item of the type in Trash | `item:{type}:delete` | 200 | 401, 403 | planned |
 | POST | `/api/app/item/{type}/report/csv` | Export CSV, `scope` ALL (with the list filters) or SELECTED (ids); cap 50,000 rows (S18), as `.agents/skills/export-csv/SKILL.md:60-62` | `item:{type}:read` | 200 | 400 over the cap, 401, 403, 409 stale selection, 413 body over 16 MiB, 422 | planned |
 | POST | `/api/app/item/{type}/import/preview` | Upload a CSV, parse, store the preview. `bodyLimit` 5 MiB, checked before parsing (S06); at most 10,000 data rows, as the RM import (`inventory/rm/import/import.service.ts:26`) | `item:{type}:read` | 200 | 401, 403, 413, 422 | planned |
 | GET | `/api/app/item/{type}/import/preview/:import_id` | Preview rows with their result | `item:{type}:read` | 200 | 401, 403, 404 | planned |
-| POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`). Idempotent: a repeat answers 202 with the same job, one effect (AB5, J03); an expired or unknown preview answers 404 | `item:{type}:write` | 202 | 401, 403, 404 | planned |
+| POST | `/api/app/item/{type}/import/execute` | Queue the import job (`import_id`, `mode` `update` (default) or `skip`, BR23). Idempotent: a repeat answers 202 with the same job, one effect (AB5, J03); an expired or unknown preview answers 404 | `item:{type}:write` | 202 | 401, 403, 404 | planned |
 | GET | `/api/app/item/{type}/import/status/:import_id` | Job progress and counts | `item:{type}:read` | 200 | 401, 403, 404 | planned |
 | GET | `/api/app/item/category` | Item category lookup (`search`, `take`) | none — S01 global lookup read: add `item/category` to `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` (owner decision: README A3, accepted at Ready 2026-11-27; plan 1 records it in its task row and Execution Context, as `rules/security.md` → S01 requires, and the PLAN review checks it). Tests: 401 without a token, 200 for a token without a permission | 200 | 401, 422 | planned |
 
@@ -27,9 +30,10 @@ Wire names: `sku` replaces `code` and `barcode` (user, 2026-11-27). The request 
 |---|---|---|
 | `page`, `take` | page ≥ 1; take 1–100; offset inside the list window of ADR 0013 (`docs/architecture/0013-list-offset-window.md`) | 1, 25 |
 | `view` | `main` (live, not DISCONTINUE), `discontinue` (live, DISCONTINUE), `trash` | `main` |
-| `search` | part of `sku` or `name`, case-insensitive | – |
-| `category_id`, `status` | an item category id; one `ItemStatus` value | – |
-| `sortBy` | `sku`, `name`, `status`, `updated_at`, `created_at` (D05) | `updated_at` |
+| `search` | part of `sku`, `name`, unit name, or category name, case-insensitive (BR27) | – |
+| `category_id`, `status`, `unit_id`, `is_others` | an item category id; one `ItemStatus` value; a unit id; true or false | – |
+| `size_id`, `gender` | FG only: a size id; one `GENDER` value (an RM request with them answers 422) | – |
+| `sortBy` | `sku`, `name`, `category`, `status`, `updated_at`, `created_at` (D05) | `updated_at` |
 | `sortOrder` | `asc`, `desc` | `desc` |
 
 ## CSV columns
