@@ -192,3 +192,6 @@ Notes:
 | launch | be fix | claude:sonnet | 70bb25939 | Orca worker `ctx_3840d7e79fc3` | running | FG size filter by value; import header tests reach the header check |
 | launch | T29 | claude:haiku | e1f018c1d | Orca worker `ctx_fe6455522763` | running | Ukuran filter moves to the T30 launch after the be fix merge |
 | be fix | – | claude:sonnet | 70bb25939 → d3bec30d6, 43fb53638 | Orca `ctx_3840d7e79fc3`; shared gate 0; api gate 0; `src/test/item/` 295 pass 0 fail; check:parity 0; check:security PASS | succeeded | FG size filter by value; header tests now fail with the header check removed (RED shown) and pass with it; orchestrator rerun 49 pass. be track settled |
+| fe | T29 | claude:haiku | e1f018c1d → 5b31ed91c | Orca `ctx_fe6455522763`; ui RED 8 fail → 62; logic RED → 113; gate 0 (4130); verify-greps 0; check:parity 0 | succeeded | orchestrator rerun ui 62, logic 113; HTML escaping tested; CSV requests now always carry columns (default all). Deviation: feature-context-load not run first |
+| forward | – | claude:opus (orchestrator) | 5b31ed91c → 261b7234d | merge be fix into fe; api build 0 | web typecheck 2 | size_id → size callers in item-list-state.ts → first commit of the T30 launch |
+| launch | size filter + T30 | claude:haiku | 261b7234d | Orca worker `ctx_c4f408d1a362` | running | – |
