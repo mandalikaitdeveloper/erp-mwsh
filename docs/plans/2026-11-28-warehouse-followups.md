@@ -55,6 +55,18 @@ its hand-off.
 
 ## Record
 
+Commits: T1 `805071589` (#501, helper test failed first: module not found), T2 `488f1c651` (#503), T3 `1754613e9`,
+review fixes `bd3727a67` and `04ce84a7d` (#502).
+
+Verify (2026-11-28, on `04ce84a7d`; later commits add only review, evidence, and plan text):
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → 0 error (2 warn in untouched files), arch 10/10, `tsc` clean, logic 471 files, 4201/4201 passed (run on `1754613e9`; the later commits change no `apps/` file).
+- `bun run --cwd apps/web test:ui` → 313 files, 3114/3114 passed.
+- `verify-greps.ts` → no hit (6a–6i). `check-parity.ts --strict` → 0 error, 0 warn. `lessons.ts check` → ok.
+- Skill review: `docs/reviews/2026-11-28-warehouse-followups-skill-review.md` (codex:gpt-6-luna low; r1 REVISE, r2 APPROVED).
+- Security evidence: `docs/reviews/2026-11-28-warehouse-followups-fe-security.md`.
+- Browser verification: skipped — the QA servers are stopped; T1 is covered by two component tests, T2 is text only.
+
 QA report: n/a — Fast refactor, presentation only
 
-Lessons: pending
+Lessons: none — the two review findings were one-step slips in a lesson text; L329 got its guard in this plan.
