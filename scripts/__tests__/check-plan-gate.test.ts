@@ -7,6 +7,7 @@ import {
     checkPlanGate,
     collectCommits,
     isPlanApproved,
+    isPlanDocument,
     isPlanningPath,
     type GateCommit,
 } from "../check-plan-gate";
@@ -252,4 +253,44 @@ test("a commit subject with the record and unit separator characters is read as 
     expect(commits).toHaveLength(1);
     expect(commits[0]?.subject).toBe(subject);
     expect(commits[0]?.files).toEqual(["docs/lessons/L900-x.md"]);
+});
+
+// L328: a docs/plans file with neither approval line is a draft, not a plan.
+test("a docs/plans file is a plan only with a Plan approved or an Execution mode line", () => {
+    expect(isPlanDocument("- Plan approved: PENDING\n")).toBe(true);
+    expect(isPlanDocument("# Topic\n\n- Execution mode: PENDING\n")).toBe(true);
+    expect(isPlanDocument("# Impact map\n\nNo approval line here.\n")).toBe(false);
+});
+
+test("a branch with an approved plan and a draft without an approval line passes", () => {
+    const base = rootSha;
+    const draft = "docs/plans/2026-11-26-topic-impact.md";
+    git("switch", "-q", "-c", "docs/draft", base);
+    write(PLAN, "- Plan approved: user, 2026-11-26\n");
+    write(draft, "# Impact map\n\nA draft, not a plan.\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "docs(plan): plan and a draft");
+    write("scripts/work.ts", "export {};\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "chore(scripts): work after approval");
+
+    const commits = collectCommits(base, "HEAD", repo);
+    expect(commits[0]?.plans[PLAN]).toBe(true);
+    expect(commits[0]?.plans[draft]).toBeNull();
+    expect(checkPlanGate(commits)).toEqual([]);
+});
+
+test("a plan with Execution mode PENDING still blocks work", () => {
+    const base = rootSha;
+    git("switch", "-q", "-c", "docs/pending", base);
+    write(PLAN, "# Topic\n\n- Execution mode: PENDING\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "docs(plan): pending plan");
+    write("scripts/work.ts", "export {};\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "chore(scripts): work before approval");
+
+    const errors = checkPlanGate(collectCommits(base, "HEAD", repo));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("scripts/work.ts");
 });

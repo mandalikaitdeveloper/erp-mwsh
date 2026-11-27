@@ -2,8 +2,8 @@
 
 Status: draft 2026-11-27, rev 2 (full sweep), for discussion. Not approved. It is not a `feature-plan` plan.
 Base: `origin/main` 93903b7bb (latest migration `20261126111219_po_number_six_digits`).
-Requirements: [item master README](../modules/inventory/item-master/README.md) (BR1–BR19, Target T1–T5).
-Slice list: [impact map](2026-11-26-item-master-v2-impact.md) → "Update 2026-11-27".
+Requirements: [item module README](README.md) (BR1–BR19, Target T1–T5).
+Slice list: [impact map](impact-map-v2.md) → "Update 2026-11-27".
 
 ## 1. Rules for the order
 
