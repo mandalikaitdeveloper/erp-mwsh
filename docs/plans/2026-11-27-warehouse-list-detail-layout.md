@@ -60,6 +60,20 @@ its hand-off.
 
 ## Record
 
+Verify on `ca38c33dc` and later (frontend-verify, 2026-11-27):
+
+- `bun run --cwd apps/web gate` → conventions 0 error (2 warn in untouched files), arch 10/10, `tsc` clean, logic 4020/4020.
+- `bun run --cwd apps/web test:ui` → 298 files, 2921/2921 passed.
+- `bun run --cwd apps/web build` → built; `routeTree.gen.ts` unchanged.
+- `verify-greps.ts` → no hit (6a–6i, 1110 added lines).
+- `check:security` → `security-quality: PASS (22 changed files, 1 security scope(s))`; evidence
+  `docs/reviews/2026-11-27-warehouse-list-detail-layout-fe-security.md`, no finding.
+- Browser verification: not run — the user did not answer the browser question yet.
+
+Notes: T1 wrote `warehouse-detail-tabs.ts` before its logic test (the test passed on its first run).
+The first full `test:ui` run found `src/test/reports/master-trash-tools.test.tsx`, which still asserted
+the old Gudang Trash buttons; the Gudang case moved to its own test of the new layout.
+
 QA report: n/a — Fast refactor, presentation only
 
-Lessons: none — pending
+Lessons: none — L074 already covers the shared test that the scoped run missed.
