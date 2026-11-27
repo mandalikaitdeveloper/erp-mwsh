@@ -68,7 +68,15 @@ Verify on `ca38c33dc` and later (frontend-verify, 2026-11-27):
 - `verify-greps.ts` → no hit (6a–6i, 1110 added lines).
 - `check:security` → `security-quality: PASS (22 changed files, 1 security scope(s))`; evidence
   `docs/reviews/2026-11-27-warehouse-list-detail-layout-fe-security.md`, no finding.
-- Browser verification: not run — the user did not answer the browser question yet.
+- Browser verification (user said yes, 2026-11-27): Orca browser, web `:3011` + API `:3010` on the
+  shared dev database, read-only. Account `qa-warehouse@flamboyan.local` on the `developer` role
+  (system position, created on the user's request); it proves layout, not permission cases (L054).
+  Checked at about 1100 px and 390 px: Daftar Aktif, Daftar Sampah, Detail tabs Stok, Transfer Stok,
+  Jaringan Pasokan, Informasi. Page width 390/390 at 390 px (no page-level horizontal scroll).
+- Live QA findings, fixed in `fix(warehouse): live QA layout fixes`: (1) the AKSI column with
+  "Pulihkan" sat outside the visible table at about 1100 px → pin `name` left and `actions` right;
+  (2) the Stok and Transfer Stok cards had double top padding → `gap-0 py-0` on the card;
+  (3) outlet names were truncated in Jaringan Pasokan → wrap them. Retest screenshots confirm all three.
 
 Notes: T1 wrote `warehouse-detail-tabs.ts` before its logic test (the test passed on its first run).
 The first full `test:ui` run found `src/test/reports/master-trash-tools.test.tsx`, which still asserted
