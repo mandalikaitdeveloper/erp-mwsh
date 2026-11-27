@@ -90,7 +90,7 @@ export function TransferPrepare({ slug }: Props) {
                 <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
                 <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.requested_qty)}</TableCell>
-                <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.prepared_qty`} aria-label={`Jumlah disiapkan ${item.item.name}`} type="number" min="0" max={item.requested_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums" error={form.formState.errors.items?.[index]?.prepared_qty} /></TableCell>
+                <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.prepared_qty`} aria-label={`Jumlah disiapkan ${item.item.name}`} type="number" min="0" max={item.requested_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" error={form.formState.errors.items?.[index]?.prepared_qty} /></TableCell>
               </TableRow>;
             })}
           </TableBody>

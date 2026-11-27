@@ -87,7 +87,7 @@ export function TransferReceive({ slug }: Props) {
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.sent_qty)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.received_qty)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.free_qty)}</TableCell>
-                <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.qty`} aria-label={`Jumlah diterima ${item.item.name}`} type="number" min="0" max={item.free_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums" error={form.formState.errors.items?.[index]?.qty} /></TableCell>
+                <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.qty`} aria-label={`Jumlah diterima ${item.item.name}`} type="number" min="0" max={item.free_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" error={form.formState.errors.items?.[index]?.qty} /></TableCell>
               </TableRow>;
             })}
           </TableBody>
