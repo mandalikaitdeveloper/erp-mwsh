@@ -5,9 +5,23 @@ import { ItemSkuSchema } from "../item.schema.js";
 
 // One column set per type for the template, the import, and the export (BR11).
 export const ITEM_CSV_COLUMNS = {
-  FG: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "DESCRIPTION"],
+  FG: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION"],
   RM: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION"],
 } as const;
+
+// Reversible marker for a text cell that a spreadsheet would run as a formula (BR11, AB4). The export
+// writes it, the import row schemas remove it. A plain `'` prefix would not round-trip.
+export const ITEM_CSV_TEXT_MARKER = "'ERP-TEXT:";
+
+export const encodeItemCsvText = (value: string): string =>
+  /^\s*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value) || value.startsWith(ITEM_CSV_TEXT_MARKER)
+    ? ITEM_CSV_TEXT_MARKER + value
+    : value;
+
+export const decodeItemCsvText = (value: string): string =>
+  value.startsWith(ITEM_CSV_TEXT_MARKER) ? value.slice(ITEM_CSV_TEXT_MARKER.length) : value;
+
+const csvText = z.string().transform(decodeItemCsvText).pipe(z.string().trim());
 
 export const ITEM_IMPORT_MAX_ROWS = 10_000;
 export const ITEM_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
@@ -31,11 +45,12 @@ const importBool = z.preprocess((value) => {
 
 const commonColumns = {
   SKU: ItemSkuSchema,
-  NAME: z.string().trim().min(1, "NAME wajib diisi").max(255),
-  CATEGORY: z.string().trim().min(1, "CATEGORY wajib diisi").max(100),
+  NAME: csvText.pipe(z.string().min(1, "NAME wajib diisi").max(255)),
+  CATEGORY: csvText.pipe(z.string().min(1, "CATEGORY wajib diisi").max(100)),
   UNIT: z.string().trim().min(1, "UNIT wajib diisi").max(100),
   STATUS: upperEnum(ITEM_STATUS, "ACTIVE"),
-  DESCRIPTION: z.string().trim().max(2000).optional().transform((value) => (value === "" ? undefined : value)),
+  OTHERS: importBool,
+  DESCRIPTION: csvText.pipe(z.string().max(2000)).optional().transform((value) => (value === "" ? undefined : value)),
 };
 
 // `.strict()` refuses a column of the other type (BR6).
@@ -49,7 +64,6 @@ export type ItemImportFgRowDTO = z.input<typeof ItemImportFgRowSchema>;
 export const ItemImportRmRowSchema = z.object({
   ...commonColumns,
   "MIN STOCK": z.preprocess((value) => sanitizeNumber(value) ?? null, z.number().min(0).nullable()),
-  OTHERS: importBool,
 }).strict();
 export type ItemImportRmRowDTO = z.input<typeof ItemImportRmRowSchema>;
 
@@ -77,7 +91,13 @@ export type ItemImportPreviewResponseDTO = z.infer<typeof ItemImportPreviewRespo
 export const ParamItemImportSchema = z.object({ import_id: z.guid("Import ID tidak valid") });
 export type ParamItemImportDTO = z.infer<typeof ParamItemImportSchema>;
 
-export const RequestExecuteItemImportSchema = z.object({ import_id: z.guid("Import ID tidak valid") }).strict();
+// BR23: `update` (default) creates, updates, and restores; `skip` creates new SKUs only.
+export const ITEM_IMPORT_MODE = ["update", "skip"] as const;
+
+export const RequestExecuteItemImportSchema = z.object({
+  import_id: z.guid("Import ID tidak valid"),
+  mode: z.enum(ITEM_IMPORT_MODE).default("update"),
+}).strict();
 export type RequestExecuteItemImportDTO = z.input<typeof RequestExecuteItemImportSchema>;
 
 export const ITEM_IMPORT_STATE = ["queued", "running", "completed", "failed"] as const;
