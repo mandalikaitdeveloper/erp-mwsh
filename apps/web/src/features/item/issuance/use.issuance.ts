@@ -1,0 +1,121 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import { printTableReportInHost } from "@/lib/utils/print-host";
+import type { ApiClientError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import type {
+  QueryItemIssuanceDTO,
+  QueryItemIssuanceEntryDTO,
+  QueryItemIssuanceItemsDTO,
+  QueryItemIssuanceRekapDTO,
+  RequestItemIssuanceLockDTO,
+  RequestSaveItemIssuanceFgDTO,
+  RequestSaveItemIssuanceRmDTO,
+  ResponseItemIssuanceLockDTO,
+  ResponseSaveItemIssuanceFgDTO,
+  ResponseSaveItemIssuanceRmDTO,
+} from "@erp/shared/item/issuance/issuance.schema";
+import type {
+  RequestItemIssuanceRekapReportFgDTO,
+  RequestItemIssuanceRekapReportRmDTO,
+  RequestItemIssuanceReportFgDTO,
+  RequestItemIssuanceReportRmDTO,
+  ResponseItemIssuanceRekapReportFgDTO,
+  ResponseItemIssuanceRekapReportRmDTO,
+  ResponseItemIssuanceReportFgDTO,
+  ResponseItemIssuanceReportRmDTO,
+} from "@erp/shared/item/issuance/issuance.report.schema";
+import { ITEM_ISSUANCE_KEY, itemIssuanceQueries } from "./issuance.queries";
+import * as issuanceService from "./issuance.service";
+import type { ItemIssuanceType } from "./issuance.service";
+
+const TYPE_LABEL: Record<ItemIssuanceType, string> = { fg: "FG", rm: "RM" };
+
+// ─── READ ──────────────────────────────────────────────────────────
+export function useItemIssuanceList(type: ItemIssuanceType, params: QueryItemIssuanceDTO) {
+  return useQuery(itemIssuanceQueries.list(type, params));
+}
+
+export function useItemIssuanceRekap(type: ItemIssuanceType, params: QueryItemIssuanceRekapDTO | undefined) {
+  return useQuery(itemIssuanceQueries.rekap(type, params));
+}
+
+export function useItemIssuanceEntry(type: ItemIssuanceType, params: QueryItemIssuanceEntryDTO | undefined) {
+  return useQuery(itemIssuanceQueries.entry(type, params));
+}
+
+export function useItemIssuanceEligibleItems(type: ItemIssuanceType, params: QueryItemIssuanceItemsDTO | undefined) {
+  return useQuery(itemIssuanceQueries.eligibleItems(type, params));
+}
+
+function useInvalidateItemIssuance() {
+  const qc = useQueryClient();
+  return () => void qc.invalidateQueries({ queryKey: [ITEM_ISSUANCE_KEY], type: "all" });
+}
+
+// ─── WRITE ─────────────────────────────────────────────────────────
+export function useFormItemIssuance(type: ItemIssuanceType) {
+  const setNotif = useSetAtom(notificationAtom);
+  const invalidate = useInvalidateItemIssuance();
+
+  const save = useMutation<
+    ResponseSaveItemIssuanceFgDTO | ResponseSaveItemIssuanceRmDTO,
+    ApiClientError,
+    RequestSaveItemIssuanceFgDTO | RequestSaveItemIssuanceRmDTO
+  >({
+    mutationKey: [ITEM_ISSUANCE_KEY, type, "save"],
+    mutationFn: (body) => issuanceService.save(type, body),
+    onSuccess: () => {
+      setNotif({ title: "Simpan Pengeluaran", message: `Data pengeluaran ${TYPE_LABEL[type]} berhasil disimpan` });
+      invalidate();
+    },
+  });
+
+  return { save };
+}
+
+// ─── ACTION ────────────────────────────────────────────────────────
+export function useActionItemIssuance(type: ItemIssuanceType) {
+  const setNotif = useSetAtom(notificationAtom);
+  const invalidate = useInvalidateItemIssuance();
+
+  const lock = useMutation<ResponseItemIssuanceLockDTO, ApiClientError, RequestItemIssuanceLockDTO>({
+    mutationKey: [ITEM_ISSUANCE_KEY, type, "lock"],
+    mutationFn: (body) => issuanceService.lock(type, body),
+    onSuccess: (data) => {
+      setNotif({
+        title: data.affected > 0 ? "Kunci Pengeluaran" : "Tidak Ada Perubahan",
+        message: `${data.affected} baris terpengaruh`,
+      });
+      invalidate();
+    },
+  });
+
+  return { lock };
+}
+
+// ─── REPORT (export-csv: CSV download and print) ───────────────────
+export function useActionItemIssuanceReport(type: ItemIssuanceType) {
+  return useActionTableReport<
+    RequestItemIssuanceReportFgDTO | RequestItemIssuanceReportRmDTO,
+    ResponseItemIssuanceReportFgDTO | ResponseItemIssuanceReportRmDTO
+  >({
+    csv: (body) => issuanceService.reportCsv(type, body),
+    report: (body) => issuanceService.report(type, body),
+    filename: `pengeluaran-item-${type}.csv`,
+    print: printTableReportInHost,
+  });
+}
+
+export function useActionItemIssuanceRekapReport(type: ItemIssuanceType) {
+  return useActionTableReport<
+    RequestItemIssuanceRekapReportFgDTO | RequestItemIssuanceRekapReportRmDTO,
+    ResponseItemIssuanceRekapReportFgDTO | ResponseItemIssuanceRekapReportRmDTO
+  >({
+    csv: (body) => issuanceService.rekapReportCsv(type, body),
+    report: (body) => issuanceService.rekapReport(type, body),
+    filename: `rekap-pengeluaran-item-${type}.csv`,
+    print: printTableReportInHost,
+  });
+}
