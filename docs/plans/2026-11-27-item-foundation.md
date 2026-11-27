@@ -195,3 +195,6 @@ Notes:
 | fe | T29 | claude:haiku | e1f018c1d → 5b31ed91c | Orca `ctx_fe6455522763`; ui RED 8 fail → 62; logic RED → 113; gate 0 (4130); verify-greps 0; check:parity 0 | succeeded | orchestrator rerun ui 62, logic 113; HTML escaping tested; CSV requests now always carry columns (default all). Deviation: feature-context-load not run first |
 | forward | – | claude:opus (orchestrator) | 5b31ed91c → 261b7234d | merge be fix into fe; api build 0 | web typecheck 2 | size_id → size callers in item-list-state.ts → first commit of the T30 launch |
 | launch | size filter + T30 | claude:haiku | 261b7234d | Orca worker `ctx_c4f408d1a362` | running | – |
+| fe | size filter | claude:haiku | 261b7234d → 41061cec4 | Orca `ctx_c4f408d1a362`; ui RED 8 fail → 40; typecheck 2 → 0 | succeeded | FG Ukuran filter by size value; RM has none |
+| fe | T30 | claude:haiku | 41061cec4 → 264395db9, 66aa7b1de | same launch; RM dialog RED 2 fail → 13; gate 0 (4131); verify-greps 0; check:parity 0 | succeeded | orchestrator rerun: typecheck 0, ui 68, logic 114. AC22 and the category-required rule already held (regression tests, no RED); Satuan now creatable. Deviations: frontend-route/ui SKILL.md not read in full; feature-context-load after the first commit |
+| launch | T31 | claude:haiku | 66aa7b1de | Orca worker `ctx_efc9c2e5747e` | running | – |
