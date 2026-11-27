@@ -193,7 +193,7 @@ Order in the group: "Finish Goods", "Raw Material", "Finished Good (Lama)", "Raw
 | RM import (`item:rm-issuance:import`) | deny | deny | allow | deny |
 | Channel list lookup (existing `GET /api/app/inventory/issuance/channels`, any of its keys) | allow | allow | allow | deny |
 
-The channel lookup keeps its current `requireAnyPerm` list; the plan adds the new read keys to it so an issuance user without a current key can load the channels.
+The channel lookup keeps its current `requireAnyPerm` list and also takes the item issuance `read`, `write`, and `import` keys, so a user who may open the list, the Catat page, or the import page can load the channels (CODE review branch r1 w1 F1).
 
 ## List loading mode (user decision, FD04)
 

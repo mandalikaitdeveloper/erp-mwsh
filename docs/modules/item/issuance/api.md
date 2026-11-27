@@ -23,7 +23,7 @@ Changed existing endpoints:
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| GET | `/api/app/inventory/issuance/channels`, `/:id` | `requireAnyPerm` also takes `item:fg-issuance:read` and `item:rm-issuance:read` | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| GET | `/api/app/inventory/issuance/channels`, `/:id` | `requireAnyPerm` also takes the item issuance `read`, `write`, and `import` keys of both types (the Catat and import pages load the channels; CODE review branch r1 w1 F1) | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 | DELETE | `/api/app/item/{type}/:id/permanent` | An item with issuance answers 409 `ITEM_HAS_ISSUANCE` (BR13) | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 | DELETE | `/api/app/item/{type}/trash` | Deletes only the items in Trash without issuance; response `{ count, skipped }` (additive: `skipped` is new) (BR13) | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
