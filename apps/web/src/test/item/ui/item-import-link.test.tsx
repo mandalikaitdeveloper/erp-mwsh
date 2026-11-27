@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
 import { useActionRmItem, useActionRmItemReport, useRmItems } from "@/features/item/rm/use.rm";
 import { validateItemListSearch } from "@/features/item/item-search";
@@ -44,6 +45,9 @@ vi.mock("@/features/item/rm/use.rm", () => ({
 vi.mock("@/features/item/category/use-item-categories", () => ({
   useItemCategories: vi.fn(),
 }));
+vi.mock("@/features/master/unit/use.unit-picker", () => ({
+  useUnitSelector: vi.fn(),
+}));
 
 const actions = {
   trash: mutationStub(vi.fn(async (_id: string) => ({}))),
@@ -61,6 +65,9 @@ function mockLists() {
   vi.mocked(useActionFgItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionFgItemReport>);
   vi.mocked(useActionRmItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionRmItemReport>);
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
+  vi.mocked(useUnitSelector).mockReturnValue(
+    queryStub({ items: [], total: 0, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
+  );
 }
 
 /** Opens the "Lainnya" menu, where the Import action sits under "Kelola Data". */

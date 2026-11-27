@@ -2,11 +2,13 @@ import type { PaginatedResponse } from "@erp/shared/types";
 import {
   RequestReportFgItemSchema,
   ResponseReportFgItemSchema,
+  type BulkOthersItemDTO,
   type BulkStatusItemDTO,
-  type QueryItemDTO,
+  type QueryFgItemDTO,
   type RequestCreateFgItemDTO,
   type RequestReportFgItemDTO,
   type RequestUpdateFgItemDTO,
+  type ResponseBulkOthersItemDTO,
   type ResponseBulkStatusItemDTO,
   type ResponseCleanTrashItemDTO,
   type ResponseItemDTO,
@@ -18,7 +20,7 @@ import { toItemSearchParams } from "../item-query-params";
 const BASE = "/item/fg";
 
 // ─── READ ──────────────────────────────────────────────────────────
-export const list = (params: QueryItemDTO = {}): Promise<PaginatedResponse<ResponseItemDTO, QueryItemDTO>> =>
+export const list = (params: QueryFgItemDTO = {}): Promise<PaginatedResponse<ResponseItemDTO, QueryFgItemDTO>> =>
   apiFetch(BASE, { searchParams: toItemSearchParams(params) });
 
 export const detail = (id: string): Promise<ResponseItemDTO> =>
@@ -44,6 +46,13 @@ export const cleanTrash = (): Promise<ResponseCleanTrashItemDTO> =>
 
 export const bulkStatus = (body: BulkStatusItemDTO): Promise<ResponseBulkStatusItemDTO> =>
   apiFetch(`${BASE}/status`, { method: "PATCH", json: body });
+
+// BR22: bulk Others on or off. BR26: permanent delete of one item in Sampah. Both answer with a count.
+export const bulkOthers = (body: BulkOthersItemDTO): Promise<ResponseBulkOthersItemDTO> =>
+  apiFetch(`${BASE}/others`, { method: "PATCH", json: body });
+
+export const permanentDelete = (id: string): Promise<{ count: number }> =>
+  apiFetch(`${BASE}/${id}/permanent`, { method: "DELETE" });
 
 // ─── REPORT (export-csv: CSV blob and print JSON) ──────────────────
 export const reportCsv = async (body: RequestReportFgItemDTO): Promise<Blob> =>

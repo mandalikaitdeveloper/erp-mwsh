@@ -2,34 +2,36 @@ import { useState } from "react";
 import { ITEM_BULK_STATUS_MAX_IDS } from "@erp/shared/item/item.schema";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatNumber } from "@/lib/utils";
 import { ITEM_STATUS_OPTIONS, type ItemStatus } from "./item-labels";
 
 interface ItemBulkStatusDialogProps {
+  /** Open state, owned by the list: the selection bar opens it for many ids, a row menu for one. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   count: number;
   isPending: boolean;
   onSubmit: (status: ItemStatus) => Promise<unknown>;
 }
 
-/** Changes the status of the selected items. One status select; at most 500 items per change (AC8). */
-export function ItemBulkStatusDialog({ count, isPending, onSubmit }: ItemBulkStatusDialogProps) {
-  const [open, setOpen] = useState(false);
+/** Changes the status of the given items. One status select; at most 500 items per change (AC8, BR26). */
+export function ItemBulkStatusDialog({ open, onOpenChange, count, isPending, onSubmit }: ItemBulkStatusDialogProps) {
   const [status, setStatus] = useState<ItemStatus | undefined>(undefined);
   const overLimit = count > ITEM_BULK_STATUS_MAX_IDS;
 
   function handleOpenChange(nextOpen: boolean) {
-    if (nextOpen) setStatus(undefined);
-    setOpen(nextOpen);
+    if (!nextOpen) setStatus(undefined);
+    onOpenChange(nextOpen);
   }
 
   async function submit() {
     if (!status) return;
     try {
       await onSubmit(status);
-      setOpen(false);
+      handleOpenChange(false);
     } catch {
       // The action hook shows the error and the dialog stays open for a retry.
     }
@@ -37,9 +39,6 @@ export function ItemBulkStatusDialog({ count, isPending, onSubmit }: ItemBulkSta
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" disabled={overLimit || isPending}>Ubah Status</Button>
-      </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Ubah Status Item</DialogTitle>

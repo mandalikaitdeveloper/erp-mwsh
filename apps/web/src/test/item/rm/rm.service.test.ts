@@ -89,6 +89,28 @@ describe("rmService Trash lifecycle and bulk status", () => {
     });
 });
 
+describe("rmService permanent delete and Others (BR22, BR26)", () => {
+    it("DELETEs /item/rm/:id/permanent for one item in Trash and returns the count", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: 1 });
+
+        const result = await rmService.permanentDelete(ITEM_ID);
+
+        expect(apiFetchMock.mock.calls).toEqual([[`/item/rm/${ITEM_ID}/permanent`, { method: "DELETE" }]]);
+        expect(result).toEqual({ count: 1 });
+    });
+
+    it("PATCHes /item/rm/others once with the ids and the Others flag off", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: 1 });
+
+        const result = await rmService.bulkOthers({ ids: [ITEM_ID], is_others: false });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/item/rm/others", { method: "PATCH", json: { ids: [ITEM_ID], is_others: false } }],
+        ]);
+        expect(result).toEqual({ count: 1 });
+    });
+});
+
 describe("rmService report", () => {
     it("POSTs an ALL report to /item/rm/report/csv and returns the blob", async () => {
         const body = { scope: "ALL" as const, query: { view: "main" as const, sortBy: "sku" as const, sortOrder: "asc" as const } };

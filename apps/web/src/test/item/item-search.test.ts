@@ -18,11 +18,39 @@ describe("validateItemListSearch", () => {
         expect(validateItemListSearch({ search: 123 }).search).toBe("123");
     });
 
-    it("refuses a sort key outside the shared list", () => {
-        expect(() => validateItemListSearch({ sortBy: "drop_table" })).toThrow();
+    it("falls back to the default sort key for a sort key outside the shared list (BR27)", () => {
+        expect(validateItemListSearch({ sortBy: "drop_table" }).sortBy).toBe("updated_at");
     });
 
-    it("refuses a page below 1", () => {
-        expect(() => validateItemListSearch({ page: "0" })).toThrow();
+    it("opens page 1 for a page that is not a number, such as ?page=abc (AC29)", () => {
+        expect(validateItemListSearch({ page: "abc" }).page).toBe(1);
+    });
+
+    it("opens page 1 for a page below 1 (BR27)", () => {
+        expect(validateItemListSearch({ page: "0" }).page).toBe(1);
+    });
+
+    it("keeps the valid fields when another field is invalid (BR27)", () => {
+        expect(validateItemListSearch({ page: "abc", take: "50", unit_id: "3", is_others: "true" })).toMatchObject({
+            page: 1,
+            take: 50,
+            unit_id: 3,
+            is_others: true,
+        });
+    });
+
+    it("reads the FG size and gender filters from the URL (BR27)", () => {
+        expect(validateItemListSearch({ size_id: "4", gender: "MEN" })).toMatchObject({ size_id: 4, gender: "MEN" });
+    });
+
+    it("drops an unknown gender value and keeps the rest of the search (BR27)", () => {
+        const result = validateItemListSearch({ gender: "OTHER", category_id: "2" });
+
+        expect(result.gender).toBeUndefined();
+        expect(result.category_id).toBe(2);
+    });
+
+    it("drops a URL key that the list does not know", () => {
+        expect(validateItemListSearch({ drop_table: "x", view: "trash" })).not.toHaveProperty("drop_table");
     });
 });

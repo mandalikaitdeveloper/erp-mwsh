@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -37,13 +38,20 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
   useItemCategories: vi.fn(),
 }));
 
+vi.mock("@/features/master/unit/use.unit-picker", () => ({
+  useUnitSelector: vi.fn(),
+}));
+
 const ALL_FG_KEYS = [PERMISSIONS.item.fgRead, PERMISSIONS.item.fgWrite, PERMISSIONS.item.fgDelete];
+const UNITS = [{ id: 2, slug: "box", name: "BOX" }, { id: 1, slug: "pcs", name: "PCS" }];
 
 const actions = {
   trash: mutationStub(vi.fn(async (_id: string) => ({}))),
   restore: mutationStub(vi.fn(async (_id: string) => ({}))),
   cleanTrash: mutationStub(vi.fn(async () => ({ count: 2 }))),
   bulkStatus: mutationStub(vi.fn(async (_body: { ids: string[]; status: string }) => ({ count: 1 }))),
+  bulkOthers: mutationStub(vi.fn(async (_body: { ids: string[]; is_others: boolean }) => ({ count: 1 }))),
+  permanentDelete: mutationStub(vi.fn(async (_id: string) => ({ count: 1 }))),
 };
 const report = { exportCsv: vi.fn(async (_body: unknown) => undefined), printPdf: vi.fn(), isPending: false };
 
@@ -74,6 +82,9 @@ beforeEach(() => {
   vi.mocked(useActionFgItem).mockReturnValue(actions as unknown as ReturnType<typeof useActionFgItem>);
   vi.mocked(useActionFgItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionFgItemReport>);
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
+  vi.mocked(useUnitSelector).mockReturnValue(
+    queryStub({ items: UNITS, total: UNITS.length, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
+  );
 });
 
 afterEach(cleanup);
@@ -212,6 +223,83 @@ describe("empty states (DS-W05)", () => {
 
     expect(screen.getByRole("heading", { name: "Produk Tidak Ditemukan" })).toBeTruthy();
     expect(screen.getByText("Ubah kata kunci atau atur ulang filter.")).toBeTruthy();
+  });
+});
+
+describe("AC2a FG Others flag (BR6)", () => {
+  it("shows Ya in the Others column of an FG item with Others on", () => {
+    vi.mocked(useFgItems).mockReturnValue(
+      queryStub(pageOf([itemRow({ is_others: true })])) as unknown as ReturnType<typeof useFgItems>,
+    );
+    renderFg();
+
+    expect(screen.getByText("OTHERS")).toBeTruthy();
+    expect(within(rowOf("GOR-30")).getByText("Ya")).toBeTruthy();
+  });
+});
+
+describe("AC29 list filters and Atur Ulang (BR27)", () => {
+  it("sends the Satuan, Others, and Gender filters from the URL to the list", () => {
+    state.search = { unit_id: "2", is_others: "true", gender: "MEN" };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ unit_id: 2, is_others: true, gender: "MEN" }));
+  });
+
+  it("clears the search and every filter and opens page 1 with Atur Ulang", () => {
+    state.search = { search: "gor", unit_id: "2", is_others: "true", gender: "MEN", page: "3" };
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: "Atur Ulang" }));
+
+    const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({
+      view: "main", search: "gor", unit_id: 2, is_others: true, gender: "MEN", page: 3, sortBy: "updated_at", sortOrder: "desc",
+    })).toEqual({ view: "main", page: 1, sortBy: "updated_at", sortOrder: "desc" });
+  });
+});
+
+describe("row Ubah Status (BR26)", () => {
+  it("changes the status of one item from its row menu", async () => {
+    renderFg();
+
+    openRowMenu(GOR_NAME);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Status" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(within(dialog).getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Discontinue" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
+
+    expect(actions.bulkStatus.mutateAsync).toHaveBeenCalledWith({ ids: [GOR_ID], status: "DISCONTINUE" });
+  });
+
+  it("does not offer Ubah Status for an item in Sampah", async () => {
+    state.search = { view: "trash" };
+    renderFg();
+
+    openRowMenu(GOR_NAME);
+    await screen.findByRole("menuitem", { name: "Pulihkan" });
+
+    expect(screen.queryByRole("menuitem", { name: "Ubah Status" })).toBeNull();
+  });
+});
+
+describe("empty states of filters and tabs (DS-W05)", () => {
+  it("shows the filter empty state with Atur Ulang when the filters match nothing", () => {
+    state.search = { unit_id: "2" };
+    vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useFgItems>);
+    renderFg();
+
+    const emptyState = screen.getByRole("heading", { name: "Produk Tidak Ditemukan" }).parentElement as HTMLElement;
+    expect(within(emptyState).getByRole("button", { name: "Atur Ulang" })).toBeTruthy();
+  });
+
+  it("shows the Discontinue empty headline on the Discontinue tab", () => {
+    state.search = { view: "discontinue" };
+    vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useFgItems>);
+    renderFg();
+
+    expect(screen.getByRole("heading", { name: "Belum Ada Produk Discontinue" })).toBeTruthy();
   });
 });
 

@@ -4,11 +4,13 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import type { ApiClientError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
+  BulkOthersItemDTO,
   BulkStatusItemDTO,
-  QueryItemDTO,
+  QueryFgItemDTO,
   RequestCreateFgItemDTO,
   RequestReportFgItemDTO,
   RequestUpdateFgItemDTO,
+  ResponseBulkOthersItemDTO,
   ResponseBulkStatusItemDTO,
   ResponseCleanTrashItemDTO,
   ResponseItemDTO,
@@ -19,7 +21,7 @@ import { ITEM_FG_KEY, itemFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
 
 // ─── READ ──────────────────────────────────────────────────────────
-export function useFgItems(params: QueryItemDTO) {
+export function useFgItems(params: QueryFgItemDTO) {
   return useQuery(itemFgQueries.list(params));
 }
 
@@ -105,7 +107,25 @@ export function useActionFgItem() {
     onError: (err) => setError({ message: err.message || "Gagal mengubah status item" }),
   });
 
-  return { trash, restore, cleanTrash, bulkStatus };
+  const bulkOthers = useMutation<ResponseBulkOthersItemDTO, ApiClientError, BulkOthersItemDTO>({
+    mutationFn: (body) => fgService.bulkOthers(body),
+    onSuccess: () => {
+      setNotif({ title: "Tandai Others", message: "Others item diubah" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal mengubah Others item" }),
+  });
+
+  const permanentDelete = useMutation<{ count: number }, ApiClientError, string>({
+    mutationFn: (id) => fgService.permanentDelete(id),
+    onSuccess: () => {
+      setNotif({ title: "Hapus Permanen", message: "Item dihapus permanen" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal menghapus item secara permanen" }),
+  });
+
+  return { trash, restore, cleanTrash, bulkStatus, bulkOthers, permanentDelete };
 }
 
 // ─── REPORT (export-csv: CSV download and print) ───────────────────

@@ -4,11 +4,13 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import type { ApiClientError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
+  BulkOthersItemDTO,
   BulkStatusItemDTO,
   QueryItemDTO,
   RequestCreateRmItemDTO,
   RequestReportRmItemDTO,
   RequestUpdateRmItemDTO,
+  ResponseBulkOthersItemDTO,
   ResponseBulkStatusItemDTO,
   ResponseCleanTrashItemDTO,
   ResponseItemDTO,
@@ -105,7 +107,25 @@ export function useActionRmItem() {
     onError: (err) => setError({ message: err.message || "Gagal mengubah status item" }),
   });
 
-  return { trash, restore, cleanTrash, bulkStatus };
+  const bulkOthers = useMutation<ResponseBulkOthersItemDTO, ApiClientError, BulkOthersItemDTO>({
+    mutationFn: (body) => rmService.bulkOthers(body),
+    onSuccess: () => {
+      setNotif({ title: "Tandai Others", message: "Others item diubah" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal mengubah Others item" }),
+  });
+
+  const permanentDelete = useMutation<{ count: number }, ApiClientError, string>({
+    mutationFn: (id) => rmService.permanentDelete(id),
+    onSuccess: () => {
+      setNotif({ title: "Hapus Permanen", message: "Item dihapus permanen" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal menghapus item secara permanen" }),
+  });
+
+  return { trash, restore, cleanTrash, bulkStatus, bulkOthers, permanentDelete };
 }
 
 // ─── REPORT (export-csv: CSV download and print) ───────────────────

@@ -6,6 +6,7 @@ import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useActionRmItem, useActionRmItemReport, useRmItems } from "@/features/item/rm/use.rm";
 import { validateItemListSearch } from "@/features/item/item-search";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { PERMISSIONS } from "@/shared/permissions";
 import { CATEGORIES, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
 
@@ -36,9 +37,13 @@ vi.mock("@/features/item/rm/use.rm", () => ({
 vi.mock("@/features/item/category/use-item-categories", () => ({
   useItemCategories: vi.fn(),
 }));
+vi.mock("@/features/master/unit/use.unit-picker", () => ({
+  useUnitSelector: vi.fn(),
+}));
 
 const RM_ID = "9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a";
 const BOTOL = "BOTOL KACA 30 ML";
+const UNITS = [{ id: 2, slug: "box", name: "BOX" }, { id: 1, slug: "pcs", name: "PCS" }];
 
 const rmRow = () => itemRow({
   id: RM_ID,
@@ -58,7 +63,28 @@ const actions = {
   restore: mutationStub(vi.fn(async (_id: string) => ({}))),
   cleanTrash: mutationStub(vi.fn(async () => ({ count: 0 }))),
   bulkStatus: mutationStub(vi.fn(async (_body: { ids: string[]; status: string }) => ({ count: 0 }))),
+  bulkOthers: mutationStub(vi.fn(async (_body: { ids: string[]; is_others: boolean }) => ({ count: 0 }))),
+  permanentDelete: mutationStub(vi.fn(async (_id: string) => ({ count: 1 }))),
 };
+
+function openRowMenu(name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih Aksi untuk ${name}` }), { button: 0, ctrlKey: false });
+}
+
+function rmRowOf(index: number) {
+  return itemRow({
+    id: `00000000-0000-4000-8000-00000000010${index}`,
+    sku: `BTL-${index}`,
+    type: "RM",
+    name: `BOTOL ${index}`,
+    category: { id: 2, slug: "botol", name: "Botol" },
+    unit: "PCS",
+    size: null,
+    gender: null,
+    min_stock: 12,
+    is_others: false,
+  });
+}
 
 function renderRm() {
   return render(<ItemListPage type="rm" />);
@@ -74,6 +100,9 @@ beforeEach(() => {
     { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false } as unknown as ReturnType<typeof useActionRmItemReport>,
   );
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
+  vi.mocked(useUnitSelector).mockReturnValue(
+    queryStub({ items: UNITS, total: UNITS.length, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
+  );
 });
 
 afterEach(cleanup);
@@ -101,6 +130,87 @@ describe("AC9 RM list rows (BR8)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
 
     expect(actions.trash.mutateAsync).toHaveBeenCalledWith(RM_ID);
+  });
+});
+
+describe("AC24 bulk Others (BR22)", () => {
+  it("sets Others on for the three selected RM items in one request", async () => {
+    state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmWrite];
+    const rows = [rmRowOf(1), rmRowOf(2), rmRowOf(3)];
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf(rows)) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    // Query the row boxes again for each click: a selection re-renders the table and replaces the nodes.
+    rows.forEach((_row, index) => {
+      fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[index]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tandai Others" }));
+
+    expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: rows.map((row) => row.id), is_others: true });
+  });
+
+  it("sets Others off for the selected RM item with Batal Others", () => {
+    state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmWrite];
+    renderRm();
+
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Batal Others" }));
+
+    expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: [RM_ID], is_others: false });
+  });
+});
+
+describe("AC28 Hapus Permanen in Sampah (BR26)", () => {
+  it("deletes an RM item permanently from Sampah after the confirm dialog", async () => {
+    state.search = { view: "trash" };
+    renderRm();
+
+    openRowMenu(BOTOL);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Permanen" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(`Hapus permanen "${BOTOL}" (BTL-30)? SKU-nya bisa dipakai lagi.`)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus Permanen" }));
+
+    expect(actions.permanentDelete.mutateAsync).toHaveBeenCalledWith(RM_ID);
+  });
+
+  it("does not offer Hapus Permanen for a live RM item", async () => {
+    renderRm();
+
+    openRowMenu(BOTOL);
+    await screen.findByRole("menuitem", { name: "Hapus" });
+
+    expect(screen.queryByRole("menuitem", { name: "Hapus Permanen" })).toBeNull();
+  });
+});
+
+describe("AC29 RM filters and URL fallback (BR27)", () => {
+  it("sends the Satuan and Others filters, opens page 1 for ?page=abc, and sends no FG-only filter", () => {
+    state.search = { unit_id: "2", is_others: "false", page: "abc", size_id: "4" };
+    renderRm();
+
+    const query = vi.mocked(useRmItems).mock.calls[0]?.[0];
+    expect(query).toEqual(expect.objectContaining({ unit_id: 2, is_others: false, page: 1 }));
+    expect(query).not.toHaveProperty("size_id");
+  });
+});
+
+describe("empty states of filters and tabs (DS-W05)", () => {
+  it("shows the filter empty state with Atur Ulang when the filters match nothing", () => {
+    state.search = { is_others: "true" };
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    const emptyState = screen.getByRole("heading", { name: "Bahan Baku Tidak Ditemukan" }).parentElement as HTMLElement;
+    expect(within(emptyState).getByRole("button", { name: "Atur Ulang" })).toBeTruthy();
+  });
+
+  it("shows the Discontinue empty headline on the Discontinue tab", () => {
+    state.search = { view: "discontinue" };
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([])) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    expect(screen.getByRole("heading", { name: "Belum Ada Bahan Baku Discontinue" })).toBeTruthy();
   });
 });
 

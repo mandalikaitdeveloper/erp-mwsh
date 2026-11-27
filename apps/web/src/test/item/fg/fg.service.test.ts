@@ -137,6 +137,29 @@ describe("fgService.bulkStatus", () => {
     });
 });
 
+describe("fgService permanent delete and Others (BR22, BR26)", () => {
+    it("DELETEs /item/fg/:id/permanent for one item in Trash and returns the count", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: 1 });
+
+        const result = await fgService.permanentDelete(ITEM_ID);
+
+        expect(apiFetchMock.mock.calls).toEqual([[`/item/fg/${ITEM_ID}/permanent`, { method: "DELETE" }]]);
+        expect(result).toEqual({ count: 1 });
+    });
+
+    it("PATCHes /item/fg/others once with every selected id and the Others flag", async () => {
+        const ids = [ITEM_ID, "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"];
+        apiFetchMock.mockResolvedValueOnce({ count: 2 });
+
+        const result = await fgService.bulkOthers({ ids, is_others: true });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/item/fg/others", { method: "PATCH", json: { ids, is_others: true } }],
+        ]);
+        expect(result).toEqual({ count: 2 });
+    });
+});
+
 describe("fgService report", () => {
     const body: RequestReportFgItemDTO = { scope: "SELECTED", selected_ids: [ITEM_ID], columns: ["sku", "name"] };
 

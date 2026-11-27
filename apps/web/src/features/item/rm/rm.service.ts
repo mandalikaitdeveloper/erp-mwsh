@@ -2,11 +2,13 @@ import type { PaginatedResponse } from "@erp/shared/types";
 import {
   RequestReportRmItemSchema,
   ResponseReportRmItemSchema,
+  type BulkOthersItemDTO,
   type BulkStatusItemDTO,
   type QueryItemDTO,
   type RequestCreateRmItemDTO,
   type RequestReportRmItemDTO,
   type RequestUpdateRmItemDTO,
+  type ResponseBulkOthersItemDTO,
   type ResponseBulkStatusItemDTO,
   type ResponseCleanTrashItemDTO,
   type ResponseItemDTO,
@@ -44,6 +46,13 @@ export const cleanTrash = (): Promise<ResponseCleanTrashItemDTO> =>
 
 export const bulkStatus = (body: BulkStatusItemDTO): Promise<ResponseBulkStatusItemDTO> =>
   apiFetch(`${BASE}/status`, { method: "PATCH", json: body });
+
+// BR22: bulk Others on or off. BR26: permanent delete of one item in Sampah. Both answer with a count.
+export const bulkOthers = (body: BulkOthersItemDTO): Promise<ResponseBulkOthersItemDTO> =>
+  apiFetch(`${BASE}/others`, { method: "PATCH", json: body });
+
+export const permanentDelete = (id: string): Promise<{ count: number }> =>
+  apiFetch(`${BASE}/${id}/permanent`, { method: "DELETE" });
 
 // ─── REPORT (export-csv: CSV blob and print JSON) ──────────────────
 export const reportCsv = async (body: RequestReportRmItemDTO): Promise<Blob> =>

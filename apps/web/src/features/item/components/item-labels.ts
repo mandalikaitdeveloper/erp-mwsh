@@ -1,4 +1,4 @@
-import { ITEM_STATUS } from "@erp/shared/enums";
+import { GENDER, ITEM_STATUS } from "@erp/shared/enums";
 import { ITEM_VIEW, type ResponseItemDTO } from "@erp/shared/item/item.schema";
 
 export type ItemListType = "fg" | "rm";
@@ -27,6 +27,11 @@ export const ITEM_GENDER_LABEL: Record<ItemGender, string> = {
   MEN: "Pria",
   UNISEX: "Unisex",
 };
+
+export const ITEM_GENDER_OPTIONS: ReadonlyArray<{ value: ItemGender; label: string }> = GENDER.map((value) => ({
+  value,
+  label: ITEM_GENDER_LABEL[value],
+}));
 
 export const ITEM_VIEW_TABS: ReadonlyArray<{ view: ItemView; label: string }> = [
   { view: "main", label: "Daftar Utama" },

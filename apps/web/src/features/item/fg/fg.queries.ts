@@ -1,11 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryItemDTO } from "@erp/shared/item/item.schema";
+import type { QueryFgItemDTO } from "@erp/shared/item/item.schema";
 import * as fgService from "./fg.service";
 
 export const ITEM_FG_KEY = "item.fg";
 
 export const itemFgQueries = {
-  list: (params: QueryItemDTO) =>
+  list: (params: QueryFgItemDTO) =>
     queryOptions({
       queryKey: [ITEM_FG_KEY, params],
       queryFn: () => fgService.list(params),

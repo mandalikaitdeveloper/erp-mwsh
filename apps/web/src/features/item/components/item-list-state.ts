@@ -1,12 +1,15 @@
 import { useCallback } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ITEM_SORT_KEYS, type QueryItemDTO } from "@erp/shared/item/item.schema";
+import { ITEM_SORT_KEYS, type QueryFgItemDTO } from "@erp/shared/item/item.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import type { ItemListSearch } from "../item-search";
-import type { ItemListType, ItemStatus, ItemView } from "./item-labels";
+import type { ItemGender, ItemListType, ItemStatus, ItemView } from "./item-labels";
 
 /** The fields the Excel-style CSV report accepts. Paging fields are not part of it. */
-export type ItemReportQuery = Pick<ItemListSearch, "view" | "search" | "category_id" | "status" | "sortBy" | "sortOrder">;
+export type ItemReportQuery = Pick<
+  ItemListSearch,
+  "view" | "search" | "category_id" | "status" | "unit_id" | "is_others" | "size_id" | "gender" | "sortBy" | "sortOrder"
+>;
 
 /** The route id of each list. The search is validated by the route (`validateSearch`). */
 const ITEM_ROUTE_ID = {
@@ -18,28 +21,35 @@ function pick<T extends string>(value: string, allowed: readonly T[]): T | undef
   return allowed.find((item) => item === value);
 }
 
-export function toItemQuery(state: ItemListSearch): QueryItemDTO {
-  return {
+// The RM list never sends size or gender: the RM API refuses them (BR6, BR27).
+export function toItemQuery(state: ItemListSearch, type: ItemListType): QueryFgItemDTO {
+  const query: QueryFgItemDTO = {
     view: state.view,
     page: state.page,
     take: state.take,
     search: state.search,
     category_id: state.category_id,
     status: state.status,
+    unit_id: state.unit_id,
+    is_others: state.is_others,
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
   };
+  return type === "fg" ? { ...query, size_id: state.size_id, gender: state.gender } : query;
 }
 
-export function toItemReportQuery(state: ItemListSearch): ItemReportQuery {
-  return {
+export function toItemReportQuery(state: ItemListSearch, type: ItemListType): ItemReportQuery {
+  const query = {
     view: state.view,
     search: state.search,
     category_id: state.category_id,
     status: state.status,
+    unit_id: state.unit_id,
+    is_others: state.is_others,
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
   };
+  return type === "fg" ? { ...query, size_id: state.size_id, gender: state.gender } : query;
 }
 
 /** Filter, view, and page state of the list. The URL holds it and the API applies it (FU06). */
@@ -65,16 +75,25 @@ export function useItemListState(type: ItemListType) {
     setSearch: setSearchInput,
     categoryId: state.category_id,
     status: state.status,
+    unitId: state.unit_id,
+    isOthers: state.is_others,
+    gender: state.gender,
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
     page: state.page,
     take: state.take,
-    hasFilters: Boolean(state.search || state.category_id || state.status),
-    query: toItemQuery(state),
-    reportQuery: toItemReportQuery(state),
+    hasFilters: Boolean(
+      state.search || state.category_id || state.status || state.unit_id
+      || state.is_others !== undefined || state.size_id || state.gender,
+    ),
+    query: toItemQuery(state, type),
+    reportQuery: toItemReportQuery(state, type),
     setView: (view: ItemView) => patch({ view, page: 1 }),
     setCategoryId: (category_id: number | undefined) => patch({ category_id, page: 1 }),
     setStatus: (status: ItemStatus | undefined) => patch({ status, page: 1 }),
+    setUnitId: (unit_id: number | undefined) => patch({ unit_id, page: 1 }),
+    setIsOthers: (is_others: boolean | undefined) => patch({ is_others, page: 1 }),
+    setGender: (gender: ItemGender | undefined) => patch({ gender, page: 1 }),
     setPage: (page: number) => patch({ page }),
     setPageSize: (take: number) => patch({ take, page: 1 }),
     onSort: (key: string) => {
@@ -88,7 +107,16 @@ export function useItemListState(type: ItemListType) {
     },
     resetFilters: () => {
       setSearchInput("");
-      patch({ search: undefined, category_id: undefined, status: undefined, page: 1 });
+      patch({
+        search: undefined,
+        category_id: undefined,
+        status: undefined,
+        unit_id: undefined,
+        is_others: undefined,
+        size_id: undefined,
+        gender: undefined,
+        page: 1,
+      });
     },
   };
 }

@@ -34,6 +34,16 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
   const sortable = (label: string, sortKey: string) => () => (
     <SortableHeader label={label} sortKey={sortKey} activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
   );
+  // BR6: the Others flag is on both lists (ui.md, AC2a, AC9).
+  const othersColumn: ColumnDef<ResponseItemDTO> = {
+    id: "others",
+    meta: { label: "OTHERS" },
+    header: headerText("OTHERS"),
+    cell: ({ row }) => {
+      const { is_others: isOthers } = row.original;
+      return <span>{isOthers === null ? "—" : isOthers ? "Ya" : "Tidak"}</span>;
+    },
+  };
   const typeColumns: ColumnDef<ResponseItemDTO>[] = type === "fg"
     ? [
       {
@@ -48,6 +58,7 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
         header: headerText("GENDER"),
         cell: ({ row }) => <span>{row.original.gender ? ITEM_GENDER_LABEL[row.original.gender] : "—"}</span>,
       },
+      othersColumn,
     ]
     : [
       {
@@ -56,15 +67,7 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
         header: headerText("MIN STOCK"),
         cell: ({ row }) => <span className="tabular-nums">{numberOrDash(row.original.min_stock)}</span>,
       },
-      {
-        id: "others",
-        meta: { label: "OTHERS" },
-        header: headerText("OTHERS"),
-        cell: ({ row }) => {
-          const { is_others: isOthers } = row.original;
-          return <span>{isOthers === null ? "—" : isOthers ? "Ya" : "Tidak"}</span>;
-        },
-      },
+      othersColumn,
     ];
 
   return [

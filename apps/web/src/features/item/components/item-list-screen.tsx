@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
-import type { BulkStatusItemDTO, ResponseItemDTO } from "@erp/shared/item/item.schema";
+import {
+  ITEM_BULK_STATUS_MAX_IDS, type BulkOthersItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
+} from "@erp/shared/item/item.schema";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -28,8 +30,10 @@ import type { ItemRowTarget } from "./table/row-actions";
 export interface ItemListActions {
   trash: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
   restore: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
+  permanentDelete: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
   cleanTrash: { mutateAsync: () => Promise<unknown>; isPending: boolean };
   bulkStatus: { mutateAsync: (body: BulkStatusItemDTO) => Promise<unknown>; isPending: boolean };
+  bulkOthers: { mutateAsync: (body: BulkOthersItemDTO) => Promise<unknown>; isPending: boolean };
 }
 
 /** The list sends no columns, so one shape serves the FG and the RM report request (N7). */
@@ -96,6 +100,22 @@ export function ItemListScreen({
     query: state.reportQuery,
   });
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  // The ids of the status dialog: the selection (many) or one row. Null means the dialog is closed.
+  const [statusIds, setStatusIds] = useState<string[] | null>(null);
+  const overLimit = selection.selectedCount > ITEM_BULK_STATUS_MAX_IDS;
+
+  const setOthers = (isOthers: boolean) => {
+    // The action hook shows the error toast; the rejection is not shown twice.
+    void actions.bulkOthers.mutateAsync({ ids: selection.selectedIds, is_others: isOthers }).catch(() => undefined);
+  };
+
+  const askPermanentDelete = (row: ItemRowTarget) => setConfirm({
+    title: "Hapus Permanen Item",
+    description: `Hapus permanen "${row.name}" (${row.sku})? SKU-nya bisa dipakai lagi.`,
+    confirmLabel: "Hapus Permanen",
+    variant: "destructive",
+    run: async () => { await actions.permanentDelete.mutateAsync(row.id); },
+  });
 
   const askTrash = (row: ItemRowTarget) => setConfirm({
     title: "Hapus Item",
@@ -126,9 +146,12 @@ export function ItemListScreen({
     onSort: state.onSort,
     isTrash,
     canDelete,
+    canWrite,
     onEdit: isTrash || !canWrite ? undefined : onEdit,
+    onChangeStatus: (row: ItemRowTarget) => setStatusIds([row.id]),
     onTrash: askTrash,
     onRestore: askRestore,
+    onDeletePermanent: askPermanentDelete,
   });
 
   const toolbar = (columnSettings?: ReactNode) => (
@@ -141,11 +164,14 @@ export function ItemListScreen({
       showTableTools={!isTrash}
       onClearSelection={selection.clearSelection}
       selectedActions={canWrite && !isTrash && (
-        <ItemBulkStatusDialog
-          count={selection.selectedCount}
-          isPending={actions.bulkStatus.isPending}
-          onSubmit={(status: ItemStatus) => actions.bulkStatus.mutateAsync({ ids: selection.selectedIds, status })}
-        />
+        <>
+          <Button size="sm" variant="outline" disabled={overLimit || actions.bulkStatus.isPending}
+            onClick={() => setStatusIds(selection.selectedIds)}>Ubah Status</Button>
+          <Button size="sm" variant="outline" disabled={overLimit || actions.bulkOthers.isPending}
+            onClick={() => setOthers(true)}>Tandai Others</Button>
+          <Button size="sm" variant="outline" disabled={overLimit || actions.bulkOthers.isPending}
+            onClick={() => setOthers(false)}>Batal Others</Button>
+        </>
       )}
       selectedReports={(
         <Can perm={perms.read}>
@@ -197,7 +223,7 @@ export function ItemListScreen({
               </Button>
             ))}
           </div>
-          <ItemFilterRow state={state} />
+          <ItemFilterRow state={state} type={type} />
         </CardHeader>
 
         <CardContent className="min-w-0 space-y-3 px-3 pb-3 sm:px-4 sm:pb-4 [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:border-b-0">
@@ -230,10 +256,18 @@ export function ItemListScreen({
               getRowId={(row: ResponseItemDTO) => row.id}
             />
           ) : !isError && (
-            <ItemEmptyState type={type} kind={emptyKindOf(state)} />
+            <ItemEmptyState type={type} kind={emptyKindOf(state)} onReset={state.resetFilters} />
           )}
         </CardContent>
       </Card>
+
+      <ItemBulkStatusDialog
+        open={statusIds !== null}
+        onOpenChange={(open) => { if (!open) setStatusIds(null); }}
+        count={statusIds?.length ?? 0}
+        isPending={actions.bulkStatus.isPending}
+        onSubmit={(status: ItemStatus) => actions.bulkStatus.mutateAsync({ ids: statusIds ?? [], status })}
+      />
 
       {confirm && (
         <ConfirmDialog
