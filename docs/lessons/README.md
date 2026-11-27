@@ -356,3 +356,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L326 | 2026-11-27 | process | Write the ui.md Screen design decisions from frontend-design before any Elements table. | frontend-design, Fiori, ui.md, feature-design, Screen | active |
 | L327 | 2026-11-27 | process | When a module replaces old modules, list each old behavior from code as a BR or a non-goal. | replace, old | active |
 | L328 | 2026-11-27 | process | Keep impact maps and task-order drafts out of docs/plans/; check:plan-gate reads every file there as a plan. | check:plan-gate, docs/plans, impact, todo, draft, ADR | active |
+| L329 | 2026-11-27 | review | Start each review slice as its own Orca worker in parallel, one detached review worktree per reviewed SHA. | review, slice, parallel, orca, codex, worktree, detached, CODE review, waiter | active |
+| L330 | 2026-11-27 | tooling | Count worker_done messages and extract each body by regex; orca check JSON breaks json.loads on raw newlines. | orca, check, json, worker_done, parse, body, newline, waiter | active |

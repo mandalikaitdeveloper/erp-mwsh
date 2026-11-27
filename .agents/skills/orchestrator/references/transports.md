@@ -257,6 +257,8 @@ orca orchestration worker-release --dispatch <id> --json
   A failed receipt means the worker never started; it is not a `failed` report.
 - Pass every Orca message body with `--body-file`; never put backticks inside a double-quoted `--body` (L263).
   Inside double quotes, the shell runs backticks as commands.
+- Start the review slices of one round in parallel. A second reviewed SHA needs its own detached review worktree (L329).
+- `check --json` prints raw newlines inside message bodies. Count `worker_done` with `grep -o`; extract each body by regex (L330).
 - On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L274):
   1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
      Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).
