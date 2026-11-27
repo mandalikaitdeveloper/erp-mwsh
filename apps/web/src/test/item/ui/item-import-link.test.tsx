@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useActionFgItem, useActionFgItemReport, useFgItems } from "@/features/item/fg/use.fg";
 import { useActionRmItem, useActionRmItemReport, useRmItems } from "@/features/item/rm/use.rm";
 import { validateItemListSearch } from "@/features/item/item-search";
@@ -48,6 +49,9 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
   useUnitSelector: vi.fn(),
 }));
+vi.mock("@/features/master/size/use.size-picker", () => ({
+  useSizeSelector: vi.fn(),
+}));
 
 const actions = {
   trash: mutationStub(vi.fn(async (_id: string) => ({}))),
@@ -67,6 +71,9 @@ function mockLists() {
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
   vi.mocked(useUnitSelector).mockReturnValue(
     queryStub({ items: [], total: 0, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
+  );
+  vi.mocked(useSizeSelector).mockReturnValue(
+    { ...queryStub(null), options: [] } as unknown as ReturnType<typeof useSizeSelector>,
   );
 }
 
