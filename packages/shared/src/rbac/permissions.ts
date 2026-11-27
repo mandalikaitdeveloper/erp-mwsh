@@ -75,14 +75,6 @@ const CATALOG = {
     rmIssuanceExport: { key: "inventory:rm-issuance:export", description: "Export CSV pengeluaran RM" },
     rmIssuanceImport: { key: "inventory:rm-issuance:import", description: "Import CSV pengeluaran RM" },
   },
-  item: {
-    fgRead: { key: "item:fg:read", description: "Lihat data item Finish Good" },
-    fgWrite: { key: "item:fg:write", description: "Tambah/edit/import item Finish Good" },
-    fgDelete: { key: "item:fg:delete", description: "Hapus/restore item Finish Good" },
-    rmRead: { key: "item:rm:read", description: "Lihat data item Raw Material" },
-    rmWrite: { key: "item:rm:write", description: "Tambah/edit/import item Raw Material" },
-    rmDelete: { key: "item:rm:delete", description: "Hapus/restore item Raw Material" },
-  },
   forecast: {
     read: { key: "forecast:read", description: "Lihat data forecast FG" },
     run: { key: "forecast:run", description: "Jalankan forecast engine" },

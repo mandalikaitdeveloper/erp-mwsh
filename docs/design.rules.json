@@ -317,11 +317,11 @@
     },
     {
       "id": "DS-F04",
-      "title": "Side panel or page for create and edit",
+      "title": "Dialog or page for create and edit",
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "For create and edit that is not a wizard (DS-F05), use a side panel (Sheet, from the right) for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page. A Dialog is for decisions and confirmations, not for create or edit forms (ERP, user decision 2026-11-28)."
+      "message": "For create and edit that is not a wizard (DS-F05), use a dialog only for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page."
     },
     {
       "id": "DS-F05",
@@ -329,7 +329,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "A wizard has 3 to 8 steps and ends with a read-only summary. The user submits only from the summary. A wizard that belongs to the list that opens it runs in a side panel (Sheet); a stand-alone wizard is a page."
+      "message": "A wizard has 3 to 8 steps and ends with a read-only summary. The user submits only from the summary."
     },
     {
       "id": "DS-F06",
@@ -393,7 +393,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Put labels above fields. Let the form wrapper render the required mark. Use one column on a phone and in a side panel."
+      "message": "Put labels above fields. Let the form wrapper render the required mark. Use one column on a phone and in a dialog."
     },
     {
       "id": "DS-O02",
@@ -401,7 +401,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Radio group up to 8 visible options, select for 2 to 12, combobox for 13 to about 200, server search above that. A switch applies at once to one setting or object. A checkbox saves with the form. For a bulk boolean change, use a select in a side panel. Show the affected count. Preselect Pertahankan Nilai for mixed values."
+      "message": "Radio group up to 8 visible options, select for 2 to 12, combobox for 13 to about 200, server search above that. A switch applies at once to one setting or object. A checkbox saves with the form. For a bulk boolean change, use a select in a dialog. Show the affected count. Preselect Pertahankan Nilai for mixed values."
     },
     {
       "id": "DS-O03",
@@ -425,7 +425,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. A side-panel form with changed data asks before it closes (Batal, Esc, outside click, in-app navigation): Buang perubahan? with Buang and Batal. Skip the warning when nothing changed. Use the useBlocker recipe of frontend-forms; the first guard is features/purchase/po/use.po-unsaved-guard.ts."
+      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. Skip the warning when nothing changed. A dialog form has no guard. Use the useBlocker recipe of frontend-forms; ask the user before the first guard is added."
     },
     {
       "id": "DS-O06",
@@ -537,7 +537,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "A save whose answer was lost shows an uncertain outcome, never a failure: the dialog or side panel stays open and read-only, a warning Alert 'Status penyimpanan belum pasti' with 'Periksa Data', the footer primary 'Kirim Ulang', and a close confirmation 'Tutup tanpa memastikan status?'. A confirmed save whose refresh fails shows the success toast and a warning Alert '<Objek> tersimpan. Data terbaru gagal dimuat.' with 'Muat Ulang' on the screen that stays; no error toast."
+      "message": "A save whose answer was lost shows an uncertain outcome, never a failure: the dialog stays open and read-only, a warning Alert 'Status penyimpanan belum pasti' with 'Periksa Data', the footer primary 'Kirim Ulang', and a close confirmation 'Tutup tanpa memastikan status?'. A confirmed save whose refresh fails shows the success toast and a warning Alert '<Objek> tersimpan. Data terbaru gagal dimuat.' with 'Muat Ulang' on the screen that stays; no error toast."
     },
     {
       "id": "DS-W01",

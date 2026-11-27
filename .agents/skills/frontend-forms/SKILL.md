@@ -92,7 +92,7 @@ key pattern (FS10): `references/form-component.md`.
 | Detail path not a form field | `mapPath` renames it; `onUnmappedIssue` sends it to a form message or `errorAtom` | same |
 | 409, 403, other 4xx without details | form message (`serverError` state) or `errorAtom` toast | same |
 | 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead: uncertain state, read-only form, "Kirim Ulang" (FS12) | same; `frontend-api-client/references/client.md` → Mutation outcome states |
-| Form in a side panel (`Sheet`, DS-F04) | the panel owns `open`; the form resets when it opens; close on success only; with changed data, ask "Buang perubahan?" before it closes (DS-O05) | same |
+| Form in a dialog | the dialog owns `open`; the form resets when it opens; close on success only | same |
 | Unsaved changes | no ERP screen uses a guard yet; `useBlocker` pattern for long page forms | same |
 
 Bind a server-set field error to the rejected value; clear it on change and restore it on return (L196).

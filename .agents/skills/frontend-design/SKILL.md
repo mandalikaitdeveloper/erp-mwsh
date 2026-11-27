@@ -37,7 +37,7 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
 
 1. **Name the task.** One sentence: who does what to which business object, and how often.
 2. **Choose the floorplan** (`references/floorplans.md`). One floorplan per screen (DS-F01).
-3. **Create or edit: side panel or page?** Use the side-panel test in `references/object-and-form.md`
+3. **Create or edit: dialog or page?** Use the dialog test in `references/object-and-form.md`
    (DS-F04).
 4. **Lay out the regions** around the facts the user needs for the next decision. Follow the selected floorplan. For a list, ask the loading mode
    (`AGENTS.md` → Open decisions).
@@ -62,7 +62,7 @@ states the decisions in its change report (DS-F01).
 |---|---|
 | Follows 3 to 8 ordered steps in a long or unfamiliar task | Wizard |
 | Starts by entering or scanning the unique code of a known object | Initial page |
-| Opens one object from a list or direct link, edits it, or creates one directly | Object page, or a side panel (`Sheet`) when the side-panel test passes |
+| Opens one object from a list or direct link, edits it, or creates one directly | Object page, or a dialog when the dialog test passes |
 | Processes a small predefined queue | Worklist |
 | Finds objects in a large set and acts on them | List report |
 | Needs a role-based entry across modules | Overview page |
@@ -77,9 +77,8 @@ Short form of the binding rules. The reference files hold the detail.
 - Every screen names one floorplan and has one `h1`. Follow the floorplan for header scrolling (DS-F06).
 - A list report has a filter row. A worklist has none; it uses tabs with counts.
 - An object page keeps one layout for display, edit, and create.
-- Outside a wizard, use a side panel (`Sheet`, right) for 8 fields or fewer, one group, and no
-  line items. Otherwise use a page. A `Dialog` is for decisions and confirmations only (ERP).
-- A wizard that belongs to the list that opens it runs in a side panel; a stand-alone wizard is a page.
+- Outside a wizard, use a dialog for 8 fields or fewer, one group, and no line items. Otherwise
+  use a page.
 - A wizard has 3 to 8 steps and ends with a read-only summary. Show every form value that
   changes a total or payable in that summary (L195).
 
@@ -97,9 +96,9 @@ Short form of the binding rules. The reference files hold the detail.
 - Choose the control by option count: radio up to 8, select 2 to 12, combobox 13 to about 200,
   server search above that.
 - Hide what the user can never use. Disable only when the way to enable is obvious.
-- Use a side panel with an explicit value and affected count for mass edit (`references/object-and-form.md`).
+- Use a dialog with an explicit value and affected count for mass edit (`references/object-and-form.md`).
 - Validate the whole form on save. Do not disable save because the form is invalid.
-- Warn before a long page form or a side-panel form loses unsaved changes (DS-O05).
+- Warn before a long page form loses unsaved changes. A dialog form has no guard.
 
 **Actions (DS-B)**
 - At most one primary action per page, and one per dialog.
@@ -146,7 +145,7 @@ Short form of the binding rules. The reference files hold the detail.
 ## Checklist
 
 - [ ] The screen names one floorplan; regions follow its order (DS-F01–F03).
-- [ ] Create and edit use a side panel or a page by the side-panel test (DS-F04).
+- [ ] Create and edit use a dialog or a page by the dialog test (DS-F04).
 - [ ] At most one primary action per page and per dialog; finishing actions in the footer
       (DS-B01, DS-B02).
 - [ ] The active list uses one toolbar for row-selection actions, column settings, and export (DS-B02, DS-B04).

@@ -27,8 +27,6 @@ import {
   FileText,
   Tags,
   Factory,
-  Layers,
-  Package,
   Coins,
   ClipboardCheck,
   HandHelping,
@@ -114,18 +112,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/inventory/rm",
         icon: Recycle,
         perm: PERMISSIONS.inventory.rmRead,
-      },
-      {
-        title: "Finish Goods",
-        url: "/item/fg",
-        icon: Package,
-        perm: PERMISSIONS.item.fgRead,
-      },
-      {
-        title: "Raw Material",
-        url: "/item/rm",
-        icon: Layers,
-        perm: PERMISSIONS.item.rmRead,
       },
       {
         title: "Gudang",

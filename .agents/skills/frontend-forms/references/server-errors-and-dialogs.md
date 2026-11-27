@@ -74,8 +74,8 @@ Use the return value for the rest:
 
 ## 7. Unsaved changes
 
-The PO form has the first guard (`features/purchase/po/use.po-unsaved-guard.ts`). For a long page form or a
-side-panel form with changed data (DS-O05), use `useBlocker` from `@tanstack/react-router` with a shadcn `Dialog`, never
+No ERP screen uses an unsaved-changes guard yet. For a long page form (purchase order editor
+size), use `useBlocker` from `@tanstack/react-router` with a shadcn `Dialog`, never
 `window.confirm`:
 
 ```tsx
@@ -103,6 +103,4 @@ const blocker = useBlocker({
   `disabled`, `withResolver`, and the resolver `status` / `proceed` / `reset`.
 - The browser shows its own dialog only for a tab close (`enableBeforeUnload`); it cannot be
   styled.
-- Add the guard to long page forms and to side-panel forms (DS-F04, DS-O05), not to a confirmation `Dialog`.
-- A side panel also asks "Buang perubahan?" with `[Buang] [Batal]` when the user closes it ("Batal", Esc, outside
-  click) with changed data: intercept `onOpenChange(false)` of the `Sheet` and open the question instead.
+- Add the guard only to long page forms, not to dialogs. Ask before you add the first one.

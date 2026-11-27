@@ -54,18 +54,6 @@ function labelsOf(groups: SidebarGroupConfig[]): (string | undefined)[] {
     return groups.map((group) => group.label);
 }
 
-function itemsByUrl(groups: SidebarGroupConfig[], url: string): SidebarItemConfig[] {
-    const matches: SidebarItemConfig[] = [];
-    const walk = (items: SidebarItemConfig[]) => {
-        for (const item of items) {
-            if (item.url === url) matches.push(item);
-            if (item.items) walk(item.items);
-        }
-    };
-    groups.forEach((group) => walk(group.items));
-    return matches;
-}
-
 function groupNamed(groups: SidebarGroupConfig[], label: string): SidebarGroupConfig | undefined {
     return groups.find((group) => group.label === label);
 }
@@ -149,7 +137,7 @@ describe("sidebar permission filtering", () => {
 
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
-            "Data master": ["Daftar Produk", "Daftar RM", "Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
+            "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "Pelacakan PO", "Draft Logs"],
@@ -165,15 +153,11 @@ describe("sidebar permission filtering", () => {
 
     it("keeps every operation link once, inside its workflow group", () => {
         const inventory = groupNamed(SIDEBAR_GROUPS, "Inventory");
-        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good", "Channel"]) {
+        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good", "Raw Material", "Channel"]) {
             const links = itemsOf(SIDEBAR_GROUPS, title);
             expect(links, title).toHaveLength(1);
             expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);
         }
-        // "Raw Material" is also the item master title in Data master, so find the Issuance link by URL.
-        const issuanceRm = itemsByUrl(SIDEBAR_GROUPS, "/inventory/issuance/rm");
-        expect(issuanceRm, "/inventory/issuance/rm").toHaveLength(1);
-        expect(itemsByUrl(inventory ? [inventory] : [], "/inventory/issuance/rm")).toEqual(issuanceRm);
         const ppic = groupNamed(SIDEBAR_GROUPS, "PPIC");
         expect(itemsOf(ppic ? [ppic] : [], "Forecast").filter(item => item.url === "/forecast")).toHaveLength(1);
         expect(itemsOf(SIDEBAR_GROUPS, "Forecast FG")[0]?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Sales Analytics", "Resep (BOM)"]);

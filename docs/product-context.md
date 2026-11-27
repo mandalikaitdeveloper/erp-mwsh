@@ -28,9 +28,6 @@ middleware, dan test yang relevan tersedia.
 | Master data | Data referensi bisnis yang dipakai lintas workflow, seperti produk/material dan unit terkait. |
 | FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. |
 | RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. |
-| Item | Satu barang dengan satu tipe, FG atau RM, di modul `item` (`docs/modules/item/`). Menggantikan master FG dan RM slice demi slice; selama transisi, master FG dan RM lama tetap berjalan. |
-| Tipe item (item type) | FG atau RM; ditetapkan saat item dibuat dan tidak bisa diubah. |
-| SKU | Kode unik satu item, lintas FG dan RM, termasuk item di Sampah; tidak bisa diubah setelah dibuat. Untuk barang yang sudah ada di FG atau RM, SKU = kode FG atau barcode RM lama (kunci pemetaan slice berikutnya). |
 | Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
 | Transfer Stok | Dokumen pemindahan stok RM atau FG dari satu Warehouse ke Warehouse lain: draft, packing list, siapkan, persetujuan, kirim, terima, selisih (`docs/modules/warehouse/transfer/`). |
 | Dalam Perjalanan | Gudang sistem (`stock_role` `IN_TRANSIT`) yang menampung stok antara Kirim dan Terima; tidak bisa dipilih atau diubah user (ADR 0009). |

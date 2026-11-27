@@ -51,15 +51,6 @@ export function isPlanApproved(content: string): boolean {
 }
 
 /**
- * ADR 0018 D3 (L328). A docs/plans file is a plan when it has a `- Plan approved:` line, a
- * `- Execution mode:` line, a `## Execution Context` heading, or a `## Discovery` heading.
- * A draft with none of the four (an impact map, a task-order draft) is not a plan.
- */
-export function isPlanDocument(content: string): boolean {
-    return /^(?:- (?:Plan approved|Execution mode):|## (?:Execution Context|Discovery)[ \t]*$)/m.test(content);
-}
-
-/**
  * ADR 0018 D5. Walk the commits oldest first with a map of plan file → approved. Before a commit
  * applies its own plan changes, a path outside the planning paths fails when the plan is not
  * approved: the map is empty or holds an unapproved file.
@@ -108,12 +99,7 @@ export function collectCommits(base: string, head: string, cwd: string = process
             const path = parts[i + 1] ?? "";
             files.push(path);
             if (!isPlanFile(path)) continue;
-            if (status === "D") {
-                plans[path] = null;
-                continue;
-            }
-            const content = git(["show", `${sha}:${path}`], cwd);
-            plans[path] = isPlanDocument(content) ? isPlanApproved(content) : null;
+            plans[path] = status === "D" ? null : isPlanApproved(git(["show", `${sha}:${path}`], cwd));
         }
         commits.push({ sha, subject, files, plans });
     }
