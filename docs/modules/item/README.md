@@ -92,7 +92,7 @@ Out of scope (slice 1):
 | BR3 | For a good that exists in FG or RM, the SKU is the FG code or the RM barcode. The system does not check this; it is the input rule for editors and the mapping key of later slices. | user, 2026-11-27 | SOP (editor) | proposed |
 | BR4 | The SKU is required, at most 100 characters, trimmed, and does not start with `'`, `=`, `+`, `-`, `@`, tab, or CR. | 100 = FG code limit (BR3); formula guard as `rm.schema.ts:54` | contract | proposed |
 | BR5 | Every item has: SKU, name, type, unit, category, status, and an optional description. | user, 2026-11-27 | contract + DB | proposed |
-| BR6 | An FG item also has a size and a gender. An RM item also has a min stock and the Others flag. An item never holds a field of the other type. | user, 2026-11-27 | contract + DB CHECK | proposed |
+| BR6 | An FG item also has a size and a gender. An RM item also has a min stock. Every item, FG and RM, has the Others flag (default off). An item never holds a field of the other type. | user, 2026-11-27 (Others for FG: correction during plan 1, N8) | contract + DB CHECK | proposed |
 | BR7 | The status is ACTIVE, NEW_LAUNCHING, or DISCONTINUE. A new item starts ACTIVE. | user, 2026-11-27 (v1 IM3); ASSUMPTION A2 for RM items | contract + DB enum | proposed |
 | BR8 | One item category list serves FG items and RM items. The item form creates a missing category; the import creates a missing category. | user, 2026-11-27 | service | proposed |
 | BR9 | Trash moves an item to Trash (soft delete). Restore brings it back. Clean Trash deletes every item in Trash permanently. A retention job archives items in Trash after 90 days and deletes archive rows after 365 days. | user, 2026-11-27; D11 | service + job | proposed |
@@ -113,6 +113,7 @@ Out of scope (slice 1):
 |---|---|---|---|---|
 | AC1 | BR1, BR5, BR6 | Given an editor with `item:fg:write`, when they create an FG item with SKU `GOR-30`, name "GORGEOUS TUBEROSE 30ML", unit PCS, category "Parfum", size 30, gender WOMEN, then the item exists with type FG and status ACTIVE | FG item screen | route test |
 | AC2 | BR6 | Given the RM item create, when the body has `size` 30, then the create is refused with a field error and no item exists | RM item screen | contract test |
+| AC2a | BR6 | Given an editor with `item:fg:write`, when they create an FG item with Others on, then the item stores Others on; an RM item created without Others stores it off | FG item screen, RM item screen | route test |
 | AC3 | BR1 | Given FG item `GOR-30`, when an edit body has type RM, then the type stays FG | FG item screen | route test |
 | AC4 | BR2 | Given RM item `A10M-GOR` in Trash, when an editor creates an FG item with SKU `A10M-GOR`, then the create is refused with a SKU field error | FG item screen | route test |
 | AC5 | BR2, BR9 | Given RM item `X-01` removed by Clean Trash, when an editor creates an FG item with SKU `X-01`, then the create succeeds | FG item screen | route test |
@@ -218,6 +219,7 @@ Round 4 (design):
 - Q: One builder for both types? → A: Create and edit through the builder, but only for FG: RM has no builder (user). Applied: BR19.
 - Q: Menu labels during the transition? → A: "Finish Goods" and "Raw Material" (user). Applied: BR13.
 - Q: Where does the FG Builder go? → A: Its own plan 1a, on the same branch as plan 1 (user).
+- Q (execution, user correction): "OTHERS only in RM? FG can also be is_others" → A: Others applies to FG and RM items (`finish_goods.is_others` exists, Codebase findings). The discovery option had left it out for FG: an agent error. Applied: BR6, AC2a, data.md CHECK, api.md CSV and report columns, ui.md (plan 1 N8).
 - Q (execution, T15): the title "Raw Material" also names the Issuance sub-menu. Rename? → A: Keep "Finish Goods" and "Raw Material"; the sidebar test finds the Issuance link by URL (user, 2026-11-27).
 - ASSUMPTION A1: the type of an item cannot change after create. A wrong type is fixed by Trash and a new item.
 - ASSUMPTION A2: RM items use the same three statuses as FG items, and any status can change to any other, as FG today.

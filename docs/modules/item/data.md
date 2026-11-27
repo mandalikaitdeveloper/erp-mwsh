@@ -22,7 +22,7 @@ erDiagram
     int size_id "FG only, required for FG"
     GENDER gender "FG only, required for FG"
     decimal min_stock "RM only, nullable"
-    boolean is_others "RM only, required for RM"
+    boolean is_others "both types, NOT NULL, default false"
     int version "optimistic lock (D12)"
     datetime deleted_at "Trash"
   }
@@ -43,8 +43,9 @@ erDiagram
 
 CHECK `items_type_fields_check` (migration SQL, D13; `schema.prisma` does not show it, L261):
 
-- `type = 'FG'`: `size_id IS NOT NULL`, `gender IS NOT NULL`, `min_stock IS NULL`, `is_others IS NULL`.
-- `type = 'RM'`: `gender IS NULL`, `size_id IS NULL`, `is_others IS NOT NULL`.
+- `type = 'FG'`: `size_id IS NOT NULL`, `gender IS NOT NULL`, `min_stock IS NULL`.
+- `type = 'RM'`: `gender IS NULL`, `size_id IS NULL`.
+- `is_others` is a column of both types: `NOT NULL DEFAULT false`, outside the CHECK (N8 migration).
 
 CHECK `items_min_stock_check`: `min_stock IS NULL OR min_stock >= 0`.
 

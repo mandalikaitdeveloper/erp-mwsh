@@ -43,7 +43,7 @@ Finish Goods | Raw Material
 Daftar Utama | Discontinue | Sampah
 Cari SKU atau nama | Kategori | Status | Muat Ulang Daftar | Import | Export CSV | Tambah @primary
 25 terpilih | Ubah Status | CSV Terpilih | Batal
-SKU | Nama | Kategori | Satuan | Ukuran / Min Stock | Gender / Others | Status | Diperbarui | Aksi @table
+SKU | Nama | Kategori | Satuan | Ukuran / Min Stock | Gender (FG) | Others | Status | Diperbarui | Aksi @table
 Paginasi @muted
 ```
 
@@ -52,6 +52,7 @@ Paginasi @muted
 | Tabs Daftar Utama, Discontinue, Sampah | – | filter → `GET /api/app/item/{fg,rm}?view=main\|discontinue\|trash` | read | AC19 |
 | Search, Kategori, Status | `item_categories.name` | filter → `GET /api/app/item/{fg,rm}?search&category_id&status`; categories → `GET /api/app/item/category` | read | AC19 |
 | Table row (FG) | `sku`, `name`, `category.name`, `unit.name`, `size`, `gender`, `status`, `updated_at` | – | `item:fg:read` | AC1 |
+| Table row (FG), Others (N8) | `is_others` | – | `item:fg:read` | AC2a |
 | Table row (RM) | `sku`, `name`, `category.name`, `unit.name`, `min_stock`, `is_others`, `status`, `updated_at` | – | `item:rm:read` | AC9 |
 | Tambah | – | FG → `/item/fg/builder`; RM → RM create dialog | write | AC1 |
 | Edit (row menu) | – | FG → `/item/fg/builder?id=<id>`; RM → RM edit dialog | write | AC3 |
@@ -71,7 +72,7 @@ Floorplan: wizard page (DS-W), as the FG Builder of "Daftar Produk". Slice 1a ha
 Builder Finish Goods
 1 Identitas | 2 Detail | 3 Review
 Identitas: SKU | Nama | Kategori (pilih atau buat baru) | Satuan
-Detail: Ukuran | Gender | Status | Deskripsi
+Detail: Ukuran | Gender | Others | Status | Deskripsi
 Review: ringkasan semua field
 Kembali @muted | Lanjut | Simpan @primary
 ```
@@ -97,7 +98,7 @@ The fields below serve both the FG Builder and the RM dialog.
 | Kategori combobox (creatable) | `item_categories.name` | lookup → `GET /api/app/item/category?search`; a new name goes in the body as `category` | write | AC9 |
 | Satuan | master unit list | lookup → existing unit list | write | AC1 |
 | Ukuran (FG) | FG size list (`finish_good_sizes`) | lookup → existing size list | `item:fg:write` | AC1 |
-| Gender (FG), Min Stock and Others (RM) | `gender`; `min_stock`, `is_others` | – | write | AC1, AC2 |
+| Gender (FG), Min Stock (RM), Others (both, N8) | `gender`; `min_stock`; `is_others` | – | write | AC1, AC2, AC2a |
 | Simpan (create) | – | `POST /api/app/item/{fg,rm}` | write | AC1, AC4 |
 | Simpan (edit) | – | `PUT /api/app/item/{fg,rm}/:id`; the builder loads with `GET /api/app/item/fg/:id` | write | AC3, AC20 |
 | Field errors | server `details` per field | – | – | AC4, AC6 |
