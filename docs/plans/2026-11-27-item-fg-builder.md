@@ -111,3 +111,5 @@ Notes:
 | decision | – | user | – | – | – | N10: Fiori audit (20 MUST, 12 SHOULD); global DS-F04 side panel rule; FG Builder guard; tasks T13–T19 added |
 | qa | T9 batch A | claude:haiku | 59c739160 | Orca worker `ctx_88daed20ce04`, live browser | 15 PASS, 1 FAIL (worker) | orchestrator review of the results: A1 and A2 are FAIL, not PASS: Lanjut on the Detail step saved without the review step (DS-F05) → T15; A14 FAIL (`size=abc` not normalized) → T13; A3 stale unit lookup after a save → T15, T16; A13 is not a defect (label "75 ml" is the same size row). Screens of batch A change in T13–T17: their cases run again after T19 |
 | review-DESIGN | r1–r3 (delta: side-panel rule, item UI, T13–T19) | codex:gpt-6-luna (high) | d6bcc6e25, 2db86b09a, 48ed00ce1 | Orca workers `ctx_b490e80f6523`, `ctx_d8865a7f2b36`, `ctx_0e72ab3379fc` | REVISE 6M → REVISE 2M → APPROVED | `docs/reviews/2026-11-28-item-ui-design-r1.md` |
+| launch | T13 | claude:haiku | 0c3130411 | Orca worker `ctx_7ddb8ce5564d` (fe2) | running | audit file /tmp/items-fg-rm/fiori-audit.md |
+| launch | T18 | claude:sonnet | 0c3130411 | Orca worker `ctx_7a458bf5301d` (be) | running | WB18, WB21 |
