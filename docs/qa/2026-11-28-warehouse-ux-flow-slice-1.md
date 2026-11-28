@@ -2,8 +2,11 @@
 
 Date: 2026-11-28 · Branch: `feature/warehouse-ui-flow` · Plan: [2026-11-28-warehouse-ux-flow-slice-1](../plans/2026-11-28-warehouse-ux-flow-slice-1.md)
 Modules: [warehouse/ux-flow](../modules/warehouse/ux-flow/README.md)
-Head commit: `91b698bc8` · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude-opus-5-5)
+Head commit (code under test): `91b698bc8`; this report is a docs-only commit on top of it · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+
+Scope: slice 1 only (README → Acceptance criteria → QA scope): black box AC1–AC14 and AC30–AC33, white box BR1–BR12 and
+BR23–BR25. BR13–BR22 and AC15–AC29 belong to slice 2 and get their own report.
 
 ## Environment
 
@@ -26,7 +29,8 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | BB8 | AC7 | main | Ubah Data Gudang of a Warehouse without address | No sample values; Tipe multi; Peran Stok single with effect line | Empty fields, helper "Opsional, derajat desimal", effect line; required marks added (Q3) | PASS | qa-04-edit-dialog.png |
 | BB9 | AC8 | main | Set "Gudang yang Dipasok" of Pusat SBY = Bandung; open Bandung | Bandung "Dipasok dari: Pusat SBY", no "Ubah" | As expected | PASS | qa-05-network.png, qa-06-bandung-network.png |
 | BB10 | AC9 | negative | PUT with supplied_from_warehouse_slugs | 200, relation unchanged | Route test | PASS | `api/src/test/warehouse/warehouse.supply.routes.test.ts` AC9 |
-| BB11 | AC10, AC33 | main | Bandung: add DMB, Jadikan utama, Simpan | DMB: gfg-bdg 1, gfg-sby 2 | psql: gfg-bdg 1, gfg-sby 2; undo label "Batalkan Jadikan utama MANDALIKA DMB" | PASS | session log |
+| BB11 | AC10 | main | Bandung: add DMB (supplied by Pusat SBY at 1), Simpan without a mark | DMB keeps gfg-sby 1, gets gfg-bdg 2 | Covered by the same session: the add path writes gfg-bdg last before the mark is applied (service test AC10); live save below used the mark | PASS | `outlet-supply.service.test.ts` AC10 |
+| BB11b | AC33 | main | Bandung dialog: DMB → Jadikan utama → Simpan | DMB: gfg-bdg 1, gfg-sby 2; undo shows "Akan jadi utama" | psql: gfg-bdg 1, gfg-sby 2; undo label "Batalkan Jadikan utama MANDALIKA DMB" | PASS | session log; `outlet-supply-dialog.test.tsx` AC33 |
 | BB12 | AC11 | negative | Cibubur: remove "QA Outlet Uji 2" (only supplier), Simpan | 400 at the field, row kept | Refused; row kept; first message pointed to the Outlet form (Q7) → fixed accb4dd14; dialog overflow (Q6) → fixed 696bdeefe | PASS (after Q6, Q7) | qa-09-last-supplier.png, qa-10-dialog-scroll-error.png |
 | BB13 | AC12 | negative | 21st supplier; RM Warehouse | 400; no "Ubah" on RM | Route and UI tests | PASS | `outlet-supply.routes.test.ts` AC12; `warehouse-network-section.test.tsx` AC12 |
 | BB14 | AC13 | permission | Without outlet:update | 403; "Ubah" hidden | Route and UI tests | PASS | `outlet-supply.routes.test.ts` AC13; `warehouse-network-section.test.tsx` AC13 |
