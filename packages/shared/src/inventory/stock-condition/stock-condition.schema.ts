@@ -6,6 +6,7 @@ import {
   ConditionDocumentOperationEnumSchema,
   ConditionDocumentStatusEnumSchema,
   FGStockConditionEnumSchema,
+  ITEM_TYPE,
   MOVEMENT_LOCATION_TYPE,
   MOVEMENT_TYPE,
   RMStockConditionEnumSchema,
@@ -131,7 +132,7 @@ export const STOCK_CONDITION_SORT_KEYS = ["created_at", "occurred_on", "document
 
 export const QueryStockConditionSchema = withListWindow(z.object({
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
-  entity_type: z.enum(["RM", "FG"]).optional(),
+  entity_type: z.enum(ITEM_TYPE).optional(),
   status: ConditionDocumentStatusEnumSchema.optional(),
   operation: ConditionDocumentOperationEnumSchema.optional(),
   location_type: z.enum(MOVEMENT_LOCATION_TYPE).optional(),

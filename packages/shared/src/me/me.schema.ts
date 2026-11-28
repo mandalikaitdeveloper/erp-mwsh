@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STATUS } from "../enums.js";
 
 export const RequestMeProfileSchema = z.object({
   first_name: z.string({ message: 'Nama depan harus berupa teks' }).min(1, 'Nama depan tidak boleh kosong').max(100, 'Nama depan maksimal 100 karakter').optional(),
@@ -17,7 +18,7 @@ export type RequestMePasswordDTO = z.input<typeof RequestMePasswordSchema>;
 const accountShape = z.object({
   id: z.string({ message: 'ID harus berupa teks' }),
   email: z.string({ message: 'Email harus berupa teks' }).email('Format email tidak valid'),
-  status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"], { message: 'Status tidak valid' }),
+  status: z.enum(STATUS, { message: 'Status tidak valid' }),
   role: z.object({
     slug: z.string({ message: 'Slug jabatan harus berupa teks' }),
     name: z.string({ message: 'Nama jabatan harus berupa teks' }),

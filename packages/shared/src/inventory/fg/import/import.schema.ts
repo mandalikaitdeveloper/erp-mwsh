@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GENDER } from "../../../enums.js";
 import { sanitizeNumber } from "../../../lib/sanitize-number.js";
 import { FG_CODE_SCHEMA } from "../fg.schema.js";
 
@@ -45,7 +46,7 @@ export const FGImportRowSchema = z.object({
   [FG_IMPORT_HEADERS.name]: z.string().min(1, "NAME wajib diisi").max(100),
   [FG_IMPORT_HEADERS.category]: z.string().max(100).optional(),
   [FG_IMPORT_HEADERS.gender]: z
-    .enum(["UNISEX", "MEN", "WOMEN"])
+    .enum(GENDER)
     .default("UNISEX"),
   [FG_IMPORT_HEADERS.size]: z.preprocess(
     sanitizeNumber,

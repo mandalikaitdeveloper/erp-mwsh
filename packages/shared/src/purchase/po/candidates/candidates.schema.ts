@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
-import { PurchaseOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
+import { PurchaseOrderStatus, RMWorkOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
 import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
@@ -44,7 +44,7 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
   work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
-  work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
+  work_order_status: z.enum(RMWorkOrderStatus), work_order_quantity: z.number().nonnegative(),
   // True when the unit of the Work Order is DIRILIS or the Work Order is legacy (BR28, BR30): "Tambah ke PO" is allowed.
   work_order_released: z.boolean(),
   // Additive: absent on an old server response. A Prodev bucket also has `correction: null`.
@@ -71,7 +71,7 @@ export const RequestPurchaseRmCandidateApproveSchema = z.object({
 export type RequestPurchaseRmCandidateApproveDTO = z.input<typeof RequestPurchaseRmCandidateApproveSchema>;
 export const ResponsePurchaseRmCandidateWorkOrderSchema = z.object({
   id: z.number().int().positive(), version: z.number().int().positive(),
-  status: z.enum(["DRAFT", "APPROVED"]), quantity: z.number().nonnegative(),
+  status: z.enum(RMWorkOrderStatus), quantity: z.number().nonnegative(),
   approved_by: z.string().nullable(), approved_at: zDate.nullable(),
 });
 export type ResponsePurchaseRmCandidateWorkOrderDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSchema>;
