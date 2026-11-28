@@ -193,7 +193,7 @@ Cakupan `gfg-bdg`); Dedi (Staf Gudang, Cakupan `gfg-bdg`). Both approval switche
 | AC19 | BR16 | Given T3 `gfg-sby` → `gfg-bdg` prepared by Budi and waiting for the send approval, when Budi opens "Perlu Tindakan Saya", then T3 is not listed (transfer BR6) | `/warehouse/transfer` | route test |
 | AC20 | BR16 | Given T1 sent, when Dedi opens "Perlu Tindakan Saya", then T1 is listed. After Dedi saves a receipt check, then T1 is listed for Citra and not for Dedi | `/warehouse/transfer` | route test |
 | AC21 | BR16 | Given T1 in transit with a loss recorded by Dedi, when Citra opens "Perlu Tindakan Saya", then T1 is listed; when Dedi opens it, then T1 is not listed (transfer BR17) | `/warehouse/transfer` | route test |
-| AC22 | BR17 | Given Budi with T1 (AC18) and no other open step, when Budi opens any page, then "Transfer Stok" shows the badge 1. After Budi approves T1, then no badge shows | sidebar | UI test, QA black box |
+| AC22 | BR17 | Given Budi with T1 (AC18) and no other open step, when Budi opens any page, then "Transfer Stok" shows the badge 1. After Budi approves T1, then the badge still shows 1, because T1 now waits for "Kirim barang" and Kepala Gudang holds the send key (BR13). After Ani sends T1, then no badge shows (the receipt is at `gfg-bdg`, outside Budi's scope) | sidebar | route test, UI test, QA black box |
 | AC23 | BR18 | Given T1 waiting for the send approval, when Ani opens T1, then the stepper marks "Persetujuan Kirim" as current, and the card reads that the send approval waits for Kepala Gudang of Pusat SBY, with no action button and a reason | `/warehouse/transfer/<T1>` | UI test |
 | AC24 | BR18 | Given T1 waiting for the send approval, when Budi opens T1, then the card shows "Setujui" and "Tolak" | `/warehouse/transfer/<T1>` | UI test |
 | AC25 | BR19 | Given any transfer or opname, when a request runs any existing action, then the status codes and the stock postings equal the transfer and opname tests before this change | – | existing route tests stay green |
@@ -317,6 +317,12 @@ slice 2 → black box AC15–AC29, white box BR13–BR22 (its own report with th
   (each tab), Stock Opname (each tab), and the tabs Transfer Stok and Stock Opname of Detail Gudang.
 - ASSUMPTION A6: the Peran Gudang labels in the card "Menunggu" come from the key of the step:
   a step with an approval key names "Kepala Gudang", every other step names "Staf Gudang".
+
+### Session 2026-11-29 (slice 2 build)
+
+- Correction (orchestrator, T9 worker question): AC22 said that no badge shows after Budi approves T1. BR13 gives Kepala Gudang
+  every Staf Gudang key and flow.md T5 `SEND` has no actor rule, so T1 then waits for Budi's "Kirim barang". AC22 now follows
+  BR13 and flow.md: the badge stays 1 after the approval and shows nothing after Ani sends. No business rule changes.
 
 ## Ready
 
