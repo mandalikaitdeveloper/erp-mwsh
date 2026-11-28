@@ -147,7 +147,7 @@ chose an autonomous run, so this session continues at each boundary and records 
 - QA report: `docs/qa/2026-11-29-zpaginated-list.md`
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
-- Base commit: `PENDING` (the head of `refactor/schema-baselines` at the branch start)
+- Base commit: `a224f7f69` (merge of `refactor/schema-baselines` `dc0940d17`, PR #553)
 - Environment per track: main checkout `.env` and `.env.test` (`flamboyan_test`); no other agent uses them during this run
 
 ## GitHub
@@ -162,3 +162,6 @@ chose an autonomous run, so this session continues at each boundary and records 
 |---|---|---|---|---|---|---|
 | self-review SA | T1 | claude:opus-5-5 | `0664d7dc4` → docs commit | inventory (Explore subagent, 35 rows), greps of the renamed names | 0 | Every BR has an AC; AC2, AC3 are negative cases. Ready: autonomous approval |
 | doc review | – | codex:gpt-6-luna medium | `d6f0a0c56` | DESIGN r1 (D), PLAN r1 (P, R) | APPROVED / REVISE / REVISE | `docs/reviews/2026-11-29-zpaginated-list-design-plan-r1.md` |
+| doc review | – | codex:gpt-6-luna medium | `d2a8acb8e` | PLAN r2 (delta) | APPROVED | `docs/reviews/2026-11-29-zpaginated-list-plan-r2.md` |
+| self-review ARC | T2 | claude:opus-5-5 | `d2a8acb8e` | plan checklist | – | Every task has an owner, skill, and a Verification that fails first; contract lock keeps both apps typechecking (N2); no file has two writers (N3); no endpoint without a consumer (no endpoint changes) |
+| start bundle | – | user | `a224f7f69` | autonomous approval 2026-11-29 | – | mode 1; executors: contract sonnet, be opencode deepseek high, fe haiku high |
