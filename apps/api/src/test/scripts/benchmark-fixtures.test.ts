@@ -209,9 +209,10 @@ describe("VPS profile file", () => {
 });
 
 describe("fg_issuances fixture (phase 2, ADR 0020 §1)", () => {
-    const topPairs = async (): Promise<{ fg_id: string; channel_id: number; n: string }[]> => (await pool.query(
-        `SELECT i.fg_id, c.code AS channel_id, sum(i.qty) AS n FROM fg_issuances i JOIN issuance_channels c ON c.id = i.channel_id
-          GROUP BY i.fg_id, c.code ORDER BY sum(i.qty) DESC, i.fg_id, c.code LIMIT 10`,
+    // AC3: the frequency (row count) of each (item, channel) pair; the quantity sum breaks ties and carries the skew.
+    const topPairs = async (): Promise<{ fg_id: string; channel_id: number; n: string; q: string }[]> => (await pool.query(
+        `SELECT i.fg_id, c.code AS channel_id, count(*) AS n, sum(i.qty) AS q FROM fg_issuances i JOIN issuance_channels c ON c.id = i.channel_id
+          GROUP BY i.fg_id, c.code ORDER BY count(*) DESC, sum(i.qty) DESC, i.fg_id, c.code LIMIT 10`,
     )).rows;
 
     test("AC3: two loads give the same count and the same top-10 (item, channel) frequencies, with no duplicate key", async () => {

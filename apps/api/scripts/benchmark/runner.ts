@@ -124,10 +124,14 @@ export type RunOptions = {
 
 const IMPORT_FLOWS = Object.keys(IMPORT_CASES) as ImportFlowId[];
 
-/** The import flows that `--cases` names by flow or case id; every import flow without a filter. */
+/**
+ * The import flows that `--cases` names by flow or case id; every import flow without a filter. The
+ * outlet grid needs the uploaded file, so naming it also selects the outlet upload (review r1 A2 F1).
+ */
 export function selectImports(only: string[] | undefined): ImportFlowId[] {
     if (!only) return IMPORT_FLOWS;
-    return IMPORT_FLOWS.filter((flow) => only.includes(flow) || only.includes(IMPORT_CASES[flow].id));
+    const gridNamed = only.some((id) => id === "outlet-grid" || id.startsWith("outlet-grid:"));
+    return IMPORT_FLOWS.filter((flow) => only.includes(flow) || only.includes(IMPORT_CASES[flow].id) || (flow === "outlet-upload" && gridNamed));
 }
 
 export const isImportId = (id: string): boolean => IMPORT_FLOWS.some((flow) => id === flow || id === IMPORT_CASES[flow].id);

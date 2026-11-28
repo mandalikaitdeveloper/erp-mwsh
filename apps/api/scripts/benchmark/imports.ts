@@ -108,6 +108,24 @@ export function buildOutletSalesFile(input: {
     return { name: `bench-sales-${stamp}.json`, type: "application/json", text, bytes: Buffer.byteLength(text), entries: rows.length, expected };
 }
 
+type OutletRow = { outlet_code: string; product_code: string; date: string; quantity: number };
+
+/**
+ * Rows of the stored file that differ from the source (a changed quantity, an unknown key), plus
+ * source rows the file lacks. A count and a hash alone cannot see a changed quantity (review r1 A1 F1).
+ */
+export function outletMismatches(stored: OutletRow[], expected: Map<string, number>): number {
+    let mismatches = 0;
+    const seen = new Set<string>();
+    for (const row of stored) {
+        const key = `${row.outlet_code}|${row.product_code}|${row.date}`;
+        seen.add(key);
+        if (expected.get(key) !== row.quantity) mismatches += 1;
+    }
+    for (const key of expected.keys()) if (!seen.has(key)) mismatches += 1;
+    return mismatches;
+}
+
 export function sendImportPreview(send: Sender, path: string, file: ImportFile): Promise<Sent> {
     return send({ method: "POST", path, form: { field: "file", name: file.name, type: file.type, text: file.text } });
 }
@@ -239,13 +257,15 @@ export async function runOutletUpload(context: ImportContext, options: { runs?: 
         });
 
         const bytes = await readFile(storedPath);
-        const storedRows = (JSON.parse(bytes.toString("utf8")) as unknown[]).length;
+        const stored = JSON.parse(bytes.toString("utf8")) as OutletRow[];
+        const storedRows = stored.length;
+        const mismatches = outletMismatches(stored, file.expected);
         const sha = createHash("sha256").update(bytes).digest("hex");
         const grid = JSON.parse((await context.send({ method: "GET", path: `/api/app/outlet/sales/grid?year=${year}&month=${month}` })).text) as { data?: { revision?: string } };
         checks.push({
-            id: `AC9-outlet-upload-run-${run}`, description: `Upload run ${run}: the stored file holds every source row; its SHA-256 equals the execute and grid revisions`,
-            ok: storedRows === file.entries && sha === timing.revision && grid.data?.revision === sha,
-            detail: `stored ${storedRows} of ${file.entries}, file ${sha.slice(0, 12)}, execute ${timing.revision.slice(0, 12)}, grid ${String(grid.data?.revision).slice(0, 12)}`,
+            id: `AC9-outlet-upload-run-${run}`, description: `Upload run ${run}: the stored file holds exactly the source rows; its SHA-256 equals the execute and grid revisions`,
+            ok: storedRows === file.entries && mismatches === 0 && sha === timing.revision && grid.data?.revision === sha,
+            detail: `stored ${storedRows} of ${file.entries}, mismatches ${mismatches}, file ${sha.slice(0, 12)}, execute ${timing.revision.slice(0, 12)}, grid ${String(grid.data?.revision).slice(0, 12)}`,
         });
         runs.push({
             run, path, preview_ms: timing.previewMs, enqueue_ms: timing.executeMs, worker_ms: null, total_ms: timing.totalMs,

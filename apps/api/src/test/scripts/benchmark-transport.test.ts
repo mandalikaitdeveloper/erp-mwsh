@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { assertBenchTarget, type BenchTarget } from "../../../scripts/benchmark/guard.js";
 import { startApiChild, withApiChild } from "../../../scripts/benchmark/transport.js";
 import { assertEmptyOwnedDirectory, createOwnedOutletStorage } from "../../../scripts/benchmark/outlet-storage.js";
-import { selectCases } from "../../../scripts/benchmark/runner.js";
+import { selectCases, selectImports } from "../../../scripts/benchmark/runner.js";
 import type { FlowCase } from "../../../scripts/benchmark/flows.js";
 
 // ADR 0020 §4 and §6: the http transport (AC13, AB3, AB4) and the owned outlet storage (AC1, AC2, AB1).
@@ -136,6 +136,13 @@ describe("--cases (ADR 0020 §7)", () => {
         const kept = selectCases(cases, ["stock-write:hot-item", "fg-stock-read"]).map((c) => c.id);
 
         expect(kept).toEqual(["fg-stock:list-page-1", "fg-stock:summary-page-1", "stock-write:hot-item"]);
+    });
+
+    test("review r1 A2 F1: selecting the outlet grid also runs the outlet upload that fills it", () => {
+        expect(selectImports(["outlet-grid:sales"])).toEqual(["outlet-upload"]);
+        expect(selectImports(["outlet-grid"])).toEqual(["outlet-upload"]);
+        expect(selectImports(["fg-stock-read"])).toEqual([]);
+        expect(selectImports(undefined)).toEqual(["issuance-import", "outlet-upload"]);
     });
 
     test("rejects an unknown flow or case id", () => {

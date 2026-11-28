@@ -8,7 +8,7 @@ import { loadFixtures, removeFixtures, type LoadResult } from "../../../scripts/
 import { createSender } from "../../../scripts/benchmark/runner.js";
 import { createOwnedOutletStorage, type OwnedOutletStorage } from "../../../scripts/benchmark/outlet-storage.js";
 import {
-    buildIssuanceImportFile, buildOutletSalesFile, IMPORT_MAX_FILE_BYTES, runIssuanceImport, runOutletUpload, sendImportPreview,
+    buildIssuanceImportFile, buildOutletSalesFile, IMPORT_MAX_FILE_BYTES, outletMismatches, runIssuanceImport, runOutletUpload, sendImportPreview,
 } from "../../../scripts/benchmark/imports.js";
 import { fgIssuanceImportQueue } from "../../modules/application/inventory/issuance/fg/import/queue/issuance-import.queue.js";
 
@@ -60,6 +60,31 @@ describe("import file builders (ADR 0020 §3)", () => {
         expect(rows.every((row) => row.date.startsWith("2026-10-") && row.quantity >= 1)).toBe(true);
         expect(file.bytes).toBeLessThan(IMPORT_MAX_FILE_BYTES);
         expect(file.name.endsWith(".json")).toBe(true);
+    });
+});
+
+describe("outlet content check (review r1 A1 F1)", () => {
+    const file = buildOutletSalesFile({
+        outletCodes: ["BENCH-OUT-002"], productCodes: ["BENCH-FG-0000", "BENCH-FG-0001"], period: { year: 2026, month: 10 }, rows: 4, run: 1,
+    });
+    const rows = () => JSON.parse(file.text) as { outlet_code: string; product_code: string; date: string; quantity: number }[];
+
+    test("the stored rows equal the source rows: no mismatch", () => {
+        expect(outletMismatches(rows(), file.expected)).toBe(0);
+    });
+
+    test("a changed quantity with the same row count is a mismatch", () => {
+        const changed = rows();
+        (changed[1] as { quantity: number }).quantity += 1;
+
+        expect(outletMismatches(changed, file.expected)).toBe(1);
+    });
+
+    test("a row with an unknown key and a missing source row are mismatches", () => {
+        const changed = rows();
+        (changed[0] as { date: string }).date = "2026-10-27";
+
+        expect(outletMismatches(changed, file.expected)).toBe(2);
     });
 });
 
@@ -127,7 +152,7 @@ describe("import flows at a small size", () => {
         const outcome = await runOutletUpload({ target, fixtures, send, pool }, { runs: 2, rows: 500 });
 
         expect(outcome.result.runs).toHaveLength(2);
-        expect(outcome.checks.every((check) => check.ok)).toBe(true);
+        expect(outcome.checks.every((check) => check.ok && check.detail.includes("mismatches 0"))).toBe(true);
         const [year, month] = fixtures.current_month.split("-").map(Number) as [number, number];
         const bytes = await readFile(join(storage.dir, "sales", `${fixtures.current_month}.json`));
         expect((JSON.parse(bytes.toString("utf8")) as unknown[]).length).toBe(500);
