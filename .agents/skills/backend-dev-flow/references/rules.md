@@ -125,7 +125,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| H01 | MUST define every wire schema in `packages/shared/src/<path>/<feature>.schema.ts` as base pairs (`Request/Response/Query/Param<F>Schema` + DTO); the BE `<feature>.schema.ts` only re-exports; no mechanical derivative (an export that is only `.partial()`/`.pick()`/`.omit()`/`.required()` of another schema, or a named `Partial<…>` DTO); a `Request<F><Action>Schema` only for a real shape difference (immutable create field, required `version`, different default or refine; L155); enum subsets with `.extract()` | conv (R005, BE files only) + review |
+| H01 | MUST define every wire schema in `packages/shared/src/<path>/<feature>.schema.ts` as base pairs (`Request/Response/Query/Param<F>Schema` + DTO); the BE `<feature>.schema.ts` only re-exports; no mechanical derivative (an export that is only `.partial()`/`.pick()`/`.omit()`/`.required()` of another schema, or a named `Partial<…>` DTO); a `Request<F><Action>Schema` only for a real shape difference (create-only field, required `version`, different default or refine; L155); enum subsets with `.extract()` | conv (R005, BE files only) + review |
 | H02 | MUST accept JSON bodies only through `validate("json", Schema)` and read them with `getValidated`; never `c.req.json()`; strict types, no `z.coerce.*` | conv (R009) + sec (BSEC002) |
 | H03 | MUST take path and query input only through `validate("param"\|"query", Schema)` with `zQueryNumber`/`zQueryBool`; never read `c.req.param()`/`c.req.query()` raw | review |
 | H04 | MUST return DTOs mapped from rows (`mapResponse`), never a raw Prisma row; no credential or token field in a response schema | sec (BSEC004) + review |

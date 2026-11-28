@@ -42,7 +42,9 @@ export * from "@erp/shared/suppliers/supplier.schema";
 - **Per-operation request schema.** Export `Request<F><Action>Schema` + DTO only when its shape
   differs from the base schema (Google AIP-133, AIP-134, AIP-203; L155). A shape difference is one
   of these:
-  - a field that only create accepts (immutable: a code, an owner warehouse, an idempotency key);
+  - a create-only field: the create body accepts it, and the update contract leaves it out.
+    Examples: a code or an owner warehouse that cannot change (AIP-203 `IMMUTABLE`, when the
+    update schema leaves it out), and a request input such as `idempotency_key`;
   - a field that only update requires (`version` or `expected_version` for the optimistic lock);
   - a different default or refine (a create default must not fill an omitted update field).
   Reason: `.partial()` makes a required `version` optional, so the lock check stops. Zod 4 also

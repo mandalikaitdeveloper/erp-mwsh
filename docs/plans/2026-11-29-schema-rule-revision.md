@@ -6,7 +6,7 @@ Modules: `-`
 ## Brief
 
 - Goal: the H01 "Iron Law" forbids a per-operation request schema, but four contracts need one
-  (immutable field on create, required `version` on update, different defaults, idempotency key).
+  (create-only field, required `version` on update, different defaults, idempotency key).
 - Expected result: the skills allow a per-operation request schema when its shape differs, and
   still forbid a mechanical derivative. The enum rule names `.extract()` for subsets and the
   `enums.ts` registration. The list rule records the `zPaginated` target as pending.
@@ -18,8 +18,8 @@ Modules: `-`
 Audit of 2026-11-29 (this session): 116 BE `*.schema.ts` files re-export only. The Iron Law hits
 `packages/shared/src/item/item.schema.ts:59-70`, `forecast/rm/buffer.schema.ts:42`,
 `prodev/projection.schema.ts:84`, `warehouse/stock-opname/stock-opname.schema.ts:52,64`. Each has a
-real shape difference, and `.partial()` would drop the required `version` or apply the create default
-`is_active=false` on update. Sources: Google AIP-133, AIP-134 (per-method request), AIP-203
+real shape difference. With `.partial()`, the required `version` becomes optional. The create
+default `is_active=false` also fills an omitted update field. Sources: Google AIP-133, AIP-134 (per-method request), AIP-203
 (`IMMUTABLE`), AIP-132 (named list response), Zod 4 API (`.extract()`).
 Rule text: a per-operation schema is `Request<F><Action>Schema` + DTO, allowed only with a
 shape difference; a schema whose whole initializer is `.partial()`/`.pick()`/`.omit()` of another

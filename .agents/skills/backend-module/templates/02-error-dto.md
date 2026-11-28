@@ -83,7 +83,7 @@ Rules (H01, H02):
   exported `Partial<…>` type. The route uses `RequestSupplierSchema.partial()` inline; the service
   takes `Partial<RequestSupplierDTO>`.
 - Export a `Request<F><Action>Schema` + DTO only for a real shape difference: a create-only
-  (immutable) field, a required `version` on update, or a different default or refine
+  field, a required `version` on update, or a different default or refine
   (`backend-dev-flow/references/rules/api.md` → H01). Supplier has none, so it has no such schema.
 - `z.input<>` for the Request DTO; `z.infer<>` for Response, Query, Param.
 - Enums from `../enums.js`; never inline arrays, never `@prisma/client`.
