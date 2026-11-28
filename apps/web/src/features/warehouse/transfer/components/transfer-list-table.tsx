@@ -19,6 +19,8 @@ const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   { id: "source_warehouse", meta: { label: "Gudang Asal" }, header: "Gudang Asal", cell: ({ row }) => row.original.source_warehouse.name },
   { id: "destination_warehouse", meta: { label: "Gudang Tujuan" }, header: "Gudang Tujuan", cell: ({ row }) => row.original.destination_warehouse.name },
   { id: "status", meta: { label: "Status" }, header: "Status", cell: ({ row }) => <StatusPill className={transferStatusClasses[row.original.status]}>{transferStatusLabels[row.original.status]}</StatusPill> },
+  // Rows carry only the steps the actor can take now (C4); a row without one shows a dash.
+  { id: "next_steps", meta: { label: "Langkah Berikutnya" }, header: "Langkah Berikutnya", cell: ({ row }) => row.original.next_steps?.map((step) => step.label).join(", ") || "–" },
   { id: "open", meta: { label: "Selisih Terbuka" }, header: "Selisih Terbuka", cell: ({ row }) => row.original.summary.total_open > 0 ? <StatusPill className="border-warning/30 bg-warning/10 text-warning">Ada Selisih</StatusPill> : "—" },
   { id: "created_at", meta: { label: "Tanggal" }, header: "Tanggal", cell: ({ row }) => formatWib(row.original.created_at) },
 ];

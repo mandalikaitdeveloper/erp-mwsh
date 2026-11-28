@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test";
+import {
+  WAREHOUSE_NEXT_STEP_CODES,
+  WAREHOUSE_NEXT_STEP_PERAN,
+  WAREHOUSE_NEXT_STEP_REASONS,
+  WAREHOUSE_OPNAME_NEXT_STEP_CODES,
+  WAREHOUSE_TRANSFER_NEXT_STEP_CODES,
+  WarehouseNextStepSchema,
+} from "./next-step.schema.js";
+
+// docs/modules/warehouse/ux-flow/api.md → Shapes `next_steps` (C4–C7) and flow.md → Next steps (T1–T9, S1–S4).
+const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown): boolean =>
+  schema.safeParse(value).success;
+
+const step = {
+  code: "APPROVE_SEND",
+  label: "Setujui kirim",
+  peran: "Kepala Gudang",
+  warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
+  can_act: true,
+  reason: null,
+};
+
+describe("step codes (flow.md)", () => {
+  test("the transfer codes are T1 to T9 in order", () => {
+    expect([...WAREHOUSE_TRANSFER_NEXT_STEP_CODES]).toEqual([
+      "SUBMIT", "PREPARE", "REQUEST_SEND", "APPROVE_SEND", "SEND", "RECEIVE", "APPROVE_RECEIPT", "APPROVE_LOSS", "CONFIRM_RETURN",
+    ]);
+  });
+
+  test("the opname codes are S1 to S4 in order", () => {
+    expect([...WAREHOUSE_OPNAME_NEXT_STEP_CODES]).toEqual(["START", "COUNT", "POST", "DECIDE"]);
+  });
+
+  test("the step code enum is the transfer codes then the opname codes", () => {
+    expect([...WAREHOUSE_NEXT_STEP_CODES]).toEqual([
+      ...WAREHOUSE_TRANSFER_NEXT_STEP_CODES,
+      ...WAREHOUSE_OPNAME_NEXT_STEP_CODES,
+    ]);
+  });
+
+  test("peran and reason values follow api.md", () => {
+    expect([...WAREHOUSE_NEXT_STEP_PERAN]).toEqual(["Staf Gudang", "Kepala Gudang", "PJ"]);
+    expect([...WAREHOUSE_NEXT_STEP_REASONS]).toEqual(["NO_PERMISSION", "OUT_OF_SCOPE", "ACTOR_RULE", "NOT_YET"]);
+  });
+});
+
+describe("WarehouseNextStepSchema", () => {
+  test("accepts a step the actor can take", () => {
+    expect(ok(WarehouseNextStepSchema, step)).toBe(true);
+  });
+
+  test("accepts every step code", () => {
+    for (const code of WAREHOUSE_NEXT_STEP_CODES) expect(ok(WarehouseNextStepSchema, { ...step, code })).toBe(true);
+  });
+
+  test("accepts a step the actor cannot take, with each reason", () => {
+    for (const reason of WAREHOUSE_NEXT_STEP_REASONS) {
+      expect(ok(WarehouseNextStepSchema, { ...step, can_act: false, reason })).toBe(true);
+    }
+  });
+
+  test("an opname PJ step carries the PJ name; pj_name stays optional", () => {
+    const pjStep = { ...step, code: "START", label: "Mulai hitung", peran: "PJ", pj_name: "Ani", can_act: false, reason: "NOT_YET" };
+    expect(WarehouseNextStepSchema.parse(pjStep).pj_name).toBe("Ani");
+    expect(WarehouseNextStepSchema.parse(step).pj_name).toBeUndefined();
+  });
+
+  test("can_act true needs a null reason; can_act false needs a reason", () => {
+    expect(ok(WarehouseNextStepSchema, { ...step, can_act: true, reason: "NO_PERMISSION" })).toBe(false);
+    expect(ok(WarehouseNextStepSchema, { ...step, can_act: false, reason: null })).toBe(false);
+  });
+
+  test("refuses an unknown code, peran, or reason", () => {
+    expect(ok(WarehouseNextStepSchema, { ...step, code: "SHIP" })).toBe(false);
+    expect(ok(WarehouseNextStepSchema, { ...step, peran: "Admin" })).toBe(false);
+    expect(ok(WarehouseNextStepSchema, { ...step, can_act: false, reason: "BLOCKED" })).toBe(false);
+  });
+
+  test("refuses a missing field and an empty label", () => {
+    for (const key of ["code", "label", "peran", "warehouse", "can_act", "reason"] as const) {
+      const { [key]: _removed, ...rest } = step;
+      expect(ok(WarehouseNextStepSchema, rest)).toBe(false);
+    }
+    expect(ok(WarehouseNextStepSchema, { ...step, label: "" })).toBe(false);
+    expect(ok(WarehouseNextStepSchema, { ...step, warehouse: { slug: "gfg-sby" } })).toBe(false);
+  });
+});

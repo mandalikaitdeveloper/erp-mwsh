@@ -22,6 +22,7 @@ import {
     type ResponseStockOpnameCountsPreviewDTO,
     type ResponseStockOpnameDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { STOCK_OPNAME_KEY, STOCK_OPNAME_LIST_TAKE, stockOpnameQueries } from "./stock-opname.queries";
 import * as stockOpnameService from "./stock-opname.service";
 
@@ -166,7 +167,11 @@ export function useFormStockOpname(open?: boolean) {
     const qc = useQueryClient();
     const { key: idempotencyKey, resetKey: resetIdempotencyKey, resolveKey } = useIdempotencyKey(open);
 
-    const invalidate = () => qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+    const invalidate = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
+        ]);
 
     const create = useMutation<
         ResponseStockOpnameDTO,
@@ -218,6 +223,7 @@ export function useFormStockOpnameTolerance() {
             void Promise.all([
                 qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" }),
                 qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+                qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
             ]);
         },
     });
@@ -232,10 +238,15 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
     const postKey = useIdempotencyKey(options?.postOpen);
     const approveKey = useIdempotencyKey(options?.approveOpen);
 
-    const invalidateOpname = () => qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+    const invalidateOpname = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
+        ]);
     const invalidateAfterPost = () =>
         Promise.all([
             qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
             qc.invalidateQueries({ queryKey: ["warehouse-stock"], type: "all" }),
             qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
             qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }),
@@ -421,6 +432,7 @@ export function useStockOpnameTableState() {
             warehouse: search.warehouse ?? undefined,
             status: search.status ?? undefined,
             stock_period: search.stock_period ?? undefined,
+            view: search.view ?? undefined,
             page: search.page ?? 1,
             take: search.take ?? STOCK_OPNAME_LIST_TAKE,
             sortBy,
@@ -442,6 +454,9 @@ export function useStockOpnameTableState() {
         setStatus: (status: StockOpnameStatusDTO | undefined) => void patch({ status, page: 1 }),
         stockPeriod: search.stock_period,
         setStockPeriod: (stock_period: string | undefined) => void patch({ stock_period, page: 1 }),
+        // AC26, N7: the tab sets view=my_tasks; "Semua" passes undefined and removes it from the URL.
+        view: search.view,
+        setView: (view: QueryStockOpnameDTO["view"]) => void patch({ view, page: 1 }),
         sortBy,
         sortOrder,
         onSort,

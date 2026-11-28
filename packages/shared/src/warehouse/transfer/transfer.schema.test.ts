@@ -8,6 +8,8 @@ import {
   QueryStockTransferPrintSchema,
   QueryStockTransferWarehouseOptionSchema,
   QueryStockTransferSchema,
+  STOCK_TRANSFER_LIST_VIEWS,
+  StockTransferListViewEnumSchema,
   RequestStockTransferActionSchema,
   RequestStockTransferPrepareSchema,
   RequestStockTransferReceiptSchema,
@@ -28,6 +30,7 @@ import {
   StockTransferResolutionStatus,
   StockTransferStatus,
 } from "../../enums.js";
+import type { WarehouseNextStepDTO } from "../next-step.schema.js";
 
 const KEY = "0b0c7f8e-2f1a-4e44-9e3b-6a1f2c3d4e5f";
 const LINE = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -228,6 +231,16 @@ describe("query (list, item options, print)", () => {
     expect(ok(QueryStockTransferSchema, { status_group: "PACKING_LIST" })).toBe(false);
   });
 
+  test("status_group=my_tasks parses (slice 2, BR16, C4); the list view is the seven groups plus my_tasks", () => {
+    expect(QueryStockTransferSchema.parse({ status_group: "my_tasks" }).status_group).toBe("my_tasks");
+    expect([...STOCK_TRANSFER_LIST_VIEWS]).toEqual([...STOCK_TRANSFER_STATUS_GROUPS, "my_tasks"]);
+    expect(StockTransferListViewEnumSchema.parse("my_tasks")).toBe("my_tasks");
+    expect(ok(StockTransferListViewEnumSchema, "unknown")).toBe(false);
+    // The seven groups stay a closed list: my_tasks is a filter, not a status group.
+    expect(ok(QueryStockTransferSchema, { status_group: "my-tasks" })).toBe(false);
+    expect([...STOCK_TRANSFER_STATUS_GROUPS]).not.toContain("my_tasks");
+  });
+
   test("filters: entity_type, the two Warehouse slugs, search, and the sort keys", () => {
     const query = QueryStockTransferSchema.parse({
       entity_type: "FG", source_warehouse: "gudang-a", destination_warehouse: "gudang-b", search: "  TRF-2026 ", sortBy: "document_number", sortOrder: "asc",
@@ -341,6 +354,31 @@ describe("responses", () => {
     expect(ok(ResponseStockTransferListSchema, list)).toBe(true);
     const { draft: _draft, ...missing } = counts;
     expect(ok(ResponseStockTransferListSchema, { ...list, group_counts: missing })).toBe(false);
+  });
+
+  test("group_counts.my_tasks is optional and a count of 0 or more (C4)", () => {
+    const counts = Object.fromEntries(STOCK_TRANSFER_STATUS_GROUPS.map((group) => [group, 0]));
+    const list = {
+      items: [transferResponse], total: 1, page: 1, take: 20, query: QueryStockTransferSchema.parse({ status_group: "my_tasks" }), group_counts: counts,
+    };
+    // An older response without my_tasks still parses.
+    expect(ok(ResponseStockTransferListSchema, list)).toBe(true);
+    const withTasks = ResponseStockTransferListSchema.parse({ ...list, group_counts: { ...counts, my_tasks: 2 } });
+    expect(withTasks.group_counts.my_tasks).toBe(2);
+    expect(ok(ResponseStockTransferListSchema, { ...list, group_counts: { ...counts, my_tasks: -1 } })).toBe(false);
+    expect(ok(ResponseStockTransferListSchema, { ...list, group_counts: { ...counts, my_tasks: 1.5 } })).toBe(false);
+  });
+
+  test("next_steps is optional on a transfer row and the detail (C4, C5)", () => {
+    const nextStep: WarehouseNextStepDTO = {
+      code: "APPROVE_RECEIPT", label: "Setujui penerimaan", peran: "Kepala Gudang",
+      warehouse: { slug: "gudang-b", name: "Gudang B" }, can_act: false, reason: "ACTOR_RULE",
+    };
+    expect(ResponseStockTransferSchema.parse(transferResponse).next_steps).toBeUndefined();
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, next_steps: [] }).next_steps).toEqual([]);
+    expect(ResponseStockTransferSchema.parse({ ...transferResponse, next_steps: [nextStep] }).next_steps).toEqual([nextStep]);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, next_steps: [{ ...nextStep, code: "SHIP" }] })).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, next_steps: nextStep })).toBe(false);
   });
 
   test("warehouse and item options", () => {

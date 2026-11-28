@@ -1,5 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
+import { z } from "zod";
+import { zQueryNumber } from "@erp/shared/lib/boundary";
 import { QueryWarehouseStockSchema, type QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
 import { AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,11 +14,15 @@ import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 
+// F2: the history page of the tab Stock Opname. A value that is not a positive integer falls back to page 1.
+const OpnamePageSchema = zQueryNumber.pipe(z.number().int().min(1)).catch(1);
+
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
-    // `tab` is page state; the Stok section owns the other keys (FD04).
+    // `tab` and `opname_page` are page state; the Stok section owns the other keys (FD04).
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => ({
         ...QueryWarehouseStockSchema.parse(search),
         tab: WarehouseDetailTabSchema.parse(search.tab),
+        opname_page: OpnamePageSchema.parse(search.opname_page),
     }),
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(warehouseQueries.detail(params.slug)),
@@ -33,18 +39,20 @@ function WarehouseDetailPage() {
     const { slug } = Route.useParams();
     const search = Route.useSearch();
     const tab = search.tab;
+    const opnamePage = search.opname_page;
     // Keep one stable stock query object per URL change; a fresh object each render would churn the hooks.
     const query = useMemo<QueryWarehouseStockDTO>(() => {
-        const { tab: _tab, ...stock } = search;
+        const { tab: _tab, opname_page: _opnamePage, ...stock } = search;
         return stock;
     }, [search]);
     const go = Route.useNavigate();
-    // The Stok section never sees `tab`, so it never reaches the stock API request.
+    // The Stok section never sees `tab` or `opname_page`, so they never reach the stock API request.
+    // A stock change keeps the opname page in the URL.
     const navigate = useCallback(
         (search: QueryWarehouseStockDTO, replace = false) => {
-            void go({ search: { ...search, tab }, replace });
+            void go({ search: { ...search, tab, opname_page: opnamePage }, replace });
         },
-        [go, tab],
+        [go, tab, opnamePage],
     );
     const onTabChange = useCallback(
         (next: WarehouseDetailTab) => {
@@ -52,7 +60,24 @@ function WarehouseDetailPage() {
         },
         [go],
     );
-    return <WarehouseDetail slug={slug} query={query} navigate={navigate} tab={tab} onTabChange={onTabChange} />;
+    // A page change pushes a history entry, so Back returns to the previous page (FD04).
+    const onOpnamePageChange = useCallback(
+        (next: number) => {
+            void go({ search: (prev) => ({ ...prev, opname_page: next }) });
+        },
+        [go],
+    );
+    return (
+        <WarehouseDetail
+            slug={slug}
+            query={query}
+            navigate={navigate}
+            tab={tab}
+            onTabChange={onTabChange}
+            opnamePage={opnamePage}
+            onOpnamePageChange={onOpnamePageChange}
+        />
+    );
 }
 
 function WarehouseDetailPending() {

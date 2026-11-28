@@ -11,7 +11,8 @@ import type {
 
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryStockOpnameDTO>(c, "query");
-    return sendSuccess(c, await planService.list(query, requestContext(c).scope), 200);
+    const { actor, scope } = requestContext(c);
+    return sendSuccess(c, await planService.list(query, scope, actor), 200);
 };
 
 export const pjOptionsHandler = async (c: Context) => {
@@ -21,7 +22,8 @@ export const pjOptionsHandler = async (c: Context) => {
 
 export const detailHandler = async (c: Context) => {
     const { slug } = getValidated<ParamStockOpnameDTO>(c, "param");
-    return sendSuccess(c, await planService.detail(slug, requestContext(c).scope), 200);
+    const { actor, scope } = requestContext(c);
+    return sendSuccess(c, await planService.detail(slug, scope, actor), 200);
 };
 
 export const itemsHandler = async (c: Context) => {

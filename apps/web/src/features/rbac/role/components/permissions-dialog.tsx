@@ -10,8 +10,8 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
-import { WAREHOUSE_ACCESS_REQUIRED_KEYS, warehouseAccessChoiceOf } from "@erp/shared/rbac/warehouse-access";
-import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
+import { warehouseAccessChoiceOf } from "@erp/shared/rbac/warehouse-access";
+import { getPermissionScopes, searchPermissionScopes, type PermissionScope } from "../../permission/permission-scopes";
 import { buildPermissionMeta, canDelegatePermission } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
 import { CopyRolePicker } from "./copy-role-picker";
@@ -19,18 +19,10 @@ import { PermissionChangeSummary } from "./permission-change-summary";
 import { PermissionNavigation } from "./permission-navigation";
 import { PermissionScopePanel } from "./permission-scope-panel";
 import { WarehouseAccessPanel } from "./warehouse-access-panel";
-import { TransferAccessSteps } from "./transfer-access-steps";
 
-const WAREHOUSE_SCOPED_STEPS: Record<string, { keys: readonly string[]; stepLabel: string }> = {
-    "warehouse-transfer": {
-        keys: WAREHOUSE_ACCESS_REQUIRED_KEYS.filter((key) => key.startsWith("warehouse:transfer:")),
-        stepLabel: "Aksi transfer",
-    },
-    "warehouse-stock-opname": {
-        keys: WAREHOUSE_ACCESS_REQUIRED_KEYS.filter((key) => key.startsWith("warehouse:opname:")),
-        stepLabel: "Level Stock Opname",
-    },
-};
+/** Scopes whose keys the Peran Gudang sets. Their nav entries open the one panel Gudang (N5). */
+const PERAN_GUDANG_SCOPE_IDS: ReadonlySet<string> = new Set(["warehouse-transfer", "warehouse-stock-opname"]);
+const isGudangScope = (scope: PermissionScope) => scope.kind === "warehouse" || PERAN_GUDANG_SCOPE_IDS.has(scope.id);
 
 /** Permission editor for a non-system Role. System Roles show "Akses penuh (otomatis)" in the sheet instead. */
 export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = false }: {
@@ -50,6 +42,9 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     const scopes = useMemo(() => getPermissionScopes(editor.catalog), [editor.catalog]);
     const matchingScopes = useMemo(() => searchPermissionScopes(scopes, editor.search), [editor.search, scopes]);
     const visibleScopes = editor.activeScope === "all" ? matchingScopes : matchingScopes.filter((scope) => scope.id === editor.activeScope);
+    // One panel Gudang for every Gudang scope in view: it renders once, where the first of them stands.
+    const gudangScope = scopes.find((scope) => scope.kind === "warehouse");
+    const firstGudangIndex = visibleScopes.findIndex(isGudangScope);
     const detail = editor.detail ?? role;
     const isOwnRole = !!role && currentUser?.role === role.slug;
     const manageKey = PERMISSIONS.system.roleManage;
@@ -139,41 +134,24 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                             <div className="min-h-0 min-w-0 flex-1 sm:overflow-y-auto sm:pr-1">
                                 <div className="flex min-w-0 flex-col gap-4">
                                     {visibleScopes.length === 0 && <PermissionScopePanel scopes={[]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />}
-                                    {visibleScopes.map((scope) => {
-                                        const warehouseSteps = WAREHOUSE_SCOPED_STEPS[scope.id];
-                                        if (warehouseSteps) {
-                                            return (
-                                                <div key={scope.id}>
-                                                    <TransferAccessSteps
-                                                        selected={editor.selected}
-                                                        catalog={editor.catalog}
-                                                        scopeKeys={warehouseSteps.keys}
-                                                        stepLabel={warehouseSteps.stepLabel}
-                                                        onOpenWarehouseAccess={() => editor.setActiveScope("warehouse")}
-                                                    />
-                                                    <PermissionScopePanel
-                                                        scopes={[scope]}
-                                                        selected={editor.selected}
-                                                        onToggle={editor.toggleKey}
-                                                        onToggleScope={editor.toggleScope}
-                                                        onScopeLevel={editor.setScopeLevel}
-                                                        delegable={delegable}
-                                                        meta={meta}
-                                                        blockNewSelection={warehouseAccessChoiceOf(editor.selected).scope === "none"}
-                                                    />
-                                                </div>
-                                            );
-                                        }
-                                        if (scope.kind === "warehouse") {
+                                    {visibleScopes.map((scope, index) => {
+                                        if (isGudangScope(scope)) {
+                                            if (index !== firstGudangIndex || !gudangScope) return null;
                                             return (
                                                 <WarehouseAccessPanel
-                                                    key={scope.id}
-                                                    scope={scope}
+                                                    key={gudangScope.id}
+                                                    scope={gudangScope}
                                                     choice={editor.warehouseChoice}
                                                     adjusted={editor.warehouseAdjusted}
                                                     incomplete={editor.warehouseIncomplete}
                                                     onChange={editor.setWarehouseAccess}
                                                     delegable={delegable}
+                                                    selected={editor.selected}
+                                                    role={editor.warehouseRole}
+                                                    catalog={editor.catalog}
+                                                    roleDisabled={warehouseAccessChoiceOf(editor.selected).scope === "none"}
+                                                    onRole={editor.setWarehouseRole}
+                                                    onToggleKey={editor.toggleKey}
                                                 />
                                             );
                                         }

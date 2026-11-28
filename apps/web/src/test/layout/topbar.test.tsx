@@ -25,6 +25,7 @@ vi.mock("@/features/purchase/po/use.po", () => ({
     usePurchaseSettings: () => ({ poApprovalEnabled: false }),
     usePendingApprovalCount: () => ({ count: null }),
 }));
+vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({ useMyTasksCount: () => ({ transfer: null, opname: null, status: "pending" }) }));
 vi.mock("@/components/layout/sidebar", () => ({ Sidebar: () => <div>Sidebar</div> }));
 // The act-as banner has its own test (src/test/me/act-as/act-as-banner.test.tsx); this test is about the shell navigation.
 vi.mock("@/features/me/act-as/components/act-as-banner", () => ({ ActAsBanner: () => null }));

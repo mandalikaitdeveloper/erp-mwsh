@@ -1,0 +1,109 @@
+/** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
+import { Provider as JotaiProvider, createStore } from "jotai";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/features/warehouse/transfer/transfer.service", () => ({
+    submit: vi.fn(),
+    approveSend: vi.fn(),
+}));
+vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({
+    create: vi.fn(),
+    start: vi.fn(),
+    updateTolerance: vi.fn(),
+}));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: vi.fn(), useSearch: vi.fn() }));
+
+import * as transferService from "@/features/warehouse/transfer/transfer.service";
+import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opname.service";
+import { useActionTransferApproveSend, useActionTransferSubmitCreated } from "@/features/warehouse/transfer/use.transfer";
+import { useActionStockOpname, useFormStockOpname, useFormStockOpnameTolerance } from "@/features/warehouse/stock-opname/use.stock-opname";
+
+const MY_TASKS_INVALIDATION = { queryKey: ["warehouse.my-tasks"], type: "all" };
+
+function setup() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const store = createStore();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <JotaiProvider store={store}>
+            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        </JotaiProvider>
+    );
+    return { wrapper, invalidate };
+}
+
+afterEach(() => {
+    vi.clearAllMocks();
+});
+
+describe("transfer mutations refresh the menu count (BR17, N10)", () => {
+    it("BR17 an approve-send action of the actor invalidates the my-tasks count", async () => {
+        const { wrapper, invalidate } = setup();
+        vi.mocked(transferService.approveSend).mockResolvedValueOnce({} as never);
+
+        const { result } = renderHook(() => useActionTransferApproveSend("trf-a"), { wrapper });
+        await act(async () => {
+            await result.current.mutateAsync({ expected_version: 1 } as never);
+        });
+
+        expect(invalidate).toHaveBeenCalledWith(MY_TASKS_INVALIDATION);
+    });
+
+    it("BR17 a submit of a created transfer invalidates the my-tasks count", async () => {
+        const { wrapper, invalidate } = setup();
+        vi.mocked(transferService.submit).mockResolvedValueOnce({} as never);
+
+        const { result } = renderHook(() => useActionTransferSubmitCreated(), { wrapper });
+        await act(async () => {
+            await result.current.mutateAsync({ slug: "trf-a", expected_version: 1 });
+        });
+
+        expect(invalidate).toHaveBeenCalledWith(MY_TASKS_INVALIDATION);
+    });
+});
+
+describe("stock-opname mutations refresh the menu count (BR17, N10)", () => {
+    it("BR17 creating a stock opname plan invalidates the my-tasks count", async () => {
+        const { wrapper, invalidate } = setup();
+        vi.mocked(stockOpnameService.create).mockResolvedValueOnce({} as never);
+
+        const { result } = renderHook(() => useFormStockOpname(true), { wrapper });
+        await act(async () => {
+            await result.current.create.mutateAsync({
+                warehouse_slug: "gfg-sby",
+                scheduled_on: "2026-11-28",
+                stock_period: "2026-11",
+                pj_account_id: "acc-1",
+            });
+        });
+
+        expect(invalidate).toHaveBeenCalledWith(MY_TASKS_INVALIDATION);
+    });
+
+    it("BR17 starting a stock opname invalidates the my-tasks count", async () => {
+        const { wrapper, invalidate } = setup();
+        vi.mocked(stockOpnameService.start).mockResolvedValueOnce({} as never);
+
+        const { result } = renderHook(() => useActionStockOpname(), { wrapper });
+        await act(async () => {
+            await result.current.start.mutateAsync("so-202611-00001");
+        });
+
+        expect(invalidate).toHaveBeenCalledWith(MY_TASKS_INVALIDATION);
+    });
+
+    it("BR17 updating the tolerance invalidates the my-tasks count", async () => {
+        const { wrapper, invalidate } = setup();
+        vi.mocked(stockOpnameService.updateTolerance).mockResolvedValueOnce({} as never);
+
+        const { result } = renderHook(() => useFormStockOpnameTolerance(), { wrapper });
+        await act(async () => {
+            await result.current.update.mutateAsync({ warehouseSlug: "gfg-sby", body: { opname_tolerance_pct: 5 } });
+        });
+
+        expect(invalidate).toHaveBeenCalledWith(MY_TASKS_INVALIDATION);
+    });
+});
