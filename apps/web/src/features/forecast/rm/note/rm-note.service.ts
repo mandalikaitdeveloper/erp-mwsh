@@ -3,7 +3,7 @@ import {
     RequestRmNoteSaveSchema,
     type QueryRmNoteHistoryDTO,
     type RequestRmNoteSaveDTO,
-    type ResponseRmNoteListHistoryDTO,
+    type ResponseRmNoteHistoryListDTO,
     type ResponseRmNoteSaveDTO,
 } from "@erp/shared/forecast/rm/note.schema";
 
@@ -16,5 +16,5 @@ const notePath = (rmSlug: string) => `${BASE}/${encodeURIComponent(rmSlug)}`;
 export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO): Promise<ResponseRmNoteSaveDTO> =>
     apiFetch<ResponseRmNoteSaveDTO>(notePath(rmSlug), { method: "PUT", json: RequestRmNoteSaveSchema.parse(body) });
 
-export const history = (rmSlug: string, query: QueryRmNoteHistoryDTO): Promise<ResponseRmNoteListHistoryDTO> =>
-    apiFetch<ResponseRmNoteListHistoryDTO>(`${notePath(rmSlug)}/history`, { searchParams: query });
+export const history = (rmSlug: string, query: QueryRmNoteHistoryDTO): Promise<ResponseRmNoteHistoryListDTO> =>
+    apiFetch<ResponseRmNoteHistoryListDTO>(`${notePath(rmSlug)}/history`, { searchParams: query });
