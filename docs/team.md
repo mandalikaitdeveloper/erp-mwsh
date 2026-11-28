@@ -4,7 +4,7 @@ This file sets the team mode and the position holders. The workflow reads it; th
 it when the team changes. One line decides the flow:
 
 ```
-Mode: solo
+Mode: team
 ```
 
 | Mode | Who | Flow difference |
@@ -23,14 +23,15 @@ the plans already written.
 | `SA` | System Analyst | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 | `ARC` | System Architect | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 | `BE` | Backend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
-| `FE` | Frontend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `FE` | Frontend developer | Kujangga, Mikael | kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, mikaeladityan.99@gmail.com | kujangga, mikaeladityan |
 | `QA` | QA Security | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 
+- Kujangga is the primary FE developer. Mikael also holds FE as a fullstack developer.
 - One person can hold several positions, for example `ARC` and `BE`. Write the same name and
   the same email on each row.
 - In `team` mode, write the person's name in `Holder`. Write the email of
   `git config user.email` in `Git email`. Write the GitHub account in `GitHub login`.
-- Separate two values of one person with a comma. `-` means "not set".
+- Separate multiple names, emails, or logins in a cell with commas. `-` means "not set".
 - `Git email` identifies the local session (the agent, `team:whoami`). `GitHub login` is the
   authority in CI (§Position guard). A name in a chat message is not an identity.
 - A position that a job does not need is `n/a` in the plan, for example `FE=n/a` for a
