@@ -329,3 +329,55 @@ describe("transfer mutation hook wiring", () => {
 });
 
 type MutationHandle = { mutateAsync: (variables: Record<string, unknown>) => Promise<unknown> };
+
+describe("useTransferDefaultStatusGroup (N7)", () => {
+  it("AC18 sets status_group to my_tasks with replace when the URL has none and the count is above 0", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 1, take: 20 });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    renderHook(() => transferHooks.useTransferDefaultStatusGroup(2), { wrapper });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate.mock.calls[0]?.[0]).toMatchObject({ replace: true });
+    expect(navigate.mock.calls[0]?.[0].search({ page: 1, take: 20 })).toMatchObject({ status_group: "my_tasks", page: 1, take: 20 });
+  });
+
+  it("keeps Semua when the count of Perlu Tindakan Saya is 0", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 1, take: 20 });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    renderHook(() => transferHooks.useTransferDefaultStatusGroup(0), { wrapper });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("waits for the list to load before it decides the default", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 1, take: 20 });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    const { rerender } = renderHook(({ count }: { count: number | undefined }) => transferHooks.useTransferDefaultStatusGroup(count), { initialProps: { count: undefined as number | undefined }, wrapper });
+    expect(navigate).not.toHaveBeenCalled();
+    rerender({ count: 1 });
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it("does not change a status_group already in the URL", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 1, take: 20, status_group: "draft" });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    renderHook(() => transferHooks.useTransferDefaultStatusGroup(3), { wrapper });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("AC18 does not apply the default again after the user chooses Semua in the same view", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 1, take: 20 });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    const { rerender } = renderHook(({ count }: { count: number }) => transferHooks.useTransferDefaultStatusGroup(count), { initialProps: { count: 2 }, wrapper });
+    rerender({ count: 3 });
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+});

@@ -13,20 +13,29 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { cn, formatNumber } from "@/lib/utils";
 import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
+import { STOCK_TRANSFER_STATUS_GROUPS, type ResponseStockTransferListDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Link } from "@tanstack/react-router";
-import { useTransferList, useTransferTableState, useTransferWarehouses } from "../use.transfer";
+import { useTransferDefaultStatusGroup, useTransferList, useTransferTableState, useTransferWarehouses } from "../use.transfer";
 import { transferEntityLabels, transferStatusGroupLabels } from "../transfer.labels";
 import { TransferListTable } from "./transfer-list-table";
 
-const STATUS_GROUPS = ["all", "draft", "preparing", "pending_approval", "ready_to_send", "in_transit", "completed", "cancelled"] as const;
+// "Perlu Tindakan Saya" is a filter (C4), not a status group: "Semua" sums the seven groups only.
+const STATUS_TABS = ["my_tasks", "all", ...STOCK_TRANSFER_STATUS_GROUPS] as const;
 const ENTITY_OPTIONS = [{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }];
 
-interface EmptyCase { title: string; description: string }
+interface EmptyCase { title: string; description?: string }
+
+function tabCount(group: (typeof STATUS_TABS)[number], groupCounts: ResponseStockTransferListDTO["group_counts"] | undefined): number {
+  if (!groupCounts) return 0;
+  if (group === "all") return STOCK_TRANSFER_STATUS_GROUPS.reduce((sum, key) => sum + groupCounts[key], 0);
+  return groupCounts[group] ?? 0;
+}
 
 // Each empty case has its own headline and description (DS-G06, ux-writing.md → Empty states).
 function emptyCase({ total, hasFilters, hasSearch, statusGroup, hasWarehouseAccess }: { total: number; hasFilters: boolean; hasSearch: boolean; statusGroup: string; hasWarehouseAccess: boolean }): EmptyCase {
   if (total === 0 && !hasFilters && !hasSearch && statusGroup === "all" && !hasWarehouseAccess) return { title: "Belum ada transfer stok", description: "Belum ada transfer stok di gudang yang dapat Anda akses." };
   if (total === 0 && !hasFilters && !hasSearch && statusGroup === "all") return { title: "Belum ada transfer stok", description: "Buat transfer dari halaman Detail Gudang atau tombol Buat Transfer Stok." };
+  if (total === 0 && !hasFilters && !hasSearch && statusGroup === "my_tasks") return { title: "Tidak ada transfer yang menunggu tindakan Anda." };
   if (hasSearch) return { title: "Transfer tidak ditemukan", description: "Tidak ada transfer yang sesuai dengan pencarian." };
   if (hasFilters) return { title: "Transfer tidak ditemukan", description: "Tidak ada transfer yang sesuai dengan filter." };
   return { title: "Belum ada transfer", description: "Belum ada transfer pada status ini." };
@@ -42,6 +51,7 @@ export function TransferList() {
   const warehouseScope = warehouseScopeOf(permissions.perms, permissions.isSuperAdmin);
   const hasWarehouseAccess = warehouseScope.all || warehouseScope.slugs.length > 0;
   const data = list.data;
+  useTransferDefaultStatusGroup(data ? (data.group_counts.my_tasks ?? 0) : undefined);
   const filtered = Boolean(table.queryParams.entity_type || table.queryParams.source_warehouse || table.queryParams.destination_warehouse);
   const hasSearch = Boolean(table.queryParams.search?.trim());
   const warehouseOptions = (warehouses.data ?? []).map((warehouse) => ({ value: warehouse.slug, label: warehouse.name }));
@@ -83,10 +93,8 @@ export function TransferList() {
       <Card className="gap-0 rounded-md border-border py-0 shadow-none">
         <CardHeader className="gap-0 p-0">
           <div role="tablist" aria-label="Filter status transfer" className="flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border px-3 pt-2 sm:px-4">
-            {STATUS_GROUPS.map((group) => {
-              const count = group === "all"
-                ? Object.values(data?.group_counts ?? {}).reduce((sum, groupCount) => sum + groupCount, 0)
-                : data?.group_counts[group] ?? 0;
+            {STATUS_TABS.map((group) => {
+              const count = tabCount(group, data?.group_counts);
               return (
                 <Button key={group} type="button" role="tab" aria-selected={table.statusGroup === group} variant="ghost" className="h-10 shrink-0 rounded-none border-b-2 border-transparent px-3 text-muted-foreground aria-selected:border-primary aria-selected:text-primary" onClick={() => table.setStatusGroup(group)}>
                   {transferStatusGroupLabels[group]} ({count})
@@ -127,7 +135,7 @@ export function TransferList() {
             <div className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-md border border-border px-4 py-8 text-center">
               <ArrowLeftRight aria-hidden="true" className="size-6 text-muted-foreground" />
               <h3 className="text-sm font-semibold text-foreground">{empty.title}</h3>
-              <p className="text-sm text-muted-foreground">{empty.description}</p>
+              {empty.description && <p className="text-sm text-muted-foreground">{empty.description}</p>}
             </div>
           )}
         </CardContent>

@@ -15,6 +15,7 @@ const warehouseQueries: unknown[] = [];
 
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferTableState: () => tableStateMock(),
+  useTransferDefaultStatusGroup: () => undefined,
   useTransferList: (...args: unknown[]) => listMock(...args),
   useTransferWarehouses: (query: unknown) => { warehouseQueries.push(query); return warehousesMock(); },
 }));
@@ -143,4 +144,64 @@ describe("TransferList", () => {
     renderList([PERMISSIONS.warehouse.transferWrite]);
     expect(screen.getByRole("link", { name: "Buat Transfer Stok" })).toBeTruthy();
   });
+
+  it("AC18 lists Perlu Tindakan Saya as the first tab with its count and the step label of each row", () => {
+    tableStateMock.mockReturnValue({ ...state, statusGroup: "my_tasks" });
+    listMock.mockReturnValue({
+      data: { ...emptyData, total: 1, items: [transferRow({ document_number: "TRF-202611-00004", next_steps: [nextStep("Setujui kirim")] })], group_counts: { ...emptyData.group_counts, my_tasks: 1 } },
+      isLoading: false, isFetching: false, isError: false,
+    });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getAllByRole("tab")[0]?.textContent).toBe("Perlu Tindakan Saya (1)");
+    expect(screen.getByRole("tab", { name: "Perlu Tindakan Saya (1)" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("TRF-202611-00004")).toBeTruthy();
+    expect(screen.getByText("Langkah Berikutnya")).toBeTruthy();
+    expect(screen.getByText("Setujui kirim")).toBeTruthy();
+  });
+
+  it.each([
+    ["AC19", "Setujui kirim"],
+    ["AC20", "Catat penerimaan"],
+    ["AC20", "Setujui penerimaan"],
+    ["AC21", "Setujui kehilangan"],
+  ])("%s my_tasks page renders the step label %s", (_ac, label) => {
+    tableStateMock.mockReturnValue({ ...state, statusGroup: "my_tasks" });
+    listMock.mockReturnValue({
+      data: { ...emptyData, total: 1, items: [transferRow({ next_steps: [nextStep(label)] })], group_counts: { ...emptyData.group_counts, my_tasks: 1 } },
+      isLoading: false, isFetching: false, isError: false,
+    });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByText(label)).toBeTruthy();
+  });
+
+  it("AC18 shows the Perlu Tindakan Saya empty text when no transfer waits for the actor", () => {
+    tableStateMock.mockReturnValue({ ...state, statusGroup: "my_tasks" });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByText("Tidak ada transfer yang menunggu tindakan Anda.")).toBeTruthy();
+  });
+
+  it("AC18 sums Semua over the seven status groups and leaves Perlu Tindakan Saya out", () => {
+    listMock.mockReturnValueOnce({ data: { ...emptyData, total: 8, group_counts: { ...emptyData.group_counts, draft: 3, in_transit: 5, my_tasks: 5 } }, isLoading: false, isFetching: false });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("tab", { name: "Semua (8)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Perlu Tindakan Saya (5)" })).toBeTruthy();
+  });
+
+  it("shows a dash in Langkah Berikutnya when a row has no step the actor can take", () => {
+    listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ next_steps: [] })] }, isLoading: false, isFetching: false, isError: false });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByText("–")).toBeTruthy();
+  });
 });
+
+function transferRow(overrides: Record<string, unknown>) {
+  return {
+    slug: "trf-1", document_number: "TRF-0001", entity_type: "RM", status: "PENDING_SEND_APPROVAL", created_at: "2026-11-27T01:00:00.000Z",
+    source_warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, destination_warehouse: { slug: "gfg-bdg", name: "Bandung" }, summary: { total_open: 0 },
+    ...overrides,
+  };
+}
+
+function nextStep(label: string) {
+  return { code: "APPROVE_SEND", label, peran: "Kepala Gudang", warehouse: { slug: "gfg-sby", name: "Pusat SBY" }, can_act: true, reason: null };
+}
