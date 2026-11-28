@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Project } from "ts-morph";
 import { R014_BASELINE, type R014BaselineEntry } from "./r014-baseline.js";
+import { rules } from "./index.js";
 import { makeR014, r014 } from "./r014-list-envelope.js";
 
 const check = (files: Record<string, string>, baseline: R014BaselineEntry[] = []): string[] => {
@@ -107,6 +108,103 @@ test("R014 flags a spread helper through a second helper (nested spread)", () =>
       export const ResponseAListSchema = z.object({ items: z.array(A), ...withTake });`,
   });
   expect(messages.some((message) => message.includes("ResponseAListSchema"))).toBe(true);
+});
+
+test("R014 flags a paging helper imported from another file, on the list and on the helper (C1-1)", () => {
+  const messages = check({
+    "/repo/packages/shared/src/example/paging.ts":
+      "export const importedFields = { total: z.number(), page: z.number(), take: z.number() };",
+    [SCHEMA]: `
+      import { importedFields } from "./paging.js";
+      export const ResponseAListSchema = z.object({ items: z.array(A), ...importedFields });`,
+  });
+  expect(messages).toHaveLength(2);
+  expect(messages.some((message) => message.includes("'ResponseAListSchema'"))).toBe(true);
+  expect(messages.some((message) => message.includes("'importedFields' is a local paging helper"))).toBe(true);
+});
+
+test("R014 follows an import alias to the paging helper", () => {
+  const messages = check({
+    "/repo/packages/shared/src/example/paging.ts":
+      "export const importedFields = { total: z.number(), page: z.number(), take: z.number() };",
+    [SCHEMA]: `
+      import { importedFields as fields } from "./paging.js";
+      export const ResponseAListSchema = z.object({ items: z.array(A), ...fields });`,
+  });
+  expect(messages).toHaveLength(2);
+  expect(messages.some((message) => message.includes("'importedFields' is a local paging helper"))).toBe(true);
+});
+
+test("R014 flags a paging helper that is called, same file (arrow and function declaration)", () => {
+  const messages = check({
+    [SCHEMA]: `
+      const pagingArrow = () => ({ total: z.number(), page: z.number(), take: z.number() });
+      function pagingFunction() {
+        return { total: z.number(), page: z.number() };
+      }
+      export const ResponseAListSchema = z.object({ items: z.array(A), ...pagingArrow() });
+      export const ResponseBListSchema = z.object({ items: z.array(B), ...pagingFunction() });`,
+  });
+  expect(messages).toHaveLength(4);
+  expect(messages.some((message) => message.includes("'ResponseAListSchema'"))).toBe(true);
+  expect(messages.some((message) => message.includes("'ResponseBListSchema'"))).toBe(true);
+  expect(messages.some((message) => message.includes("'pagingArrow' is a local paging helper"))).toBe(true);
+  expect(messages.some((message) => message.includes("'pagingFunction' is a local paging helper"))).toBe(true);
+});
+
+test("R014 flags a paging helper that is imported and called", () => {
+  const messages = check({
+    "/repo/packages/shared/src/example/paging.ts":
+      "export const pagingFor = (query: unknown) => ({ total: z.number(), page: z.number(), query });",
+    [SCHEMA]: `
+      import { pagingFor } from "./paging.js";
+      export const ResponseAListSchema = z.object({ items: z.array(A), ...pagingFor(Q) });`,
+  });
+  expect(messages).toHaveLength(2);
+  expect(messages.some((message) => message.includes("'pagingFor' is a local paging helper"))).toBe(true);
+});
+
+test("R014 reports a shared helper once when two lists spread it", () => {
+  const messages = check({
+    "/repo/packages/shared/src/example/paging.ts":
+      "export const importedFields = { total: z.number(), page: z.number() };",
+    [SCHEMA]: `
+      import { importedFields } from "./paging.js";
+      export const ResponseAListSchema = z.object({ items: z.array(A), ...importedFields });`,
+    "/repo/packages/shared/src/example/other.schema.ts": `
+      import { importedFields } from "./paging.js";
+      export const ResponseBListSchema = z.object({ items: z.array(B), ...importedFields });`,
+  });
+  expect(messages.filter((message) => message.includes("'importedFields' is a local paging helper"))).toHaveLength(1);
+  expect(messages).toHaveLength(3);
+});
+
+test("R014 passes a request body that spreads an imported or called helper without total and page", () => {
+  expect(
+    check({
+      "/repo/packages/shared/src/example/fields.ts": `
+        export const auditFields = { note: z.string(), actor: z.string() };
+        export const auditFor = () => ({ note: z.string(), page: z.number() });`,
+      [SCHEMA]: `
+        import { auditFields, auditFor } from "./fields.js";
+        export const RequestAClaimSchema = z.object({ items: z.array(A), ...auditFields });
+        export const RequestBClaimSchema = z.object({ items: z.array(B), ...auditFor() });`,
+    }),
+  ).toEqual([]);
+});
+
+test("R014 ignores a spread of a call that is not a function with an object-literal return", () => {
+  expect(
+    check({
+      [SCHEMA]: `
+        declare const make: () => { total: number };
+        export const RequestAClaimSchema = z.object({ items: z.array(A), ...make(), ...unknownThing, ...other.call() });`,
+    }),
+  ).toEqual([]);
+});
+
+test("R014 is registered in the conventions runner (C1-2)", () => {
+  expect(rules.map((rule) => rule.id)).toContain("R014");
 });
 
 test("R014 passes a request body with items and no total", () => {

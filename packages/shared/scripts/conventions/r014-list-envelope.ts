@@ -1,4 +1,4 @@
-import { Node, SyntaxKind, type CallExpression, type ObjectLiteralExpression, type SourceFile } from "ts-morph";
+import { Node, SyntaxKind, type CallExpression, type Identifier, type ObjectLiteralExpression, type SourceFile } from "ts-morph";
 import type { ConventionRule, Violation } from "./_shared.js";
 import { R014_BASELINE, type R014BaselineEntry } from "./r014-baseline.js";
 
@@ -8,8 +8,10 @@ import { R014_BASELINE, type R014BaselineEntry } from "./r014-baseline.js";
 // (a) a `z.object({ … })` literal whose keys include `items` and `total`;
 // (b) an object literal that is not a `z.object` argument but holds `items`, `total`, and `page`
 //     (a local paging helper such as a function that returns the envelope shape);
-// (c) a spread of a same-file helper object that holds `total` and `page` next to `items`. The
-//     list schema and the helper declaration each give a hit.
+// (c) a spread of a helper that holds `total` and `page` next to `items`. The helper is a const object
+//     literal, or a function call whose function returns an object literal, in this file or an
+//     imported one (the type checker follows imports). The list schema and the helper declaration
+//     each give a hit.
 // (d) a `z.object(helper(…))` call whose callee name is a (b) helper of any file: the list that uses it.
 // A request body with `items` and no `total` passes. Known hits sit in `r014-baseline.ts`.
 // A baseline entry without a hit is an error.
@@ -54,22 +56,69 @@ const unwrapObjectLiteral = (node: Node | undefined): ObjectLiteralExpression | 
 };
 
 interface Spread {
+  /** Name of the declaration that holds the helper: a const or a function. */
   name: string;
   literal: ObjectLiteralExpression;
   declaration: Node;
 }
 
-/** The same-file object literal that a spread identifier points to, or `undefined`. */
-const resolveSpread = (file: SourceFile, expression: Node): Spread | undefined => {
-  if (!Node.isIdentifier(expression)) return undefined;
-  const declaration = file.getVariableDeclaration(expression.getText());
-  const literal = unwrapObjectLiteral(declaration?.getInitializer());
-  return declaration && literal ? { name: expression.getText(), literal, declaration } : undefined;
+/** The declarations of an identifier through the type checker, following import aliases to any file. */
+const declarationsOf = (identifier: Identifier): Node[] => {
+  const symbol = identifier.getSymbol();
+  const target = symbol?.isAlias() ? symbol.getAliasedSymbol() : symbol;
+  return target?.getDeclarations() ?? [];
 };
 
-/** Direct keys plus the keys of same-file spread helpers. `spreads` collects each resolved helper of the top literal. */
+/** The object literal a function returns: an arrow expression body or a `return` statement of the function itself. */
+const returnedObjectLiteral = (fn: Node): ObjectLiteralExpression | undefined => {
+  if (!Node.isArrowFunction(fn) && !Node.isFunctionExpression(fn) && !Node.isFunctionDeclaration(fn)) return undefined;
+  const body = fn.getBody();
+  if (!body) return undefined;
+  if (!Node.isBlock(body)) return unwrapObjectLiteral(body);
+  for (const statement of body.getDescendantsOfKind(SyntaxKind.ReturnStatement)) {
+    const owner = statement.getFirstAncestor(
+      (ancestor) => Node.isArrowFunction(ancestor) || Node.isFunctionExpression(ancestor) || Node.isFunctionDeclaration(ancestor) || Node.isMethodDeclaration(ancestor),
+    );
+    if (owner !== fn) continue;
+    const literal = unwrapObjectLiteral(statement.getExpression());
+    if (literal) return literal;
+  }
+  return undefined;
+};
+
+/**
+ * The object literal a spread expression stands for, or `undefined`.
+ * An identifier resolves to a const object literal in any file (the type checker follows imports).
+ * A call resolves to a function whose body returns an object literal.
+ */
+const resolveSpread = (expression: Node): Spread | undefined => {
+  if (Node.isIdentifier(expression)) {
+    for (const declaration of declarationsOf(expression)) {
+      if (!Node.isVariableDeclaration(declaration)) continue;
+      const literal = unwrapObjectLiteral(declaration.getInitializer());
+      if (literal) return { name: declaration.getName(), literal, declaration };
+    }
+    return undefined;
+  }
+  if (!Node.isCallExpression(expression)) return undefined;
+  const callee = expression.getExpression();
+  if (!Node.isIdentifier(callee)) return undefined;
+  for (const declaration of declarationsOf(callee)) {
+    if (Node.isFunctionDeclaration(declaration)) {
+      const literal = returnedObjectLiteral(declaration);
+      const name = declaration.getName();
+      if (literal && name) return { name, literal, declaration };
+    } else if (Node.isVariableDeclaration(declaration)) {
+      const initializer = declaration.getInitializer();
+      const literal = initializer ? returnedObjectLiteral(initializer) : undefined;
+      if (literal) return { name: declaration.getName(), literal, declaration };
+    }
+  }
+  return undefined;
+};
+
+/** Direct keys plus the keys of spread helpers. `spreads` collects each resolved helper of the top literal. */
 const collectKeys = (
-  file: SourceFile,
   literal: ObjectLiteralExpression,
   spreads: Spread[] | null,
   depth = 0,
@@ -77,10 +126,10 @@ const collectKeys = (
   const keys = new Set<string>();
   for (const property of literal.getProperties()) {
     if (Node.isSpreadAssignment(property)) {
-      const spread = depth < MAX_SPREAD_DEPTH ? resolveSpread(file, property.getExpression()) : undefined;
+      const spread = depth < MAX_SPREAD_DEPTH ? resolveSpread(property.getExpression()) : undefined;
       if (!spread) continue;
       spreads?.push(spread);
-      for (const key of collectKeys(file, spread.literal, null, depth + 1)) keys.add(key);
+      for (const key of collectKeys(spread.literal, null, depth + 1)) keys.add(key);
       continue;
     }
     if (Node.isPropertyAssignment(property) || Node.isShorthandPropertyAssignment(property) || Node.isMethodDeclaration(property)) {
@@ -111,14 +160,14 @@ const collectHits = (file: SourceFile): Hit[] => {
   const hits: Hit[] = [];
   const seen = new Set<string>();
   const push = (hit: Hit): void => {
-    const key = `${hit.line}:${hit.symbol}`;
+    const key = `${hit.file.getFilePath()}:${hit.line}:${hit.symbol}`;
     if (seen.has(key)) return;
     seen.add(key);
     hits.push(hit);
   };
   for (const literal of file.getDescendantsOfKind(SyntaxKind.ObjectLiteralExpression)) {
     const spreads: Spread[] = [];
-    const keys = collectKeys(file, literal, spreads);
+    const keys = collectKeys(literal, spreads);
     const symbol = topLevelSymbol(literal);
     const line = literal.getStartLineNumber();
     if (isZodObjectArgument(literal)) {
@@ -143,10 +192,10 @@ const collectHits = (file: SourceFile): Hit[] => {
       .some((property) => (Node.isPropertyAssignment(property) || Node.isShorthandPropertyAssignment(property)) && property.getName() === "items");
     if (!hasItems) continue;
     for (const spread of spreads) {
-      const helperKeys = collectKeys(file, spread.literal, null);
+      const helperKeys = collectKeys(spread.literal, null);
       if (helperKeys.has("total") && helperKeys.has("page")) {
         push({
-          file,
+          file: spread.declaration.getSourceFile(),
           symbol: spread.name,
           line: spread.declaration.getStartLineNumber(),
           message: `'${spread.name}' is a local paging helper (total and page spread next to items): use zPaginated from lib/paginated (H01, ADR 0022)`,
@@ -189,7 +238,14 @@ export const makeR014 = (baseline: R014BaselineEntry[]): ConventionRule => ({
     const helperNames = new Set(
       base.filter((hit) => hit.message.includes("builds a local list envelope")).map((hit) => hit.symbol),
     );
-    const hits = [...base, ...files.flatMap((file) => collectHelperCallHits(file, helperNames))];
+    const seen = new Set<string>();
+    // A helper in another file is reported by every file that spreads it: keep one hit per declaration.
+    const hits = [...base, ...files.flatMap((file) => collectHelperCallHits(file, helperNames))].filter((hit) => {
+      const key = `${hit.file.getFilePath()}:${hit.line}:${hit.symbol}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     const matched = new Set<R014BaselineEntry>();
     const violations: Violation[] = [];
     for (const hit of hits) {
