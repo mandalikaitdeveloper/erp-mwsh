@@ -3,7 +3,7 @@
 Date: 2026-11-29 · Branch: `hotfix/warehouse-ux-flow-slice-2` (urgent path, PR into `main`) · Plan: [2026-11-29-warehouse-ux-flow-slice-2](../plans/2026-11-29-warehouse-ux-flow-slice-2.md)
 Modules: [warehouse/ux-flow](../modules/warehouse/ux-flow/README.md)
 Head commit (code under test): `81a648f6c` (end stop revision; earlier rows ran on `9c77a462b`); this report is a docs-only commit on top of it · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude-opus-5-5)
-Result: PENDING (black box sign-off by the user at the end stop, solo mode; `docs/qa/README.md`) · QA sign-off: Mikael Aditya N (QA), 2026-11-29
+Result: PASS · QA sign-off: Mikael Aditya N (QA), 2026-11-29; black box signed off by the user, 2026-11-29 (end stop: "ok")
 
 Scope: slice 2 only (README → Acceptance criteria → QA scope): black box AC15–AC29, white box BR13–BR22, plus AB2, AB3, AB5.
 
@@ -95,5 +95,5 @@ whole branch APPROVED on `34dbd022d` (`...-code-branch-r1.md`); the docs fixes a
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (QA position, orchestrator session), 2026-11-29. Black box sign-off (solo mode): PENDING until the user
-answers at the end stop; then the result becomes PASS in a records commit before the PR leaves draft.
+QA sign-off: Mikael Aditya N (QA position, orchestrator session), 2026-11-29. Black box sign-off (solo mode): the user, 2026-11-29
+(end stop: "ok", after the revision Q2).
