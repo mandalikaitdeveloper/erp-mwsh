@@ -357,3 +357,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L327 | 2026-11-27 | process | When a module replaces old modules, list each old behavior from code as a BR or a non-goal. | replace, old | active |
 | L328 | 2026-11-27 | process | Keep impact maps and task-order drafts out of docs/plans/; check:plan-gate reads every file there as a plan. | check:plan-gate, docs/plans, impact, todo, draft, ADR | active |
 | L329 | 2026-11-28 | process | Job PRs target staging; only the staging release PR and hotfix/* target main. | staging, main, release, PR base, revert, hotfix | active |
+| L330 | 2026-11-28 | tooling | After a PR create, read its base; a branch on an old base runs the old repo scripts. | gh.ts, pr create, PR base, staging, worktree, stale | active |
