@@ -4,7 +4,8 @@
 
 ADR: `docs/architecture/0020-large-data-benchmark-phase-2.md` (extends ADR 0014: fixtures,
 read flows, import flows, outlet storage isolation, threshold status, `http` transport, FG stock
-investigation, skills and docs). Approved with the plan in the start bundle.
+investigation, skills and docs). Approved with the plan in the start bundle (user, 2026-11-28;
+DESIGN+PLAN review r2 `APPROVED`).
 
 ## Change brief
 
@@ -94,12 +95,12 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle)
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-28)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna`, effort `high` (user, 2026-11-28)
-- Main executor (only track `be`, T6–T12): `PENDING` (start bundle)
+- Main executor (only track `be`, T6–T12): `claude:claude-opus-5-5` (this session; user, 2026-11-28)
 - Parallel executors: `fe = none` (no frontend track)
 - Code reviewer: `codex:gpt-6-luna`, effort `medium` (user, 2026-11-28)
 - Review cap: combined DESIGN+PLAN 2, whole-branch CODE 2 (Standard)
@@ -111,6 +112,12 @@ Notes:
 - Contract SHA: `n/a` (no contract lock)
 - Base commit: `PENDING` (`feature-execute` §2)
 - Environment per track: `PENDING` (`feature-execute` §2)
+
+## GitHub
+
+- Milestone: #44
+- Issues: be #515 (parent #433)
+- Branch cleanup: ask after merge (`POLICY.md`: `delete_branch_on_merge` is off; `branch-finish` step 6 asks)
 
 ## Discovery
 
