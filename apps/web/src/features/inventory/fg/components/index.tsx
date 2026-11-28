@@ -19,6 +19,7 @@ import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useInventoryFGQuery, useInventoryFGTableState, useActionInventoryFG, useActionFGReport } from "../use.fg";
+import { useFGUngroupedLabelVisible } from "../use.fg-ungrouped-label";
 import { FGColumns } from "./table/columns";
 import { CreateFGDialog, EditFGDialog } from "./fg-form-dialog";
 import { CreateFGBody } from "./form/create";
@@ -68,6 +69,7 @@ export function FGList() {
     const canWrite = has(PERMISSIONS.inventory.fgWrite);
     const canDelete = has(PERMISSIONS.inventory.fgDelete);
     const canViewForecast = has(PERMISSIONS.inventory.fgForecastRead);
+    const showUngroupedLabel = useFGUngroupedLabelVisible();
 
     async function refreshList() {
         setIsManuallyRefreshing(true);
@@ -95,8 +97,9 @@ export function FGList() {
             isRestoring: restore.isPending,
             isResyncing: sheetSync.resyncOne.isPending,
             canViewForecast,
+            showUngroupedLabel,
         })
-    , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled, canViewForecast]);
+    , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled, canViewForecast, showUngroupedLabel]);
 
     const selectedProducts = data.filter((row) => rowSelection[row.slug]);
     const hasProducts = data.length > 0 || (meta?.total ?? 0) > 0;
