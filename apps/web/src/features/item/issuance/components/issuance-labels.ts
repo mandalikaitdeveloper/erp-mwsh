@@ -59,3 +59,6 @@ export const ISSUANCE_IMPORT_PATH = {
 
 /** The default list state: a link to a list route sets each key, as the tabs do (an empty `sortBy` would not parse). */
 export const ISSUANCE_LIST_SEARCH = { page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc" } as const;
+
+/** The "Semua Channel" option of a channel select. No channel code can take it: channel codes are user data (BR6, BR7). */
+export const ALL_CHANNELS_VALUE = "__all__";

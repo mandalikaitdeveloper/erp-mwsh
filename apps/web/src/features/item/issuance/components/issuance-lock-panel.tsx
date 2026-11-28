@@ -14,9 +14,7 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useActionItemIssuance, useItemIssuanceAllChannels } from "../use.issuance";
 import type { ItemIssuanceType } from "../issuance.service";
 import { IssuanceItemPicker, type IssuanceItemChoice } from "./issuance-item-picker";
-import type { IssuancePeriod } from "./issuance-labels";
-
-const ALL_CHANNELS = "ALL";
+import { ALL_CHANNELS_VALUE as ALL_CHANNELS, type IssuancePeriod } from "./issuance-labels";
 
 /** What opens the panel. A row presets the item (read-only); "Lainnya" leaves it empty (combobox, needs `:write`). */
 export interface IssuanceLockTarget {

@@ -7,10 +7,8 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useItemIssuanceActiveChannels } from "../use.issuance";
-import { defaultListRange, type IssuancePeriod } from "./issuance-labels";
+import { ALL_CHANNELS_VALUE as ALL, defaultListRange, type IssuancePeriod } from "./issuance-labels";
 import type { useIssuanceListState, useIssuanceRekapState } from "./issuance-list-state";
-
-const ALL = "ALL";
 
 function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
