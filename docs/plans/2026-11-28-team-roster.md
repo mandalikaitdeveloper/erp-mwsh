@@ -38,9 +38,10 @@ Use the existing comma-separated identity lists. Record both names in the holder
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-
 | self-review ARC | T1 | Codex | d222d0f3a → a79f53347 | Bun parser with positionsOf and positionsOfLogin assertions | 0 | Five identity checks passed. |
 | Identity evidence | T1 | Codex | a79f53347 | git shortlog -sne --all | 0 | kujangga authored commits with kujanggumelar@gmail.com and 77563399+kujangga@users.noreply.github.com. |
+| DESIGN r1 | T1 | Claude Code:Sonnet | a79f53347 → 77b3224a2 | Independent review | 0 | REVISE; dispositions recorded. |
+| DESIGN r2 | T1 | Claude Code:Sonnet | 77b3224a2 | Independent review | 0 | APPROVED. |
 
 ## Record
 
