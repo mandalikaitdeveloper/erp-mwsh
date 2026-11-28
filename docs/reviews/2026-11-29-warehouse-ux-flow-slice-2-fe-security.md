@@ -2,7 +2,7 @@
 
 Skill: frontend-security-review
 Scope: apps/web (diff `cfd9e2d19..HEAD`: features/rbac/role, features/warehouse, features/auth, components/layout, components/ui/stepper.tsx)
-Outcome: checkpoint. No fixes in this launch. The continuation launch applies the accepted fixes.
+Outcome: succeeded. The checkpoint launch (T20) found F1–F6. The continuation launch applied the accepted fixes F2, F3, F4, F6, the cleanup C1–C3, and the evidence. F1 is rejected with evidence. F5 is a docs correction in task T21.
 
 ## Result
 
@@ -15,24 +15,28 @@ Findings:
 6. **F6 · Low · silent error on the Stock Opname tab.** `apps/web/src/features/warehouse/stock-opname/components/warehouse-opname-section.tsx:43-44` reads `active.opnames`. There is no error branch for the active read. A failed read hides the "Opname aktif" card with no text and no retry. The history error branch (lines 91-99) is correct. Risk: the user thinks no opname is active.
 
 Remediation:
-- F1: **Decision needed from the user.** Option A: keep `bec0c0cd3` (the entry link sets the default). Then amend ui.md (Transfer Stok and Stock Opname text), plan N7, and AC18–AC20, AC26. Option B: restore N7 in both lists. For each list, on the first load with no `status_group` or `view`, set `my_tasks` when its count is above 0. Keep the choice in the URL. Re-review after either option.
-- F2: In `useMyTasksCount`, return `null` when `query.isError`. Add a case in `apps/web/src/test/warehouse/my-tasks/use.my-tasks.test.tsx`. For the page-open refresh, invalidate `warehouseMyTasksKeys.all` from the warehouse route loaders, or drop the claim from ui.md.
-- F3: In `setWarehouseRole`, skip keys where `delegable(key)` is false and show the "Tidak bisa didelegasikan" note. Or disable the preset radio when any preset key is not delegable. Add a test in `apps/web/src/test/rbac/use.permission-editor.test.tsx`.
-- F4: Add `qc.removeQueries({ queryKey: ["warehouse.my-tasks"] })` to `removePersonalCaches`. Add a test under `apps/web/src/test/` (no current test covers `removePersonalCaches`). Decide separately whether the transfer and stock-opname keys join the same list.
-- F5: Either remove "timeline[] dates" from the ui.md row, or show the event date under each done step. Pick one and record it in ui.md.
-- F6: Add an `active.isError` branch with the generic Indonesian Alert and "Coba Lagi". Use the same text as the history branch. Add a UI test in `apps/web/src/test/warehouse/stock-opname/warehouse-opname-section.test.tsx`.
+- F1 (medium) rejected with evidence: the orchestrator decided on 2026-11-29 that the entry link sets the default tab (plan ledger "design correction T14", commit `ec4f40d89` on the plan branch updates ui.md Transfer Stok and Stock Opname; this worktree holds the fork state of ui.md). AC18–AC20 and AC26 name the tab content, not a default; T19 continuation `888abf8d5` builds the link. No code change in this track.
+- F2 (low) accepted and fixed in `36d70b1b7`: `useMyTasksCount` returns `null` when the query is in error. The hook refetches the count when the route pathname changes (A3); no timer polling. Tests: `apps/web/src/test/warehouse/my-tasks/use.my-tasks.test.tsx` (error after a success gives no badge; a pathname change triggers one refetch).
+- F3 (low) accepted and fixed in `0b26386f2`: a Peran Gudang preset with a key the actor cannot delegate is disabled. It shows the note "<preset>: Tidak bisa didelegasikan". No partial preset is applied. Test: `apps/web/src/test/rbac/warehouse-role-control.test.tsx`.
+- F4 (low) accepted and fixed in `0703e58b1`: `removePersonalCaches` also removes `["warehouse.my-tasks"]`, the transfer prefix `["warehouse.transfer"]`, and the opname prefix `["warehouse.stock-opname"]`. Test: `apps/web/src/test/auth/remove-personal-caches.test.ts`.
+- F5 (low) accepted as a docs correction: the orchestrator drops "timeline[] dates" from the ui.md stepper row in the records task T21. No code change.
+- F6 (low) accepted and fixed in `c2422e878`: the active read and the history read share one error branch (`OpnameLoadError`: the generic Alert and "Coba Lagi"). Tests: `apps/web/src/test/warehouse/stock-opname/warehouse-opname-section.test.tsx` (error text and retry; retry reads the active opname again).
+- C1 (cleanup) in `f2d9268f5`: removes `features/warehouse/transfer/transfer-preparer.ts` and its test. No production caller existed.
+- C2 (cleanup) in `823b6f5b5`: the stock opname empty-state title is "Belum ada stock opname. Rencanakan opname pertama." The test is updated. The title before the fix read "Buat plan pertama.".
+- C3 (cleanup) in `d20570274`: the "dd MMM yyyy" formatter is one helper, `formatOpnameDate`, in `apps/web/src/features/warehouse/stock-opname/stock-opname.format.ts`. The three former copies use it. No helper in `apps/web/src/lib/` formats this way.
 
 Re-review:
-- No fix was applied in this launch. Findings F1–F6 stay open.
-- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0. 459 test files, 4093 tests passed.
-- `bun run --cwd apps/web test:ui src/test/warehouse src/test/rbac src/test/layout src/test/components/ui/stepper.test.tsx`: exit 0. 40 test files, 439 tests passed.
-- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0. "no hit (6a-6i, 2948 added line(s))".
+- Fixes F2, F3, F4, F6 and cleanup C1–C3 changed code and tests. Each has a commit (see Remediation). F1 stays rejected with evidence. F5 is a docs correction in T21.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0. 459 test files, 4095 tests passed (`vitest run --config vitest.logic.config.ts`; `tsc --noEmit`; arch 4 files, 10 tests; conventions 0 error, 2 warn: F003 `features/forecast/components/columns.tsx` 414 lines, F005 `integration-client-form.schema.ts`, both outside this slice).
+- `bun run --cwd apps/web test:ui src/test/warehouse src/test/rbac src/test/layout src/test/auth src/test/components/ui/stepper.test.tsx`: exit 0. 41 test files, 448 tests passed.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0. "no hit (6a-6i, 3127 added line(s))".
 - `bun run check:parity`: exit 0. enum-parity 0 errors. module-parity 1 warning: `features/warehouse/my-tasks — no BE module`. Expected, because the BE track is not merged into this branch.
 - `git fetch origin main`: exit 0.
-- `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`, run before this file was committed: exit 1. "Security evidence file is required for changed backend/frontend scope". The file did not exist yet.
-- The scan requires `Status: PASS`. It stays failing until F1 is closed or the user accepts it. This is by design at the checkpoint.
+- `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`, run before this evidence commit: exit 1. "EVIDENCE Evidence is missing backend-security-review". "EVIDENCE Evidence must contain exact Status: PASS". Result: `security-quality: FAIL (0 finding(s), 2 evidence error(s))`.
+- Open item for the scan: `check:security` in this worktree also needs the BE evidence file `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-be-security.md`. That file is on the plan branch after the BE merge (`fd7b0ae3e`). This branch does not hold it yet. The scan result is reported as it is; no file was copied here.
+- Browser verification: skipped — not requested (task constraint: no browser run). Timing claims in F2 are verified by Vitest with fake route and query state, not by a browser.
 
-Status: OPEN
+Status: PASS
 
 ## L230 check: slice 2 ui.md Elements and Permission matrix
 
@@ -42,7 +46,7 @@ Rule L230: each row of the slice 2 Elements tables and each Permission matrix li
 
 | # | ui.md section → row | Component (file:line) | Result |
 |---|---|---|---|
-| E1 | Detail Gudang, tab Stock Opname → Opname aktif | `stock-opname/components/warehouse-opname-section.tsx:43-44,50-58` (`view=active`, `take=1`) | matched (no error branch: F6) |
+| E1 | Detail Gudang, tab Stock Opname → Opname aktif | `stock-opname/components/warehouse-opname-section.tsx:43-44,50-58` (`view=active`, `take=1`) | matched (error branch added: F6, `c2422e878`) |
 | E2 | Detail Gudang, tab Stock Opname → Riwayat table (paged) | `warehouse-opname-section.tsx:47,114-124` (six columns as ui.md) | matched |
 | E3 | Detail Gudang, tab Stock Opname → Rencanakan Opname | `warehouse-opname-section.tsx:73-79` inside `Can opnameWrite`; `plan-dialog/index.tsx:67,215` (fixed Warehouse) | matched |
 | E4 | Transfer Stok → Tab Perlu Tindakan Saya (count) | `transfer/components/transfer-list.tsx:23,28-32,95-100`; `use.transfer.ts:75` | not matched: default rule above the wireframe is absent (F1) |
@@ -56,8 +60,8 @@ Rule L230: each row of the slice 2 Elements tables and each Permission matrix li
 | E12 | Stock Opname → Column Langkah Berikutnya | `stock-opname/components/list/columns.tsx:84-88` | matched |
 | E13 | Stock Opname → Detail stepper (Persetujuan dilewati on COUNTED) | `stock-opname/components/detail/header.tsx:195-212` | matched |
 | E14 | Stock Opname → Detail card Menunggu (PJ step, Kepala Gudang) | `header.tsx:323-328`; `next-step.labels.ts:50-51` (text reads "oleh PJ: <nama>", same data) | matched |
-| E15 | Menu badge → Badge on "Transfer Stok" | `components/layout/sidebar.config.ts:129,805-815`; `use.navigation.ts:23`; `my-tasks/use.my-tasks.ts:12` | not matched: stale count after failed refetch; page-open refresh not wired (F2) |
-| E16 | Menu badge → Badge on "Stock Opname" | same as E15, `opname` field | not matched (F2) |
+| E15 | Menu badge → Badge on "Transfer Stok" | `components/layout/sidebar.config.ts:129,805-815`; `use.navigation.ts:23`; `my-tasks/use.my-tasks.ts:12` | matched after F2 (`36d70b1b7`): no badge after a failed refetch; refetch on pathname change |
+| E16 | Menu badge → Badge on "Stock Opname" | same as E15, `opname` field | matched after F2 (`36d70b1b7`) |
 | E17 | Role editor → Peran Gudang radio | `rbac/role/components/warehouse-role-control.tsx:94-110`; `use.permission-editor.ts:111` (`warehouseRoleOf`) | matched |
 | E18 | Role editor → Preset line | `warehouse-role-control.tsx:23-28` (`PRESET_LINES`) | matched |
 | E19 | Role editor → Kustom (twelve checkboxes, two groups) | `warehouse-role-control.tsx:18-20,65-80,124-125` | matched |
