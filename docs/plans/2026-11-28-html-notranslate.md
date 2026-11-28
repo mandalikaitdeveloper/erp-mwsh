@@ -62,7 +62,7 @@ Modules: `-` (app shell, `apps/web/src/app/__root.tsx`)
 Bug: `NotFoundError: Failed to execute 'removeChild' on 'Node'` blanks `/inventory/fg` (also `/inventory/rm/stock`, `/forecast`) when the browser translates the page.
 Root cause: `apps/web/src/app/__root.tsx:50` set `<html lang="en">` on an Indonesian UI, so Chrome offers or runs translation; the translator replaces React text nodes and the next React delete fails — evidence: Playwright repro with simulated translation (`removeChildFromContainer`, error in a `<Text>` host fiber); 20-screen sweep without translation has no error.
 Fix: `lang="id"` and `translate="no"` on `<html>`, `<meta name="google" content="notranslate">` in the root `head` (f00d84dc9).
-Test: `root-notranslate.test.ts` — 3 failed before, 3 passed after.
+Test: `root-notranslate.test.ts` — markup guard, 3 failed before (markers missing), 3 passed after. It does not reproduce the crash: jsdom has no translator that honors `translate="no"`. The symptom evidence is the Playwright repro (Ledger row `repro`) and the live check after the fix.
 Verification: `test:logic src/test/layout` exit 0 (10 files, 219 tests); `tsc --noEmit` in `apps/web` exit 0 (after `prisma generate` in `apps/api`, an environment step); live check on vite dev :3011 `/inventory/fg`; `check:security` `security-quality: PASS (4 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2. Real Google Translate cannot run in Playwright; the fix relies on the documented `translate="no"` and `notranslate` markers.
 Security: none — checked: static attributes and meta only; no input, token, permission, redirect, or HTML sink (`docs/reviews/2026-11-28-html-notranslate-web-security.md`).
 Review: <pending>

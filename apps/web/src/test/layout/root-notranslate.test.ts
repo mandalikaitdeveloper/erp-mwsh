@@ -5,6 +5,9 @@ import { Route } from "@/app/__root";
 
 // Browser translation replaces the text nodes that React owns. A later React update then
 // fails with "Failed to execute 'removeChild' on 'Node'" and the screen goes blank.
+// This is a markup guard only. jsdom has no translator that honors `translate="no"`, so the
+// crash itself is reproduced in the browser (Playwright repro in
+// docs/plans/2026-11-28-html-notranslate.md). This test keeps the markers from being removed.
 describe("root document blocks browser translation", () => {
     const source = readFileSync(resolve(__dirname, "../../app/__root.tsx"), "utf8");
     const htmlTag = source.match(/<html\b[^>]*>/)?.[0] ?? "";
