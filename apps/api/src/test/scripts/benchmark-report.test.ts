@@ -6,9 +6,10 @@ import { assertBenchTarget, type BenchTarget } from "../../../scripts/benchmark/
 import type { CaseResult, LevelResult, RunResult } from "../../../scripts/benchmark/runner.js";
 import type { FlowExplain, PlanSummary } from "../../../scripts/benchmark/explain.js";
 import {
-    bottleneckCandidates, collectEnvironment, renderReport, writeReport,
+    bottleneckCandidates, collectEnvironment, importStatus, levelStatus, renderReport, writeReport,
     type EnvironmentInfo, type ExplainRecord, type RunRecord,
 } from "../../../scripts/benchmark/report.js";
+import type { ImportCaseResult, ImportRunResult } from "../../../scripts/benchmark/imports.js";
 
 // The report is a pure render of recorded results: these tests use synthetic runs, no benchmark data.
 const FLOWS: { flow: CaseResult["flow"]; ids: string[] }[] = [
@@ -91,13 +92,14 @@ function column(markdown: string, title: string): string[] {
 describe("renderReport", () => {
     const report = renderReport([makeRun(1_000_000), makeRun(5_000_000)]);
 
-    test("AC9: every status cell says baseline and no cell says pass or fail", () => {
+    test("BR9 (replaces phase 1 BR7): a status is pass, fail, or info; only the 1M, c=10 rows are pass or fail", () => {
         const statuses = column(report, "Status");
 
         expect(statuses.length).toBeGreaterThan(10);
-        expect(new Set(statuses)).toEqual(new Set(["baseline"]));
-        const cells = report.split("\n").filter((line) => line.startsWith("|")).flatMap((line) => line.split("|").map((cell) => cell.trim()));
-        expect(cells.filter((cell) => /^(pass|fail)$/i.test(cell))).toEqual([]);
+        expect(new Set(statuses)).toEqual(new Set(["pass", "info"]));
+        // 11 cases have one c=10 row each at 1M; the facts table repeats the c=10 status per case.
+        expect(statuses.filter((status) => status === "pass")).toHaveLength(11 * 2);
+        expect(report).not.toContain("| baseline |");
     });
 
     test("AC10 and AC13: four flows × two sizes, each case with concurrency 1, 10, 25 and 200 measured requests", () => {
@@ -167,6 +169,90 @@ describe("renderReport", () => {
     test("the report shows the load generator and logging notes", () => {
         expect(report).toContain("same Bun process as the API");
         expect(report).toContain("Request logging: error");
+    });
+});
+
+describe("threshold status (BR9, BR10, ADR 0020 §5)", () => {
+    const record = makeRun(1_000_000);
+    const caseOf = (flow: CaseResult["flow"], id = `${flow}:x`): CaseResult => ({ ...record.run.cases[0] as CaseResult, flow, case: id });
+
+    test("AC10: a list row at 1M, c=10 with p95 280 ms passes, 320 ms fails, and the same case at c=25 is info", () => {
+        const list = caseOf("activity-log");
+
+        expect(levelStatus(record, list, level(10, { p95_ms: 280 }))).toBe("pass");
+        expect(levelStatus(record, list, level(10, { p95_ms: 320 }))).toBe("fail");
+        expect(levelStatus(record, list, level(25, { p95_ms: 280 }))).toBe("info");
+    });
+
+    test("every class keeps its own limit: detail 300 ms, report 1,500 ms, write 150 ms", () => {
+        expect(levelStatus(record, caseOf("fg-detail"), level(10, { p95_ms: 300 }))).toBe("pass");
+        expect(levelStatus(record, caseOf("issuance-report"), level(10, { p95_ms: 1_500 }))).toBe("pass");
+        expect(levelStatus(record, caseOf("issuance-report"), level(10, { p95_ms: 1_501 }))).toBe("fail");
+        expect(levelStatus(record, caseOf("stock-write"), level(10, { p95_ms: 150 }))).toBe("pass");
+        expect(levelStatus(record, caseOf("idempotency-replay"), level(10, { p95_ms: 151 }))).toBe("fail");
+    });
+
+    test("AC12: the outlet grid counts as a report, so p95 1,400 ms passes", () => {
+        expect(levelStatus(record, caseOf("outlet-grid"), level(10, { p95_ms: 1_400 }))).toBe("pass");
+    });
+
+    test("an error above 0 fails a row that meets its latency limit", () => {
+        expect(levelStatus(record, caseOf("activity-log"), level(10, { p95_ms: 10, errors: 1, error_rate: 0.005 }))).toBe("fail");
+    });
+
+    test("a 5M row, an http row, and a staging-vps row are info", () => {
+        const list = caseOf("activity-log");
+
+        expect(levelStatus(makeRun(5_000_000), list, level(10))).toBe("info");
+        expect(levelStatus({ ...record, run: { ...record.run, transport: "http" } }, list, level(10))).toBe("info");
+        expect(levelStatus({ ...record, profile: "staging-vps" }, list, level(10))).toBe("info");
+    });
+
+    test("a failed integrity check turns every status of the run into fail", () => {
+        const failed: RunRecord = { ...record, run: { ...record.run, checks: [{ id: "AB3-no-negative", description: "x", ok: false, detail: "1 negative" }] } };
+
+        expect(levelStatus(failed, caseOf("activity-log"), level(10))).toBe("fail");
+        expect(levelStatus(failed, caseOf("activity-log"), level(25))).toBe("fail");
+    });
+
+    const importRun = (overrides: Partial<ImportRunResult> = {}): ImportRunResult => ({
+        run: 1, path: "insert", preview_ms: 900, enqueue_ms: 40, worker_ms: 7_000, total_ms: 7_940, rows_written: 50_000,
+        lock_waits: { samples: 100, samples_with_wait: 0, peak_waiting_sessions: 0 }, peak_runner_rss_mb: 600, ...overrides,
+    });
+    const importCase: ImportCaseResult = {
+        flow: "issuance-import", case: "issuance-import:multi-50k", title: "FG issuance import", file_bytes: 320_000, entries: 50_000, runs: [importRun()],
+    };
+
+    test("AC11: an import of 61 s fails, 59 s passes, and a short write fails", () => {
+        expect(importStatus(record, importCase, importRun({ total_ms: 61_000 }))).toBe("fail");
+        expect(importStatus(record, importCase, importRun({ total_ms: 59_000 }))).toBe("pass");
+        expect(importStatus(record, importCase, importRun({ rows_written: 49_999 }))).toBe("fail");
+        expect(importStatus(makeRun(5_000_000), importCase, importRun())).toBe("info");
+    });
+
+    test("the report shows the thresholds, the transport, and one import row per run with its path", () => {
+        const withImports: RunRecord = {
+            ...record, run: { ...record.run, imports: [{ ...importCase, runs: [importRun(), importRun({ run: 2, path: "update", total_ms: 8_100 })] }] },
+        };
+        const markdown = renderReport([withImports]);
+
+        expect(markdown).toContain("## Thresholds");
+        expect(markdown).toContain("| Transport | in-process |");
+        expect(markdown).toContain("### Size 1,000,000 rows, in-process");
+        expect(markdown).toContain("## Flow: FG issuance import");
+        expect(markdown).toMatch(/\| issuance-import:multi-50k \| 1 \| insert \|/);
+        expect(markdown).toMatch(/\| issuance-import:multi-50k \| 2 \| update \|/);
+    });
+
+    test("an http run of one flow renders under its own heading, and the other flows skip it", () => {
+        const http: RunRecord = {
+            ...record, run: { ...record.run, transport: "http", cases: record.run.cases.filter((flowCase) => flowCase.flow === "fg-stock-read") },
+        };
+        const markdown = renderReport([record, http]);
+
+        expect(markdown).toContain("### Size 1,000,000 rows, http");
+        const activity = markdown.split("## Flow: Activity log list")[1]?.split("## Flow:")[0] ?? "";
+        expect(activity).not.toContain(", http");
     });
 });
 
@@ -270,7 +356,10 @@ describe("writeReport", () => {
         const second = await writeReport(root, makeRun(5_000_000));
 
         expect(first.reportPath).toBe(second.reportPath);
-        expect(readdirSync(join(root, "raw")).sort()).toEqual(["2026-11-25-1000000.json", "2026-11-25-5000000.json"]);
+        const http = await writeReport(root, { ...makeRun(1_000_000), run: { ...makeRun(1_000_000).run, transport: "http" } });
+
+        expect(http.reportPath).toBe(second.reportPath);
+        expect(readdirSync(join(root, "raw")).sort()).toEqual(["2026-11-25-1000000-http.json", "2026-11-25-1000000.json", "2026-11-25-5000000.json"]);
         const markdown = readFileSync(second.reportPath, "utf8");
         expect(markdown).toContain("### Size 1,000,000 rows");
         expect(markdown).toContain("### Size 5,000,000 rows");
