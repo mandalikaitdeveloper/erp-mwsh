@@ -1,4 +1,4 @@
-# L333 — Name the lock order of every writer of a link table
+# L346 — Name the lock order of every writer of a link table
 
 Date: 2026-11-28 · Area: backend · Source: review · Status: active
 Keywords: lock order, deadlock, for key share, for share, for update, foreign key, outlet_warehouses, link table, second writer
