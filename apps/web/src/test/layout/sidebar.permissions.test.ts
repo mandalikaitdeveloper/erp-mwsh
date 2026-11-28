@@ -165,7 +165,7 @@ describe("sidebar permission filtering", () => {
 
     it("keeps every operation link once, inside its workflow group", () => {
         const inventory = groupNamed(SIDEBAR_GROUPS, "Inventory");
-        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good", "Channel"]) {
+        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good (Lama)", "Channel"]) {
             const links = itemsOf(SIDEBAR_GROUPS, title);
             expect(links, title).toHaveLength(1);
             expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);
@@ -219,12 +219,23 @@ describe("sidebar permission filtering", () => {
         expect(itemsOf(SIDEBAR_GROUPS, "Channel Issuance")).toHaveLength(0);
         const issuance = itemsOf(SIDEBAR_GROUPS, "Issuance")[0];
         expect(issuance?.perm).toEqual([
+            PERMISSIONS.item.fgIssuanceRead,
+            PERMISSIONS.item.rmIssuanceRead,
             PERMISSIONS.inventory.fgIssuanceRead,
             PERMISSIONS.inventory.rmIssuanceRead,
             PERMISSIONS.inventory.issuanceChannelManage,
         ]);
-        expect(issuance?.items?.map((item) => item.title)).toEqual(["Finished Good", "Raw Material", "Channel"]);
-        expect(issuance?.items?.[2]).toEqual(
+        // N7 (BR16): the two item issuance menus come first; the current menus stay as "(Lama)" until the last slice.
+        expect(issuance?.items?.map((item) => item.title)).toEqual(["Finish Goods", "Raw Material", "Finished Good (Lama)", "Raw Material (Lama)", "Channel"]);
+        expect(issuance?.items?.slice(0, 2)).toEqual([
+            expect.objectContaining({ url: "/item/issuance/fg", perm: PERMISSIONS.item.fgIssuanceRead }),
+            expect.objectContaining({ url: "/item/issuance/rm", perm: PERMISSIONS.item.rmIssuanceRead }),
+        ]);
+        expect(issuance?.items?.slice(2, 4)).toEqual([
+            expect.objectContaining({ url: "/inventory/issuance/fg", perm: PERMISSIONS.inventory.fgIssuanceRead }),
+            expect.objectContaining({ url: "/inventory/issuance/rm", perm: PERMISSIONS.inventory.rmIssuanceRead }),
+        ]);
+        expect(issuance?.items?.[4]).toEqual(
             expect.objectContaining({ url: "/inventory/issuance/channels", perm: PERMISSIONS.inventory.issuanceChannelManage }),
         );
     });
@@ -612,6 +623,17 @@ describe("sidebar permission filtering", () => {
         expect(childUrls).toContain("/inventory/issuance/channels");
         expect(childUrls).not.toContain("/inventory/issuance/fg");
         expect(childUrls).not.toContain("/inventory/issuance/rm");
+    });
+
+    it("shows only its own item issuance menu per read key, and hides it with a denying predicate (AC25)", () => {
+        const fgReader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.fgIssuanceRead]));
+        const fgUrls = itemsOf(fgReader, "Issuance")[0]?.items?.map((item) => item.url);
+        expect(fgUrls).toEqual(["/item/issuance/fg"]);
+        const rmReader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.rmIssuanceRead]));
+        expect(itemsOf(rmReader, "Issuance")[0]?.items?.map((item) => item.url)).toEqual(["/item/issuance/rm"]);
+        const denied = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.fgIssuanceWrite, PERMISSIONS.item.rmIssuanceImport]));
+        expect(itemsOf(denied, "Issuance")).toHaveLength(0);
+        expect(itemsByUrl(denied, "/item/issuance/fg")).toHaveLength(0);
     });
 
     it("hides Issuance without FG read, RM read, or channel manage", () => {

@@ -46,17 +46,17 @@ flowchart LR
 
 ## Elements
 
-### Detail Gudang `/warehouse/$slug` — section "Transfer Stok"
+### Detail Gudang `/warehouse/$slug` — tab "Transfer Stok"
 
-Floorplan: object page (existing). The section is a table inside a section, with two tabs. The
-section and the button show only for a Warehouse with the `STANDARD` stock role that is not in
-the trash.
+Floorplan: object page with tabs (revision 2026-11-27, see [supply/ui.md](../supply/ui.md) →
+Detail Gudang). The tab holds one table with two views, Keluar and Masuk. The tab and the button
+show only for a Warehouse with the `STANDARD` stock role that is not in the trash, and only with
+`warehouse:transfer:read`.
 
 ```wireframe
-Detail Gudang: Gudang RM Utama @primary
-Informasi gudang (existing)
-Transfer Stok | Buat Transfer Stok @primary
-Keluar (n) | Masuk (n)
+Gudang RM Utama [Aktif] | Ubah @muted | Hapus @muted
+Stok | Transfer Stok @primary | Jaringan Pasokan | Informasi
+Keluar (n) | Masuk (n) | Buat Transfer Stok @primary
 Nomor | Jenis | Gudang lawan | Status | Tanggal @table
 < 1 2 3 > @muted
 ```
@@ -69,22 +69,26 @@ Nomor | Jenis | Gudang lawan | Status | Tanggal @table
 
 ### List `/warehouse/transfer`
 
-Floorplan: list report. Status tabs and their statuses: Semua (all), Draf (`DRAFT`), Disiapkan
+Floorplan: list report, built like the Gudang list. The status tabs stay in one scrollable row.
+The toolbar "Transfer Stok (n)" holds Muat Ulang and Pengaturan Kolom. The table shows a
+skeleton only on the first load. Each empty case has a headline and a description (DS-G06).
+Status tabs and their statuses: Semua (all), Draf (`DRAFT`), Disiapkan
 (`PACKING_LIST`, `PREPARED`), Menunggu Persetujuan (`PENDING_SEND_APPROVAL`), Siap Kirim
 (`READY_TO_SEND`), Dalam Perjalanan (`IN_TRANSIT`), Selesai (`COMPLETED`), Dibatalkan (`CANCELLED`). `api.md` → List query names the
 wire values.
 
 ```wireframe
 Sidebar @sidebar | Transfer Stok @primary | Buat Transfer Stok @primary
-Semua | Draf | Disiapkan | Menunggu Persetujuan | Siap Kirim | Dalam Perjalanan | Selesai | Dibatalkan
-Cari nomor | Jenis | Gudang asal | Gudang tujuan | Reset @muted
-Nomor | Jenis | Gudang asal | Gudang tujuan | Status | Selisih terbuka | Tanggal @table
+Semua (n) | Draf (n) | Disiapkan (n) | Menunggu Persetujuan (n) | Siap Kirim (n) | Dalam Perjalanan (n) | Selesai (n) | Dibatalkan (n)
+Cari nomor transfer | Semua Jenis | Semua Gudang Asal | Semua Gudang Tujuan | Atur Ulang @muted
+Transfer Stok (n) | Muat Ulang @muted | Pengaturan Kolom @muted
+Nomor | Jenis | Gudang Asal | Gudang Tujuan | Status | Selisih Terbuka | Tanggal @table
 < 1 2 3 > @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `document_number`, `entity_type`, source and destination Warehouse names, `status`, open difference flag, `created_at` | open → `/warehouse/transfer/$slug` | `warehouse:transfer:read` | AC35 |
+| Table row | `document_number`, `entity_type`, source and destination Warehouse names, `status`, open difference ("Ada Selisih" warning pill, else "—"), `created_at` | open → `/warehouse/transfer/$slug` | `warehouse:transfer:read` | AC35 |
 | Tabs, search, filters | count per tab | filter → `GET /api/app/warehouse/transfer?status_group&search&entity_type&source_warehouse&destination_warehouse` | `warehouse:transfer:read` | AC35 |
 | Warehouse filters | Warehouse `slug`, `name` | options → `GET /api/app/warehouse/transfer/warehouse-options` | `warehouse:transfer:read` | AC35 |
 | Buat Transfer Stok | – | → `/warehouse/transfer/new` | `warehouse:transfer:write` | AC26 |
@@ -92,14 +96,17 @@ Nomor | Jenis | Gudang asal | Gudang tujuan | Status | Selisih terbuka | Tanggal
 ### Form `/warehouse/transfer/new` and `/warehouse/transfer/$slug/edit`
 
 Floorplan: object page in create or edit mode. A page, not a dialog: the form has line items
-(DS-F04). Footer: Simpan Draf, Simpan dan Ajukan (primary), Batal.
+(DS-F04). Two groups: "Informasi Transfer" and "Barang". The available stock is helper text under
+the quantity. "Keluarkan" removes an unsaved line (DS-W) and is an outline button. Footer: Simpan
+Draf, Simpan dan Ajukan (primary), Batal.
 
 ```wireframe
-Transfer Stok Baru @primary
-Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
-Catatan
+Kembali ke Daftar Transfer @muted | Transfer Stok Baru @primary
+Informasi Transfer: Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
+Informasi Transfer: Catatan
 Barang | Tambah Barang @muted
-Barang | Kondisi | Stok tersedia | Jumlah | Hapus @table
+Barang | Kondisi | Jumlah @table
+Pilih barang | Baik | 1 (Stok tersedia: n) | Keluarkan @muted
 Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
 ```
 
@@ -113,16 +120,19 @@ Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
 
 ### Detail `/warehouse/transfer/$slug`
 
-Floorplan: object page in display mode. Sections: Barang, Penerimaan, Selisih, Riwayat. One
-primary action per status; the others are text buttons. "Cetak" is a menu.
+Floorplan: object page in display mode. The header shows the back link, the document number,
+the status pill, "Gudang asal → Gudang tujuan · Jenis", and the key facts. Section anchors show
+only for present sections: Barang, Penerimaan, Selisih, Riwayat. The forward action of the status
+is the one primary action (Draf: Ajukan); the others are outline buttons. "Cetak" is a menu.
 
 ```wireframe
-Kembali @muted | Transfer Stok: TRF-202611-00001 | Dalam Perjalanan | Cetak @muted | Catat Penerimaan @primary
-Gudang asal | Gudang tujuan | Jenis | Dibuat oleh | Tanggal kirim
+Kembali ke Daftar Transfer @muted | TRF-202611-00001 | Dalam Perjalanan | Cetak @muted | Catat Penerimaan @primary
+Gudang asal → Gudang tujuan · Jenis
+Dibuat Oleh | Tanggal | Dikirim Oleh | Catatan
 Barang | Penerimaan | Selisih | Riwayat
-Barang | Kondisi | Diminta | Disiapkan | Dikirim | Diterima | Kembali | Hilang | Selisih @table
-Penerimaan: nomor | Dicek oleh | Status | Setujui | Tolak @table
-Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
+Barang | Kondisi | Diminta | Disiapkan | Menunggu | Dikirim | Diterima | Kembali | Hilang | Selisih @table
+Penerimaan #n | Status | Dicek oleh | Setujui | Tolak
+Selisih: Jenis · barang | Status | Jumlah · Alasan | Aksi
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -148,13 +158,14 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 
 ### Prepare `/warehouse/transfer/$slug/prepare`
 
-Floorplan: object page in edit mode. Footer: Simpan Persiapan, Simpan dan Ajukan (primary), Batal.
+Floorplan: object page in edit mode, with a back link and one group "Barang". Numbers are
+right-aligned; the input is in the last column. Footer: Simpan Persiapan, Simpan dan Ajukan (primary), Batal.
 A rejected approval shows its reason in an `Alert` above the table.
 
 ```wireframe
-Siapkan Barang: TRF-202611-00001 @primary
-Gudang asal | Gudang tujuan
-Barang | Kondisi | Jumlah packing list | Jumlah disiapkan @table
+Kembali ke Detail Transfer @muted | Siapkan Barang: TRF-202611-00001 @primary
+Gudang asal → Gudang tujuan
+Barang | Kondisi | Jumlah Packing List | Jumlah Disiapkan @table
 Batal @muted | Simpan Persiapan @muted | Simpan dan Ajukan @primary
 ```
 
@@ -167,12 +178,13 @@ Batal @muted | Simpan Persiapan @muted | Simpan dan Ajukan @primary
 
 ### Receive `/warehouse/transfer/$slug/receive`
 
-Floorplan: object page in edit mode. Footer: Simpan Penerimaan (primary), Batal.
+Floorplan: object page in edit mode, with a back link and one group "Barang". Numbers are
+right-aligned; the input is in the last column. Footer: Simpan Penerimaan (primary), Batal.
 
 ```wireframe
-Catat Penerimaan: TRF-202611-00001 @primary
-Gudang asal | Gudang tujuan | Tanggal kirim
-Barang | Kondisi | Dikirim | Sudah diterima | Sisa | Jumlah diterima @table
+Kembali ke Detail Transfer @muted | Catat Penerimaan: TRF-202611-00001 @primary
+Gudang asal → Gudang tujuan · Tanggal kirim
+Barang | Kondisi | Dikirim | Sudah Diterima | Sisa | Jumlah Diterima @table
 Batal @muted | Simpan Penerimaan @primary
 ```
 
@@ -345,10 +357,10 @@ Rules of the scope:
 ### Form `/warehouse/transfer/new` and `/warehouse/transfer/$slug/edit` (changed elements)
 
 ```wireframe
-Transfer Stok Baru @primary
-Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
+Kembali ke Daftar Transfer @muted | Transfer Stok Baru @primary
+Informasi Transfer: Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
 Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang. | Buka Detail Gudang @muted
-Catatan
+Informasi Transfer: Catatan
 Barang | Tambah Barang @muted
 Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
 ```

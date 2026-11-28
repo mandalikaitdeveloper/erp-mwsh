@@ -81,6 +81,8 @@ async function holdTransaction(work: (tx: Parameters<Parameters<typeof prisma.$t
 }
 
 async function cleanup(): Promise<void> {
+    await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: `${PREFIX}CH` } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemArchive.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
@@ -136,6 +138,26 @@ describe("item retention: archive (AC11, BR9)", () => {
 
         expect(created.sku).toBe(`${PREFIX}SKU`);
         expect(await archivedSkus()).toEqual([`${PREFIX}SKU`]);
+    });
+});
+
+describe("item retention: items with issuance (BR13, AC21, AB7)", () => {
+    test("AC21 an item in Trash for 91 days with issuance stays in items; one without moves", async () => {
+        const kept = await seedTrashed(`${PREFIX}GOR-30`, 91);
+        const moved = await seedTrashed(`${PREFIX}OLD-01`, 91);
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${PREFIX}CH`, name: `${PREFIX}Channel`, created_by: ACTOR } });
+        await prisma.itemIssuance.create({
+            data: { item_id: kept, item_type: "RM", channel_id: channel.id, year: 2026, month: 10, qty: 5, created_by: ACTOR },
+        });
+
+        const count = await archiveTrashedItems(NOW);
+
+        expect(count).toBe(1);
+        expect(await liveIds()).toEqual([`${PREFIX}GOR-30`]);
+        expect(await archivedSkus()).toEqual([`${PREFIX}OLD-01`]);
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: kept } })).deleted_at).not.toBeNull();
+        expect(await prisma.itemIssuance.count({ where: { item_id: kept } })).toBe(1);
+        expect(await prisma.itemArchive.count({ where: { id: moved } })).toBe(1);
     });
 });
 

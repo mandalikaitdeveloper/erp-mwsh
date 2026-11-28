@@ -94,3 +94,7 @@ The type cannot change (BR1): the service never writes `type` on update, and a t
 - The partial index on live rows and the unique key on `sku` (all rows, Trash included) together give BR2: a trashed item keeps its SKU until Clean Trash or retention removes the row.
 - `min_stock` uses `Decimal(18,2)`, as `raw_materials.min_stock`.
 - `version` starts at 1 and every edit, status change, Trash, and restore increments it in the same conditional write (D12).
+
+## S1b delta (item issuance)
+
+`item_issuances` references `items` through the composite FK `(item_id, item_type)` → `items(id, type)` with `onDelete: Restrict`, and `items` gets the unique key `(id, type)`. Permanent delete, Clean Trash, and retention keep an item that has issuance (D11 "unreferenced rows"). Implemented by the S1b plan; design in [issuance/data.md](issuance/data.md).

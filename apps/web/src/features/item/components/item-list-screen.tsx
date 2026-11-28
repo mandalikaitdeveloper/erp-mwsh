@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import {
   type BulkOthersItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
+import { cleanTrashDescription } from "@/features/item/item-messages";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -194,8 +195,7 @@ export function ItemListScreen({
     onDeletePermanent: askPermanentDelete,
   });
 
-  const trashDescription = `Hapus permanen ${formatNumber(trashCount)} item di Sampah? SKU-nya bisa dipakai lagi.`
-    + (state.hasFilters ? " Termasuk item di luar filter." : "");
+  const trashDescription = cleanTrashDescription(formatNumber(trashCount), entityNoun, state.hasFilters);
 
   const toolbar = (columnSettings?: ReactNode) => (
     <ListReportToolbar

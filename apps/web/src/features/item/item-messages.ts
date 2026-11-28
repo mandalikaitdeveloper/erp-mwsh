@@ -15,6 +15,33 @@ export const FAILED_SAVE_MESSAGE = "Item belum tersimpan. Periksa isian lalu cob
 /** Shown when Muat Ulang cannot read the item again. */
 export const RELOAD_FAILED_MESSAGE = "Data terbaru belum dimuat. Coba lagi.";
 
+const upperFirst = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * The text of the Kosongkan Sampah confirm (BR13, AC20). `noun` is the lowercase entity name ("produk", "bahan baku").
+ * The filter clause shows only while a filter narrows Sampah (DS-B06).
+ */
+export function cleanTrashDescription(count: string, noun: string, hasFilters: boolean): string {
+  const filterClause = hasFilters ? ", termasuk yang tidak tampil karena filter" : "";
+  return `Kosongkan Sampah? ${count} ${noun} di Sampah dihapus permanen${filterClause}.`
+    + ` ${upperFirst(noun)} yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi.`;
+}
+
+/**
+ * The toast of a finished Clean Trash (AC20). `skipped` is optional on the wire (plan N4), so a missing value counts as 0.
+ * The second sentence shows only when the server kept Trash items that have issuance.
+ */
+export function cleanTrashResultMessage(result: { count: number; skipped?: number }, noun: string): string {
+  const deleted = `${result.count} ${noun} dihapus permanen`;
+  const skipped = result.skipped ?? 0;
+  return skipped > 0 ? `${deleted}. ${skipped} ${noun} tetap di Sampah karena punya data issuance.` : deleted;
+}
+
+/** Shown when Hapus Permanen answers 409 ITEM_HAS_ISSUANCE (BR13, AC19). */
+export function itemHasIssuanceMessage(noun: string, sku: string): string {
+  return `${upperFirst(noun)} ${sku} punya data issuance, jadi tidak bisa dihapus permanen.`;
+}
+
 /** The warning of a save whose answer was lost (DS-M07, `docs/DESIGN.md`). */
 export const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
 export const UNCERTAIN_MESSAGE = "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";

@@ -45,6 +45,8 @@ const row = (id: string) => prisma.item.findUniqueOrThrow({ where: { id } });
 const logs = () => prisma.loggingActivity.findMany({ where: { email: ACTOR } });
 
 async function cleanup(): Promise<void> {
+    await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: `${PREFIX}CH-` } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { in: [UNIT, `${PREFIX}ROLL`] } } });
@@ -253,6 +255,23 @@ describe.each(["FG", "RM"] as const)("%s item permanent delete (BR26)", (type) =
 
         expect(statuses).toEqual([403, 403]);
         expect(await prisma.item.count({ where: { id: item.id } })).toBe(1);
+    });
+
+    test("AC19 answers 409 ITEM_HAS_ISSUANCE for an item in Trash with issuance, keeps it in Trash, writes no log (BR13, AB7)", async () => {
+        const item = await seed(type, `${PREFIX}${type}-GOR-30`);
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${PREFIX}CH-${type}`, name: `${PREFIX}Channel`, created_by: ACTOR } });
+        await prisma.itemIssuance.create({
+            data: { item_id: item.id, item_type: type, channel_id: channel.id, year: 2026, month: 10, qty: 5, created_by: ACTOR },
+        });
+        await trash(item.id);
+
+        const response = await permanent(type, del(), item.id);
+
+        expect(response.status).toBe(409);
+        expect(JSON.stringify(await response.json())).toContain("ITEM_HAS_ISSUANCE");
+        expect((await row(item.id)).deleted_at).not.toBeNull();
+        expect(await prisma.itemIssuance.count({ where: { item_id: item.id } })).toBe(1);
+        expect(await logs()).toHaveLength(0);
     });
 
     test("AC28 deletes an item in Trash, frees its SKU for the other type, and writes one activity row", async () => {

@@ -50,7 +50,10 @@ Check every item before you click **Merge** on a pull request into `main` or `st
 1. The PR is not a draft, and its base is right for its head (flow §2.0.1):
    `bun scripts/check-protected-branch.ts --branch <head> --base <base>` exits 0. Only `staging`
    (the release PR) and `hotfix/*` target `main`. Every other branch targets `staging`. A release
-   PR into `main` also needs QA on the staging server, and a merge commit (never squash).
+   PR into `main` also needs QA on the staging server, and a merge commit (never squash). A
+   `hotfix/*` PR fixes a production bug, or carries an urgent change with an `Urgent:` line
+   (flow §2.0.2). It holds no commit that exists only on `staging`. Its back-merge PR into
+   `staging` follows on the same day.
 2. The `ci-ok` job of the `SOP Gate` workflow (`.github/workflows/sop-gate.yml`) is green on the
    latest PR head commit, and the PR is not a draft. `ci-ok` passes only when `changes`,
    `workflow`, `positions`, and `SECURITY QUALITY` passed. Each of `sop-gate`, `backend-integration`,

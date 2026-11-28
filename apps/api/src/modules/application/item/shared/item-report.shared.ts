@@ -127,7 +127,7 @@ export const describeItemPrint = (
 
 // Name, category, and description carry the reversible marker (BR11, `encodeItemCsvText`). Any other
 // text cell that starts with a formula character gets a `'` prefix (S18, AB4). A number is not escaped.
-const escapeCell = (value: ReportCellDTO): string => {
+export const escapeCell = (value: ReportCellDTO): string => {
     if (value === null) return "";
     if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
     const text = String(value);

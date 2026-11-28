@@ -214,8 +214,14 @@ describe("item response", () => {
 
 describe("state action response bodies (plan 1 N7)", () => {
   test("clean trash and bulk status answer a count of items", () => {
-    expect(ResponseCleanTrashItemSchema.parse({ count: 3 })).toEqual({ count: 3 });
+    expect(ResponseCleanTrashItemSchema.parse({ count: 3, skipped: 0 })).toEqual({ count: 3, skipped: 0 });
     expect(ResponseBulkStatusItemSchema.parse({ count: 0 })).toEqual({ count: 0 });
+  });
+  test("BR13, N4: clean trash also reports how many items it skipped", () => {
+    expect(ResponseCleanTrashItemSchema.parse({ count: 3, skipped: 2 })).toEqual({ count: 3, skipped: 2 });
+    expect(ResponseCleanTrashItemSchema.safeParse({ count: 3 }).success).toBe(true);
+    expect(ResponseCleanTrashItemSchema.safeParse({ count: 3, skipped: -1 }).success).toBe(false);
+    expect(ResponseCleanTrashItemSchema.safeParse({ count: 3, skipped: 1.5 }).success).toBe(false);
   });
   test("a count must be a non-negative integer", () => {
     expect(ResponseCleanTrashItemSchema.safeParse({ count: -1 }).success).toBe(false);

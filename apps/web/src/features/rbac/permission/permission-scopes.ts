@@ -37,6 +37,8 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "inventory-issuance-channel", module: "inventory", label: "Inventory — Issuance Channel", breadcrumb: ["Inventory", "Issuance", "Channel"], prefixes: ["inventory:issuance-channel:"] },
     { id: "inventory-fg", module: "inventory", family: "fg", label: "Inventory — FG Master", breadcrumb: ["Inventory", "FG", "Master"], prefixes: ["inventory:fg:"] },
     { id: "inventory-rm", module: "inventory", family: "rm", label: "Inventory — RM Master", breadcrumb: ["Inventory", "RM", "Master"], prefixes: ["inventory:rm:"] },
+    { id: "item-fg-issuance", module: "item", family: "fg", label: "Item — FG Issuance", breadcrumb: ["Item", "FG", "Issuance"], prefixes: ["item:fg-issuance:"] },
+    { id: "item-rm-issuance", module: "item", family: "rm", label: "Item — RM Issuance", breadcrumb: ["Item", "RM", "Issuance"], prefixes: ["item:rm-issuance:"] },
     { id: "item-fg", module: "item", family: "fg", label: "Item — Finish Good", breadcrumb: ["Item", "FG"], prefixes: ["item:fg:"] },
     { id: "item-rm", module: "item", family: "rm", label: "Item — Raw Material", breadcrumb: ["Item", "RM"], prefixes: ["item:rm:"] },
     { id: "supplier-fragrance", module: "supplier", family: "fragrance", label: "Supplier — Fragrance", breadcrumb: ["Supplier", "Fragrance"], prefixes: ["supplier:fragrance:"] },
