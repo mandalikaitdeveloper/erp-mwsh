@@ -56,6 +56,7 @@ Modules: `-` (app shell, `apps/web/src/app/__root.tsx`)
 | RED | T1 | claude:opus-5-5 | 0a758556e → – | `bun run --cwd apps/web test:logic src/test/layout/root-notranslate.test.ts` | 1 | 3 failed (lang, translate, meta) |
 | GREEN | T1 | claude:opus-5-5 | – → T1 commit | same test; `test:logic src/test/layout`; `tsc --noEmit` | 0 | 3/3; 219/219; tsc clean |
 | review | T1 | codex:gpt-6-luna medium | 3acf06877 → 9a02f5461 | `codex exec -s read-only`, r1 then r2 | 0 | r1 REVISE (F1 accepted), r2 APPROVED |
+| reorder | T1 | claude:opus-5-5 | a4ca63fae → dd5cf86e0 | `check:plan-gate` exit 1, then local reorder (branch not pushed): approved plan alone in `6b4a11199` | 0 | tree identical; SHA map f00d84dc9→c49aa3d17, 3acf06877→cd747960d, 9a02f5461→25573947a (r2 approved tree, `git diff` empty), a4ca63fae→dd5cf86e0; L346 |
 | live | T1 | claude:opus-5-5 | T1 commit | vite dev :3011, `/inventory/fg`, tab Discontinue | 0 | `lang=id`, `translate=no`, meta `notranslate`, no page error; no lesson |
 
 ## Record
@@ -71,4 +72,4 @@ Related risks: users can no longer machine-translate the UI. Other browser exten
 
 QA report: n/a — solo mode, hotfix
 
-Lessons: none new — re-hit L024 (a fresh worktree needed `prisma generate` before the web typecheck) and L043 (macOS has no `timeout`); both are covered as written.
+Lessons: L346 (approved plan in its own commit; found by `check:plan-gate` in branch-finish). Re-hit L024 (a fresh worktree needed `prisma generate` before the web typecheck) and L043 (macOS has no `timeout`); both are covered as written.
