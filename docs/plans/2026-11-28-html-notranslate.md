@@ -55,6 +55,7 @@ Modules: `-` (app shell, `apps/web/src/app/__root.tsx`)
 | repro | T1 | claude:opus-5-5 | 0a758556e → – | Playwright on `localhost:3001/inventory/fg` with simulated translation | error | `NotFoundError ... removeChildFromContainer`, route error boundary |
 | RED | T1 | claude:opus-5-5 | 0a758556e → – | `bun run --cwd apps/web test:logic src/test/layout/root-notranslate.test.ts` | 1 | 3 failed (lang, translate, meta) |
 | GREEN | T1 | claude:opus-5-5 | – → T1 commit | same test; `test:logic src/test/layout`; `tsc --noEmit` | 0 | 3/3; 219/219; tsc clean |
+| review | T1 | codex:gpt-6-luna medium | 3acf06877 → 9a02f5461 | `codex exec -s read-only`, r1 then r2 | 0 | r1 REVISE (F1 accepted), r2 APPROVED |
 | live | T1 | claude:opus-5-5 | T1 commit | vite dev :3011, `/inventory/fg`, tab Discontinue | 0 | `lang=id`, `translate=no`, meta `notranslate`, no page error; no lesson |
 
 ## Record
@@ -63,11 +64,11 @@ Bug: `NotFoundError: Failed to execute 'removeChild' on 'Node'` blanks `/invento
 Root cause: `apps/web/src/app/__root.tsx:50` set `<html lang="en">` on an Indonesian UI, so Chrome offers or runs translation; the translator replaces React text nodes and the next React delete fails — evidence: Playwright repro with simulated translation (`removeChildFromContainer`, error in a `<Text>` host fiber); 20-screen sweep without translation has no error.
 Fix: `lang="id"` and `translate="no"` on `<html>`, `<meta name="google" content="notranslate">` in the root `head` (f00d84dc9).
 Test: `root-notranslate.test.ts` — markup guard, 3 failed before (markers missing), 3 passed after. It does not reproduce the crash: jsdom has no translator that honors `translate="no"`. The symptom evidence is the Playwright repro (Ledger row `repro`) and the live check after the fix.
-Verification: `test:logic src/test/layout` exit 0 (10 files, 219 tests); `tsc --noEmit` in `apps/web` exit 0 (after `prisma generate` in `apps/api`, an environment step); live check on vite dev :3011 `/inventory/fg`; `check:security` `security-quality: PASS (4 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2. Real Google Translate cannot run in Playwright; the fix relies on the documented `translate="no"` and `notranslate` markers.
+Verification: `test:logic src/test/layout` exit 0 (10 files, 219 tests); `tsc --noEmit` in `apps/web` exit 0 (after `prisma generate` in `apps/api`, an environment step); live check on vite dev :3011 `/inventory/fg`; `check:security` `security-quality: PASS (4 changed files, 1 security scope(s))`; after the r1 fix `security-quality: PASS (5 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2. Real Google Translate cannot run in Playwright; the fix relies on the documented `translate="no"` and `notranslate` markers.
 Security: none — checked: static attributes and meta only; no input, token, permission, redirect, or HTML sink (`docs/reviews/2026-11-28-html-notranslate-web-security.md`).
-Review: <pending>
+Review: `docs/reviews/2026-11-28-html-notranslate-code-branch-r1.md` REVISE (F1 medium, accepted, fixed in 9a02f5461); `docs/reviews/2026-11-28-html-notranslate-code-branch-r2.md` APPROVED on 9a02f5461
 Related risks: users can no longer machine-translate the UI. Other browser extensions that edit the DOM can still cause the same error. `po-print.ts:123` keeps `lang="en"` in a print window (not React, no crash risk).
 
 QA report: n/a — solo mode, hotfix
 
-Lessons: <pending>
+Lessons: none new — re-hit L024 (a fresh worktree needed `prisma generate` before the web typecheck) and L043 (macOS has no `timeout`); both are covered as written.
