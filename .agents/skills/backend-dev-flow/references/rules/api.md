@@ -32,6 +32,7 @@ export * from "@erp/shared/suppliers/supplier.schema";
 
 - `<path>` mirrors the BE module tree without `application/` (`suppliers/import/import.schema.ts`).
 - A BE schema file that declares a wire `z.object` for Request/Response/Query/Param is a violation.
+  R005 fails it, and it fails a wire-named re-export from a module outside `@erp/shared`.
 - Export base pairs: `Request<F>Schema` + `Request<F>DTO`, `Response<F>…`, `Query<F>…`,
   `Param<F>…`. R005 fails when an `XSchema` has no `XDTO`.
 - **Iron Law:** no mechanical derivative. A mechanical derivative is an exported schema whose
@@ -39,6 +40,12 @@ export * from "@erp/shared/suppliers/supplier.schema";
   schema, or a named `type XDTO = Partial<…>`. The consumer derives it inline:
   `validate("json", RequestSupplierSchema.partial())` in the route,
   `data: Partial<RequestSupplierDTO>` in the service signature.
+- **What the gates see (L348).** R005 in `packages/shared` fails a mechanical derivative: a
+  `.partial()`/`.pick()`/`.omit()`/`.required()` chain on a schema name, or a `Partial<…>` type.
+  A chain with `.extend()`, `.strict()`, or `.refine()` passes: review checks that shape difference.
+  `packages/shared/scripts/conventions/r005-baseline.ts` lists the known hits. A stale entry fails.
+  `bun scripts/check-parity.ts` (`enum-inline`) fails a `z.enum([...])` literal that copies a
+  Prisma enum: use the array of `enums.ts`. `scripts/parity/allowlist.ts` lists the known copies.
 - **Per-operation request schema.** Export `Request<F><Action>Schema` + DTO only when its shape
   differs from the base schema (Google AIP-133, AIP-134, AIP-203; L155). A shape difference is one
   of these:
