@@ -73,3 +73,38 @@ Findings:
 Coverage: Delta cb3cfa874..ed4509ae8; seluruh disposisi round 1; route dan tes channel; api.md, ui.md, ledger plan; review record; review-loop.md, transports.md, lessons L330/L331; rule S01 dan T02 serta writing standard.
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi; check:security PASS dan 147 files dilaporkan dalam task.
 
+
+## Final delta after the last approvals (round 3)
+
+- Reviewed SHA: ed6b169c0 (commits df5ab8138, ae2f15f25, f7a789956, and the lesson renumbering of the staging merge 4e9e59f9e)
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_0cfe22c0fb34`; review worktree clean before and after
+- Verdict: **REVISE** (1 medium, 2 low; all accepted, fixed in ed7bd772a)
+- Dispositions: F1 accepted (every L332–L339 sentence now at most 20 words by a strict counter; `lessons.ts check` ignores quoted text). F2 accepted: L339 now says the screenshot is in the gitignored local QA folder (`docs/qa/README.md` keeps screenshots under `.design-board/qa/`). F3 accepted: "exceeded the 60-second request timeout".
+
+## worker_done msg_db00b5d06950 ctx_0cfe22c0fb34 CODE review: REVISE
+Verdict: REVISE
+Summary: Perubahan kode DRY mempertahankan format locale dan presisi RM/FG. Beberapa lesson melanggar batas panjang kalimat; bukti screenshot L339 tidak ada di checkout.
+
+Findings:
+- id: F1
+  severity: medium
+  rule: AGENTS.md Writing standard
+  path: docs/lessons/L332-select-sentinel-not-a-domain-code.md:8
+  evidence: Baris 8 memuat 36 kata dalam satu kalimat deskriptif; batasnya 25. Pelanggaran serupa ada di L333:8, L334:8, L335:12, L336:8, L337:12, L338:12, dan L339:12.
+  fix: Pecah kalimat deskriptif yang melebihi 25 kata menjadi kalimat lebih pendek.
+- id: F2
+  severity: low
+  rule: -
+  path: docs/lessons/L339-orca-overlay-blocks-bottom-right-click.md:24
+  evidence: Bukti menunjuk `.design-board/qa/item-issuance/ac10-lock-panel-qf1.png`, tetapi file maupun direktori `.design-board/qa/item-issuance` tidak ada di checkout.
+  fix: Simpan screenshot pada path yang dirujuk, atau hapus rujukan screenshot dan pertahankan bukti log yang tersedia.
+- id: F3
+  severity: low
+  rule: -
+  path: docs/lessons/L333-analyze-after-bulk-test-seed.md:12
+  evidence: Frasa “passed the 60 s request timeout” ambigu dan dapat terbaca bahwa query berhasil melewati batas timeout, bukan melampauinya.
+  fix: Ganti dengan “exceeded the 60 s request timeout” atau nyatakan durasi timeout yang terjadi.
+
+Coverage: Memeriksa perubahan df5ab8138 dan ae2f15f25; seluruh L332–L339 beserta bukti, panjang kalimat, dan referensi; renumbering L329–L331 pada merge 4e9e59f9e; serta log commit setelah ed4509ae8. Diff staging menjaga lesson L329 staging dan memindahkan lesson Orca ke L330–L331 dengan referensi yang diperbarui. Commit lain di rentang yang diperiksa berisi merge staging, perubahan QA yang sebelumnya disetujui, atau QA/review/ledger/lesson records.
+Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Tidak memverifikasi ulang hasil QA live dan log yang dikutip karena review ini hanya membaca checkout dan tidak mengulang pemeriksaan tersebut.
+
