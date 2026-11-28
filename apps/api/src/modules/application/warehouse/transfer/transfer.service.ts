@@ -79,25 +79,27 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
     const { skip, take } = GetPagination(query.page, query.take);
     const base = listWhere(query, actor);
     // The Perlu Tindakan Saya filter (BR16): the same conditions as the detail steps, in one `where` (N3).
-    const myTasks = await myTasksWhere(prisma, actor);
-    const groupFilter: Prisma.StockTransferWhereInput | undefined =
-        query.status_group === undefined ? undefined
-            : query.status_group === "my_tasks" ? myTasks
-                : { status: { in: [...STATUS_GROUPS[query.status_group]] } };
-    const where: Prisma.StockTransferWhereInput = groupFilter ? { AND: [base, groupFilter] } : base;
+    // It starts with the batch (SEC-1). Only the page and its total wait for it, and only for `my_tasks`.
+    const myTasks = myTasksWhere(prisma, actor);
+    const groupFilter = async (): Promise<Prisma.StockTransferWhereInput> => {
+        if (query.status_group === undefined) return base;
+        const filter = query.status_group === "my_tasks" ? await myTasks : { status: { in: [...STATUS_GROUPS[query.status_group]] } };
+        return { AND: [base, filter] };
+    };
+    const where = groupFilter();
 
     const [rows, total, grouped, myTasksTotal] = await Promise.all([
-        prisma.stockTransfer.findMany({
-            where, skip, take,
+        where.then((filter) => prisma.stockTransfer.findMany({
+            where: filter, skip, take,
             orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
             include: {
                 source_warehouse: { select: { slug: true, name: true } }, destination_warehouse: { select: { slug: true, name: true } },
                 ...NEXT_STEP_INCLUDE,
             },
-        }),
-        prisma.stockTransfer.count({ where }),
+        })),
+        where.then((filter) => prisma.stockTransfer.count({ where: filter })),
         prisma.stockTransfer.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
-        prisma.stockTransfer.count({ where: { AND: [base, myTasks] } }),
+        myTasks.then((filter) => prisma.stockTransfer.count({ where: { AND: [base, filter] } })),
     ]);
     const ids = rows.map((row) => row.id);
     const [sums, names] = await Promise.all([

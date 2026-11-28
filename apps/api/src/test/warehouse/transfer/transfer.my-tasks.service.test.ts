@@ -3,6 +3,9 @@ import prisma from "../../../config/prisma.js";
 import { detail, list } from "../../../modules/application/warehouse/transfer/transfer.service.js";
 import { QueryStockTransferSchema, type ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import type { TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import { scopeOfActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import { freeDifferenceTransferIds } from "../../../modules/application/warehouse/transfer/internal/transfer-next-steps.shared.js";
+import type { Prisma } from "@prisma/client";
 import { warehouseRoleKeys } from "@erp/shared/rbac/warehouse-roles";
 import { transfers } from "../../fixtures/transfer-api.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
@@ -238,5 +241,38 @@ describe("Perlu Tindakan Saya: the filter and the detail function agree on the s
         // The fixtures give actors work: a guard against an empty agreement.
         expect(total).toBeGreaterThan(0);
         expect(await tasksOf(A.dedi)).toEqual([movingCase.slug]);
+    });
+});
+
+describe("SEC-1: the free-difference ids keep only the actor's Warehouse scope (API4, S22)", () => {
+    const idOf = async (slug: string) => (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
+
+    test("a transfer in transit to a Warehouse outside the scope is not in the ids; one inside the scope is", async () => {
+        const toBdg = await inTransit(A.ani, A.budi, A.ani);
+        // A transfer gfg-cbb → gfg-sby in transit: its destination is outside Citra's scope (bdg only).
+        const outside = await requested(A.sysA, A.sysA, cbb, fx.source);
+        await transfers.approveSend(outside.slug, { idempotency_key: key() }, A.sysB);
+        const toSby = await transfers.send(outside.slug, { idempotency_key: key() }, A.sysB);
+        expect(toSby.status).toBe("IN_TRANSIT");
+
+        const ids = await freeDifferenceTransferIds(prisma, scopeOfActor(A.citra));
+        expect(ids).toContain(await idOf(toBdg.slug));
+        expect(ids).not.toContain(await idOf(toSby.slug));
+    });
+
+    test("a system position with no scope limit gets the ids of every Warehouse", async () => {
+        const toBdg = await inTransit(A.ani, A.budi, A.ani);
+        const outside = await requested(A.sysA, A.sysA, cbb, fx.source);
+        await transfers.approveSend(outside.slug, { idempotency_key: key() }, A.sysB);
+        await transfers.send(outside.slug, { idempotency_key: key() }, A.sysB);
+
+        const ids = await freeDifferenceTransferIds(prisma, scopeOfActor(A.sysA));
+        expect(ids).toContain(await idOf(toBdg.slug));
+        expect(ids).toContain(await idOf(outside.slug));
+    });
+
+    test("an actor with an empty Warehouse scope gets [] without a query", async () => {
+        const noQuery = { $queryRaw: () => { throw new Error("no query expected for an empty scope"); } } as unknown as Prisma.DefaultPrismaClient;
+        expect(await freeDifferenceTransferIds(noQuery, { all: false, slugs: [] })).toEqual([]);
     });
 });

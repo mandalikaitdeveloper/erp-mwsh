@@ -1,6 +1,7 @@
 import { Prisma, type StockTransferReceiptStatus, type StockTransferResolutionKind, type StockTransferResolutionStatus, type StockTransferStatus } from "@prisma/client";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepReasonEnumDTO } from "@erp/shared/warehouse/next-step.schema";
+import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
 import { freeQty, scopeOfActor, slugInScope, type TransferActor, type TransferSide } from "./transfer.shared.js";
 
 // Next steps of one transfer (docs/modules/warehouse/ux-flow/flow.md → Next steps, BR16, N3). One table gives the steps
@@ -151,14 +152,21 @@ export function transferNextSteps(s: NextStepSnapshot, actor: NextStepActor): Wa
     });
 }
 
-/** The ids of IN_TRANSIT transfers with a line whose free difference is above 0 (the T6 condition). One query. */
-export async function freeDifferenceTransferIds(client: Prisma.DefaultPrismaClient): Promise<string[]> {
+/**
+ * The ids of IN_TRANSIT transfers with a line whose free difference is above 0 (the T6 condition), limited to the
+ * destination Warehouses in the actor's scope (RECEIVE is a destination step, SEC-1). One query. An empty scope returns [].
+ */
+export async function freeDifferenceTransferIds(client: Prisma.DefaultPrismaClient, scope: WarehouseScopeOfKeys): Promise<string[]> {
+    if (!scope.all && scope.slugs.length === 0) return [];
+    const warehouseScope = scope.all ? Prisma.empty : Prisma.sql`AND w.slug IN (${Prisma.join(scope.slugs)})`;
     const rows = await client.$queryRaw<Array<{ id: string }>>`
         SELECT DISTINCT t.id
         FROM stock_transfers t
         JOIN stock_transfer_items i ON i.transfer_id = t.id
+        JOIN warehouses w ON w.id = t.destination_warehouse_id
         WHERE t.status = 'IN_TRANSIT'
           AND i.sent_qty - i.received_qty - i.returned_qty - i.lost_qty - i.pending_qty > 0
+          ${warehouseScope}
     `;
     return rows.map((row) => row.id);
 }
@@ -168,8 +176,8 @@ export async function freeDifferenceTransferIds(client: Prisma.DefaultPrismaClie
  * condition, actor rule, and side scope (BR31). A transfer matches when one branch matches. No loop per row.
  */
 export async function myTasksWhere(client: Prisma.DefaultPrismaClient, actor: NextStepActor): Promise<Prisma.StockTransferWhereInput> {
-    const freeDifferenceIds = hasKey(actor, P.transferReceive) ? await freeDifferenceTransferIds(client) : [];
     const scope = scopeOfActor(actor);
+    const freeDifferenceIds = hasKey(actor, P.transferReceive) ? await freeDifferenceTransferIds(client, scope) : [];
     const branches: Prisma.StockTransferWhereInput[] = [];
     for (const step of STEPS) {
         if (!hasKey(actor, step.key)) continue;
