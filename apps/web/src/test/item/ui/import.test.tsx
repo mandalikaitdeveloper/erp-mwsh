@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemImportPreviewResponseSchema, ItemImportStatusSchema } from "@erp/shared/item/import/import.schema";
+import { ImportPreviewSection } from "@/features/item/import/components/import-preview-section";
 import { ItemImportPage } from "@/features/item/import/components/item-import-page";
 import { useActionItemImport, useItemImportPreview, useItemImportStatus } from "@/features/item/import/use.import";
 import { useItemImportSearch } from "@/features/item/import/use.import-search";
@@ -283,15 +284,42 @@ describe("permission gate of the execute action (ui.md, write)", () => {
 });
 
 describe("T17 import page wording, layout, and load failures (ui.md → Import page)", () => {
-  it("picks the file through a Pilih File button and keeps the native file input hidden", () => {
+  it("shows the file field as a visible labelled input of the shared Input primitive (FU01)", () => {
     renderRmImport();
 
     const input = screen.getByLabelText("File CSV") as HTMLInputElement;
-    const click = vi.spyOn(input, "click").mockImplementation(() => undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Pilih File" }));
+    expect(input.type).toBe("file");
+    expect(input.hidden).toBe(false);
+    expect(input.accept).toBe(".csv,text/csv");
+    expect(input.getAttribute("data-slot")).toBe("input");
+    expect(screen.queryByRole("button", { name: "Pilih File" })).toBeNull();
+  });
 
-    expect(input.hasAttribute("hidden")).toBe(true);
-    expect(click).toHaveBeenCalledTimes(1);
+  it("renders the preview in a DataTable with one body row per file row", async () => {
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "FO-NEW", result: "create" },
+      { row: 3, sku: "FO-AAA", result: "update" },
+    ]));
+    renderRmImport();
+    upload();
+    await screen.findByText("FO-NEW");
+
+    const skuCells = document.querySelectorAll("td[data-column-id='sku']");
+    expect(Array.from(skuCells).map((cell) => cell.textContent)).toEqual(["FO-NEW", "FO-AAA"]);
+  });
+
+  it("keeps the row element of a file row when the rows around it change (FT08)", () => {
+    const first = previewOf([
+      { row: 2, sku: "FO-NEW", result: "create" },
+      { row: 3, sku: "FO-AAA", result: "update" },
+    ]);
+    const second = previewOf([{ row: 3, sku: "FO-AAA", result: "update" }]);
+    const view = render(<ImportPreviewSection rows={first.rows} mode="update" />);
+    const before = rowOf("FO-AAA");
+
+    view.rerender(<ImportPreviewSection rows={second.rows} mode="update" />);
+
+    expect(rowOf("FO-AAA")).toBe(before);
   });
 
   it("offers the modes Perbarui (default) and Lewati under the label Mode Import", async () => {
@@ -320,7 +348,8 @@ describe("T17 import page wording, layout, and load failures (ui.md → Import p
     upload();
     await screen.findByText("FO-NEW");
 
-    expect(screen.getByRole("columnheader", { name: "Baris" }).className).toContain("text-right");
+    // The DataTable owns the th; the header text span carries the right alignment.
+    expect(within(screen.getByRole("columnheader", { name: "Baris" })).getByText("Baris").className).toContain("text-right");
     expect(within(rowOf("FO-NEW")).getAllByRole("cell")[0].className).toContain("text-right");
   });
 
