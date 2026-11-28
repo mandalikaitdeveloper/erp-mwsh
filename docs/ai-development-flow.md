@@ -79,7 +79,7 @@ starts from `staging` and opens its PR into `staging`, except `hotfix/` (§2.0.1
 |---|---|---|---|---|---|---|
 | `feature` | New module, endpoint, screen, field, filter, or flow ("tambah", "bikin fitur", "kita butuh") | `feature/` | `start-feature` → `feature-discovery` (Standard, Full) or `feature-plan` plan mini (Fast) | Fast, Standard, or Full | Roster except `Main executor` (§5), doc review, Ready stop, and start bundle on Fast | Roster (`start-feature` step 4) |
 | `bugfix` | Wrong behavior, an error, a failing test or CI job ("bug", "gagal", "kenapa 500", "data salah") | `bugfix/` | `bug-fix` (its plan mini holds the bug report) | Bug | Module docs, roster except `Main executor` (§5), doc review | Other model family, asked in the step 0 line |
-| `hotfix` | Production is broken now and cannot wait ("urgent", "prod down", "stok tidak bisa disimpan") | `hotfix/`, always from `main`; PR into `main`, then a back-merge into `staging` (§2.0.1) | `bug-fix`, smallest fix only | Bug | Module docs, roster except `Main executor` (§5), doc review, refactors | Other model family, review cap 2 (`bug-fix` §7) |
+| `hotfix` | Production bug: production is broken now and cannot wait ("prod down", "stok tidak bisa disimpan"). Urgent change: the user marks a change that must reach production before the next `staging` release (§2.0.2) | `hotfix/`, always from `main`; PR into `main`, then a back-merge into `staging` (§2.0.1) | Production bug: `bug-fix`, smallest fix only. Urgent change: the entry of its own job type | Production bug: Bug. Urgent change: the tier of its own job type | Production bug: module docs, roster except `Main executor` (§5), doc review, refactors. Urgent change: as its tier | Production bug: other model family, review cap 2 (`bug-fix` §7). Urgent change: as its job type and tier |
 | `refactor` | Same behavior, new structure or speed ("rapikan", "refactor", "pecah file", "lambat") | `refactor/` | The layer skill; the existing tests pass before and after | Fast; Standard when it touches the contract or more than one module; Full when it crosses modules with a contract change | As its tier | Roster (`start-feature` step 4) on Standard and Full |
 | `chore` | Dependency, toolchain, config, CI, or script change | `chore/` | Plan mini, Plan stop (§5), then `backend-verify` / `frontend-verify`, plus `bun run check:audit` | Fast | Module docs, roster except `Main executor` (§5), doc review | `none` unless the user asks |
 | `docs` | Docs, skills, or agent config only | `docs/` | Plan mini, Plan stop (§5), then edit | Fast | Build, app tests, roster except `Main executor` (§5) | Other model family when the change touches `.agents/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/ai-development-flow.md`, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (these steer every later job); `none` otherwise |
@@ -95,10 +95,12 @@ Detection rules:
    trigger changes its tier, not its branch. Before the next edit, run `start-feature` step 4
    (roster), then `feature-discovery`, `feature-design`, and `feature-plan`. Its plan mini
    becomes the discovery input.
-5. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`.
+5. "Urgent" alone does not make a `hotfix`. If production is not broken, ask the user: urgent
+   change (§2.0.2) or a normal job into `staging`.
+6. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`.
    It refuses `main` and `staging`, a branch without a prefix from this table, a name that is
    not kebab-case, and a wrong PR base (§2.0.1). The repo uses no Git hooks (§8.2).
-6. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
+7. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
 
 ### 2.0.1 Branch model
@@ -114,7 +116,7 @@ Two long-lived branches exist. They change only through a pull request.
 2. Release: after QA on the staging server, open one PR from `staging` into `main`. Merge it
    with a merge commit, never squash, so the history of `staging` stays an ancestor of `main`.
 3. Start a `hotfix/` branch from `main` and open its PR into `main`. After the merge, open a
-   back-merge PR from `main` into `staging`.
+   back-merge PR from `main` into `staging`. A `hotfix/` is a production bug or an urgent change (§2.0.2).
 4. To remove work from `main` that `staging` still needs, revert it on `main`. Then absorb the
    revert into `staging`:
    1. On a `chore/` branch from `staging`, run `git merge -s ours <revert sha>`.
@@ -130,6 +132,30 @@ Two long-lived branches exist. They change only through a pull request.
    may target `main`. A `hotfix/*` never targets `staging`.
 8. GitHub Free has no branch protection (`POLICY.md` → Enforcement layers). The GitHub default
    branch is `staging`, so a new PR targets `staging`. The manual merge rule is the binding control.
+
+### 2.0.2 Urgent change
+
+An urgent change is a feature, refactor, or bugfix that must reach production before the next
+`staging` release. It is not a production bug. It uses the `hotfix/` path into `main`.
+
+1. Only the user marks a change urgent. The agent never picks this path itself.
+2. Write the line `Urgent: <reason> (user, <date>)` in the plan and in the PR body.
+3. Use the `hotfix/` prefix and start the branch from `main`. Keep the entry skill, tier, and
+   gates of the change's own job type (§2.0 table).
+4. The branch holds no `staging`-only work. First run `git fetch origin main staging` and
+   `git rev-parse --verify origin/main && git rev-parse --verify origin/staging`; both must
+   exit 0. Then run `set -o pipefail` (bash and zsh), so a failed git query fails the check.
+   Both checks print `0` and exit 0:
+   - same commits: `comm -12 <(git rev-list origin/main..origin/staging | sort) <(git rev-list origin/main..HEAD | sort) | wc -l`
+   - same patches (a cherry-pick): `git cherry HEAD origin/staging origin/main | awk '/^-/{n++} END{print n+0}'`
+5. Work that started from `staging` moves its own commits onto `main` first. `<old base>` is the
+   parent of the first commit of the change. Check that `git log --oneline <old base>..HEAD`
+   lists only commits of the change. Then run `git rebase --onto origin/main <old base>`, rerun
+   the checks of item 4, and rerun the verify skill of its tier.
+6. The urgent change skips only the QA on the staging server. Every other gate of its tier applies.
+7. After the merge, open the back-merge PR from `main` into `staging` on the same day.
+8. Avoid a migration on this path. If one is needed, the plan names it. Rehearse the next release
+   on a database clone, because the older `staging` migrations then run after it.
 
 ### Tier
 
