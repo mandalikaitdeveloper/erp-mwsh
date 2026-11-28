@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { History, Pencil, Trash2 } from "lucide-react";
+import { History, Trash2 } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { ObjectPageBackLink, ObjectPageHeader } from "@/components/layout/object-page";
 import { Button } from "@/components/ui/button";
@@ -15,14 +15,12 @@ interface Props {
     warehouse: ResponseWarehouseDTO;
     isRemoving: boolean;
     isRestoring: boolean;
-    onEdit: () => void;
     onRemove: () => Promise<void>;
     onRestore: () => void;
-    onEditTolerance: () => void;
 }
 
-/** Object page header: title, status, page actions, and the key facts (floorplans.md → Object page). */
-export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onEdit, onRemove, onRestore, onEditTolerance }: Props) {
+/** Object page header: title, status, and "Hapus" or "Pulihkan" only (BR3). Edits live in the Informasi tab. */
+export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onRemove, onRestore }: Props) {
     const isTrashed = warehouse.deleted_at != null;
     return (
         <ObjectPageHeader
@@ -34,7 +32,7 @@ export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onEd
                 </StatusPill>
             }
             subtitle={<span className="font-mono">{warehouse.slug}</span>}
-            note={<WarehouseKeyFacts warehouse={warehouse} onEditTolerance={onEditTolerance} />}
+            note={<WarehouseKeyFacts warehouse={warehouse} />}
             actions={
                 <div className="flex shrink-0 items-center gap-2">
                     {isTrashed ? (
@@ -45,27 +43,20 @@ export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onEd
                             </Button>
                         </Can>
                     ) : (
-                        <>
-                            <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]}>
-                                <Button variant="outline" size="sm" onClick={onEdit}>
-                                    <Pencil aria-hidden="true" /> Ubah
-                                </Button>
-                            </Can>
-                            <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]}>
-                                <ConfirmDialog
-                                    trigger={
-                                        <Button variant="outline" size="sm" disabled={isRemoving} className="text-destructive hover:bg-destructive/10 hover:text-destructive">
-                                            <Trash2 aria-hidden="true" /> Hapus
-                                        </Button>
-                                    }
-                                    title={`Hapus gudang ${warehouse.name}?`}
-                                    description="Gudang pindah ke Sampah. Anda masih bisa memulihkannya dari tampilan Sampah di Daftar Gudang."
-                                    confirmLabel="Hapus"
-                                    variant="destructive"
-                                    onConfirm={onRemove}
-                                />
-                            </Can>
-                        </>
+                        <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]}>
+                            <ConfirmDialog
+                                trigger={
+                                    <Button variant="outline" size="sm" disabled={isRemoving} className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+                                        <Trash2 aria-hidden="true" /> Hapus
+                                    </Button>
+                                }
+                                title={`Hapus gudang ${warehouse.name}?`}
+                                description="Gudang pindah ke Sampah. Anda masih bisa memulihkannya dari tampilan Sampah di Daftar Gudang."
+                                confirmLabel="Hapus"
+                                variant="destructive"
+                                onConfirm={onRemove}
+                            />
+                        </Can>
                     )}
                 </div>
             }
@@ -74,31 +65,16 @@ export function WarehouseDetailHeader({ warehouse, isRemoving, isRestoring, onEd
     );
 }
 
-interface KeyFactsProps {
-    warehouse: ResponseWarehouseDTO;
-    onEditTolerance: () => void;
-}
-
-/** The facts a user checks first: what the Warehouse holds, its stock role, and its opname tolerance. */
-function WarehouseKeyFacts({ warehouse, onEditTolerance }: KeyFactsProps) {
+/** The facts a user checks first: what the Warehouse holds, its stock role, and its opname tolerance (text only, BR3). */
+function WarehouseKeyFacts({ warehouse }: { warehouse: ResponseWarehouseDTO }) {
     const isStandard = warehouse.stock_role === "STANDARD";
-    const isTrashed = warehouse.deleted_at != null;
     return (
         <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:flex sm:flex-wrap">
             <KeyFact label="Tipe">{warehouse.type.map((type) => WAREHOUSE_TYPE_LABELS[type]).join(", ")}</KeyFact>
             <KeyFact label="Peran Stok">{WAREHOUSE_STOCK_ROLE_LABELS[warehouse.stock_role] ?? warehouse.stock_role}</KeyFact>
             {isStandard && (
                 <KeyFact label="Toleransi SO">
-                    <span className="inline-flex items-center gap-1.5">
-                        <span className="tabular-nums">{formatQuantity(warehouse.opname_tolerance_pct, 2)} %</span>
-                        {!isTrashed && (
-                            <Can perm={PERMISSIONS.warehouse.opnameTolerance}>
-                                <Button type="button" variant="link" size="xs" className="h-auto px-0 text-xs" onClick={onEditTolerance}>
-                                    Ubah Toleransi
-                                </Button>
-                            </Can>
-                        )}
-                    </span>
+                    <span className="tabular-nums">{formatQuantity(warehouse.opname_tolerance_pct, 2)} %</span>
                 </KeyFact>
             )}
         </dl>

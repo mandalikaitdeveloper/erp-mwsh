@@ -9,6 +9,7 @@ import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { outletQueries } from "./outlet.queries";
 import * as outletService from "./outlet.service";
 import type {
+    RequestOutletCreateDTO,
     RequestOutletDTO,
     ResponseOutletDTO,
     QueryOutletDTO,
@@ -76,7 +77,7 @@ export function useOutletForm() {
     const setNotif = useSetAtom(notificationAtom);
     const invalidate = useInvalidateOutletCaches();
 
-    const create = useMutation<ResponseOutletDTO, ApiClientError, RequestOutletDTO>({
+    const create = useMutation<ResponseOutletDTO, ApiClientError, RequestOutletCreateDTO>({
         mutationKey: ["outlets", "create"],
         mutationFn: (body) => outletService.create(body),
         onSuccess: () => {

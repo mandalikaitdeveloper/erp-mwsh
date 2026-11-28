@@ -34,15 +34,12 @@ afterEach(() => {
 });
 
 describe("WarehouseRowActions", () => {
-    test("puts Ubah first and the destructive Hapus last behind a separator", async () => {
-        const onEdit = vi.fn();
-        renderActions({ onEdit, onDelete: vi.fn() });
+    test("AC6: offers only Hapus Gudang and never Ubah Gudang, which the Informasi tab owns (BR5)", async () => {
+        renderActions({ onDelete: vi.fn() });
         const menu = await openMenu();
-        const remove = menu.getByRole("menuitem", { name: "Hapus Gudang" });
-        expect(menu.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Ubah Gudang", "Hapus Gudang"]);
-        expect(menu.getByRole("separator").nextElementSibling).toBe(remove);
-        fireEvent.click(menu.getByRole("menuitem", { name: "Ubah Gudang" }));
-        expect(onEdit).toHaveBeenCalledExactlyOnceWith("gudang-pusat");
+        expect(menu.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Hapus Gudang"]);
+        expect(menu.queryByRole("menuitem", { name: /ubah gudang/i })).toBeNull();
+        expect(menu.queryByRole("separator")).toBeNull();
     });
 
     test("deletes only after the confirmation names the Warehouse", async () => {
@@ -58,7 +55,7 @@ describe("WarehouseRowActions", () => {
 
     test("shows a direct Pulihkan button in Sampah without a confirmation", () => {
         const onRestore = vi.fn();
-        renderActions({ isTrashMode: true, onRestore, onEdit: vi.fn(), onDelete: vi.fn() });
+        renderActions({ isTrashMode: true, onRestore, onDelete: vi.fn() });
         expect(screen.queryByRole("button", TRIGGER)).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Pulihkan" }));
         expect(onRestore).toHaveBeenCalledExactlyOnceWith("gudang-pusat");

@@ -56,13 +56,11 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onT
                 warehouse={warehouse}
                 isRemoving={remove.isPending}
                 isRestoring={restore.isPending}
-                onEdit={() => setEditOpen(true)}
                 onRemove={async () => {
                     await remove.mutateAsync(slug);
                     void navigate({ to: "/warehouse" });
                 }}
                 onRestore={() => restore.mutate(slug, { onSuccess: () => void navigate({ to: "/warehouse" }) })}
-                onEditTolerance={() => setToleranceOpen(true)}
             />
 
             <Tabs value={activeTab} onValueChange={(value) => onTabChange(value as WarehouseDetailTab)} className="gap-4">
@@ -92,7 +90,11 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onT
                     <WarehouseNetworkSection warehouse={warehouse} />
                 </TabsContent>
                 <TabsContent value="info">
-                    <WarehouseInfoSection warehouse={warehouse} />
+                    <WarehouseInfoSection
+                        warehouse={warehouse}
+                        onEdit={() => setEditOpen(true)}
+                        onEditTolerance={() => setToleranceOpen(true)}
+                    />
                 </TabsContent>
             </Tabs>
 
