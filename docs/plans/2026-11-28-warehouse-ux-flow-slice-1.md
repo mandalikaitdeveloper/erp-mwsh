@@ -225,5 +225,6 @@ does not change), no new permission key.
 | final r1 | – | codex:gpt-6-luna medium | 6ace4da77 | QA-fix delta + QA final review | 0 | REVISE: F1 medium (report head and AC33 row) accepted → 397cfedb1; F2 medium (BR13–BR22) rejected: slice 2 scope; code delta no finding; `...-final-r1.md` |
 | merge main | – | claude:claude-opus-5-5 | → 5858d77c2 | `git merge origin/main` | 0 | conflict in `docs/lessons/README.md` only; our lesson renumbered L333 → L346 (main took L333; L280) |
 | final verify | – | claude:claude-opus-5-5 | 5858d77c2 | check:bun; api gate; shared gate (2035); parity --strict; api test (8378 pass); test:migration (428 pass); web gate (4043); web test:ui (2985); verify-greps; check:security (base merge-base) | 0 | all green; security-quality PASS (107 files, 2 scopes); no grep hit |
+| final r2 | – | codex:gpt-6-luna medium | 056009e8b | QA report delta | 0 | APPROVED; `...-final-r2.md` |
 
 Lessons: L346 (second writer of a shared table: list every writer's locks, foreign key locks included). Ledger rows with a failed command or an accepted review finding without a new lesson: the haiku pipe and skill-read slips (covered by L110 and the spec rule), the Codex medium stops (main's L333), the column default (Q1, one-off: the table id rule is now in ui.md) — no lesson.
