@@ -185,7 +185,9 @@ each position self-reviews its output, hands it off, and stops. At every session
 tree, and the git email gives this session's positions. Refuse work of any other
 position; a user instruction does not override it (`docs/team.md` → Position guard). An
 unregistered email stays read-only. `QA` runs the final review: black box, white box, and the
-QA report in `docs/qa/`. `bun run team:queue --mine` lists the work waiting for you.
+QA report in `docs/qa/`. `bun run team:queue --mine` lists the work waiting for you. A holder of
+several positions gets a question at each boundary on Standard and Full. Each holder chooses its
+own roster at its phase start (`docs/team.md` → Position boundary).
 
 ### Fast path
 

@@ -94,7 +94,8 @@ Detection rules:
    `start-feature` step 4. Escalation: a `bugfix` or `refactor` that hits a Standard or Full
    trigger changes its tier, not its branch. Before the next edit, run `start-feature` step 4
    (roster), then `feature-discovery`, `feature-design`, and `feature-plan`. Its plan mini
-   becomes the discovery input.
+   becomes the discovery input. In team mode, step 4 asks only `Positions` and `GitHub tracking`;
+   each holder asks its own roster at its phase start (`docs/team.md` → Position boundary).
 5. "Urgent" alone does not make a `hotfix`. If production is not broken, ask the user: urgent
    change (§2.0.2) or a normal job into `staging`.
 6. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`.
@@ -171,7 +172,9 @@ two tiers, choose the higher one and say why.
 | **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | `feature-discovery` to Ready, then the complete `docs/modules/<module>/` | Full plan | DESIGN review, then PLAN review | Contract lock, then security and code review per track, then verify |
 | **Bug** | Unexpected behavior | The bug report in the plan mini: symptom, repro, expected result with its source (the user confirms it when no doc or test states it), root cause, fix | Plan mini with the failing test as T1 | None | Security and code review (`bug-fix` §7); escalate to Standard or Full when the fix hits their triggers |
 
-A plan mini with a fourth task or a second track escalates the tier (§2.0 rule 4). Every tier
+A plan mini with a fourth task escalates the tier (§2.0 rule 4). In solo mode a second track
+escalates it too. In team mode a plan mini may hold one `be` and one `fe` track, with at most 3
+tasks and no Standard trigger (`docs/team.md` → Position boundary → Plan mini author). Every tier
 renders its design and plan on the design board before work starts (`design-board`).
 Documentation-only and skill-only changes use the Fast tier and run no build or app test.
 
@@ -299,9 +302,13 @@ executor rule still applies.
 `Main executor` runs the contract track, or the only track. Each other track (`be`, `fe`,
 `be-<module>`) gets its own question. In solo mode one `Main executor` may run the contract and
 the `be` track together. In team mode the contract track belongs to `ARC` and `be` to `BE`: ask
-them as two questions, also when one holder holds both positions. Ask in `start-feature` step 4 (Standard, Full) or in the
-Plan stop (Fast, Bug). A track the plan does not have gets no question. A plan mini has one
-track, so it has no `Parallel executors` field; a second track escalates the tier (§2.0 rule 4).
+them as two questions, also when one holder holds both positions. Ask in `start-feature` step 4
+(Standard, Full) or in the Plan stop (Fast, Bug). In team mode on Standard and Full, each holder
+asks its own track at the start of its phase (`docs/team.md` → Position boundary → Roster per
+position). A single-holder job asks every track at the start. A track the plan does not have
+gets no question. In solo mode a plan mini has one track and no `Parallel executors` field,
+and a second track escalates the tier (§2.0 rule 4). In team mode a plan mini may hold a `be`
+and an `fe` track (§2.0). Each track gets its own question at the Plan stop.
 
 - Ask each track as a choice (Claude Code: `AskUserQuestion`; else a numbered list). The options
   are the detected `agent:model` values. One option may be marked as the recommendation.
@@ -321,7 +328,8 @@ the work of another position. A session acts only for the positions of its git e
 (`bun run team:whoami` reads them at the PR base of the branch; `docs/team.md` → Position guard). The
 plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
 scope: stop and report the hand-off (next position and its holder). A holder of several
-positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`.
+positions gets the boundary question at the end of each phase on Standard and Full. The question,
+the holder choice, and the parallel `be` and `fe` option are in `docs/team.md` → Position boundary.
 
 Between the stops, the gates do not wait for the user. A security finding gets its disposition
 and its fix. The CODE review loop runs until `APPROVED`
