@@ -7,9 +7,10 @@ export const warehouseMyTasksKeys = {
 };
 
 export const myTasksQueries = {
-    count: () =>
+    // The pathname in the key makes each page change a new query, so the count refetches (A3, N10).
+    count: (pathname: string) =>
         queryOptions({
-            queryKey: [...warehouseMyTasksKeys.all, "count"],
+            queryKey: [...warehouseMyTasksKeys.all, "count", pathname],
             queryFn: () => myTasksService.count(),
         }),
 };

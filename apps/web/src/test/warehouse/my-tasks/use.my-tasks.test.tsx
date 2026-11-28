@@ -137,6 +137,42 @@ describe("useMyTasksCount (AC22, BR17)", () => {
         route.pathname = "/warehouse";
     });
 
+    it("A3 keys the count by pathname, so the new page reads its own cache entry", async () => {
+        route.pathname = "/warehouse";
+        vi.mocked(myTasksService.count).mockResolvedValue({ transfer: 1 });
+        const { queryClient, wrapper } = makeWrapper();
+
+        const { result, rerender } = renderHook(() => useMyTasksCount(true), { wrapper });
+        await waitFor(() => expect(result.current.transfer).toBe(1));
+
+        route.pathname = "/warehouse/stock-opname";
+        rerender();
+
+        await waitFor(() => expect(myTasksService.count).toHaveBeenCalledTimes(2));
+        expect(queryClient.getQueryData(["warehouse.my-tasks", "count", "/warehouse/stock-opname"])).toEqual({
+            transfer: 1,
+        });
+        route.pathname = "/warehouse";
+    });
+
+    it("A3 keeps the last count while the count for the next pathname loads (no badge flicker)", async () => {
+        route.pathname = "/warehouse";
+        vi.mocked(myTasksService.count)
+            .mockResolvedValueOnce({ transfer: 1 })
+            .mockReturnValueOnce(new Promise(() => undefined));
+        const { wrapper } = makeWrapper();
+
+        const { result, rerender } = renderHook(() => useMyTasksCount(true), { wrapper });
+        await waitFor(() => expect(result.current.transfer).toBe(1));
+
+        route.pathname = "/warehouse/stock-opname";
+        rerender();
+
+        await waitFor(() => expect(myTasksService.count).toHaveBeenCalledTimes(2));
+        expect(result.current.transfer).toBe(1);
+        route.pathname = "/warehouse";
+    });
+
     it("A3 makes no request on a pathname change while the actor lacks a read key", () => {
         route.pathname = "/warehouse";
         const { wrapper } = makeWrapper();
