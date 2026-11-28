@@ -108,3 +108,20 @@ Findings:
 Coverage: Meninjau delta 57e59069b..420d7a1a2 saja; memverifikasi s4 F1 dan s5 F1–F4 terhadap kode dan tes baru; memeriksa FU01, FU04, FT08, FS*, docs/DESIGN.md, import-pipeline, dan testing policy.
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi; tidak melakukan pemeriksaan browser.
 
+
+## T27 (added task, slice 1 item import page)
+
+- Reviewed SHA: a29e211f1 (delta `git diff a8103a94a..a29e211f1`, 3 files)
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_2e2cf567bd3e`; review worktree clean before and after
+- Verdict: **APPROVED** (0 open)
+
+## worker_done msg_2f9ba2a2be17 ctx_2e2cf567bd3e CODE review approved: item issuance T27
+Verdict: APPROVED
+Summary: [Certain] Delta T27 mengganti input file tersembunyi dengan Input berlabel yang terlihat dan tabel preview dengan DataTable. Identitas baris memakai nomor baris file, dan tidak ada temuan terbuka.
+
+Findings:
+- None.
+
+Coverage: Memeriksa seluruh delta T27, konteks review s5 r1, FU01, FT08, FU04, FU09, aturan DS terkait kontrol native dan tabel, import-pipeline frontend dan anti-pattern, testing policy, serta BR10/BR23/BR24 dan AC12/AC25/AC26. Memeriksa bahwa unduh template, batas CSV, teks label/mode/hasil, tampilan error preview, dan pemetaan baris tetap ada; tes menguji primitive Input, isi DataTable, identitas DOM untuk baris stabil, dan alignment nomor baris.
+Limitations: Tidak menjalankan tes, gate, atau pemeriksaan browser sesuai instruksi; mengandalkan bukti worker yang diberikan untuk test:ui dan web gate.
+
