@@ -117,7 +117,7 @@ does not change), no new permission key.
 - GitHub tracking: yes
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
-- QA report: `docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md` (README QA scope, AC1–AC14 and BR1–BR12 for this slice)
+- QA report: `docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md` (README → Acceptance criteria → QA scope, slice 1: black box AC1–AC14, white box BR1–BR12)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
@@ -138,3 +138,4 @@ does not change), no new permission key.
 | DESIGN r1 | – | codex:gpt-6-luna high | 962817b88 | Orca worker, review worktree | 0 | REVISE: F1 high (lock order), F2 medium (AC14); both accepted, fixed in 715a1e89d; `docs/reviews/2026-11-28-warehouse-ux-flow-design-r1.md` |
 | DESIGN r2 | – | codex:gpt-6-luna high | 715a1e89d | Orca worker, delta | 0 | APPROVED (restated verdict line); `docs/reviews/2026-11-28-warehouse-ux-flow-design-r2.md` |
 | design change | – | claude:claude-opus-5-5 | 5e76364d0 → (plan commit) | – | – | `UNIQUE (outlet_id, priority)` dropped: `apps/api/src/test/integration/outlet.routes.test.ts:79-82` proves the equal-priority tie-break of `apps/api/src/modules/integration/outlet/outlet.service.ts:14`; reviewed in the PLAN review as a design delta |
+| PLAN r1 | – | codex:gpt-6-luna high | 6619757e6 | Orca worker, plan + design delta | 0 | REVISE: F1 high (QA scope vs README); accepted, README QA scope split per slice; `docs/reviews/2026-11-28-warehouse-ux-flow-slice-1-plan-r1.md` |

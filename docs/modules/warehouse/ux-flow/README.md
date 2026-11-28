@@ -198,7 +198,9 @@ Cakupan `gfg-bdg`); Dedi (Staf Gudang, Cakupan `gfg-bdg`). Both approval switche
 | AC28 | BR21 | Given SO-1 (AC26), when Ani opens SO-1, then the card reads that the approval waits for Kepala Gudang of Pusat SBY, with no action button | `/warehouse/stock-opname/<SO-1>` | UI test |
 | AC29 | BR22 | Given Budi on Detail Gudang Pusat SBY with SO-1 active, when Budi opens the tab Stock Opname, then SO-1 shows at the top with its card, and "Rencanakan Opname" shows. Given Kandangan in the trash, then the tab is not shown | `/warehouse/gfg-sby` | UI test |
 
-QA scope: report needed: black box AC1–AC29 (screens and endpoints change), white box BR1–BR22.
+QA scope: report needed (screens and endpoints change), one report per slice (Ready stop delivery):
+slice 1 → black box AC1–AC14, white box BR1–BR12 (`docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md`);
+slice 2 → black box AC15–AC29, white box BR13–BR22 (its own report with the slice 2 plan).
 
 ## Abuse cases
 
