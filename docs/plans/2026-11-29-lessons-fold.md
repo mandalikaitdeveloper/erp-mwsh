@@ -48,9 +48,18 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | c820cd496 → 480b375fa | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | 27 rows folded, every owner cites its id; `lessons: ok` (1 active: L348) |
+| review r1 | T2 | codex:gpt-6-luna high | a3959a097 (same patch as 480b375fa) | `codex exec -s read-only` | 0 | REVISE, F1 medium accepted: `docs/reviews/2026-11-29-lessons-fold-design-r1.md` |
+| fix | T2 | claude:opus-5.5 | 480b375fa → 731474d13 | move the L347 line after the Plan stop | 0 | — |
+| review r2 | T2 | codex:gpt-6-luna high | b961f8e88 (same patch as 731474d13) | `codex exec -s read-only` (delta) | 0 | APPROVED: `docs/reviews/2026-11-29-lessons-fold-design-r2.md` |
+| verify | T2 | claude:opus-5.5 | b961f8e88 | `bun run check:plan-gate` | 1 | the fold edited skills before an approved plan mini existed; branch rebuilt on `docs/schema-rule-revision` with this plan first (c820cd496); no twin lesson: L347 covers it, and the `lessons-learned` Fold step now cites L347 (3bd568abb) |
+| review r3 | T2 | codex:gpt-6-luna high | 3bd568abb | `codex exec -s read-only` (delta) | 0 | APPROVED: `docs/reviews/2026-11-29-lessons-fold-design-r3.md` |
+| self-review ARC | T2 | claude:opus-5.5 | 3bd568abb | plan mini checklist (`feature-plan`); `check:plan-gate`, `check:workflow`, `lessons.ts check` | 0 | plan-gate ok; workflow 0 error; lessons ok |
 
 ## Record
 
 QA report: n/a — documentation-only change, no endpoint, screen, or form change.
 
-Lessons: PENDING
+Verify: documentation-only change, so no build or tests run (`AGENTS.md` → Testing policy).
+
+Lessons: none new — the plan-gate failure is a case of L347; the Fold step of `lessons-learned` now cites it.
