@@ -82,8 +82,9 @@ Pusat SBY gfg-sby | Finished Goods | Standard | 0 | 1 gudang · 8 outlet | 1 | �
 | Row action menu (Aktif) | "Hapus Gudang" only; no "Ubah Gudang" | `DELETE /api/app/warehouse/:slug` after a confirm | `warehouse:delete` + `warehouse:read` | AC6 |
 | Row action (Sampah) | "Pulihkan" | `PATCH /api/app/warehouse/restore/:slug` | `warehouse:restore` + `warehouse:read` | – |
 
-The column settings are stored per table id; the new default hides the three columns for a user
-without a saved setting. A saved setting from before keeps its choice.
+The column settings are stored per table id. The table stores its first state on the first render, so every user who
+opened the list before has a saved setting; the active list therefore uses a new table id, and each user gets the new
+default once (live QA Q1).
 
 ### Detail Gudang `/warehouse/$slug` — header and tabs (slice 1, tab Stock Opname in slice 2)
 

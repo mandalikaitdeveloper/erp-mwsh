@@ -83,7 +83,7 @@ Berikutnya" shows the user's own steps. The detail holds every open step.
 
 | Code | Status | When | Message (Indonesian, names each item) |
 |---|---|---|---|
-| `WAREHOUSE_OUTLET_SUPPLY_INVALID` | 400 | the Warehouse is not `FINISH_GOODS`, or it is in the trash; an Outlet slug is missing or deleted; a removal leaves an Outlet with no Warehouse; an addition gives an Outlet a twenty-first Warehouse | "Outlet O1 hanya disuplai gudang ini. Tambahkan gudang lain di form Outlet dulu." / "Outlet O3 sudah punya 20 gudang pemasok." / "Gudang Kandangan bukan gudang Finished Goods." |
+| `WAREHOUSE_OUTLET_SUPPLY_INVALID` | 400 | the Warehouse is not `FINISH_GOODS`, or it is in the trash; an Outlet slug is missing or deleted; a removal leaves an Outlet with no Warehouse; an addition gives an Outlet a twenty-first Warehouse | "Outlet O1 hanya disuplai gudang ini. Tambahkan outlet ini di Detail Gudang lain lebih dulu, lalu lepas dari gudang ini." / "Outlet O3 sudah punya 20 gudang pemasok." / "Gudang Kandangan bukan gudang Finished Goods." |
 
 ## Activity log
 
