@@ -168,6 +168,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                         <div className="flex flex-col gap-1.5">
                             <span id="warehouse-type-label" className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
                                 Tipe Gudang
+                                <span className="text-destructive ml-1">*</span>
                             </span>
                             <div role="group" aria-labelledby="warehouse-type-label" className="flex flex-col gap-2">
                                 {WAREHOUSE_TYPE.map((t) => (
@@ -191,6 +192,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                         <div className="flex flex-col gap-1.5">
                             <span id="warehouse-stock-role-label" className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
                                 Peran Stok
+                                <span className="text-destructive ml-1">*</span>
                             </span>
                             <ToggleGroup
                                 type="single"

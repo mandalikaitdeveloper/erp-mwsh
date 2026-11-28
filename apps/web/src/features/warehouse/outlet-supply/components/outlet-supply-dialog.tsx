@@ -100,7 +100,7 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
                             onChange={(next) => form.setValue("primary_outlet_slugs", primarySlugs.filter((slug) => next.includes(slug)))}
                         />
                         {rows.length > 0 ? (
-                            <ul aria-label="Outlet terpilih" className="flex flex-col divide-y rounded-md border">
+                            <ul aria-label="Outlet terpilih" className="flex max-h-56 flex-col divide-y overflow-y-auto rounded-md border">
                                 {rows.map((row) => (
                                     <li key={row.slug} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                                         <div className="min-w-0">
@@ -119,7 +119,7 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
                                                 Akan jadi utama
                                             </Button>
                                         ) : row.priority !== 1 ? (
-                                            <Button type="button" variant="link" size="sm" className="shrink-0" onClick={() => markPrimary(row.slug)}>Jadikan utama</Button>
+                                            <Button type="button" variant="link" size="sm" className="shrink-0" aria-label={`Jadikan utama ${row.name}`} onClick={() => markPrimary(row.slug)}>Jadikan utama</Button>
                                         ) : null}
                                     </li>
                                 ))}

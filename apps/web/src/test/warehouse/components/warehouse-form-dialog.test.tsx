@@ -42,6 +42,14 @@ afterEach(() => {
 });
 
 describe("WarehouseFormDialog (F6)", () => {
+    it("DS-O01: Tipe Gudang and Peran Stok carry the same required mark as Nama Gudang (Q3)", () => {
+        renderEdit(BASE_WAREHOUSE);
+        const requiredMark = (labelId: string) => document.getElementById(labelId)?.querySelector("span.text-destructive")?.textContent;
+        expect(document.querySelector('label[for="name"]')?.querySelector("span.text-destructive")?.textContent).toBe("*");
+        expect(requiredMark("warehouse-type-label")).toBe("*");
+        expect(requiredMark("warehouse-stock-role-label")).toBe("*");
+    });
+
     it("opens the edit dialog with the title Ubah Data Gudang", () => {
         renderEdit(BASE_WAREHOUSE);
         expect(screen.getByRole("heading", { name: "Ubah Data Gudang" })).toBeDefined();
