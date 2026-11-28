@@ -372,3 +372,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L342 | 2026-11-28 | tooling | When an Orca browser click changes nothing, focus the button and press Enter; an overlay may cover it. | orca, browser, click, overlay, focus, keypress, Enter, side panel, footer | active |
 | L343 | 2026-11-28 | review | When an Orca CODE reviewer stops twice unread, rerun the slice on the cli reviewer row with a saved diff. | orca, codex, luna, medium, reviewer, BLOCKED, cli, diff, code review | active |
 | L344 | 2026-11-26 | tooling | Run bun run check:bun before bun install and the baseline; an older Bun cannot read bun.lock. | bun, pin, check:bun, bun.lock, lockfile, baseline, worktree, install, jose | active |
+| L345 | 2026-11-28 | database | Before a benchmark fixture fixes rows per key, measure that density on real data and cite it. | benchmark, fixture, density, fg_stocks, skew, real data, false candidate | active |

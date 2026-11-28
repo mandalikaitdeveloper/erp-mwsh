@@ -164,3 +164,24 @@ still runs, and it is a no-op when the size is already loaded.
 - First report: `docs/benchmarks/2026-11-28-phase-2/2026-11-28-large-data.md` (run r7, after the CODE review r1 fixes). Every threshold
   row passed at 1,000,000 rows, c=10. The FG stock cost is API CPU: about 6,800 `fg_stocks` rows
   decoded, mapped, and pivoted per page; the `http` transport gave the same latency.
+
+## Amendment 1 (2026-11-28): realistic `fg_stocks` density
+
+Trigger: #517. The fixture of ADR 0014 §4 put a `fg_stocks` row in every location and condition for
+every item: 340 rows per item and month over 170 locations. The development database holds 2.3–4.0
+rows per FG and month (maximum 4) and 41 active locations (9 warehouses, 32 outlets; read-only query,
+2026-11-28). The FG stock list therefore decoded about 6,800 rows per page in the benchmark and
+about 70 on real data, and the report listed a cost that real data does not have.
+
+Decision (plan `docs/plans/2026-11-28-realistic-stock-fixture.md`):
+
+- Default parents: 41 locations, 9 of them warehouses (were 170 and 20).
+- `fg_stocks`: each item and month holds 2 locations × 2 conditions = 4 rows. Slot `k` of item `i`
+  sits at location `(i + k × ⌊L / 2⌋) mod L`; the hot item keeps its GOOD row at `bench-loc-000`.
+
+Effect at 1,000,000 rows (in-process, same instance): the `fg_stocks` query of a list page reads 80
+rows (was 6,800); `fg-stock:list-page-1` p50 at c=25 is 8.8 ms (run r7: 171 ms). The FG stock cases
+stay on the BR8 candidate list only through the ratio trigger: the `finish_goods` count reads the
+2,000 fixture items (0.1 ms), a fixed number that does not grow with the size step. Reports before
+this amendment use the dense fixture; do not compare their FG stock rows with later runs.
+
