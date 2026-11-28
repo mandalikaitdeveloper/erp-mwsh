@@ -28,6 +28,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         name: 'viewport',
         content: 'width=device-width, initial-scale=1',
       },
+      // Browser translation replaces React text nodes and crashes later updates (removeChild).
+      {
+        name: 'google',
+        content: 'notranslate',
+      },
       {
         title: `${appEnv.titlePrefix}${brand.name} — Dashboard`,
       },
@@ -50,7 +55,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className="overflow-hidden">
+    <html lang="id" translate="no" suppressHydrationWarning className="overflow-hidden">
       <head>
         <HeadContent />
       </head>
