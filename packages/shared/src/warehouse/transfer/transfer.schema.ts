@@ -16,6 +16,7 @@ import {
   StockReasonSchema,
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { WarehouseNextStepsSchema } from "../next-step.schema.js";
 
 // Warehouse transfer contract (docs/modules/warehouse/transfer/api.md). Lines are identified by
 // `item_slug` + `stock_condition` at create, and by `line_id` after that. The server computes every
@@ -40,6 +41,12 @@ export const STOCK_TRANSFER_STATUS_GROUPS = [
 ] as const;
 export const StockTransferStatusGroupEnumSchema = z.enum(STOCK_TRANSFER_STATUS_GROUPS, { error: "Kelompok status tidak valid" });
 export type StockTransferStatusGroupEnumDTO = z.infer<typeof StockTransferStatusGroupEnumSchema>;
+
+// Slice 2 (ux-flow BR16, C4): the list also takes `status_group=my_tasks`, the transfers with a next step
+// the actor can take. It is a filter, not a status group: the seven groups above stay a closed list.
+export const STOCK_TRANSFER_LIST_VIEWS = [...STOCK_TRANSFER_STATUS_GROUPS, "my_tasks"] as const;
+export const StockTransferListViewEnumSchema = z.enum(STOCK_TRANSFER_LIST_VIEWS, { error: "Kelompok status tidak valid" });
+export type StockTransferListViewEnumDTO = z.infer<typeof StockTransferListViewEnumSchema>;
 
 export const STOCK_TRANSFER_SORT_KEYS = ["created_at", "document_number"] as const;
 export const STOCK_TRANSFER_PRINT_KINDS = ["PACKING_LIST", "DELIVERY_NOTE", "RECEIPT_PROOF", "DIFFERENCE_REPORT"] as const;
@@ -237,6 +244,8 @@ export const ResponseStockTransferSchema = z.object({
   receipts: z.array(ResponseStockTransferReceiptSchema).optional(),
   resolutions: z.array(ResponseStockTransferResolutionSchema).optional(),
   timeline: z.array(ResponseStockTransferEventSchema).optional(),
+  // Slice 2 (ux-flow C4, C5): a list row holds the steps the actor can take now; the detail holds every open step.
+  next_steps: WarehouseNextStepsSchema.optional(),
   // Mutation responses: true when an idempotent replay returns the first result.
   replayed: z.boolean().optional(),
 });
@@ -245,7 +254,7 @@ export type ResponseStockTransferDTO = z.infer<typeof ResponseStockTransferSchem
 // ─── Query / Param ───────────────────────────────────────────────────────────
 export const QueryStockTransferSchema = withListWindow(z.object({
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
-  status_group: StockTransferStatusGroupEnumSchema.optional(),
+  status_group: StockTransferListViewEnumSchema.optional(),
   entity_type: MovementEntityTypeEnumSchema.optional(),
   source_warehouse: StockSlugSchema.optional(),
   destination_warehouse: StockSlugSchema.optional(),
@@ -322,6 +331,8 @@ export const ResponseStockTransferListSchema = z.object({
     in_transit: z.number().int().nonnegative(),
     completed: z.number().int().nonnegative(),
     cancelled: z.number().int().nonnegative(),
+    // Slice 2 (ux-flow C4): the total of `status_group=my_tasks`. Not a status group: no "Semua" sum counts it.
+    my_tasks: z.number().int().nonnegative().optional(),
   }),
 });
 export type ResponseStockTransferListDTO = z.infer<typeof ResponseStockTransferListSchema>;

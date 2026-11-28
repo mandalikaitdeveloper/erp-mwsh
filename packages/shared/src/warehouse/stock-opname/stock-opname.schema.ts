@@ -15,6 +15,7 @@ import {
   StockReasonSchema,
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { WarehouseNextStepsSchema } from "../next-step.schema.js";
 
 // Wire contract of the warehouse stock opname (docs/modules/warehouse/stock-opname/api.md).
 // Every write body is strict: a field the server computes (status, tolerance_pct, system_qty) is a 422 (AB1, AB9).
@@ -124,10 +125,17 @@ export type RequestStockOpnameToleranceDTO = z.infer<typeof RequestStockOpnameTo
 // ─── Query / Param ──────────────────────────────────────────────────────
 export const STOCK_OPNAME_SORT_KEYS = ["document_number", "scheduled_on", "stock_period", "status", "updated_at"] as const;
 
+// Slice 2 (ux-flow BR20, C6): `my_tasks` = the opnames with a next step the actor can take now; `active` =
+// COUNTING, COUNTED, or WAITING_APPROVAL. No default: a request without `view` keeps its meaning.
+export const STOCK_OPNAME_LIST_VIEWS = ["my_tasks", "active"] as const;
+export const StockOpnameListViewEnumSchema = z.enum(STOCK_OPNAME_LIST_VIEWS, { error: "Tampilan daftar tidak valid" });
+export type StockOpnameListViewEnumDTO = z.infer<typeof StockOpnameListViewEnumSchema>;
+
 export const QueryStockOpnameSchema = withListWindow(z.object({
   search: searchText(50),
   warehouse: StockSlugSchema.optional(),
   status: StockOpnameStatusEnumSchema.optional(),
+  view: StockOpnameListViewEnumSchema.optional(),
   stock_period: StockOpnamePeriodSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
@@ -180,6 +188,8 @@ const stockOpnameFields = {
   cancelled_at: zDate.nullable(),
   cancel_reason: z.string().nullable(),
   updated_at: zDate,
+  // Slice 2 (ux-flow C6, C7): a list row holds the steps the actor can take now; the detail holds every open step.
+  next_steps: WarehouseNextStepsSchema.optional(),
 };
 
 // Share of items without a difference, two decimals (BR16). Null while the result is hidden or the plan is PLANNED (BR10).
@@ -187,6 +197,17 @@ const accuracyPctField = z.number().min(0).max(100).nullable();
 
 export const ResponseStockOpnameListItemSchema = z.object({ ...stockOpnameFields, accuracy_pct: accuracyPctField });
 export type ResponseStockOpnameListItemDTO = z.infer<typeof ResponseStockOpnameListItemSchema>;
+
+// GET /: the page, the query, and (slice 2, C6) the total of `view=my_tasks` for the other filters.
+export const ResponseStockOpnameListSchema = z.object({
+  items: z.array(ResponseStockOpnameListItemSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryStockOpnameSchema,
+  view_counts: z.object({ my_tasks: z.number().int().nonnegative().optional() }).optional(),
+});
+export type ResponseStockOpnameListDTO = z.infer<typeof ResponseStockOpnameListSchema>;
 
 export const StockOpnameDecisionSchema = z.object({
   type: StockOpnameDecisionTypeEnumSchema,

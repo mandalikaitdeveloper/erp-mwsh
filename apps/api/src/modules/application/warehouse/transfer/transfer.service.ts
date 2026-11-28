@@ -76,7 +76,12 @@ const emptyCounts = (): ResponseStockTransferListDTO["group_counts"] =>
 export const list = async (query: QueryStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferListDTO> => {
     const { skip, take } = GetPagination(query.page, query.take);
     const base = listWhere(query, actor);
-    const where: Prisma.StockTransferWhereInput = query.status_group ? { AND: [base, { status: { in: [...STATUS_GROUPS[query.status_group]] } }] } : base;
+    // my_tasks filter lands in T7 (plan slice 2); until then it returns no row.
+    const groupFilter: Prisma.StockTransferWhereInput | undefined =
+        query.status_group === undefined ? undefined
+            : query.status_group === "my_tasks" ? { id: { in: [] } }
+                : { status: { in: [...STATUS_GROUPS[query.status_group]] } };
+    const where: Prisma.StockTransferWhereInput = groupFilter ? { AND: [base, groupFilter] } : base;
 
     const [rows, total, grouped] = await Promise.all([
         prisma.stockTransfer.findMany({
