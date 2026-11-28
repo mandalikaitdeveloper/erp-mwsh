@@ -6,10 +6,12 @@
 //   bun .agents/skills/github-tracking/scripts/gh.ts <command> [options]
 //
 // Commands:
-//   labels ensure                                        create the track and job labels
+//   labels ensure                                        create the track, job, and position labels
 //   milestone create --title <t> [--description <d>]     print the milestone number (reuses one with that title)
 //   milestone close --number <n>
-//   issue create --title <t> --body-file <f> --milestone <n> [--labels a,b]   print the number (reuses one with that title in the milestone)
+//   issue create --title <t> --body-file <f> [--milestone <n>] [--labels a,b] [--assignees a,b]   print the number (reuses one with that title in the milestone, or among all issues without one)
+//   issue assign --number <n> --logins a,b               add assignees to an issue
+//   issue comment --number <n> --body-file <f>           add a comment to an issue
 //   issue tick --number <n> --task <T3>                  check "- [ ] T3 ..." in the body
 //   issue close --number <n>
 //   pr create --head <branch> --title <t> --body-file <f> [--draft] [--base <branch>]   print the PR url
@@ -80,7 +82,7 @@ const api = async (method: string, path: string, body?: unknown): Promise<unknow
             Authorization: `Bearer ${token()}`,
             Accept: "application/vnd.github+json",
             "Content-Type": "application/json",
-            "User-Agent": "erp-flamboyan-workflow",
+            "User-Agent": "erp-workflow",
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(30_000),
@@ -133,11 +135,16 @@ const needRef = (o: Record<string, string | true>, key: string): string => {
 
 // Labels used by the issues. Colors follow docs/DESIGN.md (primary, accent foreground, warning,
 // muted foreground, muted, destructive, secondary).
-const LABELS: Array<{ name: string; color: string; description: string }> = [
+export const LABELS: Array<{ name: string; color: string; description: string }> = [
     { name: "track:contract", color: "253E51", description: "Contract lock: Prisma migration, @erp/shared schemas, permission keys" },
     { name: "track:be", color: "416E8B", description: "Backend track" },
     { name: "track:fe", color: "8A5900", description: "Frontend track" },
     { name: "track:docs", color: "526B7C", description: "Docs track" },
+    { name: "position:SA", color: "416E8B", description: "Phase of the SA position (team mode)" },
+    { name: "position:ARC", color: "253E51", description: "Phase of the ARC position (team mode)" },
+    { name: "position:BE", color: "416E8B", description: "Phase of the BE position (team mode)" },
+    { name: "position:FE", color: "8A5900", description: "Phase of the FE position (team mode)" },
+    { name: "position:QA", color: "526B7C", description: "Phase of the QA position (team mode)" },
     { name: "job:feature", color: "E8F0F5", description: "Job type feature" },
     { name: "job:bugfix", color: "C0392B", description: "Job type bugfix" },
     { name: "job:hotfix", color: "C0392B", description: "Job type hotfix" },
@@ -145,6 +152,55 @@ const LABELS: Array<{ name: string; color: string; description: string }> = [
     { name: "job:chore", color: "CBDAE6", description: "Job type chore" },
     { name: "job:docs", color: "CBDAE6", description: "Job type docs" },
 ];
+
+type Api = (method: string, path: string, body?: unknown) => Promise<unknown>;
+
+/** Logins of a comma list. A GitHub login has letters, digits, and single hyphens only. */
+export const parseLogins = (value: string): string[] => {
+    const logins = value.split(",").map((s) => s.trim());
+    if (logins.some((l) => !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(l))) {
+        throw new Error("--logins needs a comma list of valid GitHub logins");
+    }
+    return logins;
+};
+
+/** The list path that `issue create` reads to find a duplicate title. */
+export const issueListPath = (r: string, milestone?: string): string =>
+    `/repos/${r}/issues?${milestone ? `milestone=${milestone}&` : ""}state=all&per_page=100`;
+
+/** The body of `POST /repos/{r}/issues`. Milestone and assignees are left out when absent. */
+export const issueCreatePayload = (input: {
+    title: string;
+    body: string;
+    milestone?: string;
+    labels: string[];
+    assignees?: string[];
+}): Json => ({
+    title: input.title,
+    body: input.body,
+    ...(input.milestone ? { milestone: Number(input.milestone) } : {}),
+    labels: input.labels,
+    ...(input.assignees && input.assignees.length > 0 ? { assignees: input.assignees } : {}),
+});
+
+/** Adds assignees to an issue. These calls change shared state (BR8). */
+export const assignIssue = async (api: Api, r: string, number: string, logins: string[]): Promise<void> => {
+    await api("POST", `/repos/${r}/issues/${number}/assignees`, { assignees: logins });
+};
+
+/** Adds a comment from a file. A missing or empty file fails before any API call. */
+export const commentIssue = async (
+    api: Api,
+    r: string,
+    number: string,
+    bodyFile: string | undefined,
+    read: (file: string) => string,
+): Promise<void> => {
+    if (!bodyFile) throw new Error("--body-file is required");
+    const body = read(bodyFile);
+    if (body.trim() === "") throw new Error(`--body-file ${bodyFile} is empty`);
+    await api("POST", `/repos/${r}/issues/${number}/comments`, { body });
+};
 
 /** The usage text: the comment block at the top of the file, without later internal comments. */
 /** The base of a new PR from `head`: `base` when given, else the PR base of `head` (flow §2.0.1). */
@@ -176,6 +232,14 @@ export const findByTitle = (items: Json[], title: string): number | null => {
 
 const usage = (): void => {
     console.log(headerComment(readFileSync(new URL(import.meta.url), "utf8")));
+};
+
+const parseLoginsOrFail = (value: string): string[] => {
+    try {
+        return parseLogins(value);
+    } catch (error) {
+        return fail(error instanceof Error ? error.message : String(error));
+    }
 };
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -224,23 +288,38 @@ const main = async (): Promise<void> => {
         case "issue create": {
             const labels = typeof o.labels === "string" ? o.labels.split(",").map((s) => s.trim()) : [];
             const title = need(o, "title");
-            const milestone = needNumber(o, "milestone");
-            const inMilestone = (await api(
-                "GET",
-                `/repos/${r}/issues?milestone=${milestone}&state=all&per_page=100`,
-            )) as Json[];
-            const existing = findByTitle(inMilestone, title);
+            const milestone = o.milestone === undefined ? undefined : needNumber(o, "milestone");
+            const assignees = typeof o.assignees === "string" ? parseLoginsOrFail(o.assignees) : [];
+            const known = (await api("GET", issueListPath(r, milestone))) as Json[];
+            const existing = findByTitle(known, title);
             if (existing !== null) {
                 console.log(String(existing));
                 return;
             }
-            const issue = (await api("POST", `/repos/${r}/issues`, {
-                title,
-                body: readFileSync(need(o, "body-file"), "utf8"),
-                milestone: Number(milestone),
-                labels,
-            })) as Json;
+            const issue = (await api(
+                "POST",
+                `/repos/${r}/issues`,
+                issueCreatePayload({ title, body: readFileSync(need(o, "body-file"), "utf8"), milestone, labels, assignees }),
+            )) as Json;
             console.log(String(issue.number));
+            return;
+        }
+        case "issue assign": {
+            const number = needNumber(o, "number");
+            await assignIssue(api, r, number, parseLoginsOrFail(need(o, "logins")));
+            console.log(`assigned #${number}`);
+            return;
+        }
+        case "issue comment": {
+            const number = needNumber(o, "number");
+            try {
+                await commentIssue(api, r, number, typeof o["body-file"] === "string" ? o["body-file"] : undefined, (f) =>
+                    readFileSync(f, "utf8"),
+                );
+            } catch (error) {
+                return fail(error instanceof Error ? error.message : String(error));
+            }
+            console.log(`commented #${number}`);
             return;
         }
         case "issue tick": {

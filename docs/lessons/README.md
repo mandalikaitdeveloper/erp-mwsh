@@ -377,3 +377,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L347 | 2026-11-28 | process | Commit the approved plan mini alone before the first commit that changes code. | plan-gate, approved, plan-mini, commit, order, bug-fix | folded → .agents/skills/feature-plan/SKILL.md |
 | L348 | 2026-11-29 | process | After a symbol moves to another package, plant one violation and prove each gate that checked it still fails. | gate, R005, re-export, moved, shared, blind, Iron Law, check-conventions, parity, enums | active |
 | L349 | 2026-11-29 | process | Read a policy file locally at the same revision that the CI check of the same PR reads. | whoami, team, team.md, positions, policy, base-branch, staging, main, CI, solo | active |
+| L350 | 2026-11-29 | process | When a step changes what it produces, grep every file that names that step, not only the old rule text. | twin, grep, gate, roster, start-feature, step 4, skill, workflow docs | active |

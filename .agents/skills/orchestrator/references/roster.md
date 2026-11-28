@@ -67,6 +67,10 @@ needs its own answer; a blanket "ok" leaves them `PENDING`, and a `PENDING` one 
 On Full, ask a fallback code reviewer whose family differs from line 6 and every executor; probe it in O3 (L262).
 The only cross-family reviewer once hit its quota in the middle of a review.
 
+The cross-track orchestrator runs only when one holder holds every track of the job. Example: one
+person holds `be` and `fe`. In another team mode job, a holder may start workers for its own
+tasks only (`docs/team.md` → Position boundary).
+
 In `team` mode (`docs/team.md`), add line 10 and name the holder first on lines 2, 4, and 5,
 then the agent under them:
 

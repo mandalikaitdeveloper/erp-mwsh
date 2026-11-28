@@ -16,8 +16,10 @@ plan says **who does what, checked how**. This skill writes no tasks.
 
 **Gate:** an active job-type branch (`start-feature`, `docs/ai-development-flow.md` §2.0) and
 a `Ready:` line from `feature-discovery` step 7. Without it, run `feature-discovery` first. A
-`bugfix/` or `refactor/` branch escalated to Standard or Full keeps its prefix. Run `start-feature` steps 0–4, the
-roster included, before this skill, also when the user starts here (L318).
+`bugfix/` or `refactor/` branch escalated to Standard or Full keeps its prefix. Run `start-feature` steps 0–4
+before this skill, also when the user starts here (L318). In team mode on Standard and Full, each
+holder asks the roster of its phase at the phase start (`docs/team.md` → Roster per position). In
+solo mode, and for a single-holder job, the roster comes from step 4.
 
 | Tier | Output of this skill |
 |---|---|
@@ -37,8 +39,10 @@ parts.
 
 **SA hand-off (team mode).** After part A passes, `SA` writes the hand-off note in the README
 `## Ready` section (self-review result, open questions for `ARC`). In the same commit, `SA`
-sets the PRD row to `Next: ARC` (status stays `ready`). Then `SA` stops. `ARC` finds the module
-with `bun run team:queue --position ARC`.
+sets the PRD row to `Next: ARC` (status stays `ready`). The note also holds the SA roster
+(`SA executor`). Then `SA` asks the boundary question when it also holds `ARC`
+(`docs/team.md` → Position boundary). `ARC` finds the module with
+`bun run team:queue --position ARC`.
 
 ## Steps
 
