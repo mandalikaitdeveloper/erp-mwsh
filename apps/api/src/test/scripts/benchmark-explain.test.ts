@@ -30,7 +30,7 @@ beforeAll(async () => {
 afterAll(async () => { await pool.end(); await removeFixtures(target); });
 
 const caseById = (id: string) => {
-    const found = buildCases({ fg_count: 200, hot: fixtures.hot, current_month: fixtures.current_month }).find((c) => c.id === id);
+    const found = buildCases({ fg_count: 200, hot: fixtures.hot, current_month: fixtures.current_month, latest_issuance: fixtures.issuance.latest_month }).find((c) => c.id === id);
     if (!found) throw new Error(`missing case ${id}`);
     return found;
 };
