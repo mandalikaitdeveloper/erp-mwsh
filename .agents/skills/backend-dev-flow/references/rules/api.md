@@ -32,21 +32,43 @@ export * from "@erp/shared/suppliers/supplier.schema";
 
 - `<path>` mirrors the BE module tree without `application/` (`suppliers/import/import.schema.ts`).
 - A BE schema file that declares a wire `z.object` for Request/Response/Query/Param is a violation.
-- Export base pairs only: `Request<F>Schema` + `Request<F>DTO`, `Response<F>…`, `Query<F>…`,
+- Export base pairs: `Request<F>Schema` + `Request<F>DTO`, `Response<F>…`, `Query<F>…`,
   `Param<F>…`. R005 fails when an `XSchema` has no `XDTO`.
-- **Iron Law:** no derived exports (`RequestCreate*`, `RequestUpdate*`, a named
-  `type RequestUpdateXDTO = Partial<…>`). The consumer derives inline:
+- **Iron Law:** no mechanical derivative. A mechanical derivative is an exported schema whose
+  whole initializer is `.partial()`, `.pick()`, `.omit()`, or `.required()` of another exported
+  schema, or a named `type XDTO = Partial<…>`. The consumer derives it inline:
   `validate("json", RequestSupplierSchema.partial())` in the route,
   `data: Partial<RequestSupplierDTO>` in the service signature.
+- **Per-operation request schema.** Export `Request<F><Action>Schema` + DTO only when its shape
+  differs from the base schema (Google AIP-133, AIP-134, AIP-203; L155). A shape difference is one
+  of these:
+  - a field that only create accepts (immutable: a code, an owner warehouse, an idempotency key);
+  - a field that only update requires (`version` or `expected_version` for the optimistic lock);
+  - a different default or refine (a create default must not fill an omitted update field).
+  Reason: `.partial()` makes a required `version` optional, so the lock check stops. Zod 4 also
+  applies a field default inside `.partial()`, so a create default overwrites the stored value.
+  Write one sentence above the schema that names the difference.
+- Existing names `RequestCreate<F>Schema` and `RequestUpdate<F>Schema` (item, RM forecast buffer,
+  prodev projection, stock opname) stay as they are. New schemas use `Request<F><Action>Schema`.
 - DTO helpers: `z.input<>` for JSON Request DTOs; `z.infer<>` for Query, Param, and Response DTOs.
 - Read-only modules export only Query + Response. Do not export dead Request or Param schemas.
 - A paginated list returns `PaginatedResponse<Response<F>DTO, Query<F>DTO>` from `@erp/shared`.
   No `ResponseList<F>Schema`.
+  - Target (decided 2026-11-29, not built): one `zPaginated(item, query)` helper in
+    `packages/shared/src/lib/` gives the runtime list schema (Google AIP-132 names one list
+    response per resource). Until the helper exists, the rule above holds.
+  - About 22 shared files hold a hand-written `Response<F>ListSchema` with `{ items, total, page }`.
+    They are known debt. Do not copy them into a new module.
 - A non-paginated option or lookup returns an array of one shared item DTO. A projection gets its
   own `Response<F>OptionSchema` + DTO. No `{ items }` wrapper, no `…OptionListSchema`.
 - Param DTOs are used by the route only. Services take plain `string`/`number` ids.
 - Enums come from `@erp/shared/enums` (`z.enum(SupplierSource)`), never inline arrays and never
   `@prisma/client`.
+  - A subset of an enum uses `.extract()` or `.exclude()`:
+    `z.enum(PurchaseOrderStatus).extract(["ORDERED", "PARTIALLY_RECEIVED"])`.
+  - A Prisma enum that a wire schema uses must have its array in `enums.ts`. Enum parity
+    compares only the arrays that `enums.ts` holds, so a missing array passes the gate.
+  - Inline arrays for values that no Prisma enum holds (`sortBy` keys, an import `mode`) are allowed.
 
 ## H02 — Validated, strict request bodies (R009, BSEC002)
 

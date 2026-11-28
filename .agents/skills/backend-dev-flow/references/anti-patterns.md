@@ -12,6 +12,8 @@ writing or reviewing code. The rule ID points to the full reason.
 | `new PrismaClient()` or `new Redis()` in a module | A second pool; connections leak; config drifts | Import from `src/config/prisma.ts`, `src/config/redis.ts`, `bullConnection` | A06 |
 | Defining `z.object` for a wire schema in `apps/api` or `apps/web` | Two copies drift; the frontend and backend disagree silently | Define in `@erp/shared`, re-export in the BE schema file | H01 |
 | `RequestUpdateXSchema = RequestXSchema.partial()` exported from the schema file | Derived variants multiply and drift | `.partial()` inline in the route; `Partial<RequestXDTO>` in the service signature | H01 |
+| `.partial()` of a create schema for an update that needs `version`, drops an immutable field, or must not get the create default | The lock check stops, or a Zod 4 default overwrites the stored value | One `Request<F><Action>Schema` + DTO with a comment that names the shape difference (`rules/api.md` → H01) | H01, D12 |
+| Inline `z.enum(["DRAFT", "APPROVED"])` that copies a Prisma enum | The copy drifts and enum parity does not see it | Add the array to `enums.ts`; use `z.enum(X)` or `z.enum(X).extract([...])` | H01, D06 |
 | `z.coerce.number()` | Hides type bugs; `"abc"` becomes `NaN` silently | `zQueryNumber.pipe(...)` for URL values; strict `z.number()` for JSON | H02 |
 | `const body = await c.req.json()` in a controller | No validation; any shape reaches the service | `validate("json", Schema)` + `getValidated<T>(c, "json")` | H02 |
 | `return c.json(data)` in a controller | Breaks the response envelope the frontend parses | `sendSuccess(c, data, status)` | H05 |
