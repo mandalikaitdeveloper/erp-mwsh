@@ -13,7 +13,7 @@ Remediation:
 - F2: Add `PERMISSIONS.outlet.read` to the `hasAll` list of `canEditOutlets` at `warehouse-network-section.tsx:31`. Add `outlet:read` to the permission cell of the "Ubah Outlet yang Disuplai" row in `ui.md:200`, so the document and the gate match. The backend stays unchanged.
 - F3: Verify after the backend merge that the message names only Outlets the actor may read. If not, the backend returns a generic text with the count of Outlets. The FE stays unchanged.
 
-Re-review: `0509f2620` (fix commit, reviewed in the continuation launch). Result: F2 fixed and verified. F1 rejected (pre-existing, outside scope). F3 open, re-check after the be merge; no change now. Checks run in the first launch (before the fix):
+Re-review: Re-review 2 (Outlet scope change, `ea382e29d`) is recorded below. Re-review 1 (`0509f2620`, fix commit, reviewed in the continuation launch). Result: F2 fixed and verified. F1 rejected (pre-existing, outside scope). F3 open, re-check after the be merge; no change now. Checks run in the first launch (before the fix):
 - `git diff --stat f46cf7c17..f9480d5cc -- apps/web`: 29 files, 1149 insertions, 300 deletions.
 - `git diff --name-only` over `package.json`, `apps/web/package.json`, and `bun.lock` against `origin/main...HEAD`: no output. `bun run check:audit` was not run because no dependency changed.
 - Grep over the scope diff for `dangerouslySetInnerHTML`, `innerHTML`, `localStorage`, `sessionStorage`, `window.location`, `href=`, `target=`, `eval`, `new Function`, `stack`, `console.`, `VITE_`, `import.meta`: matches only in router and query imports and in test mocks. No match in production source.
@@ -44,3 +44,38 @@ Checks after the F2 fix (`0509f2620`):
 - `bun run check:parity`: exit 0. One warning: `features/warehouse/outlet-supply` has no BE module on this branch (the BE route is not merged yet, see Verify after merge).
 
 Status: PASS
+
+## Re-review 2 (Outlet scope change)
+
+Scope: `git diff 7cff58d56..ea382e29d -- apps/web`. Files: `features/outlet/components/outlet-form-dialog.tsx`, `features/outlet/components/detail.tsx`, `features/outlet/components/outlet-supply-readonly.tsx`, `features/outlet/outlet.schema.ts`, `features/warehouse/outlet-supply/components/outlet-supply-dialog.tsx`.
+
+**Findings (re-review 2):**
+
+1. F4, Low, `apps/web/src/features/outlet/components/index.tsx:89` and `apps/web/src/features/outlet/use.outlet.ts:52`. The Tambah Outlet button needs `outlet:create` only. The form loads FG options through `GET /warehouse` (`warehouse.queries.ts` `fgOptions`), which needs `warehouse:read`. A user with `outlet:create` and no `warehouse:read` sees the form, gets "Gagal memuat daftar warehouse FG", and cannot save. No access is granted. [Pasti] for the FE gate.
+   Fix (proposed, not applied in this launch): gate the Tambah button with `outlet:create` and `warehouse:read` (`hasAll`), and add `warehouse:read` to the AC30 permission cell in `docs/modules/warehouse/ux-flow/ui.md`. The backend stays unchanged.
+
+Open from Re-review 1, unchanged:
+
+- F1 (Low, `warehouse-info-section.tsx:70`, `updated_by` shows the actor email). Outside this scope. Owner decision.
+- F3 (Low, `outlet-supply-dialog.tsx`, the 400 text names Outlets). The dialog now needs `outlet:read`. Re-check after the BE merge.
+
+**Checked, no new issue:**
+
+- Authorization: Tambah Outlet has `outlet:create` (`index.tsx:89`). Ubah Outlet has `outlet:update` (`index.tsx:26`). The Outlet list route has `outlet:read`. The gate for "Ubah Outlet yang Disuplai" is unchanged: `warehouse:read`, `warehouse:update`, `outlet:update`, `outlet:read` (`warehouse-network-section.tsx:31`, F2 fix). The Detail Gudang link in the Outlet detail and the Ubah dialog needs `warehouse:read` only (`outlet-supply-readonly.tsx`). Without it the name shows as plain text.
+- Client trust, create: `OutletCreateFormSchema` omits `supply_warehouse_slugs` and sends `primary_warehouse_slug` only (`outlet.schema.ts`).
+- Client trust, update: `UpdateOutletSchema` omits both supplier fields. Zod strips `primary_warehouse_slug` from the body (`outlet-form-dialog.test.tsx:148-158`).
+- Client trust, supply dialog: `primary_outlet_slugs` comes only from selected rows. The BR25 watch clears marks of removed Outlets (`outlet-supply-dialog.tsx`). The server still checks the subset (422, `api.md`).
+- Idempotency: these schemas have no `idempotency_key` (FS10 not applicable). Submit is blocked while the mutation is pending.
+- XSS: Outlet and Warehouse names render as React text. `git grep` over the changed folders finds no `dangerouslySetInnerHTML`, `innerHTML`, `href=`, or `target=` in the diff.
+- Error leakage: the dialogs show `ApiClientError.message` or a generic Indonesian text. No stack is rendered.
+- Storage, env, redirects: no Web Storage, `VITE_*`, or new redirect in the diff.
+
+**Commands and results (run in this launch):**
+
+- `bun run --cwd apps/web test:logic src/test/outlet`: exit 0 (22 files, 100 tests).
+- `bun run --cwd apps/web test:ui src/test/outlet`: exit 0 (4 files, 14 tests).
+- `bun run --cwd apps/web test:ui src/test/warehouse/outlet-supply/`: exit 0 (1 file, 6 tests).
+- `bun run --cwd apps/web typecheck`: exit 0.
+- `git grep` for the sinks above over `ea382e29d` changed folders: no match in the diff.
+
+Status: PASS applies because no open high or medium finding remains. F4 is Low and is recorded above. Fixes for F4 are proposed, not applied, per this launch.
