@@ -79,14 +79,15 @@ Issue: #545
 | BR1 | In team mode on Standard and Full, when a session finishes the phase of one position and its holder also holds the next position, the agent asks: continue into the next position, or stop. Fast and Bug ask nothing | user, 2026-11-29 (#545, Q1) |
 | BR2 | On "stop", the session commits, pushes the branch, writes the hand-off, and ends | user, 2026-11-29 ("langsung push git") |
 | BR3 | In team mode, when one holder owns every path that a Fast or Bug change touches, that holder writes its plan mini and runs it alone | user, 2026-11-29 (#545) |
-| BR4 | When a Fast or Bug change touches paths of two holders, `ARC` writes the plan mini and gives each task the owner position of its paths | user, 2026-11-29 (Q3) |
+| BR4 | When a Fast or Bug change touches paths of two holders, `ARC` writes the plan mini and gives each task the owner position of its paths. In team mode such a plan mini may hold a `be` and an `fe` track (at most 3 tasks, no Standard trigger); each track gets its own executor question | user, 2026-11-29 (Q3, design D1) |
+| BR13 | When the next position has several holders and this session's holder is one of them, the agent asks who takes it: this holder continues, or the other holder takes it in parallel. When this holder holds both `BE` and `FE`, one option runs both tracks in parallel (Orca or CLI workers, one worktree per track). Tracks start in parallel after the contract lock on Standard and Full (flow §6.2), and after the Plan stop on Fast and Bug. Standard and Full ask it at the boundary; Fast and Bug ask it at the Plan stop | user, 2026-11-29 (design D1, D2) |
 | BR5 | `docs/prd/README.md` and `team:queue` stay the source of truth; GitHub mirrors them | user, 2026-11-29 (#545) |
 | BR6 | A Standard or Full job gets one milestone and one issue per position phase at `start-feature` step 4, each assigned to the phase holder from the `Positions` answer. A Fast or Bug job gets one issue without a milestone only when the user says yes to the tracking question | user, 2026-11-29 (#545, Q4, Q5) |
 | BR7 | A hand-off closes the phase issue and comments on the next phase issue with the next holder's login | user, 2026-11-29 (#545) |
 | BR8 | `gh.ts` adds `issue assign` and `issue comment`; `issue create` takes assignees | Codebase findings (`gh.ts:192-309`) |
 | BR9 | In team mode on Standard and Full, `start-feature` step 4 asks only the holders and GitHub tracking. Each position holder chooses its own roster at the start of its phase: `SA` the discovery executor; `ARC` the contract executor and the DESIGN and PLAN reviewer; `BE` and `FE` the track executor; `QA` the CODE branch reviewer and the QA final reviewer | user, 2026-11-29 (Q5, R2-Q1) |
 | BR11 | Each holder records its roster answers in the plan's `Execution Context` and commits them at the start of its phase. Fields stay `PENDING` until then. `SA` writes its answer in the SA hand-off note; `ARC` copies it into the plan | user, 2026-11-29 (R2-Q2) |
-| BR12 | Each holder chooses the run shape of its own phase (inline, or Orca workers for its own tasks). The cross-track `orchestrator` runs only when one holder holds every track of the job | user, 2026-11-29 (R2-Q3) |
+| BR12 | Each holder chooses the run shape of its own phase (inline, or Orca or CLI workers for its own tasks). The cross-track `orchestrator` runs only when one holder holds every track of the job, for example Mikael with `be` and `fe` | user, 2026-11-29 (R2-Q3) |
 | BR10 | When one holder holds every position a job needs (Fast, Bug, hotfix, or a Standard job run by Mikael alone), `start-feature` step 4 asks the whole roster at the start, as today | user, 2026-11-29 (Q5) |
 
 ### Acceptance criteria
@@ -100,6 +101,12 @@ Issue: #545
 | AC5 | BR3 | Given team mode and a Fast fix in `apps/web/**` only, when Kujangga starts it, then Kujangga writes and commits the plan mini and runs the Plan stop |
 | AC6 | BR4 | Given a Fast fix that touches `apps/web/**` and `apps/api/**`, when Kujangga starts it, then the agent stops, names `ARC` (Mikael) as the plan mini author, and writes no plan |
 | AC6b | BR4 | Given that plan mini from `ARC`, when it is approved, then T-rows in `apps/api/**` have `Owner: BE` and T-rows in `apps/web/**` have `Owner: FE` |
+| AC6c | BR4 | Given a Fast fix with a `be` and an `fe` task and a change in `packages/shared/**`, when `ARC` writes the plan, then the agent escalates it to Standard (Fast trigger: contract change) |
+| AC6d | BR13 | Given that plan mini with `FE` holders Kujangga and Mikael, when Mikael reaches the Plan stop, then the agent asks the `fe` holder: Mikael continues, or Kujangga takes it in parallel |
+| AC6e | BR13 | Given `FE=Kujangga` is chosen, when the plan is approved, then Mikael runs only the `be` task, and the `fe` issue or hand-off names `@kujangga` |
+| AC6f | BR13 | Given a Full job with `BE=Mikael` and `FE=Mikael`, when the contract lock ends, then the agent asks: run `be` and `fe` in parallel (workers, one worktree per track), continue into `be` only, continue into `fe` only, or stop |
+| AC6g | BR13 | Given a Full job before the contract lock, when Mikael asks to start `fe`, then the agent refuses and names the missing contract SHA (flow §6.2) |
+| AC6h | BR13 | Given an approved Fast plan mini with one `be` and one `fe` task and Mikael as both holders, when the Plan stop ends, then the agent offers parallel workers for the two tasks |
 | AC7 | BR5 | Given a GitHub step fails after the PRD commit, when the session reports, then it names the failed GitHub step and the PRD row stays as committed |
 | AC8 | BR6 | Given a Full job with roster `SA=Epheyy; ARC=Mikael; BE=Mikael; FE=Kujangga; QA=Ragel`, when step 4 ends, then a milestone and five phase issues exist with those assignees |
 | AC8b | BR6 | Given a Fast job, when the user answers `tidak` to the tracking question, then no issue and no milestone exist; on `ya`, one issue with the holder as assignee and label `job:<type>` exists, and no milestone |
@@ -156,11 +163,14 @@ Issue: #545
 - R2-Q1: What does each holder choose? → the executor and the reviewers that its position starts (user).
 - R2-Q2: Where are the answers recorded? → the plan's `Execution Context`, `PENDING` until the holder commits; SA via its hand-off note (user).
 - R2-Q3: Who chooses the run shape? → each holder for its own phase; the cross-track orchestrator only when one holder holds every track (user).
+- D1 (design, conflict with flow §5 Executor rule "a plan mini has one track" and L143): may a team plan mini hold a `be` and an `fe` track? → yes, at most 3 tasks and no Standard trigger; and because Mikael also holds `FE`, ask whether Mikael continues `FE` or Kujangga takes it in parallel (user). Reopened BR4, added BR13; Ready asked again.
+- D2: Mikael holds `BE` and `FE`; BE and FE run in parallel with Orca or CLI workers (user). BR13 gains the parallel option; AC6f–AC6h.
 - ASSUMPTION: a failed GitHub step after the PRD commit is reported, and the PRD row stays as committed (AC7; default, not asked).
 
 ### Ready
 
 Ready: 2026-11-29, user (Mikael Aditya N) — the Definition of Ready holds (`feature-discovery` step 7).
+Ready again: 2026-11-29, user, after design D1–D2 reopened BR4 and added BR13.
 
 SA hand-off note (SA → ARC, both Mikael Aditya N):
 - Self-review SA: every BR has at least one AC; BR1, BR4, BR6, BR9, BR12 have a negative or
