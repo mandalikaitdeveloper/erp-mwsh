@@ -2,8 +2,8 @@
 
 Date: 2026-11-29 · Branch: `docs/team-flow-handoff` · Plan: [2026-11-29-team-flow-handoff](../plans/2026-11-29-team-flow-handoff.md)
 Modules: `-` (platform change; design [ADR 0021](../architecture/0021-team-flow-handoff.md))
-Head commit: `9e3efd3b1` · Team mode: team · QA holder: Mikael Aditya N
-Result: PENDING (CODE branch review) · Sign-off: pending
+Head commit: `44af798ab` · Team mode: team · QA holder: Mikael Aditya N
+Result: PASS · Sign-off: Mikael Aditya N, 2026-11-29
 
 ## Environment
 
@@ -69,18 +69,19 @@ Result: PENDING (CODE branch review) · Sign-off: pending
 |---|---|---|---|
 | docs | n/a — no production source under `apps/` or `packages/`; `gh.ts` prints no token (`check:security` runs at `branch-finish`) | 0 | PASS |
 
-CODE review (another model family): `codex:gpt-6-luna high`, round 1, verdict PENDING, record
-`docs/reviews/2026-11-29-team-flow-handoff-code-branch-r1.md`.
+CODE review (another model family): `codex:gpt-6-luna high`, round 1 `REVISE` (F1), round 2 `APPROVED`;
+records `docs/reviews/2026-11-29-team-flow-handoff-code-branch-r1.md` and `-r2.md`.
 
 ## Findings
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
+| Q1 | medium | CODE r1 F1 | Three skill gates still asked the whole roster before the phase in team mode | ARC | fixed in `44af798ab` |
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
-- [ ] No high or medium finding is open.
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending.
+QA sign-off: Mikael Aditya N, 2026-11-29. Lessons: L350 (from Q1).
