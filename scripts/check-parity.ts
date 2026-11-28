@@ -31,7 +31,11 @@ const fe = discoverFEEntries(join(ROOT, "apps/web/src"));
 const warns = checkModuleParity(be, fe, FE_ALLOWLIST);
 
 // --- report ---
-console.log(`enum-parity: ${enumResult.mismatches.length} error`);
+const enumErrorCount = enumResult.mismatches.length + enumResult.ambiguous.length;
+console.log(`enum-parity: ${enumErrorCount} error`);
+for (const a of enumResult.ambiguous) {
+  console.log(`  ERROR ambiguous Prisma enums ${a.names.join(", ")} normalize to ${a.key}`);
+}
 for (const m of enumResult.mismatches) {
   console.log(`  ERROR ${m.shared} (shared) vs ${m.prisma} (prisma)` +
     (m.onlyShared.length ? ` | shared-only: ${m.onlyShared.join(",")}` : "") +
@@ -48,7 +52,7 @@ for (const w of warns) {
   else console.log(`  ${warnLevel.toUpperCase()} path    ${w.fe} — should be ${w.target} (BE ${w.beRel})`);
 }
 
-const errorCount = enumResult.mismatches.length + inlineErrors.length + (strict ? warns.length : 0);
+const errorCount = enumErrorCount + inlineErrors.length + (strict ? warns.length : 0);
 const warnCount = strict ? 0 : warns.length;
 console.log(`\n${errorCount} error, ${warnCount} warn`);
 process.exit(errorCount > 0 ? 1 : 0);

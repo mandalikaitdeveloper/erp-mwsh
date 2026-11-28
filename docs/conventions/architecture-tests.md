@@ -35,6 +35,8 @@ Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
   so selector typos surface instead of passing green.
 - P1 parses each file with the TypeScript compiler API, because ArchUnitTS cannot check external imports.
 - A new import or call ban uses the AST, not a regex text scan, because a regex misses comment and string syntax (L296).
+  The same holds for any other scan of TypeScript source, such as the enum-inline parity scan
+  (`scripts/parity/enum-parity.ts`). Its tests plant a comment, a string, and a `//` inside a value.
 - N2b (no `repositories/` folder) and S1 use a `Bun.Glob` filesystem scan
   because ArchUnitTS naming asserts on filenames, not folder presence or
   cross-feature import provenance.

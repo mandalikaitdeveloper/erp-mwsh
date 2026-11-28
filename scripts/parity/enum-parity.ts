@@ -1,3 +1,5 @@
+import ts from "typescript";
+
 export type EnumMismatch = {
   shared: string;
   prisma: string;
@@ -7,6 +9,8 @@ export type EnumMismatch = {
 export type EnumResult = {
   mismatches: EnumMismatch[];
   skipped: { name: string; side: "shared" | "prisma" }[];
+  /** Two Prisma enums that normalize to one key: the pairing would pick one silently, so it is an error. */
+  ambiguous: { key: string; names: string[] }[];
 };
 
 export const normalizeName = (n: string): string => n.replace(/_/g, "").toUpperCase();
@@ -36,7 +40,15 @@ export const checkEnumParity = (
   aliases: EnumNameAliases = {},
 ): EnumResult => {
   const prismaByNorm = new Map<string, { name: string; members: string[] }>();
-  for (const [name, members] of prisma) prismaByNorm.set(normalizeName(name), { name, members });
+  const namesByNorm = new Map<string, string[]>();
+  for (const [name, members] of prisma) {
+    const key = normalizeName(name);
+    if (!prismaByNorm.has(key)) prismaByNorm.set(key, { name, members });
+    namesByNorm.set(key, [...(namesByNorm.get(key) ?? []), name]);
+  }
+  const ambiguous = [...namesByNorm]
+    .filter(([, names]) => names.length > 1)
+    .map(([key, names]) => ({ key, names }));
 
   const mismatches: EnumMismatch[] = [];
   const skipped: EnumResult["skipped"] = [];
@@ -61,7 +73,7 @@ export const checkEnumParity = (
   for (const [norm, { name }] of prismaByNorm) {
     if (!pairedNorms.has(norm)) skipped.push({ name, side: "prisma" });
   }
-  return { mismatches, skipped };
+  return { mismatches, skipped, ambiguous };
 };
 
 // --- inline copies of a Prisma enum in packages/shared/src (L348) ---
@@ -77,19 +89,30 @@ export type InlineEnumCopy = {
 /** A known copy: `count` copies of the Prisma enum in the file. Each entry needs a reason. */
 export type InlineBaselineEntry = { file: string; prisma: string; count: number; reason: string };
 
-const ENUM_LITERAL = /z\s*\.enum\(\s*\[([^\]]*)\]/g;
-const STRING_LITERAL = /(["'])((?:(?!\1).)*)\1/g;
+/** The string value of a string literal or a template literal without substitution; `null` for any other node. */
+const stringValue = (node: ts.Expression): string | null =>
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : null;
 
-const lineOf = (text: string, index: number): number => text.slice(0, index).split("\n").length;
-
-const isCommentLine = (text: string, index: number): boolean => {
-  const lineStart = text.lastIndexOf("\n", index) + 1;
-  const before = text.slice(lineStart, index);
-  return /^\s*(\/\/|\*|\/\*)/.test(before) || before.includes("//");
+/** Value lists of the `z.enum([...])` calls in a source text, with the 1-based line of the `enum` name. */
+const zEnumLiterals = (file: string, text: string): { line: number; values: Set<string> }[] => {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const found: { line: number; values: Set<string> }[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const callee = node.expression;
+      const first = node.arguments[0];
+      if (ts.isIdentifier(callee.expression) && callee.expression.text === "z" && callee.name.text === "enum" && first && ts.isArrayLiteralExpression(first)) {
+        const values = first.elements.map((element) => stringValue(element));
+        if (values.length > 0 && values.every((value): value is string => value !== null)) {
+          found.push({ line: source.getLineAndCharacterOfPosition(callee.name.getStart(source)).line + 1, values: new Set(values) });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
 };
-
-const literalValues = (body: string): string[] =>
-  [...body.replace(/\/\/.*$/gm, "").matchAll(STRING_LITERAL)].map((m) => m[2]!);
 
 /** Finds every `z.enum([...])` literal whose value set equals a Prisma enum (equal set only, no subsets). Skips `*.test.ts`. */
 export const findInlineEnumCopies = (
@@ -106,23 +129,14 @@ export const findInlineEnumCopies = (
   const copies: InlineEnumCopy[] = [];
   for (const { file, text } of sources) {
     if (file.endsWith(".test.ts")) continue;
-    for (const match of text.matchAll(ENUM_LITERAL)) {
-      const index = match.index ?? 0;
-      if (isCommentLine(text, index)) continue;
-      const values = new Set(literalValues(match[1]!));
-      if (values.size === 0) continue;
+    for (const { line, values } of zEnumLiterals(file, text)) {
       // Two Prisma enums can share one value set (ItemType and MovementEntityType). Sort by name: the pick stays stable.
       const equal = [...prisma]
         .filter(([, members]) => members.length === values.size && members.every((member) => values.has(member)))
         .sort(([a], [b]) => a.localeCompare(b));
       if (equal.length === 0) continue;
       const paired = equal.find(([name]) => arrayFor(name) !== null) ?? equal[0]!;
-      copies.push({
-        file,
-        line: lineOf(text, index + match[0].indexOf(".enum")),
-        prisma: paired[0],
-        sharedArray: arrayFor(paired[0]),
-      });
+      copies.push({ file, line, prisma: paired[0], sharedArray: arrayFor(paired[0]) });
     }
   }
   return copies;

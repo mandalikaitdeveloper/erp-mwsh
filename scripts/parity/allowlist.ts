@@ -21,7 +21,7 @@ export const ENUM_NAME_ALIASES: Readonly<Record<string, string>> = {
 
 // Known inline `z.enum([...])` copies of a Prisma enum in `packages/shared/src` (enum parity, L348).
 // Key: repo-relative file + Prisma enum name; `count` is the number of copies. Every entry needs a reason.
-// A fix is an `@erp/shared` contract change, so it has its own job. A stale entry is an error: the list only shrinks.
+// A fix is an `@erp/shared` contract change, so it has its own job: issue #550. A stale entry is an error: the list only shrinks.
 export const INLINE_ENUM_BASELINE: readonly InlineBaselineEntry[] = [
   { file: "packages/shared/src/purchase/po/compat-pre-discount/po.schema.discount-enum.frozen.ts", prisma: "PurchaseChargeTreatment", count: 1, reason: "Frozen compat copy of the pre-discount PO contract; it must keep its own values." },
   { file: "packages/shared/src/purchase/po/candidates/candidates.schema.ts", prisma: "RMWorkOrderStatus", count: 2, reason: "Inline status list; enums.ts has no array for RMWorkOrderStatus yet." },

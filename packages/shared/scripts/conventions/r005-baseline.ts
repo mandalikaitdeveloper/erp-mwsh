@@ -13,16 +13,16 @@ export const R005_BASELINE: R005BaselineEntry[] = [
   {
     file: "packages/shared/src/forecast/sign-off/sign-off.schema.ts",
     symbol: "ResponseSignOffSummarySchema",
-    reason: "Maker view of ResponseSignOffSchema through .omit() only (BR20). Needs a contract decision, issue #536 follow-up.",
+    reason: "Maker view of ResponseSignOffSchema through .omit() only (BR20). Needs a contract decision, issue #550.",
   },
   {
     file: "packages/shared/src/outlet/outlet.schema.ts",
     symbol: "UpdateOutletDTO",
-    reason: "Partial<Omit<RequestOutletDTO>> type that the outlet update form uses. Needs a contract change, issue #536 follow-up.",
+    reason: "Partial<Omit<RequestOutletDTO>> type that the outlet update form uses. Needs a contract change, issue #550.",
   },
   {
     file: "packages/shared/src/warehouse/warehouse.schema.ts",
     symbol: "UpdateWarehouseDTO",
-    reason: "Partial<RequestWarehouseDTO> & relation slugs that the warehouse update form uses. Needs a contract change, issue #536 follow-up.",
+    reason: "Partial<RequestWarehouseDTO> & relation slugs that the warehouse update form uses. Needs a contract change, issue #550.",
   },
 ];

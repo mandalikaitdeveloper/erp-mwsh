@@ -132,7 +132,9 @@ test("findInlineEnumCopies accepts a subset, a superset, an array reference, a c
 z.enum(["DRAFT", "RELEASED", "DONE", "VOID"]);
 z.enum(RM_WORK_ORDER_STATUS);
 // z.enum(["DRAFT", "RELEASED", "DONE"]) in a comment
- * z.enum(["ONE", "TWO"]) in a doc block`;
+/**
+ * z.enum(["ONE", "TWO"]) in a doc block
+ */`;
   expect(findInlineEnumCopies([src(FILE, text)], PRISMA, ARRAYS, ALIASES)).toEqual([]);
   expect(
     findInlineEnumCopies([src("packages/shared/src/plant/plant.schema.test.ts", `z.enum(["ONE", "TWO"])`)], PRISMA, ARRAYS, ALIASES),
@@ -192,4 +194,69 @@ test("the real inline baseline gives each entry a reason and a positive count", 
     expect(e.count).toBeGreaterThan(0);
     expect(e.file.startsWith("packages/shared/src/")).toBe(true);
   }
+});
+
+// --- the scan reads the TypeScript AST, not text (review r1 B1) ---
+
+const SLASH_PRISMA = new Map([["Slashy", ["A//B", "C"]], ...PRISMA]);
+const statusPrisma = new Map([["Approval", ["DRAFT", "APPROVED"]]]);
+const copiesOf = (text: string, prisma = statusPrisma): number =>
+  findInlineEnumCopies([src(FILE, text)], prisma, {}, {}).length;
+
+test("findInlineEnumCopies keeps a value that holds two slashes", () => {
+  const copies = findInlineEnumCopies([src(FILE, `z.enum(["A//B", "C"])`)], SLASH_PRISMA, {}, {});
+  expect(copies).toEqual([{ file: FILE, line: 1, prisma: "Slashy", sharedArray: null }]);
+});
+
+test("findInlineEnumCopies ignores a line comment, a block comment, and a string that holds z.enum", () => {
+  expect(copiesOf(`// z.enum(["DRAFT", "APPROVED"])`)).toBe(0);
+  expect(copiesOf(`/* z.enum(["DRAFT", "APPROVED"]) */`)).toBe(0);
+  expect(copiesOf(`/**\n * z.enum(["DRAFT", "APPROVED"])\n */`)).toBe(0);
+  expect(copiesOf(`const doc = 'z.enum(["DRAFT", "APPROVED"])';`)).toBe(0);
+  expect(copiesOf("const doc = `z.enum([\"DRAFT\", \"APPROVED\"])`;")).toBe(0);
+});
+
+test("findInlineEnumCopies finds a copy on a line that has // inside a string before it", () => {
+  expect(copiesOf(`const u = "http://x"; const s = z.enum(["DRAFT", "APPROVED"]);`)).toBe(1);
+});
+
+test("findInlineEnumCopies reads a multi-line array and a second argument", () => {
+  expect(copiesOf(`const s = z\n  .enum([\n    "DRAFT", // a comment\n    'APPROVED',\n  ]);`)).toBe(1);
+  expect(copiesOf(`z.enum(["DRAFT", "APPROVED"], { message: "Status tidak valid" })`)).toBe(1);
+  expect(copiesOf(`z.enum(["DRAFT", "APPROVED"]).optional().default("DRAFT")`)).toBe(1);
+});
+
+test("findInlineEnumCopies reports the line of the enum name", () => {
+  const copies = findInlineEnumCopies([src(FILE, `const a = 1;\nconst s = z\n  .enum(["DRAFT", "APPROVED"]);`)], statusPrisma, {}, {});
+  expect(copies[0]!.line).toBe(3);
+});
+
+test("findInlineEnumCopies accepts a template literal without substitution", () => {
+  expect(copiesOf("z.enum([`DRAFT`, `APPROVED`])")).toBe(1);
+});
+
+test("findInlineEnumCopies skips an array that has any element that is not a string literal", () => {
+  expect(copiesOf(`z.enum(["DRAFT", APPROVED_VALUE])`)).toBe(0);
+  expect(copiesOf(`z.enum(["DRAFT", ...REST])`)).toBe(0);
+  expect(copiesOf("z.enum([\"DRAFT\", `A${x}`])")).toBe(0);
+});
+
+test("findInlineEnumCopies matches only z.enum, not another object", () => {
+  expect(copiesOf(`foo.enum(["DRAFT", "APPROVED"])`)).toBe(0);
+  expect(copiesOf(`enum(["DRAFT", "APPROVED"])`)).toBe(0);
+  expect(copiesOf(`z.nativeEnum(["DRAFT", "APPROVED"])`)).toBe(0);
+});
+
+// --- two Prisma enums with one normalized name (review r1 B2) ---
+
+test("checkEnumParity reports two Prisma enums that normalize to the same key", () => {
+  const shared = { FG_STATUS: ["A"] as const };
+  const prisma = new Map([["FGStatus", ["A"]], ["FG_STATUS", ["B"]]]);
+  const r = checkEnumParity(shared, prisma);
+  expect(r.ambiguous).toEqual([{ key: "FGSTATUS", names: ["FGStatus", "FG_STATUS"] }]);
+});
+
+test("checkEnumParity reports no ambiguity when every normalized name is unique", () => {
+  const r = checkEnumParity({ FG_STATUS: ["A"] as const }, new Map([["FGStatus", ["A"]], ["Other", ["B"]]]));
+  expect(r.ambiguous).toEqual([]);
 });
