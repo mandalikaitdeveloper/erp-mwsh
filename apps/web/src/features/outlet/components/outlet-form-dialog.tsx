@@ -152,7 +152,7 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                             control={form.control}
                             name="name"
                             label="NAMA OUTLET"
-                            placeholder="Toko Pusat Kuta"
+                            placeholder="Nama outlet"
                             error={form.formState.errors.name}
                         />
                         <InputForm
@@ -231,15 +231,14 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                             control={form.control}
                             name="phone"
                             label="TELEPON"
-                            placeholder="+62 21 1234567"
                             error={form.formState.errors.phone}
                         />
+                        <p className="-mt-2 text-[11px] text-muted-foreground">Opsional</p>
 
                         <TextareaForm
                             control={form.control}
                             name="address"
                             label="ALAMAT"
-                            placeholder="Jl. Pantai Kuta No. 1, Lombok"
                             error={form.formState.errors.address}
                             className="h-[72px]"
                         />
@@ -251,8 +250,7 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                                 blankNumberValue={null}
                                 control={form.control}
                                 name="latitude"
-                                label="LATITUDE (opsional)"
-                                placeholder="-8.7231"
+                                label="LATITUDE"
                                 error={form.formState.errors.latitude}
                             />
                             <InputForm
@@ -261,11 +259,11 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                                 blankNumberValue={null}
                                 control={form.control}
                                 name="longitude"
-                                label="LONGITUDE (opsional)"
-                                placeholder="115.1751"
+                                label="LONGITUDE"
                                 error={form.formState.errors.longitude}
                             />
                         </div>
+                        <p className="-mt-2 text-[11px] text-muted-foreground">Opsional, derajat desimal</p>
                     </div>
 
                     <DialogFooter className="mt-4">
