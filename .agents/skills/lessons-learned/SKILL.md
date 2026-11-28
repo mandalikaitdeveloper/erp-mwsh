@@ -117,6 +117,10 @@ Use its own branch `docs/lessons-fold-YYYY-MM-DD` (job type `docs`, flow §2.0).
    | Lesson | Decision | Owner file → section | New or changed line |
    |---|---|---|---|
 
+   The fold table approval is the Plan stop. Before the first skill edit, commit a plan mini
+   (`docs/plans/YYYY-MM-DD-lessons-fold.md`) that records it. Without that commit,
+   `check:plan-gate` fails (L347).
+
 6. After approval, per folded lesson:
    - Write the line into the owner file. End it with the lesson id, for example `(L0NN)`.
    - Run `git rm docs/lessons/L0NN-<slug>.md` (one file per command; never a recursive delete).

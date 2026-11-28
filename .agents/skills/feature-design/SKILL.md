@@ -172,6 +172,8 @@ Part A — requirement files (`SA` in team mode; `README.md` and the `ui.md` req
 - [ ] Each acceptance criterion can be tested or checked as a QA black-box case.
 - [ ] With screens: every screen has its Screen flow entry and `Elements` table, every
       `Elements` row names the data it shows or sends, and no permission matrix cell is empty.
+- [ ] With screens: `ui.md` has the Screen design decisions table from `frontend-design`
+      before any `Elements` table (L326).
 
 Part B — technical files and the whole folder (`ARC` in team mode; after part A):
 

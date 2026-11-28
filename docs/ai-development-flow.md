@@ -113,6 +113,7 @@ Two long-lived branches exist. They change only through a pull request.
 | `main` | Released work | Production |
 
 1. Start every job branch from `staging`, except `hotfix/`. Open its PR into `staging`.
+   Job PRs target `staging`; only the `staging` release PR and `hotfix/*` target `main` (L329).
 2. Release: after QA on the staging server, open one PR from `staging` into `main`. Merge it
    with a merge commit, never squash, so the history of `staging` stays an ancestor of `main`.
 3. Start a `hotfix/` branch from `main` and open its PR into `main`. After the merge, open a

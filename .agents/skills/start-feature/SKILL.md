@@ -141,7 +141,8 @@ make the worktree ready.
 A `docs` job that runs no build and no tests skips it. A new worktree has no `apps/api/.env`,
 no `apps/api/.env.test`, and no `apps/api/dist/` (all gitignored).
 
-1. Run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
+1. Run `bun run check:bun` first; an older Bun cannot read `bun.lock` (L344).
+   Then run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
 2. Before the first backend test or migration, copy `apps/api/.env` and
    `apps/api/.env.test` from the main checkout. Then:
    1. Point `.env` `DATABASE_URL` at a development database for this worktree, for example

@@ -160,6 +160,8 @@ After a yes:
    A table layout finding (clipped or hidden column) records `scrollLeft`, `scrollWidth`,
    `clientWidth`, and the pinned column ids before it names a cause (L152).
    Measure page widths in one same-origin iframe and resize it; parallel iframes race the refresh token (L221).
+   A live QA spec judges every Expected sentence for PASS. The orchestrator rechecks each FAIL and one screenshot per batch (L325).
+   When an Orca browser click changes nothing, focus the button and press Enter; an overlay may cover it (L342).
 7. Landing on `/` instead of the module means the account lacks the permission
    (`requirePermission` redirects). Use a lower-privileged seeded account to check a denial.
    A limited-permission case stays browser-not-run when only a super-admin session ran (L054).
