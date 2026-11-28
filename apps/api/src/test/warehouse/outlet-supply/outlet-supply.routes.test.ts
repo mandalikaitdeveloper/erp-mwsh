@@ -193,6 +193,23 @@ describe("PUT /warehouse/:slug/outlet-supplies: validation and refusals", () => 
     });
 });
 
+describe("PUT /warehouse/:slug/outlet-supplies: body limit (SEC-3)", () => {
+    test("SEC-3: 413 for a body over 256 KB, no row changes", async () => {
+        const { sby, o1, o2 } = await seedNetwork();
+
+        // Valid JSON with trailing spaces and a valid set (keeps O1): only the size is over the limit.
+        const body = `${JSON.stringify({ outlet_slugs: [o1.slug, o2.slug] })}${" ".repeat(300 * 1024)}`;
+        const res = await app.request(`${BASE}/${sby.slug}/outlet-supplies`, {
+            method: "PUT",
+            headers: auth(await tokenWith(EXACT)),
+            body,
+        });
+
+        expect(res.status).toBe(413);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
+    });
+});
+
 describe("PUT /warehouse/:slug/outlet-supplies: success and activity log", () => {
     test("adds O2 to Pusat SBY next to O1, answers the detail with its outlets, writes one activity row", async () => {
         const { sby, o1, o2 } = await seedNetwork();
