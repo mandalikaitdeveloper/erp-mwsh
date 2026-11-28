@@ -1,0 +1,82 @@
+# Plan: R005 and enum parity see `@erp/shared`
+
+Date: 2026-11-29 · Branch: `chore/schema-gate-shared` (flow §2.0) · Tier: Fast · Job: chore
+Modules: `-` · Issue: #536 (milestone #46) · Lesson: L348
+
+## Brief
+
+- Goal: the H01 gates do not see `@erp/shared` (L348). BE R005 reads only local declarations,
+  but BE schema files only re-export. Shared R005 checks only the `XSchema` ↔ `XDTO` pair. Enum
+  parity compares only the arrays of `enums.ts`, so an inline copy of a Prisma enum passes.
+- Expected result: each gate fails on a planted violation (unit test and one real plant). The
+  existing hits are in a baseline allowlist with a reason. A stale baseline entry also fails, so
+  the list can only shrink. `check:conventions` and `check-parity --strict` stay green on staging.
+- Non-goals: fix the baselined hits (each one is an `@erp/shared` contract change, a Standard
+  trigger). The `zPaginated` migration (#537). Inline enums outside `packages/shared/src`
+  (`apps/api/.../purchase-order.mapper.shared.ts:531` is a BE internal object, not a wire schema).
+
+## Design
+
+1. Mechanical derivative (H01, `rules/api.md`): an exported schema whose initializer is only a
+   chain of `.partial()`/`.pick()`/`.omit()`/`.required()` on an identifier, or an exported type
+   alias that is `Partial<…>` or an intersection with a `Partial<…>` member. A chain that also has
+   `.extend()`, `.strict()`, `.refine()`, or another call is a shape difference and passes.
+   Baseline (probe 2026-11-29): `forecast/sign-off/sign-off.schema.ts:158`
+   `ResponseSignOffSummarySchema`, `outlet/outlet.schema.ts:44` `UpdateOutletDTO`,
+   `warehouse/warehouse.schema.ts:93` `UpdateWarehouseDTO`. Not hits: `UpdateWarehouseSchema`
+   (`.partial().extend()`), the integration `.pick().strict()` subsets (handoff grep listed them).
+2. BE R005 (T2) reads export declarations: an exported local wire-named const
+   (`Request|Response|Query|Param…Schema`) fails, a local mechanical derivative fails, and a
+   re-export of a wire-named symbol from a module outside `@erp/shared` fails. The named
+   exceptions `RequestCreate*`/`RequestUpdate*` (item, buffer, projection) are re-exports from
+   shared, so they pass. The old local `RequestCreate|RequestUpdate` branch is folded into the
+   wire-name check. Baseline 0 (probe: 133 re-exports from `@erp/shared`, 2 BE-internal job re-exports).
+3. Enum parity (T3): scan `packages/shared/src/**/*.ts` (no tests) for `z.enum([...])` literal
+   arrays whose value set equals a Prisma enum. Error per copy: `use <ARRAY> from enums.ts`, or
+   `Prisma enum <X> has no array in enums.ts` when no paired array exists. Add a name alias map
+   `RM_ANCHOR_ROLES → RmAnchorRole`: today neither side pairs, so its values are never compared.
+   Baseline: 16 copies in 9 files (`RMWorkOrderStatus` ×11, `RmPlanningGroup`,
+   `RMWorkOrderChangeType`, `ItemType`, `STATUS`, `SupplierCurrency`, frozen `PurchaseChargeTreatment`).
+4. The handoff's 30-minute hang on an `enums.ts` import did not reproduce: `check-parity.ts`
+   imports it and exits in 0.03 s; a probe with the same import ran in under 1 s.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | be | ARC | tests | `packages/shared/scripts/conventions/r005-schema-dto.ts`, `packages/shared/scripts/conventions/r005-baseline.ts` (new), `packages/shared/scripts/conventions/r005-schema-dto.test.ts` | `backend-testing` | H01, R005, L348 | `bun test packages/shared/scripts/conventions` (planted derivative and `Partial<…>` DTO fail first; stale baseline entry fails), then `bun run --cwd packages/shared gate`; one real plant in a shared schema file makes `check:conventions` exit 1, revert | – |
+| T2 | be | BE | tests | `apps/api/scripts/conventions/r005-schema-dto.ts`, `apps/api/src/test/conventions/r005.test.ts` | `backend-testing` | H01, R005, L348 | `bun test apps/api/src/test/conventions/r005.test.ts` (local wire schema, local derivative, wire re-export from a BE path fail first; shared re-exports pass), then `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; one real plant makes `check:conventions` exit 1, revert | – |
+| T3 | be | ARC | tests | `scripts/parity/enum-parity.ts`, `scripts/parity/allowlist.ts`, `scripts/check-parity.ts`, `scripts/__tests__/enum-parity.test.ts`, `scripts/__tests__/check-parity.integration.test.ts`, `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/backend-dev-flow/references/rules/api.md`, `.agents/skills/backend-code-review/SKILL.md`, `docs/lessons/L348-gate-blind-after-code-move.md` | `backend-testing`, `lessons-learned` | H01, R005, L348 | `bun run test:scripts` (inline copy, missing array, alias pair, stale baseline fail first), then `bun scripts/check-parity.ts --strict` exit 0; one real plant `z.enum(["DRAFT","APPROVED"])` makes it exit 1, revert. Hand-off: last commit to `branch-finish` (ARC, Mikael), stop | T1, T2 |
+
+T3 updates the docs that name the gap: `rules.md` R005 row, `rules/api.md` H01 row
+(`conv (R005, BE files only)`), the `backend-code-review` H01 row, and the L348 Guard line.
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When an executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- be executor: PENDING
+- Code reviewer: codex:gpt-6-luna medium (user choice for #536, handoff 2026-11-29)
+- Review cap: 3
+- Finish: stop before push
+- Team mode: team (`docs/team.md` at `origin/staging`)
+- Positions: SA=n/a; ARC=Mikael; BE=Mikael; FE=n/a; QA=n/a
+- GitHub tracking: yes (issue #536, milestone #46)
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — tooling-only chore: no endpoint, screen, or form changes
+
+Lessons: L348 (guard added) · new: PENDING
