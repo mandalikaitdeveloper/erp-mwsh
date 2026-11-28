@@ -119,10 +119,17 @@ does not change), no new permission key.
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: `docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md` (README → Acceptance criteria → QA scope, slice 1: black box AC1–AC14, white box BR1–BR12)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (O3: be needs a dev and a test database and a free `REDIS_DB`; contract and fe need none)
+- Contract SHA: f46cf7c17
+- Fork SHA (track worktrees start here): f46cf7c17
+- Base commit: 34135283c (`origin/main` merge base 78446c4c7)
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | Redis | Command scope |
+  |---|---|---|---|---|---|
+  | contract | `Fix-UI-Flow-Warehouse` (feature) | – | – | – | shared tests, typecheck |
+  | be | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/warehouse-ui-flow-be` | `flamboyan_whui_be` | `flamboyan_whui_be_test` | 127.0.0.1:6391, dev 6, test 5 (both 0 keys at assign) | scoped `bun run --cwd apps/api test src/test/warehouse/...` only |
+  | fe | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/warehouse-ui-flow-fe` | – | – | – | Vitest only |
+  | QA live | feature worktree | `flamboyan_whui` (seeded) | – | 127.0.0.1:6391 db 0 | `bun run dev` on 3000/3001 |
 
 ## GitHub
 
@@ -145,3 +152,4 @@ does not change), no new permission key.
 | O3 probe | – | claude:sonnet (Orca 1.4.279, Claude 2.1.326) | 1a4b513d8 | worker smoke spec, throwaway branch | 0 | pass: file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` |
 | O3 probe | – | claude:haiku (Orca 1.4.279, Claude 2.1.326) | 1a4b513d8 | worker smoke spec, throwaway branch | 0 | pass: same checks, two commits, `worker_done` |
 | O3 probe | – | antigravity:gemini-4-hydrogen-high (Orca 1.4.279, AGY 1.5.18) | ea40f3bc3 | read-only reviewer spec in the review worktree | 0 | pass: parsable `Verdict:` line in `worker_done`; review worktree `git status` empty before and after |
+| contract | T4 | claude:sonnet | 34135283c → f46cf7c17 | `bun test` 2 schema files; shared gate; `check:parity`; turbo typecheck api+web | 0 | RED export not found, GREEN 12 pass; orchestrator rerun 12 pass; note: the worker piped its RED run (L110), GREEN unpiped; issue #521 T4 ticked |
