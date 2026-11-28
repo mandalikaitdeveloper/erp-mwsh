@@ -1,7 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { format, parseISO } from "date-fns";
-import { id as idLocale } from "date-fns/locale";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import type {
@@ -9,6 +7,7 @@ import type {
     ResponseStockOpnameListItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "../../stock-opname.labels";
+import { formatOpnameDate } from "../../stock-opname.format";
 import { formatYearMonthLabel } from "../../stock-opname.schema";
 
 interface ColumnOptions {
@@ -101,7 +100,7 @@ export function getStockOpnameListColumns({
             ),
             cell: ({ row }) => (
                 <span className="text-xs font-medium text-foreground tabular-nums">
-                    {format(parseISO(row.original.scheduled_on), "dd MMM yyyy", { locale: idLocale })}
+                    {formatOpnameDate(row.original.scheduled_on)}
                 </span>
             ),
         },

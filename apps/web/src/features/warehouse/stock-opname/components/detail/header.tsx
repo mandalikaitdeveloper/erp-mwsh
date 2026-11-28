@@ -1,5 +1,3 @@
-import { format, parseISO } from "date-fns";
-import { id as idLocale } from "date-fns/locale";
 import { Check, Loader2, Pencil, Play, RotateCcw, Send, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,10 +11,8 @@ import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/
 import type { WarehouseNextStepDTO } from "@erp/shared/warehouse/next-step.schema";
 import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "../../stock-opname.labels";
 import { formatYearMonthLabel } from "../../stock-opname.schema";
+import { formatOpnameDate } from "../../stock-opname.format";
 import type { StockOpnameDetailModal } from "./dialogs";
-
-const formatScheduledOn = (scheduledOn: string): string =>
-    format(parseISO(scheduledOn), "dd MMM yyyy", { locale: idLocale });
 
 interface Props {
     opname: ResponseStockOpnameDTO;
@@ -27,7 +23,7 @@ interface Props {
 }
 
 export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEditPlan, onCancelClick }: Props) {
-    const scheduledLabel = formatScheduledOn(opname.scheduled_on);
+    const scheduledLabel = formatOpnameDate(opname.scheduled_on);
     const isBusy = pendingAction !== null;
 
     const cancelStartedButton = (
@@ -323,7 +319,7 @@ export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen }: 
             <NextStepCard
                 steps={opname.next_steps ?? []}
                 final={opnameFinal(opname)}
-                scheduledOn={formatScheduledOn(opname.scheduled_on)}
+                scheduledOn={formatOpnameDate(opname.scheduled_on)}
                 renderAction={renderStepAction}
             />
         </>

@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
-import { id as idLocale } from "date-fns/locale";
 import { Plus } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,13 +13,11 @@ import { NextStepCard } from "@/features/warehouse/components/next-step-card";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useStockOpname, useStockOpnameQuery } from "../use.stock-opname";
 import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "../stock-opname.labels";
+import { formatOpnameDate } from "../stock-opname.format";
 import { formatYearMonthLabel } from "../stock-opname.schema";
 import { StockOpnamePlanDialog } from "./plan-dialog";
 
 const TAKE = 10;
-
-const formatDate = (date: Date): string => format(date, "dd MMM yyyy", { locale: idLocale });
-const formatScheduledOn = (scheduledOn: string): string => formatDate(parseISO(scheduledOn));
 
 interface WarehouseOpnameSectionProps {
     warehouse: ResponseWarehouseDTO;
@@ -76,7 +72,7 @@ function OpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
                     </div>
                     <NextStepCard
                         steps={activeDetail.opname?.next_steps ?? []}
-                        scheduledOn={formatScheduledOn(activeRow.scheduled_on)}
+                        scheduledOn={formatOpnameDate(activeRow.scheduled_on)}
                     />
                 </section>
             )}
@@ -131,10 +127,10 @@ function OpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
                                                     {STOCK_OPNAME_STATUS_LABELS[row.status]}
                                                 </StatusPill>
                                             </TableCell>
-                                            <TableCell>{formatScheduledOn(row.scheduled_on)}</TableCell>
+                                            <TableCell>{formatOpnameDate(row.scheduled_on)}</TableCell>
                                             <TableCell>{formatYearMonthLabel(row.stock_period)}</TableCell>
                                             <TableCell>{row.pj.name}</TableCell>
-                                            <TableCell>{row.posted_at ? formatDate(row.posted_at) : "–"}</TableCell>
+                                            <TableCell>{row.posted_at ? formatOpnameDate(row.posted_at) : "–"}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
