@@ -65,12 +65,16 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T1 | claude:sonnet-5-5 | f6880efbd → 3377bad39 | `bun test scripts/__tests__/check-positions.test.ts scripts/__tests__/base-branch.test.ts`; `bun run test:scripts`; `bun run typecheck:scripts`; `bun run team:whoami` | 0 | RED: both files failed on the missing `policyRef` and `policyFromBase` exports (`0 pass 2 fail 2 errors`); GREEN: `70 pass 0 fail`; `test:scripts` `287 pass 0 fail`; typecheck clean; whoami `Mode: team di origin/staging — … memegang: SA, ARC, BE, FE, QA`; no lesson |
-| build | T2 | claude:sonnet-5-5 | 3377bad39 → this commit | `rg -n -e 'whoami.*origin/main' -e 'holders from .origin/main.' -e 'Positions from .origin/main.' -e 'origin/main., never' AGENTS.md CLAUDE.md GEMINI.md docs/team.md docs/ai-development-flow.md .agents/skills`; `bun run check:workflow`; `bun run test:scripts` | 0 | rg printed nothing (exit 1); `workflow-check: 0 error`; `test:scripts` `287 pass 0 fail`; no lesson |
+| build | T2 | claude:sonnet-5-5 | 3377bad39 → 1a796bfcb | `rg -n -e 'whoami.*origin/main' -e 'holders from .origin/main.' -e 'Positions from .origin/main.' -e 'origin/main., never' AGENTS.md CLAUDE.md GEMINI.md docs/team.md docs/ai-development-flow.md .agents/skills`; `bun run check:workflow`; `bun run test:scripts` | 0 | rg printed nothing (exit 1); `workflow-check: 0 error`; `test:scripts` `287 pass 0 fail`; no lesson |
+| review | T3 | codex:gpt-6-luna medium | 1a796bfcb | DESIGN review r1 (Orca worker, detached review worktree) | 0 | `Verdict: APPROVED`, no findings; `docs/reviews/2026-11-29-whoami-base-branch-design-r1.md` |
+| verify | T3 | claude:opus-5-5 | 1a796bfcb | `bun run check:bun`; `bun run test:scripts`; `bun run typecheck:scripts`; `bun run check:workflow`; `bun scripts/check-commit-msg.ts --range f05a2642f..HEAD`; `bun scripts/check-protected-branch.ts --branch chore/whoami-base-branch --base staging` | 0 | Bun 1.4.5 matches; `287 pass 0 fail`; typecheck exit 0; `workflow-check: 0 error`; `commit-msg: 4 subject(s) ok`; branch check exit 0 |
+| self-review ARC | T1–T3 | claude:opus-5-5 | 1a796bfcb | `feature-plan` Checklist; prompt-review Workflow docs self-check | – | every task has Owner, Verification, Depends; one owner (ARC) for all paths; no added sentence over 25 words; twin-file grep for `origin/main` as the team policy source prints nothing; T2 rg empty |
+| hand-off | T3 | claude:opus-5-5 | 1a796bfcb → records commit | – | – | Next: user (Mikael Aditya N), push and PR into `staging` on go-ahead; Finish: stop before push |
 
 ## Record
 
-Fast: the verify output goes here.
+Fast verify on `1a796bfcb`: see the `verify` ledger row. All green.
 
 QA report: n/a — tooling and docs only; no endpoint, screen, or form changes
 
-Lessons: PENDING
+Lessons: L349 (user correction: the local team check read `origin/main`, CI reads the PR base)
