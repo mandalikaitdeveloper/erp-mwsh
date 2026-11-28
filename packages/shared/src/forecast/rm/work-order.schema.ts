@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RMWorkOrderChangeType, RMWorkOrderStatus } from "../../enums.js";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 
@@ -44,10 +45,7 @@ export const QueryRmWorkOrderHistorySchema = withListWindow(z.object({
 }));
 export type QueryRmWorkOrderHistoryDTO = z.infer<typeof QueryRmWorkOrderHistorySchema>;
 
-export const RMWorkOrderChangeTypeSchema = z.enum([
-  "CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET",
-  "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED",
-]);
+export const RMWorkOrderChangeTypeSchema = z.enum(RMWorkOrderChangeType);
 export type RMWorkOrderChangeTypeDTO = z.infer<typeof RMWorkOrderChangeTypeSchema>;
 
 export const ResponseRmWorkOrderHistorySchema = z.object({
@@ -55,11 +53,11 @@ export const ResponseRmWorkOrderHistorySchema = z.object({
   work_order_id: z.number().int().positive().nullable(),
   type: RMWorkOrderChangeTypeSchema,
   before: z.object({
-    quantity: z.number().nullable().optional(), status: z.enum(["DRAFT", "APPROVED"]).optional(),
+    quantity: z.number().nullable().optional(), status: z.enum(RMWorkOrderStatus).optional(),
     version: z.number().int().nonnegative().optional(), reason: z.string().nullable().optional(),
   }).nullable(),
   after: z.object({
-    quantity: z.number().nullable().optional(), status: z.enum(["DRAFT", "APPROVED"]).optional(),
+    quantity: z.number().nullable().optional(), status: z.enum(RMWorkOrderStatus).optional(),
     version: z.number().int().nonnegative().optional(), approved_by: z.string().nullable().optional(),
     approved_at: z.string().nullable().optional(), deleted: z.boolean().optional(),
     supplier_slug: z.string().optional(), po_slug: z.string().optional(), rm_slug: z.string().optional(), allocated_qty: z.number().optional(),
@@ -74,7 +72,7 @@ export type ResponseRmWorkOrderHistoryDTO = z.infer<typeof ResponseRmWorkOrderHi
 export const ResponseRmWorkOrderSchema = z.object({
   id: z.number().int().positive().nullable(),
   version: z.number().int().positive().nullable(),
-  status: z.enum(["DRAFT", "APPROVED"]).nullable(),
+  status: z.enum(RMWorkOrderStatus).nullable(),
   quantity: z.number().nonnegative().nullable(),
   approved_by: z.string().nullable(),
   approved_at: zDate.nullable(),

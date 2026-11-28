@@ -167,6 +167,20 @@ describe("response schemas", () => {
     expect(parsed.sign_off).toEqual({ ...valid, signed_at: new Date(valid.signed_at) });
     expect(ResponseApproversSchema.safeParse({ approvers: [], approver_sign_off: null, units: [], sign_off: { ...valid, status: "DONE" } }).success).toBe(false);
   });
+  test("approvers response: sign_off strips all six omitted keys and keeps the four maker fields (BR20)", () => {
+    const valid = {
+      status: "VALID" as const, signer_name: "Signer", signature_url: "https://files.example.com/sig.png", signed_at: "2026-11-20T10:00:00.000Z",
+    };
+    const omitted = {
+      approvers: [approver], fingerprint, signer_email: "s@example.com", stage: "DIRILIS",
+      approver_sign_off: { signer_name: "A", signature_url: null, signed_at: "2026-11-21T10:00:00.000Z" }, all_approved: true,
+    };
+    const parsed = ResponseApproversSchema.parse({ approvers: [], approver_sign_off: null, units: [], sign_off: { ...valid, ...omitted } });
+    expect(Object.keys(parsed.sign_off).sort()).toEqual(["signature_url", "signed_at", "signer_name", "status"]);
+    for (const key of Object.keys(valid)) {
+      expect(ResponseApproversSchema.safeParse({ approvers: [], approver_sign_off: null, units: [], sign_off: { ...valid, [key]: undefined } }).success).toBe(false);
+    }
+  });
 });
 
 describe("approver requests reuse the maker request schemas (same shape, BR26)", () => {

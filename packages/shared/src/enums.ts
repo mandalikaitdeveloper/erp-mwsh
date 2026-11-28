@@ -147,6 +147,10 @@ export const QCAuditEventType = [
   "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
   "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
 ] as const;
+// RM Work Order and RM planning. Each array matches the Prisma enum with the same name (enum parity).
+export const RMWorkOrderStatus = ["DRAFT", "APPROVED"] as const;
+export const RmPlanningGroup = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
+export const RMWorkOrderChangeType = ["CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -228,6 +232,9 @@ export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(QCAttachmentOwnerType, { error: "Pemilik lampiran harus INCOMING, ISSUE, atau HANDOVER" });
 export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
+export const RMWorkOrderStatusEnumSchema = z.enum(RMWorkOrderStatus);
+export const RmPlanningGroupEnumSchema = z.enum(RmPlanningGroup);
+export const RMWorkOrderChangeTypeEnumSchema = z.enum(RMWorkOrderChangeType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;

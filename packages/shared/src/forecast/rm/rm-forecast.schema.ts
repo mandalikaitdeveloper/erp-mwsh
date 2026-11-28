@@ -7,6 +7,8 @@ import {
   ForecastRunModelEnumSchema,
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
+  RMWorkOrderStatus,
+  SupplierCurrency,
 } from "../../enums.js";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
@@ -111,7 +113,7 @@ const forecastRmWorkOrderPoGapSchema = z.object({
 });
 
 export const ResponseForecastRmWorkOrderSchema = z.object({
-  status: z.enum(["DRAFT", "APPROVED"]),
+  status: z.enum(RMWorkOrderStatus),
   quantity: z.number().min(0),
   id: z.number().int().positive().optional(), version: z.number().int().positive().optional(),
   approved_by: z.string().nullable().optional(), approved_at: zDate.nullable().optional(),
@@ -159,7 +161,7 @@ export const ResponseForecastRmSchema = z.object({
   available_stock: z.number(),
   recommendation_quantity: z.number().nonnegative(),
   total_need_horizon: z.number().int().min(1).max(12).nullable(),
-  work_order_status: z.enum(["DRAFT", "APPROVED"]).nullable(),
+  work_order_status: z.enum(RMWorkOrderStatus).nullable(),
   work_order_quantity: z.number().nullable(),
   work_order_id: z.number().int().positive().nullable().optional(),
   work_order_version: z.number().int().positive().nullable().optional(),
@@ -265,7 +267,7 @@ export const ResponseForecastRmResetSchema = z.object({
 });
 export type ResponseForecastRmResetDTO = z.infer<typeof ResponseForecastRmResetSchema>;
 
-export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
+export const RMWorkOrderStatusSchema = z.enum(RMWorkOrderStatus);
 export type RMWorkOrderStatusDTO = z.infer<typeof RMWorkOrderStatusSchema>;
 export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
 export type RMWorkOrderCoverageDTO = z.infer<typeof RMWorkOrderCoverageSchema>;
@@ -296,7 +298,7 @@ export const ResponseForecastRmWorkOrderListItemSchema = z.object({
   remaining_qty: z.number().nonnegative(), coverage: RMWorkOrderCoverageSchema,
   preferred_supplier: z.object({
     slug: z.string(), code: z.string(), name: z.string(),
-    currency: z.enum(["IDR", "USD", "CNY", "EUR", "JPY"]),
+    currency: z.enum(SupplierCurrency),
     unit_price: z.number().nonnegative(), min_buy: z.number().nonnegative().nullable(),
     lead_time: z.number().int().nonnegative().nullable(),
   }).nullable(),

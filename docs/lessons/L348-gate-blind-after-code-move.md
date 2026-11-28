@@ -26,7 +26,7 @@ After a symbol moves to another package, plant one violation and prove each gate
 Branch `chore/schema-gate-shared` (issue #536) closes the gap:
 
 - `packages/shared/scripts/conventions/r005-schema-dto.ts` fails a mechanical derivative and a
-  `Partial<…>` type. Test: `r005-schema-dto.test.ts`. Known hits: `r005-baseline.ts`.
+  `Partial<…>` type. Test: `r005-schema-dto.test.ts`. Baseline `r005-baseline.ts`: empty since #550.
 - `apps/api/scripts/conventions/r005-schema-dto.ts` fails a local wire-named schema, a local
   mechanical derivative, and a wire-named re-export from outside `@erp/shared`.
   Test: `apps/api/src/test/conventions/r005.test.ts`.

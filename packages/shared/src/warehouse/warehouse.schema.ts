@@ -89,8 +89,15 @@ export type RequestWarehouseDTO = {
   longitude?: number | null;
 };
 
-// One related Warehouse of the supply relation.
-export type UpdateWarehouseDTO = Partial<RequestWarehouseDTO> & {
+// Manual DTO (not z.input — avoids unknown leaked by z.preprocess). It lists the fields of RequestWarehouseDTO, each
+// optional, plus the supply relation slugs of the PUT body.
+export type UpdateWarehouseDTO = {
+  name?: string;
+  type?: WarehouseTypeDTO[];
+  stock_role?: WarehouseStockRoleDTO;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   supplies_to_warehouse_slugs?: string[];
 };
 

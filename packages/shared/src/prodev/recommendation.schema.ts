@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RMWorkOrderStatus } from "../enums.js";
 import { zDate, withListWindow } from "../lib/boundary.js";
 import { Decimal18x2Schema } from "../forecast/rm/rm-forecast.numeric.js";
 import {
@@ -59,7 +60,7 @@ export const ResponseProdevRecommendationSchema = z.object({
     version: prodevVersion,
     month: prodevMonth,
     year: prodevYear,
-    status: z.enum(["DRAFT", "APPROVED"]),
+    status: z.enum(RMWorkOrderStatus),
     quantity: nonnegative,
   })),
 });

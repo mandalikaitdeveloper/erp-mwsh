@@ -170,12 +170,8 @@ test("R005 flags a baseline entry that no longer matches a hit (stale entry)", (
   expect(messages[0]).toContain("r005-baseline.ts");
 });
 
-test("R005 baseline lists the known hits, each with a reason", () => {
-  expect(R005_BASELINE.map((entry) => `${entry.file}#${entry.symbol}`).sort()).toEqual([
-    "packages/shared/src/forecast/sign-off/sign-off.schema.ts#ResponseSignOffSummarySchema",
-    "packages/shared/src/outlet/outlet.schema.ts#UpdateOutletDTO",
-    "packages/shared/src/warehouse/warehouse.schema.ts#UpdateWarehouseDTO",
-  ]);
+test("R005 baseline is empty and every entry would need a reason", () => {
+  expect(R005_BASELINE).toEqual([]);
   for (const entry of R005_BASELINE) expect(entry.reason.length).toBeGreaterThan(10);
 });
 
