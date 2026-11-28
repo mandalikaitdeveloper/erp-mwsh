@@ -82,24 +82,6 @@ export function useTransferTableState() {
   };
 }
 
-// N7 (ui.md → Transfer Stok): a URL without status_group opens "Perlu Tindakan Saya" when its count is above 0.
-// The decision runs once per mount (`undefined` = list not loaded yet), so a tab chosen later stays chosen.
-export function useTransferDefaultStatusGroup(myTasksCount: number | undefined) {
-  const search = useSearch({ from: TRANSFER_ROUTE_ID }) as QueryStockTransferDTO;
-  const navigate = useNavigate({ from: TRANSFER_ROUTE_PATH });
-  const decided = useRef(false);
-  const hasStatusGroup = search.status_group !== undefined;
-  useEffect(() => {
-    if (decided.current || myTasksCount === undefined) return;
-    decided.current = true;
-    if (hasStatusGroup || myTasksCount === 0) return;
-    void navigate({
-      replace: true,
-      search: (previous: QueryStockTransferDTO) => ({ ...previous, status_group: "my_tasks", page: 1 }),
-    });
-  }, [hasStatusGroup, myTasksCount, navigate]);
-}
-
 type IdempotentBody = { idempotency_key: string };
 type ActionVariables<T extends IdempotentBody> = Omit<T, "idempotency_key">;
 

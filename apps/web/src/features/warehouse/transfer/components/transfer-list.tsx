@@ -15,7 +15,7 @@ import { cn, formatNumber } from "@/lib/utils";
 import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import { STOCK_TRANSFER_STATUS_GROUPS, type ResponseStockTransferListDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Link } from "@tanstack/react-router";
-import { useTransferDefaultStatusGroup, useTransferList, useTransferTableState, useTransferWarehouses } from "../use.transfer";
+import { useTransferList, useTransferTableState, useTransferWarehouses } from "../use.transfer";
 import { transferEntityLabels, transferStatusGroupLabels } from "../transfer.labels";
 import { TransferListTable } from "./transfer-list-table";
 
@@ -51,7 +51,6 @@ export function TransferList() {
   const warehouseScope = warehouseScopeOf(permissions.perms, permissions.isSuperAdmin);
   const hasWarehouseAccess = warehouseScope.all || warehouseScope.slugs.length > 0;
   const data = list.data;
-  useTransferDefaultStatusGroup(data ? (data.group_counts.my_tasks ?? 0) : undefined);
   const filtered = Boolean(table.queryParams.entity_type || table.queryParams.source_warehouse || table.queryParams.destination_warehouse);
   const hasSearch = Boolean(table.queryParams.search?.trim());
   const warehouseOptions = (warehouses.data ?? []).map((warehouse) => ({ value: warehouse.slug, label: warehouse.name }));

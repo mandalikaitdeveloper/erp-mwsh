@@ -12,16 +12,23 @@ const tableStateMock = vi.fn();
 const listMock = vi.fn();
 const warehousesMock = vi.fn();
 const warehouseQueries: unknown[] = [];
+const searchMock = vi.fn();
+const navigateMock = vi.fn();
 
-vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
+vi.mock("@/features/warehouse/transfer/use.transfer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/warehouse/transfer/use.transfer")>()),
   useTransferTableState: () => tableStateMock(),
-  useTransferDefaultStatusGroup: () => undefined,
   useTransferList: (...args: unknown[]) => listMock(...args),
   useTransferWarehouses: (query: unknown) => { warehouseQueries.push(query); return warehousesMock(); },
 }));
 vi.mock("@tanstack/react-router", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
-  return { ...actual, Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> };
+  return {
+    ...actual,
+    Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+    useSearch: () => searchMock(),
+    useNavigate: () => navigateMock,
+  };
 });
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 
@@ -52,6 +59,7 @@ beforeEach(() => {
   tableStateMock.mockReturnValue(state);
   listMock.mockReturnValue({ data: emptyData, isLoading: false, isFetching: false, isError: false });
   warehousesMock.mockReturnValue({ data: [] });
+  searchMock.mockReturnValue({ page: 1, take: 20, status_group: "my_tasks" });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -191,6 +199,31 @@ describe("TransferList", () => {
     listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [transferRow({ next_steps: [] })] }, isLoading: false, isFetching: false, isError: false });
     renderList([PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByText("–")).toBeTruthy();
+  });
+
+  it("AC18 keeps Semua and does not navigate when the URL has no status_group", () => {
+    searchMock.mockReturnValue({ page: 1, take: 20 });
+    tableStateMock.mockReturnValue({ ...state, statusGroup: "all" });
+    listMock.mockReturnValue({
+      data: { ...emptyData, total: 2, items: [transferRow({ next_steps: [nextStep("Setujui kirim")] })], group_counts: { ...emptyData.group_counts, my_tasks: 2 } },
+      isLoading: false, isFetching: false, isError: false,
+    });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("tab", { name: /^Semua \(/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Perlu Tindakan Saya (2)" }).getAttribute("aria-selected")).toBe("false");
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("AC18 selects Perlu Tindakan Saya and does not navigate when the URL has status_group my_tasks", () => {
+    searchMock.mockReturnValue({ page: 1, take: 20, status_group: "my_tasks" });
+    tableStateMock.mockReturnValue({ ...state, statusGroup: "my_tasks" });
+    listMock.mockReturnValue({
+      data: { ...emptyData, total: 2, items: [transferRow({ next_steps: [nextStep("Setujui kirim")] })], group_counts: { ...emptyData.group_counts, my_tasks: 2 } },
+      isLoading: false, isFetching: false, isError: false,
+    });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("tab", { name: "Perlu Tindakan Saya (2)" }).getAttribute("aria-selected")).toBe("true");
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 });
 
