@@ -1,0 +1,208 @@
+# Plan: warehouse ux-flow, slice 2 (Peran Gudang, Perlu Tindakan Saya, Menunggu)
+
+Date: 2026-11-29 · Branch: `hotfix/warehouse-ux-flow-slice-2` (flow §2.0.2, from `origin/main`, PR into `main`) · Tier: Full
+Urgent: continuation of slice 1, which is on `main` (PR #532); slice 2 follows it to production before the next `staging` release (user, 2026-11-29)
+Modules: [warehouse/ux-flow](../modules/warehouse/ux-flow/README.md) (also [transfer](../modules/warehouse/transfer/README.md), [stock-opname](../modules/warehouse/stock-opname/README.md), [access-scope](../modules/warehouse/access-scope/README.md))
+
+## Change brief
+
+- What: the Role editor gets one "Peran Gudang" per Role (Lihat saja, Staf Gudang, Kepala Gudang,
+  Kustom) in the panel Gudang; the step "Aksi transfer" and the opname level control go away (BR13–BR15).
+  Transfer Stok and Stock Opname get a first tab "Perlu Tindakan Saya" computed on the server, a
+  column "Langkah Berikutnya", and a menu badge (BR16, BR17, BR20). The transfer and opname detail
+  pages get a stepper and a card "Menunggu" (BR18, BR21). Detail Gudang gets a tab "Stock Opname" (BR22).
+- Why: README → Problem and impact (walkthrough 2026-11-28) and the user answers R1–R4.
+- Docs: [ui.md](../modules/warehouse/ux-flow/ui.md) slice 2 sections (tab Stock Opname, Transfer Stok,
+  Transfer detail, Stock Opname and detail, Menu badge, Role editor), [api.md](../modules/warehouse/ux-flow/api.md)
+  C4–C9, [flow.md](../modules/warehouse/ux-flow/flow.md) → Next steps (transfer, stock opname) and Badge count.
+- No schema change and no migration (§2.0.2 item 8): the inspected models are `StockTransfer`
+  (`created_by_id`, `status`, `send_approval_required`), `StockTransferEvent` (`action`, `actor_id`),
+  `StockTransferReceipt` (`status`, `checked_by_id`), `StockTransferResolution` (`kind`, `status`,
+  `recorded_by_id`), and `StockOpname` (`status`, `scheduled_on`, `pj_account_id`) in `apps/api/prisma/schema.prisma`.
+- No new permission key; the transfer and opname keys, statuses, actor rules, and postings do not change (BR19).
+- Non-goals: README → Scope → Out of scope. Slice 1 (BR1–BR12, BR23–BR25) is on `main`.
+
+## Codebase findings
+
+- Transfer list query: `status_group` is `StockTransferStatusGroupEnumSchema` of seven groups
+  (`packages/shared/src/warehouse/transfer/transfer.schema.ts:32-42`, `:248`); `group_counts` is a strict
+  object of exactly those seven keys (`:317-325`). The service builds a Prisma `where`
+  (`apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:57-79`) and counts with one
+  `groupBy` on the base filter (`:88`). Scope: `transferScopeWhere` (`transfer/internal/transfer.shared.ts:51-52`).
+- Transfer actor rules: preparer refused at approve-send through `preparerIds` (`internal/transfer.shared.ts:557-563`,
+  service `:460-472`); receipt checker refused at `:577`; loss recorder and any receipt checker refused at
+  `:641` (`receiptCheckerIds`, shared `:566-569`). None exempts `is_system`.
+- Opname list: `plan/plan.service.ts:120-143`, filter on `warehouse`, one `status`, `stock_period`; no counts
+  object, envelope `PaginatedResponse` (`:123`). PJ check `assertPj` (`stock-opname.shared.ts:68-70`, lets
+  `is_system` through); start refuses before `scheduled_on` with `jakartaToday` (`count/count.service.ts:23-30`);
+  approver is never the PJ (`decision/decision.service.ts:31-35`).
+- Route order: `warehouse.route.ts` mounts `/transfer` (`:22`), `/stock-opname` (`:38`), then the `/:slug`
+  routes (`:64-78`). `requireAnyPerm` exists (`apps/api/src/middleware/permission.ts:33`).
+- Role editor: `permissions-dialog.tsx:24-33` maps the scopes `warehouse-transfer` ("Aksi transfer") and
+  `warehouse-stock-opname` ("Level Stock Opname") to `TransferAccessSteps` plus `PermissionScopePanel`
+  (`:147-163`); the Gudang panel is `warehouse-access-panel.tsx` (`:167-178`). State: `use.permission-editor.ts`
+  (a `Set` of keys, no react-hook-form).
+- Web transfer list: tabs hard-coded at `transfer-list.tsx:21`; "Semua" sums every `group_counts` value
+  (`:87-89`). Detail actions sit in the header (`transfer-detail.tsx:116-127`); receipt, loss, and return
+  decisions sit in `transfer-detail-sections.tsx` (`:71`, `:99`, `:123-125`).
+- Web opname: no list tabs (`stock-opname/components/list/index.tsx:81-139`); step buttons in
+  `components/detail/header.tsx:100-227`; the plan dialog has no Warehouse preset prop
+  (`components/plan-dialog/index.tsx:33-37`, `:68`, `:203-217`).
+- Detail Gudang tabs: `warehouse-detail-tabs.ts:5-42`; the tab Transfer Stok is Keluar/Masuk tabs over a table
+  (`transfer/components/warehouse-transfer-section.tsx`), not an active card plus history.
+- Sidebar badge: `applyApprovalInbox` maps only top-level items (`components/layout/sidebar.config.ts:767-781`);
+  "Transfer Stok" and "Stock Opname" are nested (`:122-129`). The PO hook is `usePendingApprovalCount`
+  (`features/purchase/po/use.po.ts:112-115`) called in `components/layout/use.navigation.ts:20`. Global
+  `refetchOnWindowFocus: false` (`lib/query.ts:7`).
+- Stepper: `components/ui/stepper.tsx` (states done, current, next; callers prodev projection form, PO wizard).
+- Back-merge overlap: `origin/staging` also changes `sidebar.config.ts`, `permission-scopes.ts`, and
+  `docs/product-context.md` (git diff 2026-11-29). The back-merge PR resolves them.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo: one holder in every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-28), ui.md requirements written, DESIGN review APPROVED r2 | ARC |
+| ARC | Mikael Aditya N | T4–T6, T21–T22 | Start bundle approved; contract SHA with the shared gate and both app type checks green; records committed | BE, FE; after T21: QA |
+| BE | Mikael Aditya N | T7–T11 | be tasks in the ledger, affected tests and API type check green, security evidence, CODE track review APPROVED, merged | ARC (records) |
+| FE | Mikael Aditya N | T12–T20, T27 | fe tasks in the ledger, affected tests and web type check green, security evidence, CODE track review APPROVED, merged | ARC (records) |
+| QA | Mikael Aditya N | T23–T26 | CODE branch review APPROVED, QA report PASS (live QA in the Orca browser), sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/warehouse/ux-flow/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-28 (commit `7f816dd97`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR13–BR22 has an AC (AC15–AC29), rejecting rules have a negative AC (AC17, AC19, AC21, AC27), every slice 2 ui.md element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Design commits `962817b88`, `715a1e89d`; DESIGN review APPROVED r2 (`docs/reviews/2026-11-28-warehouse-ux-flow-design-r2.md`); next ARC | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/rbac/warehouse-roles.ts` (new), `packages/shared/src/rbac/warehouse-roles.test.ts` (new), `packages/shared/src/warehouse/next-step.schema.ts` (new), `packages/shared/src/warehouse/next-step.schema.test.ts` (new), `packages/shared/src/warehouse/transfer/transfer.schema.ts`, `transfer.schema.test.ts`, `packages/shared/src/warehouse/stock-opname/stock-opname.schema.ts`, `stock-opname.schema.test.ts`, `packages/shared/src/warehouse/warehouse.schema.ts`, `packages/shared/src/warehouse/warehouse.my-tasks.schema.test.ts` (new); the web callers that the type check names (N2) | `backend-endpoint`, `backend-auth`, `backend-testing` | H01, H06, H07, L212, L115 | One contract-lock commit, no migration (N1, N2). `cd packages/shared && bun test src/rbac/warehouse-roles.test.ts src/warehouse/next-step.schema.test.ts src/warehouse/warehouse.my-tasks.schema.test.ts src/warehouse/transfer/transfer.schema.test.ts src/warehouse/stock-opname/stock-opname.schema.test.ts` (fails first): AC15 the eleven keys of "Kepala Gudang" and no `warehouse:opname:tolerance`; AC16 a cleared `warehouse:transfer:approve-loss` gives "custom", read-only keys give "view"; AB5 an unmatched set gives "custom"; `status_group=my_tasks` parses, `group_counts` without `my_tasks` still parses; `view` takes `my_tasks` and `active`; `QueryStockOpnameSchema.parse({})` keeps its exact default object (`stock-opname.schema.test.ts:104`); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (heap 8 GB, L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist, every endpoint and field has a consumer in ui.md, every AC15–AC29 and BR13–BR22 maps to a Verification | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in Execution Context; next BE and FE | T4, T5 |
+| T7 | be | BE | service, endpoint | `apps/api/src/modules/application/warehouse/transfer/internal/transfer-next-steps.shared.ts` (new), `transfer.service.ts`, `transfer.controller.ts` (only when the actor must pass), `apps/api/src/test/warehouse/transfer/transfer.my-tasks.service.test.ts` (new), `apps/api/src/test/warehouse/transfer/transfer.my-tasks.routes.test.ts` (new) | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | A04, D09, S05, P (N+1), H06, FS01 | `bun run --cwd apps/api test src/test/warehouse/transfer/transfer.my-tasks.service.test.ts src/test/warehouse/transfer/transfer.my-tasks.routes.test.ts` (fails first): AC18 Budi sees T1, Ani and Citra do not; AC19 the preparer Budi does not see T3; AC20 Dedi sees T1 in transit, after his receipt check Citra sees it and Dedi does not; AC21 Citra sees the loss, Dedi does not; AB2 Citra with `source_warehouse=gfg-cbb` gets no row outside her scope; A2 a `DRAFT` only for its creator; a system position passes key and scope and not the actor rule; `group_counts.my_tasks` equals the tab total; detail `next_steps` holds every open step with `reason` in the order of flow.md; the filter and the function agree on the same fixtures (N3); `bun run --cwd apps/api test src/test/warehouse/transfer/` (AC25 transfer part); `bun run --cwd apps/api typecheck` (heap) | T6 |
+| T8 | be | BE | service, endpoint | `apps/api/src/modules/application/warehouse/stock-opname/stock-opname.shared.ts`, `plan/plan.service.ts`, `plan/plan.controller.ts` (only when the actor must pass), `apps/api/src/test/warehouse/stock-opname/my-tasks.service.test.ts` (new), `apps/api/src/test/warehouse/stock-opname/my-tasks.routes.test.ts` (new) | `backend-endpoint`, `backend-database`, `backend-testing` | A04, S05, P (N+1), H06 | `bun run --cwd apps/api test src/test/warehouse/stock-opname/my-tasks.service.test.ts src/test/warehouse/stock-opname/my-tasks.routes.test.ts` (fails first): AC26 Budi sees SO-1 in `WAITING_APPROVAL`, the PJ Ani does not; AC27 SO-2 `PLANNED` tomorrow is not listed for Ani and is listed on its date (N4); `view=active` returns `COUNTING`, `COUNTED`, `WAITING_APPROVAL` only; `view_counts.my_tasks` equals the tab total; a system position that is not the PJ gets only S4 rows; detail `next_steps` with `pj_name` and `NOT_YET`; filter and function agree (N3); `bun run --cwd apps/api test src/test/warehouse/stock-opname/` (AC25 opname part); `bun run --cwd apps/api typecheck` (heap) | T6 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/warehouse/my-tasks/my-tasks.{schema,service,controller,route}.ts` (new), `apps/api/src/modules/application/warehouse/warehouse.route.ts` (mount before `/:slug`), `apps/api/src/test/warehouse/my-tasks/my-tasks.routes.test.ts` (new) | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, S02, S05, A02, A04 | `bun run --cwd apps/api test src/test/warehouse/my-tasks/` (fails first): 401; 403 without a transfer or opname read key; AC22 Budi gets `transfer: 1`, then 0 after his approval; AB3 each count equals the total of its list tab for the same actor and holds nothing of another scope; `opname` absent without `warehouse:opname:read`, `transfer` absent without `warehouse:transfer:read`; `GET /my-tasks/count` does not reach `GET /:slug`; `bun run --cwd apps/api typecheck` (heap) | T7, T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | `bun run --cwd apps/api test src/test/warehouse/` and the role route tests `bun run --cwd apps/api test src/test/rbac/` green (AC25, AB5); `bun run --cwd apps/api typecheck`; evidence file `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-be-security.md`; ledger row `self-review BE` | T7, T8, T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | CODE track review APPROVED (codex gpt-6-luna medium; fallback agy); merged into `hotfix/warehouse-ux-flow-slice-2`; next ARC | T10 |
+| T12 | fe | FE | ui | `apps/web/src/features/rbac/role/components/warehouse-access-panel.tsx`, `warehouse-role-control.tsx` (new), `permissions-dialog.tsx`, `transfer-access-steps.tsx` (remove when unused), `apps/web/src/features/rbac/role/use.permission-editor.ts`, `permission-selection.ts`, `apps/web/src/test/rbac/` (`warehouse-access-panel.test.tsx`, `transfer-access-steps.test.tsx`, `permissions-dialog.test.tsx`, `permission-scope-panel.test.tsx`, `use.permission-editor.test.tsx`, `permission-selection.test.ts`), `apps/web/src/test/rbac/warehouse-role-control.test.tsx` (new) | `frontend-design`, `frontend-ui`, `frontend-auth`, `frontend-testing` | DS-O02, DS-B01, FS01, FD04 | `bun run --cwd apps/web test:ui src/test/rbac/` and `test:logic src/test/rbac/use.permission-editor.test.tsx src/test/rbac/permission-selection.test.ts` (fail first): AC15 picking "Kepala Gudang" with Cakupan `gfg-sby` saves `warehouse:read:gfg-sby` and the eleven keys, no tolerance key; AC16 the radio shows "Kustom" after one key is cleared, "Lihat saja" for the two read keys; AC17 the radio is disabled with "Tidak ada akses" and a held key can still be cleared; "Aksi transfer" and "Level Stock Opname" no longer render (N5); each removed test's rule moves to a new case (L234); `bun run --cwd apps/web typecheck` | T6 |
+| T13 | fe | FE | ui | `apps/web/src/components/ui/stepper.tsx`, `apps/web/src/test/components/ui/stepper.test.tsx`, `apps/web/src/features/warehouse/components/next-step-card.tsx` (new), `apps/web/src/features/warehouse/next-step.labels.ts` (new), `apps/web/src/test/warehouse/components/next-step-card.test.tsx` (new) | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-W01, DS-M01, FS01 | `bun run --cwd apps/web test:ui src/test/components/ui/stepper.test.tsx src/test/warehouse/components/next-step-card.test.tsx` (fail first): a skipped step renders "dilewati" and a stopped step renders "Dibatalkan" (A4, N6); the existing stepper cases stay green; the card renders one line per step with label, Peran Gudang, Warehouse, the action slot when `can_act`, else the reason text of ui.md per `reason`; the final-status texts of ui.md → States; `bun run --cwd apps/web typecheck` | T6 |
+| T14 | fe | FE | ui, route | `apps/web/src/features/warehouse/transfer/components/transfer-list.tsx`, `transfer-list-table.tsx`, `apps/web/src/features/warehouse/transfer/use.transfer.ts`, `transfer.labels.ts`, `apps/web/src/test/warehouse/transfer/components/transfer-list.test.tsx`, `apps/web/src/test/warehouse/transfer/use.transfer.test.tsx`, `apps/web/src/test/warehouse/components/detail.test.tsx` (`group_counts` literals) | `frontend-ui`, `frontend-route`, `frontend-testing` | DS-G02, DS-G06, FD04, FQ02 | `bun run --cwd apps/web test:ui src/test/warehouse/transfer/components/transfer-list.test.tsx` and `test:logic src/test/warehouse/transfer/use.transfer.test.tsx` (fail first): AC18 the first tab "Perlu Tindakan Saya (n)" lists the rows and the column "Langkah Berikutnya" shows `next_steps[].label`; the tab is the default when its count is above 0, else "Semua" (N7); "Semua" excludes `my_tasks` from its sum; the empty text of ui.md → States; `bun run --cwd apps/web typecheck` | T6 |
+| T15 | fe | FE | ui | `apps/web/src/features/warehouse/transfer/components/transfer-detail.tsx`, `transfer-detail-sections.tsx` (only the step line link), `apps/web/src/test/warehouse/transfer/components/transfer-detail.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-O02, DS-B01, FS01 | `bun run --cwd apps/web test:ui src/test/warehouse/transfer/components/transfer-detail.test.tsx` (fails first): AC23 Ani sees "Persetujuan Kirim" current, the card names Kepala Gudang of Pusat SBY, no button and the reason; AC24 Budi sees "Setujui" and "Tolak" in the card; the header keeps only Cetak, Ubah (draft), Batalkan; send approval off shows "dilewati" (A4); every existing action case keeps its endpoint (N8); `bun run --cwd apps/web typecheck` | T13 |
+| T16 | fe | FE | ui, route | `apps/web/src/features/warehouse/stock-opname/components/list/index.tsx`, `components/list/columns.tsx`, `apps/web/src/features/warehouse/stock-opname/use.stock-opname.ts`, `stock-opname.service.ts`, `apps/web/src/test/warehouse/stock-opname/list.test.tsx`, `use.stock-opname.test.tsx`, `stock-opname.queries.test.ts` | `frontend-ui`, `frontend-route`, `frontend-api-client`, `frontend-testing` | DS-G02, DS-G06, FD04, FA02 | `bun run --cwd apps/web test:ui src/test/warehouse/stock-opname/list.test.tsx` and `test:logic src/test/warehouse/stock-opname/use.stock-opname.test.tsx src/test/warehouse/stock-opname/stock-opname.queries.test.ts` (fail first): AC26 the tabs "Perlu Tindakan Saya (n)" and "Semua" above the filters, the column "Langkah Berikutnya"; the default tab rule (N7); the button reads "Rencanakan Opname" (ui.md, L055 grep); the empty text; `bun run --cwd apps/web typecheck` | T6 |
+| T17 | fe | FE | ui | `apps/web/src/features/warehouse/stock-opname/components/detail/index.tsx`, `components/detail/header.tsx`, `apps/web/src/test/warehouse/stock-opname/detail.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-O02, DS-B01, FS01 | `bun run --cwd apps/web test:ui src/test/warehouse/stock-opname/detail.test.tsx` (fails first): AC28 Ani sees the card "Approval oleh Kepala Gudang · Pusat SBY" with no button; the stepper Direncanakan, Penghitungan, Persetujuan (dilewati on the `COUNTED` path), Diposting; the step buttons move into the card and keep their endpoints; Edit plan and Batalkan stay in the header (N8); `PLANNED` before its date shows "Dijadwalkan <tanggal>, PJ <nama>"; `bun run --cwd apps/web typecheck` | T13 |
+| T18 | fe | FE | ui, route | `apps/web/src/features/warehouse/warehouse-detail-tabs.ts`, `apps/web/src/features/warehouse/components/detail.tsx`, `apps/web/src/features/warehouse/stock-opname/components/warehouse-opname-section.tsx` (new), `apps/web/src/features/warehouse/stock-opname/components/plan-dialog/index.tsx` (Warehouse preset prop), `apps/web/src/test/warehouse/warehouse-detail-tabs.test.ts`, `apps/web/src/test/warehouse/components/detail.test.tsx`, `apps/web/src/test/warehouse/stock-opname/warehouse-opname-section.test.tsx` (new), `apps/web/src/test/warehouse/stock-opname/plan-dialog.test.tsx` | `frontend-ui`, `frontend-route`, `frontend-forms`, `frontend-testing` | DS-F01, DS-G06, FD04, FS01 | `bun run --cwd apps/web test:ui src/test/warehouse/components/detail.test.tsx src/test/warehouse/stock-opname/warehouse-opname-section.test.tsx src/test/warehouse/stock-opname/plan-dialog.test.tsx` and `test:logic src/test/warehouse/warehouse-detail-tabs.test.ts` (fail first): AC29 Budi sees the tab between Transfer Stok and Jaringan Pasokan, SO-1 on top with its card, and "Rencanakan Opname"; no tab for a trashed or non-`STANDARD` Warehouse or without `warehouse:opname:read`; "Rencanakan Opname" opens the plan dialog with the Warehouse fixed (N9); the empty text; `bun run --cwd apps/web typecheck` | T13, T16 |
+| T19 | fe | FE | api-client, ui | `apps/web/src/features/warehouse/my-tasks/my-tasks.service.ts`, `my-tasks.queries.ts`, `use.my-tasks.ts` (all new), `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/components/layout/use.navigation.ts`, `apps/web/src/features/warehouse/transfer/use.transfer.ts` and `apps/web/src/features/warehouse/stock-opname/use.stock-opname.ts` (invalidation only), `apps/web/src/test/warehouse/my-tasks/` (new: service, queries, hook), `apps/web/src/test/layout/use.navigation.test.tsx`, `sidebar-nav.test.tsx`, `topbar.test.tsx`, `menu-search.test.tsx`, `sidebar.act-as.test.ts`, `warehouse-sidebar.test.ts` | `frontend-api-client`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FA02, FQ02, FT02, FS01, DS-M01 | `bun run --cwd apps/web test:logic src/test/warehouse/my-tasks/ src/test/layout/` (fails first, exact `apiFetch` call list) and `test:ui src/test/layout/`: AC22 "Transfer Stok" shows badge 1, no badge at 0, at loading, or at error; "Stock Opname" shows its count; the query is off without both read keys; a transfer or opname mutation invalidates the count; window focus refetches it (A3, N10); `bun run --cwd apps/web typecheck`; `bun run check:parity` (warnings only; BE folder `my-tasks` on the be track) | T6, T14, T16 |
+| T20 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web test:ui src/test/warehouse src/test/rbac src/test/layout`; `bun run --cwd apps/web test:logic src/test/warehouse src/test/rbac`; `bun run --cwd apps/web typecheck`; each slice 2 ui.md `Elements` row and each permission matrix line checked against the components (L230); evidence file `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-fe-security.md`; ledger row `self-review FE` | T12, T13, T14, T15, T16, T17, T18, T19 |
+| T27 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review APPROVED (codex gpt-6-luna medium; fallback agy); merged into `hotfix/warehouse-ux-flow-slice-2`; next ARC | T20 |
+| T21 | docs | ARC | docs | `docs/modules/warehouse/ux-flow/` (BR13–BR22, AC15–AC29, AB2, AB3, AB5, C4–C9 `implemented`), `docs/modules/warehouse/transfer/ui.md` and `docs/modules/warehouse/stock-opname/ui.md` (pointer to the card and the tab), `docs/modules/warehouse/access-scope/ui.md` (Role editor: Peran Gudang replaces "Aksi transfer"), `docs/product-context.md` (terms "Peran Gudang", "Perlu Tindakan Saya", "Menunggu"), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (`status_group=my_tasks`, `view`, `GET /my-tasks/count`) | `module-documentation` | – | links resolve; slice 2 statuses `implemented`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T11, T27 |
+| T22 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T21 |
+| T23 | qa | QA | black box | `docs/qa/2026-11-29-warehouse-ux-flow-slice-2.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC15–AC29 with negative, boundary, and permission cases (the README accounts Ani, Budi, Citra, Dedi); live QA in the Orca browser split pane on a seeded local database; every row PASS | T22 |
+| T24 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR13–BR22 with `path:line` and its test, AB2, AB3, AB5 rows; both evidence files PASS; CODE branch review APPROVED | T22 |
+| T25 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round APPROVED | T23, T24 |
+| T26 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish` (PR into `main`, Urgent line in the PR body), end stop; after the merge, the back-merge PR `main` → `staging` on the same day (§2.0.2 item 7) | T25 |
+
+Notes (decisions a skill template cannot show):
+
+- N1 (T4): additive only (L212). New `next-step.schema.ts`: `WarehouseNextStepSchema` = `code` (enum of the
+  transfer codes T1–T9 and the opname codes S1–S4 of flow.md), `label`, `peran` ("Staf Gudang", "Kepala Gudang",
+  "PJ"), optional `pj_name`, `warehouse` `{ slug, name }`, `can_act`, `reason` (`NO_PERMISSION`, `OUT_OF_SCOPE`,
+  `ACTOR_RULE`, `NOT_YET`, or null). `ResponseStockTransferSchema` and the opname list row and detail gain an
+  optional `next_steps` array. Transfer query: a new `StockTransferListViewEnumSchema` = the seven groups plus
+  `my_tasks` for `status_group`; `STOCK_TRANSFER_STATUS_GROUPS` and `StockTransferStatusGroupEnumDTO` stay as they
+  are (exact list test `transfer.schema.test.ts:224`); `group_counts` gains an optional `my_tasks`. Opname query:
+  optional `view` (`my_tasks`, `active`) with no default (`stock-opname.schema.test.ts:104` keeps its exact object);
+  a new `ResponseStockOpnameListSchema` envelope with an optional `view_counts.my_tasks`. `warehouse.schema.ts`:
+  `ResponseWarehouseMyTasksCountSchema` = optional `transfer` and `opname`, integers ≥ 0.
+- N2 (T4): `warehouse-roles.ts` (C9) exports `WAREHOUSE_ROLE_PRESETS` (`view`, `staff`, `head`), the Indonesian
+  labels, `warehouseRoleOf(keys)` (`view`, `staff`, `head`, `custom`, or null when the set holds none of the twelve
+  `WAREHOUSE_ACCESS_REQUIRED_KEYS`), and `warehouseRoleKeys(role)`. It reads only the twelve keys; Cakupan and
+  Level keys do not change the result. Before the commit, grep `apps/web` for `StockTransferStatusGroupEnumDTO`,
+  `status_group`, and `group_counts` (L115); the contract commit fixes each web type error it causes and lists the
+  files in the ledger.
+- N3 (T7, T8): one function per feature gives the steps of one document for one actor
+  (`transfer-next-steps.shared.ts`, `stock-opname.shared.ts`); the list filter applies the same conditions in one
+  query (Prisma `where`, or one tagged `$queryRaw` id filter for the free-difference condition of T6 RECEIVE), never
+  a loop per row. A test builds the flow.md fixtures, runs the filter, and compares its ids with the rows whose
+  function result has a step with `can_act` true. List rows carry only `can_act` steps; the detail carries every open
+  step. `reason` takes the first failing check: `NO_PERMISSION`, `OUT_OF_SCOPE`, `ACTOR_RULE`.
+- N4 (T8): S1 uses `jakartaToday` (`stock-opname.shared.ts:39-42`), the same clock as `count.service.ts:23-30`.
+  The test writes `scheduled_on` as today and tomorrow of `jakartaToday(new Date())` through `createPlanRow`
+  (`apps/api/src/test/warehouse/stock-opname/fixtures.ts:70`). A system position that is not the PJ: the list
+  filter excludes S1–S3, and the detail gives S1–S3 `can_act` true because `assertPj` lets it through (flow.md).
+- N5 (T12): present code `permissions-dialog.tsx:24-33`, `:147-163` renders the scopes `warehouse-transfer` and
+  `warehouse-stock-opname` with `TransferAccessSteps` and a level control. After T12 both scopes open the Gudang
+  panel at "Peran Gudang"; the radio writes `warehouseRoleKeys` through `use.permission-editor.ts`; "Kustom" expands
+  the twelve checkboxes in two groups. `normalizeWarehouseAccess` stays the save path (access-scope BR17, AB5).
+  `permission-scopes.ts` does not change (the prefixes stay classified, `:65-66`).
+- N6 (T13): `components/ui/stepper.tsx` gets additive optional props (a skipped step set and a stopped label);
+  its callers `features/prodev/components/projection-modal/form-dialog.tsx` and
+  `features/purchase/po/components/form/po-wizard-chrome.tsx` do not change. The card and the reason texts live in
+  `features/warehouse/` (one place for transfer, opname, and the Detail Gudang tab).
+- N7 (T14, T16): present code `use.transfer.ts:74-75` maps no `status_group` to "Semua". The default tab is
+  "Perlu Tindakan Saya" only when the URL has no `status_group` (or `view`) and the count is above 0; a chosen tab
+  stays in the URL. "Semua" sums the seven group keys only.
+- N8 (T15, T17): the card holds the step buttons of the header steps (transfer: Ajukan, Siapkan, Ajukan Persetujuan,
+  Setujui, Tolak, Kirim, Catat Penerimaan; opname: Mulai hitung, Selesai hitung, Posting, Approve, Kembalikan) and
+  shows them by `can_act`. The receipt, loss, and return decisions stay in `transfer-detail-sections.tsx`; their
+  card line names the step and links to its section, so no decision has two buttons. Every mutation keeps its hook
+  and endpoint.
+- N9 (T18): present code `plan-dialog/index.tsx:33-37`, `:68`, `:203-217` has no Warehouse preset. Add an optional
+  fixed Warehouse slug: it sets the default value and disables the select. The tab reads the active opname with
+  `view=active&take=1` and the history with `warehouse=<slug>` (ui.md); both are paged reads (A5).
+- N10 (T19): the count query key sits under its own prefix `warehouse.my-tasks`; the transfer and opname mutation
+  helpers (`use.transfer.ts:116`, `use.stock-opname.ts:169`, `:220`, `:235`, `:238`) also invalidate it. The query
+  sets `refetchOnWindowFocus: true` (global default false, `lib/query.ts:7`). A new nested-item badge function
+  next to `applyApprovalInbox` (`sidebar.config.ts:767-781`); the PO badge does not change. The five layout tests
+  that mock `usePendingApprovalCount` also mock the new hook.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet (ARC) | `hotfix/warehouse-ux-flow-slice-2` | `packages/shared/src/rbac/warehouse-roles.ts` and its test, `packages/shared/src/warehouse/` (next-step, transfer, stock-opname, warehouse schemas and tests); the web type-error fixes of N2, listed in the ledger | `apps/api/src/`, `apps/api/prisma/`, other `packages/shared/src/rbac/` files |
+| be | claude:haiku (BE) | `hotfix/warehouse-ux-flow-slice-2-be` | `apps/api/src/modules/application/warehouse/transfer/`, `apps/api/src/modules/application/warehouse/stock-opname/`, `apps/api/src/modules/application/warehouse/my-tasks/`, the mount in `warehouse.route.ts`, `apps/api/src/test/warehouse/`, `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | claude:haiku (FE) | `hotfix/warehouse-ux-flow-slice-2-fe` | `apps/web/src/features/rbac/role/`, `apps/web/src/features/warehouse/` (transfer, stock-opname, components, `my-tasks/`, `warehouse-detail-tabs.ts`, `next-step.labels.ts`), `apps/web/src/components/ui/stepper.tsx`, `apps/web/src/components/layout/sidebar.config.ts`, `use.navigation.ts`, `apps/web/src/test/rbac/`, `apps/web/src/test/warehouse/`, `apps/web/src/test/layout/`, `apps/web/src/test/components/ui/stepper.test.tsx`, `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-fe-security.md` | `apps/api/`, `packages/`, other `apps/web/src/components/ui/` files |
+| docs | orchestrator (ARC) | `hotfix/warehouse-ux-flow-slice-2`, after the merges | `docs/modules/warehouse/`, `docs/product-context.md`, `docs/prd/README.md`, the Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session (QA) | `hotfix/warehouse-ux-flow-slice-2`, after the records commit | `docs/qa/2026-11-29-warehouse-ux-flow-slice-2.md`, its review records, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+§6.3 wiring: the be track owns the mount in `warehouse.route.ts` (no change in `app.routes.ts`). No new web
+route and no route tree change. No new permission key, so `permission-scopes.ts` does not change.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: orca (Orca 1.4.279; this session is an Orca chat, parent `orca-provider-exec`)
+- Orchestrator: claude:claude-opus-5-5 (this session)
+- Doc author: claude:claude-opus-5-5
+- Doc reviewer: codex:gpt-6-luna, effort high
+- Main executor (contract): claude:sonnet
+- Parallel executors: be = claude:haiku; fe = claude:haiku (user choice 2026-11-29; risk noted: Haiku FE 2026-10-19 wrote placeholder tests and slice 1 needed many fix dispatches; the orchestrator reads every test file)
+- Code reviewer: codex:gpt-6-luna, effort medium; fallback agy:gemini-4-hydrogen-high (probe in O3; L333: two unread stops → cli row with a saved diff)
+- Review cap: 5 per stage (Full)
+- Finish: push + draft PR + CI check (PR into `main`, Urgent line in the PR body; CI is blocked by billing since 2026-11-11, read the annotation first)
+- GitHub tracking: yes
+- Team mode: solo (`origin/main`, `bun run team:whoami` 2026-11-29)
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: `docs/qa/2026-11-29-warehouse-ux-flow-slice-2.md` (README → Acceptance criteria → QA scope, slice 2: black box AC15–AC29, white box BR13–BR22)
+- Urgent path checks (§2.0.2 item 4, 2026-11-29): same commits 0, same patches 0
+- Back-merge: PR `main` → `staging` on the merge day; expected overlap in `sidebar.config.ts`, `permission-scopes.ts` (not touched here), and `docs/product-context.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: 6d555b99d (`origin/main`)
+- Environment per track: `PENDING` (O3)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: ask after merge (repo keeps merged branches, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| roster | – | claude:claude-opus-5-5 | 6d555b99d | `start-feature` step 4, orchestrator O0 | – | transport orca (Orca 1.4.279); CLIs claude 2.1.326, codex 0.172.0, agy 1.5.18, opencode 2.4.2; urgent path chosen by the user (base `main`, PR `main`) |
+| self-review SA | – | claude:claude-opus-5-5 | 7f816dd97 | `feature-discovery` Definition of Ready, `feature-design` part A | – | every BR13–BR22 has an AC; AC17, AC19, AC21, AC27 are negative cases; every slice 2 ui.md element names its source |
