@@ -276,3 +276,4 @@ route and no route tree change. No new permission key, so `permission-scopes.ts`
 | CODE revision r1 | – | codex:gpt-6-luna medium (cli) | 81a648f6c | delta of the two fixes | 0 | APPROVED; `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-code-revision-r1.md`; QA report BB27 and Q2 added (Result stays PENDING) |
 | verify | revision | claude:claude-opus-5-5 | 81a648f6c | web gate (heap); test:ui; verify-greps; parity --strict; check:security; commit-msg; plan-gate | 0 | web gate 4103 + arch 10; test:ui all pass; greps no hit; parity 0; security-quality PASS (125 files); commit-msg 92 ok; plan-gate ok |
 | end stop | – | user | 95d702b97 | black box sign-off | – | "ok": QA Result PASS; PRD row `implemented`, Next `-` (solo, `branch-finish` §3) |
+| QA final r3 | – | codex:gpt-6-luna medium (cli) | 16b56c15d | sign-off delta | 0 | APPROVED; `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-qa-final-r3.md`; readiness Ready for PR |
