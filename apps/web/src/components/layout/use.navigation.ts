@@ -19,8 +19,8 @@ export function useNavigation() {
     const approvalActive = approvalReady && poApprovalEnabled;
     const canStartActAs = useAtomValue(actAsCanStartAtom) === true;
     const { count: pendingCount } = usePendingApprovalCount(hasAny(anyPurchaseApprovePermission()));
-    // BR17: the count query runs only with both read keys (plan T19).
-    const myTasks = useMyTasksCount(hasAny([PERMISSIONS.warehouse.transferRead]) && hasAny([PERMISSIONS.warehouse.opnameRead]));
+    // BR17: the count query runs with either read key; each badge reads only its own field (plan T19).
+    const myTasks = useMyTasksCount(hasAny([PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead]));
 
     return useMemo(() => {
         const can = (perm: PermissionKey | PermissionKey[]) =>

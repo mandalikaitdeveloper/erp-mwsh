@@ -59,6 +59,8 @@ export type SidebarItemConfig = {
   rmPlanningGroup?: RmNavigationGroup;
   icon?: LucideIcon;
   badge?: number;
+  /** Search of the link while `badge` is set (BR17). Without a badge the link has no search. */
+  badgeSearch?: Record<string, string>;
   /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
   match?: string[];
   /**
@@ -119,13 +121,20 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         keywords: ["warehouse", "transfer"],
         items: [
           { title: "Daftar Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read, orScoped: WAREHOUSE_READ_BASE },
-          { title: "Transfer Stok", url: "/warehouse/transfer", icon: Container, perm: PERMISSIONS.warehouse.transferRead },
+          {
+            title: "Transfer Stok",
+            url: "/warehouse/transfer",
+            icon: Container,
+            perm: PERMISSIONS.warehouse.transferRead,
+            badgeSearch: { status_group: "my_tasks" },
+          },
           {
             title: "Stock Opname",
             keywords: ["so", "stock opname", "opname", "hitung stok"],
             url: "/warehouse/stock-opname",
             icon: ListChecks,
             perm: PERMISSIONS.warehouse.opnameRead,
+            badgeSearch: { view: "my_tasks" },
           },
         ],
       },

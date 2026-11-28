@@ -139,6 +139,30 @@ describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
         renderOpenGudang();
         expect(screen.getByRole("link", { name: /Stock Opname/ }).textContent).toContain("2");
     });
+    it("AC22 links Transfer Stok to the my-tasks view at count above 0", () => {
+        readBoth();
+        state.myTasks = { transfer: 1, opname: null };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Transfer Stok/ }).getAttribute("href")).toBe("/warehouse/transfer?status_group=my_tasks");
+    });
+    it("AC22 links Transfer Stok without a parameter at count 0", () => {
+        readBoth();
+        state.myTasks = { transfer: 0, opname: null };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Transfer Stok/ }).getAttribute("href")).toBe("/warehouse/transfer");
+    });
+    it("AC22 links Stock Opname to the my-tasks view at count above 0", () => {
+        readBoth();
+        state.myTasks = { transfer: null, opname: 2 };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Stock Opname/ }).getAttribute("href")).toBe("/warehouse/stock-opname?view=my_tasks");
+    });
+    it("AC22 links Stock Opname without a parameter while the count loads", () => {
+        readBoth();
+        state.myTasks = { transfer: null, opname: null };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Stock Opname/ }).getAttribute("href")).toBe("/warehouse/stock-opname");
+    });
 });
 
 describe("approval inbox visibility (AC18, BR14)", () => {

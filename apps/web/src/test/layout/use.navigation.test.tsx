@@ -15,7 +15,10 @@ const state = vi.hoisted(() => ({
 }));
 const mocks = vi.hoisted(() => ({ settings: vi.fn(), purchase: vi.fn(), pending: vi.fn(), myTasks: vi.fn() }));
 vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({
-    useMyTasksCount: (enabled: boolean) => { mocks.myTasks(enabled); return { ...state.myTasks, status: "success" }; },
+    useMyTasksCount: (enabled: boolean) => {
+        mocks.myTasks(enabled);
+        return enabled ? { ...state.myTasks, status: "success" } : { transfer: null, opname: null, status: "pending" };
+    },
 }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: (enabled: boolean) => {
     mocks.settings(enabled);
@@ -47,21 +50,47 @@ beforeEach(() => { vi.clearAllMocks(); state.fgActive = undefined; state.approva
 describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
     const bothReadKeys = [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead];
 
-    it("BR17 asks for the count only when the actor holds both read keys", () => {
+    const findLeaf = (result: ReturnType<typeof setup>["result"], title: string) =>
+        leaves(result.current.sidebarGroups.flatMap(group => group.items)).find(item => item.title === title);
+
+    it("BR17 asks for the count when the actor holds both read keys", () => {
         setup(user(bothReadKeys));
         expect(mocks.myTasks).toHaveBeenLastCalledWith(true);
     });
 
-    it("BR17 keeps the count query off when the actor holds only the transfer read key", () => {
+    it("BR17 asks for the count when the actor holds only the transfer read key", () => {
         setup(user([PERMISSIONS.warehouse.transferRead]));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(true);
+    });
+
+    it("BR17 asks for the count when the actor holds only the opname read key", () => {
+        setup(user([PERMISSIONS.warehouse.opnameRead]));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(true);
+    });
+
+    it("BR17 keeps the count query off without either read key", () => {
+        setup(user([]));
         expect(mocks.myTasks).toHaveBeenLastCalledWith(false);
     });
 
     it("AC22 puts the count 1 as the badge of Transfer Stok in the shell navigation", () => {
         state.myTasks = { transfer: 1, opname: null };
         const { result } = setup(user(bothReadKeys));
-        const transfer = leaves(result.current.sidebarGroups.flatMap(group => group.items)).find(item => item.title === "Transfer Stok");
-        expect(transfer?.badge).toBe(1);
+        expect(findLeaf(result, "Transfer Stok")?.badge).toBe(1);
+    });
+
+    it("AC22 shows only the Transfer Stok badge when the actor holds only the transfer read key", () => {
+        state.myTasks = { transfer: 1, opname: null };
+        const { result } = setup(user([PERMISSIONS.warehouse.transferRead]));
+        expect(findLeaf(result, "Transfer Stok")?.badge).toBe(1);
+        expect(findLeaf(result, "Stock Opname")?.badge).toBeUndefined();
+    });
+
+    it("AC22 shows only the Stock Opname badge when the actor holds only the opname read key", () => {
+        state.myTasks = { transfer: null, opname: 2 };
+        const { result } = setup(user([PERMISSIONS.warehouse.opnameRead]));
+        expect(findLeaf(result, "Stock Opname")?.badge).toBe(2);
+        expect(findLeaf(result, "Transfer Stok")?.badge).toBeUndefined();
     });
 });
 
