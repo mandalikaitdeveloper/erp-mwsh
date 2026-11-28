@@ -178,3 +178,4 @@ Filled by `github-tracking` after the approval.
 | review-CODE fe | QA r2 (delta) | codex:gpt-6-luna (medium) | e21897468 | Orca worker `ctx_0eaff30c1b4a` | APPROVED, 0 open | `docs/reviews/2026-11-27-item-issuance-code-fe-r1.md` → QA fixes round 2 |
 | T22 | T22 | claude:opus (orchestrator as QA, solo) | 65779f299 | live QA r1 and re-checks; automated suites named per row | PASS | `docs/qa/2026-11-27-item-issuance.md` → Black box BB1–BB32 |
 | T23 | T23 | claude:opus (orchestrator as QA, solo) | 65779f299 | white box per BR, security evidence, CODE reviews | PASS | QA report → White box WB1–WB21, Security review |
+| self-review QA | T24 | claude:opus (orchestrator as QA, solo) | 2910329cd | QA checklist `docs/qa/README.md`; QA final review round | APPROVED | every AC has a BB case (BB1–BB30), every BR a WB row (WB1–WB20, plus WB21 S15), every finding has a status; `docs/reviews/2026-11-27-item-issuance-qa-final-r1.md` |
