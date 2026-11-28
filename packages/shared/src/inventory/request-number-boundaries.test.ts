@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { RequestFGSchema, QueryFGSchema } from "./fg/fg.schema.js";
 import { RequestRMSchema, QueryRMSchema } from "./rm/rm.schema.js";
 import { RequestWarehouseSchema, QueryWarehouseSchema } from "../warehouse/warehouse.schema.js";
-import { RequestOutletSchema, QueryOutletSchema } from "../outlet/outlet.schema.js";
+import { RequestOutletCreateSchema, QueryOutletSchema } from "../outlet/outlet.schema.js";
 
 describe("inventory/location request JSON number boundaries", () => {
   test("FG request numbers reject strings while query numbers still accept them", () => {
@@ -33,9 +33,9 @@ describe("inventory/location request JSON number boundaries", () => {
     expect(RequestWarehouseSchema.safeParse({ ...warehouse, latitude: null, longitude: null }).success).toBe(true);
     expect(QueryWarehouseSchema.parse({ page: "2" }).page).toBe(2);
 
-    const outlet = { name: "Toko A", supply_warehouse_slugs: ["gudang-a"] };
-    expect(RequestOutletSchema.safeParse({ ...outlet, longitude: "106.8" }).success).toBe(false);
-    expect(RequestOutletSchema.safeParse({ ...outlet, latitude: null, longitude: null }).success).toBe(true);
+    const outlet = { name: "Toko A", primary_warehouse_slug: "gudang-a" };
+    expect(RequestOutletCreateSchema.safeParse({ ...outlet, longitude: "106.8" }).success).toBe(false);
+    expect(RequestOutletCreateSchema.safeParse({ ...outlet, latitude: null, longitude: null }).success).toBe(true);
     expect(QueryOutletSchema.parse({ page: "2" }).page).toBe(2);
   });
 });

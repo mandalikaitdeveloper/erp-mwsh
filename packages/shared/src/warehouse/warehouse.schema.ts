@@ -60,12 +60,23 @@ export const UpdateWarehouseSchema = RequestWarehouseSchema.partial().extend({
 // the Warehouse. 0 to 500 trimmed, unique slugs; an empty array removes every Outlet.
 export const WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS = 500;
 
-export const RequestWarehouseOutletSupplySchema = z.object({
-  outlet_slugs: z
-    .array(z.string().trim().min(1, "Slug outlet wajib diisi").max(255, "Slug outlet maksimal 255 karakter"))
-    .max(WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS} outlet`)
-    .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Outlet tidak boleh duplikat" }),
-});
+export const RequestWarehouseOutletSupplySchema = z
+  .object({
+    outlet_slugs: z
+      .array(z.string().trim().min(1, "Slug outlet wajib diisi").max(255, "Slug outlet maksimal 255 karakter"))
+      .max(WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS} outlet`)
+      .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Outlet tidak boleh duplikat" }),
+    // "Jadikan utama" (BR25): Outlets that get this Warehouse at priority 1. Each is also in outlet_slugs.
+    primary_outlet_slugs: z
+      .array(z.string().trim().min(1, "Slug outlet wajib diisi").max(255, "Slug outlet maksimal 255 karakter"))
+      .max(WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS} outlet`)
+      .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Outlet tidak boleh duplikat" })
+      .optional(),
+  })
+  .refine((v) => (v.primary_outlet_slugs ?? []).every((slug) => v.outlet_slugs.includes(slug)), {
+    error: "Outlet utama harus termasuk outlet yang dipilih",
+    path: ["primary_outlet_slugs"],
+  });
 export type RequestWarehouseOutletSupplyDTO = z.infer<typeof RequestWarehouseOutletSupplySchema>;
 
 // Manual DTO (not z.input — avoids unknown leaked by z.preprocess).
