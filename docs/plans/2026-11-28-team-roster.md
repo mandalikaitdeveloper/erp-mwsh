@@ -42,6 +42,7 @@ Use the existing comma-separated identity lists. Record both names in the holder
 | Identity evidence | T1 | Codex | a79f53347 | git shortlog -sne --all | 0 | kujangga authored commits with kujanggumelar@gmail.com and 77563399+kujangga@users.noreply.github.com. |
 | DESIGN r1 | T1 | Claude Code:Sonnet | a79f53347 → 77b3224a2 | Independent review | 0 | REVISE; dispositions recorded. |
 | DESIGN r2 | T1 | Claude Code:Sonnet | 77b3224a2 | Independent review | 0 | APPROVED. |
+| DESIGN r3 | T1 | Claude Code:Sonnet | 11eefd027 | Independent review | 0 | APPROVED. Five identity assertions passed locally. |
 
 ## Record
 
