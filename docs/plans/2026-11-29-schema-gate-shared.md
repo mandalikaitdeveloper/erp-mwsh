@@ -82,11 +82,17 @@ its hand-off.
 | self-review BE | T2 | claude:opus-5-5 | `5b1f28976` | diff read of `apps/api/scripts/conventions/r005-schema-dto.ts` and `r005.test.ts`; `backend-security-review` checklist | 0 | No route, SQL, job, or production source change (security-quality 0 scopes). `export *` stays unread by design (no names) |
 | fix r1 | A1 | claude:sonnet-5-5 | `ac6eae586` → `e6775531e` | `bun test packages/shared/scripts/conventions` (1 fail first: describe/meta test); `NODE_ENV=test ARCH_ONLY=1 bun test src/test/conventions/r005.test.ts` from `apps/api` (1 fail first); both green; `bun run --cwd packages/shared check:conventions`; `bun run --cwd apps/api check:conventions` | 0 / 0 / 0 / 0 | shared 19 pass 0 fail; api 18 pass 0 fail; both conventions `0 error, 0 warn`. `.describe()` and `.meta()` are skipped in `mechanicalChain`; `.strict()` still passes (user decision) |
 | fix r1 | B1, B2 | claude:sonnet-5-5 | `e6775531e` → `6c2a924f7` | `bun test scripts/__tests__/enum-parity.test.ts` (6 fail first: `A//B`, comment/string, `http://` line, template literal, 2 ambiguity tests); `bun run test:scripts`; `bun scripts/check-parity.ts --strict`; `bunx tsc --noEmit -p scripts/tsconfig.json`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; real plant `const u = "http://x"; export const PlantStatusSchema = z.enum(["DRAFT", "APPROVED"]);` in `outlet.schema.ts`, then `git checkout` | 0 / 0 / 0 / 0 / 1 (plant) | `test:scripts` 322 pass 0 fail; parity `enum-parity: 0 error`, `enum-inline: 0 error`, `module-parity: 0 error`; tsc 0 output (the check is not in CI); lessons ok. Real tree: 18 copies, same as r0. Plant: `enum-inline: 1 error` / `outlet.schema.ts:85 inline copy of Prisma enum RMWorkOrderStatus …`, exit 1 (the old regex missed this line). L296 owner line widened, no new lesson; baseline reasons point to #550 |
+| review r1 | T1–T3 | codex:gpt-6-luna medium | `5e98d0aa9` | `.agents/prompt-review.md` DESIGN, slices A/B/C | – | A REVISE (A1 accepted in part), B REVISE (B1, B2 accepted), C APPROVED; `docs/reviews/2026-11-29-schema-gate-shared-design-r1.md` |
+| review r2 | fix r1 | codex:gpt-6-luna medium | `8e0d1a710` | delta review, slices A/B | – | A APPROVED, B APPROVED; `docs/reviews/2026-11-29-schema-gate-shared-design-r2.md` |
+| verify | final | claude:opus-5-5 | `83e75190d` | `backend-verify.ts --skip migrate,test,web`; `bun run test:scripts`; BE `r005.test.ts`; `check:workflow`; `lessons.ts check` | 0 | conventions 0 error (api, shared), arch 76 pass, typecheck, shared 2153 pass, parity (`enum-inline: 0 error`), security-quality PASS (19 files, 0 scopes); test:scripts 322 pass; BE R005 18 pass; workflow 0 error; lessons ok. Skips as in the first verify row |
 
 ## Record
 
-Fast: the verify output goes here.
+Fast: verify on `83e75190d` (ledger row `verify final`). Gates: R005 shared fails a mechanical derivative and a `Partial<…>`
+type (baseline 3); R005 BE fails a local wire schema, a local derivative, and a wire re-export from outside `@erp/shared`
+(baseline 0); `check-parity` `enum-inline` fails an inline Prisma enum copy (AST scan, baseline 18 copies in 13 entries) and a
+normalized-name collision. Each gate failed on a real planted violation. Baseline fixes: issue #550.
 
 QA report: n/a — tooling-only chore: no endpoint, screen, or form changes
 
-Lessons: L348 (guard added) · new: PENDING
+Lessons: L348 (guard added); L296 owner line widened to any TypeScript source scan (review r1 B1) · new: none — B1 is the L296 rule, and the r1 full-diff stall broke the existing `prompt-review.md` rule 8
