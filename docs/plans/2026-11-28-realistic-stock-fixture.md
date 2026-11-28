@@ -1,6 +1,8 @@
 # Plan: realistic fg_stocks density in the benchmark fixture
 
-Date: 2026-11-28 · Branch: `chore/realistic-stock-fixture` (flow §2.0, from `staging`) · Tier: Fast · Job: chore
+Date: 2026-11-28 · Branch: `hotfix/realistic-stock-fixture` (flow §2.0.2 urgent change, from `main`) · Tier: Fast · Job: chore
+
+Urgent: the user wants the realistic fixture on `main` with the benchmark harness, before the next `staging` release (user, 2026-11-28).
 Modules: `-` (dev tooling: `apps/api/scripts/benchmark/`)
 
 ## Brief
@@ -24,18 +26,18 @@ Measured on the development database (read-only, 2026-11-28): 2.3–4.0 `fg_stoc
 |---|---|---|---|---|---|---|---|
 | T1 | be | BE | script | `apps/api/scripts/benchmark/fixtures.ts`, `apps/api/src/test/scripts/benchmark-fixtures.test.ts` | `backend-testing`, `backend-database` | `bun run --cwd apps/api test src/test/scripts/` fails first: default parents 41 locations (9 warehouses, 32 outlets); every item of a full month has exactly 4 `fg_stocks` rows at 2 distinct locations, GOOD and REJECT each; the unique key holds; the hot item has its GOOD row at `bench-loc-000`. Then every benchmark test passes and `bun run --cwd apps/api typecheck` | – |
 | T2 | be | BE | benchmark | – (numbers in `## Record`; output in `/tmp/realistic-stock-fixture/`) | `backend-database` | `bench:large -- --size 1000000 --reset --cases fg-stock-read --out /tmp/realistic-stock-fixture` (with EXPLAIN, so the candidate list is computed) on the VPS-profile instance: integrity checks `ok`; FG stock cases are not bottleneck candidates; p50 and p95 recorded against run r7 | T1 |
-| T3 | docs | ARC | docs | `docs/architecture/0020-large-data-benchmark-phase-2.md` (amendment), `docs/testing/large-data-benchmark.md` | `module-documentation` | ADR amendment names the density, the source, and #517; playbook states the defaults; `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` PASS; `backend-verify`; hand-off: PR into `staging` | T2 |
+| T3 | docs | ARC | docs | `docs/architecture/0020-large-data-benchmark-phase-2.md` (amendment), `docs/testing/large-data-benchmark.md` | `module-documentation` | ADR amendment names the density, the source, and #517; playbook states the defaults; `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` PASS; `backend-verify`; flow §2.0.2 item 4 checks print 0; hand-off: PR into `main`, then the back-merge PR into `staging` the same day | T2 |
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-28 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:claude-opus-5-5 (this session; user, 2026-11-28)
 - Code reviewer: none (chore, flow §2.0; no change under root `scripts/`, `.claude/`, `.gemini/`, or `.github/workflows/`)
 - Review cap: –
-- Finish: PENDING
+- Finish: push + PR into `main` (user: target "main (urgent)", 2026-11-28), then the back-merge PR into `staging` (flow §2.0.2 item 7); the user merges both
 - Team mode: solo (`bun run team:whoami` reads `origin/main`: solo)
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
 
