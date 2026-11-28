@@ -55,17 +55,17 @@ const invalid = { statusCode: 400, code: "WAREHOUSE_SUPPLY_INVALID" };
 const hasSupply = { statusCode: 409, code: "WAREHOUSE_HAS_SUPPLY" };
 
 describe("warehouse supply: save of one side", () => {
-    test("AC1: sets Dipasok dari of B to A, both details show the relation", async () => {
+    test("AC1: sets Gudang yang Dipasok of A to B, both details show the relation", async () => {
         const a = await seed("a", RM);
-        await seed("b", RM);
+        const b = await seed("b", RM);
 
-        const saved = await update(`${PREFIX}b`, { supplied_from_warehouse_slugs: [a.slug] });
+        const saved = await update(a.slug, { supplies_to_warehouse_slugs: [b.slug] });
 
-        expect(saved.supplied_from?.map((w) => w.slug)).toEqual([a.slug]);
-        expect(saved.supplies_to).toEqual([]);
-        const detailA = await warehouseService.detail(a.slug, ALL);
-        expect(detailA.supplies_to).toEqual([{ slug: `${PREFIX}b`, name: "WH-SUP-B", type: ["RAW_MATERIAL"] }]);
-        expect(detailA.supplied_from).toEqual([]);
+        expect(saved.supplies_to?.map((w) => w.slug)).toEqual([b.slug]);
+        expect(saved.supplied_from).toEqual([]);
+        const detailB = await warehouseService.detail(b.slug, ALL);
+        expect(detailB.supplied_from).toEqual([{ slug: a.slug, name: "WH-SUP-A", type: ["RAW_MATERIAL"] }]);
+        expect(detailB.supplies_to).toEqual([]);
         expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
     });
 
@@ -94,16 +94,16 @@ describe("warehouse supply: save of one side", () => {
         expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
     });
 
-    test("a request that sends both fields replaces both sides", async () => {
+    test("a request that sends supplies_to replaces that side and keeps the other side", async () => {
         const a = await seed("a", RM);
         const b = await seed("b", RM);
         const c = await seed("c", RM);
         await link(a, b);
         await link(b, c);
 
-        await update(b.slug, { supplied_from_warehouse_slugs: [c.slug], supplies_to_warehouse_slugs: [a.slug] });
+        await update(b.slug, { supplies_to_warehouse_slugs: [a.slug] });
 
-        expect(await pairs()).toEqual([`${PREFIX}b>${PREFIX}a`, `${PREFIX}c>${PREFIX}b`]);
+        expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`, `${PREFIX}b>${PREFIX}a`]);
     });
 });
 
@@ -116,7 +116,7 @@ describe("warehouse supply: BR2 refusals", () => {
         await prisma.warehouse.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
 
         for (const slugs of [[a.slug], ["wh-sup-missing"], [trashed.slug]]) {
-            await expect(update(a.slug, { supplied_from_warehouse_slugs: slugs })).rejects.toMatchObject(invalid);
+            await expect(update(a.slug, { supplies_to_warehouse_slugs: slugs })).rejects.toMatchObject(invalid);
         }
         expect(await pairs()).toEqual([`${PREFIX}b>${PREFIX}a`]);
     });
@@ -125,8 +125,8 @@ describe("warehouse supply: BR2 refusals", () => {
         const a = await seed("a", RM);
         const qc = await seed("qc", RM, "QC_INCOMING");
 
-        await expect(update(a.slug, { supplied_from_warehouse_slugs: ["dalam-perjalanan"] })).rejects.toMatchObject(invalid);
-        await expect(update(a.slug, { supplied_from_warehouse_slugs: [qc.slug] })).rejects.toMatchObject(invalid);
+        await expect(update(a.slug, { supplies_to_warehouse_slugs: ["dalam-perjalanan"] })).rejects.toMatchObject(invalid);
+        await expect(update(a.slug, { supplies_to_warehouse_slugs: [qc.slug] })).rejects.toMatchObject(invalid);
         await expect(update(a.slug, { supplies_to_warehouse_slugs: [qc.slug] })).rejects.toMatchObject(invalid);
         expect(await pairs()).toEqual([]);
     });
@@ -135,7 +135,7 @@ describe("warehouse supply: BR2 refusals", () => {
         const f = await seed("f", FG);
         await seed("b", RM);
 
-        const error = await update(`${PREFIX}b`, { supplied_from_warehouse_slugs: [f.slug] }).catch((e: Error) => e);
+        const error = await update(`${PREFIX}b`, { supplies_to_warehouse_slugs: [f.slug] }).catch((e: Error) => e);
 
         expect(error).toMatchObject(invalid);
         expect((error as Error).message).toContain("WH-SUP-F");
@@ -148,7 +148,7 @@ describe("warehouse supply: BR2 refusals", () => {
         const b = await seed("b", RM);
         await prisma.warehouse.update({ where: { id: b.id }, data: { deleted_at: new Date() } });
 
-        await expect(update(b.slug, { supplied_from_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
+        await expect(update(b.slug, { supplies_to_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
         expect(await pairs()).toEqual([]);
     });
 
@@ -156,8 +156,8 @@ describe("warehouse supply: BR2 refusals", () => {
         const a = await seed("a", RM);
         await seed("b", RM);
 
-        await expect(update(`${PREFIX}b`, { stock_role: "QC_INCOMING", supplied_from_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
-        await expect(update(`${PREFIX}b`, { type: FG, supplied_from_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
+        await expect(update(`${PREFIX}b`, { stock_role: "QC_INCOMING", supplies_to_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
+        await expect(update(`${PREFIX}b`, { type: FG, supplies_to_warehouse_slugs: [a.slug] })).rejects.toMatchObject(invalid);
 
         const b = await prisma.warehouse.findFirstOrThrow({ where: { slug: `${PREFIX}b` } });
         expect(b.stock_role).toBe("STANDARD");
@@ -215,13 +215,13 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
     test("AC12: BR6 counts the relations that remain after the request", async () => {
         const a = await seed("a", RM);
         const c = await seed("c", RM);
-        await link(a, c);
+        await link(c, a);
 
         await expect(update(c.slug, { stock_role: "QC_INCOMING" })).rejects.toMatchObject(hasSupply);
-        const saved = await update(c.slug, { stock_role: "QC_INCOMING", supplied_from_warehouse_slugs: [] });
+        const saved = await update(c.slug, { stock_role: "QC_INCOMING", supplies_to_warehouse_slugs: [] });
 
         expect(saved.stock_role).toBe("QC_INCOMING");
-        expect(saved.supplied_from).toEqual([]);
+        expect(saved.supplies_to).toEqual([]);
         expect(await pairs()).toEqual([]);
     });
 
@@ -248,23 +248,23 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         const a = await seed("a", RM);
         const b = await seed("b", BOTH);
         const f = await seed("f", FG);
-        await link(a, b);
+        await link(b, a);
 
-        const saved = await update(b.slug, { type: FG, supplied_from_warehouse_slugs: [f.slug] });
+        const saved = await update(b.slug, { type: FG, supplies_to_warehouse_slugs: [f.slug] });
 
         expect(saved.type).toEqual(FG);
-        expect(await pairs()).toEqual([`${PREFIX}f>${PREFIX}b`]);
+        expect(await pairs()).toEqual([`${PREFIX}b>${PREFIX}f`]);
     });
 });
 
 describe("warehouse supply: held-lock races", () => {
-    test("AB5: two side edits of the same pair serialise without a unique error", async () => {
+    test("AB5: two saves of the same pair serialise without a unique error", async () => {
         const a = await seed("a", RM);
         const b = await seed("b", RM);
         const held = await holdWarehouseLock(a.id);
 
         const first = update(a.slug, { supplies_to_warehouse_slugs: [b.slug] }).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
-        const second = update(b.slug, { supplied_from_warehouse_slugs: [a.slug] }).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
+        const second = update(a.slug, { supplies_to_warehouse_slugs: [b.slug] }).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e }));
         await waitForLockWaiters(2);
         await held.release();
         const results = await Promise.all([first, second]);
@@ -384,10 +384,10 @@ describe("warehouse supply: single-side save keeps the other side (review SB3-F1
         await link(a, b); // b is supplied from a
         await link(b, c); // b supplies c
 
-        const saved = await update(b.slug, { supplied_from_warehouse_slugs: [] });
+        const saved = await update(b.slug, { supplies_to_warehouse_slugs: [] });
 
-        expect(saved.supplied_from).toEqual([]);
-        expect(saved.supplies_to?.map((w) => w.slug)).toEqual([c.slug]);
-        expect(await pairs()).toEqual([`${PREFIX}b>${PREFIX}c`]);
+        expect(saved.supplies_to).toEqual([]);
+        expect(saved.supplied_from?.map((w) => w.slug)).toEqual([a.slug]);
+        expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
     });
 });

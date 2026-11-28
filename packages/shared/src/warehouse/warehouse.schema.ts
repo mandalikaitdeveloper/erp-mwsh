@@ -50,9 +50,9 @@ const WarehouseSupplySlugsSchema = z
   .max(WAREHOUSE_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_SUPPLY_MAX_SLUGS} gudang`)
   .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Slug gudang tidak boleh duplikat" });
 
-// The create schema above stays as it is: Zod drops the two fields on a create, so a create makes no relation.
+// The create schema above stays as it is: Zod drops the relation field on a create, so a create makes no relation.
+// The supplied-from side is read only (ux-flow BR7): Zod drops that field on PUT, so it changes no relation.
 export const UpdateWarehouseSchema = RequestWarehouseSchema.partial().extend({
-  supplied_from_warehouse_slugs: WarehouseSupplySlugsSchema.optional(),
   supplies_to_warehouse_slugs: WarehouseSupplySlugsSchema.optional(),
 });
 
@@ -80,7 +80,6 @@ export type RequestWarehouseDTO = {
 
 // One related Warehouse of the supply relation.
 export type UpdateWarehouseDTO = Partial<RequestWarehouseDTO> & {
-  supplied_from_warehouse_slugs?: string[];
   supplies_to_warehouse_slugs?: string[];
 };
 

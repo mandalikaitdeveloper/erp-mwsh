@@ -345,11 +345,11 @@ type RequestedRows = { rows: Array<{ id: string; slug: string }>; idOfSlug: Map<
 
 // A save reads the relations only when it can change or depend on them: a relation field, a role change, or a type change (flow.md).
 const checksSupply = (data: UpdateWarehouseDTO): boolean =>
-    data.supplied_from_warehouse_slugs !== undefined || data.supplies_to_warehouse_slugs !== undefined
+    data.supplies_to_warehouse_slugs !== undefined
     || data.stock_role !== undefined || data.type !== undefined;
 
 const resolveRequested = async (tx: Prisma.TransactionClient, data: UpdateWarehouseDTO): Promise<RequestedRows> => {
-    const slugs = [...new Set([...(data.supplied_from_warehouse_slugs ?? []), ...(data.supplies_to_warehouse_slugs ?? [])])];
+    const slugs = [...new Set(data.supplies_to_warehouse_slugs ?? [])];
     const rows = slugs.length > 0 ? await tx.warehouse.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } }) : [];
     const missing = slugs.filter((s) => !rows.some((r) => r.slug === s));
     if (missing.length > 0) throw supplyInvalid(`Gudang tidak ditemukan: ${missing.join(", ")}`);
@@ -360,7 +360,7 @@ const resolveRequested = async (tx: Prisma.TransactionClient, data: UpdateWareho
 const lockIdsFor = (input: UpdateInput, requested: RequestedRows, links: readonly SupplyLink[], scope: LockScope): Set<string> => {
     const { existing, data } = input;
     const ids = new Set<string>([existing.id, ...requested.rows.map((r) => r.id)]);
-    if (data.supplied_from_warehouse_slugs !== undefined || scope === "all-partners") partnersOf(links, existing.id, "from").forEach((id) => ids.add(id));
+    if (scope === "all-partners") partnersOf(links, existing.id, "from").forEach((id) => ids.add(id));
     if (data.supplies_to_warehouse_slugs !== undefined || scope === "all-partners") partnersOf(links, existing.id, "to").forEach((id) => ids.add(id));
     return ids;
 };
@@ -377,21 +377,20 @@ const lockWarehouseSet = async (tx: Prisma.TransactionClient, ids: ReadonlySet<s
 
 type NextState = { role: WarehouseStockRole; type: WarehouseType[]; removedTypes: WarehouseType[] };
 
-// BR2: each side in the request, checked against the next state of the edited Warehouse.
+// BR2: each slug of Gudang yang Dipasok, checked against the next state of the edited Warehouse.
 const assertRequestedPartners = (locked: LockedWarehouse, next: NextState, input: UpdateInput, ctx: { byId: Map<string, LockedWarehouse>; requested: RequestedRows }): void => {
+    const slugs = input.data.supplies_to_warehouse_slugs;
+    if (!slugs || slugs.length === 0) return;
     const problems: string[] = [];
-    for (const slugs of [input.data.supplied_from_warehouse_slugs, input.data.supplies_to_warehouse_slugs]) {
-        if (!slugs || slugs.length === 0) continue;
-        if (locked.deleted_at) problems.push(`Gudang ${locked.name} ada di trash`);
-        if (next.role !== "STANDARD") problems.push(`Gudang ${locked.name} bukan gudang STANDARD`);
-        for (const partnerSlug of slugs) {
-            const partner = ctx.byId.get(ctx.requested.idOfSlug.get(partnerSlug) ?? "");
-            if (!partner) continue;
-            if (partner.id === locked.id) problems.push(`Gudang ${locked.name} tidak boleh berelasi dengan dirinya sendiri`);
-            else if (partner.deleted_at) problems.push(`Gudang ${partner.name} ada di trash`);
-            else if (partner.stock_role !== "STANDARD") problems.push(`Gudang ${partner.name} bukan gudang STANDARD`);
-            else if (!sharesType(partner.type, next.type)) problems.push(`Gudang ${partner.name} dan ${locked.name} tidak punya tipe yang sama`);
-        }
+    if (locked.deleted_at) problems.push(`Gudang ${locked.name} ada di trash`);
+    if (next.role !== "STANDARD") problems.push(`Gudang ${locked.name} bukan gudang STANDARD`);
+    for (const partnerSlug of slugs) {
+        const partner = ctx.byId.get(ctx.requested.idOfSlug.get(partnerSlug) ?? "");
+        if (!partner) continue;
+        if (partner.id === locked.id) problems.push(`Gudang ${locked.name} tidak boleh berelasi dengan dirinya sendiri`);
+        else if (partner.deleted_at) problems.push(`Gudang ${partner.name} ada di trash`);
+        else if (partner.stock_role !== "STANDARD") problems.push(`Gudang ${partner.name} bukan gudang STANDARD`);
+        else if (!sharesType(partner.type, next.type)) problems.push(`Gudang ${partner.name} dan ${locked.name} tidak punya tipe yang sama`);
     }
     if (problems.length > 0) throw supplyInvalid([...new Set(problems)].join("; "));
 };
@@ -446,12 +445,6 @@ const writeSupplySides = async (
     idOfSlug: Map<string, string>,
 ): Promise<void> => {
     const { existing, data } = input;
-    if (data.supplied_from_warehouse_slugs !== undefined) {
-        await tx.warehouseSupply.deleteMany({ where: { warehouse_id: existing.id } });
-        await tx.warehouseSupply.createMany({
-            data: data.supplied_from_warehouse_slugs.map((s) => ({ warehouse_id: existing.id, supplier_warehouse_id: idOfSlug.get(s) as string })),
-        });
-    }
     if (data.supplies_to_warehouse_slugs !== undefined) {
         await tx.warehouseSupply.deleteMany({ where: { supplier_warehouse_id: existing.id } });
         await tx.warehouseSupply.createMany({
@@ -496,18 +489,16 @@ const applyWarehouseUpdate = async (tx: Prisma.TransactionClient, input: UpdateI
     assertStockRoleMatchesType(next.role, next.type);
     assertRequestedPartners(locked, next, input, { byId, requested });
     await assertRoleAndTypeRules(tx, locked, next, data);
-    const { supplied_from_warehouse_slugs: fromSlugs, supplies_to_warehouse_slugs: toSlugs } = data;
+    const { supplies_to_warehouse_slugs: toSlugs } = data;
+    // The supplied-from side is not in the request: every partner of it stays (BR6, BR8).
     const keptIds = [
-        ...(fromSlugs === undefined ? partnersOf(links, existing.id, "from") : []),
+        ...partnersOf(links, existing.id, "from"),
         ...(toSlugs === undefined ? partnersOf(links, existing.id, "to") : []),
     ];
-    await assertRemainingSupply(tx, { ids: keptIds, newCount: (fromSlugs?.length ?? 0) + (toSlugs?.length ?? 0) }, next, byId);
+    await assertRemainingSupply(tx, { ids: keptIds, newCount: toSlugs?.length ?? 0 }, next, byId);
 
     const slugOf = (id: string): string => byId.get(id)?.slug ?? id;
-    const change: SupplyChange = {
-        ...(fromSlugs !== undefined && { from: sideChange(partnersOf(links, existing.id, "from").map(slugOf), fromSlugs) }),
-        ...(toSlugs !== undefined && { to: sideChange(partnersOf(links, existing.id, "to").map(slugOf), toSlugs) }),
-    };
+    const change: SupplyChange = toSlugs === undefined ? {} : { to: sideChange(partnersOf(links, existing.id, "to").map(slugOf), toSlugs) };
     await writeSupplySides(tx, input, requested.idOfSlug);
     return change;
 };
