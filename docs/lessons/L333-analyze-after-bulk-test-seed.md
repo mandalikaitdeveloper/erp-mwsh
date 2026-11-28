@@ -5,11 +5,11 @@ Keywords: ANALYZE, statistics, planner, seed, generate_series, 504, timeout, fla
 
 ## Symptom
 
-The full API suite failed once: `issuance-report.test.ts` S18 answered 504 after 135 s. A serial run at load average 13 failed the same way; the case alone answered in 330 ms.
+The full API suite failed once. The `issuance-report.test.ts` case S18 answered 504 after 135 seconds. A serial run at load average 13 failed the same way. The case alone answered in 330 ms.
 
 ## Cause
 
-The test inserted 50,000 items and 50,000 issuance rows with raw SQL and queried at once. The planner still used the statistics of nearly empty tables [Likely]. Under load, the first count query then passed the 60 s request timeout.
+The test inserted 50,000 items and 50,000 issuance rows with raw SQL. Then it queried at once. The planner still used the statistics of nearly empty tables [Likely]. Under load, the first count query exceeded the 60-second request timeout.
 
 ## Rule
 

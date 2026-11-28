@@ -5,11 +5,11 @@ Keywords: select, sentinel, ALL, channel, option, value, duplicate key, Radix
 
 ## Symptom
 
-Live QA of the item issuance lock panel showed the Channel select text "Semua ChannelSemua Channel" and the React warning "Encountered two children with the same key, ALL". The channel ALL could not be locked alone.
+Live QA opened the item issuance lock panel. The Channel select showed "Semua ChannelSemua Channel". React warned about two children with the same key ALL. The channel ALL could not be locked alone.
 
 ## Cause
 
-The "all channels" option used the value "ALL". The channel master holds a real channel with code ALL, seeded as "Semua Channel" (`apps/api/prisma/seed.ts:475`). The test fixtures had no channel ALL, so no test saw the collision.
+The "all channels" option used the value "ALL". The channel master also holds a real channel with code ALL. The seed names it "Semua Channel" (`apps/api/prisma/seed.ts:475`). The test fixtures had no channel ALL, so no test saw the collision.
 
 ## Rule
 

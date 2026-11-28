@@ -5,11 +5,11 @@ Keywords: contract lock, apps/api/src, setup.ts, migration test, plan, ownership
 
 ## Symptom
 
-PLAN review r1 F1: task T3 (contract lock) listed `apps/api/src/test/setup.ts` and a migration test under `apps/api/src/`.
+PLAN review r1 F1 flagged task T3, the contract lock. Its files held `apps/api/src/test/setup.ts` and a migration test under `apps/api/src/`.
 
 ## Cause
 
-The plan copied its contract row from the slice 1 plan, which had the same rows. `docs/ai-development-flow.md:324` says the lock writes nothing under `apps/api/src/`.
+The plan copied its contract row from the slice 1 plan. That plan had the same rows. `docs/ai-development-flow.md:324` says the lock writes nothing under `apps/api/src/`.
 
 ## Rule
 

@@ -5,11 +5,11 @@ Keywords: check:security, evidence, Re-review, regex, EVIDENCE, security-quality
 
 ## Symptom
 
-`bun run check:security` failed with "EVIDENCE Evidence is missing Re-review:" although the fe evidence file had a re-review paragraph.
+`bun run check:security` failed with "EVIDENCE Evidence is missing Re-review:". The fe evidence file did have a re-review paragraph.
 
 ## Cause
 
-The paragraph began with "Re-review after F-1 and F-2 (HEAD …):". The script matches `/^Re-review\s*:/m` (`scripts/check-security-quality.ts:262`), so only a line that starts with `Re-review:` counts.
+The paragraph began with "Re-review after F-1 and F-2 (HEAD …):". The script matches `/^Re-review\s*:/m` (`scripts/check-security-quality.ts:262`). So only a line that starts with `Re-review:` counts.
 
 ## Rule
 

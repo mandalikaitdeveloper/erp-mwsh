@@ -5,11 +5,11 @@ Keywords: export, import, round trip, columns, channel master, inactive, design
 
 ## Symptom
 
-DESIGN review r1 F1 (high): the design promised that the current FG rekap CSV imports without edits, but that export lists every channel of the master, and the import refuses an inactive channel column.
+DESIGN review r1 F1 was high. The design promised an import of the current FG rekap CSV without edits. That export lists every channel of the master. The import refuses an inactive channel column.
 
 ## Cause
 
-The design checked the header shape of the export, not where its columns come from (`inventory/issuance/fg/issuance.service.ts:526` reads the whole channel master). A second gap: the seeded channel ALL, refused by the current multi import.
+The design checked the header shape of the export only. It did not check where the columns come from. `inventory/issuance/fg/issuance.service.ts:526` reads the whole channel master. A second gap was the seeded channel ALL, which the current multi import refuses.
 
 ## Rule
 
@@ -17,7 +17,7 @@ Before a design promises an export imports again, list where each export column 
 
 ## Guard
 
-none yet: the user decided to keep the refusal and the docs state the limit (BR19, AC16b); the design checklist has no line for it.
+none yet. The user kept the refusal, and the docs state the limit (BR19, AC16b). The design checklist has no line for it.
 
 ## Evidence
 

@@ -5,11 +5,11 @@ Keywords: permission, keys, permission-dependencies, permission-levels, Record, 
 
 ## Symptom
 
-The T3 contract worker stopped: adding ten permission keys made tsc fail because `packages/shared/src/rbac/permission-dependencies.ts` and `permission-levels.ts` were outside its ownership.
+The T3 contract worker stopped with a question. Ten new permission keys made tsc fail. Two map files were outside its ownership: `permission-dependencies.ts` and `permission-levels.ts` in `packages/shared/src/rbac/`.
 
 ## Cause
 
-Both maps are `Record<PermissionKey, …>` and must list every key. The plan's contract row named only `permissions.ts`.
+Both maps are `Record<PermissionKey, …>`, so they must list every key. The plan's contract row named only `permissions.ts`.
 
 ## Rule
 

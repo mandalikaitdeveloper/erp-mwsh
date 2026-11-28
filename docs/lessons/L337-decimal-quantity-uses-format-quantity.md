@@ -5,11 +5,11 @@ Keywords: formatNumber, formatQuantity, decimal, RM, quantity, display, rounding
 
 ## Symptom
 
-Live QA and a code read found that RM issuance quantities rendered 1.25 as "1" in the list, the rekap, and the Catat total.
+Live QA and a code read found a display defect. RM issuance quantities rendered 1.25 as "1". It happened in the list, the rekap, and the Catat total.
 
 ## Cause
 
-The screens used `formatNumber` (`apps/web/src/lib/utils/index.ts:51-54`, zero fraction digits) for a quantity that BR5 allows with two decimals. The first fix then rebuilt the formatter locally instead of calling `formatQuantity`.
+The screens used `formatNumber` (`apps/web/src/lib/utils/index.ts:51-54`). That function shows no fraction digits. BR5 allows two decimals for RM. The first fix then rebuilt the formatter locally instead of calling `formatQuantity`.
 
 ## Rule
 
