@@ -1,0 +1,74 @@
+# Plan: whoami reads the team policy at the job base
+
+Date: 2026-11-29 · Branch: `chore/whoami-base-branch` (flow §2.0) · Tier: Fast · Job: chore
+Modules: `-`
+
+## Brief
+
+- Goal: `team:whoami` and `team:queue --mine` read `docs/team.md` at `origin/main`. The CI
+  `positions` job reads it at the PR base, which is `staging` for every job branch except
+  `hotfix/*`. Now `staging` says `Mode: team` (`2a183d528`, `ed438a376`) and `main` says
+  `Mode: solo`. Local sessions print `semua posisi` for every email, Kujangga included, while
+  CI applies team mode to the same PR.
+- Expected result: on a job branch, `team:whoami` prints the positions of the git email from
+  `docs/team.md` at the branch's PR base. On this branch it prints
+  `Mode: team — <email> memegang: SA, ARC, BE, FE, QA`. Local and CI read the same revision.
+- Non-goals: the CI `positions` job (it already reads the PR base). The released state in
+  `team:queue` (it stays at `origin/main`). A release PR `staging` → `main`.
+- Reverses an accepted gap: `docs/reviews/2026-11-28-team-roster-design-r2.md` F1 kept
+  `whoami` on `origin/main` until the release PR. User decision 2026-11-29: fix it now.
+
+## Design
+
+1. Present code: `scripts/team-config.ts:149` `policyFromMain` fetches `origin main` and reads
+   `origin/main:docs/team.md`. `scripts/check-positions.ts:378` `whoami` names `origin/main` in
+   its messages. `scripts/team-queue.ts:232` takes the holders from `policyFromMain`.
+2. Change (T1): replace `policyFromMain` with `policyFromBase`. It fetches and reads the policy
+   ref, and returns the ref in the result. The messages name that ref.
+3. Policy ref = the base of the job branch: `origin/main` for `hotfix/*`, else `origin/staging`
+   (fallback `origin/main` when `origin/staging` is missing). On `staging`, `main`, or a detached
+   HEAD it is `origin/staging`: sessions start there and branch from `staging` (flow §2.0.1).
+   It reuses `prBase`/`baseRef` in `scripts/base-branch.ts`; it does not copy them.
+4. Security: a local edit of `docs/team.md` still unlocks nothing; the ref is a remote ref. A
+   holder change still needs a PR by an `ARC` login (`docs/team.md` guard, both modes).
+5. `team:queue`: the holders come from the policy ref; the released state stays `origin/main`.
+6. Docs (T2): every sentence that says `whoami` reads `origin/main` (list in T2).
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | scripts | ARC | tooling | `scripts/team-config.ts`, `scripts/check-positions.ts`, `scripts/team-queue.ts`, `scripts/base-branch.ts`, tests `scripts/__tests__/check-positions.test.ts`, `scripts/__tests__/base-branch.test.ts` | – | New tests for the policy ref per branch (`feature/x` → `origin/staging`, `hotfix/x` → `origin/main`, `staging` → `origin/staging`, no `origin/staging` → `origin/main`) and for `whoami` messages naming the ref fail first: `bun test scripts/__tests__/check-positions.test.ts scripts/__tests__/base-branch.test.ts`. Then `bun run test:scripts`, `bun run typecheck:scripts`, and `bun run team:whoami` prints `Mode: team` with `SA, ARC, BE, FE, QA` | – |
+| T2 | docs | ARC | docs | `docs/team.md` (Position guard: identity, table row, registration on the base), `docs/ai-development-flow.md` §2.0.1 item 6 and Position boundary, `AGENTS.md` (Workflow → Team mode), `CLAUDE.md`, `GEMINI.md`, `.agents/skills/start-feature/SKILL.md` step 0 | – | `rg -n -e 'whoami.*origin/main' -e 'holders from .origin/main.' -e 'Positions from .origin/main.' -e 'origin/main., never' AGENTS.md CLAUDE.md GEMINI.md docs/team.md docs/ai-development-flow.md .agents/skills` prints nothing; `bun run check:workflow`; `bun run test:scripts` | T1 |
+| T3 | docs | ARC | hand-off | plan ledger, `docs/reviews/2026-11-29-whoami-base-branch-r<n>.md` | none (hand-off) | DESIGN review by the Code reviewer on the final commit (`.agents/prompt-review.md`) is `APPROVED`; `self-review ARC` ledger row; hand-off to the user for push and PR | T1, T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (DESIGN stage, `.agents/prompt-review.md`; this change touches
+  `scripts/` and agent docs, so another model family reviews it)
+- Review cap: 3
+- Finish: stop before push
+- Team mode: team at `origin/staging` (`2a183d528`); `origin/main` is still `solo` until the
+  release PR. This change makes `team:whoami` read `origin/staging`
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — tooling and docs only; no endpoint, screen, or form changes
+
+Lessons: PENDING
