@@ -9,6 +9,7 @@ import { WAREHOUSE_ACCESS_REQUIRED_KEYS } from "@erp/shared/rbac/warehouse-acces
 import {
     WAREHOUSE_ROLE_LABELS,
     WAREHOUSE_ROLES,
+    warehouseRoleKeys,
     type WarehouseRole,
     type WarehouseRoleMatch,
 } from "@erp/shared/rbac/warehouse-roles";
@@ -52,6 +53,8 @@ export function WarehouseRoleControl({ role, selected, catalog, disabled, delega
     const names = new Map(catalog.map((item) => [item.key, item.description]));
     // AC51: the held governed keys that stay ineffective while Cakupan is "Tidak ada akses".
     const heldKeys = WAREHOUSE_ACCESS_REQUIRED_KEYS.filter((key) => selected.has(key));
+    // F3 (BR15): a preset with a key the actor cannot grant is disabled, so no partial preset is applied.
+    const blockedPresets: readonly WarehouseRoleMatch[] = WAREHOUSE_ROLES.filter((role) => warehouseRoleKeys(role).some((key) => !delegable(key)));
 
     const choose = (option: WarehouseRoleMatch) => {
         if (option === "custom") {
@@ -100,7 +103,7 @@ export function WarehouseRoleControl({ role, selected, catalog, disabled, delega
                         aria-checked={shown === option}
                         variant="ghost"
                         size="sm"
-                        disabled={disabled}
+                        disabled={disabled || blockedPresets.includes(option)}
                         onClick={() => choose(option)}
                         className={cn("h-7 px-2 text-xs", shown === option && SEGMENT_ACTIVE)}
                     >
@@ -108,6 +111,9 @@ export function WarehouseRoleControl({ role, selected, catalog, disabled, delega
                     </Button>
                 ))}
             </div>
+            {blockedPresets.map((role) => (
+                <p key={role} className="text-[10px] font-semibold text-destructive">{WAREHOUSE_ROLE_LABELS[role]}: Tidak bisa didelegasikan</p>
+            ))}
             {disabled && (heldKeys.length === 0 ? (
                 <Alert variant="warning">
                     <AlertDescription>Akses Gudang belum diatur. Peran Gudang hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.</AlertDescription>

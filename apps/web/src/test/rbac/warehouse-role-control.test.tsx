@@ -135,6 +135,24 @@ describe("WarehouseRoleControl (Peran Gudang, BR13, BR14)", () => {
         expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
     });
 
+    test("F3 disables a preset whose key the actor cannot grant and shows the note; other presets stay enabled", () => {
+        const props = renderControl({ delegable: (key) => key !== OPNAME_APPROVE });
+        const head = screen.getByRole("radio", { name: "Kepala Gudang" });
+        expect(head.hasAttribute("disabled")).toBe(true);
+        expect(screen.getByRole("radio", { name: "Staf Gudang" }).hasAttribute("disabled")).toBe(false);
+        expect(screen.getByRole("radio", { name: "Lihat saja" }).hasAttribute("disabled")).toBe(false);
+        expect(screen.getByRole("radio", { name: "Kustom" }).hasAttribute("disabled")).toBe(false);
+        expect(screen.getByText("Kepala Gudang: Tidak bisa didelegasikan")).toBeDefined();
+        fireEvent.click(head);
+        expect(props.onPreset).not.toHaveBeenCalled();
+    });
+
+    test("F3 keeps every preset enabled when the actor can grant all its keys", () => {
+        renderControl({ delegable: () => true });
+        for (const radio of screen.getAllByRole("radio")) expect(radio.hasAttribute("disabled")).toBe(false);
+        expect(screen.queryByText(/Tidak bisa didelegasikan/)).toBeNull();
+    });
+
     test("with Tidak ada akses and no held key, the warning asks to pick Akses Gudang first (AC17)", () => {
         renderControl({ disabled: true });
         expect(screen.getByRole("alert").textContent).toBe("Akses Gudang belum diatur. Peran Gudang hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.");
