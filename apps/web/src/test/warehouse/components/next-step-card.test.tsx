@@ -34,8 +34,8 @@ describe("NextStepCard", () => {
         render(<NextStepCard steps={[SEND_APPROVAL_FOR_STAF]} />);
 
         expect(screen.getByText("Menunggu")).toBeDefined();
-        expect(screen.getByText("Menunggu: Setujui kirim oleh Kepala Gudang · Pusat SBY")).toBeDefined();
-        expect(screen.getByText("Anda tidak punya izin setujui kirim.")).toBeDefined();
+        expect(screen.getByText("Menunggu: Persetujuan kirim oleh Kepala Gudang · Pusat SBY")).toBeDefined();
+        expect(screen.getByText("Anda tidak punya izin persetujuan kirim.")).toBeDefined();
         expect(screen.queryByRole("button")).toBeNull();
     });
 
@@ -76,7 +76,7 @@ describe("NextStepCard", () => {
     it("AC28: an opname approval names Kepala Gudang and Pusat SBY, with no action button", () => {
         render(<NextStepCard steps={[OPNAME_DECISION_FOR_STAF]} />);
 
-        expect(screen.getByText("Menunggu: Setujui atau kembalikan oleh Kepala Gudang · Pusat SBY")).toBeDefined();
+        expect(screen.getByText("Menunggu: Approval oleh Kepala Gudang · Pusat SBY")).toBeDefined();
         expect(screen.queryByRole("button")).toBeNull();
     });
 
@@ -135,6 +135,29 @@ describe("NextStepCard", () => {
         ).toBeDefined();
     });
 
+    it("shows the ACTOR_RULE reason of APPROVE_LOSS that covers both transfer BR17 bars", () => {
+        render(
+            <NextStepCard
+                steps={[
+                    {
+                        code: "APPROVE_LOSS",
+                        label: "Setujui kehilangan",
+                        peran: "Kepala Gudang",
+                        warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
+                        can_act: false,
+                        reason: "ACTOR_RULE",
+                    },
+                ]}
+            />,
+        );
+
+        expect(
+            screen.getByText(
+                "Anda mencatat kehilangan ini atau ikut mencatat penerimaan transfer ini. Persetujuan kehilangan dilakukan oleh pengguna lain.",
+            ),
+        ).toBeDefined();
+    });
+
     it("shows the NOT_YET reason of an opname PJ step with the date and the PJ name", () => {
         render(
             <NextStepCard
@@ -163,10 +186,30 @@ describe("NextStepCard", () => {
         expect(screen.getByText("Transfer selesai.")).toBeDefined();
     });
 
-    it("renders the final status CANCELLED with its reason as Transfer dibatalkan: <alasan>.", () => {
-        render(<NextStepCard steps={[]} final={{ status: "CANCELLED", reason: "Stok rusak" }} />);
+    it("renders the final status CANCELLED of a transfer with its reason as Transfer dibatalkan: <alasan>.", () => {
+        render(<NextStepCard steps={[]} final={{ status: "CANCELLED", kind: "TRANSFER", reason: "Stok rusak" }} />);
 
         expect(screen.getByText("Transfer dibatalkan: Stok rusak.")).toBeDefined();
+    });
+
+    it("renders the final status CANCELLED of a transfer without a reason as Transfer dibatalkan.", () => {
+        render(<NextStepCard steps={[]} final={{ status: "CANCELLED", kind: "TRANSFER", reason: null }} />);
+
+        expect(screen.getByText("Transfer dibatalkan.")).toBeDefined();
+    });
+
+    it("renders the final status CANCELLED of an opname with its reason as Stock opname dibatalkan: <alasan>.", () => {
+        render(<NextStepCard steps={[]} final={{ status: "CANCELLED", kind: "OPNAME", reason: "Salah jadwal" }} />);
+
+        expect(screen.getByText("Stock opname dibatalkan: Salah jadwal.")).toBeDefined();
+        expect(screen.queryByText(/Transfer dibatalkan/)).toBeNull();
+    });
+
+    it("renders the final status CANCELLED of an opname without a reason as Stock opname dibatalkan.", () => {
+        render(<NextStepCard steps={[]} final={{ status: "CANCELLED", kind: "OPNAME", reason: null }} />);
+
+        expect(screen.getByText("Stock opname dibatalkan.")).toBeDefined();
+        expect(screen.queryByText(/Transfer dibatalkan/)).toBeNull();
     });
 
     it("renders the final status POSTED as Stock opname diposting.", () => {

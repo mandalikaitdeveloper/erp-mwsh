@@ -7,7 +7,25 @@ import type {
 export type NextStepFinal =
   | { status: "COMPLETED" }
   | { status: "POSTED" }
-  | { status: "CANCELLED"; reason: string | null };
+  | { status: "CANCELLED"; kind: "TRANSFER" | "OPNAME"; reason: string | null };
+
+// Noun phrase of each step code, used in the card line and in the NO_PERMISSION reason.
+// The DTO label keeps the action name for the list column "Langkah Berikutnya".
+const STEP_PHRASE_TEXT: Record<WarehouseNextStepCodeEnumDTO, string> = {
+  SUBMIT: "Pengajuan draf",
+  PREPARE: "Penyiapan barang",
+  REQUEST_SEND: "Pengajuan persetujuan kirim",
+  APPROVE_SEND: "Persetujuan kirim",
+  SEND: "Pengiriman barang",
+  RECEIVE: "Pencatatan penerimaan",
+  APPROVE_RECEIPT: "Persetujuan penerimaan",
+  APPROVE_LOSS: "Persetujuan kehilangan",
+  CONFIRM_RETURN: "Konfirmasi retur",
+  START: "Mulai hitung",
+  COUNT: "Penghitungan",
+  POST: "Posting hasil",
+  DECIDE: "Approval",
+};
 
 // Reason of a step the actor cannot take, for ACTOR_RULE: the rule text of each step code.
 // Codes without an actor rule in flow.md → Next steps keep a generic text.
@@ -19,7 +37,8 @@ const ACTOR_RULE_TEXT: Record<WarehouseNextStepCodeEnumDTO, string> = {
   SEND: "Anda tidak bisa mengambil langkah ini.",
   RECEIVE: "Anda tidak bisa mengambil langkah ini.",
   APPROVE_RECEIPT: "Anda ikut mencatat penerimaan ini. Persetujuan penerimaan dilakukan oleh pengguna lain.",
-  APPROVE_LOSS: "Anda ikut mencatat penerimaan transfer ini. Persetujuan kehilangan dilakukan oleh pengguna lain.",
+  APPROVE_LOSS:
+    "Anda mencatat kehilangan ini atau ikut mencatat penerimaan transfer ini. Persetujuan kehilangan dilakukan oleh pengguna lain.",
   CONFIRM_RETURN: "Anda tidak bisa mengambil langkah ini.",
   START: "Hanya PJ opname ini yang bisa memulai hitungan.",
   COUNT: "Hanya PJ opname ini yang bisa mengisi hitungan.",
@@ -33,7 +52,7 @@ export const nextStepPeranText = (step: WarehouseNextStepDTO): string =>
 
 // One line of the card "Menunggu": "Menunggu: <label> oleh <peran> · <gudang>".
 export const nextStepLineText = (step: WarehouseNextStepDTO): string =>
-  `Menunggu: ${step.label} ${nextStepPeranText(step)} · ${step.warehouse.name}`;
+  `Menunggu: ${STEP_PHRASE_TEXT[step.code]} ${nextStepPeranText(step)} · ${step.warehouse.name}`;
 
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -44,7 +63,7 @@ export const nextStepReasonText = (step: WarehouseNextStepDTO, scheduledOn?: str
     case null:
       return null;
     case "NO_PERMISSION":
-      return `Anda tidak punya izin ${lowerFirst(step.label)}.`;
+      return `Anda tidak punya izin ${lowerFirst(STEP_PHRASE_TEXT[step.code])}.`;
     case "OUT_OF_SCOPE":
       return `Gudang ${step.warehouse.name} di luar akses Anda.`;
     case "ACTOR_RULE":
@@ -61,7 +80,9 @@ export const nextStepFinalText = (final: NextStepFinal): string => {
       return "Transfer selesai.";
     case "POSTED":
       return "Stock opname diposting.";
-    case "CANCELLED":
-      return final.reason ? `Transfer dibatalkan: ${final.reason}.` : "Transfer dibatalkan.";
+    case "CANCELLED": {
+      const documentName = final.kind === "TRANSFER" ? "Transfer" : "Stock opname";
+      return final.reason ? `${documentName} dibatalkan: ${final.reason}.` : `${documentName} dibatalkan.`;
+    }
   }
 };
