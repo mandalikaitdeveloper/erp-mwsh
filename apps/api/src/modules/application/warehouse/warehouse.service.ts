@@ -584,17 +584,6 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
     if (!w)            throw new NotFoundError("Gudang tidak ditemukan");
     if (w.deleted_at)  throw new BadRequestError("Gudang sudah berada di trash");
 
-    const activeSupplies = await prisma.outletWarehouse.findMany({
-        where: { warehouse_id: w.id, outlet: { deleted_at: null } },
-        select: { outlet: { select: { code: true } } },
-    });
-    if (activeSupplies.length > 0) {
-        const codes = activeSupplies.map((s) => s.outlet.code).join(", ");
-        throw new BadRequestError(
-            `Gudang masih menjadi pemasok outlet aktif: ${codes}. Lepas dulu di edit outlet.`,
-        );
-    }
-
     try {
         await prisma.$transaction(async (tx) => {
             // Row lock first: QC writers hold FOR SHARE on this row, so no QC document attaches during the check.
@@ -602,6 +591,17 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
             // Recheck under the lock (D12, D14): a parallel delete may have trashed the row after the read above.
             const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true } });
             if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
+            // SEC-1 (D14): the Outlet links are read after the lock, so a link that a save committed before the lock is seen.
+            const activeSupplies = await tx.outletWarehouse.findMany({
+                where: { warehouse_id: w.id, outlet: { deleted_at: null } },
+                select: { outlet: { select: { code: true } } },
+            });
+            if (activeSupplies.length > 0) {
+                const codes = activeSupplies.map((s) => s.outlet.code).join(", ");
+                throw new BadRequestError(
+                    `Gudang masih menjadi pemasok outlet aktif: ${codes}. Lepas dulu di edit outlet.`,
+                );
+            }
             await assertNoActiveStockOpname(tx, w.id);
             await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
