@@ -6,11 +6,15 @@ Remediation:
 - SEC-2 (Medium): fixed in 3e21180cb (test only). Test: `SEC-2 stale lock set retry` in `outlet-supply.service.test.ts`. A new link to an Outlet outside the first read forces the retry; expect 200 and priorities 1..n. Mutation check: `MAX_ATTEMPTS = 1` made the test fail, then the value was restored.
 - SEC-3 (Low): fixed in 5bccffae4. `bodyLimit` of 256 KB on `PUT /:slug/outlet-supplies`, the sales-analytics pattern. Test: 413 for a 300 KB body, no row change. RED before the fix: 200.
 - SEC-5 (Low): fixed in db7bab9c2. One budget of 45 s covers all attempts. Each transaction timeout is the time left, and the connection wait is at most 10 s, so the last attempt ends by 55 s (bound stated in the code comment). No test: the review marked it optional.
+- SEC-6 (Medium): fixed in 9067d54ea. The Outlet create takes `FOR SHARE` on the named Warehouses (sorted id order) before its read. Test: `apps/api/src/test/outlet/outlet.create-race.test.ts`, held-lock race. RED before the fix: 201.
+- SEC-7 (Medium): fixed in 9067d54ea. The create passes the actor's Warehouse scope; an out-of-scope Warehouse is refused. Tests: `apps/api/src/test/outlet/outlet.security.routes.test.ts`, SEC-7 group. RED before the fix: 201.
+- SEC-8 (Low): fixed in 9067d54ea. One message for missing, trashed, or out-of-scope slugs; the type message only for an in-scope Warehouse. Tests: SEC-8 group in the same file. RED before the fix: old message.
+- SEC-9 (Low): fixed in 9067d54ea. 256 KB `bodyLimit` on Outlet create and update (after `requirePerm`); supply slug items `.max(255)`. Tests: SEC-9 group in the routes file and in `packages/shared/src/outlet/outlet.schema.test.ts`. RED before the fix: 201, 200, and 400 for a 256-character slug.
 - SEC-4 (Low): rejected, no code change. Verified: `outlet:update` requires `outlet:read` (`packages/shared/src/rbac/permission-dependencies.ts:110`), and the echo pattern matches `outlet.service.ts:80-83`. An actor with `outlet:update` already reads Outlet names.
 
-Re-review: Re-review 2 (Outlet scope change: T24, T25, fix 2d54257f1; HEAD 2d54257f1). See the section "Re-review 2 (Outlet scope change)" at the end of this file. SEC-6 and SEC-7 (Medium) stay open; SEC-8 and SEC-9 (Low) are open too. No fix was made in this launch. Re-review 1 (HEAD db7bab9c2) closed SEC-1 and SEC-2 (Medium), and its result stands for that range.
+Re-review: Re-review 3 (fix 9067d54ea; HEAD 9067d54ea at the code commit, the evidence commit follows). See the section "Re-review 3 (Outlet create fix: SEC-6 to SEC-9)" at the end of this file. Re-review 2 (HEAD 2d54257f1) left SEC-6 to SEC-9 open; Re-review 1 (HEAD db7bab9c2) closed SEC-1 and SEC-2 (Medium), and its result stands for that range.
 
-Status: OPEN (SEC-6 and SEC-7 are Medium and not fixed)
+Status: PASS
 
 # Security Review — ux-flow slice 1, backend (checkpoint after T7 and T8)
 
@@ -245,3 +249,34 @@ Confidence labels: **[Certain]** for a fact read from code or a probe. **[Likely
 - `bun /tmp/warehouse-ui-flow/probe-outlet-schema.ts` and `probe-outlet-type.ts`: exit 0. Scratch files, not committed.
 
 Expected after the evidence commit: the scan fails, because `Status:` no longer reads exactly `PASS`. That is the gate working. The fix loop must close SEC-6 and SEC-7 first.
+
+# Re-review 3 (Outlet create fix: SEC-6 to SEC-9)
+
+Scope: `apps/api/src/modules/application/outlet/` (create, update, route, controller), `packages/shared/src/outlet/outlet.schema.ts`, and the warehouse test setup that calls `outletService.create`.
+Fix commit: `9067d54ea`. Routes reviewed: `POST /api/app/outlet`, `PUT /api/app/outlet/:slug`. Other Outlet routes are unchanged.
+Findings closed: SEC-6 (Medium), SEC-7 (Medium), SEC-8 (Low), SEC-9 (Low). Status: PASS (no 🔴 or Medium finding open).
+
+Confidence labels: **[Certain]** for a fact read from a test run or code. **[Likely]** for an inference.
+
+## Remediation per finding
+
+- SEC-6: `9067d54ea`. The create transaction runs `SELECT id FROM warehouses WHERE slug IN (...) ORDER BY id FOR SHARE` before the read (D14). Held-lock test: a soft delete holds `FOR UPDATE`; the create waits, then answers 400 and writes no Outlet or link row. RED before the fix: 201. **[Certain]**
+- SEC-7: `9067d54ea`. The controller passes `warehouseScopeOf(actor.perms, actor.is_system)`. The service filters the Warehouse read by the scope. Tests: route SEC-7 group (out-of-scope 400, in-scope 201, global 201, legacy path 400). RED before the fix: 201 for an out-of-scope Warehouse. **[Certain]**
+- SEC-8: `9067d54ea`. One message for a missing, trashed, or out-of-scope slug: `Gudang pemasok tidak ditemukan atau tidak bisa dipilih: <slug>`. The type message appears only for an active in-scope Warehouse. Tests: route SEC-8 group. **[Certain]**
+- SEC-9: `9067d54ea`. `bodyLimit` of 256 KB on `POST /` and `PUT /:slug`, placed after `requirePerm` and before `validate`. Supply slug items have `.max(255)`. Tests: 413 for POST and PUT (300 KB body, no row change), 422 for a 256-character legacy or primary slug, 400 (not 422) for a 255-character slug, and two shared schema tests. RED before the fix: 201, 200, and 400. **[Certain]**
+
+## Decisions and side effects
+
+- [Likely] A role that holds `outlet:create` but no `warehouse:read` key can no longer name a supplier Warehouse. The owner should confirm this in the module docs.
+- [Likely] The lock takes `FOR SHARE` on every named slug, including an out-of-scope one. This changes no data.
+- Test setup: six calls in `warehouse.service.test.ts` (lines 113, 129, 146, 150, 503) and `warehouse.supply.service.test.ts` (line 366) pass `{ all: true }` as the third argument. The orchestrator approved this ownership change. Two message assertions in `outlet.service.test.ts` now expect the SEC-8 message. No other assertion changed.
+- Open documentation item: `docs/modules/warehouse/ux-flow/flow.md`, row "Tambah Outlet", still says it takes no lock. It is outside this worker's ownership. The owner must update it.
+
+## Commands
+
+- `bun run --cwd apps/api test src/test/outlet/`: exit 0, 176 pass, 0 fail, before the warehouse setup edit.
+- `bun run --cwd apps/api test src/test/warehouse/`: exit 0, 694 pass, 0 fail, after the setup edit.
+- `bun run --cwd packages/shared gate`: exit 0.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0, after the setup edit.
+- `bun run check:parity`: exit 0.
+- `git fetch origin main` and `bun run check:security -- --base f46cf7c17 --head HEAD`: see the worker report.
