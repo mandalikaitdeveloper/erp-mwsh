@@ -32,7 +32,8 @@ Re-review:
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0. "no hit (6a-6i, 3127 added line(s))".
 - `bun run check:parity`: exit 0. enum-parity 0 errors. module-parity 1 warning: `features/warehouse/my-tasks — no BE module`. Expected, because the BE track is not merged into this branch.
 - `git fetch origin main`: exit 0.
-- `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`, run before this evidence commit: exit 1. "EVIDENCE Evidence is missing backend-security-review". "EVIDENCE Evidence must contain exact Status: PASS". Result: `security-quality: FAIL (0 finding(s), 2 evidence error(s))`.
+- `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`, run before the evidence commit: exit 1. `EVIDENCE Evidence is missing backend-security-review`; `EVIDENCE Evidence must contain exact Status: PASS`. Result: `security-quality: FAIL (0 finding(s), 2 evidence error(s))`.
+- Same scan after the evidence commit `f893b5bee`: exit 1. `EVIDENCE Evidence is missing backend-security-review`. Result: `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. The `Status: PASS` error is gone. The remaining error is the BE evidence file above.
 - Open item for the scan: `check:security` in this worktree also needs the BE evidence file `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-be-security.md`. That file is on the plan branch after the BE merge (`fd7b0ae3e`). This branch does not hold it yet. The scan result is reported as it is; no file was copied here.
 - Browser verification: skipped — not requested (task constraint: no browser run). Timing claims in F2 are verified by Vitest with fake route and query state, not by a browser.
 
