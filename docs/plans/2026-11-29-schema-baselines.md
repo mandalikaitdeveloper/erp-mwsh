@@ -126,7 +126,7 @@ user chose an autonomous run, so this session continues at each boundary and rec
 - Team mode: team (`docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=n/a; FE=n/a; QA=Mikael`
 - QA report: `docs/qa/2026-11-29-schema-baselines.md`
-- Contract SHA: `PENDING`
+- Contract SHA: `7ef6bc0e7`
 - Base commit: `f77ac85ba`
 - Environment per track: contract = no database (shared tests and gates only)
 
@@ -147,3 +147,7 @@ user chose an autonomous run, so this session continues at each boundary and rec
 | build | T3 | claude:sonnet-5-5 (Orca `ctx_f74777aa90ed`) | `f1a365632` → `7ef6bc0e7` | shared gate; targeted shared tests (229 pass); plant `.omit` → R005 exit 1, reverted; API build; turbo typecheck api+web (`NODE_OPTIONS=--max-old-space-size=8192`, L067) | 0 | R005 baseline empty; new `sign_off` wire test. Deviation: no new `…DTO` lines in `enums.ts` (the rm schema files already export those names) |
 | self-review ARC | T4 | claude:opus-5-5 | `7ef6bc0e7` | `git diff f1a365632..7ef6bc0e7` | – | Wire-neutral: `sign_off` keeps the same `.omit` keys on a non-strict object; both DTOs list the same fields as before. No `apps/` file changed. Security: no route, auth, query, or data path changed (n/a) |
 | records | T5 | claude:opus-5-5 | `7ef6bc0e7` → records commit | twin grep `r005-baseline\|INLINE_ENUM_BASELINE\|known hits` (L350) | 0 | H01 text, `rules.md` R005, `check-conventions.md` R005, L348 Guard updated |
+| code review | T6 | codex:gpt-6-luna medium | `0664d7dc4` | CODE branch r1, slices A–E (≤5 files each) | APPROVED | `docs/reviews/2026-11-29-schema-baselines-code-branch-r1.md`; slice E restated its verdict (template line copied), no lesson |
+| verify | T7 | claude:opus-5-5 | `0664d7dc4` (+ records only) | `check:bun`; `apps/api gate` (`NODE_OPTIONS=--max-old-space-size=8192`); `packages/shared gate`; `apps/api test`; `check-parity --strict`; `check:security`; `check:arch` without env files (L065); `check-protected-branch`, `check:positions`, `check-commit-msg`, `check:plan-gate`, `check:golden`, `lessons check` | 0 | API 8899 pass / 0 fail; shared 2198 pass; arch 76 pass; parity 0 error; `security-quality: PASS (25 changed files, 0 security scope(s))`. `test:migration` n/a (no migration). Web gate: typecheck in T3; no `apps/web` file changed |
+| self-review QA | T6 | claude:opus-5-5 | `96568a412` | QA report | PASS | `docs/qa/2026-11-29-schema-baselines.md`: BB1–BB9, WB1–WB8, no finding |
+| hand-off | T7 | claude:opus-5-5 | finish commit | push + PR → `staging` | – | Positions SA → ARC → QA in one session (autonomous run, boundary recorded). Lessons: no new lesson (close-out: the two incidents of the run have existing guards, review records) |
