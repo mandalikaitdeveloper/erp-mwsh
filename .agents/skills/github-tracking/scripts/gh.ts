@@ -82,7 +82,7 @@ const api = async (method: string, path: string, body?: unknown): Promise<unknow
             Authorization: `Bearer ${token()}`,
             Accept: "application/vnd.github+json",
             "Content-Type": "application/json",
-            "User-Agent": "erp-flamboyan-workflow",
+            "User-Agent": "erp-workflow",
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(30_000),

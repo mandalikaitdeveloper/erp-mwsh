@@ -1,16 +1,22 @@
 ---
 name: github-tracking
-description: 'Mirrors an approved plan onto GitHub (one milestone per plan, one issue per track with the tasks as a checklist, labels) and keeps it current: ticks a task when its commit lands, closes the track issue when its PR merges, closes the milestone at branch finish, and offers the branch cleanup choice (auto-delete on or off, restore a deleted branch) through scripts/gh.ts, no gh CLI. Use after the user answers yes to the tracking question in start-feature step 4, when feature-execute commits a task, when branch-finish opens or merges a PR, or when the user says "buat issue", "milestone", "update issue", "tutup issue", "hapus branch", "pulihkan branch".'
+description: 'Mirrors a job onto GitHub (one milestone, one issue per position phase with assignees, one issue per track with the tasks as a checklist, labels) and keeps it current: ticks a task when its commit lands, closes the phase issue and comments for the next holder at each hand-off, closes the milestone at branch finish, and offers the branch cleanup choice (auto-delete on or off, restore a deleted branch) through scripts/gh.ts, no gh CLI. Use after the user answers yes to the tracking question in start-feature step 4 or at a Fast or Bug Plan stop, when a position hands off, when feature-execute commits a task, when branch-finish opens or merges a PR, or when the user says "buat issue", "milestone", "update issue", "tutup issue", "hapus branch", "pulihkan branch".'
 ---
 
 # GitHub Tracking
 
-GitHub is the work board; the plan in `docs/plans/` stays the source of truth. This skill
-copies the plan onto GitHub once and keeps the two in step at fixed moments. It never adds a
-task or a decision that the plan does not have.
+GitHub is the work board. The plan in `docs/plans/`, `docs/prd/README.md`, and `bun run
+team:queue` stay the source of truth. This skill mirrors the job onto GitHub and keeps the two
+in step at fixed moments. It never adds a task or a decision that the plan does not have.
 
-**Gate:** the user answered `yes` to `GitHub tracking` in `start-feature` step 4, and the plan
-is approved. On `no`, every step below is skipped and nothing else changes.
+**Gate:**
+- Standard and Full: the user answered `yes` to `GitHub tracking` in `start-feature` step 4. The
+  milestone and the phase issues exist from step 4. Track issues wait for the plan approval.
+- Fast and Bug: the user answered `ya` at the Plan stop. Otherwise create nothing.
+- On `no` or `tidak`, every step below is skipped and nothing else changes.
+
+**PRD first.** Each hand-off commits the PRD row first, then updates GitHub. A failed GitHub
+step is reported. The PRD row stays as committed.
 
 ## Script
 
@@ -19,37 +25,43 @@ bun .agents/skills/github-tracking/scripts/gh.ts <group> <action> [--option valu
 ```
 
 Token: `GH_TOKEN`, else the git credential helper. Repo: the `origin` remote. Run from the
-repo root (origin: `mandalikaitdeveloper/erp-flamboyan`). `help` (or no arguments) prints the command list.
-Tests: `bun test ./.agents/skills/github-tracking/scripts/`. They need no `node_modules`. CI does not run
-them yet: `bun run test:scripts` covers only `scripts/__tests__`.
+repo root (origin: `mandalikaitdeveloper/erp-mwsh`). `help` (or no arguments) prints the command list.
+Tests: `bun test ./.agents/skills/github-tracking/scripts/`. They need no `node_modules`.
+Root `bun run test:scripts` runs them too: it covers `scripts/__tests__` and `./.agents/skills`.
 `create` commands print one value (a
 number or a URL), so the caller can store it in the plan; the read commands print a few lines. Needs network access to
 `api.github.com` and keychain access for the credential helper; in a sandboxed session, allow
 both first.
 
 Commands that change shared state (`milestone create`/`close`, `issue create`/`close`,
-`branch restore`, `setting auto-delete`, `pr create`) stay behind a permission prompt; expect
-one prompt per track issue plus the milestone at plan approval. Only `labels ensure`, `issue tick`, `pr checks`,
-and `pr view` are safe to pre-approve.
+`issue assign`, `issue comment`, `branch restore`, `setting auto-delete`, `pr create`) stay
+behind a permission prompt. Expect one prompt per issue and per comment. Only `labels ensure`,
+`issue tick`, `pr checks`, and `pr view` are safe to pre-approve.
 
 ## Moments
 
 | Moment | Skill that calls it | Action |
 |---|---|---|
-| Plan approved | `feature-plan` step 9 | `labels ensure`; `milestone create` (title = plan file name without the date); one `issue create` per track from `templates/issue-track.md`, body written to a temp file outside the repo; write the numbers into the plan's `## GitHub` section. If the plan already has a `## GitHub` block with numbers, do not create again |
+| Job start (Standard, Full) | `start-feature` step 4 | `labels ensure`; `milestone create` (title = branch short name); one `issue create` per position that is not `n/a`, title `<topic> — <POS> <phase>`, from `templates/issue-phase.md`, with `--assignees` the holder logins of that position and labels `position:<POS>` and `job:<type>`. Body files go outside the repo. Keep the numbers for the next phase: the SA hand-off note holds them until `feature-plan` writes the `## GitHub` block |
+| Plan stop (Fast, Bug) | `feature-plan` Plan mini step 6 | On `ya` only: `labels ensure`; one `issue create` without `--milestone`, from `templates/issue-track.md`, labels `job:<type>`, `--assignees` the plan mini author (a second track adds its holder). Record `GitHub tracking: ya (issue #<n>)` in the plan mini |
+| Plan approved | `feature-plan` step 9 | One `issue create` per track from `templates/issue-track.md`, with `--assignees` the track holder. Write the numbers into the plan's `## GitHub` block, with the milestone and the phase issues. If the block already has numbers, do not create again |
 | Task committed | `feature-execute` step 3.9 | `issue tick --number <track issue> --task <T#>` |
+| Hand-off | the skill that ends a position phase (`feature-discovery` step 7, `feature-design`, `feature-plan` step 10, `feature-execute` hand-off) | After the PRD commit: `issue close` for the phase issue of the position that ends. Then `issue comment` on the phase issue of the next position, with the next holder's `@<login>` from `docs/team.md` → Positions (`templates/issue-phase.md` → Hand-off comment). The `ARC` issue closes at the records hand-off to `QA` |
 | Gates closed | `branch-finish` step 2 | `issue tick --task G1` (security) and `--task G2` (code review) per track issue |
 | PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes, and `Milestone: #<n>`. Split mode track PR: `--base <feature branch>` |
-| PR merged | `branch-finish` step 6 | `issue close` for any track issue still open; `milestone close` when every track issue is closed |
+| PR merged | `branch-finish` step 6 | `issue close` for any track or phase issue still open (`QA` closes its phase issue at the sign-off); `milestone close` when every issue is closed |
 | Branch cleanup | `branch-finish` step 6 | see below |
 
-A Standard-tier plan has one track: one issue. A Bug-tier fix has no plan and no milestone;
-the bug report is the record. Do not create issues for it unless the user asks.
+A Standard-tier plan has one track: one track issue. A Fast or Bug job has no milestone and no
+phase issue. The plan mini and the bug report stay the record.
 
 ## Issue content
 
-One issue per track, title `<plan topic> — <track>`, labels `track:<track>` and
-`job:<job type>`. Body from `templates/issue-track.md`: the plan link, the module docs link,
+Two kinds of issue exist. A phase issue is the hand-off board of one position (title
+`<topic> — <POS> <phase>`, labels `position:<POS>` and `job:<type>`). Its body comes from
+`templates/issue-phase.md` and has no task list. A track issue holds the task checklist: title
+`<plan topic> — <track>`, labels `track:<track>` and `job:<job type>`. Its body comes from
+`templates/issue-track.md`: the plan link, the module docs link,
 one checkbox per task (`- [ ] T4 service — apps/api/src/modules/application/<m>/<scope>/<scope>.service.ts`), the
 `Verification` of each task, and the owner from the plan's ownership table. The checklist
 is the only part that changes later.
@@ -62,6 +74,7 @@ is the only part that changes later.
 ## GitHub
 
 - Milestone: #<n>
+- Phase issues: SA #<n>, ARC #<n>, BE #<n>, FE #<n>, QA #<n>
 - Issues: contract #<n>, be #<n>, fe #<n>, docs #<n>
 - Branch cleanup: <auto-delete | ask after merge> (repo setting, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 ```
@@ -94,6 +107,7 @@ When it is off, skip this question: `branch-finish` asks `hapus branch?` after t
   what the block does not have yet. Commit the block with the plan approval.
 - A tick, close, or restore that fails (network, missing checkbox) is reported, never
   retried silently, and never blocks the task commit. The plan ledger is still the evidence.
-- Never create a milestone or an issue before the plan is approved: the task list is not
-  final before that.
+- Never create a track issue before the plan is approved: the task list is not final before
+  that. A phase issue has no task list, so `start-feature` step 4 creates it.
+- A hand-off comment names a real login with `@`. It never names a placeholder or `n/a`.
 - Never edit issue text by hand to add scope. Change the plan, then update the issue body.
