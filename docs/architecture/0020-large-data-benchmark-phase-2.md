@@ -27,12 +27,15 @@ AC1–AC16, AB1–AB4).
 | Data | Shape | Size |
 | --- | --- | --- |
 | `issuance_channels` | 25 rows `BENCH-CH-01` … `BENCH-CH-25`, active | fixed |
-| `fg_issuances` | Row number decodes into item × channel (first 10 channels) × month, months counted back from the month before the current month, so the unique key holds. Qty is a hashed, skewed function of the row number, as in ADR 0014 §4 | same steps as the other tables: 1M, then 5M (50 and 250 months of 2,000 × 10) |
+| `fg_issuances` | Row number decodes into item × channel (first 10 channels) × month, months counted back from two months before the current month, so the unique key holds. Qty is a hashed, skewed function of the row number, as in ADR 0014 §4 | same steps as the other tables: 1M, then 5M (50 and 250 months of 2,000 × 10) |
 | Outlet SALES file | Not loaded by SQL. The import flow builds it (§3) | 50,000 rows |
 
 The loader adds `fg_issuances` to its table list. `--reset` truncates it with the others, and
-`removeFixtures` deletes the bench channels. The current month stays free of `fg_issuances`
-rows, so the import target month starts empty in every run.
+`removeFixtures` deletes the bench channels. The current month and the month before it stay
+free of `fg_issuances` rows. The month before the current one is the import month: the FG
+issuance import accepts only a closed period, at the latest the month before the current one
+(`issuance-period.shared.ts:8`), and it starts empty after every load. (Amended during T9: the first
+draft named the current month, which the import refuses with `PERIOD_NOT_CLOSED`.)
 
 ### 2. Read flows
 
@@ -61,7 +64,8 @@ runner asserts that it stays under the 10 MiB limit (`import.service.ts:25`) bef
 Each run:
 
 1. `POST /api/app/inventory/issuance/fg/import/preview` (multipart, `mode=multi`): timed as `preview_ms`.
-2. `POST …/execute` with `year`, `month` (the current month), and the import id: timed as `enqueue_ms`.
+2. `POST …/execute` with `year`, `month` (the import month: the month before the current one, the
+   latest closed period that `assertIssuancePeriodClosed` accepts), and the import id: timed as `enqueue_ms`.
 3. The runner calls `processFGIssuanceImportJob` in the same process with the job payload of step
    2 and a no-op `updateProgress`, instead of waiting for a BullMQ worker: timed as `worker_ms`.
    The BullMQ job of step 2 is removed from the queue after the run.

@@ -57,8 +57,11 @@ export type LoadResult = {
     account_email: string;
     hot: { fg_id: string; fg_slug: string; location_id: string; location_slug: string };
     current_month: string;
-    /** The bench channels in code order, and the latest month that holds `fg_issuances` rows (the month before the current one). */
-    issuance: { channel_codes: string[]; latest_month: { year: number; month: number } };
+    /**
+     * The bench channels in code order; the latest month with `fg_issuances` rows (two months before the
+     * current one); and the import month (the month before the current one, empty after a load).
+     */
+    issuance: { channel_codes: string[]; latest_month: { year: number; month: number }; import_month: { year: number; month: number } };
     anchor: string;
     fg_count: number;
     location_count: number;
@@ -126,9 +129,11 @@ const BATCH_SQL: Record<FixtureTable, string> = {
           FROM (SELECT n, (n - 1) % ($4::int * $5::int * 2) AS idx, (n - 1) / ($4::int * $5::int * 2) AS month_back,
                        ${unit("n", "sqty")} AS u_qty
                   FROM generate_series($1::int, $2::int) AS n) s`,
-    // The row number decodes into item (fastest) x channel x month, months back from the month before the
-    // current one, so the unique key holds, the latest month is complete, and the current month stays
-    // empty for the import flow (ADR 0020 §1). Quantity carries the skew and is at least 1.
+    // The row number decodes into item (fastest) x channel x month, months back from two months before the
+    // current one, so the unique key holds and the latest month is complete. The month before the current
+    // one stays empty: it is the latest closed period, the only target the FG issuance import accepts
+    // (`assertIssuancePeriodClosed`), so import run 1 takes the insert path (ADR 0020 §1, §3). Quantity
+    // carries the skew and is at least 1.
     fg_issuances: `
         INSERT INTO fg_issuances (id, fg_id, channel_id, year, month, qty, created_by, created_at, updated_at)
         SELECT s.n,
@@ -138,7 +143,7 @@ const BATCH_SQL: Record<FixtureTable, string> = {
                1 + floor(500 * power(s.u_qty, 3))::int, 'bench',
                $3::timestamptz - s.n * interval '1 second', $3::timestamptz - s.n * interval '1 second'
           FROM (SELECT n, (n - 1) AS idx,
-                       ($6::date - ((1 + (n - 1) / ($4::int * cardinality($5::int[]))) || ' months')::interval)::date AS period,
+                       ($6::date - ((2 + (n - 1) / ($4::int * cardinality($5::int[]))) || ' months')::interval)::date AS period,
                        ${unit("n", "iqty")} AS u_qty
                   FROM generate_series($1::int, $2::int) AS n) s`,
 };
@@ -154,6 +159,8 @@ function batchParameters(table: FixtureTable, from: number, to: number, anchor: 
     if (table === "fg_issuances") return [from, to, anchor, resolved.finishGoods, channelIds, firstMonth];
     return [from, to, anchor, resolved.finishGoods, resolved.locations, firstMonth];
 }
+
+const monthText = ({ year, month }: { year: number; month: number }): string => `${year}-${String(month).padStart(2, "0")}`;
 
 /** The month before `YYYY-MM`. */
 export function previousMonth(currentMonth: string): { year: number; month: number } {
@@ -292,7 +299,8 @@ export async function loadFixtures(target: BenchTarget, options: FixtureOptions)
             current_month: resolved.currentMonth, anchor: anchor.toISOString(),
             issuance: {
                 channel_codes: Array.from({ length: BENCH_CHANNEL_COUNT }, (_, index) => benchChannelCode(index)),
-                latest_month: previousMonth(resolved.currentMonth),
+                latest_month: previousMonth(monthText(previousMonth(resolved.currentMonth))),
+                import_month: previousMonth(resolved.currentMonth),
             },
             fg_count: resolved.finishGoods, location_count: resolved.locations,
         };

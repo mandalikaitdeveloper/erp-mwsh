@@ -66,7 +66,7 @@ try {
 
     const { Pool } = await import("pg");
     const { loadFixtures, resetFixtures } = await import("./fixtures.js");
-    const { createSender, postgresMemoryReader, restartPostgres, runBenchmark, selectCases } = await import("./runner.js");
+    const { createSender, isImportId, postgresMemoryReader, restartPostgres, runBenchmark, selectCases } = await import("./runner.js");
     const { buildCases, caseContext } = await import("./flows.js");
     const { explainFlow } = await import("./explain.js");
     const { collectEnvironment, writeReport } = await import("./report.js");
@@ -104,7 +104,9 @@ try {
             // EXPLAIN captures the SQL in this process; the transport does not change the SQL.
             const send = await createSender(fixtures);
             if (options.explain) {
-                const cases = selectCases(buildCases(caseContext(fixtures)), options.cases);
+                // The import flows have no EXPLAIN step; their timings come from the run.
+                const caseIds = options.cases?.filter((id) => !isImportId(id));
+                const cases = selectCases(buildCases(caseContext(fixtures)), caseIds);
                 for (const flowCase of cases) {
                     try {
                         // The replay request needs its first posting before the captured request.

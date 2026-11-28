@@ -139,7 +139,7 @@ describe("runBenchmark at size 1,000", () => {
         startBalance = await balance();
         movementsBefore = await movements();
         result = await runBenchmark(target, fixtures, {
-            levels: [2], warmup: 2, measured: 6, integrityPostings: 20,
+            levels: [2], warmup: 2, measured: 6, integrityPostings: 20, importRuns: 1, outletRows: 500,
             coldStart: async () => { coldCalls += 1; },
         });
         endBalance = await balance();
@@ -214,6 +214,15 @@ describe("runBenchmark at size 1,000", () => {
         expect(find("issuance-report:rekap-last").request.path).toContain(`page=${lastPage}`);
         expect(find("issuance-report:rekap-last").returned_rows).toBeGreaterThan(0);
         expect(result.checks.find((c) => c.id === "AC5-rekap-window")).toMatchObject({ ok: true });
+    });
+
+    test("BR5 to BR8: both import flows run once before the cases, and every import check holds", () => {
+        expect(result.imports.map((entry) => entry.case)).toEqual(["issuance-import:multi-50k", "outlet-upload:sales-50k"]);
+        expect(result.imports.map((entry) => entry.entries)).toEqual([FG_COUNT * 25, 500]);
+        const importChecks = result.checks.filter((check) => check.id.startsWith("AC7-issuance-import") || check.id.startsWith("AC9-outlet-upload"));
+        expect(importChecks).toHaveLength(2);
+        expect(importChecks.every((check) => check.ok)).toBe(true);
+        expect(find("outlet-grid:sales").returned_rows).toBeGreaterThan(0);
     });
 
     test("BR7: the outlet grid reads the import month from the owned storage", () => {

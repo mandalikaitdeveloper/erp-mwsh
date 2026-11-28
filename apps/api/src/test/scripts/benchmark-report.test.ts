@@ -49,7 +49,7 @@ function makeRun(size: number, options: { explain?: (id: string) => ExplainRecor
         stored: { logging_activities: size, stock_movements: size, fg_stocks: size, fg_issuances: size },
         parents: { finish_goods: 2000, warehouses: 20, outlets: 150, accounts: 200 },
         hot: { fg_id: "bench-fg-0000", fg_slug: "bench-fg-0000", location_id: "bench-loc-000", location_slug: "bench-wh-000" },
-        current_month: "2026-11", levels: [1, 10, 25], warmup: 20, measured: 200, cases,
+        current_month: "2026-11", levels: [1, 10, 25], warmup: 20, measured: 200, cases, imports: [],
         checks: [{ id: "AC6-window", description: "Page 500 returns 200 and page 501 returns 422", ok: true, detail: "200, 422" }],
         integrity: { postings: 20, ok: 20, errors: 0, balance_before: 5, balance_after: 25, new_movements: 20 },
         server_memory_note: "n/a: BENCH_PGDATA is not set, so the PostgreSQL pid is unknown", peak_runner_rss_mb: 512,

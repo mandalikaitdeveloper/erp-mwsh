@@ -21,6 +21,8 @@ export type PlannedRequest = {
     method: "GET" | "POST";
     path: string;
     body?: Record<string, unknown>;
+    /** A multipart upload of one text file (the import flows, ADR 0020 §3). */
+    form?: { field: string; name: string; type: string; text: string };
 };
 
 export type FlowCase = {

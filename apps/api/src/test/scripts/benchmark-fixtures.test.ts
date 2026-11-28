@@ -248,14 +248,21 @@ describe("fg_issuances fixture (phase 2, ADR 0020 §1)", () => {
         expect(result.issuance.channel_codes).toEqual(channels.map((row) => row.code));
     });
 
-    test("the current month holds no row, the latest loaded month holds every item, and every qty is at least 1", async () => {
+    test("the current and the import month hold no row, the latest loaded month holds every item, and every qty is at least 1", async () => {
         const result = await loadFixtures(target, { size: 1_000, finishGoods: 40 });
 
         const [year, month] = result.current_month.split("-").map(Number) as [number, number];
-        const current = await pool.query("SELECT count(*) AS n FROM fg_issuances WHERE year = $1 AND month = $2", [year, month]);
-        expect(Number(current.rows[0].n)).toBe(0);
+        const back = (months: number) => {
+            const index = year * 12 + (month - 1) - months;
+            return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+        };
+        expect(result.issuance.import_month).toEqual(back(1));
+        for (const period of [{ year, month }, back(1)]) {
+            const rows = await pool.query("SELECT count(*) AS n FROM fg_issuances WHERE year = $1 AND month = $2", [period.year, period.month]);
+            expect(Number(rows.rows[0].n)).toBe(0);
+        }
         const latest = result.issuance.latest_month;
-        expect(latest).toEqual(month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 });
+        expect(latest).toEqual(back(2));
         const items = await pool.query(
             "SELECT count(DISTINCT fg_id) AS n, count(*) AS rows FROM fg_issuances WHERE year = $1 AND month = $2", [latest.year, latest.month],
         );

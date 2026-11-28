@@ -14,6 +14,7 @@ import {
     buildCases, caseContext, DEEPEST_ACTIVITY_PAGE, LIST_WINDOW_ROWS, TAKE, type FlowCase, type FlowId, type PlannedRequest,
 } from "./flows.js";
 import { requireOwnedOutletStorage } from "./outlet-storage.js";
+import { IMPORT_CASES, runIssuanceImport, runOutletUpload, type ImportCaseResult, type ImportFlowId } from "./imports.js";
 import { requireGuardedTarget, type BenchTarget } from "./guard.js";
 import { summarizeLatencies } from "./stats.js";
 import type { Transport } from "./transport.js";
@@ -92,6 +93,8 @@ export type RunResult = {
     warmup: number;
     measured: number;
     cases: CaseResult[];
+    /** The import flows (ADR 0020 §3); they run before the cases, so the outlet grid reads the uploaded file. */
+    imports: ImportCaseResult[];
     checks: CheckResult[];
     integrity: IntegrityResult;
     server_memory_note: string;
@@ -114,7 +117,20 @@ export type RunOptions = {
     only?: string[];
     /** Base URL of the API child (`--transport http`). Undefined sends through `app.request` in this process. */
     baseUrl?: string;
+    /** Runs per import flow (default 5) and rows of the outlet file (default 50,000). Tests use small values. */
+    importRuns?: number;
+    outletRows?: number;
 };
+
+const IMPORT_FLOWS = Object.keys(IMPORT_CASES) as ImportFlowId[];
+
+/** The import flows that `--cases` names by flow or case id; every import flow without a filter. */
+export function selectImports(only: string[] | undefined): ImportFlowId[] {
+    if (!only) return IMPORT_FLOWS;
+    return IMPORT_FLOWS.filter((flow) => only.includes(flow) || only.includes(IMPORT_CASES[flow].id));
+}
+
+export const isImportId = (id: string): boolean => IMPORT_FLOWS.some((flow) => id === flow || id === IMPORT_CASES[flow].id);
 
 /** Keeps the cases whose flow or case id is named, in their order. An unknown id throws (ADR 0020 §7). */
 export function selectCases(cases: FlowCase[], only: string[] | undefined): FlowCase[] {
@@ -227,11 +243,17 @@ export async function createSender(fixtures: LoadResult, baseUrl?: string): Prom
         ? (path, init) => fetch(`${baseUrl}${path}`, init)
         : ((await import("../../src/app.js")) as { default: AppLike }).default.request;
     return async (planned) => {
+        let form: FormData | null = null;
+        if (planned.form) {
+            form = new FormData();
+            form.append(planned.form.field, new File([planned.form.text], planned.form.name, { type: planned.form.type }));
+        }
         const started = performance.now();
         const response = await request(planned.path, {
             method: planned.method,
             headers: { Authorization: `Bearer ${token}`, ...(planned.body ? { "content-type": "application/json" } : {}) },
             ...(planned.body ? { body: JSON.stringify(planned.body) } : {}),
+            ...(form ? { body: form } : {}),
         });
         const text = await response.text();
         return { status: response.status, ms: performance.now() - started, text };
@@ -328,7 +350,9 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
             sample = await send(flowCase.request(0));
             if (!isSuccess(sample.status)) throw new Error(`Sample of ${flowCase.id} returned ${sample.status}: ${sample.text.slice(0, 200)}`);
             if (options.coldStart) coldMs = sample.ms;
-            const items = parseData(sample)?.items;
+            // A list returns `items`; the outlet grid returns `rows`.
+            const data = parseData(sample);
+            const items = data?.items ?? data?.rows;
             returned = Array.isArray(items) ? items.length : null;
         } else {
             returned = 1;
@@ -376,9 +400,11 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
 
     try {
         const allCases = options.cases ?? buildCases(caseContext(fixtures));
-        const cases = selectCases(allCases, options.only);
-        // BR1: an outlet case runs only on the storage that this run owns.
-        if (cases.some((flowCase) => flowCase.flow.startsWith("outlet-"))) requireOwnedOutletStorage();
+        const caseIds = options.only?.filter((id) => !isImportId(id));
+        const cases = selectCases(allCases, options.only === undefined ? undefined : caseIds);
+        const imports = options.cases && !options.only ? [] : selectImports(options.only);
+        // BR1: an outlet case or upload runs only on the storage that this run owns.
+        if (cases.some((flowCase) => flowCase.flow.startsWith("outlet-")) || imports.includes("outlet-upload")) requireOwnedOutletStorage();
         const stored = await countFixtureRows(pool);
 
         const deepest = await send({ method: "GET", path: `/api/app/activity-logs?take=${TAKE}&page=${DEEPEST_ACTIVITY_PAGE}` });
@@ -417,6 +443,16 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
         addCheck("AC7b-unique-keys", "Parallel postings with their own keys create one movement each", integrity.new_movements === integrity.ok,
             `postings ${integrity.ok}, new movements ${integrity.new_movements}`);
 
+        const importResults: ImportCaseResult[] = [];
+        const importContext = { target, fixtures, send, pool, sampler: () => new LockSampler(target, SAMPLE_INTERVAL_MS, options.serverMemory) };
+        for (const flow of imports) {
+            const outcome = flow === "issuance-import"
+                ? await runIssuanceImport(importContext, { runs: options.importRuns })
+                : await runOutletUpload(importContext, { runs: options.importRuns, rows: options.outletRows });
+            importResults.push(outcome.result);
+            checks.push(...outcome.checks);
+        }
+
         const caseResults: CaseResult[] = [];
         for (const flowCase of cases) caseResults.push(await runCase(flowCase));
 
@@ -434,7 +470,7 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
                 ? "separate Bun process; the API runs in a child process on 127.0.0.1 (fetch)"
                 : "same Bun process as the API (app.request)",
             stored, parents: fixtures.parents, hot: fixtures.hot, current_month: fixtures.current_month,
-            levels, warmup, measured, cases: caseResults, checks, integrity,
+            levels, warmup, measured, cases: caseResults, imports: importResults, checks, integrity,
             server_memory_note: options.serverMemory ? "PostgreSQL processes of the local instance (ps, sum of rss)" : "n/a: BENCH_PGDATA is not set, so the PostgreSQL pid is unknown",
             peak_runner_rss_mb: Math.max(peakRunnerRss, mb(process.memoryUsage.rss())),
         };
