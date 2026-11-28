@@ -126,8 +126,9 @@ Two long-lived branches exist. They change only through a pull request.
 5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
    `origin/main`). Use it as the diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
    The repo scripts use it as their default base.
-6. Team policy (`docs/team.md`) and the released state come from `origin/main`. A change to
-   `docs/team.md` takes effect after its release PR.
+6. Team policy (`docs/team.md`) comes from the PR base of the job branch: `origin/staging`, or
+   `origin/main` for `hotfix/*`. The released state comes from `origin/main`. A change to
+   `docs/team.md` takes effect when its PR merges into the base.
 7. Check: `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`
    (`branch-finish` §1, and the CI `positions` job on every PR). Only `staging` and `hotfix/*`
    may target `main`. A `hotfix/*` never targets `staging`.
@@ -317,7 +318,7 @@ track, so it has no `Parallel executors` field; a second track escalates the tie
 **Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
 when its own work is done: self-review row, commit, and PR or hand-off. It never continues with
 the work of another position. A session acts only for the positions of its git email
-(`bun run team:whoami` reads them from `origin/main`; `docs/team.md` → Position guard). The
+(`bun run team:whoami` reads them at the PR base of the branch; `docs/team.md` → Position guard). The
 plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
 scope: stop and report the hand-off (next position and its holder). A holder of several
 positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`.

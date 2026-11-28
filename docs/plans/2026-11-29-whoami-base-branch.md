@@ -38,7 +38,6 @@ Modules: `-`
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| build | T1 | claude:sonnet-5-5 | f6880efbd → this commit | `bun test scripts/__tests__/check-positions.test.ts scripts/__tests__/base-branch.test.ts`; `bun run test:scripts`; `bun run typecheck:scripts`; `bun run team:whoami` | 0 | RED: both files failed on the missing `policyRef` and `policyFromBase` exports (`0 pass 2 fail 2 errors`); GREEN: `70 pass 0 fail`; `test:scripts` `287 pass 0 fail`; typecheck clean; whoami `Mode: team di origin/staging — … memegang: SA, ARC, BE, FE, QA`; no lesson |
 | T1 | scripts | ARC | tooling | `scripts/team-config.ts`, `scripts/check-positions.ts`, `scripts/team-queue.ts`, `scripts/base-branch.ts`, tests `scripts/__tests__/check-positions.test.ts`, `scripts/__tests__/base-branch.test.ts` | – | New tests for the policy ref per branch (`feature/x` → `origin/staging`, `hotfix/x` → `origin/main`, `staging` → `origin/staging`, no `origin/staging` → `origin/main`) and for `whoami` messages naming the ref fail first: `bun test scripts/__tests__/check-positions.test.ts scripts/__tests__/base-branch.test.ts`. Then `bun run test:scripts`, `bun run typecheck:scripts`, and `bun run team:whoami` prints `Mode: team` with `SA, ARC, BE, FE, QA` | – |
 | T2 | docs | ARC | docs | `docs/team.md` (Position guard: identity, table row, registration on the base), `docs/ai-development-flow.md` §2.0.1 item 6 and Position boundary, `AGENTS.md` (Workflow → Team mode), `CLAUDE.md`, `GEMINI.md`, `.agents/skills/start-feature/SKILL.md` step 0 | – | `rg -n -e 'whoami.*origin/main' -e 'holders from .origin/main.' -e 'Positions from .origin/main.' -e 'origin/main., never' AGENTS.md CLAUDE.md GEMINI.md docs/team.md docs/ai-development-flow.md .agents/skills` prints nothing; `bun run check:workflow`; `bun run test:scripts` | T1 |
 | T3 | docs | ARC | hand-off | plan ledger, `docs/reviews/2026-11-29-whoami-base-branch-r<n>.md` | none (hand-off) | DESIGN review by the Code reviewer on the final commit (`.agents/prompt-review.md`) is `APPROVED`; `self-review ARC` ledger row; hand-off to the user for push and PR | T1, T2 |
@@ -65,6 +64,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:sonnet-5-5 | f6880efbd → 3377bad39 | `bun test scripts/__tests__/check-positions.test.ts scripts/__tests__/base-branch.test.ts`; `bun run test:scripts`; `bun run typecheck:scripts`; `bun run team:whoami` | 0 | RED: both files failed on the missing `policyRef` and `policyFromBase` exports (`0 pass 2 fail 2 errors`); GREEN: `70 pass 0 fail`; `test:scripts` `287 pass 0 fail`; typecheck clean; whoami `Mode: team di origin/staging — … memegang: SA, ARC, BE, FE, QA`; no lesson |
+| build | T2 | claude:sonnet-5-5 | 3377bad39 → this commit | `rg -n -e 'whoami.*origin/main' -e 'holders from .origin/main.' -e 'Positions from .origin/main.' -e 'origin/main., never' AGENTS.md CLAUDE.md GEMINI.md docs/team.md docs/ai-development-flow.md .agents/skills`; `bun run check:workflow`; `bun run test:scripts` | 0 | rg printed nothing (exit 1); `workflow-check: 0 error`; `test:scripts` `287 pass 0 fail`; no lesson |
 
 ## Record
 
