@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../lib/api.response.js";
-import { getValidated } from "../../../lib/validator.js";
+import { getValidated, hasPerm } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as warehouseService from "./warehouse.service.js";
 import { resolveWarehouseScope, supplyActivityLines } from "./warehouse.shared.js";
@@ -11,7 +11,9 @@ const scopeOf = (c: Context) => resolveWarehouseScope(c.get("user") as RequestUs
 
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryWarehouseDTO>(c, "query");
-    return sendSuccess(c, await warehouseService.list(query, scopeOf(c)), 200);
+    // BR2: the transfer count reaches only a holder of warehouse:transfer:read (hasPerm bypasses for a system position).
+    const transfers = hasPerm(c, "warehouse:transfer:read");
+    return sendSuccess(c, await warehouseService.list(query, scopeOf(c), { transfers }), 200);
 };
 
 export const detailHandler = async (c: Context) => {

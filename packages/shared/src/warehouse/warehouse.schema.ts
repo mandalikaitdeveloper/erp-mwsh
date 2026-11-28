@@ -50,11 +50,34 @@ const WarehouseSupplySlugsSchema = z
   .max(WAREHOUSE_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_SUPPLY_MAX_SLUGS} gudang`)
   .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Slug gudang tidak boleh duplikat" });
 
-// The create schema above stays as it is: Zod drops the two fields on a create, so a create makes no relation.
+// The create schema above stays as it is: Zod drops the relation field on a create, so a create makes no relation.
+// The supplied-from side is read only (ux-flow BR7): Zod drops that field on PUT, so it changes no relation.
 export const UpdateWarehouseSchema = RequestWarehouseSchema.partial().extend({
-  supplied_from_warehouse_slugs: WarehouseSupplySlugsSchema.optional(),
   supplies_to_warehouse_slugs: WarehouseSupplySlugsSchema.optional(),
 });
+
+// Outlet supply from Detail Gudang (ux-flow BR8, BR10): the array is the full next set of Outlets of
+// the Warehouse. 0 to 500 trimmed, unique slugs; an empty array removes every Outlet.
+export const WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS = 500;
+
+export const RequestWarehouseOutletSupplySchema = z
+  .object({
+    outlet_slugs: z
+      .array(z.string().trim().min(1, "Slug outlet wajib diisi").max(255, "Slug outlet maksimal 255 karakter"))
+      .max(WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS} outlet`)
+      .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Outlet tidak boleh duplikat" }),
+    // "Jadikan utama" (BR25): Outlets that get this Warehouse at priority 1. Each is also in outlet_slugs.
+    primary_outlet_slugs: z
+      .array(z.string().trim().min(1, "Slug outlet wajib diisi").max(255, "Slug outlet maksimal 255 karakter"))
+      .max(WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_OUTLET_SUPPLY_MAX_SLUGS} outlet`)
+      .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Outlet tidak boleh duplikat" })
+      .optional(),
+  })
+  .refine((v) => (v.primary_outlet_slugs ?? []).every((slug) => v.outlet_slugs.includes(slug)), {
+    error: "Outlet utama harus termasuk outlet yang dipilih",
+    path: ["primary_outlet_slugs"],
+  });
+export type RequestWarehouseOutletSupplyDTO = z.infer<typeof RequestWarehouseOutletSupplySchema>;
 
 // Manual DTO (not z.input — avoids unknown leaked by z.preprocess).
 export type RequestWarehouseDTO = {
@@ -68,7 +91,6 @@ export type RequestWarehouseDTO = {
 
 // One related Warehouse of the supply relation.
 export type UpdateWarehouseDTO = Partial<RequestWarehouseDTO> & {
-  supplied_from_warehouse_slugs?: string[];
   supplies_to_warehouse_slugs?: string[];
 };
 
@@ -78,6 +100,16 @@ export const ResponseWarehouseRelatedSchema = z.object({
   type: z.array(z.enum(WAREHOUSE_TYPE)),
 });
 export type ResponseWarehouseRelatedDTO = z.infer<typeof ResponseWarehouseRelatedSchema>;
+
+// Supply counts of one Warehouse on a list row (ux-flow BR1, BR2). H06: the field is optional.
+// active_transfer_count is present only for a holder of warehouse:transfer:read.
+export const WarehouseSupplySummarySchema = z.object({
+  supplied_from_count: z.number().int().min(0),
+  supplies_to_count: z.number().int().min(0),
+  outlet_count: z.number().int().min(0),
+  active_transfer_count: z.number().int().min(0).optional(),
+});
+export type WarehouseSupplySummaryDTO = z.infer<typeof WarehouseSupplySummarySchema>;
 
 export const ResponseWarehouseSchema = z.object({
   slug: z.string(),
@@ -97,6 +129,8 @@ export const ResponseWarehouseSchema = z.object({
   // Warehouses this one is supplied from, and Warehouses it supplies. Detail only (H06: optional).
   supplied_from: z.array(ResponseWarehouseRelatedSchema).optional(),
   supplies_to: z.array(ResponseWarehouseRelatedSchema).optional(),
+  // List rows only (H06: optional).
+  supply_summary: WarehouseSupplySummarySchema.optional(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
 

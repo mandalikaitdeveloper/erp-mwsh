@@ -34,7 +34,7 @@ function renderDialog(
     vi.mocked(useWarehouseForm).mockReturnValue({ update: { mutateAsync, isPending: false }, create: { isPending: false } } as never);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-    return render(<WarehouseSupplyDialog open warehouse={current} direction="supplies-to" onOpenChange={vi.fn()} />, { wrapper });
+    return render(<WarehouseSupplyDialog open warehouse={current} onOpenChange={vi.fn()} />, { wrapper });
 }
 
 test("filters options, sends only one supply field, and maps server 400 to the field", async () => {
@@ -67,7 +67,7 @@ test("shows loading and empty option states and enables search", async () => {
     expect(screen.getByText("Memuat...")).toBeDefined();
 
     supplyOptions.result = { data: { items: [], total: 0, page: 1, take: 500 }, isPending: false, isError: false, refetch: vi.fn() };
-    rerender(<WarehouseSupplyDialog open warehouse={current} direction="supplies-to" onOpenChange={vi.fn()} />);
+    rerender(<WarehouseSupplyDialog open warehouse={current} onOpenChange={vi.fn()} />);
     expect(screen.getByText("Tidak ada gudang lain yang dapat dipilih.")).toBeDefined();
     fireEvent.click(screen.getByRole("combobox"));
     expect(await screen.findByPlaceholderText("Cari...")).toBeDefined();

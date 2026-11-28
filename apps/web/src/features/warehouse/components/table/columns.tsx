@@ -1,23 +1,40 @@
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { SortableHeader } from "@/components/ui/table/sortable";
-import { ParseDate, cn } from "@/lib/utils";
+import { ParseDate, cn, formatNumber } from "@/lib/utils";
 import { WAREHOUSE_STOCK_ROLE_LABELS, WAREHOUSE_TYPE_LABELS } from "../../warehouse.constants";
 import { WarehouseRowActions, type WarehouseRowActionsProps } from "./row-actions";
 
-interface Props extends Pick<WarehouseRowActionsProps, "isTrashMode" | "onEdit" | "onDelete" | "onRestore" | "isRestoring"> {
+interface Props extends Pick<WarehouseRowActionsProps, "isTrashMode" | "onDelete" | "onRestore" | "isRestoring"> {
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort: (key: string) => void;
+    /** BR2: the column Transfer aktif exists only when the rows carry its count (holder of warehouse:transfer:read). */
+    showActiveTransfers: boolean;
 }
 
 const pill = "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold";
 
-const header = (label: string) => <span className="text-[9px] font-black uppercase">{label}</span>;
+/** BR1: Alamat, Dibuat, and Diperbarui are hidden until the user shows them through "Kolom". */
+export const WAREHOUSE_DEFAULT_COLUMN_VISIBILITY: VisibilityState = { address: false, created_at: false, updated_at: false };
+
+const header = (label: string, align: "left" | "right" = "left") => (
+    <span className={cn("text-[9px] font-black uppercase", align === "right" && "block text-right")}>{label}</span>
+);
+
+// Numbers align right with tabular figures (DS-G03, DS-T02).
+const countCell = "block text-right text-sm tabular-nums text-foreground";
+
+const activeTransfersColumn: ColumnDef<ResponseWarehouseDTO> = {
+    id: "active_transfers",
+    meta: { label: "TRANSFER AKTIF" },
+    header: () => header("TRANSFER AKTIF", "right"),
+    cell: ({ row }) => <span className={countCell}>{formatNumber(row.original.supply_summary?.active_transfer_count ?? 0)}</span>,
+};
 
 /** Daftar Gudang columns: the Warehouse name is the identifier, so it comes first and cannot be hidden (DS-G02). */
-export const WarehouseColumns = ({ sortBy, sortOrder, onSort, ...actions }: Props): ColumnDef<ResponseWarehouseDTO>[] => [
+export const WarehouseColumns = ({ sortBy, sortOrder, onSort, showActiveTransfers, ...actions }: Props): ColumnDef<ResponseWarehouseDTO>[] => [
     {
         id: "name",
         enableHiding: false,
@@ -56,6 +73,22 @@ export const WarehouseColumns = ({ sortBy, sortOrder, onSort, ...actions }: Prop
             </span>
         ),
     },
+    {
+        id: "supplied_from",
+        meta: { label: "DIPASOK DARI" },
+        header: () => header("DIPASOK DARI", "right"),
+        cell: ({ row }) => <span className={countCell}>{formatNumber(row.original.supply_summary?.supplied_from_count ?? 0)}</span>,
+    },
+    {
+        id: "supplies",
+        meta: { label: "MEMASOK" },
+        header: () => header("MEMASOK", "right"),
+        cell: ({ row }) => {
+            const summary = row.original.supply_summary;
+            return <span className={countCell}>{`${formatNumber(summary?.supplies_to_count ?? 0)} gudang · ${formatNumber(summary?.outlet_count ?? 0)} outlet`}</span>;
+        },
+    },
+    ...(showActiveTransfers ? [activeTransfersColumn] : []),
     {
         id: "address",
         meta: { label: "ALAMAT" },

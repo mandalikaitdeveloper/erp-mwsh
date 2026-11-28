@@ -34,6 +34,7 @@ type MultiSelectFormProps = {
     required?: boolean;
     isLoading?: boolean;
     canSearching?: boolean;
+    onChange?: (next: string[]) => void;
 };
 
 export function MultiSelectForm({
@@ -48,6 +49,7 @@ export function MultiSelectForm({
     className,
     isLoading = false,
     canSearching = true,
+    onChange,
 }: MultiSelectFormProps) {
     return (
         <Controller
@@ -67,16 +69,18 @@ export function MultiSelectForm({
 
                 const handleSelect = (value: string | number) => {
                     const isSelected = selectedValues.some((v) => String(v) === String(value));
-                    if (isSelected) {
-                        field.onChange(selectedValues.filter((v) => String(v) !== String(value)));
-                    } else {
-                        field.onChange([...selectedValues, value]);
-                    }
+                    const next = isSelected
+                        ? selectedValues.filter((v) => String(v) !== String(value))
+                        : [...selectedValues, value];
+                    field.onChange(next);
+                    onChange?.(next.map(String));
                 };
 
                 const handleRemove = (e: React.MouseEvent, value: string | number) => {
                     e.stopPropagation();
-                    field.onChange(selectedValues.filter((v) => String(v) !== String(value)));
+                    const next = selectedValues.filter((v) => String(v) !== String(value));
+                    field.onChange(next);
+                    onChange?.(next.map(String));
                 };
 
                 const filteredOptions = canSearching

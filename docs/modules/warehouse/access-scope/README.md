@@ -6,6 +6,8 @@ Base path: `/api/app/warehouse`
 Plans: [2026-11-20-warehouse-access-scope](../../../plans/2026-11-20-warehouse-access-scope.md)
 Docs: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md), [ADR 0008](../../../architecture/0008-scoped-permission-keys.md)
 
+Revision 2026-11-28 (planned, [ux-flow](../ux-flow/README.md)): the panel "Gudang" of the Role editor gets "Peran Gudang" (Lihat saja, Staf Gudang, Kepala Gudang, Kustom) for the transfer and opname keys; the step "Aksi transfer" goes away (ux-flow BR13–BR15).
+
 ## Purpose
 
 A Role (Jabatan) can read every Warehouse, or only the Warehouses named in its permissions.

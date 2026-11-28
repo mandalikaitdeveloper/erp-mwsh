@@ -6,6 +6,8 @@ Base path: `/api/app/warehouse`
 Plans: [2026-11-22-warehouse-transfer-scope-supply](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md)
 Docs: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). Reader: [warehouse/transfer](../transfer/README.md) BR34, BR35
 
+Revision 2026-11-28 (implemented on `feature/warehouse-ui-flow`, [ux-flow](../ux-flow/README.md)): "Dipasok dari" is read only; the relation is set only from the supplying Warehouse (ux-flow BR7, A1). "Outlet yang Disuplai" is edited only in Detail Gudang (ux-flow BR8–BR12, BR23–BR25); `supplied_from_warehouse_slugs` left the API (ux-flow api.md C2).
+
 ## Purpose
 
 A Warehouse records the Warehouses it gets stock from: "Dipasok dari". The relation is master
@@ -86,7 +88,7 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A Warehouse records the Warehouses it is supplied from ("Dipasok dari"). One Warehouse may be supplied from several, and may supply several. | user 2026-11-22 (B); Odoo "Resupply From" | service, DB | implemented |
 | BR2 | Both Warehouses of a relation differ, have the `STANDARD` stock role, are not in the trash, and share at least one type (`RAW_MATERIAL` or `FINISH_GOODS`). The system Warehouse never appears. | user 2026-11-22 (B); ASSUMPTION A1 (shared type) | service, DB CHECK (differ) | implemented |
-| BR3 | A holder of `warehouse:update` with the scope "Semua gudang" sets the relation from either Warehouse: "Dipasok dari" on the receiving one, "Gudang yang Dipasok" on the supplying one. A save replaces every relation of that side. A create makes no relation (A7). | user 2026-11-22 (B); access-scope BR6; Outlet `supply_warehouse_slugs` | route, service | implemented |
+| BR3 | A holder of `warehouse:update` with the scope "Semua gudang" sets the relation from either Warehouse: "Dipasok dari" on the receiving one, "Gudang yang Dipasok" on the supplying one. A save replaces every relation of that side. A create makes no relation (A7). | user 2026-11-22 (B); access-scope BR6; Outlet `supply_warehouse_slugs` | route, service | implemented; changed by ux-flow BR7: only "Gudang yang Dipasok" sets it (implemented) |
 | BR4 | Detail Gudang shows both lists to every reader of the Warehouse. A related Warehouse outside the reader's scope shows its name and type as text, without a link. | user 2026-11-22 (B); ASSUMPTION A2 | service, web | implemented |
 | BR5 | A Warehouse with a relation cannot be moved to the trash; the message names the related Warehouses. The trash clean refuses a Warehouse that a relation names. A restore brings back no relation. | user 2026-11-22 (B: "consistent with the outlet supply rows"); `warehouse.service.ts:308-317` | service, DB (`ON DELETE RESTRICT`) | implemented |
 | BR6 | A Warehouse with a relation cannot change its stock role away from `STANDARD`. | BR2 | service | implemented |

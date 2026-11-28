@@ -49,13 +49,13 @@ describe("outletService.detail / create / update", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/outlet/toko-kuta");
     });
 
-    it("POSTs /outlet with the body, preserving supply order (= priority)", async () => {
+    it("POSTs /outlet with the body and the primary Warehouse (BR23, priority 1)", async () => {
         apiFetchMock.mockResolvedValueOnce({ slug: "toko-kuta" } as never);
 
         await outletService.create({
             name: "Toko Kuta",
             type: "RETAIL",
-            supply_warehouse_slugs: ["gudang-b", "gudang-a"],
+            primary_warehouse_slug: "gudang-b",
         });
 
         expect(apiFetchMock).toHaveBeenCalledWith("/outlet", {
@@ -63,7 +63,7 @@ describe("outletService.detail / create / update", () => {
             json: {
                 name: "Toko Kuta",
                 type: "RETAIL",
-                supply_warehouse_slugs: ["gudang-b", "gudang-a"],
+                primary_warehouse_slug: "gudang-b",
             },
         });
     });
