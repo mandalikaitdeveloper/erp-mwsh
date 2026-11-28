@@ -26,7 +26,8 @@ Codebase findings (`docs/conventions/discovery.md` §2), 2026-11-29, `origin/sta
 
 | # | Finding | Source |
 |---|---|---|
-| F1 | `ResponseSignOffSummarySchema` is `ResponseSignOffSchema.omit({...})` and has one consumer: `sign_off` in the approvers response of the same file. No app imports the schema or `ResponseSignOffSummaryDTO`. | `packages/shared/src/forecast/sign-off/sign-off.schema.ts:158-193`; grep `apps/` 0 hits |
+| F1 | `ResponseSignOffSummarySchema` is `ResponseSignOffSchema.omit({...})` and has one consumer: `sign_off` in the approvers response of the same file. No app imports the schema or `ResponseSignOffSummaryDTO`. The API adapters re-export named symbols only, and the list has `ResponseSignOffSchema`, not the summary. | `packages/shared/src/forecast/sign-off/sign-off.schema.ts:158-193`; `apps/api/src/modules/application/forecast/{rm,discontinue}/sign-off/sign-off.schema.ts` (named re-export list); `grep -rn SignOffSummary apps packages` → only the shared file and the two R005 files of F7 |
+| F7 | Two test and baseline files pin the R005 baseline content: `r005-schema-dto.test.ts:173-180` expects the three entries by name. `scripts/__tests__/enum-parity.test.ts:191` expects a non-empty `INLINE_ENUM_BASELINE`; the frozen entry keeps it true. | `packages/shared/scripts/conventions/r005-schema-dto.test.ts:173`; `scripts/__tests__/enum-parity.test.ts:191` |
 | F2 | `UpdateOutletSchema` already has a shape difference (`.extend({ type: optional })`, no create default). Only its DTO is `Partial<Omit<RequestOutletDTO, …>>`. `RequestOutletDTO` is a manual type because `z.preprocess` leaks `unknown` into `z.input`. Consumers: API controller, service, service test. | `outlet.schema.ts:13-44`; `apps/api/.../outlet/outlet.{controller,service}.ts`, `apps/api/src/test/outlet/outlet.service.test.ts:194` |
 | F3 | `UpdateWarehouseSchema` is `.partial().extend(...)` and passes. Only `UpdateWarehouseDTO = Partial<RequestWarehouseDTO> & {…}` is a hit. Consumers: API controller, service; web service and hook. | `warehouse.schema.ts:55,93`; `apps/web/src/features/warehouse/{warehouse.service,use.warehouse}.ts` |
 | F4 | `enums.ts` has no array for `RMWorkOrderStatus`, `RmPlanningGroup`, `RMWorkOrderChangeType`. `normalizeName` pairs a PascalCase array with the Prisma enum of the same name. | `packages/shared/src/enums.ts`; `scripts/parity/enum-parity.ts:16` |
@@ -42,6 +43,25 @@ Rules (BR) and examples (AC):
 | BR3 | A Prisma enum that a wire schema uses has its array in `enums.ts`; wire schemas use that array, never a literal copy. | AC4: `INLINE_ENUM_BASELINE` holds only the frozen entry and `bun scripts/check-parity.ts --strict` exits 0. AC5: a planted `z.enum(["DRAFT","APPROVED"])` still fails parity. |
 | BR4 | A frozen compat copy keeps its own literal values. | AC6: the frozen entry stays, with a reason that says it is permanent (not debt). |
 | BR5 | The wire does not change. | AC7: every existing `packages/shared`, `apps/api`, and `apps/web` test passes unchanged; the shared schema tests of outlet, warehouse supply, and sign-off pass. |
+
+Inline copy inventory for T2 (plan review r1 B1). The worker checks each row before and after.
+
+| File:line | Prisma enum | Replace with | Options, order, or export to keep |
+|---|---|---|---|
+| `purchase/po/candidates/candidates.schema.ts:47,74` | RMWorkOrderStatus | `z.enum(RMWorkOrderStatus)` | none |
+| `inventory/stock-condition/stock-condition.schema.ts:134` | ItemType | `z.enum(ITEM_TYPE)` | literal order is `RM, FG`, array is `FG, RM`: membership is the same; only the order inside a Zod error text changes (accepted) |
+| `me/me.schema.ts:20` | STATUS | `z.enum(STATUS, { message: 'Status tidak valid' })` | keep the custom message |
+| `prodev/recommendation.schema.ts:62` | RMWorkOrderStatus | `z.enum(RMWorkOrderStatus)` | none |
+| `forecast/rm/rm-planning.schema.ts:7` | RmPlanningGroup | `z.enum(RmPlanningGroup)` | keep the export `RmPlanningGroupSchema` and its DTO |
+| `forecast/rm/work-order.schema.ts:47` | RMWorkOrderChangeType | `z.enum(RMWorkOrderChangeType)` | keep the export `RMWorkOrderChangeTypeSchema` |
+| `forecast/rm/work-order.schema.ts:58,62,77` | RMWorkOrderStatus | `z.enum(RMWorkOrderStatus)` | keep `.optional()` / `.nullable()` |
+| `forecast/rm/rm-forecast.schema.ts:114,162,268` | RMWorkOrderStatus | `z.enum(RMWorkOrderStatus)` | keep the export `RMWorkOrderStatusSchema` (line 268) and `.nullable()` |
+| `forecast/rm/rm-forecast.schema.ts:299` | SupplierCurrency | `z.enum(SupplierCurrency)` | none |
+| `forecast/discontinue/discontinue.schema.ts:148` | RMWorkOrderStatus | `z.enum(RMWorkOrderStatus)` | none |
+| `inventory/fg/import/import.schema.ts` (multi-line) | GENDER | `z.enum(GENDER)` | keep any message or default on the field |
+| `suppliers/import/import.schema.ts` (multi-line) | SupplierSource | `z.enum(SupplierSource)` | keep any message or default on the field |
+
+Not copies (allowed inline, H01): `sortOrder`, `mode`, `source`, `po_status` subsets, and other wire-only lists.
 
 Decisions taken without a stop (user: "kerjakan semuanya sampai bersih", autonomous run approved 2026-11-29):
 
@@ -72,8 +92,8 @@ user chose an autonomous run, so this session continues at each boundary and rec
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T1 | docs | SA | discovery | this plan → Discovery | `feature-discovery` | – | BR/AC rows above; Ready recorded in the ledger | – |
-| T2 | contract | ARC | shared contract | `packages/shared/src/enums.ts`, the 11 shared files of `INLINE_ENUM_BASELINE` except the frozen one, `scripts/parity/allowlist.ts` | `backend-dev-flow`, `backend-testing` | H01, L348 | Plant first: delete one baseline entry → `bun scripts/check-parity.ts --strict` exits 1 (stale-or-hit proof). Then fix: `bun scripts/check-parity.ts --strict` exit 0; `bun run --cwd packages/shared gate`; `bun test packages/shared/src`; plant `z.enum(["DRAFT","APPROVED"])` in one wire schema → parity exits 1, revert (AC5) | T1 |
-| T3 | contract | ARC | shared contract | `packages/shared/src/forecast/sign-off/sign-off.schema.ts`, `packages/shared/src/outlet/outlet.schema.ts`, `packages/shared/src/warehouse/warehouse.schema.ts`, `packages/shared/scripts/conventions/r005-baseline.ts` | `backend-dev-flow`, `backend-testing` | H01, R005 | `bun run --cwd packages/shared gate` exit 0 with an empty baseline; `bun test packages/shared/src/outlet packages/shared/src/warehouse packages/shared/src/forecast/sign-off`; plant `export const PlantSchema = ResponseSignOffSchema.omit({ stage: true })` → gate exits 1, revert (AC2); `bun run --cwd apps/api build` then `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (AC3) | T2 |
+| T2 | contract | ARC | shared contract | `packages/shared/src/enums.ts`, the 10 shared files of the inventory above, `scripts/parity/allowlist.ts` | `backend-dev-flow`, `backend-testing` | H01, L348 | Plant first: delete one baseline entry → `bun scripts/check-parity.ts --strict` exits 1 (stale-or-hit proof). Then fix: `bun scripts/check-parity.ts --strict` exit 0; `bun run --cwd packages/shared gate`; `bun test packages/shared/src`; `bun run test:scripts`; plant `z.enum(["DRAFT","APPROVED"])` in one wire schema → parity exits 1, revert (AC5). The report lists each inventory row with its kept option or export | T1 |
+| T3 | contract | ARC | shared contract | `packages/shared/src/forecast/sign-off/sign-off.schema.ts`, `packages/shared/src/outlet/outlet.schema.ts`, `packages/shared/src/warehouse/warehouse.schema.ts`, `packages/shared/scripts/conventions/r005-baseline.ts`, `packages/shared/scripts/conventions/r005-schema-dto.test.ts` (F7: the baseline test expects 0 entries) | `backend-dev-flow`, `backend-testing` | H01, R005 | `bun run --cwd packages/shared gate` exit 0 with an empty baseline; `bun test packages/shared/src/outlet packages/shared/src/warehouse packages/shared/src/forecast/sign-off`; plant `export const PlantSchema = ResponseSignOffSchema.omit({ stage: true })` → gate exits 1, revert (AC2); `bun run --cwd apps/api build` then `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (AC3) | T2 |
 | T4 | contract | ARC | self-review | – | `backend-security-review` | – | Ledger row `self-review ARC`: diff is wire-neutral (each replaced literal equals its array; each DTO lists the same fields as before) | T3 |
 | T5 | docs | ARC | records | `.agents/skills/backend-dev-flow/references/rules/api.md` (H01 baseline sentence), this plan | `module-documentation` | – | H01 text says the R005 baseline is empty and the parity baseline holds only frozen compat copies | T4 |
 | T6 | qa | QA | review | `docs/reviews/2026-11-29-schema-baselines-code-r<n>.md`, `docs/qa/2026-11-29-schema-baselines.md` | `backend-code-review` | – | CODE review `APPROVED` (codex gpt-6-luna medium, slices ≤5 files); QA report: BB = gate and test runs per AC, WB = one row per BR with `path:line` | T5 |
@@ -83,7 +103,7 @@ user chose an autonomous run, so this session continues at each boundary and rec
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | claude:sonnet-5-5 (Orca worker, ARC) | `refactor/schema-baselines` (main checkout) | `packages/shared/src/`, `packages/shared/scripts/conventions/r005-baseline.ts`, `scripts/parity/allowlist.ts` | `apps/`, `scripts/` other than the allowlist, `.agents/` |
+| contract | claude:sonnet-5-5 (Orca worker, ARC) | `refactor/schema-baselines` (main checkout) | `packages/shared/src/`, `packages/shared/scripts/conventions/r005-baseline.ts`, `packages/shared/scripts/conventions/r005-schema-dto.test.ts`, `scripts/parity/allowlist.ts` | `apps/`, `scripts/` other than the allowlist, `.agents/` |
 | docs, qa | this session (claude:opus-5-5) | same | this plan, `.agents/skills/backend-dev-flow/references/rules/api.md`, `docs/reviews/`, `docs/qa/` | `apps/`, `packages/` |
 
 ## Execution Context
