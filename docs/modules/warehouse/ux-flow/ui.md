@@ -368,11 +368,11 @@ except the actor rules.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Ubah Data Gudang | `name`, `type`, `stock_role`, `address`, `latitude`, `longitude` of `RequestWarehouseSchema` | 400/422 → the field; 409 `WAREHOUSE_HAS_SUPPLY` → Alert in the dialog; 403 → error toast | planned |
-| Ubah Outlet yang Disuplai | `outlet_slugs`, `primary_outlet_slugs` of `RequestWarehouseOutletSupplySchema` | 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID` and 422 → the field; 403 → error toast; 404 → error toast and reload | planned |
-| Ubah Gudang yang Dipasok | `supplies_to_warehouse_slugs` (unchanged) | unchanged | planned (one direction only) |
-| Tambah Outlet | `primary_warehouse_slug` replaces `supply_warehouse_slugs` (`RequestOutletSchema`) | 400 (not FG, trashed, missing) and 422 → the field | planned |
-| Ubah Outlet | no supplier field (`UpdateOutletSchema`) | unchanged | planned |
+| Ubah Data Gudang | `name`, `type`, `stock_role`, `address`, `latitude`, `longitude` of `RequestWarehouseSchema` | 400/422 → the field; 409 `WAREHOUSE_HAS_SUPPLY` → Alert in the dialog; 403 → error toast | implemented (slice 1) |
+| Ubah Outlet yang Disuplai | `outlet_slugs`, `primary_outlet_slugs` of `RequestWarehouseOutletSupplySchema` | 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID` and 422 → the field; 403 → error toast; 404 → error toast and reload | implemented (slice 1) |
+| Ubah Gudang yang Dipasok | `supplies_to_warehouse_slugs` (unchanged) | unchanged | implemented (slice 1, one direction only) |
+| Tambah Outlet | `primary_warehouse_slug` replaces `supply_warehouse_slugs` (`RequestOutletSchema`) | 400 (not FG, trashed, missing) and 422 → the field | implemented (slice 1) |
+| Ubah Outlet | no supplier field (`UpdateOutletSchema`) | unchanged | implemented (slice 1) |
 
 ## States
 

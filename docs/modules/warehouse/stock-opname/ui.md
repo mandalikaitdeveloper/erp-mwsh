@@ -235,6 +235,8 @@ lets the administrator untick one key of a level (AC33).
 | list | `status` | Status | all |
 | list | `stock_period` | Periode stok | all |
 | list | `page` | pager | 1 |
+| list | `view` | tabs "Perlu Tindakan Saya" (`my_tasks`) and "Semua" (no value) (ux-flow slice 2) | none; the menu link adds `my_tasks` while its badge shows |
+| Detail Gudang, tab Stock Opname | `opname_page` | history pager (ux-flow slice 2) | 1 |
 | detail | `search`, `outside_only`, `uncounted_only` | item filters | empty, false, false |
 
 ## Forms

@@ -218,7 +218,7 @@ slice 2 → black box AC15–AC29, white box BR13–BR22 (its own report with th
 | AB2 | Task list leak | Citra (Cakupan `gfg-bdg`) asks the transfer list with the "Perlu Tindakan Saya" filter and `source_warehouse=gfg-cbb` | Only transfers in Citra's scope; never a row of `gfg-cbb` → `gfg-sby` | BR16; transfer BR31 | route test | implemented (slice 2) |
 | AB3 | Badge count leak | A user reads the badge counts | Each count uses the same filter as BR16 and BR20; no count of another scope | BR17 | route test | implemented (slice 2) |
 | AB4 | Last supplier race | Admin removes O2 from `gfg-bdg` and, in parallel, from `gfg-bali` | One save commits; the other waits on the O2 lock, reads one remaining row, and is refused by BR10; O2 keeps one supplier; no deadlock (`flow.md` → Lock order) | BR10, BR12; D14 | service test (held-lock race) | implemented (slice 1) |
-| AB5 | Preset bypass | A client posts a Role with a key set that no preset matches, or master keys with a specific Cakupan | The Role save rules stay as before (access-scope BR17); the editor shows "Kustom" | BR14 | existing shared and route tests | implemented (slice 2) |
+| AB5 | Preset bypass | A client posts a Role with a key set that no preset matches, or master keys with a specific Cakupan | The Role save rules stay as before (access-scope BR17); the editor shows "Kustom" when the held transfer and opname keys match no preset, and no Peran Gudang when it holds none of them | BR14 | existing shared and route tests | implemented (slice 2) |
 
 ## SOP decisions
 
@@ -320,6 +320,8 @@ slice 2 → black box AC15–AC29, white box BR13–BR22 (its own report with th
 
 ### Session 2026-11-29 (slice 2 build)
 
+- Precision (whole-branch CODE review br-3 F1): AB5 "Kustom" applies to the twelve transfer and opname keys only
+  (`warehouseRoleOf`, plan N2); a Role with master keys and none of the twelve has no Peran Gudang. No behavior changes.
 - Correction (orchestrator, T9 worker question): AC22 said that no badge shows after Budi approves T1. BR13 gives Kepala Gudang
   every Staf Gudang key and flow.md T5 `SEND` has no actor rule, so T1 then waits for Budi's "Kirim barang". AC22 now follows
   BR13 and flow.md: the badge stays 1 after the approval and shows nothing after Ani sends. No business rule changes.
