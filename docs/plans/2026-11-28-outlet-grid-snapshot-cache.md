@@ -25,14 +25,14 @@ Probe on a 50,000-row SALES file (`/tmp/outlet-grid-probe/probe.ts`, 2026-11-28)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-28 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:claude-opus-5-5 (this session; user, 2026-11-28)
 - Code reviewer: none (Fast refactor, flow §2.0)
 - Review cap: –
-- Finish: PENDING
+- Finish: push + PR into `staging` (user, 2026-11-28); the user merges
 - Team mode: solo (`bun run team:whoami` reads `origin/main`: solo)
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
 
