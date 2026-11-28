@@ -1,9 +1,16 @@
 Skill: backend-security-review
 Scope: apps/api (warehouse list supply_summary and transfer count; PUT /api/app/warehouse/:slug/outlet-supplies; range f46cf7c17..1108ddb61)
 Findings: SEC-1 (Medium, D12, D14, T07), SEC-2 (Medium, T07, D14), SEC-3 (Low, S06, API4), SEC-4 (Low, E04, S03), SEC-5 (Low, S22). Outside this range, O1 (pre-existing, not counted in Status).
-Remediation: none in this launch (Outcome: checkpoint). Proposed fixes are in the Findings section below.
-Re-review: pending. The continuation launch applies the accepted fixes and re-runs this review and `bun run check:security`.
-Status: FAIL
+Remediation:
+- SEC-1 (Medium): fixed in 71629881b. `softDelete` checks the active Outlet links inside the transaction, after the Warehouse `FOR UPDATE` lock and the `deleted_at` recheck. The check outside the transaction is removed (moved, per the continuation brief). Test: `apps/api/src/test/warehouse/warehouse.soft-delete-outlet-race.test.ts`, two held-lock tests for both orders. RED before the fix: the forward case returned ok.
+- SEC-2 (Medium): fixed in 3e21180cb (test only). Test: `SEC-2 stale lock set retry` in `outlet-supply.service.test.ts`. A new link to an Outlet outside the first read forces the retry; expect 200 and priorities 1..n. Mutation check: `MAX_ATTEMPTS = 1` made the test fail, then the value was restored.
+- SEC-3 (Low): fixed in 5bccffae4. `bodyLimit` of 256 KB on `PUT /:slug/outlet-supplies`, the sales-analytics pattern. Test: 413 for a 300 KB body, no row change. RED before the fix: 200.
+- SEC-5 (Low): fixed in db7bab9c2. One budget of 45 s covers all attempts. Each transaction timeout is the time left, and the connection wait is at most 10 s, so the last attempt ends by 55 s (bound stated in the code comment). No test: the review marked it optional.
+- SEC-4 (Low): rejected, no code change. Verified: `outlet:update` requires `outlet:read` (`packages/shared/src/rbac/permission-dependencies.ts:110`), and the echo pattern matches `outlet.service.ts:80-83`. An actor with `outlet:update` already reads Outlet names.
+
+Re-review: HEAD db7bab9c2 (last code commit; the evidence commit changes docs only). Result: each accepted finding was checked against its diff and its test. SEC-1 and SEC-2 (Medium) are closed. No high or medium finding stays open. The re-check ran in the building session; no reviewer was launched (continuation brief).
+
+Status: PASS
 
 # Security Review — ux-flow slice 1, backend (checkpoint after T7 and T8)
 
@@ -139,3 +146,4 @@ Confidence labels: **[Certain]** for a fact read from code or a test run. **[Lik
 | Task | Gate | Result | Evidence |
 |---|---|---|---|
 | T7, T8 | backend-security-review checkpoint | FAIL: SEC-1 (Medium), SEC-2 (Medium); Low SEC-3, SEC-4, SEC-5 | this file |
+| T7, T8 | backend-security-review re-review | PASS: SEC-1, SEC-2, SEC-3, SEC-5 fixed; SEC-4 rejected (verified) | this file, Remediation section |
