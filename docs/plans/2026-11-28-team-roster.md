@@ -2,9 +2,13 @@
 
 Date: 2026-11-28 · Branch: `docs/team-roster` · Tier: Fast · Job: docs
 
+Modules: -
+
 ## Brief
 
-Enable team mode. Keep Mikael in all five positions and add Kujangga to FE.
+- Goal: Enable team mode.
+- Expected result: Mikael holds all five positions. Kujangga holds FE.
+- Non-goals: Changes to the position guard.
 
 ## Design
 
@@ -24,7 +28,7 @@ Use the existing comma-separated identity lists. Record both names in the holder
 - Execution mode: 1
 - Transport: inline
 - Main executor: Codex (current session)
-- Code reviewer: PENDING (different model family)
+- Code reviewer: Claude Code:Sonnet high
 - Review cap: 5
 - Finish: stop before push
 - Team mode: solo
@@ -35,8 +39,17 @@ Use the existing comma-separated identity lists. Record both names in the holder
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 
+| self-review ARC | T1 | Codex | d222d0f3a → a79f53347 | Bun parser with positionsOf and positionsOfLogin assertions | 0 | Five identity checks passed. |
+| Identity evidence | T1 | Codex | a79f53347 | git shortlog -sne --all | 0 | kujangga authored commits with kujanggumelar@gmail.com and 77563399+kujangga@users.noreply.github.com. |
+
 ## Record
 
 Roster verification passed with the repository parser. Mikael holds all five positions by email and login. Both Kujangga emails and the login resolve to FE.
 
-Independent review is pending reviewer selection.
+This plan records Mikael as the executor under the original solo policy.
+After merge to staging, CI uses the new roster for subsequent PRs targeting staging.
+Local sessions use the roster after the release reaches main. Kujangga starts FE sessions after that release.
+
+QA report: n/a — documentation only.
+
+Lessons: none — this change updates the roster.
