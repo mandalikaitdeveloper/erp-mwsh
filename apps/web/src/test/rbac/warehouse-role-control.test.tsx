@@ -23,6 +23,7 @@ const catalog = WAREHOUSE_ACCESS_REQUIRED_KEYS.map((key) => ({ key, description:
 const TRANSFER_READ = "warehouse:transfer:read";
 const OPNAME_READ = "warehouse:opname:read";
 const OPNAME_APPROVE = "warehouse:opname:approve";
+const TRANSFER_SEND = "warehouse:transfer:send";
 
 type Props = ComponentProps<typeof WarehouseRoleControl>;
 
@@ -132,5 +133,15 @@ describe("WarehouseRoleControl (Peran Gudang, BR13, BR14)", () => {
         fireEvent.click(screen.getByRole("radio", { name: "Kustom" }));
         expect(screen.getByRole("checkbox", { name: new RegExp(OPNAME_APPROVE) }).hasAttribute("disabled")).toBe(true);
         expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
+    });
+
+    test("with Tidak ada akses and no held key, the warning asks to pick Akses Gudang first (AC17)", () => {
+        renderControl({ disabled: true });
+        expect(screen.getByRole("alert").textContent).toBe("Akses Gudang belum diatur. Peran Gudang hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.");
+    });
+
+    test("with Tidak ada akses, each held key of the twelve is listed as not effective (AC51, BR26)", () => {
+        renderControl({ role: "custom", disabled: true, selected: new Set([TRANSFER_SEND, OPNAME_APPROVE]) });
+        expect(screen.getByRole("alert").textContent).toBe("Izin berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: Kirim transfer, Setujui stock opname. Pilih Akses Gudang lebih dulu.");
     });
 });

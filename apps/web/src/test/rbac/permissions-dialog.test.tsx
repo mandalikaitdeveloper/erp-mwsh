@@ -501,6 +501,31 @@ describe("PermissionsDialog", () => {
             await waitFor(() => expect(checked("Kustom")).toBe(true));
             expect(checked("Kepala Gudang")).toBe(false);
         });
+
+        test("AC51: a saved transfer send key without Warehouse access is listed as not effective, stays clearable, and Simpan accepts the Role", async () => {
+            const sendKey = "warehouse:transfer:send";
+            const panel = await openRole([MANAGE, DIVISION_MANAGE, sendKey]);
+            expect(within(panel).getByRole("alert").textContent).toBe("Izin berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: Kirim transfer. Pilih Akses Gudang lebih dulu.");
+            const sendCheckbox = within(panel).getByRole("checkbox", { name: /Kirim transfer/ });
+            expect(sendCheckbox.hasAttribute("disabled")).toBe(false);
+            expect(sendCheckbox.getAttribute("data-state")).toBe("checked");
+            expect(services.updatePermissions).not.toHaveBeenCalled();
+
+            fireEvent.click(sendCheckbox);
+            // Nothing held now: the key list hides, as in the opname case above (AC17).
+            await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Kirim transfer/ })).toBeNull());
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            fireEvent.click(saveButton());
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            const sent = (services.updatePermissions.mock.calls[0]?.[1] as { permissions: string[] }).permissions;
+            expect(sent).not.toContain(sendKey);
+            expect(sent).toEqual(expect.arrayContaining([MANAGE, DIVISION_MANAGE]));
+        });
+
+        test("an opname key held without Warehouse access is listed in the same warning (BR26)", async () => {
+            const panel = await openRole([MANAGE, DIVISION_MANAGE, "warehouse:opname:approve"]);
+            expect(within(panel).getByRole("alert").textContent).toBe("Izin berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: Setujui stock opname. Pilih Akses Gudang lebih dulu.");
+        });
     });
 
     test("asks to confirm a clear that removes dependents, then calls confirm or cancel (#111 BR4)", async () => {

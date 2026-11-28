@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -49,6 +50,8 @@ export function WarehouseRoleControl({ role, selected, catalog, disabled, delega
     // A held key stays in view while Cakupan blocks the radio, so the administrator can clear it (AC17).
     const showKeys = shown === "custom" || (disabled && role !== null);
     const names = new Map(catalog.map((item) => [item.key, item.description]));
+    // AC51: the held governed keys that stay ineffective while Cakupan is "Tidak ada akses".
+    const heldKeys = WAREHOUSE_ACCESS_REQUIRED_KEYS.filter((key) => selected.has(key));
 
     const choose = (option: WarehouseRoleMatch) => {
         if (option === "custom") {
@@ -105,6 +108,15 @@ export function WarehouseRoleControl({ role, selected, catalog, disabled, delega
                     </Button>
                 ))}
             </div>
+            {disabled && (heldKeys.length === 0 ? (
+                <Alert variant="warning">
+                    <AlertDescription>Akses Gudang belum diatur. Peran Gudang hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.</AlertDescription>
+                </Alert>
+            ) : (
+                <Alert variant="destructive">
+                    <AlertDescription>Izin berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: {heldKeys.map((key) => names.get(key) ?? key).join(", ")}. Pilih Akses Gudang lebih dulu.</AlertDescription>
+                </Alert>
+            ))}
             {shown !== null && <p className="text-[10px] text-muted-foreground">{PRESET_LINES[shown]}</p>}
             <p className="text-[10px] text-muted-foreground">Toleransi SO hanya lewat Kustom.</p>
             {showKeys && (
