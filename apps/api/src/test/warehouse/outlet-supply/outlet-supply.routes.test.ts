@@ -107,6 +107,15 @@ describe("PUT /warehouse/:slug/outlet-supplies: authentication and permissions",
         expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
     });
 
+    test("403 for a Role with warehouse:read and outlet:update but no warehouse:update, no row changes", async () => {
+        const { sby, o2 } = await seedNetwork();
+
+        const res = await put(tokenWith(["warehouse:read", "outlet:update"]), sby.slug, { outlet_slugs: [o2.slug] });
+
+        expect(res.status).toBe(403);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
+    });
+
     test("403 for a Role with outlet:update and warehouse:update but no warehouse:read", async () => {
         const { sby, o2 } = await seedNetwork();
 
@@ -180,6 +189,19 @@ describe("PUT /warehouse/:slug/outlet-supplies: validation and refusals", () => 
         expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
     });
 
+    test("400 for a trashed Outlet slug, names it, no row changes", async () => {
+        const { sby, o2 } = await seedNetwork();
+        await prisma.outlet.update({ where: { id: o2.id }, data: { deleted_at: new Date() } });
+
+        const res = await put(tokenWith(EXACT), sby.slug, { outlet_slugs: [o2.slug] });
+
+        expect(res.status).toBe(400);
+        const body = await res.json() as { code: string; message: string };
+        expect(body.code).toBe("WAREHOUSE_OUTLET_SUPPLY_INVALID");
+        expect(body.message).toContain(o2.slug);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
+    });
+
     test("400 for a missing Outlet slug, names it, no row changes", async () => {
         const { sby, o2 } = await seedNetwork();
 
@@ -189,6 +211,28 @@ describe("PUT /warehouse/:slug/outlet-supplies: validation and refusals", () => 
         const body = await res.json() as { code: string; message: string };
         expect(body.code).toBe("WAREHOUSE_OUTLET_SUPPLY_INVALID");
         expect(body.message).toContain(`${PREFIX}missing`);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
+    });
+});
+
+describe("PUT /warehouse/:slug/outlet-supplies: not found", () => {
+    test("404 for an unknown Warehouse slug, no row changes", async () => {
+        const { o2 } = await seedNetwork();
+
+        const res = await put(tokenWith(EXACT), `${PREFIX}missing-wh`, { outlet_slugs: [o2.slug] });
+
+        expect(res.status).toBe(404);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
+    });
+
+    test("404 for the system Warehouse dalam-perjalanan, no row changes", async () => {
+        const { o2 } = await seedNetwork();
+        // The system Warehouse of stock in transit comes from the migration. The test database must hold it.
+        expect(await prisma.warehouse.findUnique({ where: { slug: "dalam-perjalanan" }, select: { id: true } })).not.toBeNull();
+
+        const res = await put(tokenWith(EXACT), "dalam-perjalanan", { outlet_slugs: [o2.slug] });
+
+        expect(res.status).toBe(404);
         expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
     });
 });
