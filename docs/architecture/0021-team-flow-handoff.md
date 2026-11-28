@@ -1,6 +1,6 @@
 # 0021 Team flow hand-off
 
-Status: Proposed (2026-11-29, branch `docs/team-flow-handoff`; plan
+Status: Accepted (2026-11-29, T10; proposed 2026-11-29, branch `docs/team-flow-handoff`; plan
 `docs/plans/2026-11-29-team-flow-handoff.md`, issue #545).
 Module docs: none (platform change). Requirements: the plan → `## Discovery` (BR1–BR13,
 AC1–AC19 with AC6b–AC6h, AC8b).
