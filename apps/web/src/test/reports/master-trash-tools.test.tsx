@@ -32,8 +32,18 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("@/features/auth/use.permissions", () => {
     const has = (permission: string) => !permission.endsWith(":delete") || view.canDelete;
+    // Keys the lists check, plus warehouse:read for Tambah Outlet. `perms` keeps only the keys `has` grants.
+    const keys = [
+        "supplier:read", "supplier:create", "supplier:update", "supplier:delete", "supplier:restore",
+        "supplier:fragrance:read", "supplier:fragrance:create", "supplier:fragrance:update",
+        "supplier:fragrance:delete", "supplier:fragrance:restore",
+        "outlet:read", "outlet:create", "outlet:update", "outlet:delete", "outlet:restore",
+        "warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore",
+    ];
     return {
         usePermissions: () => ({
+            perms: keys.filter(has),
+            isSuperAdmin: false,
             has,
             hasAny: (permissions: readonly string[]) => permissions.some(has),
             hasAll: (permissions: readonly string[]) => permissions.every(has),
