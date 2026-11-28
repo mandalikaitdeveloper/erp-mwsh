@@ -250,7 +250,9 @@ SO-202610-00003 | Diposting | 12 Okt 2026 | Okt 2026 | Ani | 13 Okt 2026
 ### Transfer Stok `/warehouse/transfer` (slice 2)
 
 The status tabs get a first tab "Perlu Tindakan Saya" (BR16). It is the default tab when its count
-is above 0; else "Semua" is the default. The URL keeps `status_group`.
+is above 0; else "Semua" is the default. The URL keeps `status_group`. The default comes from the entry link: the menu
+item links to `?status_group=my_tasks` when the badge count is above 0; a URL without `status_group` shows "Semua", so a
+reload keeps the chosen tab (slice 2 build correction, 2026-11-29).
 
 ```wireframe
 Transfer Stok | Buat Transfer Stok @primary
@@ -288,7 +290,7 @@ Setujui @primary | Tolak @muted
 ### Stock Opname `/warehouse/stock-opname` and detail (slice 2)
 
 The list gets view tabs "Perlu Tindakan Saya" and "Semua" above the filter row; the first is the
-default when its count is above 0 (BR20). The detail gets the stepper (Direncanakan → Penghitungan →
+default when its count is above 0 (BR20), through the entry link `?view=my_tasks` as on Transfer Stok. The detail gets the stepper (Direncanakan → Penghitungan →
 Persetujuan → Diposting; "Persetujuan" shows "dilewati" for a `COUNTED` path) and the card
 "Menunggu" (BR21).
 
