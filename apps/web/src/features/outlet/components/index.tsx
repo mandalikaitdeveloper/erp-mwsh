@@ -11,6 +11,7 @@ import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { OUTLET_TYPE } from "@erp/shared";
+import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import { cn } from "@/lib/utils";
 
 import { useOutletQuery, useOutletTableState, useOutletActions } from "../use.outlet";
@@ -22,7 +23,11 @@ import type { ResponseOutletDTO } from "@erp/shared/outlet/outlet.schema";
 export function OutletList() {
     usePageTitle("Toko / Outlet");
     const table = useOutletTableState();
-    const { has } = usePermissions();
+    const permissions = usePermissions();
+    const { has } = permissions;
+    // Tambah Outlet also loads the Gudang Pemasok Utama options from the Warehouse list (needs a Warehouse read key).
+    const hasWarehouseRead = warehouseScopeOf(permissions.perms, permissions.isSuperAdmin);
+    const canCreate = has(PERMISSIONS.outlet.create) && (hasWarehouseRead.all || hasWarehouseRead.slugs.length > 0);
     const canWrite = has(PERMISSIONS.outlet.update);
     const canDelete = has(PERMISSIONS.outlet.delete);
     const canRestore = has(PERMISSIONS.outlet.restore);
@@ -85,16 +90,14 @@ export function OutletList() {
                             <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
                             {isFetching ? "Memuat..." : "Refresh"}
                         </Button>
-                        {!table.isTrashMode && (
-                            <Can perm={PERMISSIONS.outlet.create}>
-                                <Button
-                                    size="sm"
-                                    className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                                    onClick={() => setCreateOpen(true)}
-                                >
-                                    <Plus className="h-4 w-4 mr-2" /> Tambah Outlet
-                                </Button>
-                            </Can>
+                        {!table.isTrashMode && canCreate && (
+                            <Button
+                                size="sm"
+                                className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                                onClick={() => setCreateOpen(true)}
+                            >
+                                <Plus className="h-4 w-4 mr-2" /> Tambah Outlet
+                            </Button>
                         )}
                     </div>
                 )}

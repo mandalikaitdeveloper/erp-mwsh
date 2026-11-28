@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { Loader2 } from "lucide-react";
@@ -30,12 +30,14 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
     const optionsQuery = useOutletSupplyOptions(open);
     const form = useForm<FormValues>({
         resolver: zodResolver(RequestWarehouseOutletSupplySchema),
-        defaultValues: { outlet_slugs: [] },
+        defaultValues: { outlet_slugs: [], primary_outlet_slugs: [] },
     });
+    const selectedSlugs = useWatch({ control: form.control, name: "outlet_slugs" }) ?? [];
+    const primarySlugs = useWatch({ control: form.control, name: "primary_outlet_slugs" }) ?? [];
 
     useEffect(() => {
         if (!open) return;
-        form.reset({ outlet_slugs: (warehouse.outlets ?? []).map((outlet) => outlet.slug) });
+        form.reset({ outlet_slugs: (warehouse.outlets ?? []).map((outlet) => outlet.slug), primary_outlet_slugs: [] });
     }, [open, warehouse.slug]);
 
     const options = useMemo(() => (optionsQuery.data?.items ?? []).map((outlet) => ({
@@ -44,9 +46,24 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
         description: outlet.code,
     })), [optionsQuery.data]);
 
+    // Rows of the selected Outlets (ui.md → Selected Outlet rows). A new Outlet has no priority yet.
+    const rows = useMemo(() => {
+        const known = new Map((optionsQuery.data?.items ?? []).map((outlet) => [outlet.slug, outlet]));
+        const priorityBySlug = new Map((warehouse.outlets ?? []).map((outlet) => [outlet.slug, outlet.priority]));
+        return selectedSlugs.map((slug) => ({
+            slug,
+            name: known.get(slug)?.name ?? slug,
+            code: known.get(slug)?.code ?? "",
+            priority: priorityBySlug.get(slug),
+        }));
+    }, [selectedSlugs, optionsQuery.data, warehouse.outlets]);
+
+    const markPrimary = (slug: string) => form.setValue("primary_outlet_slugs", [...primarySlugs, slug]);
+    const unmarkPrimary = (slug: string) => form.setValue("primary_outlet_slugs", primarySlugs.filter((marked) => marked !== slug));
+
     const submit = async (values: FormValues) => {
         try {
-            await save.mutateAsync({ outlet_slugs: values.outlet_slugs });
+            await save.mutateAsync({ outlet_slugs: values.outlet_slugs, primary_outlet_slugs: values.primary_outlet_slugs ?? [] });
             onOpenChange(false);
         } catch (error) {
             // BR10: the message names each Outlet; it shows at the field and the dialog stays open.
@@ -79,8 +96,36 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
                             error={form.formState.errors.outlet_slugs}
                             isLoading={optionsQuery.isLoading}
                             canSearching
+                            // BR25: removing an Outlet from the selection also clears its "Jadikan utama" mark.
+                            onChange={(next) => form.setValue("primary_outlet_slugs", primarySlugs.filter((slug) => next.includes(slug)))}
                         />
-                        <p className="text-xs text-muted-foreground">Outlet baru memakai gudang ini sebagai prioritas terakhir. Urutan prioritas diatur di form Outlet.</p>
+                        {rows.length > 0 ? (
+                            <ul aria-label="Outlet terpilih" className="flex flex-col divide-y rounded-md border">
+                                {rows.map((row) => (
+                                    <li key={row.slug} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                                        <div className="min-w-0">
+                                            <p className="truncate font-medium">{row.name} <span className="text-muted-foreground">{row.code}</span></p>
+                                            {row.priority !== undefined ? <p className="text-xs text-muted-foreground">Prioritas {row.priority}</p> : null}
+                                        </div>
+                                        {primarySlugs.includes(row.slug) ? (
+                                            <Button
+                                                type="button"
+                                                variant="link"
+                                                size="sm"
+                                                className="shrink-0 font-semibold text-primary"
+                                                aria-label={`Batalkan Jadikan utama ${row.name}`}
+                                                onClick={() => unmarkPrimary(row.slug)}
+                                            >
+                                                Akan jadi utama
+                                            </Button>
+                                        ) : row.priority !== 1 ? (
+                                            <Button type="button" variant="link" size="sm" className="shrink-0" onClick={() => markPrimary(row.slug)}>Jadikan utama</Button>
+                                        ) : null}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
+                        <p className="text-xs text-muted-foreground">Outlet baru memakai gudang ini sebagai prioritas terakhir. Pilih Jadikan utama agar gudang ini menjadi prioritas 1 outlet itu.</p>
                         {optionsQuery.isError ? (
                             <Alert variant="destructive" className="flex flex-col items-start gap-3">
                                 <AlertDescription>Outlet gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription>
