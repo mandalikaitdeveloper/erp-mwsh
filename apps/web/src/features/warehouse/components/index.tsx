@@ -19,7 +19,7 @@ import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schem
 import { useWarehouseActions, useWarehouseQuery, useWarehouseTableState } from "../use.warehouse";
 import { WAREHOUSE_STOCK_ROLE_OPTIONS, WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
-import { WarehouseColumns } from "./table/columns";
+import { WAREHOUSE_DEFAULT_COLUMN_VISIBILITY, WarehouseColumns } from "./table/columns";
 
 // The identifier stays visible on the left and the row actions on the right while the table scrolls (DS-G02, DS-G04).
 const WAREHOUSE_DEFAULT_PINNING = { left: ["name"], right: ["actions"] };
@@ -31,29 +31,29 @@ export function WarehouseList() {
     usePageTitle("Gudang");
     const table = useWarehouseTableState();
     const { hasAll } = usePermissions();
-    // BR6, BR7: a master action needs its key and `warehouse:read`; a Warehouse key never opens it.
-    const canWrite = hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]);
+    // BR5: Daftar Gudang has no edit action; the row keeps only Hapus and Pulihkan, each with its keys.
     const canDelete = hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]);
     const canRestore = hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.restore]);
 
     const [createOpen, setCreateOpen] = useState(false);
-    const [editing, setEditing] = useState<ResponseWarehouseDTO | null>(null);
 
     const { data, meta, isLoading, isFetching, isError, refetch } = useWarehouseQuery(table.queryParams);
     const { remove, restore, clean } = useWarehouseActions();
 
+    // BR2: the column Transfer aktif shows only when the API sent the count (a holder of warehouse:transfer:read).
+    const showActiveTransfers = data.some((row) => row.supply_summary?.active_transfer_count !== undefined);
     const columns = useMemo(
         () => WarehouseColumns({
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
             isTrashMode: table.isTrashMode,
-            onEdit: canWrite ? (slug) => setEditing(data.find((row) => row.slug === slug) ?? null) : undefined,
+            showActiveTransfers,
             onDelete: canDelete ? (slug) => remove.mutateAsync(slug) : undefined,
             onRestore: canRestore ? (slug) => restore.mutate(slug) : undefined,
             isRestoring: restore.isPending,
         }),
-        [table.sortBy, table.sortOrder, table.onSort, table.isTrashMode, canWrite, canDelete, canRestore, data, remove, restore],
+        [table.sortBy, table.sortOrder, table.onSort, table.isTrashMode, showActiveTransfers, canDelete, canRestore, remove, restore],
     );
 
     const hasFilters = Boolean(table.search || table.typeFilter || table.stockRoleFilter);
@@ -188,8 +188,9 @@ export function WarehouseList() {
                     ) : data.length > 0 ? (
                         <DataTable
                             renderToolbar={renderToolbar}
-                            tableId={table.isTrashMode ? "warehouse-trash-table" : "warehouse-table"}
+                            tableId={table.isTrashMode ? "warehouse-trash-table" : "warehouse-list"}
                             defaultPinning={WAREHOUSE_DEFAULT_PINNING}
+                            state={{ columnVisibility: WAREHOUSE_DEFAULT_COLUMN_VISIBILITY }}
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}
@@ -206,7 +207,6 @@ export function WarehouseList() {
             </Card>
 
             <WarehouseFormDialog open={createOpen} onOpenChange={setCreateOpen} />
-            <WarehouseFormDialog open={editing !== null} warehouse={editing} onOpenChange={(open) => !open && setEditing(null)} />
         </div>
     );
 }

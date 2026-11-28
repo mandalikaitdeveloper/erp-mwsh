@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api";
 import type {
+    RequestOutletCreateDTO,
     RequestOutletDTO,
     ResponseOutletDTO,
     QueryOutletDTO,
@@ -36,10 +37,10 @@ export const detail = (slug: string): Promise<ResponseOutletDTO> =>
     apiFetch(`${BASE}/${slug}`);
 
 // ─── WRITE ─────────────────────────────────────────────────────────
-export const create = (body: RequestOutletDTO): Promise<ResponseOutletDTO> =>
+export const create = (body: RequestOutletCreateDTO): Promise<ResponseOutletDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
-// PUT on the slug; the BE applies RequestOutletSchema.partial(). Like warehouse,
+// PUT on the slug; the BE applies UpdateOutletSchema (no supplier field). Like warehouse,
 // the slug is write-once — a `name` change does NOT re-slug the row. `code` is
 // likewise preserved when absent/null (`data.code ?? undefined` on the BE).
 export const update = (

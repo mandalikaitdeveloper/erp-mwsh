@@ -9,6 +9,7 @@ import {
 import createStockRoute from "./stock/stock.route.js";
 import stockOpnameRoute from "./stock-opname/stock-opname.route.js";
 import createToleranceRoute from "./stock-opname/tolerance/tolerance.route.js";
+import createOutletSupplyRoute from "./outlet-supply/outlet-supply.route.js";
 import transferRoute from "./transfer/transfer.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -41,6 +42,9 @@ warehouseRoute.route("/", createStockRoute());
 
 // Opname tolerance of one Warehouse: PUT /:slug/opname-tolerance (own key)
 warehouseRoute.route("/", createToleranceRoute());
+
+// Outlet supply of one Warehouse: PUT /:slug/outlet-supplies (own keys, ux-flow BR11)
+warehouseRoute.route("/", createOutletSupplyRoute());
 
 // Collection routes
 warehouseRoute.get("/",

@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Form as BaseForm } from "@/components/ui/form/main";
 
 // reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
@@ -48,6 +50,10 @@ const DEFAULTS: RequestWarehouseDTO = {
     latitude: null,
     longitude: null,
 };
+
+/** One line on the effect of each stock role (ui.md → Dialog "Ubah Data Gudang", BR6). */
+const STOCK_ROLE_EFFECT =
+    "Standard: stok untuk transfer, opname, dan pasokan. QC Incoming: stok barang masuk yang menunggu QC.";
 
 export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }: Props) {
     const { create, update } = useWarehouseForm();
@@ -111,6 +117,8 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
         form.setValue("type", next, { shouldDirty: true, shouldValidate: true });
     };
 
+    const stockRole = form.watch("stock_role") ?? "STANDARD";
+
     return (
         <Dialog
             open={open}
@@ -135,7 +143,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            {isEdit ? "Ubah Gudang" : "Gudang Baru"}
+                            {isEdit ? "Ubah Data Gudang" : "Tambah Gudang"}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground font-medium">
                             {isEdit
@@ -151,37 +159,27 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                             required
                             control={form.control}
                             name="name"
-                            label="NAMA GUDANG"
-                            placeholder="Gudang Pusat Jakarta"
+                            label="Nama Gudang"
+                            placeholder="Nama gudang"
                             error={form.formState.errors.name}
                         />
 
-                        <div>
-                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
-                                TIPE GUDANG <span className="text-destructive">*</span>
-                            </label>
-                            <div className="grid grid-cols-2 gap-2">
-                                {WAREHOUSE_TYPE.map((t) => {
-                                    const active = selectedTypes.includes(t);
-                                    return (
-                                        <Button
-                                            key={t}
-                                            type="button"
-                                            variant={active ? "default" : "outline"}
-                                            size="sm"
-                                            aria-pressed={active}
-                                            className={cn(
-                                                "py-2 text-[10px] font-black uppercase tracking-widest",
-                                                active
-                                                    ? "bg-primary text-primary-foreground border-primary"
-                                                    : "bg-card text-muted-foreground border-border hover:border-primary/40",
-                                            )}
-                                            onClick={() => toggleType(t)}
-                                        >
-                                            {WAREHOUSE_TYPE_LABELS[t]}
-                                        </Button>
-                                    );
-                                })}
+                        {/* Several values: checkboxes (ui.md, BR6). */}
+                        <div className="flex flex-col gap-1.5">
+                            <span id="warehouse-type-label" className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                                Tipe Gudang
+                                <span className="text-destructive ml-1">*</span>
+                            </span>
+                            <div role="group" aria-labelledby="warehouse-type-label" className="flex flex-col gap-2">
+                                {WAREHOUSE_TYPE.map((t) => (
+                                    <label key={t} className="flex items-center gap-2 text-sm text-foreground">
+                                        <Checkbox
+                                            checked={selectedTypes.includes(t)}
+                                            onCheckedChange={() => toggleType(t)}
+                                        />
+                                        {WAREHOUSE_TYPE_LABELS[t]}
+                                    </label>
+                                ))}
                             </div>
                             {form.formState.errors.type && (
                                 <p className="text-[11px] font-medium text-destructive mt-1">
@@ -190,38 +188,31 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                             )}
                         </div>
 
-                        <div>
-                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
-                                PERAN STOK
-                            </label>
-                            <div className="grid grid-cols-2 gap-2">
-                                {WAREHOUSE_STOCK_ROLE_OPTIONS.map((opt) => {
-                                    const active = (form.watch("stock_role") ?? "STANDARD") === opt.value;
-                                    return (
-                                        <Button
-                                            key={opt.value}
-                                            type="button"
-                                            variant={active ? "default" : "outline"}
-                                            size="sm"
-                                            aria-pressed={active}
-                                            className={cn(
-                                                "py-2 text-[10px] font-black uppercase tracking-widest",
-                                                active
-                                                    ? "bg-primary text-primary-foreground border-primary"
-                                                    : "bg-card text-muted-foreground border-border hover:border-primary/40",
-                                            )}
-                                            onClick={() =>
-                                                form.setValue("stock_role", opt.value, {
-                                                    shouldDirty: true,
-                                                    shouldValidate: true,
-                                                })
-                                            }
-                                        >
-                                            {opt.label}
-                                        </Button>
-                                    );
-                                })}
-                            </div>
+                        {/* One value with its effect line: a single-choice control (ui.md, BR6). */}
+                        <div className="flex flex-col gap-1.5">
+                            <span id="warehouse-stock-role-label" className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                                Peran Stok
+                                <span className="text-destructive ml-1">*</span>
+                            </span>
+                            <ToggleGroup
+                                type="single"
+                                variant="outline"
+                                aria-labelledby="warehouse-stock-role-label"
+                                value={stockRole}
+                                onValueChange={(value) => {
+                                    // An empty value means the user pressed the chosen role again: keep it.
+                                    const option = WAREHOUSE_STOCK_ROLE_OPTIONS.find((opt) => opt.value === value);
+                                    if (option) form.setValue("stock_role", option.value, { shouldDirty: true, shouldValidate: true });
+                                }}
+                                className="w-full"
+                            >
+                                {WAREHOUSE_STOCK_ROLE_OPTIONS.map((opt) => (
+                                    <ToggleGroupItem key={opt.value} value={opt.value} className="text-sm">
+                                        {opt.label}
+                                    </ToggleGroupItem>
+                                ))}
+                            </ToggleGroup>
+                            <p className="text-[11px] text-muted-foreground">{STOCK_ROLE_EFFECT}</p>
                             {form.formState.errors.stock_role && (
                                 <p className="text-[11px] font-medium text-destructive mt-1">
                                     {form.formState.errors.stock_role.message as string}
@@ -232,8 +223,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                         <TextareaForm
                             control={form.control}
                             name="address"
-                            label="ALAMAT"
-                            placeholder="Jl. Industri No. 1, Jakarta"
+                            label="Alamat"
                             error={form.formState.errors.address}
                             className="h-[72px]"
                         />
@@ -245,8 +235,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                 blankNumberValue={null}
                                 control={form.control}
                                 name="latitude"
-                                label="LATITUDE (opsional)"
-                                placeholder="-6.2088"
+                                label="Latitude"
                                 error={form.formState.errors.latitude}
                             />
                             <InputForm
@@ -255,11 +244,11 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                 blankNumberValue={null}
                                 control={form.control}
                                 name="longitude"
-                                label="LONGITUDE (opsional)"
-                                placeholder="106.8456"
+                                label="Longitude"
                                 error={form.formState.errors.longitude}
                             />
                         </div>
+                        <p className="-mt-2 text-[11px] text-muted-foreground">Opsional, derajat desimal</p>
                     </div>
 
                     <DialogFooter className="mt-4">

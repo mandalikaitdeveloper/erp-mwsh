@@ -34,22 +34,27 @@ describe("UpdateWarehouseSchema", () => {
         expect(ok(UpdateWarehouseSchema, { name: "Gudang Baru" })).toBe(true);
     });
 
-    test("accepts the two relation fields, each 0 to 50 slugs", () => {
-        expect(ok(UpdateWarehouseSchema, { supplied_from_warehouse_slugs: [] })).toBe(true);
+    test("accepts supplies_to_warehouse_slugs, 0 to 50 slugs", () => {
+        expect(ok(UpdateWarehouseSchema, { supplies_to_warehouse_slugs: [] })).toBe(true);
         expect(ok(UpdateWarehouseSchema, { supplies_to_warehouse_slugs: slugs(50) })).toBe(true);
-        expect(ok(UpdateWarehouseSchema, { supplied_from_warehouse_slugs: ["a"], supplies_to_warehouse_slugs: ["b"] })).toBe(true);
+    });
+
+    test("drops supplied_from_warehouse_slugs and keeps supplies_to_warehouse_slugs (AC9, ux-flow C2)", () => {
+        const parsed = UpdateWarehouseSchema.parse({ supplied_from_warehouse_slugs: ["a"], supplies_to_warehouse_slugs: ["b"] });
+        expect("supplied_from_warehouse_slugs" in parsed).toBe(false);
+        expect(parsed.supplies_to_warehouse_slugs).toEqual(["b"]);
     });
 
     test("refuses more than 50 slugs, a duplicate, and a blank slug", () => {
-        expect(ok(UpdateWarehouseSchema, { supplied_from_warehouse_slugs: slugs(51) })).toBe(false);
+        expect(ok(UpdateWarehouseSchema, { supplies_to_warehouse_slugs: slugs(51) })).toBe(false);
         expect(ok(UpdateWarehouseSchema, { supplies_to_warehouse_slugs: ["a", "a"] })).toBe(false);
-        expect(ok(UpdateWarehouseSchema, { supplied_from_warehouse_slugs: ["  "] })).toBe(false);
-        expect(ok(UpdateWarehouseSchema, { supplied_from_warehouse_slugs: [""] })).toBe(false);
+        expect(ok(UpdateWarehouseSchema, { supplies_to_warehouse_slugs: ["  "] })).toBe(false);
+        expect(ok(UpdateWarehouseSchema, { supplies_to_warehouse_slugs: [""] })).toBe(false);
     });
 
     test("trims a slug before the duplicate check", () => {
-        expect(ok(UpdateWarehouseSchema, { supplied_from_warehouse_slugs: ["a", " a "] })).toBe(false);
-        expect(UpdateWarehouseSchema.parse({ supplied_from_warehouse_slugs: [" a "] }).supplied_from_warehouse_slugs).toEqual(["a"]);
+        expect(ok(UpdateWarehouseSchema, { supplies_to_warehouse_slugs: ["a", " a "] })).toBe(false);
+        expect(UpdateWarehouseSchema.parse({ supplies_to_warehouse_slugs: [" a "] }).supplies_to_warehouse_slugs).toEqual(["a"]);
     });
 
     test("keeps the stock role rule when the route applies it", () => {

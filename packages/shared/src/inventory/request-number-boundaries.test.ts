@@ -33,7 +33,7 @@ describe("inventory/location request JSON number boundaries", () => {
     expect(RequestWarehouseSchema.safeParse({ ...warehouse, latitude: null, longitude: null }).success).toBe(true);
     expect(QueryWarehouseSchema.parse({ page: "2" }).page).toBe(2);
 
-    const outlet = { name: "Toko A", supply_warehouse_slugs: ["gudang-a"] };
+    const outlet = { name: "Toko A", primary_warehouse_slug: "gudang-a" };
     expect(RequestOutletSchema.safeParse({ ...outlet, longitude: "106.8" }).success).toBe(false);
     expect(RequestOutletSchema.safeParse({ ...outlet, latitude: null, longitude: null }).success).toBe(true);
     expect(QueryOutletSchema.parse({ page: "2" }).page).toBe(2);
