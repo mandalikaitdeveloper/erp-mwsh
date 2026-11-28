@@ -87,7 +87,7 @@ feature `warehouse`, so archunit S1 allows the import (`apps/api/src/test/arch/s
    AB4).
 
 Lock order (D14). Every writer of `outlet_warehouses` takes the locks in this order: Warehouse rows
-with a lock that does not conflict with `FOR KEY SHARE` (`FOR SHARE` here; none in "Tambah Outlet"),
+with a lock that does not conflict with `FOR KEY SHARE` (`FOR SHARE` here and in "Tambah Outlet", be security SEC-6),
 then Outlet rows `FOR UPDATE` in sorted id order, then the row writes (whose foreign keys take
 `FOR KEY SHARE` on the Warehouses). No writer holds an Outlet lock and then waits for a Warehouse lock
 that conflicts with `FOR KEY SHARE`. Cases:
@@ -95,7 +95,7 @@ that conflicts with `FOR KEY SHARE`. Cases:
 | T1 | T2 | Result |
 |---|---|---|
 | Detail Gudang W saves O (`FOR SHARE` W, then waits for O) | An Outlet update of O holds the O row (`FOR UPDATE`); it writes no supply row (BR23) | T2 commits, then T1 reads the rows of O. No deadlock |
-| Detail Gudang W saves its Outlets (`FOR SHARE` W) | "Tambah Outlet" creates O9 with W (insert naming W → `FOR KEY SHARE` W) | Compatible locks; O9 is new, so T1 does not lock it unless it names O9 after the commit |
+| Detail Gudang W saves its Outlets (`FOR SHARE` W) | "Tambah Outlet" creates O9 with W (`FOR SHARE` W, then the insert → `FOR KEY SHARE` W) | Compatible locks; O9 is new, so T1 does not lock it unless it names O9 after the commit. A soft delete of W (`FOR UPDATE`) waits for either |
 | Detail Gudang W1 saves O | Detail Gudang W2 saves O | Both take their own Warehouse `FOR SHARE`, then queue on O; the second reads the rows of the first |
 | Detail Gudang W saves O | Soft delete or type change of W (`FOR UPDATE` W) | One waits for the other on W before any Outlet lock; the soft delete then sees the new rows (supply BR5 guard) |
 5. Read the `outlet_warehouses` rows of those Outlets after the lock. Refuse with 400, naming each
