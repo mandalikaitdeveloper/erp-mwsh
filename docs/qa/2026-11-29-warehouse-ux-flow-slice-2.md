@@ -2,7 +2,7 @@
 
 Date: 2026-11-29 · Branch: `hotfix/warehouse-ux-flow-slice-2` (urgent path, PR into `main`) · Plan: [2026-11-29-warehouse-ux-flow-slice-2](../plans/2026-11-29-warehouse-ux-flow-slice-2.md)
 Modules: [warehouse/ux-flow](../modules/warehouse/ux-flow/README.md)
-Head commit (code under test): `9c77a462b`; this report is a docs-only commit on top of it · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude-opus-5-5)
+Head commit (code under test): `81a648f6c` (end stop revision; earlier rows ran on `9c77a462b`); this report is a docs-only commit on top of it · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude-opus-5-5)
 Result: PENDING (black box sign-off by the user at the end stop, solo mode; `docs/qa/README.md`) · QA sign-off: Mikael Aditya N (QA), 2026-11-29
 
 Scope: slice 2 only (README → Acceptance criteria → QA scope): black box AC15–AC29, white box BR13–BR22, plus AB2, AB3, AB5.
@@ -51,6 +51,7 @@ Scope: slice 2 only (README → Acceptance criteria → QA scope): black box AC1
 | BB24 | AC29 | main | Live: "Rencanakan Opname" from the tab | The plan dialog with Gudang fixed to Pusat SBY | "GUDANG" disabled with "Pusat SBY" | PASS | qa-05-plan-dialog-fixed.png |
 | BB25 | AC29 | negative | A Warehouse in the trash, a non-`STANDARD` Warehouse, a reader without `warehouse:opname:read` | No tab | UI tests | PASS | `apps/web/src/test/warehouse/components/detail.test.tsx` AC29 cases; `warehouse-detail-tabs.test.ts` |
 | BB26 | AC29 | boundary | Live: empty tab | "Belum ada stock opname di gudang ini." | As expected | PASS | qa-04-tab-opname-empty.png |
+| BB27 | AC1 (slice 1, end stop revision) | main | Live: open Daftar Gudang | The Warehouse name reads as a link to Detail Gudang | Name in the primary color, always underlined, with an arrow icon; hover makes the underline stronger | PASS | qa-12-warehouse-name-underline.png |
 
 ## White box
 
@@ -86,6 +87,7 @@ whole branch APPROVED on `34dbd022d` (`...-code-branch-r1.md`); the docs fixes a
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | environment | Live transfer cases could not run: the seed has no FG stock at the source, so the create form offers no item | QA | accepted: the transfer ACs are proven by route and UI tests; no code defect |
+| Q2 | medium | end stop (user) | The Warehouse name in Daftar Gudang looked like plain text, so a user did not know it opens Detail Gudang | FE | fixed in `d22d4f4ee` (primary color) and `407413af6` (underline and arrow, the user's choice); CODE delta review APPROVED |
 
 ## Sign-off
 
