@@ -14,6 +14,10 @@ const MAX_SUPPLIERS_PER_OUTLET = 20;
 const MAX_OUTLET_LINKS = 1000;
 // A save that finds a moved Outlet set rolls back and locks again. Above this count it gives up (same bound as the supply save).
 const MAX_ATTEMPTS = 3;
+// SEC-5 (S22): all attempts together get one budget of 45 s. Each attempt's transaction timeout is the time left of it.
+// A connection wait is at most 10 s, so the last attempt ends by 45 s + 10 s = 55 s, below the 60 s request timeout (app.ts).
+const SAVE_BUDGET_MS = 45_000;
+const CONNECTION_WAIT_MS = 10_000;
 
 export type OutletSupplyChange = { added: string[]; removed: string[] };
 export type OutletSupplySaved = { data: ResponseWarehouseDTO; change: OutletSupplyChange };
@@ -135,12 +139,15 @@ export const saveOutletSupplies = async (
     });
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
 
+    const startedAt = Date.now();
     let change: OutletSupplyChange = { added: [], removed: [] };
     for (let attempt = 1; ; attempt += 1) {
+        const remainingMs = SAVE_BUDGET_MS - (Date.now() - startedAt);
+        if (remainingMs <= 0) throw new ConflictError("Relasi outlet sedang berubah, coba lagi");
         try {
             change = await prisma.$transaction(
                 (tx) => applyOutletSupplies(tx, existing.id, outletSlugs),
-                { maxWait: 10_000, timeout: 30_000 },
+                { maxWait: CONNECTION_WAIT_MS, timeout: remainingMs },
             );
             break;
         } catch (err) {
