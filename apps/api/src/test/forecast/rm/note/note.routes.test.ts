@@ -4,7 +4,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
-import { ResponseRmNoteListHistorySchema, ResponseRmNoteSaveSchema } from "@erp/shared/forecast/rm/note.schema";
+import { ResponseRmNoteHistoryListSchema, ResponseRmNoteSaveSchema } from "@erp/shared/forecast/rm/note.schema";
 
 // Routes of docs/modules/forecast/rm-notes/api.md. Plan T3, N2. AC5, AB1, AB5, AB7.
 const BASE = "/api/app/forecast/rm/notes";
@@ -14,7 +14,7 @@ const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const json = (token: string) => ({ ...auth(token), "content-type": "application/json" });
 
 const SaveEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmNoteSaveSchema });
-const HistoryEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmNoteListHistorySchema });
+const HistoryEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmNoteHistoryListSchema });
 
 let superToken: string;
 let noPermToken: string;

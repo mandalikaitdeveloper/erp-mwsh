@@ -4,7 +4,7 @@ import { lockUnits } from "../../../modules/application/forecast/internal/sign-o
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import * as recommendationService from "../../../modules/application/prodev/recommendation/recommendation.service.js";
 import {
-  ResponseListProdevRecommendationSchema,
+  ResponseProdevRecommendationListSchema,
   ResponseProdevCorrectionsSchema,
 } from "../../../modules/application/prodev/recommendation/recommendation.schema.js";
 import { ACTOR, cleanupProdev, createRm, pinSalesHistoryMonths } from "../prodev.fixtures.js";
@@ -22,7 +22,7 @@ beforeEach(cleanupProdev);
 afterEach(cleanupProdev);
 
 const list = async (projectionId: string, query: { page?: number; take?: number; search?: string } = {}) =>
-  ResponseListProdevRecommendationSchema.parse(await recommendationService.list(projectionId, { page: 1, take: 20, ...query }));
+  ResponseProdevRecommendationListSchema.parse(await recommendationService.list(projectionId, { page: 1, take: 20, ...query }));
 
 /** One member, one RM with quantity 1: need 100 in the launch month, safety 10 (AC4). */
 async function seedAc4() {

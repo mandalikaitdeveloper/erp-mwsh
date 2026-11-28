@@ -3,11 +3,11 @@ import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import * as optionsService from "../../../modules/application/prodev/options/options.service.js";
 import {
-  ResponseListProdevAdoptableGroupSchema,
-  ResponseListProdevFgOptionSchema,
-  ResponseListProdevReferenceGroupSchema,
-  ResponseListProdevReferenceMemberSchema,
-  ResponseListProdevRmOptionSchema,
+  ResponseProdevAdoptableGroupListSchema,
+  ResponseProdevFgOptionListSchema,
+  ResponseProdevReferenceGroupListSchema,
+  ResponseProdevReferenceMemberListSchema,
+  ResponseProdevRmOptionListSchema,
   ResponseProdevReferenceBomSchema,
 } from "../../../modules/application/prodev/options/options.schema.js";
 import {
@@ -41,7 +41,7 @@ describe("listReferenceGroups", () => {
 
     const result = await optionsService.listReferenceGroups({ ...page, search: "PRDV" });
 
-    expect(ResponseListProdevReferenceGroupSchema.safeParse(result).success).toBe(true);
+    expect(ResponseProdevReferenceGroupListSchema.safeParse(result).success).toBe(true);
     expect(result.items).toEqual([{ id: mixed.id, name: "PRDV Mixed", member_count: 2 }]);
     expect(result.total).toBe(1);
   });
@@ -82,7 +82,7 @@ describe("listReferenceMembers", () => {
 
     const result = await optionsService.listReferenceMembers(group.id, page);
 
-    expect(ResponseListProdevReferenceMemberSchema.safeParse(result).success).toBe(true);
+    expect(ResponseProdevReferenceMemberListSchema.safeParse(result).success).toBe(true);
     expect(result.items.map((item) => item.fg_code)).toEqual([main.code, vial.code]);
     const mainRow = result.items[0]!;
     expect(mainRow.role).toBe("MAIN_BOTTLE");
@@ -159,7 +159,7 @@ describe("listFgOptions, a new group (BR1, BR24)", () => {
 
     const result = await optionsService.listFgOptions(query(ref.group.id));
 
-    expect(ResponseListProdevFgOptionSchema.safeParse(result).success).toBe(true);
+    expect(ResponseProdevFgOptionListSchema.safeParse(result).success).toBe(true);
     expect(result.items.map((row) => row.kind)).toEqual(["NEW_FG", "NEW_FG", "NEW_FG"]);
     const newRows = rowsOf(result.items, "NEW_FG");
     expect(newRows.map((row) => [row.reference_fg_code, row.suggested_code, row.reference_role])).toEqual([
@@ -279,7 +279,7 @@ describe("listFgOptions, an adopted group (BR1, BR25)", () => {
 
     const result = await optionsService.listFgOptions(query(ref.group.id, adopted.group.id));
 
-    expect(ResponseListProdevFgOptionSchema.safeParse(result).success).toBe(true);
+    expect(ResponseProdevFgOptionListSchema.safeParse(result).success).toBe(true);
     const byReference = new Map(result.items.map((row) => [row.reference_fg_code, row]));
     const main = byReference.get(ref.main.code)!;
     const vial = byReference.get(ref.vial.code)!;
@@ -336,7 +336,7 @@ describe("listFgOptions, an adopted group (BR1, BR25)", () => {
       reference_fg_slug: null, reference_fg_code: null, reference_fg_name: null, reference_role: null, is_extra: false,
     });
     expect(orphan.fg.suggested_role).toBe("ATOMIZER");
-    expect(ResponseListProdevFgOptionSchema.safeParse(result).success).toBe(true);
+    expect(ResponseProdevFgOptionListSchema.safeParse(result).success).toBe(true);
     // The unmatched row comes after the reference rows.
     expect(result.items.at(-1)).toBe(orphan);
   });
@@ -412,7 +412,7 @@ describe("listAdoptableGroups (BR25, AC25)", () => {
 
     const result = await optionsService.listAdoptableGroups({ ...page, search: "PRDV Magnetism" });
 
-    expect(ResponseListProdevAdoptableGroupSchema.safeParse(result).success).toBe(true);
+    expect(ResponseProdevAdoptableGroupListSchema.safeParse(result).success).toBe(true);
     expect(result.items).toEqual([{ id: group.id, name: "PRDV Magnetism", member_count: 3, default_abbreviation: `MAG-${PRDV}` }]);
     expect(result.total).toBe(1);
   });
@@ -553,7 +553,7 @@ describe("listRmOptions", () => {
     const all = await optionsService.listRmOptions({ ...page, search: "PRDV RM opt" });
     const byBarcode = await optionsService.listRmOptions({ ...page, search: "prdv-bc-1" });
 
-    expect(ResponseListProdevRmOptionSchema.safeParse(all).success).toBe(true);
+    expect(ResponseProdevRmOptionListSchema.safeParse(all).success).toBe(true);
     expect(all.items.map((item) => item.slug)).toEqual(["prdv-opt-other-name", plain.slug]);
     expect(all.items[0]!.unit).toBe("PRDV Unit RM");
     expect(byBarcode.items.map((item) => item.slug)).toEqual([plain.slug]);

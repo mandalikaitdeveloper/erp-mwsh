@@ -18,7 +18,7 @@ import type {
     RequestProdevProjectionDTO,
     RequestProdevProjectionMemberDTO,
     RequestUpdateProdevProjectionDTO,
-    ResponseListProdevProjectionDTO,
+    ResponseProdevProjectionListDTO,
     ResponseProdevBomDTO,
     ResponseProdevProjectionDTO,
     ResponseProdevProjectionDeleteDTO,
@@ -133,7 +133,7 @@ const defaultAbbreviation = (code: string | undefined): string | null => {
 };
 
 /** Lists Projections with their counts. A fixed number of queries per page (6 measured), none per row. */
-export const list = async (query: QueryProdevProjectionDTO): Promise<ResponseListProdevProjectionDTO> => {
+export const list = async (query: QueryProdevProjectionDTO): Promise<ResponseProdevProjectionListDTO> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const where: Prisma.ProdevProjectionWhereInput = {
