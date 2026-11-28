@@ -4,7 +4,7 @@ Scope: apps/api (`apps/api/src/lib/outlet-json-storage.ts` `parseSnapshot`; call
 Skill: backend-security-review (Fast security check, `docs/ai-development-flow.md` §2.1)
 Findings: none (no high, no medium, no low)
 Remediation: none needed
-Re-review: the T1 diff re-read after the commit; `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` result below
+Re-review: the T1 diff re-read after the commit; `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` PASS (4 changed files, 1 security scope), see below
 Status: PASS
 
 ## Checklist on the diff
@@ -19,4 +19,4 @@ Status: PASS
 
 ## check:security
 
-Pending: recorded after the commit of this file.
+`bun run check:security -- --base d0e15518c --head HEAD` (HEAD = the evidence commit): `security-quality: PASS (4 changed files, 1 security scope(s))`.
