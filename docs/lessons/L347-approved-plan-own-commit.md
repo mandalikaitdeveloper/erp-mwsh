@@ -1,4 +1,4 @@
-# L346 — Commit the approved plan before the first code commit
+# L347 — Commit the approved plan before the first code commit
 
 Date: 2026-11-28 · Area: process · Source: verify · Status: active
 Keywords: plan-gate, approved, plan-mini, commit, order, bug-fix
