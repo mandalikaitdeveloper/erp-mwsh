@@ -7,7 +7,7 @@ Modules: [warehouse/transfer](../modules/warehouse/transfer/README.md)
 
 - Goal: close the three follow-ups of PR #500 on the same branch (user, 2026-11-28): #501, #502, #503.
 - Expected result: the transfer preparer no longer sees "Setujui" and "Tolak" for the send approval; every
-  stock table uses "DIPERBARUI" for the update column; `frontend-ui` carries the L329 rule.
+  stock table uses "DIPERBARUI" for the update column; `frontend-ui` carries the L332 rule.
 - Non-goals: no contract, endpoint, permission, or server rule change.
 
 ## Design
@@ -21,7 +21,7 @@ Modules: [warehouse/transfer](../modules/warehouse/transfer/README.md)
 - #503: rename the header and `meta.label` "UPDATE TERAKHIR" to "DIPERBARUI" in
   `features/warehouse/stock/components/stock-columns.tsx`, `features/outlet/stock/components/detail-columns.tsx`,
   `features/outlet/stock/components/summary-columns.tsx`, and their tests (DS-W01).
-- #502: add the L329 rule and the `Card` padding note to `frontend-ui` → Shared composites, set the L329 Guard
+- #502: add the L332 rule and the `Card` padding note to `frontend-ui` → Shared composites, set the L332 Guard
   line. A skill edit needs a reviewer of another model family: Codex reviews that commit (flow §2.0).
 
 ## Tasks
@@ -30,7 +30,7 @@ Modules: [warehouse/transfer](../modules/warehouse/transfer/README.md)
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | A + D (helper, UI) | `features/warehouse/transfer/transfer-preparer.ts`, `transfer-detail.tsx`, `src/test/warehouse/transfer/**` | `frontend-ui` | `bun run --cwd apps/web test:logic src/test/warehouse/transfer` (helper fails first) + `test:ui src/test/warehouse/transfer` | – |
 | T2 | fe | FE | D (UI text) | the three column files and their tests | `frontend-ui` | `test:ui src/test/warehouse/stock src/test/outlet` + `check` | – |
-| T3 | docs | FE | skill | `.agents/skills/frontend-ui/SKILL.md`, `docs/lessons/L329-*.md`; then `frontend-verify`, Fast security check, Codex review of the skill commit; hand-off: the user (merge) | `lessons-learned` | `lessons.ts check`; review record in `docs/reviews/` | T1, T2 |
+| T3 | docs | FE | skill | `.agents/skills/frontend-ui/SKILL.md`, `docs/lessons/L332-*.md`; then `frontend-verify`, Fast security check, Codex review of the skill commit; hand-off: the user (merge) | `lessons-learned` | `lessons.ts check`; review record in `docs/reviews/` | T1, T2 |
 
 ## Execution Context
 
@@ -69,4 +69,4 @@ Verify (2026-11-28, on `04ce84a7d`; later commits add only review, evidence, and
 
 QA report: n/a — Fast refactor, presentation only
 
-Lessons: none — the two review findings were one-step slips in a lesson text; L329 got its guard in this plan.
+Lessons: none — the two review findings were one-step slips in a lesson text; L332 got its guard in this plan.

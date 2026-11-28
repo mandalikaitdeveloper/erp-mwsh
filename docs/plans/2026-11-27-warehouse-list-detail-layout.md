@@ -94,4 +94,4 @@ the old Gudang Trash buttons; the Gudang case moved to its own test of the new l
 
 QA report: n/a — Fast refactor, presentation only
 
-Lessons: L329 (flex-col CardHeader needs items-stretch; Card padding). L074 already covers the shared test that the scoped run missed.
+Lessons: L332 (flex-col CardHeader needs items-stretch; Card padding). L074 already covers the shared test that the scoped run missed.
