@@ -167,13 +167,36 @@ describe("useActionRmItem", () => {
         expect(store.get(notificationAtom)).toMatchObject({ title: "Pulihkan Bahan Baku", message: "Bahan baku FO-NEW dipulihkan" });
     });
 
-    it("cleanTrash toasts the RM Trash as one sentence", async () => {
-        vi.mocked(rmService.cleanTrash).mockResolvedValueOnce({ count: 1 });
+    it("cleanTrash toasts the deleted RM count and no skipped line when skipped is absent or 0", async () => {
+        vi.mocked(rmService.cleanTrash).mockResolvedValueOnce({ count: 2 }).mockResolvedValueOnce({ count: 2, skipped: 0 });
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await result.current.cleanTrash.mutateAsync(); });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message: "2 bahan baku dihapus permanen" });
+
+        await act(async () => { await result.current.cleanTrash.mutateAsync(); });
+        expect(store.get(notificationAtom)).toMatchObject({ message: "2 bahan baku dihapus permanen" });
+    });
+
+    it("cleanTrash adds the skipped line for RM items that kept their issuance (AC20)", async () => {
+        vi.mocked(rmService.cleanTrash).mockResolvedValueOnce({ count: 1, skipped: 2 });
         const { result, store } = setup(() => useActionRmItem());
 
         await act(async () => { await result.current.cleanTrash.mutateAsync(); });
 
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message: "Sampah bahan baku dikosongkan" });
+        expect(store.get(notificationAtom)).toMatchObject({
+            message: "1 bahan baku dihapus permanen. 2 bahan baku tetap di Sampah karena punya data issuance.",
+        });
+    });
+
+    it("a permanentDelete that answers 409 ITEM_HAS_ISSUANCE names the SKU and the reason (AC19)", async () => {
+        const error = new ApiClientError(409, "Item punya issuance", { code: "ITEM_HAS_ISSUANCE" });
+        vi.mocked(rmService.permanentDelete).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Bahan baku FO-NEW punya data issuance, jadi tidak bisa dihapus permanen." });
     });
 
     it("bulkStatus sends one body with the ids and the status, and toasts the changed count", async () => {

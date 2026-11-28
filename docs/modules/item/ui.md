@@ -198,3 +198,7 @@ Both entries sit in the "Data master" group, right after "Daftar Produk" and "Da
 |---|---|---|---|---|---|
 | `/item/fg` | paged, list window of ADR 0013 (`0013-list-offset-window.md`) | 25 | – | 30 s | 2026-11-27, user ("follow the base code": FG list is paged) |
 | `/item/rm` | paged, list window of ADR 0013 (`0013-list-offset-window.md`) | 25 | – | 30 s | 2026-11-27, user (RM list is paged) |
+
+## S1b delta (item issuance)
+
+The Kosongkan Sampah confirm and result text, and the Hapus Permanen error, change for items with issuance: [issuance/ui.md](issuance/ui.md#item-screens-delta-of-br13). Implemented (S1b).

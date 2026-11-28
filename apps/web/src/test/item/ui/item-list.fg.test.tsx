@@ -184,10 +184,25 @@ describe("AC10 Trash and restore (BR9)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Kosongkan Sampah" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Hapus permanen 2 item di Sampah? SKU-nya bisa dipakai lagi.")).toBeTruthy();
+    expect(within(dialog).getByText(
+      "Kosongkan Sampah? 2 produk di Sampah dihapus permanen. Produk yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi.",
+    )).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Kosongkan Sampah" }));
 
     expect(actions.cleanTrash.mutateAsync).toHaveBeenCalledWith();
+  });
+
+  it("adds the filter clause to the Kosongkan Sampah text only while a filter narrows Sampah (AC20)", async () => {
+    state.search = { view: "trash", search: "gor" };
+    vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()], 1)) as unknown as ReturnType<typeof useFgItems>);
+    vi.mocked(useFgTrashTotal).mockReturnValue(queryStub(pageOf([itemRow()], 1)) as unknown as ReturnType<typeof useFgTrashTotal>);
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan Sampah" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(
+      "Kosongkan Sampah? 1 produk di Sampah dihapus permanen, termasuk yang tidak tampil karena filter. Produk yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi.",
+    )).toBeTruthy();
   });
 
   it("switches the view in the URL to Sampah and resets the page", () => {

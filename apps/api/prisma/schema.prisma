@@ -2400,16 +2400,17 @@ model PurchaseOrderNumber {
 }
 
 model IssuanceChannel {
-  id           Int          @id @default(autoincrement())
-  code         String       @unique @db.VarChar(40)
-  name         String       @db.VarChar(100)
-  is_active    Boolean      @default(true)
-  created_by   String       @db.VarChar(100)
-  updated_by   String?      @db.VarChar(100)
-  created_at   DateTime     @default(now())
-  updated_at   DateTime     @updatedAt
-  fg_issuances FGIssuance[]
-  rm_issuances RMIssuance[]
+  id             Int            @id @default(autoincrement())
+  code           String         @unique @db.VarChar(40)
+  name           String         @db.VarChar(100)
+  is_active      Boolean        @default(true)
+  created_by     String         @db.VarChar(100)
+  updated_by     String?        @db.VarChar(100)
+  created_at     DateTime       @default(now())
+  updated_at     DateTime       @updatedAt
+  fg_issuances   FGIssuance[]
+  rm_issuances   RMIssuance[]
+  item_issuances ItemIssuance[]
 
   @@index([is_active, name])
   @@map("issuance_channels")
@@ -2461,6 +2462,34 @@ model RMIssuance {
   @@index([rm_id, year, month])
   @@index([channel_id, year, month])
   @@map("rm_issuances")
+}
+
+// Item issuance (docs/modules/item/issuance/data.md). One table for FG and RM items. CHECKs
+// item_issuances_qty_check, item_issuances_fg_whole_qty_check, and item_issuances_period_check
+// are hand-written SQL in the migration (D13); schema.prisma cannot show them.
+model ItemIssuance {
+  id         Int       @id @default(autoincrement())
+  item_id    String
+  item_type  ItemType
+  channel_id Int
+  year       Int       @db.SmallInt
+  month      Int       @db.SmallInt
+  qty        Decimal   @default(0) @db.Decimal(18, 2)
+  locked_at  DateTime?
+  locked_by  String?   @db.VarChar(100)
+  created_by String    @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  item    Item            @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  channel IssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
+
+  @@unique([item_id, channel_id, year, month])
+  @@index([item_type, year, month])
+  @@index([item_id, year, month])
+  @@index([channel_id, year, month])
+  @@map("item_issuances")
 }
 
 model RawMaterialForecastParam {
@@ -3766,6 +3795,9 @@ model Item {
   unit     Unit            @relation(fields: [unit_id], references: [id], onDelete: Restrict)
   size     FinishGoodSize? @relation(fields: [size_id], references: [id], onDelete: Restrict)
 
+  issuances ItemIssuance[]
+
+  @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])
   @@index([type, updated_at], where: raw("deleted_at IS NULL"), map: "items_type_updated_at_live_idx")
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_name_trgm_idx")

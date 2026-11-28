@@ -3,6 +3,7 @@
 Status: plan 1 and plan 1a implemented on `feature/items-fg-rm` (2026-11-28); QA next (`feature/items-fg-rm`, from `origin/main` 93903b7bb)
 Owner modules: backend `apps/api/src/modules/application/item/` (new); contract `packages/shared/src/item/` (new); frontend `apps/web/src/features/item/` (new)
 Plans: [plan 1 — foundation](../../plans/2026-11-27-item-foundation.md), [plan 1a — FG Builder](../../plans/2026-11-27-item-fg-builder.md) (approved 2026-11-27)
+Slice S1b (item issuance): [issuance/README.md](issuance/README.md)
 Base paths: `/api/app/item/fg`, `/api/app/item/rm`, `/api/app/item/category` ([api.md](api.md)). Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Input: PR #346 (`origin/feature/item-master`) and the v2 draft of 2026-11-26 are history. The first slice 1 discovery of 2026-11-27 (commit 105ec35d0, "expand FG and RM into `items`") is replaced by this README: the user chose a new module (Clarifications 2026-11-27, round 3).
 

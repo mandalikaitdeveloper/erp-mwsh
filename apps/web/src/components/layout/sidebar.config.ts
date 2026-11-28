@@ -471,20 +471,37 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         title: "Issuance",
         icon: PackageMinus,
         perm: [
+          PERMISSIONS.item.fgIssuanceRead,
+          PERMISSIONS.item.rmIssuanceRead,
           PERMISSIONS.inventory.fgIssuanceRead,
           PERMISSIONS.inventory.rmIssuanceRead,
           PERMISSIONS.inventory.issuanceChannelManage,
         ],
         items: [
+          // N7 (BR16): the two item issuance menus come first. The current menus stay "(Lama)" until the last slice.
           {
-            title: "Finished Good",
+            title: "Finish Goods",
+            keywords: ["barang jadi", "finished goods", "fg", "issuance item"],
+            url: "/item/issuance/fg",
+            icon: Boxes,
+            perm: PERMISSIONS.item.fgIssuanceRead,
+          },
+          {
+            title: "Raw Material",
+            keywords: ["bahan baku", "rm", "issuance item"],
+            url: "/item/issuance/rm",
+            icon: Recycle,
+            perm: PERMISSIONS.item.rmIssuanceRead,
+          },
+          {
+            title: "Finished Good (Lama)",
             keywords: ["barang jadi", "finished goods", "fg"],
             url: "/inventory/issuance/fg",
             icon: Boxes,
             perm: PERMISSIONS.inventory.fgIssuanceRead,
           },
           {
-            title: "Raw Material",
+            title: "Raw Material (Lama)",
             keywords: ["bahan baku", "rm"],
             url: "/inventory/issuance/rm",
             icon: Recycle,

@@ -94,3 +94,12 @@ A text cell that starts with `=`, `+`, `-`, or `@` (name, category, description)
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-11-27 | New module `item`: all endpoints above; new permission keys `item:fg:read`, `:write`, `:delete`, `item:rm:read`, `:write`, `:delete` | no (additive) | [plan 1](../../plans/2026-11-27-item-foundation.md) |
+
+## S1b delta (item issuance)
+
+Planned by [issuance/api.md](issuance/api.md) (BR13 of [issuance/README.md](issuance/README.md)):
+
+| Endpoint | Change | Status |
+|---|---|---|
+| `DELETE /api/app/item/{type}/:id/permanent` | An item with issuance answers 409 `ITEM_HAS_ISSUANCE` | implemented ([S1b plan](../../plans/2026-11-27-item-issuance.md)) |
+| `DELETE /api/app/item/{type}/trash` | Deletes only items without issuance; response `{ count, skipped }` (`skipped` is additive) | implemented ([S1b plan](../../plans/2026-11-27-item-issuance.md)) |
