@@ -44,12 +44,12 @@ Modules: `-`
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-29 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (DESIGN stage, `.agents/prompt-review.md`; this change touches
+- Main executor: claude:sonnet-5-5 (Orca worker; this session coordinates)
+- Code reviewer: codex:gpt-6-luna medium (DESIGN stage, `.agents/prompt-review.md`; this change touches
   `scripts/` and agent docs, so another model family reviews it)
 - Review cap: 3
 - Finish: stop before push
