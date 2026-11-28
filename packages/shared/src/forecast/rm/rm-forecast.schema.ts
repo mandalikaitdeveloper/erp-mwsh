@@ -12,6 +12,7 @@ import {
 } from "../../enums.js";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 import { RmPlanningQueryFields, ResponseRmPlanningSchema, RmPlanningColumnSchema } from "./rm-planning.schema.js";
 import { ResponseRmNoteSchema } from "./note.schema.js";
@@ -186,12 +187,7 @@ export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 
 // Canonical RM list response. Previously only the frontend assembled this shape;
 // it now lives in the shared contract.
-export const ResponseForecastRmListSchema = z.object({
-  items: ResponseForecastRmSchema.array(),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryForecastRmSchema,
+export const ResponseForecastRmListSchema = zPaginated(ResponseForecastRmSchema, QueryForecastRmSchema).extend({
   period_finalized: z.boolean().optional(),
 });
 export type ResponseForecastRmListDTO = z.infer<typeof ResponseForecastRmListSchema>;

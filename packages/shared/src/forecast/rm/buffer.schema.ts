@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
+import { zPaginated } from "../../lib/paginated.js";
 
 // Bounds mirror the CHECK rm_forecast_buffers_percentage_check of migration
 // 20261103081732_rm_forecast_buffers (column DECIMAL(5,2)).
@@ -75,14 +76,11 @@ export const ResponseRmForecastBufferSchema = z.object({
 export type ResponseRmForecastBufferDTO = z.infer<typeof ResponseRmForecastBufferSchema>;
 
 // The list endpoint returns PaginatedResponse<ResponseRmForecastBufferDTO, QueryRmForecastBufferDTO>.
-export const ResponseListRmForecastBufferSchema = z.object({
-  items: z.array(ResponseRmForecastBufferSchema),
-  total: z.number().int().min(0),
-  page: z.number().int().min(1),
-  take: z.number().int().min(1),
-  query: QueryRmForecastBufferSchema,
-});
-export type ResponseListRmForecastBufferDTO = z.infer<typeof ResponseListRmForecastBufferSchema>;
+export const ResponseRmForecastBufferListSchema = zPaginated(ResponseRmForecastBufferSchema, QueryRmForecastBufferSchema);
+export type ResponseRmForecastBufferListDTO = z.infer<typeof ResponseRmForecastBufferListSchema>;
+// Temporary alias until #537 T12.
+export const ResponseListRmForecastBufferSchema = ResponseRmForecastBufferListSchema;
+export type ResponseListRmForecastBufferDTO = ResponseRmForecastBufferListDTO;
 
 export const ResponseActiveRmForecastBufferSchema = ResponseRmForecastBufferSchema.nullable();
 export type ResponseActiveRmForecastBufferDTO = z.infer<typeof ResponseActiveRmForecastBufferSchema>;

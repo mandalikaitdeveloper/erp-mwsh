@@ -2,6 +2,7 @@ import { createReportRequestSchema, ResponseTableReportSchema } from "../../repo
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { FGStatusEnumSchema } from "../../enums.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 
@@ -151,15 +152,9 @@ export const ParamFGRecipeSchema = z.object({
 });
 export type ParamFGRecipeDTO = z.infer<typeof ParamFGRecipeSchema>;
 
-const recipePaginationFields = {
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryFGRecipeSchema,
-};
-export const ResponseFGRecipeListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeSchema) });
+export const ResponseFGRecipeListSchema = zPaginated(ResponseFGRecipeSchema, QueryFGRecipeSchema);
 export type ResponseFGRecipeListDTO = z.infer<typeof ResponseFGRecipeListSchema>;
-export const ResponseFGRecipeMaterialListSchema = z.object({ ...recipePaginationFields, items: z.array(ResponseFGRecipeMaterialOptionSchema) });
+export const ResponseFGRecipeMaterialListSchema = zPaginated(ResponseFGRecipeMaterialOptionSchema, QueryFGRecipeSchema);
 export type ResponseFGRecipeMaterialListDTO = z.infer<typeof ResponseFGRecipeMaterialListSchema>;
 export const ResponseFGRecipeDeleteSchema = z.object({ message: z.string() });
 export type ResponseFGRecipeDeleteDTO = z.infer<typeof ResponseFGRecipeDeleteSchema>;

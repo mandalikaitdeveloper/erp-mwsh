@@ -1,6 +1,7 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "./forecast-period.js";
 import { z } from "zod";
+import { zPaginated } from "../lib/paginated.js";
 import { validateForecastModelProjection } from "./model-label.js";
 import {
   ForecastExportModeEnumSchema,
@@ -155,12 +156,7 @@ export const ResponseForecastSchema = z.object({
 });
 export type ResponseForecastDTO = z.infer<typeof ResponseForecastSchema>;
 
-export const ResponseForecastListSchema = z.object({
-  items: ResponseForecastSchema.array(),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryForecastSchema,
+export const ResponseForecastListSchema = zPaginated(ResponseForecastSchema, QueryForecastSchema).extend({
   period_finalized: z.boolean().optional(),
 });
 export type ResponseForecastListDTO = z.infer<typeof ResponseForecastListSchema>;

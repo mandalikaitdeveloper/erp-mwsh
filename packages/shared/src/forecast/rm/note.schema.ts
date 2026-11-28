@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 
 // RM note per month ("Catatan"): docs/modules/forecast/rm-notes/. The wire name of the note text
 // is `text`; the DB column is `note`. The bound mirrors VarChar(2000) of rm_planning_notes.
@@ -55,14 +56,11 @@ export const ResponseRmNoteHistorySchema = z.object({
 });
 export type ResponseRmNoteHistoryDTO = z.infer<typeof ResponseRmNoteHistorySchema>;
 
-export const ResponseRmNoteListHistorySchema = z.object({
-  items: z.array(ResponseRmNoteHistorySchema),
-  total: z.number().int().min(0),
-  page: z.number().int().min(1),
-  take: z.number().int().min(1),
-  query: QueryRmNoteHistorySchema,
-});
-export type ResponseRmNoteListHistoryDTO = z.infer<typeof ResponseRmNoteListHistorySchema>;
+export const ResponseRmNoteHistoryListSchema = zPaginated(ResponseRmNoteHistorySchema, QueryRmNoteHistorySchema);
+export type ResponseRmNoteHistoryListDTO = z.infer<typeof ResponseRmNoteHistoryListSchema>;
+// Temporary alias until #537 T12.
+export const ResponseRmNoteListHistorySchema = ResponseRmNoteHistoryListSchema;
+export type ResponseRmNoteListHistoryDTO = ResponseRmNoteHistoryListDTO;
 
 // Save response: the current note after the save, or null after a clear.
 export const ResponseRmNoteSaveSchema = ResponseRmNoteSchema.nullable();
