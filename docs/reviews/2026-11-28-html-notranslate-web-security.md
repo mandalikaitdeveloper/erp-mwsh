@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/app/__root.tsx, apps/web/src/test/layout/root-notranslate.test.ts (diff 0a758556e..HEAD, task T1)
 Findings: none. The change adds two static attributes on `<html>` (`lang="id"`, `translate="no"`) and one static meta tag (`name="google"`, `content="notranslate"`). No user input, token, permission, request, redirect, or HTML sink is involved.
 Remediation: none needed.
-Re-review: checked on the T1 commit `f00d84dc9`. `bun run --cwd apps/web test:logic src/test/layout`: exit 0 (10 files, 219 tests). `tsc --noEmit` in `apps/web`: exit 0. Live check on `/inventory/fg` (vite dev :3011): the attributes and the meta tag are present, and no page error appears.
+Re-review: checked on the T1 commit `f00d84dc9`. `bun run --cwd apps/web test:logic src/test/layout`: exit 0 (10 files, 219 tests). `tsc --noEmit` in `apps/web`: exit 0. Live check on `/inventory/fg` (vite dev :3011): the attributes and the meta tag are present, and no page error appears. `bun run check:security -- --base 0a758556e --head HEAD`: `security-quality: PASS (4 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Frontend Security Review — html notranslate
