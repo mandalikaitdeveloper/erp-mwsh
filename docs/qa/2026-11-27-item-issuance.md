@@ -3,7 +3,7 @@
 Date: 2026-11-28 · Branch: `feature/item-issuance` · Plan: [2026-11-27-item-issuance](../plans/2026-11-27-item-issuance.md)
 Modules: [item issuance](../modules/item/issuance/README.md)
 Head commit: see the commit that adds this file (code head e21897468, merged) · Team mode: solo · QA holder: developer (orchestrator session claude:opus)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: developer (QA, solo) 2026-11-28; black box: user 2026-11-28
 
 ## Environment
 
@@ -95,7 +95,7 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Track fe r2 APP
 | QF1 | medium | BB10 (live) | The "Semua Channel" option used the value "ALL", the code of a real channel; duplicate option text, React duplicate keys, channel ALL not lockable or filterable alone | FE | fixed in 4a597633a, 0ff29b9be (prefixed option values); live re-check PASS |
 | QF1b | low | live re-check | Two options labeled "Semua Channel" (the option and the real channel named "Semua Channel") | FE | fixed in 0ff29b9be (labels "<code> — <name>"); live re-check PASS |
 | QF3 | medium | code read during BB7 | RM quantities rendered with 0 fraction digits (1.25 → "1") in list, rekap, Catat total | FE | fixed in c59f25b23, test e21897468 |
-| QF2 | low | BB16 (live) | The month picker popover stays open after a pick | FE | open — pre-existing behavior of the shared `components/ui/form/month-picker.tsx` (used by other screens); user decision asked |
+| QF2 | low | BB16 (live) | The month picker popover stays open after a pick | FE | user decision 2026-11-28: fix on this branch (plan T28) |
 | QF4 | info | BB31 (live) | The file input shows "No file chosen" after the preview loads | FE | accepted: the preview shows the file result; no data effect |
 | QF5 | info | AC16 (live) | The item rekap shows 18 SKUs, the current rekap 24: six SKUs hold only zeros and have no item record | – | as designed (a 0 over no record is unchanged, api.md); values equal |
 
@@ -105,4 +105,4 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Track fe r2 APP
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: developer (orchestrator session), 2026-11-28. Black box sign-off (solo mode): pending (user, end stop).
+QA sign-off: developer (orchestrator session), 2026-11-28. Black box sign-off (solo mode): user, 2026-11-28 (end stop answer "ya").
