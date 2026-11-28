@@ -3,7 +3,9 @@ import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as outletService from "./outlet.service.js";
-import type { RequestOutletDTO, QueryOutletDTO, ParamOutletDTO } from "./outlet.schema.js";
+import type {
+    RequestOutletCreateDTO, UpdateOutletDTO, QueryOutletDTO, ParamOutletDTO,
+} from "./outlet.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
@@ -17,7 +19,7 @@ export const detailHandler = async (c: Context) => {
 };
 
 export const createHandler = async (c: Context) => {
-    const body       = getValidated<RequestOutletDTO>(c, "json");
+    const body       = getValidated<RequestOutletCreateDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const data       = await outletService.create(body, actorEmail);
     await logActivity(c, "CREATE", `Outlet: ${data.name}`);
@@ -26,7 +28,7 @@ export const createHandler = async (c: Context) => {
 
 export const updateHandler = async (c: Context) => {
     const { slug }   = getValidated<ParamOutletDTO>(c, "param");
-    const body       = getValidated<Partial<RequestOutletDTO>>(c, "json");
+    const body       = getValidated<UpdateOutletDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const data       = await outletService.update(slug, body, actorEmail);
     await logActivity(c, "UPDATE", `Outlet #${slug}: ${data.name}`);

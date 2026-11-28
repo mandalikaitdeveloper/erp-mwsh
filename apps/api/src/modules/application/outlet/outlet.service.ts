@@ -6,9 +6,10 @@ import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/erro
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
-    RequestOutletDTO,
+    RequestOutletCreateDTO,
     ResponseOutletDTO,
     QueryOutletDTO,
+    UpdateOutletDTO,
 } from "./outlet.schema.js";
 
 const supplyInclude = {
@@ -131,14 +132,19 @@ export const detail = async (slug: string): Promise<ResponseOutletDTO> => {
 };
 
 export const create = async (
-    data: RequestOutletDTO,
+    data: RequestOutletCreateDTO,
     actorEmail: string,
 ): Promise<ResponseOutletDTO> => {
+    // BR23: "Gudang Pemasok Utama" becomes the only supplier at priority 1.
+    // supply_warehouse_slugs stays until T28 (migration window, N7).
+    const supplySlugs = data.primary_warehouse_slug !== undefined
+        ? [data.primary_warehouse_slug]
+        : (data.supply_warehouse_slugs ?? []);
     try {
         const slug = await generateOutletSlug(data.name);
         const code = data.code ?? (await generateOutletCode(data.name));
         const created = await prisma.$transaction(async (tx) => {
-            const warehouseIds = await resolveSupplyWarehouses(tx, data.supply_warehouse_slugs);
+            const warehouseIds = await resolveSupplyWarehouses(tx, supplySlugs);
             const outlet = await tx.outlet.create({
                 data: {
                     slug,
@@ -170,7 +176,7 @@ export const create = async (
 
 export const update = async (
     slug: string,
-    data: Partial<RequestOutletDTO>,
+    data: UpdateOutletDTO,
     actorEmail: string,
 ): Promise<ResponseOutletDTO> => {
     const existing = await prisma.outlet.findFirst({ where: { slug }, select: { id: true } });
@@ -191,17 +197,7 @@ export const update = async (
                     );
                 }
             }
-            if (data.supply_warehouse_slugs !== undefined) {
-                const warehouseIds = await resolveSupplyWarehouses(tx, data.supply_warehouse_slugs);
-                await tx.outletWarehouse.deleteMany({ where: { outlet_id: existing.id } });
-                await tx.outletWarehouse.createMany({
-                    data: warehouseIds.map((warehouse_id, idx) => ({
-                        outlet_id: existing.id,
-                        warehouse_id,
-                        priority: idx + 1,
-                    })),
-                });
-            }
+            // BR23: an Outlet update never changes outlet_warehouses; Detail Gudang edits them (BR8).
             await tx.outlet.update({
                 where: { id: existing.id },
                 data: {

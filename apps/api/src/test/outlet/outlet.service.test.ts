@@ -2,6 +2,7 @@ import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test
 import prisma from "../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../lib/errors.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
+import type { UpdateOutletDTO } from "../../modules/application/outlet/outlet.schema.js";
 import * as clientService from "../../modules/application/integration-client/integration-client.service.js";
 
 const ACTOR = "outlet.test@test.local";
@@ -103,6 +104,47 @@ describe("outletService.create", () => {
         ).rejects.toThrow(`bukan tipe FINISH_GOODS: ${"outsvc-wh-rm"}`);
     });
 
+    test("AC30: primary_warehouse_slug gives the Outlet that Warehouse at priority 1 and no other", async () => {
+        const o = await outletService.create(
+            { name: "Outlet Primary", primary_warehouse_slug: fgSlug },
+            ACTOR,
+        );
+        expect(o.supplies).toEqual([
+            { warehouse_slug: fgSlug, name: "OUTSVC WH FG", priority: 1 },
+        ]);
+    });
+
+    test("AC30: primary_warehouse_slug naming an RM Warehouse → BadRequestError and no Outlet", async () => {
+        await expect(
+            outletService.create({ name: "Outlet Primary RM", primary_warehouse_slug: rmSlug }, ACTOR),
+        ).rejects.toThrow(BadRequestError);
+        expect(await prisma.outlet.count({ where: { name: "Outlet Primary RM" } })).toBe(0);
+    });
+
+    test("AC30: primary_warehouse_slug naming a trashed Warehouse → BadRequestError and no Outlet", async () => {
+        await expect(
+            outletService.create({ name: "Outlet Primary Trash", primary_warehouse_slug: trashedFgSlug }, ACTOR),
+        ).rejects.toThrow(BadRequestError);
+        expect(await prisma.outlet.count({ where: { name: "Outlet Primary Trash" } })).toBe(0);
+    });
+
+    test("AC30: primary_warehouse_slug naming a missing Warehouse → BadRequestError and no Outlet", async () => {
+        await expect(
+            outletService.create({ name: "Outlet Primary Missing", primary_warehouse_slug: "nope-wh" }, ACTOR),
+        ).rejects.toThrow(BadRequestError);
+        expect(await prisma.outlet.count({ where: { name: "Outlet Primary Missing" } })).toBe(0);
+    });
+
+    test("priority follows the supply order on create (moved from the Outlet update replace test)", async () => {
+        const created = await outletService.create(
+            { name: "Outlet Supply Order", supply_warehouse_slugs: [fg2Slug] },
+            ACTOR,
+        );
+        expect(created.supplies).toEqual([
+            { warehouse_slug: fg2Slug, name: "OUTSVC WH FG2", priority: 1 },
+        ]);
+    });
+
     test("race: 2 parallel creates with same manual code → 1 success + 1 BadRequestError", async () => {
         const results = await Promise.allSettled([
             outletService.create({ name: "Race One", code: "OUT_RACE", supply_warehouse_slugs: [fgSlug] }, ACTOR),
@@ -137,7 +179,7 @@ describe("outletService.detail / update", () => {
         expect(updated.phone).toBeNull();
     });
 
-    test("supply present → full replace with new priorities; absent → junction preserved", async () => {
+    test("AC31: update keeps the outlet_warehouses rows; a supplier list in the update changes no row", async () => {
         const created = await outletService.create(
             { name: "Outlet Supply", supply_warehouse_slugs: [fgSlug, fg2Slug] },
             ACTOR,
@@ -145,13 +187,15 @@ describe("outletService.detail / update", () => {
         const untouched = await outletService.update(created.slug, { name: "Outlet Supply 2" }, ACTOR);
         expect(untouched.supplies.map((s) => s.warehouse_slug)).toEqual([fgSlug, fg2Slug]);
 
-        const replaced = await outletService.update(
+        // AC31 (BR23): an Outlet update never changes outlet_warehouses. A supplier list sent to the service changes no row.
+        const withList = await outletService.update(
             created.slug,
-            { supply_warehouse_slugs: [fg2Slug] },
+            { name: "Outlet Supply 3", supply_warehouse_slugs: [fg2Slug] } as UpdateOutletDTO,
             ACTOR,
         );
-        expect(replaced.supplies).toEqual([
-            { warehouse_slug: fg2Slug, name: "OUTSVC WH FG2", priority: 1 },
+        expect(withList.supplies).toEqual([
+            { warehouse_slug: fgSlug, name: "OUTSVC WH FG", priority: 1 },
+            { warehouse_slug: fg2Slug, name: "OUTSVC WH FG2", priority: 2 },
         ]);
     });
 

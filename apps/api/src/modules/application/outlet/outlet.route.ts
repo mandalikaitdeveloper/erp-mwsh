@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
-import { RequestOutletSchema, QueryOutletSchema, ParamOutletSchema } from "./outlet.schema.js";
+import {
+    RequestOutletCreateSchema, UpdateOutletSchema, QueryOutletSchema, ParamOutletSchema,
+} from "./outlet.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
@@ -43,7 +45,7 @@ outletRoute.get("/",
 
 outletRoute.post("/",
     requirePerm("outlet:create"),
-    validate("json", RequestOutletSchema),
+    validate("json", RequestOutletCreateSchema),
     createHandler,
 );
 
@@ -51,7 +53,7 @@ outletRoute.post("/",
 outletRoute.put("/:slug",
     requirePerm("outlet:update"),
     validate("param", ParamOutletSchema),
-    validate("json", RequestOutletSchema.partial()),
+    validate("json", UpdateOutletSchema),
     updateHandler,
 );
 

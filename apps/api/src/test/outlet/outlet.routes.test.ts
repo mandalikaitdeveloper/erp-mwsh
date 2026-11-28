@@ -12,6 +12,8 @@ let superToken: string;
 let noPermToken: string;
 let fgSlug: string;
 let rmSlug: string;
+let fg2Slug: string;
+let trashedFgSlug: string;
 
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { name: { startsWith: "RT-OUT-" } } });
@@ -34,8 +36,16 @@ beforeAll(async () => {
     const rm = await prisma.warehouse.create({
         data: { slug: "outrt-wh-rm", name: "OUTRT WH RM", type: ["RAW_MATERIAL"], updated_by: "superadmin@test.local" },
     });
+    const fg2 = await prisma.warehouse.create({
+        data: { slug: "outrt-wh-fg2", name: "OUTRT WH FG2", type: ["FINISH_GOODS"], updated_by: "superadmin@test.local" },
+    });
+    const trashedFg = await prisma.warehouse.create({
+        data: { slug: "outrt-wh-fg-trashed", name: "OUTRT WH FG TRASHED", type: ["FINISH_GOODS"], updated_by: "superadmin@test.local", deleted_at: new Date() },
+    });
     fgSlug = fg.slug;
     rmSlug = rm.slug;
+    fg2Slug = fg2.slug;
+    trashedFgSlug = trashedFg.slug;
 });
 
 afterEach(cleanup);
@@ -81,6 +91,108 @@ describe("outlet routes integration", () => {
             body: JSON.stringify({ name: "RT-OUT-NonFG", supply_warehouse_slugs: [rmSlug] }),
         });
         expect(nonFgRes.status).toBe(400);
+    });
+
+    test("AC30: POST with primary_warehouse_slug → 201 and one supply at priority 1", async () => {
+        const res = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Primary", primary_warehouse_slug: fgSlug }),
+        });
+        expect(res.status).toBe(201);
+        const body = await res.json();
+        expect(body.data.supplies).toEqual([{ warehouse_slug: fgSlug, name: "OUTRT WH FG", priority: 1 }]);
+    });
+
+    test("AC30: POST with primary_warehouse_slug naming an RM Warehouse → 400 and no Outlet is created", async () => {
+        const res = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-PrimaryRM", primary_warehouse_slug: rmSlug }),
+        });
+        expect(res.status).toBe(400);
+        expect(await prisma.outlet.count({ where: { name: "RT-OUT-PrimaryRM" } })).toBe(0);
+    });
+
+    test("AC30: POST with primary_warehouse_slug naming a trashed Warehouse → 400 and no Outlet is created", async () => {
+        const res = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-PrimaryTrash", primary_warehouse_slug: trashedFgSlug }),
+        });
+        expect(res.status).toBe(400);
+        expect(await prisma.outlet.count({ where: { name: "RT-OUT-PrimaryTrash" } })).toBe(0);
+    });
+
+    test("AC30: POST with primary_warehouse_slug naming a missing Warehouse → 400 and no Outlet is created", async () => {
+        const res = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-PrimaryMissing", primary_warehouse_slug: "unknown-wh" }),
+        });
+        expect(res.status).toBe(400);
+        expect(await prisma.outlet.count({ where: { name: "RT-OUT-PrimaryMissing" } })).toBe(0);
+    });
+
+    test("AC30: POST with no Warehouse field → 422", async () => {
+        const res = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-NoWarehouse" }),
+        });
+        expect(res.status).toBe(422);
+        expect(await prisma.outlet.count({ where: { name: "RT-OUT-NoWarehouse" } })).toBe(0);
+    });
+
+    test("AC31: PUT with a new name keeps the supply rows and their priorities", async () => {
+        const createRes = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Keep A", supply_warehouse_slugs: [fgSlug, fg2Slug] }),
+        });
+        expect(createRes.status).toBe(201);
+        const slug = (await createRes.json()).data.slug;
+
+        const updateRes = await app.request(`/api/app/outlet/${slug}`, {
+            method: "PUT",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Keep A Baru" }),
+        });
+        expect(updateRes.status).toBe(200);
+        const body = await updateRes.json();
+        expect(body.data.name).toBe("RT-OUT-Keep A Baru");
+        expect(body.data.supplies).toEqual([
+            { warehouse_slug: fgSlug, name: "OUTRT WH FG", priority: 1 },
+            { warehouse_slug: fg2Slug, name: "OUTRT WH FG2", priority: 2 },
+        ]);
+    });
+
+    test("AC31: PUT that still sends supply_warehouse_slugs changes no row", async () => {
+        const createRes = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Keep B", supply_warehouse_slugs: [fgSlug, fg2Slug] }),
+        });
+        expect(createRes.status).toBe(201);
+        const created = (await createRes.json()).data;
+
+        const updateRes = await app.request(`/api/app/outlet/${created.slug}`, {
+            method: "PUT",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Keep B", supply_warehouse_slugs: [fg2Slug] }),
+        });
+        expect(updateRes.status).toBe(200);
+        const body = await updateRes.json();
+        expect(body.data.supplies).toEqual([
+            { warehouse_slug: fgSlug, name: "OUTRT WH FG", priority: 1 },
+            { warehouse_slug: fg2Slug, name: "OUTRT WH FG2", priority: 2 },
+        ]);
+        const rows = await prisma.outletWarehouse.findMany({
+            where: { outlet_id: (await prisma.outlet.findFirstOrThrow({ where: { slug: created.slug }, select: { id: true } })).id },
+            orderBy: { priority: "asc" },
+            select: { priority: true },
+        });
+        expect(rows.map((r) => r.priority)).toEqual([1, 2]);
     });
 
     test("CRUD happy path: POST 201 → GET detail 200 → PUT 200 → DELETE 200 → PATCH restore 200 → DELETE clean 200", async () => {
