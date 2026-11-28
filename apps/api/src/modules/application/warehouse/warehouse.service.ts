@@ -13,6 +13,7 @@ import type {
     UpdateWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
+    WarehouseSupplySummaryDTO,
 } from "./warehouse.schema.js";
 
 const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
@@ -197,9 +198,47 @@ const generateWarehouseSlug = async (name: string): Promise<string> => {
 
 const WAREHOUSE_SORT_KEYS = new Set(["updated_at", "created_at", "name", "slug"]);
 
+// `transfers` is true only for a holder of warehouse:transfer:read (or a system position), BR2.
+export type ListOptions = { transfers: boolean };
+
+// Open transfers per source and per destination, for the ids of one page (BR2). A transfer never has the same
+// Warehouse on both sides (CHECK stock_transfers source <> destination), so the two sums count each transfer once.
+const openTransferCountsOf = async (ids: string[]) => {
+    const [bySource, byDestination] = await Promise.all([
+        prisma.stockTransfer.groupBy({ by: ["source_warehouse_id"], where: { source_warehouse_id: { in: ids }, status: { notIn: ["COMPLETED", "CANCELLED"] } }, _count: { _all: true } }),
+        prisma.stockTransfer.groupBy({ by: ["destination_warehouse_id"], where: { destination_warehouse_id: { in: ids }, status: { notIn: ["COMPLETED", "CANCELLED"] } }, _count: { _all: true } }),
+    ]);
+    return {
+        bySource:      new Map(bySource.map((row) => [row.source_warehouse_id, row._count._all])),
+        byDestination: new Map(byDestination.map((row) => [row.destination_warehouse_id, row._count._all])),
+    };
+};
+
+// The supply summary of one page (ux-flow api.md C1). One groupBy per source for all ids of the page (N2, data.md).
+// The supply counts include partners outside the reader's scope (BR2): the counts use the page ids, not the scope.
+const supplySummaryOf = async (ids: string[], transfers: boolean): Promise<Map<string, WarehouseSupplySummaryDTO>> => {
+    if (ids.length === 0) return new Map();
+    const [receivers, suppliers, outlets, transfer] = await Promise.all([
+        prisma.warehouseSupply.groupBy({ by: ["warehouse_id"], where: { warehouse_id: { in: ids } }, _count: { _all: true } }),
+        prisma.warehouseSupply.groupBy({ by: ["supplier_warehouse_id"], where: { supplier_warehouse_id: { in: ids } }, _count: { _all: true } }),
+        prisma.outletWarehouse.groupBy({ by: ["warehouse_id"], where: { warehouse_id: { in: ids }, outlet: { deleted_at: null } }, _count: { _all: true } }),
+        transfers ? openTransferCountsOf(ids) : null,
+    ]);
+    const receiverCount = new Map(receivers.map((row) => [row.warehouse_id, row._count._all]));
+    const supplierCount = new Map(suppliers.map((row) => [row.supplier_warehouse_id, row._count._all]));
+    const outletCount   = new Map(outlets.map((row) => [row.warehouse_id, row._count._all]));
+    return new Map(ids.map((id) => [id, {
+        supplied_from_count: receiverCount.get(id) ?? 0,
+        supplies_to_count:   supplierCount.get(id) ?? 0,
+        outlet_count:        outletCount.get(id) ?? 0,
+        ...(transfer && { active_transfer_count: (transfer.bySource.get(id) ?? 0) + (transfer.byDestination.get(id) ?? 0) }),
+    }]));
+};
+
 export const list = async (
     query: QueryWarehouseDTO,
     scope: WarehouseScope,
+    options: ListOptions = { transfers: false },
 ): Promise<PaginatedResponse<Omit<ResponseWarehouseDTO, "outlets">, QueryWarehouseDTO>> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
 
@@ -219,9 +258,10 @@ export const list = async (
         prisma.warehouse.findMany({ where, skip, take, orderBy: { [sortKey]: sortDir } }),
         prisma.warehouse.count({ where }),
     ]);
+    const summaries = await supplySummaryOf(items.map((w) => w.id), options.transfers);
 
     return {
-        items: items.map(mapResponse),
+        items: items.map((w) => ({ ...mapResponse(w), supply_summary: summaries.get(w.id) })),
         total,
         page: Number(query.page ?? 1),
         take,
@@ -544,17 +584,6 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
     if (!w)            throw new NotFoundError("Gudang tidak ditemukan");
     if (w.deleted_at)  throw new BadRequestError("Gudang sudah berada di trash");
 
-    const activeSupplies = await prisma.outletWarehouse.findMany({
-        where: { warehouse_id: w.id, outlet: { deleted_at: null } },
-        select: { outlet: { select: { code: true } } },
-    });
-    if (activeSupplies.length > 0) {
-        const codes = activeSupplies.map((s) => s.outlet.code).join(", ");
-        throw new BadRequestError(
-            `Gudang masih menjadi pemasok outlet aktif: ${codes}. Lepas dulu di edit outlet.`,
-        );
-    }
-
     try {
         await prisma.$transaction(async (tx) => {
             // Row lock first: QC writers hold FOR SHARE on this row, so no QC document attaches during the check.
@@ -562,6 +591,17 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
             // Recheck under the lock (D12, D14): a parallel delete may have trashed the row after the read above.
             const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true } });
             if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
+            // SEC-1 (D14): the Outlet links are read after the lock, so a link that a save committed before the lock is seen.
+            const activeSupplies = await tx.outletWarehouse.findMany({
+                where: { warehouse_id: w.id, outlet: { deleted_at: null } },
+                select: { outlet: { select: { code: true } } },
+            });
+            if (activeSupplies.length > 0) {
+                const codes = activeSupplies.map((s) => s.outlet.code).join(", ");
+                throw new BadRequestError(
+                    `Gudang masih menjadi pemasok outlet aktif: ${codes}. Lepas dulu di edit outlet.`,
+                );
+            }
             await assertNoActiveStockOpname(tx, w.id);
             await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
