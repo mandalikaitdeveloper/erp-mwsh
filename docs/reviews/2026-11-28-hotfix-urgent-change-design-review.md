@@ -22,3 +22,13 @@ Dispatch `ctx_08481da7c285`. Verdict: REVISE. F1 and F2 fixed.
 | ID | Sev | Path | Finding | Disposition |
 |---|---|---|---|---|
 | R2-F3 | medium | flow `:145-147`; `branch-finish/SKILL.md:41-43` | Checks read possibly stale `origin/*` refs; `wc`/`awk` can mask a failed git query | Accepted. Fetch both refs and `rev-parse --verify` first, then `set -o pipefail`. Probe: a bad ref now exits non-zero |
+
+## Round 3 — reviewed commit `2eb83d01f` (delta from `d5d3af3b2`)
+
+Dispatches `ctx_bb9ba0a229d3`. Verdict: REVISE. R1-F1 and R1-F2 stay fixed.
+
+| ID | Sev | Path | Finding | Disposition |
+|---|---|---|---|---|
+| R2-F3 (open) | medium | flow `:145-147` | `git fetch origin main staging` writes only FETCH_HEAD, so `origin/*` can stay stale | Rejected with evidence. With a configured `remote.origin.fetch` (`+refs/heads/*:refs/remotes/origin/*` here), Git ≥ 1.8.4 also updates the remote-tracking refs of command-line refspecs (opportunistic update). Reflog on git 2.50.1: `refs/remotes/origin/staging@{2026-11-28 08:38:22}: fetch -q origin main staging: fast-forward` (to `9f22e5cf4`) |
+
+Cap 3 reached. The open item is rejected with evidence; the user decides (`.agents/prompt-review.md` rule 5).
