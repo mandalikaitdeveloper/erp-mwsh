@@ -169,6 +169,18 @@ test("AC32: Ubah Outlet lists the supplying Warehouses read only, as links with 
     expect(screen.queryByRole("combobox")).toBeNull();
 });
 
+test("Tambah Outlet shows no sample-data placeholder in the name, phone, address, or coordinate fields", () => {
+    render(<OutletFormDialog open onOpenChange={() => undefined} />);
+
+    expect(screen.getByLabelText(/NAMA OUTLET/).getAttribute("placeholder")).toBe("Nama outlet");
+    expect(screen.getByLabelText(/TELEPON/).getAttribute("placeholder")).toBeNull();
+    expect(screen.getByLabelText(/ALAMAT/).getAttribute("placeholder")).toBeNull();
+    expect(screen.getByLabelText(/LATITUDE/).getAttribute("placeholder")).toBeNull();
+    expect(screen.getByLabelText(/LONGITUDE/).getAttribute("placeholder")).toBeNull();
+    expect(screen.getByText("Opsional")).toBeDefined();
+    expect(screen.getByText("Opsional, derajat desimal")).toBeDefined();
+});
+
 test("AC32: Ubah Outlet shows the supplier names as text without warehouse:read", () => {
     access.permissions = new Set(["outlet:update"]);
     render(<OutletFormDialog open outlet={outlet} onOpenChange={() => undefined} />);
