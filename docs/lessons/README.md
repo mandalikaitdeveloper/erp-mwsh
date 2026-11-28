@@ -371,3 +371,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L340 | 2026-11-28 | frontend | Format a decimal quantity with formatQuantity; formatNumber drops every fraction digit. | formatNumber, formatQuantity, decimal, RM, quantity, display, rounding | active |
 | L341 | 2026-11-28 | security | Start the evidence line with Re-review:; check:security matches only that line start. | check:security, evidence, Re-review, regex, EVIDENCE, security-quality | active |
 | L342 | 2026-11-28 | tooling | When an Orca browser click changes nothing, focus the button and press Enter; an overlay may cover it. | orca, browser, click, overlay, focus, keypress, Enter, side panel, footer | active |
+| L333 | 2026-11-28 | review | When an Orca CODE reviewer stops twice unread, rerun the slice on the cli reviewer row with a saved diff. | orca, codex, luna, medium, reviewer, BLOCKED, cli, diff, code review | active |

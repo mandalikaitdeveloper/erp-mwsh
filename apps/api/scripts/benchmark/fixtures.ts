@@ -18,16 +18,25 @@ export const BATCH_SIZE = 250_000;
 /** Ids from this value up belong to rows that flows write, not to the fixture. */
 export const FIXTURE_ID_LIMIT = 1_000_000_000;
 export const BENCH_ACCOUNT_EMAIL = "bench-runner@test.local";
-/** The keys of the four flows (BR9): activity log list, FG stock list and summary, adjust. */
-export const BENCH_PERMISSIONS = ["activity_log:read", "inventory:fg-stock:read", "inventory:fg-stock:write"] as const;
+/** The keys of the measured flows: phase 1 (BR9) and phase 2 (ADR 0020 §2, §3). */
+export const BENCH_PERMISSIONS = [
+    "activity_log:read", "inventory:fg-stock:read", "inventory:fg-stock:write",
+    "inventory:fg:read", "forecast:read", "inventory:fg-issuance:read", "inventory:fg-issuance:import",
+    "outlet:sales:read", "outlet:sales:upload",
+] as const;
 export const ROW_STEP_SECONDS = 6;
 const ROLE_PREFIX = "bench";
 const SKEW_POWER = 7;
-const FIXTURE_TABLES = ["logging_activities", "stock_movements", "fg_stocks"] as const;
+const FIXTURE_TABLES = ["logging_activities", "stock_movements", "fg_stocks", "fg_issuances"] as const;
+/** Bench issuance channels (ADR 0020 §1, ASSUMPTION A1): the import file uses all of them. */
+export const BENCH_CHANNEL_COUNT = 25;
+/** The `fg_issuances` fixture spreads over the first channels only. */
+export const FIXTURE_CHANNEL_COUNT = 10;
+export const benchChannelCode = (index: number): string => `BENCH-CH-${String(index + 1).padStart(2, "0")}`;
 type FixtureTable = (typeof FIXTURE_TABLES)[number];
 
 export type FixtureOptions = {
-    /** Rows in each of the three tables. */
+    /** Rows in each of the fixture tables. */
     size: number;
     finishGoods?: number;
     locations?: number;
@@ -48,6 +57,11 @@ export type LoadResult = {
     account_email: string;
     hot: { fg_id: string; fg_slug: string; location_id: string; location_slug: string };
     current_month: string;
+    /**
+     * The bench channels in code order; the latest month with `fg_issuances` rows (two months before the
+     * current one); and the import month (the month before the current one, empty after a load).
+     */
+    issuance: { channel_codes: string[]; latest_month: { year: number; month: number }; import_month: { year: number; month: number } };
     anchor: string;
     fg_count: number;
     location_count: number;
@@ -115,16 +129,43 @@ const BATCH_SQL: Record<FixtureTable, string> = {
           FROM (SELECT n, (n - 1) % ($4::int * $5::int * 2) AS idx, (n - 1) / ($4::int * $5::int * 2) AS month_back,
                        ${unit("n", "sqty")} AS u_qty
                   FROM generate_series($1::int, $2::int) AS n) s`,
+    // The row number decodes into item (fastest) x channel x month, months back from two months before the
+    // current one, so the unique key holds and the latest month is complete. The month before the current
+    // one stays empty: it is the latest closed period, the only target the FG issuance import accepts
+    // (`assertIssuancePeriodClosed`), so import run 1 takes the insert path (ADR 0020 §1, §3). Quantity
+    // carries the skew and is at least 1.
+    fg_issuances: `
+        INSERT INTO fg_issuances (id, fg_id, channel_id, year, month, qty, created_by, created_at, updated_at)
+        SELECT s.n,
+               'bench-fg-' || lpad((s.idx % $4::int)::text, 4, '0'),
+               ($5::int[])[1 + (s.idx / $4::int) % cardinality($5::int[])],
+               extract(year FROM s.period)::int, extract(month FROM s.period)::int,
+               1 + floor(500 * power(s.u_qty, 3))::int, 'bench',
+               $3::timestamptz - s.n * interval '1 second', $3::timestamptz - s.n * interval '1 second'
+          FROM (SELECT n, (n - 1) AS idx,
+                       ($6::date - ((2 + (n - 1) / ($4::int * cardinality($5::int[]))) || ' months')::interval)::date AS period,
+                       ${unit("n", "iqty")} AS u_qty
+                  FROM generate_series($1::int, $2::int) AS n) s`,
 };
 
 type Resolved = Required<Pick<FixtureOptions, "finishGoods" | "locations" | "warehouses" | "accounts">> & { currentMonth: string };
+type Parameter = number | Date | string | number[];
 
 /** Parameters per table, in placeholder order. A statement must use every placeholder it receives. */
-function batchParameters(table: FixtureTable, from: number, to: number, anchor: Date, resolved: Resolved): (number | Date | string)[] {
+function batchParameters(table: FixtureTable, from: number, to: number, anchor: Date, resolved: Resolved, channelIds: number[]): Parameter[] {
     const firstMonth = `${resolved.currentMonth}-01`;
     if (table === "logging_activities") return [from, to, anchor, resolved.accounts];
     if (table === "stock_movements") return [from, to, anchor, resolved.finishGoods, resolved.locations];
+    if (table === "fg_issuances") return [from, to, anchor, resolved.finishGoods, channelIds, firstMonth];
     return [from, to, anchor, resolved.finishGoods, resolved.locations, firstMonth];
+}
+
+const monthText = ({ year, month }: { year: number; month: number }): string => `${year}-${String(month).padStart(2, "0")}`;
+
+/** The month before `YYYY-MM`. */
+export function previousMonth(currentMonth: string): { year: number; month: number } {
+    const [year, month] = currentMonth.split("-").map(Number) as [number, number];
+    return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
 }
 
 function resolve(options: FixtureOptions): Resolved {
@@ -146,7 +187,7 @@ async function tableCount(pool: Pool, table: FixtureTable): Promise<{ count: num
     return { count: Number(result.rows[0]?.n ?? 0), max: result.rows[0]?.m ?? 0 };
 }
 
-async function loadParents(pool: Pool, resolved: Resolved, anchor: Date): Promise<{ accountId: string }> {
+async function loadParents(pool: Pool, resolved: Resolved, anchor: Date): Promise<{ accountId: string; channelIds: number[] }> {
     // Reuse the RBAC fixtures of route tests: Division + Position + Role, and an ACTIVE account with a profile.
     const { createAccountFixture, createRoleFixture } = await import("../../src/test/fixtures/rbac.js");
     const { default: prisma } = await import("../../src/config/prisma.js");
@@ -183,7 +224,16 @@ async function loadParents(pool: Pool, resolved: Resolved, anchor: Date): Promis
            FROM generate_series(0, $1::int - 1) AS i
          ON CONFLICT DO NOTHING`, [resolved.accounts, roleId, anchor],
     );
-    return { accountId };
+    await pool.query(
+        `INSERT INTO issuance_channels (code, name, is_active, created_by, created_at, updated_at)
+         SELECT 'BENCH-CH-' || lpad(i::text, 2, '0'), 'Bench Channel ' || i, true, 'bench', $2::timestamptz, $2::timestamptz
+           FROM generate_series(1, $1::int) AS i
+         ON CONFLICT (code) DO NOTHING`, [BENCH_CHANNEL_COUNT, anchor],
+    );
+    const channels = await pool.query<{ id: number }>(
+        "SELECT id FROM issuance_channels WHERE code LIKE 'BENCH-CH-%' ORDER BY code LIMIT $1", [FIXTURE_CHANNEL_COUNT],
+    );
+    return { accountId, channelIds: channels.rows.map((row) => row.id) };
 }
 
 async function anchorOf(pool: Pool, option: Date | undefined): Promise<Date> {
@@ -197,7 +247,7 @@ async function anchorOf(pool: Pool, option: Date | undefined): Promise<Date> {
 
 /** Rows of the fixture in each table (ids below `FIXTURE_ID_LIMIT`). */
 export async function countFixtureRows(pool: Pool): Promise<FixtureCounts> {
-    const counts = { logging_activities: 0, stock_movements: 0, fg_stocks: 0 };
+    const counts = { logging_activities: 0, stock_movements: 0, fg_stocks: 0, fg_issuances: 0 };
     for (const table of FIXTURE_TABLES) counts[table] = (await tableCount(pool, table)).count;
     return counts;
 }
@@ -217,14 +267,14 @@ export async function loadFixtures(target: BenchTarget, options: FixtureOptions)
     const pool = new Pool({ connectionString: target.databaseUrl, max: 2 });
     try {
         const anchor = await anchorOf(pool, options.anchor);
-        const { accountId } = await loadParents(pool, resolved, anchor);
+        const { accountId, channelIds } = await loadParents(pool, resolved, anchor);
         for (const table of FIXTURE_TABLES) {
             const { count, max } = await tableCount(pool, table);
             if (count > size) throw new Error(`size ${size} is smaller than the loaded fixture of ${table} (${count} rows)`);
             if (count !== max) throw new Error(`${table} is not a contiguous fixture (${count} rows, max id ${max}); reset it first`);
             for (let from = count + 1; from <= size; from += BATCH_SIZE) {
                 const to = Math.min(from + BATCH_SIZE - 1, size);
-                await pool.query(BATCH_SQL[table], batchParameters(table, from, to, anchor, resolved));
+                await pool.query(BATCH_SQL[table], batchParameters(table, from, to, anchor, resolved, channelIds));
             }
             // Flow writes take ids from the sequence; move it above the fixture range (never backward).
             await pool.query(
@@ -247,6 +297,11 @@ export async function loadFixtures(target: BenchTarget, options: FixtureOptions)
             },
             hot: { fg_id: fgId(0), fg_slug: fgId(0), location_id: locationId(0), location_slug: "bench-wh-000" },
             current_month: resolved.currentMonth, anchor: anchor.toISOString(),
+            issuance: {
+                channel_codes: Array.from({ length: BENCH_CHANNEL_COUNT }, (_, index) => benchChannelCode(index)),
+                latest_month: previousMonth(monthText(previousMonth(resolved.currentMonth))),
+                import_month: previousMonth(resolved.currentMonth),
+            },
             fg_count: resolved.finishGoods, location_count: resolved.locations,
         };
     } finally {
@@ -254,7 +309,7 @@ export async function loadFixtures(target: BenchTarget, options: FixtureOptions)
     }
 }
 
-/** Empties the three fixture tables and restarts their ids. The parents stay. */
+/** Empties the fixture tables and restarts their ids. The parents stay. */
 export async function resetFixtures(target: BenchTarget): Promise<void> {
     requireGuardedTarget(target);
     const pool = new Pool({ connectionString: target.databaseUrl, max: 1 });
@@ -274,6 +329,7 @@ export async function removeFixtures(target: BenchTarget): Promise<void> {
         await pool.query("DELETE FROM finish_goods WHERE id LIKE 'bench-fg-%'");
         await pool.query("DELETE FROM warehouses WHERE id LIKE 'bench-loc-%'");
         await pool.query("DELETE FROM outlets WHERE id LIKE 'bench-loc-%'");
+        await pool.query("DELETE FROM issuance_channels WHERE code LIKE 'BENCH-CH-%'");
     } finally {
         await pool.end();
     }

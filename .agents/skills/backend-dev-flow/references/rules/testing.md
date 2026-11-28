@@ -145,6 +145,10 @@ the `pg` pool to tests. Until one exists, the guard is review: check every list 
 function for `await` inside a loop (D09), and run `EXPLAIN ANALYZE` on new queries. Record
 "T09 helper missing" as a gap in the plan when a list or detail function changes.
 
+The manual large-data benchmark records the statement count per request of each measured flow
+(its explainer captures the Prisma query events of one request; `docs/testing/large-data-benchmark.md`).
+Use that number as evidence for a measured flow. It does not replace a test-time helper.
+
 ## T10 — Tenant isolation: not applicable
 
 ERP has no tenant (S09). Test scope rules instead: another user's import preview → 404, a

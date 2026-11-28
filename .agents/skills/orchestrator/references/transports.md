@@ -272,6 +272,7 @@ orca orchestration worker-release --dispatch <id> --json
      Its first command is `git rev-parse --short HEAD`; on another SHA, the reviewer answers BLOCKED (`review-loop.md` step 3).
   6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
+  When an Orca CODE reviewer stops twice without reading its files, rerun the slice on the `cli` reviewer row with a saved diff, same model and effort (L333).
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
 - To reuse a settled worker for a continuation or a fix dispatch, check first that its worktree still exists (L301),
