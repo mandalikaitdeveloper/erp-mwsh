@@ -75,13 +75,28 @@ feature `warehouse`, so archunit S1 allows the import (`apps/api/src/test/arch/s
 
 `PUT /api/app/warehouse/:slug/outlet-supplies`, one transaction:
 
-1. Lock the Warehouse row `FOR UPDATE`. Check: exists in the actor's scope (else 404), not in the
-   trash, type `FINISH_GOODS` (else 400).
+1. Lock the Warehouse row `FOR SHARE`. Check: exists in the actor's scope (else 404), not in the
+   trash, type `FINISH_GOODS` (else 400). `FOR SHARE` blocks a soft delete and a type or role change of
+   this Warehouse, which take `FOR UPDATE` (`warehouse.service.ts:330`, `:561`). It does not block the
+   `FOR KEY SHARE` that a foreign key insert into `outlet_warehouses` takes, so the Outlet update can
+   still write a row that names this Warehouse.
 2. Resolve `outlet_slugs` in one query. A missing or deleted Outlet → 400 naming it.
 3. Compute `added` = next − current and `removed` = current − next of this Warehouse.
 4. Lock the Outlet rows of `added ∪ removed` `FOR UPDATE` in sorted id order. The Outlet update
    locks the same row (`outlet.service.ts:180`), so the two writers run one after the other (BR12,
    AB4).
+
+Lock order (D14). Every writer of `outlet_warehouses` takes the locks in this order: Warehouse rows
+with a lock that does not conflict with `FOR KEY SHARE` (`FOR SHARE` here; none in the Outlet update),
+then Outlet rows `FOR UPDATE` in sorted id order, then the row writes (whose foreign keys take
+`FOR KEY SHARE` on the Warehouses). No writer holds an Outlet lock and then waits for a Warehouse lock
+that conflicts with `FOR KEY SHARE`. Cases:
+
+| T1 | T2 | Result |
+|---|---|---|
+| Detail Gudang W saves O (`FOR SHARE` W, then waits for O) | Outlet form saves O (holds O, inserts rows naming W → `FOR KEY SHARE` W) | `FOR KEY SHARE` is compatible with `FOR SHARE`; T2 commits, then T1 reads the new rows of O. No deadlock |
+| Detail Gudang W1 saves O | Detail Gudang W2 saves O | Both take their own Warehouse `FOR SHARE`, then queue on O; the second reads the rows of the first |
+| Detail Gudang W saves O | Soft delete or type change of W (`FOR UPDATE` W) | One waits for the other on W before any Outlet lock; the soft delete then sees the new rows (supply BR5 guard) |
 5. Read the `outlet_warehouses` rows of those Outlets after the lock. Refuse with 400, naming each
    Outlet, when a removal leaves 0 rows or an addition makes 21 rows (BR10).
 6. Per touched Outlet, compute its next list: the old order without this Warehouse when removed;
