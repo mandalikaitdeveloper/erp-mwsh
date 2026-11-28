@@ -1,8 +1,8 @@
 Skill: backend-security-review
 Scope: apps/api (warehouse my-tasks count; transfer list and detail next_steps and status_group=my_tasks; stock-opname list and detail next_steps and view=my_tasks; range cfd9e2d19^..HEAD, with the contract commit cfd9e2d19 in packages/shared)
 Findings: SEC-1 (Medium, S22, D10, API4), SEC-2 (Low, S22, API4, API6), SEC-3 (Low, N3, N4, FS01), SEC-4 (Low, decision, FS01). No High finding. SEC-1 to SEC-3 are fixed. SEC-4 is a recorded risk with no code change.
-Remediation: SEC-1 fixed in 764a2bf94bc70d35bcb2ee96a35081ae985c0a18. SEC-2 fixed in 0a7db38ffdb6d5755f44b6866800347de01fd4d2. SEC-3 fixed in 55ac35a25f433938f9c2b256add806ab16195e24. SEC-4: no code change. Details in "Remediation (continuation)".
-Re-review: `security-quality: PASS (37 changed files, 1 security scope(s))` (exit 0, run after the three fixes; 0 findings). The SEC-1 residual for scope "all" is in Remediation (continuation) and needs the coordinator's decision.
+Remediation: SEC-1 fixed in 764a2bf94bc70d35bcb2ee96a35081ae985c0a18; its residual (F1, id cap) fixed in 3eaec1a1e. SEC-2 fixed in 0a7db38ffdb6d5755f44b6866800347de01fd4d2. SEC-3 fixed in 55ac35a25f433938f9c2b256add806ab16195e24. SEC-4: no code change. Details in "Remediation (continuation)".
+Re-review: pending. The scan of the evidence commit runs next; its output replaces this line (see Commands run, continuation 2).
 Status: PASS
 
 # Security Review — warehouse ux-flow slice 2, backend (checkpoint after T7, T8, T9)
@@ -77,6 +77,14 @@ Each fix has a failing test first (L107). Each commit holds one fix and its test
 - GREEN: the same file, `transfer.my-tasks.routes.test.ts`, and `my-tasks.routes.test.ts` pass: 35 pass, 0 fail. AB2, AB3, and AC20 stay green.
 - Residual [Likely]: an actor with scope "all" still reads every IN_TRANSIT transfer. The id list grows with that volume.
 - Residual [Guessing]: a very large id list can reach a bind-parameter limit for that actor. No migration was added (urgent path §2.0.2 item 8). The coordinator decides whether a later change adds a bound or a generated column.
+- Update: the id list is capped now (F1, below). The scan of every IN_TRANSIT transfer of the scope remains.
+
+### SEC-1 residual (F1, accepted at CODE review r3, rule S22, D10): commit 3eaec1a1e
+
+- RED: `apps/api/src/test/warehouse/transfer/transfer.my-tasks.service.test.ts`, test "a limit of 1 keeps one id, logs one warning, and the my_tasks list still succeeds". It received 2 ids where 1 was expected.
+- GREEN: the free-difference query orders by id and takes `FREE_DIFFERENCE_ID_LIMIT` + 1 rows (5000). Above the cap it keeps 5000 ids and logs one warning with the actor id and the limit. The list and the count stay 200.
+- Recorded gap: above the cap, RECEIVE is missing for the transfers past it. The query still reads every IN_TRANSIT transfer of the scope. A generated column or a view is a coordinator decision.
+- Verify: `src/test/warehouse/transfer/` and `src/test/warehouse/my-tasks/` pass: 387 pass, 0 fail. The API gate and `check:parity` exit 0.
 
 ### SEC-2: commit 0a7db38ffdb6d5755f44b6866800347de01fd4d2
 
