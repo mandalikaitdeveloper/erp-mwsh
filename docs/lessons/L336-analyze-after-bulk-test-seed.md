@@ -1,4 +1,4 @@
-# L333 — ANALYZE after a bulk test seed
+# L336 — ANALYZE after a bulk test seed
 
 Date: 2026-11-28 · Area: backend · Source: verify · Status: active
 Keywords: ANALYZE, statistics, planner, seed, generate_series, 504, timeout, flaky, full suite

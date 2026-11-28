@@ -1,4 +1,4 @@
-# L331 — Orca check JSON holds raw newlines in bodies
+# L334 — Orca check JSON holds raw newlines in bodies
 
 Date: 2026-11-27 · Area: tooling · Source: execution · Status: active
 Keywords: orca, check, json, worker_done, parse, body, newline, waiter
@@ -17,7 +17,7 @@ Count worker_done messages and extract each body by regex; orca check JSON break
 
 ## Guard
 
-`.agents/skills/orchestrator/references/transports.md` §3 → wait for results (L331). Cross-check: count `"type":"worker_done"` with `grep -o` and compare it with the parsed count before you accept a wait.
+`.agents/skills/orchestrator/references/transports.md` §3 → wait for results (L334). Cross-check: count `"type":"worker_done"` with `grep -o` and compare it with the parsed count before you accept a wait.
 
 ## Evidence
 

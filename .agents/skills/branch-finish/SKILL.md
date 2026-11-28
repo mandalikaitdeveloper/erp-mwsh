@@ -30,7 +30,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
   change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
   `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
   the final commit.
-- Bug tier (`bugfix`, `hotfix`, no plan): the bug report replaces the ledger. The security gate
+- Bug tier (`bugfix`, or `hotfix` for a production bug, no plan): the bug report replaces the ledger. The security gate
   is closed by its `Security:` section; the code review gate by the `bug-fix` §7 review file at
   the final commit (or `Review: none (user decision)`, or the user's hotfix decision).
 - [ ] `git status --short` is clean, or shows only files you will commit now.
@@ -38,6 +38,9 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `staging`, and the PR base fits it (§2.0.1):
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)" --base <pr-base>`
       exits 0. `<pr-base>` is `staging`, or `main` for `hotfix/*` (`bun scripts/base-branch.ts`).
+- [ ] `hotfix/*` only: the branch holds no `staging`-only work. Run flow §2.0.2 item 4 in full: the fetch
+      and ref check first, then both checks (same commits, same patches) print `0`. An urgent change has its `Urgent:` line
+      in the plan and the PR (flow §2.0.2).
 - [ ] Team mode: `bun run check:positions -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`
       exits 0. It is advisory, by commit email. The CI `positions` job decides with the PR author
       and the pusher of the head SHA (`docs/team.md` → Position guard). Solo mode passes; CI still guards

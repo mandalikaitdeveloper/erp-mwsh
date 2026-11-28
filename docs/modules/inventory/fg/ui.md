@@ -16,6 +16,12 @@ Keep the table visible during automatic revalidation. Show the refresh indicator
 
 Keep pagination available if the current page is empty and other matching products exist.
 
+## FG Grouping label in Nama Produk
+
+Show the group name pill (for example **UNISEX PARFUME**) in every forecast mode. Prodev reads FG Grouping in every mode.
+
+Show **Belum Dikelompokkan** only when FG Forecast is active and the method is Percentage. Only the Percentage run reads FG Grouping. Hide it when the user cannot read the forecast setting (`forecast:read` or `forecast:rm:read`), or while the setting loads or fails. Implemented ([plan](../../../plans/2026-11-26-fg-ungrouped-pill-visibility.md)).
+
 ## Selection bar
 
 ```wireframe

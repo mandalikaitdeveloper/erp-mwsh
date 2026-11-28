@@ -1,4 +1,4 @@
-# L339 — Orca overlay blocks a bottom-right click
+# L342 — Orca overlay blocks a bottom-right click
 
 Date: 2026-11-28 · Area: tooling · Source: browser · Status: active
 Keywords: orca, browser, click, overlay, focus, keypress, Enter, side panel, footer

@@ -1,4 +1,4 @@
-# L336 — New keys need the RBAC maps
+# L339 — New keys need the RBAC maps
 
 Date: 2026-11-28 · Area: process · Source: execution · Status: active
 Keywords: permission, keys, permission-dependencies, permission-levels, Record, typecheck, contract

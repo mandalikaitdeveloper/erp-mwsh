@@ -135,7 +135,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            {isEdit ? "Edit Gudang" : "Tambah Gudang Baru"}
+                            {isEdit ? "Ubah Gudang" : "Gudang Baru"}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground font-medium">
                             {isEdit
@@ -279,21 +279,18 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                             size="sm"
                             type="submit"
                             disabled={isPending}
-                            className={cn(
-                                "min-w-[130px] font-black uppercase tracking-widest text-primary-foreground transition-all shadow-none",
-                                isEdit
-                                    ? "bg-info hover:bg-info"
-                                    : "bg-success hover:bg-success",
-                            )}
+                            // DS-W01/DS-B03: "Simpan" saves an edit (ERP success variant), "Tambah" creates master data.
+                            variant={isEdit ? "success" : "default"}
+                            className="min-w-[130px] shadow-none"
                         >
                             {isPending ? (
                                 <>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Proses...
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Menyimpan...
                                 </>
                             ) : (
                                 <>
                                     <Save className="mr-2 h-4 w-4" />
-                                    {isEdit ? "Update" : "Simpan"}
+                                    {isEdit ? "Simpan" : "Tambah"}
                                 </>
                             )}
                         </Button>

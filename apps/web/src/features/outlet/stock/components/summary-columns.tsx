@@ -124,10 +124,10 @@ export const getOutletStockSummaryColumns = (props: {
     {
         id: "last_updated_at",
         accessorKey: "last_updated_at",
-        meta: { label: "UPDATE TERAKHIR" },
+        meta: { label: "DIPERBARUI" },
         header: () => (
             <SortableHeader
-                label="UPDATE TERAKHIR"
+                label="DIPERBARUI"
                 sortKey="last_updated_at"
                 activeSortBy={props.sortBy}
                 activeSortOrder={props.sortOrder}

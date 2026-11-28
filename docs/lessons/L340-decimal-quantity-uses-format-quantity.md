@@ -1,4 +1,4 @@
-# L337 — Decimal quantity uses formatQuantity
+# L340 — Decimal quantity uses formatQuantity
 
 Date: 2026-11-28 · Area: frontend · Source: browser · Status: active
 Keywords: formatNumber, formatQuantity, decimal, RM, quantity, display, rounding

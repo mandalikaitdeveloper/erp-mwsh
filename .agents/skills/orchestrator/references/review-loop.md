@@ -27,7 +27,7 @@ A track worktree that merged another track for module parity (an `fe` branch tha
    track, the merged branch, or the whole workflow-docs diff. Never send a partial doc, one
    task, or one layer. Commit the target. Record the SHA. A review covers only that SHA.
    Fill the reviewed SHA from `git rev-parse --short HEAD` in the same command as the launch. Never type it (L301).
-2. **Send.** On `orca`, start every slice of a round at once, one worker each (L330).
+2. **Send.** On `orca`, start every slice of a round at once, one worker each (L333).
    The slices of one SHA share one detached review worktree; a second SHA gets its own (`transports.md` §3).
    Fill `.agents/prompt-review.md` (stage, SHA, author, module docs path, plan path,
    saved diff file path, round, previous review file). Launch the reviewer. Save the full reply

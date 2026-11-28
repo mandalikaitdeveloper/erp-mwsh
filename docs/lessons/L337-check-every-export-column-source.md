@@ -1,4 +1,4 @@
-# L334 — Check every column source of an export
+# L337 — Check every column source of an export
 
 Date: 2026-11-28 · Area: review · Source: review · Status: active
 Keywords: export, import, round trip, columns, channel master, inactive, design

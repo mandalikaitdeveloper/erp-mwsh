@@ -172,7 +172,7 @@ Before any edit, detect the job type and say it in one line (`start-feature` ste
 in `docs/ai-development-flow.md` §2.0 is the single source: branch prefix (`feature/`,
 `bugfix/`, `hotfix/` from `main`, `refactor/`, `chore/`, `docs/`), entry skill, tier, and
 reviewer. Every job branch except `hotfix/` starts from `staging` and targets `staging`
-(flow §2.0.1). The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard
+(flow §2.0.1). A `hotfix/` is a production bug or an urgent change that the user marks (flow §2.0.2). The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard
 trigger escalates its tier, not its branch. A `docs` or `chore` change to skills, agent docs, agent
 settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/` needs a reviewer of another model family.
 

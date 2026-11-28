@@ -1,4 +1,4 @@
-# L332 — Select sentinel must not be a code
+# L335 — Select sentinel must not be a code
 
 Date: 2026-11-28 · Area: frontend · Source: browser · Status: active
 Keywords: select, sentinel, ALL, channel, option, value, duplicate key, Radix

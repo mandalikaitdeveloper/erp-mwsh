@@ -1,4 +1,4 @@
-# L335 — Contract rows follow flow 6.2
+# L338 — Contract rows follow flow 6.2
 
 Date: 2026-11-28 · Area: process · Source: review · Status: active
 Keywords: contract lock, apps/api/src, setup.ts, migration test, plan, ownership, flow 6.2

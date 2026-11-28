@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { AlertTriangle, Boxes, Search } from "lucide-react";
+import { AlertTriangle, Search } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -16,6 +16,7 @@ import type { WarehouseTypeDTO } from "@erp/shared";
 import type { QueryWarehouseStockDTO, WarehouseStockItemType } from "@erp/shared/warehouse/stock/stock.schema";
 import { useWarehouseStock, useWarehouseStockTableState } from "../use.stock";
 import { getWarehouseStockColumns } from "./stock-columns";
+import { WAREHOUSE_TYPE_LABELS } from "../../warehouse.constants";
 
 // The rate limiter answers in English; UI text is Indonesian (QA Q6). The limit is 30 reads in 60 s.
 const TOO_MANY_REQUESTS_MESSAGE = "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi.";
@@ -23,6 +24,12 @@ const TOO_MANY_REQUESTS_MESSAGE = "Terlalu banyak permintaan stok. Tunggu sebent
 const ITEM_TYPE_OF: Record<WarehouseTypeDTO, WarehouseStockItemType> = {
     FINISH_GOODS: "FG",
     RAW_MATERIAL: "RM",
+};
+
+// The tab shows the Warehouse type name that the header and the list use, not the item code.
+const ITEM_TYPE_LABELS: Record<WarehouseStockItemType, string> = {
+    FG: WAREHOUSE_TYPE_LABELS.FINISH_GOODS,
+    RM: WAREHOUSE_TYPE_LABELS.RAW_MATERIAL,
 };
 
 interface Props {
@@ -81,18 +88,15 @@ export function WarehouseStockSection({ slug, warehouseTypes, query, navigate }:
         : null;
 
     return (
-        <Card className="rounded-md border-border shadow-none">
-            <CardHeader className="p-4 md:p-6 border-b border-border flex flex-col gap-3">
-                <h2 className="text-sm font-black uppercase tracking-widest text-foreground flex items-center gap-2">
-                    <Boxes className="h-4 w-4 text-muted-foreground" />
-                    Stok
-                </h2>
+        <Card className="gap-0 rounded-md border-border py-0 shadow-none">
+            {/* The page tab "Stok" names this section, so the card repeats no title (floorplans.md → Object page). */}
+            <CardHeader className="p-4 md:p-6 border-b border-border flex flex-col items-stretch gap-3">
                 {itemTypes.length > 1 && (
                     <Tabs value={itemType} onValueChange={(value) => patch({ item_type: value as WarehouseStockItemType })}>
-                        <TabsList>
+                        <TabsList aria-label="Tipe item">
                             {itemTypes.map((t) => (
                                 <TabsTrigger key={t} value={t}>
-                                    {t}
+                                    {ITEM_TYPE_LABELS[t]}
                                 </TabsTrigger>
                             ))}
                         </TabsList>
