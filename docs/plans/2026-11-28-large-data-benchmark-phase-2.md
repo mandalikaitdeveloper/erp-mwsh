@@ -1,5 +1,117 @@
 # Large-data benchmark harness, phase 2 (#433)
 
+## Design
+
+ADR: `docs/architecture/0020-large-data-benchmark-phase-2.md` (extends ADR 0014: fixtures,
+read flows, import flows, outlet storage isolation, threshold status, `http` transport, FG stock
+investigation, skills and docs). Approved with the plan in the start bundle.
+
+## Change brief
+
+Extend the manual harness `bun run --cwd apps/api bench:large` (ADR 0014) with the open #433
+scope. It adds an `fg_issuances` fixture at the same 1M and 5M steps, the FG detail control,
+three issuance report cases, the outlet grid, and two import flows (FG issuance 50,000 entries,
+outlet SALES 50,000 rows). The report gets `pass`/`fail` at 1M, c=10 with the thresholds of Q2.
+An `http` transport and a CPU profile name the cause of the FG stock c=25 cost. Run r6 writes
+`docs/benchmarks/2026-11-28-phase-2/`. The playbook and three skill files point to the harness.
+
+- No Prisma schema change, no `@erp/shared` change, no endpoint, no permission key. So the plan
+  has no contract lock and no migration. Inspected models: `FGIssuance`
+  (`apps/api/prisma/schema.prisma:2416-2437`), `IssuanceChannel`, `Outlet`, `FinishGood`.
+- The harness calls the module routes and one worker processor (`processFGIssuanceImportJob`).
+  It changes no file under `apps/api/src/`.
+- T12 (load tests): the user asked for these runs in #433 and in Q1–Q3. Target: the local
+  VPS-profile `_test` instance (phase 1 guard); auth: a minted fixture token; load: c=1, 10, 25;
+  thresholds: Q2.
+- Non-goals: Discovery → Problem and impact. No bottleneck fix (Q4).
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. Solo mode: one holder in every position.
+FE is `n/a` (no frontend track).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (`4d7252581`); SA hand-off note in `### Ready` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T5, T13–T14 | Start bundle approved, `self-review ARC` row, approved plan commit as hand-off SHA. Records: ADR 0020 `Accepted`, playbook, skills, report linked | BE (Mikael Aditya N); after T14: QA |
+| BE | Mikael Aditya N | T6–T12 | `be` tasks in the ledger, affected tests and API type check green, security self-review, run r6 report committed | ARC (Mikael Aditya N) for records |
+| QA | Mikael Aditya N | T15–T16 | CODE branch review `APPROVED`, no open high or medium finding, sign-off and candidate list in the end stop | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-28 (commit `4d7252581`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the `### Ready` hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `### Ready`, next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit is the hand-off SHA (no contract lock); next BE. ARC stops until T12 | T4 |
+| T6 | be | BE | script, database | `apps/api/scripts/benchmark/fixtures.ts`, `apps/api/src/test/scripts/benchmark-fixtures.test.ts` | `backend-database`, `backend-testing` | D04, D13, C05, G11 | `bun run --cwd apps/api test src/test/scripts/benchmark-fixtures.test.ts` fails first: AC3 (size 1,000: two loads give equal `fg_issuances` counts and equal top-10 `(fg_id, channel_id)` frequencies, no duplicate unique key); 25 bench channels exist, `fg_issuances` uses the first 10; the current month holds no `fg_issuances` row; the latest loaded month holds every bench item; `--reset` and `removeFixtures` clear the new rows. Then `bun run --cwd apps/api typecheck`. See N1 | T5 |
+| T7 | be | BE | script | `apps/api/scripts/benchmark/transport.ts` (new), `apps/api/scripts/benchmark/outlet-storage.ts` (new), `apps/api/scripts/benchmark/runner.ts`, `apps/api/scripts/benchmark/index.ts`, `apps/api/src/test/scripts/benchmark-transport.test.ts` (new) | `backend-testing`, `backend-security-review` | T05, S04, C05 | `bun run --cwd apps/api test src/test/scripts/benchmark-transport.test.ts` fails first: AC13 and AB3 (the `http` child listens on 127.0.0.1, `GET /health` 200, the sender reaches it); AB4 (a forced run error stops the child: its pid is gone after `finally`); AC1 and AB1 (with `OUTLET_JSON_STORAGE_DIR` set to a sentinel directory, the outlet storage is a new temp directory, and the sentinel directory is unchanged); AC2 (a non-empty owned directory stops the run before any write); the directory is removed in `finally`; `--cases` keeps only the named flows or cases and rejects an unknown id. Then `bun run --cwd apps/api typecheck`. See N2 | T6 |
+| T8 | be | BE | script | `apps/api/scripts/benchmark/flows.ts`, `apps/api/scripts/benchmark/fixtures.ts` (`BENCH_PERMISSIONS`), `apps/api/scripts/benchmark/runner.ts`, `apps/api/src/test/scripts/benchmark-runner.test.ts` | `backend-testing`, `backend-auth` | T07, C05, G06 | `bun run --cwd apps/api test src/test/scripts/benchmark-runner.test.ts` fails first: at size 1,000 with concurrency 2, `fg-detail:hot`, the three `issuance-report` cases, and `outlet-grid:sales` return 2xx (BR3, BR4); AC5 (rekap last page returns rows, the next page beyond the window returns 400); the old four flows still pass. Then `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | script, jobs | `apps/api/scripts/benchmark/imports.ts` (new), `apps/api/scripts/benchmark/runner.ts`, `apps/api/src/test/scripts/benchmark-imports.test.ts` (new) | `backend-testing`, `import-pipeline`, `backend-jobs` | J01, C05, S10, G06 | `bun run --cwd apps/api test src/test/scripts/benchmark-imports.test.ts` fails first: AC7 at a small file (the target month holds exactly the file quantities; every other month's row count is unchanged; run 2 updates in place); AC8 (5,001 SKU rows → 413, no queued job); AC9 (a small SALES file: the grid returns every source row, and the revision equals the SHA-256 of the stored file); the queued BullMQ job is removed after the run; timings `preview_ms`, `enqueue_ms`, `worker_ms`, `total_ms` are positive. Then `bun run --cwd apps/api typecheck`. See N3 | T8 |
+| T10 | be | BE | script | `apps/api/scripts/benchmark/report.ts`, `apps/api/src/test/scripts/benchmark-report.test.ts` | `backend-testing` | T12, G14 | `bun run --cwd apps/api test src/test/scripts/benchmark-report.test.ts` fails first: AC10 (list p95 280 ms at 1M c=10 `pass`, 320 ms `fail`, the same case at c=25 `info`); AC11 (import total 61 s `fail`); AC12 (outlet grid p95 1,400 ms `pass` as a report); errors above 0 → `fail`; a failed integrity check turns every status of the run into `fail`; a 5M row and an `http` row are `info`; the transport shows in the run facts and every table title; the import table shows each run with insert and update path. Then `bun run --cwd apps/api typecheck` | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-28-large-data-benchmark-phase-2-security.md`; `rg -n -e bench -e benchmark .github/workflows apps/api/scripts/test-parallel.ts` finds no runner start; ledger row `self-review BE` | T10 |
+| T12 | be | BE | benchmark run | `docs/benchmarks/2026-11-28-phase-2/2026-11-28-large-data.md`, `docs/benchmarks/2026-11-28-phase-2/raw/` | `backend-database` | T12 | Run r6 on the VPS-profile instance (N4): `--size 1000000 --reset`, then `--size 5000000`; FG stock in both transports; one CPU profile. Report: AC4 (exact `fg_issuances` count per size), AC6 (detail p50 at 1M and 5M within 2×), AC14 (FG stock investigation section with the cause), every threshold row `pass` or `fail`, integrity all `ok` | T11 |
+| T13 | docs | ARC | docs, skills | `docs/architecture/0020-large-data-benchmark-phase-2.md` (`Accepted`), `docs/architecture/README.md`, `docs/testing/large-data-benchmark.md`, `docs/testing/README.md`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-dev-flow/references/rules/testing.md` (T09 note), `.agents/skills/backend-database/references/performance.md` | `module-documentation`, `lessons-learned` | G14 | AC16: `rg -n large-data-benchmark .agents/skills/backend-testing/SKILL.md .agents/skills/backend-database/references/performance.md` finds the playbook link; `rg -n -e benchmark .agents/skills/backend-dev-flow/references/rules/testing.md` finds the T09 note; links resolve; playbook options match `index.ts` | T12 |
+| T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T13 |
+| T15 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: QA report `n/a` reason holds; every AC has a covering test or report check; CODE review `APPROVED` | T14 |
+| T16 | qa | QA | hand-off | – | none (hand-off) | – | End stop: sign-off; candidate list shown to the user; one GitHub issue per approved candidate, none for the others (AC15, N5); `branch-finish`. QA stops | T15 |
+
+Notes:
+- N1 (fixture SQL): the present loader fills three tables with `INSERT … SELECT … FROM
+  generate_series` (`apps/api/scripts/benchmark/fixtures.ts:80-110`). T6 adds `fg_issuances` the
+  same way: row number → (month index, channel, item), month-major from the month before the
+  current month back, so the latest loaded month is complete. Qty from the seeded hash. The 25
+  channels load with the parents. `fg_issuances` joins `FIXTURE_TABLES`, so `--reset` and the
+  stored-row count cover it.
+- N2 (transport): `createSender` (`runner.ts:199-217`) gets a transport argument. `http` spawns
+  `bun src/server.ts` with `HOSTNAME=127.0.0.1`, a free `PORT`, `LOG_LEVEL=error`, and stops it in
+  `finally` (SIGTERM, then SIGKILL after 5 s). The outlet storage helper sets
+  `process.env.OUTLET_JSON_STORAGE_DIR` before the first outlet request and restores the old
+  value in `finally`; in `http` mode the child gets the owned directory in its environment.
+- N3 (import flow): the runner calls `processFGIssuanceImportJob`
+  (`apps/api/src/modules/application/inventory/issuance/fg/import/queue/issuance-import.worker.ts`)
+  with the job data of the execute response and a no-op `updateProgress`, as
+  `import.worker.test.ts:44` does, then removes the queued job by id. The import runs at
+  concurrency 1, five runs per size (ADR 0020 §3).
+- N4 (run order): T12 runs on this branch after T11 and before T13. The session starts the
+  existing instance (`pg_ctl -D ~/pg-bench.noindex/data start`), checks Spotlight idle (L299),
+  and uses a free Redis index on 6380 checked with `dbsize` = 0. A CODE review fix that touches
+  the harness reruns T12 before the next round.
+- N5 (BR13): the session files a GitHub issue only for each candidate the user approves at the
+  end stop. Each issue links the report and #433.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | this session (`claude:claude-opus-5-5`), T6–T12 | this worktree / `feature/large-data-benchmark-phase-2` | `apps/api/scripts/benchmark/`, `apps/api/src/test/scripts/benchmark-*.test.ts`, `docs/reviews/2026-11-28-large-data-benchmark-phase-2-security.md`, `docs/benchmarks/2026-11-28-phase-2/` (T12) | `apps/api/src/modules/`, `apps/api/src/lib/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `docs/architecture/`, `.agents/` |
+| docs | plan owner (`ARC`; this session), T13 | same branch, after T12 | `docs/architecture/0020-large-data-benchmark-phase-2.md`, `docs/architecture/README.md`, `docs/testing/`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-database/references/performance.md`, the plan | `apps/`, `packages/` |
+| qa | `QA` holder, T15–T16 | same branch, after the records commit | the plan's ledger, `docs/reviews/` | `apps/`, `packages/`, `docs/architecture/` |
+
+## Execution Context
+
+- Execution mode: `PENDING` (start bundle)
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort `high` (user, 2026-11-28)
+- Main executor (only track `be`, T6–T12): `PENDING` (start bundle)
+- Parallel executors: `fe = none` (no frontend track)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium` (user, 2026-11-28)
+- Review cap: combined DESIGN+PLAN 2, whole-branch CODE 2 (Standard)
+- Finish: push + PR ready + CI check (user, 2026-11-28)
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
+- QA report: `n/a — solo run, no endpoint, screen, or form change; the harness is dev tooling`
+- Contract SHA: `n/a` (no contract lock)
+- Base commit: `PENDING` (`feature-execute` §2)
+- Environment per track: `PENDING` (`feature-execute` §2)
+
 ## Discovery
 
 ### Problem and impact
@@ -179,3 +291,10 @@ Ready: 2026-11-28, user (solo).
 SA hand-off (no screens): self-review against the Definition of Ready passed; every BR has an
 AC; AB1–AB4 exist; no open question; three ASSUMPTION rows. Next: ARC (design as an ADR 0014
 amendment, and the plan in this file).
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T2 | claude:claude-opus-5-5 | `4d7252581` | Definition of Ready checklist | 0 | Every BR has an AC; AB1–AB4; no open question; A1–A3 (`### Ready`) |
+| self-review ARC | T4 | claude:claude-opus-5-5 | `508bb24cc` → plan commit | `feature-plan` checklist | 0 | BR1–BR14 and AC1–AC16, AB1–AB4 map to T6–T13, T16 Verifications; one track, no shared file; no contract lock; QA `n/a` reason recorded; roster copied; mode and executor `PENDING` |
