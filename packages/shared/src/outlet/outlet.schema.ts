@@ -18,7 +18,7 @@ export const RequestOutletSchema = z.object({
   address: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
-  supply_warehouse_slugs: z.array(z.string().trim().min(1)).min(1, "Outlet harus di-supply oleh minimal 1 warehouse FG").max(20, "Maksimal 20 warehouse pemasok per outlet").refine((a) => new Set(a).size === a.length, "Warehouse pemasok tidak boleh duplikat"),
+  supply_warehouse_slugs: z.array(z.string().trim().min(1).max(255, "Slug gudang maksimal 255 karakter")).min(1, "Outlet harus di-supply oleh minimal 1 warehouse FG").max(20, "Maksimal 20 warehouse pemasok per outlet").refine((a) => new Set(a).size === a.length, "Warehouse pemasok tidak boleh duplikat"),
   // Additive (ux-flow N7): the new create field. Required in RequestOutletCreateSchema only.
   primary_warehouse_slug: z.string().trim().min(1, "Gudang Pemasok Utama wajib diisi").max(255, "Slug gudang maksimal 255 karakter").optional(),
 });

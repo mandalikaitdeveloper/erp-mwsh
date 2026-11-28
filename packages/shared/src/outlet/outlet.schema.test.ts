@@ -48,6 +48,16 @@ describe("RequestOutletSchema (additive lock)", () => {
     });
 });
 
+describe("RequestOutletCreateSchema slug length (SEC-9)", () => {
+    test("SEC-9: refuses a legacy supply slug of 256 characters", () => {
+        expect(create({ name: "Outlet O9", supply_warehouse_slugs: ["a".repeat(256)] }).success).toBe(false);
+    });
+
+    test("SEC-9: accepts a legacy supply slug of 255 characters", () => {
+        expect(create({ name: "Outlet O9", supply_warehouse_slugs: ["a".repeat(255)] }).success).toBe(true);
+    });
+});
+
 describe("UpdateOutletSchema (AC31)", () => {
     test("AC31: strips supply_warehouse_slugs and primary_warehouse_slug from an update", () => {
         const parsed: UpdateOutletDTO = UpdateOutletSchema.parse({

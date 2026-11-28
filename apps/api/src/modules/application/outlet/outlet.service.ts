@@ -4,6 +4,7 @@ import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
     RequestOutletCreateDTO,
@@ -68,19 +69,26 @@ const generateOutletCode = async (name: string): Promise<string> => {
 };
 
 // Resolves supply slugs → warehouse ids in input order (priority = idx + 1).
+// SEC-6 (D14): the named Warehouse rows take FOR SHARE, in id order, before any check. A soft delete takes FOR UPDATE and waits.
+// SEC-7, SEC-8: a Warehouse that is missing, trashed, or outside the actor's scope gets one refusal and no hint of its type.
 const resolveSupplyWarehouses = async (
     tx: Prisma.TransactionClient,
     slugs: string[],
+    scope: WarehouseScopeOfKeys,
 ): Promise<string[]> => {
+    if (slugs.length > 0) {
+        await tx.$queryRaw`SELECT id FROM warehouses WHERE slug IN (${Prisma.join(slugs)}) ORDER BY id FOR SHARE`;
+    }
+    const scopeWhere = scope.all ? {} : { slug: { in: scope.slugs } };
     const warehouses = await tx.warehouse.findMany({
-        where: { slug: { in: slugs }, deleted_at: null },
+        where: { AND: [{ slug: { in: slugs } }, { deleted_at: null }, scopeWhere] },
         select: { id: true, slug: true, type: true },
     });
     const bySlug = new Map(warehouses.map((w) => [w.slug, w]));
-    const missing = slugs.filter((s) => !bySlug.has(s));
-    if (missing.length > 0) {
+    const refused = slugs.filter((s) => !bySlug.has(s));
+    if (refused.length > 0) {
         throw new BadRequestError(
-            `Warehouse berikut tidak ditemukan / sudah dihapus: ${missing.join(", ")}`,
+            `Gudang pemasok tidak ditemukan atau tidak bisa dipilih: ${refused.join(", ")}`,
         );
     }
     const nonFg = slugs.filter((s) => !bySlug.get(s)!.type.includes("FINISH_GOODS"));
@@ -134,6 +142,7 @@ export const detail = async (slug: string): Promise<ResponseOutletDTO> => {
 export const create = async (
     data: RequestOutletCreateDTO,
     actorEmail: string,
+    scope: WarehouseScopeOfKeys,
 ): Promise<ResponseOutletDTO> => {
     // BR23: "Gudang Pemasok Utama" becomes the only supplier at priority 1.
     // supply_warehouse_slugs stays until T28 (migration window, N7).
@@ -144,7 +153,7 @@ export const create = async (
         const slug = await generateOutletSlug(data.name);
         const code = data.code ?? (await generateOutletCode(data.name));
         const created = await prisma.$transaction(async (tx) => {
-            const warehouseIds = await resolveSupplyWarehouses(tx, supplySlugs);
+            const warehouseIds = await resolveSupplyWarehouses(tx, supplySlugs, scope);
             const outlet = await tx.outlet.create({
                 data: {
                     slug,

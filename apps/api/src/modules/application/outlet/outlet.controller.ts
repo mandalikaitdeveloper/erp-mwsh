@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
+import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import * as outletService from "./outlet.service.js";
 import type {
     RequestOutletCreateDTO, UpdateOutletDTO, QueryOutletDTO, ParamOutletDTO,
@@ -20,8 +21,9 @@ export const detailHandler = async (c: Context) => {
 
 export const createHandler = async (c: Context) => {
     const body       = getValidated<RequestOutletCreateDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await outletService.create(body, actorEmail);
+    const actor      = c.get("user") as RequestUser;
+    // SEC-7 (S05): the Warehouses that the create names must be in the actor's Warehouse scope.
+    const data       = await outletService.create(body, actor.email, warehouseScopeOf(actor.perms, actor.is_system));
     await logActivity(c, "CREATE", `Outlet: ${data.name}`);
     return sendSuccess(c, data, 201);
 };
