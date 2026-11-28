@@ -143,7 +143,7 @@ An urgent change is a feature, refactor, or bugfix that must reach production be
 3. Use the `hotfix/` prefix and start the branch from `main`. Keep the entry skill, tier, and
    gates of the change's own job type (§2.0 table).
 4. The branch holds no `staging`-only work. First run `git fetch origin main staging` and
-   `git rev-parse --verify origin/main origin/staging`; both must exit 0. Then run `set -o pipefail`
+   `git rev-parse --verify origin/main && git rev-parse --verify origin/staging`; both must exit 0. Then run `set -o pipefail`
    (bash and zsh), so a failed git query fails the check. Both checks print `0` and exit 0:
    - same commits: `comm -12 <(git rev-list origin/main..origin/staging | sort) <(git rev-list origin/main..HEAD | sort) | wc -l`
    - same patches (a cherry-pick): `git cherry HEAD origin/staging origin/main | awk '/^-/{n++} END{print n+0}'`
