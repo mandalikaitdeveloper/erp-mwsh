@@ -23,9 +23,19 @@ After a symbol moves to another package, plant one violation and prove each gate
 
 ## Guard
 
-None yet for the gate itself; a `chore/` branch fixes R005 and enum parity (GitHub follow-up issue).
-Until then, `.agents/skills/backend-dev-flow/references/rules.md` → R005 row names the gap, and
-`.agents/skills/backend-code-review/SKILL.md` → H01 row tells the reviewer to read the shared file.
+Branch `chore/schema-gate-shared` (issue #536) closes the gap:
+
+- `packages/shared/scripts/conventions/r005-schema-dto.ts` fails a mechanical derivative and a
+  `Partial<…>` type. Test: `r005-schema-dto.test.ts`. Known hits: `r005-baseline.ts`.
+- `apps/api/scripts/conventions/r005-schema-dto.ts` fails a local wire-named schema, a local
+  mechanical derivative, and a wire-named re-export from outside `@erp/shared`.
+  Test: `apps/api/src/test/conventions/r005.test.ts`.
+- `scripts/parity/enum-parity.ts` fails a `z.enum([...])` copy of a Prisma enum in
+  `packages/shared/src` (`enum-inline` in `scripts/check-parity.ts`), and pairs `RM_ANCHOR_ROLES`
+  with `RmAnchorRole`. It reads the TypeScript AST, not text (L296; review r1 B1). Tests: `scripts/__tests__/enum-parity.test.ts`,
+  `scripts/__tests__/check-parity.integration.test.ts`. Known copies: `scripts/parity/allowlist.ts`.
+- A stale baseline entry fails, so each baseline only shrinks. Review still checks the shape difference
+  (`.agents/skills/backend-code-review/SKILL.md` → H01 row).
 
 ## Evidence
 
