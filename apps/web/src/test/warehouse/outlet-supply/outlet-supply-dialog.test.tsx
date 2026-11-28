@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
@@ -46,13 +46,13 @@ test("AC10: saves the full Outlet set with the added Outlet, and keeps the curre
     const onOpenChange = vi.fn();
     renderDialog(mutateAsync, onOpenChange);
 
-    expect(await screen.findByText("Outlet Satu")).toBeDefined();
+    expect(within(await screen.findByRole("list", { name: "Outlet terpilih" })).getByText("Outlet Satu")).toBeDefined();
     fireEvent.click(screen.getByRole("combobox"));
     fireEvent.click(await screen.findByRole("option", { name: /Outlet Dua/ }));
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-1", "outlet-2"] }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-1", "outlet-2"], primary_outlet_slugs: [] }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 });
 
@@ -68,11 +68,61 @@ test("AC11: a 400 WAREHOUSE_OUTLET_SUPPLY_INVALID shows its message at the Outle
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
 });
 
+// Cibubur (gfg-cbb) supplies Outlet Dua (O2) at priority 3, as in AC33.
+const cibubur = {
+    ...warehouse,
+    slug: "gfg-cbb",
+    name: "Cibubur",
+    outlets: [{ slug: "outlet-2", name: "Outlet Dua", code: "O2", type: "RETAIL", priority: 3 }],
+} as unknown as ResponseWarehouseDTO; // reason: mock plumbing; only the fields the dialog reads
+
 test("shows the helper text and the loading state while the Outlet options load", async () => {
     // No Outlet is linked yet, so the placeholder shows (a linked Outlet would show as its chip).
     renderDialog(vi.fn(), vi.fn(), { items: [], isPending: true, isError: false }, { ...warehouse, outlets: [] });
 
-    expect(screen.getByText("Outlet baru memakai gudang ini sebagai prioritas terakhir. Urutan prioritas diatur di form Outlet.")).toBeDefined();
+    expect(screen.getByText("Outlet baru memakai gudang ini sebagai prioritas terakhir. Pilih Jadikan utama agar gudang ini menjadi prioritas 1 outlet itu.")).toBeDefined();
     expect(screen.getByText("Memuat...")).toBeDefined();
     expect(screen.getByRole("combobox").hasAttribute("disabled")).toBe(true);
+});
+
+test("AC33: Jadikan utama on O2 sends O2 in primary_outlet_slugs and marks it Akan jadi utama", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ slug: "gfg-cbb" });
+    renderDialog(mutateAsync, vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
+
+    const rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
+    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama" }));
+
+    expect(rows.getByText("Akan jadi utama")).toBeDefined();
+    expect(rows.queryByRole("button", { name: "Jadikan utama" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-2"], primary_outlet_slugs: ["outlet-2"] }));
+});
+
+test("AC33: Jadikan utama is hidden for an Outlet already at priority 1", async () => {
+    renderDialog(vi.fn());
+
+    const rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
+    expect(rows.getByText("Prioritas 1")).toBeDefined();
+    expect(rows.queryByRole("button", { name: "Jadikan utama" })).toBeNull();
+});
+
+test("AC33: removing O2 from the selection clears its mark, so a new selection shows Jadikan utama again", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ slug: "gfg-cbb" });
+    renderDialog(mutateAsync, vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
+
+    let rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
+    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama" }));
+    expect(rows.getByText("Akan jadi utama")).toBeDefined();
+
+    // Deselect O2, then select it again: the mark must not come back.
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: /Outlet Dua/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Outlet Dua/ }));
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
+    expect(rows.queryByText("Akan jadi utama")).toBeNull();
+    expect(rows.getByRole("button", { name: "Jadikan utama" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-2"], primary_outlet_slugs: [] }));
 });
