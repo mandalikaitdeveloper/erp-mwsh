@@ -110,8 +110,8 @@ Notes:
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
 - QA report: `n/a — solo run, no endpoint, screen, or form change; the harness is dev tooling`
 - Contract SHA: `n/a` (no contract lock)
-- Base commit: `PENDING` (`feature-execute` §2)
-- Environment per track: `PENDING` (`feature-execute` §2)
+- Base commit: `fad69605d` (baseline: `bun run check:bun` ok; `bun run --cwd apps/api typecheck` exit 0; the five benchmark test files 107 pass, 0 fail)
+- Environment per track: `be` (this worktree): dev `flamboyan_ldb2` (`.env`, Redis 6380 index 13), test `flamboyan_ldb2_test` (`.env.test`, Redis 6380 index 12), both migrated 2026-11-28. T12: the VPS-profile instance `~/pg-bench.noindex` (port 5440), `flamboyan_bench_test`
 
 ## GitHub
 
@@ -307,3 +307,4 @@ amendment, and the plan in this file).
 | self-review ARC | T4 | claude:claude-opus-5-5 | `508bb24cc` → plan commit | `feature-plan` checklist | 0 | BR1–BR14 and AC1–AC16, AB1–AB4 map to T6–T13, T16 Verifications; one track, no shared file; no contract lock; QA `n/a` reason recorded; roster copied; mode and executor `PENDING` |
 | review DESIGN+PLAN r1 | – | codex:gpt-6-luna (high, Orca) | `e7dcb65ca` | `.agents/prompt-review.md` stage DESIGN+PLAN | 0 | REVISE, F1 medium (import file cells and 10 MiB limit) → fixed `b44d12506`; `docs/reviews/2026-11-28-large-data-benchmark-phase-2-plan-r1.md` |
 | review DESIGN+PLAN r2 | – | codex:gpt-6-luna (high, Orca) | `295a10013` | delta review | 0 | APPROVED, 0 findings; `docs/reviews/2026-11-28-large-data-benchmark-phase-2-plan-r2.md` |
+| T6 | T6 | claude:claude-opus-5-5 | `fad69605d` → T6 commit | `bun run --cwd apps/api test src/test/scripts/benchmark-fixtures.test.ts`; `bun run --cwd apps/api typecheck` | 0 | RED: 5 fail (no `fg_issuances` fixture). GREEN: 20 pass; typecheck 0 errors. `FixtureCounts` gained `fg_issuances`, so the `stored` literals in `benchmark-runner.test.ts:241` and `benchmark-report.test.ts:49` changed too (47 pass). One wrong test (default 2,000 items reach only channel 1 at 1,000 rows) fixed with `finishGoods: 40`; no lesson (a test-data slip, caught by RED/GREEN) |

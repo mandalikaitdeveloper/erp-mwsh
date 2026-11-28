@@ -238,7 +238,7 @@ describe("runBenchmark at size 1,000", () => {
     });
 
     test("stored row counts are the exact fixture counts", () => {
-        expect(result.stored).toEqual({ logging_activities: 1_000, stock_movements: 1_000, fg_stocks: 1_000 });
+        expect(result.stored).toEqual({ logging_activities: 1_000, stock_movements: 1_000, fg_stocks: 1_000, fg_issuances: 1_000 });
     });
 });
 
