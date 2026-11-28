@@ -142,6 +142,32 @@ describe("outlet supply: AB4 last supplier race", () => {
     });
 });
 
+describe("outlet supply: SEC-2 stale lock set retry", () => {
+    test("SEC-2: a link to an Outlet outside the first read appears before the lock; the save retries, answers 200, priorities 1..n", async () => {
+        const sby = await warehouse("sby");
+        const bali = await warehouse("bali");
+        const o1 = await outlet("o1");
+        const o3 = await outlet("o3");
+        await link(o1, sby, 1);
+        await link(o3, bali, 1);
+        // Another save commits a new link of Pusat SBY to O3 after the first read of the save below, and holds O1.
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${o1.id} FOR UPDATE`;
+            await tx.outletWarehouse.create({ data: { outlet_id: o3.id, warehouse_id: sby.id, priority: 2 } });
+        });
+
+        // The first attempt reads only O1 and waits on its lock. After release it sees O3 and throws OutletLockSetStale.
+        const save = settle(saveOutletSupplies(sby.slug, [o1.slug], ALL));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        const outcome = await save;
+        expect(outcome.ok).toBe(true);
+        expect(await rowsOf(o1.id)).toEqual([`${PREFIX}sby:1`]);
+        expect(await rowsOf(o3.id)).toEqual([`${PREFIX}bali:1`]);
+    });
+});
+
 describe("outlet supply: scope and writes", () => {
     test("404: a scope without Pusat SBY answers 404 and changes no row", async () => {
         const bdg = await warehouse("bdg");
