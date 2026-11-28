@@ -1,6 +1,7 @@
 # Warehouse UX and flow revision
 
-Status: ready (discovery done 2026-11-28); next: design
+Status: designed 2026-11-28 (DESIGN review pending); all items planned
+Docs: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md), [data.md](data.md)
 Owner modules: frontend `apps/web/src/features/warehouse/` and `apps/web/src/features/rbac/role/`,
 backend `apps/api/src/modules/application/warehouse/` (master, transfer, stock-opname) and
 `apps/api/src/modules/application/outlet/` (supply rows only), contract `packages/shared/src/warehouse/`,
@@ -211,7 +212,18 @@ QA scope: report needed: black box AC1–AC29 (screens and endpoints change), wh
 
 ## SOP decisions
 
-Design fills this table (`feature-design`).
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | Additive response fields (C1, C4–C7), a new query value (`my_tasks`, `view`), two new endpoints (C3, C8), and one request field removal (C2) | C2 has no caller outside this web app (grep 2026-11-28); the schema strips unknown keys, so an old client gets 200 |
+| S01 | `PUT /:slug/outlet-supplies` → `requirePerm` `warehouse:read`, `warehouse:update`, `outlet:update`; `GET /my-tasks/count` → `requireAnyPerm` transfer read, opname read | BR11 (user); the badge needs one call (user, design session) |
+| S05 | `supply_summary`, `next_steps`, `my_tasks`, and the badge counts use `warehouseScopeOf` and the existing list scope | AB2, AB3; transfer BR28, BR31; opname BR1 |
+| D11 | `outlet_warehouses` rows of a touched Outlet are replaced (hard delete of links); activity log on the Warehouse | Same as the Outlet update (`outlet.service.ts:194-203`) |
+| D12, D14 | Lock the Warehouse row, then the touched Outlet rows `FOR UPDATE` in sorted id order, then read and check | The Outlet update locks the same Outlet row (`outlet.service.ts:180`); BR12, AB4 |
+| D (constraint) | `UNIQUE (outlet_id, priority)` + `CHECK (priority >= 1)` on `outlet_warehouses`, after a renumber in the same migration | BR9, BR12 (`data.md`) |
+| D10 | `outlet_slugs` at most 500 per request | Bounded request (S22); the option list reads at most 500 |
+| P (N+1) | `supply_summary` uses one grouped query per source for the page; `my_tasks` is one SQL filter; `next_steps` of a list row is computed from rows loaded in the same query batch | No `await` in a loop over rows |
+| A02 | Count and filter functions in `transfer.shared.ts` and `stock-opname.shared.ts`; the count endpoint in the `warehouse` module imports them | Same top-level feature; archunit S1 allows it |
+| FS01 | `next_steps.can_act` only shows or hides buttons; every action keeps its server checks | `<Can>` and the card are UX; `requirePerm` and the actor rules are the authority |
 
 ## Coverage
 
@@ -258,9 +270,23 @@ Design fills this table (`feature-design`).
 - Q: "Perlu Tindakan Saya" for opname? → A: the same as the transfer. (user)
 - Q: A tab "Stock Opname" in Detail Gudang? → A: yes, like the tab Transfer Stok. (user)
 - Q (Ready stop): one PR or slices? → A: one branch, two slices with a plan and a PR each. (user)
-- ASSUMPTION A1: the Warehouse update request drops `supplied_from_warehouse_slugs`; a request that
-  sends it gets 422 `VALIDATION_ERROR` (strict schema). Reason: BR7 needs one write path. Design
-  checks that no other caller (integration API, import) sends it.
+
+### Session 2026-11-28 (design)
+
+- Q: API shape of the Outlet supply save? → A: a new sub-route `PUT /api/app/warehouse/:slug/outlet-supplies`
+  with the three keys at the route. (user)
+- Q: API of the badge? → A: one endpoint `GET /api/app/warehouse/my-tasks/count`; each list uses its own
+  `my_tasks` filter. (user)
+- Q: Where is Peran Gudang in the Role editor? → A: in the panel Gudang, after Cakupan and Level; the
+  step "Aksi transfer" and the opname level control go away. (user)
+- Decision (author): `outlet_warehouses` gets `UNIQUE (outlet_id, priority)` and `CHECK (priority >= 1)`
+  after a renumber that keeps the order (`data.md`). Reason: two writers now change the priorities.
+- Decision (author): the Stock Opname list gets the query value `view=active` for the tab Stock Opname
+  of Detail Gudang. Reason: the existing `status` filter takes one status; the active state has three.
+- ASSUMPTION A1: the Warehouse update request drops `supplied_from_warehouse_slugs`. The schema is a
+  `z.object`, so a request that still sends it answers 200 and changes no relation (design session:
+  `UpdateWarehouseSchema` is not strict). Reason: BR7 needs one write path. No caller outside this web
+  app sends it (grep 2026-11-28).
 - ASSUMPTION A2: a transfer in `DRAFT` counts in "Perlu Tindakan Saya" only for its creator; other
   holders of `warehouse:transfer:write` at the source do not see it there.
 - ASSUMPTION A3: the badge counts refresh when a page opens, after the user's own action, and when
