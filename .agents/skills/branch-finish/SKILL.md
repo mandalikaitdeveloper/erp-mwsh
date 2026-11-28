@@ -237,7 +237,9 @@ milestone when every issue is closed (`github-tracking` → PR merged).
 Team mode (`docs/team.md`): a track PR targets `<branch>`, not `staging`, and the peer developer
 reviews it (`BE` ↔ `FE`). After its track PR, a `BE` or `FE` session stops and hands off to `QA`
 (`docs/team.md` → Position boundary). Only the final PR from `<branch>` to its PR base runs this
-section in full, after the QA sign-off: `staging`, or `main` for a hotfix (flow §2.0.1).
+section in full, after the QA sign-off: `staging`, or `main` for a hotfix (flow §2.0.1). The `QA`
+holder asks its own roster at the start of its phase (`docs/team.md` → Position boundary →
+Roster per position). A team plan mini with two tracks follows the same stop for each track.
 
 ## Never
 

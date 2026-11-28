@@ -5,7 +5,7 @@ description: Plan phase. Fast and Bug get a plan mini (1-3 tasks, Plan stop). St
 
 # Feature Plan
 
-**Team mode position:** `ARC`. Run `bun run team:whoami` first. Another position's work gets
+**Team mode position:** `ARC`, or the path holder for a plan mini. Run `bun run team:whoami` first. Another position's work gets
 the refusal of `docs/team.md` → Position guard, even when the user insists.
 
 A plan says **who does what, in which order, checked how**. The layer skills say how to write
@@ -16,8 +16,9 @@ Plan gate (flow §5): until the plan is approved, change only `docs/plans/`, `do
 `docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
 other path waits, on every tier. "Skip the plan" from the user counts as the approval.
 
-Owner (`docs/team.md`): `ARC` writes the plan, the plan mini included. In `solo` mode the one
-developer holds `ARC`.
+Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan mini author follows
+`docs/team.md` → Position boundary → Plan mini author. The holder of every touched path writes it.
+`ARC` writes it when the paths belong to two holders. In `solo` mode the one developer holds `ARC`.
 
 ## Plan mini (Fast, Bug)
 
@@ -27,18 +28,21 @@ developer holds `ARC`.
    `path:line`. Fast: the approach, the files, and the reason.
 3. Write 1–3 tasks in the same table shape as the full plan, with the `Owner` column, so the
    board draws them. No per-position groups and no `## Per position` table: the last task names
-   the hand-off. A fourth task, a second track, or a Standard trigger means a wrong tier:
-   escalate (flow §2.0 rule 4).
+   the hand-off. A fourth task or a Standard trigger means a wrong tier: escalate (flow §2.0
+   rule 4). In solo mode a second track also means a wrong tier. In team mode a plan mini may
+   hold one `be` and one `fe` track (`docs/team.md` → Plan mini author).
 4. Fill `## Execution Context`: mode `1`, `Transport: inline`, `Main executor: PENDING`, the
-   reviewer from the step 0 line, the cap, `Team mode`, and `Positions`. A plan mini has no
-   other roster field (`templates/plan-mini.md`). `Finish` is `stop before push` unless the user
+   reviewer from the step 0 line, the cap, `Team mode`, and `Positions`. Team mode with two
+   tracks: `Main executor` becomes `be executor` and `fe executor`, both `PENDING`. A plan mini
+   has no other roster field (`templates/plan-mini.md`). `Finish` is `stop before push` unless the user
    named another.
 5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
    Commit the plan mini alone as `docs(plan): <topic>`.
 6. Ask the Plan stop in one message (flow §5): the plan path, the board path, `Setujui plan?
    ya / revisi <apa>`, and `Main executor?` as a choice of the detected `agent:model` values
    (flow §5 → Executor rule). Never pre-fill the executor. Record both answers in
-   `## Execution Context`.
+   `## Execution Context`. Team mode: ask the holder choice and the parallel option for each
+   track at this stop (`docs/team.md` → Position boundary).
    Commit the approved plan mini alone before the first commit that changes code (L347).
    Then start in mode 1. No doc review.
 
@@ -73,8 +77,10 @@ developer holds `ARC`.
 5. **Add `## Execution Context`** and an empty `## Ledger`. Copy the run shape and roster answers
    from `start-feature` step 4 (`Transport`, `Orchestrator`, executors, `Doc author`, reviewers,
    cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Team mode: the contract executor
-   (`ARC`) and the `be` executor (`BE`) are two fields, also with one holder. Keep `PENDING`
-   for every field not decided yet. `Execution mode` is always `PENDING` here: the start bundle
+   (`ARC`) and the `be` executor (`BE`) are two fields, also with one holder. In team mode
+   `start-feature` step 4 asks only `Positions` and `GitHub tracking`. Each holder fills its own
+   fields at its phase start (`docs/team.md` → Position boundary → Roster per position). Keep
+   `PENDING` for every field not decided yet. `Execution mode` is always `PENDING` here: the start bundle
    asks it. Every executor field follows the Executor rule (flow §5 →
    Executor rule): never pre-filled, and a `PENDING` executor blocks execution.
 6. **Check** the plan against the checklist. Commit it (`docs(plan): <topic>`).
@@ -105,7 +111,7 @@ developer holds `ARC`.
     hand-off SHA, and it sets the rows to `contract-locked` with `Next: BE, FE` (the plan's
     tracks). Without contract tasks, the approval commit is the hand-off SHA, and it sets
     `contract-locked` itself. `ARC` hands the SHA to `BE` and `FE` with their holders' names.
-    Then `ARC` stops, unless the same holder also holds the next position
+    Then `ARC` stops. A holder of the next position gets the boundary question first
     (`docs/team.md` → Position boundary).
 
 ## Task rules

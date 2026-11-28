@@ -100,8 +100,10 @@ hypothesis.
 5. Write the plan mini (`feature-plan` → Plan mini, `feature-plan/templates/plan-mini.md`) on the `bugfix/`
    or `hotfix/` branch. Its `## Design` holds the capture, the failing test, and the root cause.
    T1 is the fix, with the failing test as its `Verification`. Then ask the Plan stop
-   (`feature-plan` → Plan mini): approval, and `Main executor` as a choice. Do not edit the
-   checkout before the answer. Inside `feature-execute`, skip this step: the plan's ledger row
+   (`feature-plan` → Plan mini): approval, and `Main executor` as a choice. Team mode: the
+   holder of every touched path writes the plan mini. When two holders own the paths, `ARC`
+   writes it and the Plan stop asks the holder choice for each track (`docs/team.md` →
+   Position boundary). Do not edit the checkout before the answer. Inside `feature-execute`, skip this step: the plan's ledger row
    holds the cause.
 
 **Service or code?** For a failure with Postgres, Redis, or BullMQ, separate the environment
