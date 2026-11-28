@@ -35,11 +35,12 @@ developer holds `ARC`.
    named another.
 5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
    Commit the plan mini alone as `docs(plan): <topic>`.
-   Commit the approved plan mini alone before the first commit that changes code (L347).
 6. Ask the Plan stop in one message (flow §5): the plan path, the board path, `Setujui plan?
    ya / revisi <apa>`, and `Main executor?` as a choice of the detected `agent:model` values
    (flow §5 → Executor rule). Never pre-fill the executor. Record both answers in
-   `## Execution Context`. Then start in mode 1. No doc review.
+   `## Execution Context`.
+   Commit the approved plan mini alone before the first commit that changes code (L347).
+   Then start in mode 1. No doc review.
 
 ## Full plan (Standard, Full)
 
