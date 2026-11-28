@@ -374,3 +374,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L344 | 2026-11-26 | tooling | Run bun run check:bun before bun install and the baseline; an older Bun cannot read bun.lock. | bun, pin, check:bun, bun.lock, lockfile, baseline, worktree, install, jose | active |
 | L345 | 2026-11-28 | database | Before a benchmark fixture fixes rows per key, measure that density on real data and cite it. | benchmark, fixture, density, fg_stocks, skew, real data, false candidate | active |
 | L346 | 2026-11-28 | backend | Before a design adds a writer of a shared table, list each existing writer's locks, foreign key locks included. | lock order, deadlock, for key share, for share, for update, foreign key, outlet_warehouses, link table, second writer | active |
+| L347 | 2026-11-28 | process | Commit the approved plan mini alone before the first commit that changes code. | plan-gate, approved, plan-mini, commit, order, bug-fix | active |
