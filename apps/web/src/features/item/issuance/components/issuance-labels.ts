@@ -1,4 +1,5 @@
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
+import { formatQuantity } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ItemIssuanceType } from "../issuance.service";
 
@@ -77,8 +78,5 @@ export const channelOptionLabel = (code: string, name: string) => `${code} — $
 
 /** An issuance quantity: whole for FG, up to 2 decimals for RM (BR5). Locale id-ID. */
 export function formatIssuanceQty(type: ItemIssuanceType, value: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: type === "rm" ? 2 : 0,
-  }).format(value);
+  return formatQuantity(value, type === "rm" ? 2 : 0);
 }
