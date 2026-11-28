@@ -19,6 +19,8 @@ Design decisions (`frontend-design` steps 1–8):
   action "Simpan" (DS-B01). No confirm: the change destroys no document (DS-M03).
 - Messages: success is a toast; a 400 or 422 goes to the field; a 403 is an error toast (DS-M01).
 
+Revision 2026-11-28 ([ux-flow](../ux-flow/ui.md), implemented): "Dipasok dari" has no "Ubah" and the dialog "Ubah Gudang Pemasok" is gone; "Outlet yang Disuplai" gets its own "Ubah" dialog. The rows below that name the "Dipasok dari" edit are history.
+
 ## Screen flow
 
 ```mermaid

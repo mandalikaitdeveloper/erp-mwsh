@@ -1,7 +1,7 @@
 # Warehouse UX and flow revision — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/warehouse/` and
-`apps/web/src/features/rbac/role/`. Every item below is `planned`: slice 1 (BR1–BR12) in [plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md); slice 2 (BR13–BR22) waits for its own plan.
+`apps/web/src/features/rbac/role/`. Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items (BR13–BR22) stay `planned` until their own plan.
 Slice 1 = BR1–BR12 (Daftar Gudang, Detail Gudang, supply). Slice 2 = BR13–BR22 (Peran Gudang,
 "Perlu Tindakan Saya", stepper, card "Menunggu", tab "Stock Opname").
 
@@ -44,7 +44,7 @@ Jabatan → Hak Akses (unchanged).
 
 | Route | Purpose | Read permission | Actions (permission) | Slice | Status |
 |---|---|---|---|---|---|
-| `/warehouse` | List report of the Warehouses | `warehouse:read` or `warehouse:read:<slug>` | Tambah Gudang (`warehouse:create` + `warehouse:read`), Hapus Gudang (`warehouse:delete` + `warehouse:read`), Pulihkan (`warehouse:restore` + `warehouse:read`) | 1 | planned |
+| `/warehouse` | List report of the Warehouses | `warehouse:read` or `warehouse:read:<slug>` | Tambah Gudang (`warehouse:create` + `warehouse:read`), Hapus Gudang (`warehouse:delete` + `warehouse:read`), Pulihkan (`warehouse:restore` + `warehouse:read`) | 1 | implemented |
 | `/warehouse/$slug` | Object page of one Warehouse | as above | see Elements | 1, 2 | planned |
 | `/warehouse/transfer` | Transfer list with "Perlu Tindakan Saya" | `warehouse:transfer:read` | unchanged | 2 | planned |
 | `/warehouse/transfer/$slug` | Transfer detail with stepper and card | any transfer key | unchanged keys (transfer `ui.md`) | 2 | planned |

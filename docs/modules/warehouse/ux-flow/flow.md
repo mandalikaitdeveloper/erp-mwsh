@@ -1,6 +1,6 @@
 # Warehouse UX and flow revision — Flows
 
-Every item is `planned`: slice 1 (BR1–BR12) in [plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md); slice 2 waits for its own plan. The transfer and opname state machines do not change (README BR19); see
+Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items stay `planned`. The transfer and opname state machines do not change (README BR19); see
 [transfer flow](../transfer/flow.md) and [stock-opname flow](../stock-opname/flow.md). This file adds
 the derived "next step" of each state, the "Perlu Tindakan Saya" filter, and the Outlet supply save.
 

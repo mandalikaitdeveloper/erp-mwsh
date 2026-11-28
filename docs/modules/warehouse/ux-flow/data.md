@@ -1,6 +1,6 @@
 # Warehouse UX and flow revision — Data
 
-No new table and no new column. Every item is `planned`: slice 1 (BR1–BR12) in [plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md); slice 2 waits for its own plan.
+No new table and no new column. Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items stay `planned`.
 
 ## Constraints
 
