@@ -35,8 +35,19 @@ export const resolveOutletLockPath = (kind: OutletUploadKindDTO, year: number, m
 export const ACTIVE_JSON_MAX_BYTES = 64 * 1024 * 1024;
 export type OutletSnapshot = { rows: OutletUploadRowDTO[]; revision: string };
 
-// Same bytes produce both the rows and the revision, so they can never describe different files.
-export const parseSnapshot = (bytes: Buffer, year: number, month: number): OutletSnapshot => {
+/**
+ * Validated snapshots by `<YYYY-MM>:<sha256 of the bytes>`, most recently used last (#518). The key
+ * holds the content hash, so changed bytes never hit an old entry; it holds the period, because the
+ * period check is part of the validation. Invalid bytes are never stored. 8 entries cover SALES and
+ * BARDAT for the safety-stock window with spare, about 34 MB at the 50,000-row cap.
+ */
+export const OUTLET_SNAPSHOT_CACHE_LIMIT = 8;
+const snapshotCache = new Map<string, OutletSnapshot>();
+
+/** Empties the snapshot cache. Tests call it between cases. */
+export const clearOutletSnapshotCache = (): void => { snapshotCache.clear(); };
+
+const validateSnapshot = (bytes: Buffer, year: number, month: number, revision: string): OutletSnapshot => {
     try {
         const raw: unknown = JSON.parse(bytes.toString("utf8"));
         const rows = OutletUploadRowSchema.array().min(1).max(OUTLET_UPLOAD_MAX_ROWS).parse(raw);
@@ -46,10 +57,32 @@ export const parseSnapshot = (bytes: Buffer, year: number, month: number): Outle
             if (seen.has(key) || row.date.slice(0, 7) !== periodStamp(year, month)) throw new StorageError("Integritas file JSON aktif tidak valid");
             seen.add(key);
         }
-        return { rows, revision: createHash("sha256").update(bytes).digest("hex") };
+        // Callers share a cached snapshot, so nobody may change it.
+        for (const row of rows) Object.freeze(row);
+        Object.freeze(rows);
+        return Object.freeze({ rows, revision });
     } catch {
         throw new StorageError("Integritas file JSON aktif tidak valid");
     }
+};
+
+// Same bytes produce both the rows and the revision, so they can never describe different files.
+export const parseSnapshot = (bytes: Buffer, year: number, month: number): OutletSnapshot => {
+    const revision = createHash("sha256").update(bytes).digest("hex");
+    const key = `${periodStamp(year, month)}:${revision}`;
+    const cached = snapshotCache.get(key);
+    if (cached) {
+        snapshotCache.delete(key);
+        snapshotCache.set(key, cached);
+        return cached;
+    }
+    const snapshot = validateSnapshot(bytes, year, month, revision);
+    snapshotCache.set(key, snapshot);
+    if (snapshotCache.size > OUTLET_SNAPSHOT_CACHE_LIMIT) {
+        const oldest = snapshotCache.keys().next().value;
+        if (oldest !== undefined) snapshotCache.delete(oldest);
+    }
+    return snapshot;
 };
 
 // Years outside the supported range are treated as absent without resolving any path.
