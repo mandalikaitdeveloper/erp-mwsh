@@ -63,7 +63,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (start bundle approved by the user, 2026-11-29)
 - Transport: orca (Main executor runs as an Orca worker in this checkout; this session coordinates)
 - Orchestrator: none (docs job; `orchestrator` is not for docs jobs)
 - Doc author: claude:opus-5-5
@@ -84,8 +84,8 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING` (#545 is the request issue)
+- Milestone: #48 (`team-flow-handoff`)
+- Issues: docs #547 (assignee `mikaeladityan`); request #545 moved into milestone #48
 - Branch cleanup: ask after merge (`delete_branch_on_merge` off)
 
 ## Discovery
