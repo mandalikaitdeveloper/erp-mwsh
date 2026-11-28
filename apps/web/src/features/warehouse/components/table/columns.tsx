@@ -42,7 +42,7 @@ export const WarehouseColumns = ({ sortBy, sortOrder, onSort, showActiveTransfer
         header: () => <SortableHeader label="GUDANG" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
         cell: ({ row }) => (
             <div className="flex min-w-0 flex-col">
-                <Link to="/warehouse/$slug" params={{ slug: row.original.slug }} className="text-sm font-bold leading-tight text-foreground hover:text-primary hover:underline">
+                <Link to="/warehouse/$slug" params={{ slug: row.original.slug }} className="text-sm font-bold leading-tight text-primary underline-offset-4 hover:underline">
                     {row.original.name}
                 </Link>
                 <span className="font-mono text-[10px] text-muted-foreground">{row.original.slug}</span>
