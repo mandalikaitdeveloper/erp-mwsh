@@ -264,14 +264,14 @@ describe("StockOpnameList", () => {
         hookMocks.queryResult.meta = { items: [], total: 0, page: 1, take: 25, view_counts: undefined };
         renderList();
         expect(screen.getByText("Tidak ada stock opname yang menunggu tindakan Anda.")).toBeDefined();
-        expect(screen.queryByText("Belum ada stock opname. Buat plan pertama.")).toBeNull();
+        expect(screen.queryByText("Belum ada stock opname. Rencanakan opname pertama.")).toBeNull();
     });
 
     it("shows distinct empty states for no opname yet vs filtered empty (DS-G06)", () => {
         hookMocks.queryResult.data = [];
         hookMocks.queryResult.meta = { items: [], total: 0, page: 1, take: 25, view_counts: undefined };
         const { unmount } = renderList();
-        expect(screen.getByText("Belum ada stock opname. Buat plan pertama.")).toBeDefined();
+        expect(screen.getByText("Belum ada stock opname. Rencanakan opname pertama.")).toBeDefined();
         unmount();
 
         hookMocks.listState.hasActiveFilters = true;

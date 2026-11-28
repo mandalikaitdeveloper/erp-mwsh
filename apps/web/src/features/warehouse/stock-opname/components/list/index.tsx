@@ -205,7 +205,7 @@ export function StockOpnameList() {
                     ) : (
                         <>
                             <p className="text-sm font-bold text-foreground">
-                                Belum ada stock opname. Buat plan pertama.
+                                Belum ada stock opname. Rencanakan opname pertama.
                             </p>
                             <p className="text-xs text-muted-foreground">
                                 Buat rencana stock opname untuk menjadwalkan perhitungan fisik gudang.
