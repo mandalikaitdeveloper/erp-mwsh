@@ -13,6 +13,7 @@ import {
 import { buildCases, DEEPEST_ACTIVITY_PAGE, TAKE, type FlowCase, type FlowId, type PlannedRequest } from "./flows.js";
 import { requireGuardedTarget, type BenchTarget } from "./guard.js";
 import { summarizeLatencies } from "./stats.js";
+import type { Transport } from "./transport.js";
 
 export const DEFAULT_LEVELS = [1, 10, 25];
 export const DEFAULT_WARMUP = 20;
@@ -78,6 +79,7 @@ export type RunResult = {
     started_at: string;
     finished_at: string;
     target: { host: string; port: number; database: string };
+    transport: Transport;
     load_generator: string;
     stored: FixtureCounts;
     parents: LoadResult["parents"];
@@ -105,7 +107,20 @@ export type RunOptions = {
     serverMemory?: () => Promise<number | null>;
     /** Replaces the four flows. Used by tests that need a failing request. */
     cases?: FlowCase[];
+    /** Flow or case ids to keep (`--cases`). Undefined keeps every case. */
+    only?: string[];
+    /** Base URL of the API child (`--transport http`). Undefined sends through `app.request` in this process. */
+    baseUrl?: string;
 };
+
+/** Keeps the cases whose flow or case id is named, in their order. An unknown id throws (ADR 0020 §7). */
+export function selectCases(cases: FlowCase[], only: string[] | undefined): FlowCase[] {
+    if (!only) return cases;
+    const known = new Set(cases.flatMap((flowCase) => [flowCase.flow, flowCase.id]));
+    const unknown = only.filter((id) => !known.has(id));
+    if (unknown.length > 0) throw new Error(`Unknown --cases id: ${unknown.join(", ")}`);
+    return cases.filter((flowCase) => only.includes(flowCase.flow) || only.includes(flowCase.id));
+}
 
 /**
  * Runs `total` tasks with at most `limit` in flight (C05). A task gets its index 0..total-1.
@@ -196,16 +211,21 @@ export class LockSampler {
 export type Sent = { status: number; ms: number; text: string };
 type AppLike = { request: (path: string, init: RequestInit) => Response | Promise<Response> };
 
-/** Sends a planned request through `app.request` with the token of the benchmark account. */
-export async function createSender(fixtures: LoadResult): Promise<(planned: PlannedRequest) => Promise<Sent>> {
-    const { default: app } = (await import("../../src/app.js")) as { default: AppLike };
+/**
+ * Sends a planned request with the token of the benchmark account: through `app.request` in this
+ * process, or with `fetch` to the API child when `baseUrl` is set (ADR 0020 §6).
+ */
+export async function createSender(fixtures: LoadResult, baseUrl?: string): Promise<(planned: PlannedRequest) => Promise<Sent>> {
     const { encryptAccess } = await import("../../src/lib/paseto.js");
     const token = await encryptAccess({
         sub: fixtures.account_id, role: "bench-reader", perms: [...BENCH_PERMISSIONS], is_system: false, email: fixtures.account_email,
     });
+    const request: AppLike["request"] = baseUrl
+        ? (path, init) => fetch(`${baseUrl}${path}`, init)
+        : ((await import("../../src/app.js")) as { default: AppLike }).default.request;
     return async (planned) => {
         const started = performance.now();
-        const response = await app.request(planned.path, {
+        const response = await request(planned.path, {
             method: planned.method,
             headers: { Authorization: `Bearer ${token}`, ...(planned.body ? { "content-type": "application/json" } : {}) },
             ...(planned.body ? { body: JSON.stringify(planned.body) } : {}),
@@ -234,7 +254,7 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
     const levels = options.levels ?? DEFAULT_LEVELS;
     const warmup = options.warmup ?? DEFAULT_WARMUP;
     const measured = options.measured ?? DEFAULT_MEASURED;
-    const send = await createSender(fixtures);
+    const send = await createSender(fixtures, options.baseUrl);
     const pool = new Pool({ connectionString: target.databaseUrl, max: 2 });
     const checks: CheckResult[] = [];
     const startedAt = new Date();
@@ -352,7 +372,8 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
     };
 
     try {
-        const cases = options.cases ?? buildCases({ fg_count: fixtures.fg_count, hot: fixtures.hot, current_month: fixtures.current_month });
+        const allCases = options.cases ?? buildCases({ fg_count: fixtures.fg_count, hot: fixtures.hot, current_month: fixtures.current_month });
+        const cases = selectCases(allCases, options.only);
         const stored = await countFixtureRows(pool);
 
         const deepest = await send({ method: "GET", path: `/api/app/activity-logs?take=${TAKE}&page=${DEEPEST_ACTIVITY_PAGE}` });
@@ -361,12 +382,13 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
             deepest.status === 200 && beyond.status === 422, `page ${DEEPEST_ACTIVITY_PAGE}: ${deepest.status}, page ${DEEPEST_ACTIVITY_PAGE + 1}: ${beyond.status}`);
 
         // AC7: parallel postings on the hot item, each with its own key.
-        const hotRequest = cases.find((c) => c.id === "stock-write:hot-item");
+        // The integrity run always posts on the hot item, also when --cases leaves the write flow out.
+        const hotRequest = allCases.find((c) => c.id === "stock-write:hot-item");
         const postings = options.integrityPostings ?? 20;
         const integrityBefore = { balance: await balance(), movements: await movements() };
         let integrityOk = 0;
         await runBoundedPool(postings, postings, async (index) => {
-            const sent = await send((hotRequest ?? cases[0] as FlowCase).request(index));
+            const sent = await send((hotRequest ?? allCases[0] as FlowCase).request(index));
             if (isSuccess(sent.status)) integrityOk += 1;
         });
         const integrity: IntegrityResult = {
@@ -392,7 +414,10 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
         return {
             size: Math.max(...sizes), started_at: startedAt.toISOString(), finished_at: new Date().toISOString(),
             target: { host: target.host, port: target.port, database: target.database },
-            load_generator: "same Bun process as the API (app.request)",
+            transport: options.baseUrl ? "http" : "in-process",
+            load_generator: options.baseUrl
+                ? "separate Bun process; the API runs in a child process on 127.0.0.1 (fetch)"
+                : "same Bun process as the API (app.request)",
             stored, parents: fixtures.parents, hot: fixtures.hot, current_month: fixtures.current_month,
             levels, warmup, measured, cases: caseResults, checks, integrity,
             server_memory_note: options.serverMemory ? "PostgreSQL processes of the local instance (ps, sum of rss)" : "n/a: BENCH_PGDATA is not set, so the PostgreSQL pid is unknown",

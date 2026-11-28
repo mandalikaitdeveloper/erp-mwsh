@@ -45,7 +45,7 @@ function makeRun(size: number, options: { explain?: (id: string) => ExplainRecor
     })));
     const run: RunResult = {
         size, started_at: "2026-11-25T01:00:00.000Z", finished_at: "2026-11-25T01:30:00.000Z",
-        target: { host: "localhost", port: 5440, database: "flamboyan_bench_test" }, load_generator: "same Bun process as the API (app.request)",
+        target: { host: "localhost", port: 5440, database: "flamboyan_bench_test" }, transport: "in-process", load_generator: "same Bun process as the API (app.request)",
         stored: { logging_activities: size, stock_movements: size, fg_stocks: size, fg_issuances: size },
         parents: { finish_goods: 2000, warehouses: 20, outlets: 150, accounts: 200 },
         hot: { fg_id: "bench-fg-0000", fg_slug: "bench-fg-0000", location_id: "bench-loc-000", location_slug: "bench-wh-000" },
