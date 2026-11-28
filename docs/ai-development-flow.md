@@ -142,10 +142,13 @@ An urgent change is a feature, refactor, or bugfix that must reach production be
 2. Write the line `Urgent: <reason> (user, <date>)` in the plan and in the PR body.
 3. Use the `hotfix/` prefix and start the branch from `main`. Keep the entry skill, tier, and
    gates of the change's own job type (§2.0 table).
-4. The branch holds no commit that exists only on `staging`. Check:
-   `git rev-list origin/main..origin/staging | grep -cxFf <(git rev-list origin/main..HEAD)` prints `0`.
-5. Work that started from `staging` moves its own commits onto `main` first:
-   `git rebase --onto origin/main <old base>`. Then rerun the verify skill of its tier.
+4. The branch holds no `staging`-only work. Both checks print `0` and exit 0:
+   - same commits: `comm -12 <(git rev-list origin/main..origin/staging | sort) <(git rev-list origin/main..HEAD | sort) | wc -l`
+   - same patches (a cherry-pick): `git cherry HEAD origin/staging origin/main | awk '/^-/{n++} END{print n+0}'`
+5. Work that started from `staging` moves its own commits onto `main` first. `<old base>` is the
+   parent of the first commit of the change. Check that `git log --oneline <old base>..HEAD`
+   lists only commits of the change. Then run `git rebase --onto origin/main <old base>`, rerun
+   the checks of item 4, and rerun the verify skill of its tier.
 6. The urgent change skips only the QA on the staging server. Every other gate of its tier applies.
 7. After the merge, open the back-merge PR from `main` into `staging` on the same day.
 8. Avoid a migration on this path. If one is needed, the plan names it. Rehearse the next release
