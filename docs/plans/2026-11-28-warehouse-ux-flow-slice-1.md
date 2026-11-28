@@ -126,9 +126,9 @@ does not change), no new permission key.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #45
+- Issues: contract #521, be #522, fe #523, docs #524, qa #525
+- Branch cleanup: ask after merge (repo keeps merged branches, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
