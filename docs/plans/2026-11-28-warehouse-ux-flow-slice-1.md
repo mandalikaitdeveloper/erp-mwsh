@@ -1,0 +1,140 @@
+# Plan: warehouse ux-flow, slice 1 (master and supply)
+
+Date: 2026-11-28 · Branch: `feature/warehouse-ui-flow` (flow §2.0) · Tier: Full
+Modules: [warehouse/ux-flow](../modules/warehouse/ux-flow/README.md) (also [supply](../modules/warehouse/supply/README.md))
+
+## Change brief
+
+- What: Daftar Gudang gets the operational columns, name sort, and supply and transfer counts (BR1,
+  BR2, BR5). Detail Gudang keeps only "Hapus" in the header and edits each piece of data in one section
+  of the tab Informasi, with a clearer form (BR3, BR4, BR6). "Dipasok dari" becomes read only (BR7).
+  "Outlet yang Disuplai" becomes editable from Detail Gudang through a new endpoint (BR8–BR12).
+- Why: the live walkthrough of 2026-11-28 (README → Problem and impact) and the user answers R1–R2.
+- Docs: [ui.md](../modules/warehouse/ux-flow/ui.md) (Daftar Gudang, Detail Gudang header, tab
+  Informasi, Dialog Ubah Data Gudang, tab Jaringan Pasokan, Dialog Ubah Outlet yang Disuplai),
+  [api.md](../modules/warehouse/ux-flow/api.md) C1–C3, [flow.md](../modules/warehouse/ux-flow/flow.md)
+  → Outlet supply save and Lock order, [data.md](../modules/warehouse/ux-flow/data.md).
+- No schema change: the inspected model is `OutletWarehouse` (`apps/api/prisma/schema.prisma`, primary key
+  `(outlet_id, warehouse_id)`, `priority`); `data.md` → Constraints explains why no index is added.
+- Non-goals: slice 2 (BR13–BR22: Peran Gudang, "Perlu Tindakan Saya", stepper, tab Stock Opname) gets
+  its own plan and PR after this one. No change of the transfer or opname server flow.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo: one holder in every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-28), ui.md requirements written | ARC |
+| ARC | Mikael Aditya N | T4–T6, T17–T18 | Start bundle approved; contract SHA with the shared gate green; records committed | BE, FE; after T17: QA |
+| BE | Mikael Aditya N | T7–T11 | be tasks in the ledger, affected tests and API type check green, security evidence, CODE track review APPROVED, merged | ARC (records) |
+| FE | Mikael Aditya N | T12–T16 | fe tasks in the ledger, affected tests and web type check green, security evidence, CODE track review APPROVED, merged | ARC (records) |
+| QA | Mikael Aditya N | T19–T22 | CODE branch review APPROVED, QA report PASS (live QA in the Orca browser), sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/warehouse/ux-flow/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-28 (commit `7f816dd97`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR1–BR12 has an AC, rejecting rules have a negative AC, every ui.md element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Design commits `962817b88`, `715a1e89d`; DESIGN review APPROVED r2; next ARC | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/warehouse/warehouse.schema.ts`, `packages/shared/src/warehouse/warehouse.outlet-supply.schema.test.ts` (new), `packages/shared/src/warehouse/warehouse.supply-summary.schema.test.ts` (new) | `backend-endpoint`, `backend-testing` | H01, H06, H07 | One contract-lock commit, no migration (see N1). `cd packages/shared && bun test src/warehouse/warehouse.outlet-supply.schema.test.ts src/warehouse/warehouse.supply-summary.schema.test.ts` (fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist, every endpoint has a consumer (ui.md), every AC1–AC14 maps to a Verification | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in Execution Context; next BE and FE | T4, T5 |
+| T7 | be | BE | endpoint | `apps/api/src/modules/application/warehouse/warehouse.service.ts`, `warehouse.controller.ts`, `apps/api/src/test/warehouse/warehouse.supply-summary.routes.test.ts` (new) | `backend-endpoint`, `backend-database`, `backend-testing` | H06, D09, S05, A04 | `bun run --cwd apps/api test src/test/warehouse/warehouse.supply-summary.routes.test.ts` (fails first): AC2 counts, AC3 no `active_transfer_count` without `warehouse:transfer:read`, a scoped reader sees partner counts, one query batch per page (N2); `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/warehouse/outlet-supply/outlet-supply.{schema,service,controller,route}.ts` (new), `apps/api/src/modules/application/warehouse/warehouse.route.ts` (mount), `apps/api/src/test/warehouse/outlet-supply/outlet-supply.routes.test.ts` (new), `apps/api/src/test/warehouse/outlet-supply/outlet-supply.service.test.ts` (new) | `backend-endpoint`, `backend-auth`, `backend-database`, `backend-testing` | S01, S02, S05, D03, D12, D14, A02, A04 | `bun run --cwd apps/api test src/test/warehouse/outlet-supply/` (fails first): 401; 403 without `outlet:update` (AC13) and with `warehouse:read:<slug>` (AB1); 404 outside scope; 422 duplicate slug; 400 for a non-FG or trashed Warehouse, a missing Outlet, a last supplier (AC11), a twenty-first supplier (AC12); AC10 priorities after add and remove; AC14 cases (a) and (b) and AB4 as held-lock races with no deadlock (N3); the activity log row; `bun run --cwd apps/api typecheck` | T6 |
+| T9 | be | BE | shared contract, service | `packages/shared/src/warehouse/warehouse.schema.ts`, `packages/shared/src/warehouse/warehouse.supply.schema.test.ts`, `apps/api/src/modules/application/warehouse/warehouse.service.ts`, `apps/api/src/test/warehouse/warehouse.supply.routes.test.ts`, `apps/api/src/test/warehouse/warehouse.supply.service.test.ts`, `apps/api/src/test/warehouse/warehouse.supply.activity.test.ts` | `backend-endpoint`, `backend-testing` | H06, L246, L216 | Runs on `feature/warehouse-ui-flow` after the be and fe merges (N4). Each test of the removed field moves to `supplies_to_warehouse_slugs` with the same assertion; AC9: a request with `supplied_from_warehouse_slugs` answers 200 and changes no relation (fails first). `bun run --cwd packages/shared gate`; `bun run --cwd apps/api test src/test/warehouse/`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T8, T14 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; evidence file `docs/reviews/2026-11-28-warehouse-ux-flow-slice-1-be-security.md`; ledger row `self-review BE` | T7, T8 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | CODE track review APPROVED (codex gpt-6-luna medium); merged into `feature/warehouse-ui-flow`; next ARC | T10 |
+| T12 | fe | FE | ui, route | `apps/web/src/features/warehouse/components/index.tsx`, `components/table/columns.tsx`, `components/table/row-actions.tsx`, `apps/web/src/features/warehouse/use.warehouse.ts`, `apps/web/src/app/(application)/warehouse/index.tsx`, `apps/web/src/test/warehouse/components/warehouse-list.test.tsx` (new or extended), `apps/web/src/test/warehouse/use.warehouse.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-testing` | DS-G02, DS-G03, DS-G04, DS-G06, FD04 | `bun run --cwd apps/web test:ui src/test/warehouse/components/warehouse-list.test.tsx` (fails first): AC1 order and hidden columns (N5), AC2 rendered counts, AC3 no Transfer aktif column, AC6 row menu without "Ubah Gudang"; `bun run --cwd apps/web test:logic src/test/warehouse/use.warehouse.test.tsx` (default sort name asc); `bun run --cwd apps/web typecheck` | T6 |
+| T13 | fe | FE | ui, form | `apps/web/src/features/warehouse/components/detail.tsx`, `components/detail-header.tsx`, `components/warehouse-info-section.tsx`, `components/warehouse-form-dialog.tsx`, `apps/web/src/test/warehouse/components/` (detail header, info section, form dialog tests) | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-F04, DS-O01, DS-O02, DS-B01, DS-W01, FS01 | `bun run --cwd apps/web test:ui src/test/warehouse/components/` (fails first): AC4 header without "Ubah", "Toleransi SO" without link, one "Ubah" per Informasi section; AC5 no "Ubah" for a reader; AC7 empty address and coordinates show no sample value, Tipe as checkboxes, Peran Stok as radios with the effect line; `bun run --cwd apps/web typecheck` | T6 |
+| T14 | fe | FE | api-client, form, ui | `apps/web/src/features/warehouse/outlet-supply/outlet-supply.service.ts`, `outlet-supply.queries.ts`, `use.outlet-supply.ts`, `components/outlet-supply-dialog.tsx` (all new), `apps/web/src/features/warehouse/components/warehouse-network-section.tsx`, `components/warehouse-supply-dialog.tsx`, `apps/web/src/features/warehouse/warehouse.schema.ts`, `apps/web/src/features/warehouse/use.warehouse.ts`, `apps/web/src/test/warehouse/outlet-supply/` (new: service, hook, dialog tests), `apps/web/src/test/warehouse/components/warehouse-network-section.test.tsx`, `apps/web/src/test/warehouse/warehouse.schema.test.ts` | `frontend-api-client`, `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FA02, FQ02, FS01, FT02, DS-O02, DS-M01 | `bun run --cwd apps/web test:logic src/test/warehouse/outlet-supply/outlet-supply.service.test.ts src/test/warehouse/outlet-supply/use.outlet-supply.test.tsx` (fails first, exact `apiFetch` call list); `bun run --cwd apps/web test:ui src/test/warehouse/outlet-supply/ src/test/warehouse/components/warehouse-network-section.test.tsx`: AC8 no "Ubah" on "Dipasok dari" and the muted line, AC10 dialog sends `outlet_slugs`, AC11 400 at the field, AC12 no "Ubah" for an RM Warehouse, AC13 hidden without `outlet:update`; the form no longer sends `supplied_from_warehouse_slugs`; `bun run --cwd apps/web typecheck`; `bun run check:parity` (warnings only); each ui.md `Elements` row of these screens and each permission matrix line checked against the components (L230) | T6 |
+| T15 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; evidence file `docs/reviews/2026-11-28-warehouse-ux-flow-slice-1-fe-security.md`; ledger row `self-review FE` | T12, T13, T14 |
+| T16 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review APPROVED (codex gpt-6-luna medium); merged into `feature/warehouse-ui-flow`; next ARC | T15 |
+| T17 | docs | ARC | docs | `docs/modules/warehouse/ux-flow/` (BR1–BR12, AC1–AC14 `implemented`), `docs/modules/warehouse/supply/README.md` and `ui.md` (BR3 change, "Dipasok dari" read only), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (new endpoint; field removed) | `module-documentation` | – | links resolve; slice 1 statuses `implemented`, slice 2 stays `planned`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T9, T11, T16 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T17 |
+| T19 | qa | QA | black box | `docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC14 with negative, boundary, and permission cases; live QA in the Orca browser split pane on the local `flamboyan_whui` database; every row PASS | T18 |
+| T20 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR12 with `path:line` and its test; both evidence files PASS; CODE branch review APPROVED | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round APPROVED | T19, T20 |
+| T22 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop | T21 |
+
+Notes (decisions a skill template cannot show):
+
+- N1 (T4): additive only (L212). `ResponseWarehouseSchema` gains an optional `supply_summary` object
+  (`supplied_from_count`, `supplies_to_count`, `outlet_count`, optional `active_transfer_count`; integers ≥ 0).
+  New `RequestWarehouseOutletSupplySchema` (`outlet_slugs`: 0–500 trimmed slugs, no duplicate, message
+  "Outlet tidak boleh duplikat") and its DTO type. `UpdateWarehouseSchema` keeps
+  `supplied_from_warehouse_slugs` until T9 (L246: both tracks consume it today).
+- N2 (T7): present code `apps/api/src/modules/application/warehouse/warehouse.service.ts` list → add one
+  `groupBy` per source (`warehouse_supplies` by supplier, by receiver; `outlet_warehouses` by warehouse with a
+  not-deleted Outlet; `stock_transfers` by source and by destination with status not in `COMPLETED`,
+  `CANCELLED`) for the ids of the page, then map. The controller passes whether the actor holds
+  `warehouse:transfer:read` (or is a system position); without it the transfer queries do not run.
+- N3 (T8): lock order of `flow.md` → Lock order: Warehouse `FOR SHARE`, then the touched Outlet rows
+  `FOR UPDATE` in sorted id order (one statement), then read the rows of those Outlets, then rewrite each
+  touched Outlet (`deleteMany` + `createMany`, priority = position + 1, old order = priority, Warehouse
+  name, slug). The service writes `outlet_warehouses` with its own queries; it imports nothing from
+  `modules/application/outlet/` (A02, archunit S1). Held-lock tests hold the Outlet row lock in a separate
+  transaction to force the order.
+- N4 (T9): T9 runs after the O7 merge of both tracks, on the feature branch, as a fix dispatch to the be
+  owner. T14 removes every web use of `supplied_from_warehouse_slugs` first, so the shared removal
+  type-checks in both apps.
+- N5 (T12): `DataTable` takes the default visibility from `externalState.columnVisibility` as the initial
+  local-storage value (`apps/web/src/components/ui/table/data.tsx:146-150`). Pass
+  `{ address: false, created_at: false, updated_at: false }`; no change to the shared table component. A
+  saved setting keeps its choice (ui.md).
+- N6 (T14): the Outlet options read goes through `outlet-supply.service.ts` (`GET /api/app/outlet?take=500`);
+  no import of `features/outlet/*.service.ts` (no cross-feature service import). The button needs
+  `warehouse:read`, `warehouse:update`, and `outlet:update` (`hasAll`), and the options need `outlet:read`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet (ARC) | `feature/warehouse-ui-flow` | `packages/shared/src/warehouse/` | `apps/web/`, `apps/api/src/`, `apps/api/prisma/` |
+| be | claude:haiku (BE) | `feature/warehouse-ui-flow-be` | `apps/api/src/modules/application/warehouse/` (master service and controller, `outlet-supply/`, the mount in `warehouse.route.ts`), `apps/api/src/test/warehouse/`; after the merge (T9 only): `packages/shared/src/warehouse/warehouse.schema.ts`, `warehouse.supply.schema.test.ts` | `apps/web/`, `apps/api/src/modules/application/outlet/`, `apps/api/prisma/` |
+| fe | claude:haiku (FE) | `feature/warehouse-ui-flow-fe` | `apps/web/src/features/warehouse/` (components, `outlet-supply/`, `warehouse.schema.ts`, `use.warehouse.ts`), `apps/web/src/app/(application)/warehouse/index.tsx`, `apps/web/src/test/warehouse/` | `apps/api/`, `packages/`, `apps/web/src/components/ui/` |
+| docs | orchestrator (ARC) | `feature/warehouse-ui-flow`, after the merges | `docs/modules/warehouse/ux-flow/`, `docs/modules/warehouse/supply/`, `docs/prd/README.md`, the Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session (QA) | `feature/warehouse-ui-flow`, after the records commit | `docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md`, its review records, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No §6.3 wiring file changes: no new top-level route in `app.routes.ts`, no new web route (the route tree
+does not change), no new permission key.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: orca
+- Orchestrator: claude:claude-opus-5-5 (this session)
+- Doc author: claude:claude-opus-5-5
+- Doc reviewer: codex:gpt-6-luna, effort high
+- Main executor (contract): claude:sonnet
+- Parallel executors: be = claude:haiku; fe = claude:haiku (user choice 2026-11-28; risk noted: Haiku FE 2026-10-19 wrote placeholder tests; the orchestrator reads every test file)
+- Code reviewer: codex:gpt-6-luna, effort medium; fallback agy:gemini-4-hydrogen-high (probe in O3)
+- Review cap: 5 per stage (Full)
+- Finish: push + draft PR + CI check (CI is blocked by billing since 2026-11-11; read the annotation first)
+- GitHub tracking: yes
+- Team mode: solo
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: `docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md` (README QA scope, AC1–AC14 and BR1–BR12 for this slice)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: be needs a dev and a test database and a free `REDIS_DB`; contract and fe need none)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| roster | – | claude:claude-opus-5-5 | – | `start-feature` step 4, orchestrator O0 | – | transport orca (Orca 1.4.279); CLIs claude 2.1.326, codex 0.172.0, agy 1.5.18, opencode 2.4.2 |
+| self-review SA | – | claude:claude-opus-5-5 | 7f816dd97 | `feature-discovery` Definition of Ready, `feature-design` part A | – | every BR has an AC; rejecting rules have negative ACs; every ui.md element names its source |
+| DESIGN r1 | – | codex:gpt-6-luna high | 962817b88 | Orca worker, review worktree | 0 | REVISE: F1 high (lock order), F2 medium (AC14); both accepted, fixed in 715a1e89d; `docs/reviews/2026-11-28-warehouse-ux-flow-design-r1.md` |
+| DESIGN r2 | – | codex:gpt-6-luna high | 715a1e89d | Orca worker, delta | 0 | APPROVED (restated verdict line); `docs/reviews/2026-11-28-warehouse-ux-flow-design-r2.md` |
+| design change | – | claude:claude-opus-5-5 | 5e76364d0 → (plan commit) | – | – | `UNIQUE (outlet_id, priority)` dropped: `apps/api/src/test/integration/outlet.routes.test.ts:79-82` proves the equal-priority tie-break of `apps/api/src/modules/integration/outlet/outlet.service.ts:14`; reviewed in the PLAN review as a design delta |

@@ -219,7 +219,7 @@ QA scope: report needed: black box AC1–AC29 (screens and endpoints change), wh
 | S05 | `supply_summary`, `next_steps`, `my_tasks`, and the badge counts use `warehouseScopeOf` and the existing list scope | AB2, AB3; transfer BR28, BR31; opname BR1 |
 | D11 | `outlet_warehouses` rows of a touched Outlet are replaced (hard delete of links); activity log on the Warehouse | Same as the Outlet update (`outlet.service.ts:194-203`) |
 | D12, D14 | Lock the Warehouse row `FOR SHARE`, then the touched Outlet rows `FOR UPDATE` in sorted id order, then read and check (`flow.md` → Lock order) | The Outlet update locks the same Outlet row (`outlet.service.ts:180`) and its foreign key inserts take `FOR KEY SHARE` on the Warehouse; `FOR SHARE` is compatible with it, so the two writers cannot deadlock (DESIGN review r1 F1); BR12, AB4 |
-| D (constraint) | `UNIQUE (outlet_id, priority)` + `CHECK (priority >= 1)` on `outlet_warehouses`, after a renumber in the same migration | BR9, BR12 (`data.md`) |
+| D (constraint) | No database constraint for the 1..n priorities; both writers hold the Outlet row lock and rewrite the full list | A `UNIQUE (outlet_id, priority)` index would break the documented tie-break of the integration supplier read (`data.md` → Constraints) |
 | D10 | `outlet_slugs` at most 500 per request | Bounded request (S22); the option list reads at most 500 |
 | P (N+1) | `supply_summary` uses one grouped query per source for the page; `my_tasks` is one SQL filter; `next_steps` of a list row is computed from rows loaded in the same query batch | No `await` in a loop over rows |
 | A02 | Count and filter functions in `transfer.shared.ts` and `stock-opname.shared.ts`; the count endpoint in the `warehouse` module imports them | Same top-level feature; archunit S1 allows it |
@@ -279,8 +279,10 @@ QA scope: report needed: black box AC1–AC29 (screens and endpoints change), wh
   `my_tasks` filter. (user)
 - Q: Where is Peran Gudang in the Role editor? → A: in the panel Gudang, after Cakupan and Level; the
   step "Aksi transfer" and the opname level control go away. (user)
-- Decision (author): `outlet_warehouses` gets `UNIQUE (outlet_id, priority)` and `CHECK (priority >= 1)`
-  after a renumber that keeps the order (`data.md`). Reason: two writers now change the priorities.
+- Decision (author, revised after the DESIGN review): no `UNIQUE (outlet_id, priority)` index and no
+  migration. Reason: `apps/api/src/test/integration/outlet.routes.test.ts:79-82` writes equal priorities on
+  purpose to prove the tie-break "priority, then name, then slug" of the integration supplier read; the
+  index would make that order unreachable. The Outlet row lock and the full rewrite keep 1..n (AC14, AB4).
 - Decision (author): the Stock Opname list gets the query value `view=active` for the tab Stock Opname
   of Detail Gudang. Reason: the existing `status` filter takes one status; the active state has three.
 - ASSUMPTION A1: the Warehouse update request drops `supplied_from_warehouse_slugs`. The schema is a

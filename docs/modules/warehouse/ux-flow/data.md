@@ -2,20 +2,20 @@
 
 No new table and no new column. Every item is `planned`.
 
-## Changed constraint (slice 1)
+## Constraints
 
-| Table | Change | Reason | Migration |
-|---|---|---|---|
-| `outlet_warehouses` | `UNIQUE (outlet_id, priority)` and `CHECK (priority >= 1)` | BR9, BR12: the priorities of one Outlet are 1..n with no duplicate. Two writers now change them (Outlet form, Detail Gudang) | One data-preserving migration: first renumber each Outlet's rows by `ROW_NUMBER() OVER (PARTITION BY outlet_id ORDER BY priority, warehouse_id)`, then add the index and the CHECK |
+No schema change. The invariant "the priorities of one Outlet are 1..n with no gap or duplicate"
+(BR9, BR12) is kept by its two writers, not by a database constraint:
 
-The renumber keeps the existing order. On data written only by the Outlet service (priority =
-position + 1) it changes no row. Rehearse the migration on a clone of the production data before
-deploy; only `migrate deploy` runs in production.
+- Both writers (the Outlet update, `outlet.service.ts:194-203`, and the Detail Gudang save, `flow.md`)
+  hold the Outlet row `FOR UPDATE` and rewrite the whole list of that Outlet with priority = position + 1.
+- AC14 and AB4 prove it with held-lock tests.
 
-Grep before the migration (L137, L290): `outlet_warehouses` and `outletWarehouse` in
-`apps/api/prisma/seed.ts`, `apps/api/prisma/seed-data/outlet-warehouses.json`, `scripts/`, and the
-test fixtures. A fixture that writes two rows of one Outlet with the same priority fails after the
-index; the plan lists each one.
+A `UNIQUE (outlet_id, priority)` index was considered and dropped (design session, after the DESIGN
+review): the integration Outlet supplier read sorts by priority, then name, then slug
+(`apps/api/src/modules/integration/outlet/outlet.service.ts:14`), and its route test
+writes two rows with the same priority to prove that tie-break (`apps/api/src/test/integration/outlet.routes.test.ts:79-82`,
+`:227-233`). An index would make that documented order unreachable and remove the test case.
 
 ## Derived fields (no storage)
 

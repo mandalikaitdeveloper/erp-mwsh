@@ -99,14 +99,16 @@ that conflicts with `FOR KEY SHARE`. Cases:
 | Detail Gudang W saves O | Soft delete or type change of W (`FOR UPDATE` W) | One waits for the other on W before any Outlet lock; the soft delete then sees the new rows (supply BR5 guard) |
 5. Read the `outlet_warehouses` rows of those Outlets after the lock. Refuse with 400, naming each
    Outlet, when a removal leaves 0 rows or an addition makes 21 rows (BR10).
-6. Per touched Outlet, compute its next list: the old order without this Warehouse when removed;
+6. Per touched Outlet, compute its next list. The old order is the order of the integration supplier
+   read: priority, then Warehouse name, then slug (it also orders equal priorities of old rows). The next
+   list is the old order without this Warehouse when removed;
    the old order plus this Warehouse at the end when added. Write each touched Outlet with
    `deleteMany` of its rows and one `createMany` with priority = position + 1 (the Outlet update
    does the same). Unchanged Outlets are not written.
 7. Activity log on the Warehouse; return the detail.
 
-No step reads outside the transaction after the lock. The `UNIQUE (outlet_id, priority)` index
-(`data.md`) refuses a duplicate priority that a bug could write.
+No step reads outside the transaction after the lock. No database constraint backs the 1..n order
+(`data.md` → Constraints); the lock and the full rewrite keep it.
 
 ## Supply relation, one direction (BR7)
 
