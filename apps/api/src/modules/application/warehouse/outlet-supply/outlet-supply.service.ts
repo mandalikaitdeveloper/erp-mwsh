@@ -8,7 +8,7 @@ import type { ResponseWarehouseDTO } from "../warehouse.schema.js";
 // Outlet supply save of Detail Gudang (ux-flow BR8-BR12, flow.md → Outlet supply save, Lock order).
 // Lock order: Warehouse FOR SHARE, then the Outlet rows FOR UPDATE in one sorted statement (D14).
 
-// BR10: an Outlet holds at most 20 supplying Warehouses (outlet.schema.ts, supply_warehouse_slugs max 20).
+// BR10: an Outlet holds at most 20 supplying Warehouses; this save refuses the twenty-first (docs/modules/warehouse/ux-flow BR10).
 const MAX_SUPPLIERS_PER_OUTLET = 20;
 // Outlet links one Warehouse can hold; above the cap the save refuses (D10, S22). Same bound as the Warehouse supply save.
 const MAX_OUTLET_LINKS = 1000;
