@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/api";
 import type {
+    RequestOutletCreateDTO,
     RequestOutletDTO,
     ResponseOutletDTO,
     QueryOutletDTO,
@@ -36,7 +37,7 @@ export const detail = (slug: string): Promise<ResponseOutletDTO> =>
     apiFetch(`${BASE}/${slug}`);
 
 // ─── WRITE ─────────────────────────────────────────────────────────
-export const create = (body: RequestOutletDTO): Promise<ResponseOutletDTO> =>
+export const create = (body: RequestOutletCreateDTO): Promise<ResponseOutletDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
 // PUT on the slug; the BE applies RequestOutletSchema.partial(). Like warehouse,

@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, AlertTriangle, Phone, MapPin, Warehouse, Globe } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -16,6 +15,7 @@ import { OutletStockCard } from "../stock/components/stock-card";
 import { shouldFetchOutletStock } from "../stock/stock-access";
 import { useOutletStockDetail } from "../stock/use.stock";
 import { resolveOutletHeaderSource } from "./detail-header";
+import { OutletSupplyReadonly } from "./outlet-supply-readonly";
 import type { QueryOutletStockDetailDTO } from "@erp/shared/outlet/stock/stock.schema";
 
 export function OutletDetail({
@@ -53,11 +53,6 @@ export function OutletDetail({
     });
 
     usePageTitle(headerSource.state !== "skeleton" ? `Detail Outlet — ${headerSource.name}` : "Detail Outlet");
-
-    const sortedSupplies = useMemo(() => {
-        if (!outlet?.supplies) return [];
-        return [...outlet.supplies].sort((a, b) => a.priority - b.priority);
-    }, [outlet?.supplies]);
 
     if (!canInfo && stockQuery.error instanceof ApiClientError && stockQuery.error.status === 404) {
         return (
@@ -170,23 +165,7 @@ export function OutletDetail({
                                 <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 flex items-center gap-1">
                                     <Warehouse className="h-3 w-3" /> Warehouse Pemasok (FG)
                                 </label>
-                                {sortedSupplies.length > 0 ? (
-                                    <div className="flex flex-wrap gap-1.5 mt-1">
-                                        {sortedSupplies.map((s) => (
-                                            <span
-                                                key={s.warehouse_slug}
-                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-muted text-foreground border border-border"
-                                            >
-                                                <span className="font-semibold">{s.name}</span>
-                                                <span className="text-[10px] text-muted-foreground font-mono">
-                                                    (P{s.priority})
-                                                </span>
-                                            </span>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <span className="text-sm font-medium text-foreground">—</span>
-                                )}
+                                <OutletSupplyReadonly supplies={outlet.supplies} />
                             </div>
                         </CardContent>
                     )}

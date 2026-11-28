@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Store, Pencil, Save, Loader2 } from "lucide-react";
 import {
@@ -13,20 +13,26 @@ import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { cn } from "@/lib/utils";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import { OUTLET_TYPE } from "@erp/shared";
-import { useOutletForm } from "../use.outlet";
-import { SupplyWarehousePicker } from "./supply-warehouse-picker";
-import { OUTLET_TYPE_LABELS } from "../outlet.schema";
+import { useFgWarehouseOptions, useOutletForm } from "../use.outlet";
+import { OutletSupplyReadonly } from "./outlet-supply-readonly";
 import {
-    RequestOutletSchema,
-    type RequestOutletDTO,
-    type ResponseOutletDTO,
+    OUTLET_TYPE_LABELS,
+    OutletCreateFormSchema,
+    OutletUpdateFormSchema,
+} from "../outlet.schema";
+import type {
+    RequestOutletCreateDTO,
+    ResponseOutletDTO,
 } from "@erp/shared/outlet/outlet.schema";
+
+type OutletFormValues = RequestOutletCreateDTO;
 
 interface Props {
     open: boolean;
@@ -36,7 +42,7 @@ interface Props {
     onSuccess?: (data: ResponseOutletDTO) => void;
 }
 
-const DEFAULTS: RequestOutletDTO = {
+const DEFAULTS: OutletFormValues = {
     code: "",
     name: "",
     type: "RETAIL",
@@ -44,7 +50,7 @@ const DEFAULTS: RequestOutletDTO = {
     address: "",
     latitude: null,
     longitude: null,
-    supply_warehouse_slugs: [],
+    primary_warehouse_slug: "",
 };
 
 export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Props) {
@@ -52,14 +58,22 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
     const setError = useSetAtom(errorAtom);
     const isEdit = !!outlet;
     const isPending = create.isPending || update.isPending;
+    const { options: fgWarehouses, isLoading: fgLoading, isError: fgError } = useFgWarehouseOptions(open && !isEdit);
+    const fgOptions = fgWarehouses.map((w) => ({ value: w.slug, label: w.name }));
 
-    const form = useForm({
-        resolver: zodResolver(RequestOutletSchema),
+    // Tambah and Ubah are separate mounts, so the schema is fixed per dialog.
+    // reason: the union of the two schemas hides the field names; the values type is the create form.
+    // Edit mode never fills primary_warehouse_slug, and OutletUpdateFormSchema strips it on save.
+    const resolver = zodResolver(
+        isEdit ? OutletUpdateFormSchema : OutletCreateFormSchema,
+    ) as unknown as Resolver<OutletFormValues>;
+    const form = useForm<OutletFormValues>({
+        resolver,
         defaultValues: DEFAULTS,
     });
 
     // Re-seed on open so the dialog reflects the current row (or a clean slate).
-    // `supplies` arrives priority-sorted, so mapping to slugs preserves order.
+    // The supplier list is not a form value; Detail Gudang owns it (BR8).
     useEffect(() => {
         if (!open) return;
         form.reset(
@@ -70,15 +84,14 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                       type: outlet.type,
                       phone: outlet.phone ?? "",
                       address: outlet.address ?? "",
-                    latitude: outlet.latitude ?? null,
-                    longitude: outlet.longitude ?? null,
-                      supply_warehouse_slugs: outlet.supplies.map((s) => s.warehouse_slug),
+                      latitude: outlet.latitude ?? null,
+                      longitude: outlet.longitude ?? null,
                   }
                 : DEFAULTS,
         );
     }, [open, outlet, form]);
 
-    const onSubmit = async (data: RequestOutletDTO) => {
+    const onSubmit = async (data: RequestOutletCreateDTO) => {
         try {
             const res = isEdit
                 ? await update.mutateAsync({ slug: outlet.slug, body: data })
@@ -102,7 +115,6 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
     };
 
     const type = form.watch("type");
-    const supplySlugs = (form.watch("supply_warehouse_slugs") ?? []) as string[];
 
     return (
         <Dialog
@@ -175,17 +187,45 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                             </div>
                         </div>
 
-                        <SupplyWarehousePicker
-                            value={supplySlugs}
-                            disabled={isPending}
-                            error={form.formState.errors.supply_warehouse_slugs?.message as string | undefined}
-                            onChange={(next) =>
-                                form.setValue("supply_warehouse_slugs", next, {
-                                    shouldDirty: true,
-                                    shouldValidate: true,
-                                })
-                            }
-                        />
+                        {!isEdit && (
+                            <div className="flex flex-col gap-1.5">
+                                <SelectForm
+                                    control={form.control}
+                                    name="primary_warehouse_slug"
+                                    label="Gudang Pemasok Utama"
+                                    required
+                                    placeholder={fgLoading ? "Memuat..." : "Pilih gudang FG"}
+                                    options={fgOptions}
+                                    isLoading={fgLoading}
+                                    disabled={isPending}
+                                    error={form.formState.errors.primary_warehouse_slug}
+                                />
+                                {fgError && (
+                                    <p className="text-[11px] font-medium text-destructive">
+                                        Gagal memuat daftar warehouse FG.
+                                    </p>
+                                )}
+                                {!fgLoading && !fgError && fgOptions.length === 0 && (
+                                    <p className="text-[11px] font-medium text-warning">
+                                        Belum ada gudang bertipe <b>Finished Goods</b>. Buat gudang FG dulu di menu
+                                        Gudang sebelum menambah outlet.
+                                    </p>
+                                )}
+                                <p className="text-[11px] font-medium text-muted-foreground">
+                                    Gudang lain dan urutan prioritas diatur di Detail Gudang, bagian Outlet yang
+                                    Disuplai.
+                                </p>
+                            </div>
+                        )}
+
+                        {isEdit && outlet && (
+                            <div>
+                                <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                    Warehouse Pemasok (FG)
+                                </label>
+                                <OutletSupplyReadonly supplies={outlet.supplies} />
+                            </div>
+                        )}
 
                         <InputForm
                             control={form.control}
