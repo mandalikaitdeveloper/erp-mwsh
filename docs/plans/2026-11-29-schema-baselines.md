@@ -141,3 +141,5 @@ user chose an autonomous run, so this session continues at each boundary and rec
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | T1 | claude:opus-5-5 | `f77ac85ba` → plan commit | discovery greps above | 0 | Every BR has an AC; AC2 and AC5 are negative cases. Ready: autonomous approval |
+| doc review | – | codex:gpt-6-luna medium | `2f8fa81d8` → `c13aea7fb` | plan review r1 (slices A, B), r2 delta | REVISE → APPROVED | `docs/reviews/2026-11-29-schema-baselines-plan-r1.md`, `-r2.md` |
+| start bundle | – | user | `c13aea7fb` | autonomous approval 2026-11-29 | – | mode 1, executors per Execution Context |
