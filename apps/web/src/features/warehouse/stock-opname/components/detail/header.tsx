@@ -3,54 +3,31 @@ import { id as idLocale } from "date-fns/locale";
 import { Check, Loader2, Pencil, Play, RotateCcw, Send, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Stepper } from "@/components/ui/stepper";
+import { NextStepCard } from "@/features/warehouse/components/next-step-card";
+import type { NextStepFinal } from "@/features/warehouse/next-step.labels";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import type { WarehouseNextStepDTO } from "@erp/shared/warehouse/next-step.schema";
 import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "../../stock-opname.labels";
 import { formatYearMonthLabel } from "../../stock-opname.schema";
+import type { StockOpnameDetailModal } from "./dialogs";
 
-function todayJakartaYmd(): string {
-    return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Jakarta",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-    }).format(new Date());
-}
+const formatScheduledOn = (scheduledOn: string): string =>
+    format(parseISO(scheduledOn), "dd MMM yyyy", { locale: idLocale });
 
 interface Props {
     opname: ResponseStockOpnameDTO;
     isPjActor: boolean;
-    isPjAccount: boolean;
-    unsavedCount: number;
     pendingAction: string | null;
     onEditPlan: () => void;
-    onStartClick: () => void;
-    onFinishClick: () => void;
-    onPostClick: () => void;
-    onApproveClick: () => void;
-    onReturnClick: () => void;
     onCancelClick: () => void;
 }
 
-export function StockOpnameDetailHeader({
-    opname,
-    isPjActor,
-    isPjAccount,
-    unsavedCount,
-    pendingAction,
-    onEditPlan,
-    onStartClick,
-    onFinishClick,
-    onPostClick,
-    onApproveClick,
-    onReturnClick,
-    onCancelClick,
-}: Props) {
-    const canStartToday = todayJakartaYmd() >= opname.scheduled_on;
-    const scheduledLabel = format(parseISO(opname.scheduled_on), "dd MMM yyyy", { locale: idLocale });
-    const hasUnsaved = unsavedCount > 0;
+export function StockOpnameDetailHeader({ opname, isPjActor, pendingAction, onEditPlan, onCancelClick }: Props) {
+    const scheduledLabel = formatScheduledOn(opname.scheduled_on);
     const isBusy = pendingAction !== null;
 
     const cancelStartedButton = (
@@ -100,23 +77,6 @@ export function StockOpnameDetailHeader({
                             {opname.status === "PLANNED" && (
                                 <>
                                     <Can perm={PERMISSIONS.warehouse.opnameWrite}>
-                                        {isPjActor && (
-                                            <Button
-                                                size="sm"
-                                                disabled={!canStartToday || isBusy}
-                                                onClick={onStartClick}
-                                                className="font-bold"
-                                            >
-                                                {pendingAction === "start" ? (
-                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                                ) : (
-                                                    <Play className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                                )}
-                                                Mulai hitung
-                                            </Button>
-                                        )}
-                                    </Can>
-                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                                         <Button
                                             variant="outline"
                                             size="sm"
@@ -143,106 +103,11 @@ export function StockOpnameDetailHeader({
                                 </>
                             )}
 
-                            {opname.status === "COUNTING" && (
-                                <>
-                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
-                                        {isPjActor && (
-                                            <Button
-                                                size="sm"
-                                                disabled={hasUnsaved || isBusy}
-                                                onClick={onFinishClick}
-                                                className="font-bold"
-                                            >
-                                                {pendingAction === "finish" ? (
-                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                                ) : (
-                                                    <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                                )}
-                                                Selesai hitung
-                                            </Button>
-                                        )}
-                                    </Can>
-                                    {cancelStartedControl}
-                                </>
-                            )}
-
-                            {opname.status === "COUNTED" && (
-                                <>
-                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
-                                        {isPjActor && (
-                                            <Button
-                                                size="sm"
-                                                disabled={isBusy}
-                                                onClick={onPostClick}
-                                                className="font-bold"
-                                            >
-                                                {pendingAction === "post" ? (
-                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                                ) : (
-                                                    <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                                )}
-                                                Posting
-                                            </Button>
-                                        )}
-                                    </Can>
-                                    {cancelStartedControl}
-                                </>
-                            )}
-
-                            {opname.status === "WAITING_APPROVAL" && (
-                                <>
-                                    <Can perm={PERMISSIONS.warehouse.opnameApprove}>
-                                        {!isPjAccount && (
-                                            <Button
-                                                size="sm"
-                                                disabled={isBusy}
-                                                onClick={onApproveClick}
-                                                className="font-bold"
-                                            >
-                                                {pendingAction === "approve" ? (
-                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                                ) : (
-                                                    <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                                )}
-                                                Approve
-                                            </Button>
-                                        )}
-                                    </Can>
-                                    <Can perm={PERMISSIONS.warehouse.opnameApprove}>
-                                        {!isPjAccount && (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                disabled={isBusy}
-                                                onClick={onReturnClick}
-                                                className="font-bold"
-                                            >
-                                                <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                                Kembalikan
-                                            </Button>
-                                        )}
-                                    </Can>
-                                    {cancelStartedControl}
-                                </>
-                            )}
+                            {(opname.status === "COUNTING" ||
+                                opname.status === "COUNTED" ||
+                                opname.status === "WAITING_APPROVAL") &&
+                                cancelStartedControl}
                         </div>
-
-                        {opname.status === "PLANNED" && !canStartToday && (
-                            <Can perm={PERMISSIONS.warehouse.opnameWrite}>
-                                {isPjActor && (
-                                    <p className="text-xs text-muted-foreground">
-                                        Bisa dimulai mulai {scheduledLabel}
-                                    </p>
-                                )}
-                            </Can>
-                        )}
-                        {opname.status === "COUNTING" && hasUnsaved && (
-                            <Can perm={PERMISSIONS.warehouse.opnameWrite}>
-                                {isPjActor && (
-                                    <p className="text-xs font-medium text-warning">Simpan hitungan dulu.</p>
-                                )}
-                            </Can>
-                        )}
                     </div>
                 </div>
             </CardHeader>
@@ -299,5 +164,168 @@ export function StockOpnameDetailHeader({
                 )}
             </CardContent>
         </Card>
+    );
+}
+
+// Steps of the stepper (ui.md → Stock Opname detail). Index 2 is the approval step.
+const OPNAME_STEPS = [
+    { id: "PLANNED", label: "Direncanakan" },
+    { id: "COUNTING", label: "Penghitungan" },
+    { id: "WAITING_APPROVAL", label: "Persetujuan" },
+    { id: "POSTED", label: "Diposting" },
+] as const;
+const APPROVAL_STEP = 2;
+const POSTED_STEP = 3;
+
+interface OpnameStepper {
+    current: number;
+    skipped: readonly number[];
+    stoppedLabel?: string;
+}
+
+// A cancelled opname stops at the step it reached. The status before the cancel is not in the response, so
+// the stop step comes from the timestamps (ASSUMPTION): no start → Direncanakan, no finish → Penghitungan.
+function cancelledStep(opname: ResponseStockOpnameDTO): number {
+    if (opname.started_at === null) return 0;
+    if (opname.finished_at === null) return 1;
+    return APPROVAL_STEP;
+}
+
+// Current step and skipped steps. "Persetujuan" is skipped on the COUNTED path and on a POSTED opname without an APPROVE decision.
+function opnameStepper(opname: ResponseStockOpnameDTO): OpnameStepper {
+    switch (opname.status) {
+        case "PLANNED":
+            return { current: 0, skipped: [] };
+        case "COUNTING":
+            return { current: 1, skipped: [] };
+        case "WAITING_APPROVAL":
+            return { current: APPROVAL_STEP, skipped: [] };
+        case "COUNTED":
+            return { current: POSTED_STEP, skipped: [APPROVAL_STEP] };
+        case "POSTED": {
+            const approved = opname.decisions.some((decision) => decision.type === "APPROVE");
+            return { current: POSTED_STEP, skipped: approved ? [] : [APPROVAL_STEP] };
+        }
+        case "CANCELLED":
+            return { current: cancelledStep(opname), skipped: [], stoppedLabel: "Dibatalkan" };
+    }
+}
+
+// Final status of the card "Menunggu" for a closed opname.
+function opnameFinal(opname: ResponseStockOpnameDTO): NextStepFinal | null {
+    if (opname.status === "POSTED") return { status: "POSTED" };
+    if (opname.status === "CANCELLED") return { status: "CANCELLED", kind: "OPNAME", reason: opname.cancel_reason };
+    return null;
+}
+
+interface StepsProps {
+    opname: ResponseStockOpnameDTO;
+    hasUnsaved: boolean;
+    pendingAction: string | null;
+    onOpen: (modal: StockOpnameDetailModal) => void;
+}
+
+// Stepper and card "Menunggu" (BR21). The card holds the step actions (N8); each action shows by can_act only.
+export function StockOpnameSteps({ opname, hasUnsaved, pendingAction, onOpen }: StepsProps) {
+    const isBusy = pendingAction !== null;
+    const stepper = opnameStepper(opname);
+
+    const renderStepAction = (step: WarehouseNextStepDTO) => {
+        switch (step.code) {
+            case "START":
+                return (
+                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                        <Button size="sm" disabled={isBusy} onClick={() => onOpen("start")} className="font-bold">
+                            {pendingAction === "start" ? (
+                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <Play className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                            )}
+                            Mulai hitung
+                        </Button>
+                    </Can>
+                );
+            case "COUNT":
+                return (
+                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                        <div className="flex flex-col items-end gap-1">
+                            <Button
+                                size="sm"
+                                disabled={hasUnsaved || isBusy}
+                                onClick={() => onOpen("finish")}
+                                className="font-bold"
+                            >
+                                {pendingAction === "finish" ? (
+                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                                ) : (
+                                    <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                )}
+                                Selesai hitung
+                            </Button>
+                            {hasUnsaved && <p className="text-xs font-medium text-warning">Simpan hitungan dulu.</p>}
+                        </div>
+                    </Can>
+                );
+            case "POST":
+                return (
+                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                        <Button size="sm" disabled={isBusy} onClick={() => onOpen("post")} className="font-bold">
+                            {pendingAction === "post" ? (
+                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                            )}
+                            Posting
+                        </Button>
+                    </Can>
+                );
+            case "DECIDE":
+                return (
+                    <Can perm={PERMISSIONS.warehouse.opnameApprove}>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button size="sm" disabled={isBusy} onClick={() => onOpen("approve")} className="font-bold">
+                                {pendingAction === "approve" ? (
+                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                                ) : (
+                                    <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                )}
+                                Approve
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={isBusy}
+                                onClick={() => onOpen("return")}
+                                className="font-bold"
+                            >
+                                <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                Kembalikan
+                            </Button>
+                        </div>
+                    </Can>
+                );
+            default:
+                return null;
+        }
+    };
+
+    return (
+        <>
+            <div className="overflow-x-auto">
+                <Stepper
+                    aria-label="Langkah stock opname"
+                    steps={OPNAME_STEPS}
+                    current={stepper.current}
+                    skipped={stepper.skipped}
+                    stoppedLabel={stepper.stoppedLabel}
+                />
+            </div>
+            <NextStepCard
+                steps={opname.next_steps ?? []}
+                final={opnameFinal(opname)}
+                scheduledOn={formatScheduledOn(opname.scheduled_on)}
+                renderAction={renderStepAction}
+            />
+        </>
     );
 }

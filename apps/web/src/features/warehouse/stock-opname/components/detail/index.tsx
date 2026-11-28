@@ -29,7 +29,7 @@ import {
     extractUncountedMessages,
     mapCountRowServerErrors,
 } from "./count-helpers";
-import { StockOpnameDetailHeader } from "./header";
+import { StockOpnameDetailHeader, StockOpnameSteps } from "./header";
 import { StockOpnameDetailSummary } from "./summary-cards";
 import { StockOpnameItemTable } from "./item-table";
 import type { CountDraftMap } from "./item-columns";
@@ -301,17 +301,12 @@ export function StockOpnameDetail({ slug }: Props) {
             <StockOpnameDetailHeader
                 opname={opname}
                 isPjActor={isPjActor}
-                isPjAccount={isPjAccount}
-                unsavedCount={unsavedCount}
                 pendingAction={pendingAction}
                 onEditPlan={() => setActiveModal("edit")}
-                onStartClick={() => setActiveModal("start")}
-                onFinishClick={() => setActiveModal("finish")}
-                onPostClick={() => setActiveModal("post")}
-                onApproveClick={() => setActiveModal("approve")}
-                onReturnClick={() => setActiveModal("return")}
                 onCancelClick={() => setActiveModal("cancel")}
             />
+
+            <StockOpnameSteps opname={opname} hasUnsaved={hasUnsaved} pendingAction={pendingAction} onOpen={setActiveModal} />
 
             <StockOpnameDetailSummary
                 showReturnAlert={opname.status === "COUNTING"}
