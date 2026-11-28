@@ -10,7 +10,8 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatNumber, formatWib } from "@/lib/utils";
-import { periodShortLabel, type IssuancePeriod } from "./issuance-labels";
+import type { ItemIssuanceType } from "../issuance.service";
+import { formatIssuanceQty, periodShortLabel, type IssuancePeriod } from "./issuance-labels";
 
 export interface IssuanceRowTarget {
   item_id: string;
@@ -112,7 +113,9 @@ function leadColumns<Row extends IssuanceRowTarget & { unit: string }>(
   ];
 }
 
-const quantityCell = (qty: number | undefined) => <span className="tabular-nums">{formatNumber(qty ?? 0)}</span>;
+const quantityCell = (type: ItemIssuanceType, qty: number | undefined) => (
+  <span className="tabular-nums">{formatIssuanceQty(type, qty ?? 0)}</span>
+);
 
 /** The months of the shown rows, ascending. The server decides the range, so the columns follow the response. */
 export function periodsOf(rows: readonly ResponseItemIssuanceItemDTO[]): IssuancePeriod[] {
@@ -144,6 +147,7 @@ export function IssuancePeriodColumns(
       meta: { label: periodShortLabel(period), getCellClassName: numericCell },
       header: numericHeader(periodShortLabel(period)),
       cell: ({ row }) => quantityCell(
+        type,
         row.original.period_qtys.find((entry) => entry.year === period.year && entry.month === period.month)?.qty,
       ),
     })),
@@ -154,7 +158,7 @@ export function IssuancePeriodColumns(
         <span className="ml-auto"><SortableHeader label="Total" sortKey="total_qty" activeSortBy={rest.sortBy}
           activeSortOrder={rest.sortOrder} onSort={rest.onSort} /></span>
       ),
-      cell: ({ row }) => <span className="font-semibold tabular-nums">{formatNumber(row.original.total_qty)}</span>,
+      cell: ({ row }) => <span className="font-semibold tabular-nums">{formatIssuanceQty(type, row.original.total_qty)}</span>,
     },
     lockedColumn<ResponseItemIssuanceItemDTO>(),
     {
@@ -169,7 +173,10 @@ export function IssuancePeriodColumns(
 
 /** Columns of the tab "Rekap Bulanan": SKU, name, unit, one column per channel code, total, lock (ui.md). */
 export function IssuanceRekapColumns(
-  { channels, ...rest }: IssuanceColumnsProps<ResponseItemIssuanceRekapItemDTO> & { channels: Array<{ code: string; name: string }> },
+  { type, channels, ...rest }: IssuanceColumnsProps<ResponseItemIssuanceRekapItemDTO> & {
+    type: ItemIssuanceType;
+    channels: Array<{ code: string; name: string }>;
+  },
 ): ColumnDef<ResponseItemIssuanceRekapItemDTO>[] {
   return [
     ...leadColumns<ResponseItemIssuanceRekapItemDTO>(rest),
@@ -185,7 +192,7 @@ export function IssuanceRekapColumns(
         </Tooltip>
       ),
       // A channel without a value in the row shows 0.
-      cell: ({ row }) => quantityCell(row.original.channels.find((entry) => entry.channel_code === channel.code)?.qty),
+      cell: ({ row }) => quantityCell(type, row.original.channels.find((entry) => entry.channel_code === channel.code)?.qty),
     })),
     {
       id: "total_qty",
@@ -194,7 +201,7 @@ export function IssuanceRekapColumns(
         <span className="ml-auto"><SortableHeader label="Total" sortKey="total_qty" activeSortBy={rest.sortBy}
           activeSortOrder={rest.sortOrder} onSort={rest.onSort} /></span>
       ),
-      cell: ({ row }) => <span className="font-semibold tabular-nums">{formatNumber(row.original.total_qty)}</span>,
+      cell: ({ row }) => <span className="font-semibold tabular-nums">{formatIssuanceQty(type, row.original.total_qty)}</span>,
     },
     lockedColumn<ResponseItemIssuanceRekapItemDTO>(),
     actionsColumn<ResponseItemIssuanceRekapItemDTO>(rest),

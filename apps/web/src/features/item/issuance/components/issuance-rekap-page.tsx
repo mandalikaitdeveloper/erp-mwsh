@@ -55,7 +55,7 @@ export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
       }}
       dynamicColumnKeys={channelKeys}
       buildColumns={(actions) => IssuanceRekapColumns({
-        channels, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort: state.onSort, ...actions,
+        type, channels, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort: state.onSort, ...actions,
       })}
       onCatat={(row) => openCatat(row.item_id, period)}
       lockPeriod={period}
