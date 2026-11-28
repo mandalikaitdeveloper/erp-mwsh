@@ -42,15 +42,9 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
 
     // BR25: removing an Outlet from the selection also clears its "Jadikan utama" mark.
     useEffect(() => {
-        const subscription = form.watch((values, { name }) => {
-            if (name !== "outlet_slugs") return;
-            const selected = values.outlet_slugs ?? [];
-            const marked = values.primary_outlet_slugs ?? [];
-            const kept = marked.filter((slug) => selected.includes(slug));
-            if (kept.length !== marked.length) form.setValue("primary_outlet_slugs", kept);
-        });
-        return () => subscription.unsubscribe();
-    }, [form]);
+        const kept = primarySlugs.filter((slug) => selectedSlugs.includes(slug));
+        if (kept.length !== primarySlugs.length) form.setValue("primary_outlet_slugs", kept);
+    }, [selectedSlugs]);
 
     const options = useMemo(() => (optionsQuery.data?.items ?? []).map((outlet) => ({
         value: outlet.slug,
@@ -71,6 +65,7 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
     }, [selectedSlugs, optionsQuery.data, warehouse.outlets]);
 
     const markPrimary = (slug: string) => form.setValue("primary_outlet_slugs", [...primarySlugs, slug]);
+    const unmarkPrimary = (slug: string) => form.setValue("primary_outlet_slugs", primarySlugs.filter((marked) => marked !== slug));
 
     const submit = async (values: FormValues) => {
         try {
@@ -117,7 +112,16 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
                                             {row.priority !== undefined ? <p className="text-xs text-muted-foreground">Prioritas {row.priority}</p> : null}
                                         </div>
                                         {primarySlugs.includes(row.slug) ? (
-                                            <span className="shrink-0 text-xs font-semibold text-primary">Akan jadi utama</span>
+                                            <Button
+                                                type="button"
+                                                variant="link"
+                                                size="sm"
+                                                className="shrink-0 font-semibold text-primary"
+                                                aria-label={`Batalkan Jadikan utama ${row.name}`}
+                                                onClick={() => unmarkPrimary(row.slug)}
+                                            >
+                                                Akan jadi utama
+                                            </Button>
                                         ) : row.priority !== 1 ? (
                                             <Button type="button" variant="link" size="sm" className="shrink-0" onClick={() => markPrimary(row.slug)}>Jadikan utama</Button>
                                         ) : null}

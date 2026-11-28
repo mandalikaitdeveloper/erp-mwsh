@@ -106,6 +106,20 @@ test("AC33: Jadikan utama is hidden for an Outlet already at priority 1", async 
     expect(rows.queryByRole("button", { name: "Jadikan utama" })).toBeNull();
 });
 
+test("AC33: a second click on Akan jadi utama clears the mark, and Simpan sends an empty primary set", async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ slug: "gfg-cbb" });
+    renderDialog(mutateAsync, vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
+
+    const rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
+    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama" }));
+    fireEvent.click(rows.getByRole("button", { name: "Batalkan Jadikan utama Outlet Dua" }));
+
+    expect(rows.queryByRole("button", { name: "Batalkan Jadikan utama Outlet Dua" })).toBeNull();
+    expect(rows.getByRole("button", { name: "Jadikan utama" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-2"], primary_outlet_slugs: [] }));
+});
+
 test("AC33: removing O2 from the selection clears its mark, so a new selection shows Jadikan utama again", async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ slug: "gfg-cbb" });
     renderDialog(mutateAsync, vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
