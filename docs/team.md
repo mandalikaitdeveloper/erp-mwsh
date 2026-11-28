@@ -20,13 +20,19 @@ the plans already written.
 
 | Code | Position | Holder | Git email | GitHub login |
 |---|---|---|---|---|
-| `SA` | System Analyst | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `SA` | System Analyst | Mikael, Epheyy | mikaeladityan.99@gmail.com, 157876986+Epheyy@users.noreply.github.com | mikaeladityan, Epheyy |
 | `ARC` | System Architect | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 | `BE` | Backend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 | `FE` | Frontend developer | Kujangga, Mikael | kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, mikaeladityan.99@gmail.com | kujangga, mikaeladityan |
-| `QA` | QA Security | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `QA` | QA Security | Mikael, Ragel Listiyono | mikaeladityan.99@gmail.com, 143491291+ragellistiyono@users.noreply.github.com | mikaeladityan, ragellistiyono |
 
 - Kujangga is the primary FE developer. Mikael also holds FE as a fullstack developer.
+- Mikael is the project lead. Mikael holds every position as `ARC` and fullstack developer.
+- Epheyy holds `SA`. Ragel Listiyono holds `QA`.
+- Each holder sets `git config user.email` to the registered address. Epheyy and Ragel use their
+  GitHub noreply address.
+- Mikael opens the integration PR into `staging`. CI checks each unsigned commit against the PR
+  author (§Position guard).
 - One person can hold several positions, for example `ARC` and `BE`. Write the same name and
   the same email on each row.
 - In `team` mode, write the person's name in `Holder`. Write the email of
