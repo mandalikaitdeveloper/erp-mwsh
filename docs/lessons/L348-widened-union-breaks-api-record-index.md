@@ -1,6 +1,6 @@
 # L348 — A widened shared union also breaks backend Record indexes
 
-Date: 2026-11-29 · Area: contract · Source: verify · Status: active
+Date: 2026-11-29 · Area: backend · Source: verify · Status: active
 Keywords: contract lock, union, enum, widen, Record index, TS7053, apps/api, status_group, L115
 
 ## Symptom
@@ -16,7 +16,7 @@ Plan note N2 applied L115 only to `apps/web`. The backend indexed `STATUS_GROUPS
 
 ## Rule
 
-Before a plan widens an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and Record indexes; list each caller in the contract task.
+Before widening an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and Record indexes.
 
 ## Guard
 
