@@ -56,9 +56,18 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | db5da2757 → 66ca71b22 | `rg -n -e "Iron Law" -e "RequestCreate" -e "zPaginated" -e "extract" …`; `bun run check:workflow` | 0 | new wording present; `workflow-check: 0 error`; zod 4.6.7 probe: `.partial()` gave `is_active:false`, `version` optional; `.extract()` example parses |
+| execute | T2 | claude:opus-5.5 | 66ca71b22 → d31ff1f5d | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | `lessons: ok`; fold warning: 28 active lessons |
+| self-check | T3 | claude:opus-5.5 | d31ff1f5d → e61a9539f | sentence-length and twin-file self-check (`.agents/prompt-review.md`) | 0 | one long sentence split in `backend-code-review` H01 row; twins consistent |
+| review r1 | T3 | codex:gpt-6-luna high | e61a9539f | `codex exec -s read-only` | 0 | REVISE, F1 medium + F2 low accepted: `docs/reviews/2026-11-29-schema-rule-revision-design-r1.md` |
+| review r2 | T3 | codex:gpt-6-luna high | 6e020c418 | `codex exec -s read-only` (delta) | 0 | APPROVED: `docs/reviews/2026-11-29-schema-rule-revision-design-r2.md` |
+| self-review ARC | T3 | claude:opus-5.5 | 6e020c418 | plan mini checklist (`feature-plan`) | 0 | 3 tasks, each with skill and Verification; scope kept to Non-goals; follow-ups filed: #536 (gates), #537 (`zPaginated`), milestone #46 |
 
 ## Record
 
 QA report: n/a — documentation-only change, no endpoint, screen, or form change.
 
-Lessons: PENDING (T2)
+Verify: documentation-only and skill-only change, so no build or tests run (`AGENTS.md` → Testing policy).
+
+Lessons: L348 (gate blind after a code move). Review r1 findings: none — one-step wording fixes.
+Fold due: 28 active lessons.
