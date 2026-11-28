@@ -29,10 +29,14 @@ vi.mock("@/features/item/issuance/use.issuance", () => ({
   useActionItemIssuanceReport: vi.fn(),
   useActionItemIssuanceRekapReport: vi.fn(),
   useItemIssuanceActiveChannels: () => ({
-    options: [{ value: "ALL", label: "Semua Channel" }, { value: "SHOPEE", label: "Shopee" }],
+    options: [
+      { value: "ALL", label: "Semua Channel" }, { value: "__all__", label: "Kode Sentinel" }, { value: "SHOPEE", label: "Shopee" },
+    ],
   }),
   useItemIssuanceAllChannels: () => ({
-    channels: [{ code: "ALL", name: "Semua Channel" }, { code: "SHOPEE", name: "Shopee" }],
+    channels: [
+      { code: "ALL", name: "Semua Channel" }, { code: "__all__", name: "Kode Sentinel" }, { code: "SHOPEE", name: "Shopee" },
+    ],
   }),
 }));
 
@@ -70,52 +74,79 @@ async function openLockPanel() {
   return screen.findByRole("dialog", { name: "Kunci atau Buka Kunci" });
 }
 
-describe("QF1: the sentinel of 'Semua Channel' never equals a channel code", () => {
-  it("lock panel: lists 'Semua Channel' once and the real channel ALL once, without a duplicate key", async () => {
+describe("QF1 and QF1b: option values carry a prefix and labels are '<code> — <name>'", () => {
+  const optionNames = () => screen.getAllByRole("option").map((option) => option.textContent);
+  const EXPECTED = ["Semua Channel", "ALL — Semua Channel", "__all__ — Kode Sentinel", "SHOPEE — Shopee"];
+
+  it("lock panel: the options read 'Semua Channel' first, then one labeled option per real channel", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     render(<IssuanceListPage type="fg" />);
 
     const panel = await openLockPanel();
     fireEvent.click(within(panel).getByRole("combobox", { name: "Channel" }));
+    await screen.findAllByRole("option");
 
-    expect(await screen.findAllByRole("option", { name: "Semua Channel" })).toHaveLength(2);
-    expect(screen.getAllByRole("option", { name: "Shopee" })).toHaveLength(1);
-    const duplicateKey = consoleError.mock.calls.some((call) => String(call[0]).includes("same key"));
-    expect(duplicateKey).toBe(false);
+    expect(optionNames()).toEqual(EXPECTED);
+    expect(consoleError.mock.calls.some((call) => String(call[0]).includes("same key"))).toBe(false);
   });
 
-  it("lock panel: the real channel ALL sends channel_code ALL, 'Semua Channel' sends none", async () => {
-    render(<IssuanceListPage type="fg" />);
-    let panel = await openLockPanel();
-    fireEvent.click(within(panel).getByRole("combobox", { name: "Channel" }));
-    fireEvent.click((await screen.findAllByRole("option", { name: "Semua Channel" }))[1]!);
-    fireEvent.click(within(panel).getByRole("button", { name: "Kunci" }));
-    await vi.waitFor(() => expect(lockMutation.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(lockBody()).toMatchObject({ channel_code: "ALL" });
-    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  it.each([["ALL — Semua Channel", "ALL"], ["__all__ — Kode Sentinel", "__all__"]])(
+    "lock panel: the option '%s' sends channel_code %s", async (label, code) => {
+      render(<IssuanceListPage type="fg" />);
+      const panel = await openLockPanel();
+      fireEvent.click(within(panel).getByRole("combobox", { name: "Channel" }));
+      fireEvent.click(await screen.findByRole("option", { name: label }));
+      fireEvent.click(within(panel).getByRole("button", { name: "Kunci" }));
 
-    lockMutation.mutateAsync.mockClear();
-    panel = await openLockPanel();
+      await vi.waitFor(() => expect(lockMutation.mutateAsync).toHaveBeenCalledTimes(1));
+      expect(lockBody()).toMatchObject({ channel_code: code });
+    },
+  );
+
+  it("lock panel: 'Semua Channel' sends no channel_code", async () => {
+    render(<IssuanceListPage type="fg" />);
+    const panel = await openLockPanel();
     fireEvent.click(within(panel).getByRole("button", { name: "Kunci" }));
+
     await vi.waitFor(() => expect(lockMutation.mutateAsync).toHaveBeenCalledTimes(1));
     expect(lockBody()).not.toHaveProperty("channel_code");
   });
 
-  it("filter row: the real channel ALL goes to the URL as ALL, 'Semua Channel' clears the param", async () => {
+  it("filter row: the options read 'Semua Channel' first, then one labeled option per real channel", async () => {
+    render(<IssuanceListPage type="fg" />);
+    fireEvent.click(screen.getByRole("combobox", { name: "Channel" }));
+    await screen.findAllByRole("option");
+
+    expect(optionNames()).toEqual(EXPECTED);
+  });
+
+  it.each([["ALL — Semua Channel", "ALL"], ["__all__ — Kode Sentinel", "__all__"]])(
+    "filter row: the option '%s' goes to the URL as %s", async (label, code) => {
+      env.search = { channel_code: "SHOPEE" };
+      render(<IssuanceListPage type="fg" />);
+      fireEvent.click(screen.getByRole("combobox", { name: "Channel" }));
+      fireEvent.click(await screen.findByRole("option", { name: label }));
+
+      const patch = (env.navigate.mock.calls.at(-1) as unknown as [{ search: (prev: object) => unknown }])[0].search;
+      expect(patch({})).toMatchObject({ channel_code: code, page: 1 });
+    },
+  );
+
+  it("filter row: 'Semua Channel' clears the channel filter", async () => {
     env.search = { channel_code: "SHOPEE" };
     render(<IssuanceListPage type="fg" />);
-
     fireEvent.click(screen.getByRole("combobox", { name: "Channel" }));
-    const options = await screen.findAllByRole("option", { name: "Semua Channel" });
-    expect(options).toHaveLength(2);
-    fireEvent.click(options[1]!);
-    const patch = (env.navigate.mock.calls.at(-1) as unknown as [{ search: (prev: object) => unknown }])[0].search;
-    expect(patch({})).toMatchObject({ channel_code: "ALL", page: 1 });
+    fireEvent.click(await screen.findByRole("option", { name: "Semua Channel" }));
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Channel" }));
-    fireEvent.click((await screen.findAllByRole("option", { name: "Semua Channel" }))[0]!);
     const clear = (env.navigate.mock.calls.at(-1) as unknown as [{ search: (prev: object) => unknown }])[0].search;
     expect(clear({ channel_code: "SHOPEE" })).toMatchObject({ channel_code: undefined, page: 1 });
+  });
+
+  it("filter row: a URL channel coded __all__ shows its own option as the value", () => {
+    env.search = { channel_code: "__all__" };
+    render(<IssuanceListPage type="fg" />);
+
+    expect(within(screen.getByRole("combobox", { name: "Channel" })).getByText("__all__ — Kode Sentinel")).toBeTruthy();
   });
 });
 

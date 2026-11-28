@@ -14,7 +14,9 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { useActionItemIssuance, useItemIssuanceAllChannels } from "../use.issuance";
 import type { ItemIssuanceType } from "../issuance.service";
 import { IssuanceItemPicker, type IssuanceItemChoice } from "./issuance-item-picker";
-import { ALL_CHANNELS_VALUE as ALL_CHANNELS, type IssuancePeriod } from "./issuance-labels";
+import {
+  ALL_CHANNELS_OPTION, channelOptionCode, channelOptionLabel, channelOptionValue, type IssuancePeriod,
+} from "./issuance-labels";
 
 /** What opens the panel. A row presets the item (read-only); "Lainnya" leaves it empty (combobox, needs `:write`). */
 export interface IssuanceLockTarget {
@@ -41,7 +43,7 @@ function LockPanel({ type, target, onClose }: IssuanceLockPanelProps & { target:
   const { channels } = useItemIssuanceAllChannels();
   const [item, setItem] = useState<IssuanceItemChoice | null>(target.item);
   const [period, setPeriod] = useState<IssuancePeriod>(target.period);
-  const [channel, setChannel] = useState(target.channelCode ?? ALL_CHANNELS);
+  const [channel, setChannel] = useState(channelOptionValue(target.channelCode));
   const [action, setAction] = useState<"lock" | "unlock">("lock");
   const [failure, setFailure] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
@@ -53,9 +55,10 @@ function LockPanel({ type, target, onClose }: IssuanceLockPanelProps & { target:
   const submit = useSingleFlight(async (resend: boolean) => {
     if (!item) return;
     setFailure(null);
+    const channelCode = channelOptionCode(channel);
     const body: RequestItemIssuanceLockDTO = resend && attemptRef.current ? attemptRef.current : {
       item_id: item.item_id, year: period.year, month: period.month, action,
-      ...(channel === ALL_CHANNELS ? {} : { channel_code: channel }),
+      ...(channelCode === undefined ? {} : { channel_code: channelCode }),
     };
     attemptRef.current = body;
     try {
@@ -102,8 +105,10 @@ function LockPanel({ type, target, onClose }: IssuanceLockPanelProps & { target:
               <Select value={channel} onValueChange={setChannel} disabled={frozen}>
                 <SelectTrigger id="issuance-lock-channel" aria-label="Channel" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL_CHANNELS}>Semua Channel</SelectItem>
-                  {channels.map((entry) => <SelectItem key={entry.code} value={entry.code}>{entry.name}</SelectItem>)}
+                  <SelectItem value={ALL_CHANNELS_OPTION}>Semua Channel</SelectItem>
+                  {channels.map((entry) => (
+                    <SelectItem key={entry.code} value={channelOptionValue(entry.code)}>{channelOptionLabel(entry.code, entry.name)}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

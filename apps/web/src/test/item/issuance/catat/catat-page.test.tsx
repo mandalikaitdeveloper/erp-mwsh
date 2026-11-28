@@ -167,6 +167,29 @@ describe("Catat page: quantity rules (AC7)", () => {
   });
 });
 
+describe("Catat page: total format (BR5, FQ02)", () => {
+  const totalCell = () => screen.getByText("Total").closest("tr") as HTMLElement;
+
+  it("RM: an entry of 1.25 renders the total 1,25", () => {
+    load("rm", [live("SHOPEE", 1.25)]);
+    open("rm");
+    expect(within(totalCell()).getByText("1,25")).toBeTruthy();
+  });
+
+  it("RM: the total follows a typed quantity with two decimals", () => {
+    load("rm", [live("SHOPEE", 1), live("TOKOPEDIA", 0.5)]);
+    open("rm");
+    type("TOKOPEDIA", "0.75");
+    expect(within(totalCell()).getByText("1,75")).toBeTruthy();
+  });
+
+  it("FG: the total stays a whole number", () => {
+    open("fg");
+    expect(within(totalCell()).getByText("17")).toBeTruthy();
+    expect(within(totalCell()).queryByText(/,/)).toBeNull();
+  });
+});
+
 describe("Catat page: read-only rows (AC8, AC10)", () => {
   it("AC8: an inactive channel with a value is read-only with the note Nonaktif", () => {
     load("fg", [live("SHOPEE", 1), live("OFFLINE", 3, { is_active: false })]);
