@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, type WarehouseScope } from "../warehouse.shared.js";
 import * as warehouseService from "../warehouse.service.js";
 import type { ResponseWarehouseDTO } from "../warehouse.schema.js";
@@ -53,6 +53,7 @@ const applyOutletSupplies = async (
     tx: Prisma.TransactionClient,
     warehouseId: string,
     outletSlugs: string[],
+    primarySlugs: string[],
 ): Promise<OutletSupplyChange> => {
     // Step 1: the Warehouse FOR SHARE lock blocks a soft delete and a type change of this Warehouse (flow.md).
     await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${warehouseId} FOR SHARE`;
@@ -101,18 +102,25 @@ const applyOutletSupplies = async (
     const currentIds = new Set(linkedAfter);
     const addedIds = [...nextIds].filter((id) => !currentIds.has(id));
     const removedIds = [...currentIds].filter((id) => !nextIds.has(id));
-    const touched = [...addedIds, ...removedIds];
     const change: OutletSupplyChange = {
         added:   addedIds.map((id) => rowOf(id).slug),
         removed: removedIds.map((id) => rowOf(id).slug),
     };
-    if (touched.length === 0) return change;
+    // BR25: the primary Outlets. Each one is in `requested`, so each one is in the lock set.
+    const primaryIds = new Set(requested.filter((o) => primarySlugs.includes(o.slug)).map((o) => o.id));
+    const readIds = [...new Set([...addedIds, ...removedIds, ...primaryIds])];
+    if (readIds.length === 0) return change;
 
     // Step 5 (BR10): refuse a removal that leaves 0 Warehouses and an addition that makes 21, naming each Outlet.
-    const rows = await rowsOfOutlets(tx, touched);
+    const rows = await rowsOfOutlets(tx, readIds);
     const oldOrder = new Map<string, string[]>();
-    for (const id of touched) oldOrder.set(id, []);
+    for (const id of readIds) oldOrder.set(id, []);
     for (const row of rows) oldOrder.get(row.outlet_id)!.push(row.warehouse_id);
+
+    // BR25: a primary Outlet that already has this Warehouse at priority 1 is a no-op (not touched).
+    const reorderedIds = [...primaryIds].filter((id) => !addedIds.includes(id) && oldOrder.get(id)![0] !== warehouseId);
+    const touched = [...addedIds, ...removedIds, ...reorderedIds];
+    if (touched.length === 0) return change;
 
     const problems: string[] = [];
     for (const id of removedIds) {
@@ -127,10 +135,13 @@ const applyOutletSupplies = async (
     if (problems.length > 0) throw invalid([...new Set(problems)].join("; "));
 
     // Step 6: the next list of each touched Outlet, then one rewrite of all of them (no query inside a loop, D09).
+    // BR25: a primary Outlet puts this Warehouse first; the other Warehouses keep their old order after it.
     const nextRows: Prisma.OutletWarehouseCreateManyInput[] = [];
     for (const id of touched) {
         const kept = oldOrder.get(id)!.filter((wid) => wid !== warehouseId);
-        const list = addedIds.includes(id) ? [...kept, warehouseId] : kept;
+        let list: string[] = kept;
+        if (primaryIds.has(id)) list = [warehouseId, ...kept];
+        else if (addedIds.includes(id)) list = [...kept, warehouseId];
         list.forEach((wid, idx) => nextRows.push({ outlet_id: id, warehouse_id: wid, priority: idx + 1 }));
     }
     await tx.outletWarehouse.deleteMany({ where: { outlet_id: { in: touched } } });
@@ -139,11 +150,16 @@ const applyOutletSupplies = async (
 };
 
 // Saves the full next set of Outlets of one Warehouse (api.md, PUT /:slug/outlet-supplies). The route checks the permissions.
+// primarySlugs: the Outlets where this Warehouse becomes priority 1 (BR25). Each must be in outletSlugs (422).
 export const saveOutletSupplies = async (
     slug: string,
     outletSlugs: string[],
     scope: WarehouseScope,
+    primarySlugs: string[] = [],
 ): Promise<OutletSupplySaved> => {
+    if (primarySlugs.some((s) => !outletSlugs.includes(s))) {
+        throw new ValidationError("Outlet utama harus termasuk outlet yang dipilih");
+    }
     const existing = await prisma.warehouse.findFirst({
         where:  { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE },
         select: { id: true },
@@ -157,7 +173,7 @@ export const saveOutletSupplies = async (
         if (remainingMs <= 0) throw new ConflictError("Relasi outlet sedang berubah, coba lagi");
         try {
             change = await prisma.$transaction(
-                (tx) => applyOutletSupplies(tx, existing.id, outletSlugs),
+                (tx) => applyOutletSupplies(tx, existing.id, outletSlugs, primarySlugs),
                 { maxWait: CONNECTION_WAIT_MS, timeout: remainingMs },
             );
             break;

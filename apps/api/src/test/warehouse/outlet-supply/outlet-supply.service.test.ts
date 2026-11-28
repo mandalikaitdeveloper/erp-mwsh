@@ -70,18 +70,17 @@ describe("outlet supply: AC10 priorities after add and remove", () => {
 });
 
 describe("outlet supply: AC14 held-lock races, both cases commit with 1..n priorities", () => {
-    test("AC14 (a): an Outlet save that sets O2 to Bali only holds the O2 lock; Pusat SBY then adds O2, no deadlock", async () => {
+    test("AC14 (a): an Outlet update of O2 (a new name) holds the O2 lock; Pusat SBY then adds O2, no deadlock, priorities 1..n", async () => {
         const bdg = await warehouse("bdg");
         const bali = await warehouse("bali");
         const sby = await warehouse("sby");
         const o2 = await outlet("o2");
         await link(o2, bdg, 1);
         await link(o2, bali, 2);
-        // The Outlet form save: lock O2, then rewrite its supply list to Bali only (priority 1).
+        // The Outlet update (outlet.service.ts:188-201): lock O2, then change its name. It writes no supply row (BR23).
         const held = await holdLock(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${o2.id} FOR UPDATE`;
-            await tx.outletWarehouse.deleteMany({ where: { outlet_id: o2.id } });
-            await tx.outletWarehouse.create({ data: { outlet_id: o2.id, warehouse_id: bali.id, priority: 1 } });
+            await tx.$queryRaw`SELECT code FROM outlets WHERE id = ${o2.id} FOR UPDATE`;
+            await tx.outlet.update({ where: { id: o2.id }, data: { name: "OSTEST O2 BARU" } });
         });
 
         const add = settle(saveOutletSupplies(sby.slug, [o2.slug], ALL));
@@ -89,7 +88,7 @@ describe("outlet supply: AC14 held-lock races, both cases commit with 1..n prior
         await held.release();
 
         expect((await add).ok).toBe(true);
-        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bali:1`, `${PREFIX}sby:2`]);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`, `${PREFIX}sby:3`]);
     });
 
     test("AC14 (b): a Cibubur save that adds O2 holds the O2 lock; Pusat SBY then adds O2 after it, no deadlock", async () => {
@@ -112,6 +111,76 @@ describe("outlet supply: AC14 held-lock races, both cases commit with 1..n prior
 
         expect((await add).ok).toBe(true);
         expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`, `${PREFIX}cbb:3`, `${PREFIX}sby:4`]);
+    });
+});
+
+// BR25 / AC33: "Jadikan utama" on an Outlet makes this Warehouse priority 1; the others keep their order after it.
+describe("outlet supply: AC33 Jadikan utama (BR25)", () => {
+    test("AC33: Cibubur picks Jadikan utama on O2; O2 ends gfg-cbb 1, gfg-bdg 2, gfg-bali 3", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        const cbb = await warehouse("cbb");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+        await link(o2, cbb, 3);
+
+        await saveOutletSupplies(cbb.slug, [o2.slug], ALL, [o2.slug]);
+
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}cbb:1`, `${PREFIX}bdg:2`, `${PREFIX}bali:3`]);
+    });
+
+    test("AC33: Jadikan utama moves only the listed Outlets; an unlisted Outlet keeps its order", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        const cbb = await warehouse("cbb");
+        const o2 = await outlet("o2");
+        const o4 = await outlet("o4");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+        await link(o2, cbb, 3);
+        await link(o4, bdg, 1);
+        await link(o4, cbb, 2);
+
+        await saveOutletSupplies(cbb.slug, [o2.slug, o4.slug], ALL, [o2.slug]);
+
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}cbb:1`, `${PREFIX}bdg:2`, `${PREFIX}bali:3`]);
+        expect(await rowsOf(o4.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}cbb:2`]);
+    });
+
+    test("AC33: a primary Outlet that already has this Warehouse at 1 is a no-op; its rows are not rewritten", async () => {
+        const bdg = await warehouse("bdg");
+        const cbb = await warehouse("cbb");
+        const o2 = await outlet("o2");
+        await link(o2, cbb, 1);
+        await link(o2, bdg, 2);
+        // A rewrite of the rows sets a new created_at; an unchanged row keeps the one from link().
+        const createdAt = async () =>
+            (await prisma.outletWarehouse.findMany({ where: { outlet_id: o2.id }, orderBy: { priority: "asc" }, select: { created_at: true } }))
+                .map((r) => r.created_at.toISOString());
+        const before = await createdAt();
+
+        await saveOutletSupplies(cbb.slug, [o2.slug], ALL, [o2.slug]);
+
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}cbb:1`, `${PREFIX}bdg:2`]);
+        expect(await createdAt()).toEqual(before);
+    });
+
+    test("AC33: a primary Outlet outside outlet_slugs answers 422 and changes no row", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        const cbb = await warehouse("cbb");
+        const o1 = await outlet("o1");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+        await link(o2, cbb, 3);
+
+        // o1 is not in the Warehouse list of Outlets to supply, so the save would also remove cbb from o2 if it ran.
+        await expect(saveOutletSupplies(cbb.slug, [o1.slug], ALL, [o2.slug]))
+            .rejects.toMatchObject({ statusCode: 422 });
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`, `${PREFIX}cbb:3`]);
+        expect(await rowsOf(o1.id)).toEqual([]);
     });
 });
 
