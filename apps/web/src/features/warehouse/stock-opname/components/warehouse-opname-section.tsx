@@ -21,6 +21,9 @@ const TAKE = 10;
 
 interface WarehouseOpnameSectionProps {
     warehouse: ResponseWarehouseDTO;
+    /** History page from the URL (`opname_page`); the route owns it (FD04). */
+    opnamePage: number;
+    onOpnamePageChange: (page: number) => void;
 }
 
 // F6: the active read and the history read show the same generic error and retry.
@@ -36,23 +39,22 @@ function OpnameLoadError({ onRetry }: { onRetry: () => void }) {
 }
 
 // Tab Stock Opname of Detail Gudang (ui.md → Detail Gudang, tab Stock Opname): the active opname with its card, then the history.
-export function WarehouseOpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
+export function WarehouseOpnameSection({ warehouse, opnamePage, onOpnamePageChange }: WarehouseOpnameSectionProps) {
     if (warehouse.stock_role !== "STANDARD" || warehouse.deleted_at) return null;
     return (
         <Can perm={PERMISSIONS.warehouse.opnameRead}>
-            <OpnameSection key={warehouse.slug} warehouse={warehouse} />
+            <OpnameSection key={warehouse.slug} warehouse={warehouse} opnamePage={opnamePage} onOpnamePageChange={onOpnamePageChange} />
         </Can>
     );
 }
 
-function OpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
-    const [page, setPage] = useState(1);
+function OpnameSection({ warehouse, opnamePage, onOpnamePageChange }: WarehouseOpnameSectionProps) {
     const [planOpen, setPlanOpen] = useState(false);
     const active = useStockOpname({ warehouse: warehouse.slug, view: "active", take: 1 });
     const activeRow = active.opnames?.items[0];
     // The card needs every open step. The list row holds only the steps the actor can take, so the detail is read.
     const activeDetail = useStockOpname(undefined, activeRow?.slug);
-    const history = useStockOpnameQuery({ warehouse: warehouse.slug, page, take: TAKE, sortBy: "scheduled_on", sortOrder: "desc" });
+    const history = useStockOpnameQuery({ warehouse: warehouse.slug, page: opnamePage, take: TAKE, sortBy: "scheduled_on", sortOrder: "desc" });
     const total = history.meta?.total ?? 0;
     const pageCount = Math.max(1, Math.ceil(total / TAKE));
 
@@ -70,10 +72,14 @@ function OpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
                             {STOCK_OPNAME_STATUS_LABELS[activeRow.status]}
                         </StatusPill>
                     </div>
-                    <NextStepCard
-                        steps={activeDetail.opname?.next_steps ?? []}
-                        scheduledOn={formatOpnameDate(activeRow.scheduled_on)}
-                    />
+                    {activeDetail.isError ? (
+                        <OpnameLoadError onRetry={() => void activeDetail.refetch()} />
+                    ) : (
+                        <NextStepCard
+                            steps={activeDetail.opname?.next_steps ?? []}
+                            scheduledOn={formatOpnameDate(activeRow.scheduled_on)}
+                        />
+                    )}
                 </section>
             )}
 
@@ -137,13 +143,13 @@ function OpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
                             </Table>
                             {total > TAKE && (
                                 <div className="flex items-center justify-end gap-2 text-xs">
-                                    <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
+                                    <Button variant="outline" size="sm" disabled={opnamePage <= 1} onClick={() => onOpnamePageChange(opnamePage - 1)}>
                                         Sebelumnya
                                     </Button>
                                     <span>
-                                        Halaman {page} dari {pageCount}
+                                        Halaman {opnamePage} dari {pageCount}
                                     </span>
-                                    <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>
+                                    <Button variant="outline" size="sm" disabled={opnamePage >= pageCount} onClick={() => onOpnamePageChange(opnamePage + 1)}>
                                         Berikutnya
                                     </Button>
                                 </div>

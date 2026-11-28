@@ -127,7 +127,14 @@ function listResponse(items: unknown[]) {
     return { items, total: items.length, page: 1, take: 10, query: {}, view_counts: { my_tasks: 0 } };
 }
 
-function renderSection() {
+// A history page with more rows than one page (TAKE 10), so the pager shows.
+function pagedListResponse(page: number, total: number, items: unknown[]) {
+    return { items, total, page, take: 10, query: {}, view_counts: { my_tasks: 0 } };
+}
+
+const opnamePageChange = vi.fn();
+
+function renderSection(opnamePage = 1) {
     const store = createStore();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const Wrapper = ({ children }: { children: ReactNode }) => (
@@ -137,9 +144,16 @@ function renderSection() {
     );
     return render(
         <Wrapper>
-            <WarehouseOpnameSection warehouse={WAREHOUSE} />
+            <WarehouseOpnameSection warehouse={WAREHOUSE} opnamePage={opnamePage} onOpnamePageChange={opnamePageChange} />
         </Wrapper>,
     );
+}
+
+function activeSectionOf() {
+    const activeHeading = screen.getByRole("heading", { name: "Opname aktif" });
+    const activeSection = activeHeading.closest("section");
+    if (!activeSection) throw new Error("section Opname aktif missing");
+    return activeSection;
 }
 
 beforeEach(() => {
@@ -160,6 +174,7 @@ beforeEach(() => {
     stockOpnameService.detail.mockReset().mockResolvedValue(ACTIVE_DETAIL);
     stockOpnameService.pjOptions.mockReset().mockResolvedValue([]);
     navigateMock.mockReset();
+    opnamePageChange.mockReset();
 });
 
 afterEach(() => {
@@ -251,4 +266,45 @@ describe("WarehouseOpnameSection (tab Stock Opname, AC29)", () => {
         expect(await screen.findByRole("heading", { name: "Opname aktif" })).toBeDefined();
         expect(activeReads).toBe(2);
     });
+
+    it("F1 shows the generic error and Coba Lagi when the active opname detail read fails, and hides the card", async () => {
+        stockOpnameService.detail.mockReset().mockRejectedValue(new Error("Request gagal (500)"));
+        renderSection();
+        expect(await within(await waitForActiveSection()).findByText("Data stock opname gagal dimuat. Periksa koneksi, lalu coba lagi.")).toBeDefined();
+        const activeSection = activeSectionOf();
+        expect(within(activeSection).getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+        expect(within(activeSection).queryByRole("heading", { name: "Menunggu" })).toBeNull();
+        expect(await screen.findByRole("link", { name: "SO-202610-00003" })).toBeDefined();
+    });
+
+    it("F1 reads the active opname detail again when Coba Lagi is pressed in the card", async () => {
+        stockOpnameService.detail.mockReset().mockRejectedValueOnce(new Error("Request gagal (500)")).mockResolvedValue(ACTIVE_DETAIL);
+        renderSection();
+        fireEvent.click(await within(await waitForActiveSection()).findByRole("button", { name: "Coba Lagi" }));
+        expect(await within(activeSectionOf()).findByRole("heading", { name: "Menunggu" })).toBeDefined();
+        expect(stockOpnameService.detail.mock.calls).toEqual([["so-202611-00001"], ["so-202611-00001"]]);
+    });
+
+    it("F2 reads the history page from opnamePage and sends it to the list (AC29, FD04)", async () => {
+        stockOpnameService.list.mockReset().mockImplementation(async (params: { view?: string; page?: number }) =>
+            params.view === "active" ? listResponse([ACTIVE_ROW]) : pagedListResponse(params.page ?? 1, 25, [HISTORY_ROW]),
+        );
+        renderSection(2);
+        expect(await screen.findByText("Halaman 2 dari 3")).toBeDefined();
+        expect(stockOpnameService.list).toHaveBeenCalledWith(expect.objectContaining({ warehouse: "gfg-sby", page: 2 }));
+    });
+
+    it("F2 writes opname_page=2 through onOpnamePageChange when Berikutnya is pressed on page 1", async () => {
+        stockOpnameService.list.mockReset().mockImplementation(async (params: { view?: string; page?: number }) =>
+            params.view === "active" ? listResponse([ACTIVE_ROW]) : pagedListResponse(params.page ?? 1, 25, [HISTORY_ROW]),
+        );
+        renderSection(1);
+        fireEvent.click(await screen.findByRole("button", { name: "Berikutnya" }));
+        expect(opnamePageChange.mock.calls).toEqual([[2]]);
+    });
 });
+
+async function waitForActiveSection() {
+    await screen.findByRole("heading", { name: "Opname aktif" });
+    return activeSectionOf();
+}

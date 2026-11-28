@@ -61,9 +61,11 @@ vi.mock("@/features/warehouse/transfer/transfer.service", () => ({ list: transfe
 
 // The tab content is tested in warehouse-opname-section.test.tsx; here only the tab rules and the mount.
 const opnameSectionMounts = vi.hoisted(() => vi.fn());
+const opnameSectionProps = vi.hoisted(() => ({ last: null as null | { opnamePage: number } }));
 vi.mock("@/features/warehouse/stock-opname/components/warehouse-opname-section", () => ({
-    WarehouseOpnameSection: (props: { warehouse: { slug: string } }) => {
+    WarehouseOpnameSection: (props: { warehouse: { slug: string }; opnamePage: number }) => {
         opnameSectionMounts(props.warehouse.slug);
+        opnameSectionProps.last = props;
         return <div data-testid="opname-section">Opname section</div>;
     },
 }));
@@ -95,7 +97,9 @@ const STOCK_QUERY: QueryWarehouseStockDTO = { include_zero: false, page: 1, take
 
 const onTabChange = vi.fn();
 
-function renderDetail(warehouse: ResponseWarehouseDTO, tab?: WarehouseDetailTab) {
+const onOpnamePageChange = vi.fn();
+
+function renderDetail(warehouse: ResponseWarehouseDTO, tab?: WarehouseDetailTab, opnamePage = 1) {
     vi.mocked(warehouseService.detail).mockResolvedValue(warehouse);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const Wrapper = ({ children }: { children: ReactNode }) => (
@@ -103,7 +107,15 @@ function renderDetail(warehouse: ResponseWarehouseDTO, tab?: WarehouseDetailTab)
     );
     return render(
         <Wrapper>
-            <WarehouseDetail slug={warehouse.slug} query={STOCK_QUERY} navigate={vi.fn()} tab={tab} onTabChange={onTabChange} />
+            <WarehouseDetail
+                slug={warehouse.slug}
+                query={STOCK_QUERY}
+                navigate={vi.fn()}
+                tab={tab}
+                onTabChange={onTabChange}
+                opnamePage={opnamePage}
+                onOpnamePageChange={onOpnamePageChange}
+            />
         </Wrapper>,
     );
 }
@@ -113,6 +125,8 @@ beforeEach(() => {
     perms.held = null;
     sectionProps.last = null;
     opnameSectionMounts.mockReset();
+    opnameSectionProps.last = null;
+    onOpnamePageChange.mockReset();
     onTabChange.mockReset();
     transferList.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {}, group_counts: { draft: 0, preparing: 0, pending_approval: 0, ready_to_send: 0, in_transit: 0, completed: 0, cancelled: 0 } });
 });
@@ -292,6 +306,13 @@ describe("WarehouseDetail", () => {
         expect(await screen.findByTestId("opname-section")).toBeDefined();
         expect(screen.getByRole("tab", { name: "Stock Opname" }).getAttribute("aria-selected")).toBe("true");
         expect(opnameSectionMounts).toHaveBeenCalledWith(BASE_WAREHOUSE.slug);
+    });
+
+    it("F2 passes the history page from the URL to the tab Stock Opname (FD04)", async () => {
+        perms.held = new Set([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.opnameRead]);
+        renderDetail(BASE_WAREHOUSE, "opname", 3);
+        expect(await screen.findByTestId("opname-section")).toBeDefined();
+        expect(opnameSectionProps.last?.opnamePage).toBe(3);
     });
 
     it("hides the tab Stock Opname for a Warehouse in the trash (AC29)", async () => {

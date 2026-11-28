@@ -30,10 +30,13 @@ interface Props {
     /** Active tab from the URL; a missing or hidden tab falls back to the first visible tab. */
     tab?: WarehouseDetailTab;
     onTabChange: (tab: WarehouseDetailTab) => void;
+    /** History page of the tab Stock Opname, from the URL (`opname_page`). */
+    opnamePage: number;
+    onOpnamePageChange: (page: number) => void;
 }
 
 // Object page (floorplans.md): header with key facts, then one tab per section.
-export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onTabChange }: Props) {
+export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onTabChange, opnamePage, onOpnamePageChange }: Props) {
     const navigate = useNavigate();
     const permissions = usePermissions();
     const { warehouse, isLoading } = useWarehouse(undefined, slug);
@@ -90,7 +93,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onT
                 )}
                 {tabs.includes("opname") && (
                     <TabsContent value="opname">
-                        <WarehouseOpnameSection warehouse={warehouse} />
+                        <WarehouseOpnameSection warehouse={warehouse} opnamePage={opnamePage} onOpnamePageChange={onOpnamePageChange} />
                     </TabsContent>
                 )}
                 <TabsContent value="network" className="flex flex-col gap-3">
