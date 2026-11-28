@@ -8,9 +8,10 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import {
-    accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, loadDetail, loadItemIdentities, loadListAccuracies, lockOpname, monthText,
-    opnameInclude, opnameNotFound, periodFits, pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemResponse,
-    toListItem, toMonth, warehouseInvalid, warehouseNotFound, type OpnameActor, type OpnameClient,
+    ACTIVE_STATUSES, accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, jakartaToday, loadDetail, loadItemIdentities,
+    loadListAccuracies, lockOpname, monthText, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
+    periodFits, pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemResponse, toListItem, toMonth, warehouseInvalid,
+    warehouseNotFound, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
 import type {
     QueryStockOpnameDTO, QueryStockOpnameItemDTO, QueryStockOpnamePjOptionDTO, RequestCreateStockOpnameDTO,
@@ -117,12 +118,13 @@ const LIST_SORT = {
     document_number: "document_number", scheduled_on: "scheduled_on", stock_period: "stock_period", status: "status", updated_at: "updated_at",
 } as const;
 
-export const list = async (
-    query: QueryStockOpnameDTO,
-    scope: WarehouseScope,
-): Promise<PaginatedResponse<ResponseStockOpnameListItemDTO, QueryStockOpnameDTO>> => {
+/** The list page, and the total of `view=my_tasks` over the same filters (C6). */
+export type OpnameListResult = PaginatedResponse<ResponseStockOpnameListItemDTO, QueryStockOpnameDTO> & { view_counts: { my_tasks: number } };
+
+export const list = async (query: QueryStockOpnameDTO, scope: WarehouseScope, actor: OpnameActor): Promise<OpnameListResult> => {
     const { skip, take } = GetPagination(query.page, query.take);
-    const where: Prisma.StockOpnameWhereInput = {
+    const { today } = jakartaToday();
+    const base: Prisma.StockOpnameWhereInput = {
         AND: [
             { warehouse: warehouseScopeWhere(scope) },
             ...(query.warehouse ? [{ warehouse: { slug: query.warehouse } }] : []),
@@ -131,21 +133,38 @@ export const list = async (
             ...(query.search ? [{ document_number: { contains: query.search, mode: "insensitive" as const } }] : []),
         ],
     };
-    const [rows, total] = await Promise.all([
+    // `view` combines with the other filters. The my_tasks count leaves `view` out, so it equals the tab total (C6).
+    const myTasks = opnameMyTasksWhere(actor, scope, today);
+    const viewFilter: Prisma.StockOpnameWhereInput | undefined =
+        query.view === "my_tasks" ? myTasks
+            : query.view === "active" ? { status: { in: [...ACTIVE_STATUSES] } }
+                : undefined;
+    const where: Prisma.StockOpnameWhereInput = viewFilter ? { AND: [base, viewFilter] } : base;
+    const [rows, total, myTasksTotal] = await Promise.all([
         prisma.stockOpname.findMany({
             where, skip, take, include: opnameInclude,
             orderBy: [{ [LIST_SORT[query.sortBy]]: query.sortOrder }, { id: "asc" }],
         }),
         prisma.stockOpname.count({ where }),
+        prisma.stockOpname.count({ where: { AND: [base, myTasks] } }),
     ]);
     const accuracies = await loadListAccuracies(prisma, rows);
-    return { items: rows.map((row) => toListItem(row, accuracies.get(row.id) ?? null)), total, page: query.page, take, query };
+    return {
+        // C6: a row carries only the steps the actor can take now.
+        items: rows.map((row) => ({
+            ...toListItem(row, accuracies.get(row.id) ?? null),
+            next_steps: opnameListNextSteps(opnameNextStepSnapshot(row), actor, scope, today),
+        })),
+        total, page: query.page, take, query,
+        view_counts: { my_tasks: myTasksTotal },
+    };
 };
 
-export const detail = async (slug: string, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {
-    const found = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true } });
-    if (!found) throw opnameNotFound();
-    return loadDetail(prisma, found.id);
+export const detail = async (slug: string, scope: WarehouseScope, actor: OpnameActor): Promise<ResponseStockOpnameDTO> => {
+    const row = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), include: opnameInclude });
+    if (!row) throw opnameNotFound();
+    // C7: every open step of the opname for this actor.
+    return { ...(await loadDetail(prisma, row.id)), next_steps: opnameNextSteps(opnameNextStepSnapshot(row), actor, scope, jakartaToday().today) };
 };
 
 type ItemPageRow = {

@@ -9,8 +9,17 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ fgActive: undefined as boolean | undefined, approvalEnabled: false, approvalReady: true, pending: null as number | null }));
-const mocks = vi.hoisted(() => ({ settings: vi.fn(), purchase: vi.fn(), pending: vi.fn() }));
+const state = vi.hoisted(() => ({
+    fgActive: undefined as boolean | undefined, approvalEnabled: false, approvalReady: true, pending: null as number | null,
+    myTasks: { transfer: null, opname: null } as { transfer: number | null; opname: number | null },
+}));
+const mocks = vi.hoisted(() => ({ settings: vi.fn(), purchase: vi.fn(), pending: vi.fn(), myTasks: vi.fn() }));
+vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({
+    useMyTasksCount: (enabled: boolean) => {
+        mocks.myTasks(enabled);
+        return enabled ? { ...state.myTasks, status: "success" } : { transfer: null, opname: null, status: "pending" };
+    },
+}));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: (enabled: boolean) => {
     mocks.settings(enabled);
     return { data: state.fgActive === undefined ? undefined : { fg_forecast_active: state.fgActive } };
@@ -36,7 +45,54 @@ function leaves(items: SidebarItemConfig[]): SidebarItemConfig[] {
     return items.flatMap(item => item.items ? leaves(item.items) : item.url ? [item] : []);
 }
 
-beforeEach(() => { vi.clearAllMocks(); state.fgActive = undefined; state.approvalEnabled = false; state.approvalReady = true; state.pending = null; });
+beforeEach(() => { vi.clearAllMocks(); state.fgActive = undefined; state.approvalEnabled = false; state.approvalReady = true; state.pending = null; state.myTasks = { transfer: null, opname: null }; });
+
+describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
+    const bothReadKeys = [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead];
+
+    const findLeaf = (result: ReturnType<typeof setup>["result"], title: string) =>
+        leaves(result.current.sidebarGroups.flatMap(group => group.items)).find(item => item.title === title);
+
+    it("BR17 asks for the count when the actor holds both read keys", () => {
+        setup(user(bothReadKeys));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(true);
+    });
+
+    it("BR17 asks for the count when the actor holds only the transfer read key", () => {
+        setup(user([PERMISSIONS.warehouse.transferRead]));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(true);
+    });
+
+    it("BR17 asks for the count when the actor holds only the opname read key", () => {
+        setup(user([PERMISSIONS.warehouse.opnameRead]));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(true);
+    });
+
+    it("BR17 keeps the count query off without either read key", () => {
+        setup(user([]));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(false);
+    });
+
+    it("AC22 puts the count 1 as the badge of Transfer Stok in the shell navigation", () => {
+        state.myTasks = { transfer: 1, opname: null };
+        const { result } = setup(user(bothReadKeys));
+        expect(findLeaf(result, "Transfer Stok")?.badge).toBe(1);
+    });
+
+    it("AC22 shows only the Transfer Stok badge when the actor holds only the transfer read key", () => {
+        state.myTasks = { transfer: 1, opname: null };
+        const { result } = setup(user([PERMISSIONS.warehouse.transferRead]));
+        expect(findLeaf(result, "Transfer Stok")?.badge).toBe(1);
+        expect(findLeaf(result, "Stock Opname")?.badge).toBeUndefined();
+    });
+
+    it("AC22 shows only the Stock Opname badge when the actor holds only the opname read key", () => {
+        state.myTasks = { transfer: null, opname: 2 };
+        const { result } = setup(user([PERMISSIONS.warehouse.opnameRead]));
+        expect(findLeaf(result, "Stock Opname")?.badge).toBe(2);
+        expect(findLeaf(result, "Transfer Stok")?.badge).toBeUndefined();
+    });
+});
 
 describe("shared navigation visibility", () => {
     it("keeps own-account links and gates existing setting queries", () => {

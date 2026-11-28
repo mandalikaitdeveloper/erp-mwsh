@@ -2,9 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({ items: vi.fn() }));
 
-import { stockOpnameQueries } from "@/features/warehouse/stock-opname/stock-opname.queries";
+import { STOCK_OPNAME_KEY, stockOpnameQueries } from "@/features/warehouse/stock-opname/stock-opname.queries";
 
-const last = (page: number, take: number, total: number) => ({ items: [], total, page, take, query: {} }) as never;
+const last =(page: number, take: number, total: number) => ({ items: [], total, page, take, query: {} }) as never;
+
+describe("stockOpnameQueries.list view key (AC26)", () => {
+    it("AC26 keys the my_tasks list under the root key apart from the Semua list", () => {
+        const myTasks = stockOpnameQueries.list({ view: "my_tasks" }).queryKey;
+        const all = stockOpnameQueries.list({}).queryKey;
+        expect(myTasks).toEqual([STOCK_OPNAME_KEY, "list", { view: "my_tasks" }]);
+        expect(all).not.toEqual(myTasks);
+    });
+});
 
 describe("stockOpnameQueries.items getNextPageParam", () => {
     const getNext = stockOpnameQueries.items("so-1").getNextPageParam;

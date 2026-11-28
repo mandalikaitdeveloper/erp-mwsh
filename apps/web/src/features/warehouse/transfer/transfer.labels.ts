@@ -1,5 +1,5 @@
 import type { StockTransferStatusDTO, StockTransferResolutionKindDTO, StockTransferResolutionStatusDTO } from "@erp/shared/enums";
-import type { StockTransferPrintKindEnumDTO, StockTransferStatusGroupEnumDTO, StockTransferConditionEnumDTO, ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { StockTransferPrintKindEnumDTO, StockTransferListViewEnumDTO, StockTransferConditionEnumDTO, ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import type { StockTransferReceiptStatusDTO } from "@erp/shared/enums";
 
 export const transferStatusLabels: Record<StockTransferStatusDTO, string> = {
@@ -24,7 +24,8 @@ export const transferStatusClasses: Record<StockTransferStatusDTO, string> = {
   CANCELLED: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
-export const transferStatusGroupLabels: Record<StockTransferStatusGroupEnumDTO | "all", string> = {
+export const transferStatusGroupLabels: Record<StockTransferListViewEnumDTO | "all", string> = {
+  my_tasks: "Perlu Tindakan Saya",
   all: "Semua",
   draft: "Draf",
   preparing: "Disiapkan",

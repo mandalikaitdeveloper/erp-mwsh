@@ -23,8 +23,12 @@ import {
     ResponseStockOpnameCountsPreviewSchema,
     ResponseStockOpnameItemSchema,
     ResponseStockOpnameListItemSchema,
+    ResponseStockOpnameListSchema,
     ResponseStockOpnameSchema,
+    STOCK_OPNAME_LIST_VIEWS,
+    StockOpnameListViewEnumSchema,
 } from "./stock-opname.schema.js";
+import type { WarehouseNextStepDTO } from "../next-step.schema.js";
 
 const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown): boolean =>
     schema.safeParse(value).success;
@@ -125,6 +129,21 @@ describe("QueryStockOpnameSchema (D05, D10)", () => {
         expect(ok(QueryStockOpnameSchema, { page: "0" })).toBe(false);
         expect(ok(QueryStockOpnameSchema, { status: "DONE" })).toBe(false);
         expect(ok(QueryStockOpnameSchema, { stock_period: "2026-1" })).toBe(false);
+    });
+
+    test("view takes my_tasks and active, and has no default (slice 2, BR20, C6)", () => {
+        expect([...STOCK_OPNAME_LIST_VIEWS]).toEqual(["my_tasks", "active"]);
+        expect(StockOpnameListViewEnumSchema.parse("active")).toBe("active");
+        expect(QueryStockOpnameSchema.parse({ view: "my_tasks" }).view).toBe("my_tasks");
+        expect(QueryStockOpnameSchema.parse({ view: "active" }).view).toBe("active");
+        expect(QueryStockOpnameSchema.parse({}).view).toBeUndefined();
+        expect("view" in QueryStockOpnameSchema.parse({})).toBe(false);
+        expect(ok(QueryStockOpnameSchema, { view: "all" })).toBe(false);
+        expect(ok(QueryStockOpnameSchema, { view: "COUNTING" })).toBe(false);
+    });
+
+    test("view and status can be sent together; the service decides the order of the filters", () => {
+        expect(QueryStockOpnameSchema.parse({ view: "active", status: "COUNTING" })).toMatchObject({ view: "active", status: "COUNTING" });
     });
 });
 
@@ -287,6 +306,59 @@ describe("ResponseStockOpnameListItemSchema (BR16, AC40)", () => {
         expect(ok(ResponseStockOpnameListItemSchema, header)).toBe(false);
         expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: 100.01 })).toBe(false);
         expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: -1 })).toBe(false);
+    });
+});
+
+const nextStep: WarehouseNextStepDTO = {
+    code: "START",
+    label: "Mulai hitung",
+    peran: "PJ",
+    pj_name: "Ani",
+    warehouse: { slug: "gfg-sby", name: "Pusat SBY" },
+    can_act: false,
+    reason: "NOT_YET",
+};
+
+describe("next_steps on the opname rows and detail (slice 2, BR20, BR21, C6, C7)", () => {
+    test("is optional on the list row and the detail", () => {
+        expect(ResponseStockOpnameListItemSchema.parse({ ...header, accuracy_pct: null }).next_steps).toBeUndefined();
+        expect(ResponseStockOpnameListItemSchema.parse({ ...header, accuracy_pct: null, next_steps: [nextStep] }).next_steps).toEqual([nextStep]);
+        const detail = { ...header, summary: { item_count: 1, counted_count: 0, outside_count: null, accuracy_pct: null }, decisions: [] };
+        expect(ResponseStockOpnameSchema.parse(detail).next_steps).toBeUndefined();
+        expect(ResponseStockOpnameSchema.parse({ ...detail, next_steps: [nextStep] }).next_steps).toEqual([nextStep]);
+    });
+
+    test("refuses a step with an unknown code and a value that is not an array", () => {
+        expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: null, next_steps: [{ ...nextStep, code: "FINISH" }] })).toBe(false);
+        expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: null, next_steps: nextStep })).toBe(false);
+    });
+});
+
+describe("ResponseStockOpnameListSchema (slice 2, C6)", () => {
+    const list = {
+        items: [{ ...header, accuracy_pct: null }],
+        total: 1,
+        page: 1,
+        take: 25,
+        query: QueryStockOpnameSchema.parse({ view: "my_tasks" }),
+    };
+
+    test("an envelope without view_counts parses: the field is additive", () => {
+        expect(ok(ResponseStockOpnameListSchema, list)).toBe(true);
+    });
+
+    test("view_counts.my_tasks is optional and a count of 0 or more", () => {
+        expect(ResponseStockOpnameListSchema.parse({ ...list, view_counts: { my_tasks: 3 } }).view_counts?.my_tasks).toBe(3);
+        expect(ok(ResponseStockOpnameListSchema, { ...list, view_counts: {} })).toBe(true);
+        expect(ok(ResponseStockOpnameListSchema, { ...list, view_counts: { my_tasks: -1 } })).toBe(false);
+        expect(ok(ResponseStockOpnameListSchema, { ...list, view_counts: { my_tasks: 0.5 } })).toBe(false);
+    });
+
+    test("refuses a row without accuracy_pct and a missing paging field", () => {
+        const { accuracy_pct: _accuracy, ...row } = list.items[0] as Record<string, unknown>;
+        expect(ok(ResponseStockOpnameListSchema, { ...list, items: [row] })).toBe(false);
+        const { total: _total, ...withoutTotal } = list;
+        expect(ok(ResponseStockOpnameListSchema, withoutTotal)).toBe(false);
     });
 });
 

@@ -1,5 +1,42 @@
 import { describe, expect, it } from "vitest";
 import { navigationTarget } from "@/components/layout/navigation-target";
+import { applyMyTasksBadges, SIDEBAR_GROUPS, type MyTasksBadgeCounts, type SidebarItemConfig } from "@/components/layout/sidebar.config";
+
+function findItem(items: SidebarItemConfig[], title: string): SidebarItemConfig | undefined {
+    for (const item of items) {
+        if (item.title === title) return item;
+        const child = findItem(item.items ?? [], title);
+        if (child) return child;
+    }
+    return undefined;
+}
+
+/** The entry link of a Gudang item after the count badges are applied (BR17, AC22). */
+function myTasksLink(title: string, counts: MyTasksBadgeCounts) {
+    const item = findItem(applyMyTasksBadges(SIDEBAR_GROUPS, counts).flatMap(group => group.items), title);
+    if (!item) throw new Error(`menu item ${title} is missing`);
+    return navigationTarget(item, "/", {});
+}
+
+describe("Perlu Tindakan Saya entry links (AC22, BR17)", () => {
+    it("links Transfer Stok to the my-tasks view when the count is above 0", () => {
+        expect(myTasksLink("Transfer Stok", { transfer: 2, opname: null }))
+            .toEqual({ to: "/warehouse/transfer", search: { status_group: "my_tasks" } });
+    });
+
+    it.each([0, null])("links Transfer Stok without a parameter at count %s", transfer => {
+        expect(myTasksLink("Transfer Stok", { transfer, opname: 3 })).toEqual({ to: "/warehouse/transfer", search: undefined });
+    });
+
+    it("links Stock Opname to the my-tasks view when the count is above 0", () => {
+        expect(myTasksLink("Stock Opname", { transfer: null, opname: 3 }))
+            .toEqual({ to: "/warehouse/stock-opname", search: { view: "my_tasks" } });
+    });
+
+    it.each([0, null])("links Stock Opname without a parameter at count %s", opname => {
+        expect(myTasksLink("Stock Opname", { transfer: 2, opname })).toEqual({ to: "/warehouse/stock-opname", search: undefined });
+    });
+});
 
 describe("navigation destinations", () => {
     it("keeps purchase redirects and ordinary destinations unchanged", () => {

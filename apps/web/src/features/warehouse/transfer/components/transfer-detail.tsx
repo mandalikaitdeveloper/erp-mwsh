@@ -7,29 +7,58 @@ import { ObjectPageBackLink, ObjectPageHeader } from "@/components/layout/object
 import { StatusPill } from "@/components/ui/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Stepper } from "@/components/ui/stepper";
+import { NextStepCard } from "@/features/warehouse/components/next-step-card";
+import type { NextStepFinal } from "@/features/warehouse/next-step.labels";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import { usePageTitle } from "@/components/providers/page-title";
-import { useAtomValue, useSetAtom } from "jotai";
-import { currentUserAtom } from "@/features/auth/auth.store";
+import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { printFailureMessage, printHtmlInHost } from "@/lib/utils/print-host";
 import { formatWib } from "@/lib/utils";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { transferQueries } from "../transfer.queries";
 import { renderTransferPrintHtml } from "../transfer-print";
-import { isTransferPreparer } from "../transfer-preparer";
 import { transferEntityLabels, transferPrintLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 import { useActionTransferApproveSend, useActionTransferCancel, useTransferDetail, useActionTransferRejectSend, useActionTransferRequestSend, useActionTransferResolveDifference, useActionTransferSend, useActionTransferSubmit } from "../use.transfer";
 import { TransferDecisionDialog } from "./transfer-decision-dialog";
 import { TransferDetailSections, transferDetailSectionLinks } from "./transfer-detail-sections";
 import { TransferResolutionDialog } from "./transfer-resolution-dialog";
-import type { StockTransferPrintKindEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { ResponseStockTransferDTO, StockTransferPrintKindEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { WarehouseNextStepDTO } from "@erp/shared/warehouse/next-step.schema";
 
 interface TransferDetailProps { slug: string }
+
+// Steps of the stepper (ui.md → Transfer detail). Index 3 is the send approval step (A4).
+const TRANSFER_STEPS = [
+  { id: "DRAFT", label: "Draf" },
+  { id: "PACKING_LIST", label: "Packing List" },
+  { id: "PREPARED", label: "Disiapkan" },
+  { id: "PENDING_SEND_APPROVAL", label: "Persetujuan Kirim" },
+  { id: "READY_TO_SEND", label: "Siap Kirim" },
+  { id: "IN_TRANSIT", label: "Dalam Perjalanan" },
+  { id: "COMPLETED", label: "Selesai" },
+] as const;
+const SEND_APPROVAL_STEP = 3;
+
+// Current step, skipped steps, and the stop label. A cancelled transfer stops at the step it had reached.
+function transferStepper(transfer: ResponseStockTransferDTO) {
+  const skipped = transfer.send_approval_required === false ? [SEND_APPROVAL_STEP] : [];
+  if (transfer.status !== "CANCELLED") return { current: TRANSFER_STEPS.findIndex((step) => step.id === transfer.status), skipped, stoppedLabel: undefined };
+  const stopStatus = transfer.timeline?.find((event) => event.action === "CANCEL")?.status_before ?? "DRAFT";
+  return { current: Math.max(TRANSFER_STEPS.findIndex((step) => step.id === stopStatus), 0), skipped, stoppedLabel: "Dibatalkan" };
+}
+
+// Final status of the card "Menunggu" for a closed transfer.
+function transferFinal(transfer: ResponseStockTransferDTO): NextStepFinal | null {
+  if (transfer.status === "COMPLETED") return { status: "COMPLETED" };
+  if (transfer.status === "CANCELLED") return { status: "CANCELLED", kind: "TRANSFER", reason: transfer.cancel_reason };
+  return null;
+}
 
 function KeyFact({ label, children }: { label: string; children: ReactNode }) {
   return <div className="min-w-0"><dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="text-sm font-semibold text-foreground">{children}</dd></div>;
@@ -61,7 +90,6 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const setError = useSetAtom(errorAtom);
-  const currentUser = useAtomValue(currentUserAtom);
   const submit = useActionTransferSubmit(slug);
   const requestSend = useActionTransferRequestSend(slug);
   const approve = useActionTransferApproveSend(slug);
@@ -95,10 +123,25 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const hasAcceptedReceiptDifference = hasAcceptedReceipt && transfer.items?.some((item) => item.sent_qty > item.received_qty) === true;
   const canPrintDifferenceReport = transfer.sent_at !== null && (hasAcceptedReceiptDifference || (transfer.resolutions?.length ?? 0) > 0);
   const acceptedReceipts = transfer.receipts?.filter((receipt) => receipt.status === "ACCEPTED") ?? [];
-  // BR6: the server refuses the send decision from a preparer, so the preparer sees a note instead.
-  const isPreparer = isTransferPreparer(transfer, currentUser?.id);
   const hasPrintOptions = canPrintPackingList || canPrintDeliveryNote || canPrintDifferenceReport || acceptedReceipts.length > 0;
   const detailSections = transferDetailSectionLinks(transfer);
+  const stepper = transferStepper(transfer);
+  // The card holds the step actions (N8). The server sets can_act; the UI shows or hides only (FS01).
+  // Receipt, loss, and return decisions stay in their section; the card links to it.
+  const renderStepAction = (step: WarehouseNextStepDTO) => {
+    switch (step.code) {
+      case "SUBMIT": return <Button size="sm" disabled={submit.isPending} onClick={() => void submit.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan</Button>;
+      case "PREPARE": return <Button size="sm" asChild><Link to="/warehouse/transfer/$slug/prepare" params={{ slug }}>Siapkan</Link></Button>;
+      case "REQUEST_SEND": return <Button size="sm" disabled={requestSend.isPending} onClick={() => void requestSend.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan Persetujuan</Button>;
+      case "APPROVE_SEND": return <><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></>;
+      case "SEND": return <Button size="sm" onClick={() => { setInsufficientStockMessage(null); setInsufficientStockLines([]); setDialog("send"); }}>Kirim</Button>;
+      case "RECEIVE": return <Button size="sm" asChild><Link to="/warehouse/transfer/$slug/receive" params={{ slug }}>Catat Penerimaan</Link></Button>;
+      case "APPROVE_RECEIPT": return <Button size="sm" variant="link" asChild><a href="#penerimaan">Lihat Penerimaan</a></Button>;
+      case "APPROVE_LOSS":
+      case "CONFIRM_RETURN": return <Button size="sm" variant="link" asChild><a href="#selisih">Lihat Selisih</a></Button>;
+      default: return null;
+    }
+  };
   return <div className="flex w-full flex-col gap-5">
     <ObjectPageHeader
       navigationLabel="Bagian Transfer Stok"
@@ -114,18 +157,14 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       </dl>}
       sections={detailSections}
       actions={<div className="flex shrink-0 flex-wrap items-center gap-2"><Can perm={PERMISSIONS.warehouse.transferRead}>{hasPrintOptions && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Cetak</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canPrintPackingList && <DropdownMenuItem onSelect={() => void runPrint("PACKING_LIST")}>{transferPrintLabels.PACKING_LIST}</DropdownMenuItem>}{canPrintDeliveryNote && <DropdownMenuItem onSelect={() => void runPrint("DELIVERY_NOTE")}>{transferPrintLabels.DELIVERY_NOTE}</DropdownMenuItem>}{canPrintDifferenceReport && <DropdownMenuItem onSelect={() => void runPrint("DIFFERENCE_REPORT")}>{transferPrintLabels.DIFFERENCE_REPORT}</DropdownMenuItem>}{acceptedReceipts.map((receipt) => <DropdownMenuItem key={receipt.id} onSelect={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</Can>
-      {sourceInScope && <>
-      {transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button><Button size="sm" disabled={submit.isPending} onClick={() => void submit.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan</Button></Can>}
-      {transfer.status === "PACKING_LIST" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" asChild><Link to="/warehouse/transfer/$slug/prepare" params={{ slug }}>Siapkan</Link></Button></Can>}
-      {transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button><Button size="sm" disabled={requestSend.isPending} onClick={() => void requestSend.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan Persetujuan</Button></Can>}
-      {transfer.status === "PENDING_SEND_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveSend}>{isPreparer
-        ? <p className="max-w-64 text-xs text-muted-foreground">Anda ikut menyiapkan transfer ini. Persetujuan kirim dilakukan oleh pengguna lain.</p>
-        : <><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></>}</Can>}
-      {transfer.status === "READY_TO_SEND" && <Can perm={PERMISSIONS.warehouse.transferSend}><Button size="sm" onClick={() => { setInsufficientStockMessage(null); setInsufficientStockLines([]); setDialog("send"); }}>Kirim</Button></Can>}
-      </>}
-      {destinationInScope && transfer.status === "IN_TRANSIT" && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" asChild><Link to="/warehouse/transfer/$slug/receive" params={{ slug }}>Catat Penerimaan</Link></Button></Can>}
+      {sourceInScope && transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button></Can>}
+      {sourceInScope && transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button></Can>}
       {sourceInScope && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div>}
     />
+    <div className="overflow-x-auto">
+      <Stepper aria-label="Langkah transfer" steps={TRANSFER_STEPS} current={stepper.current} skipped={stepper.skipped} stoppedLabel={stepper.stoppedLabel} />
+    </div>
+    <NextStepCard steps={transfer.next_steps ?? []} final={transferFinal(transfer)} renderAction={renderStepAction} />
     {insufficientStockMessage && <Alert variant="destructive"><AlertDescription><p>{insufficientStockMessage}</p>{insufficientStockLines.length > 0 && <ul className="list-disc pl-5">{insufficientStockLines.map((line) => <li key={line}>{line}</li>)}</ul>}</AlertDescription></Alert>}
     <TransferDetailSections transfer={transfer} sourceInScope={sourceInScope} destinationInScope={destinationInScope} onResolve={(lineId, maximum) => setResolution({ lineId, maximum })} onPrintReceipt={(receiptId) => void runPrint("RECEIPT_PROOF", receiptId)} />
     {dialog === "send" && <ConfirmDialog open title={`Kirim ${transfer.document_number} (${transfer.summary.total_prepared} barang)?`} description={`Kirim ${transfer.summary.total_prepared} barang dari ${transfer.document_number}?`} confirmLabel="Kirim" isPending={send.isPending} onOpenChange={(open) => !open && setDialog(null)} onConfirm={async () => { try { await send.mutateAsync({ expected_version: transfer.version }); setDialog(null); } catch (error) { if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") { setInsufficientStockMessage(error.message); setInsufficientStockLines(stockShortLines(error.body)); setDialog(null); return; } throw error; } }} />}

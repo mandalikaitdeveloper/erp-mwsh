@@ -57,11 +57,19 @@ const hookMocks = vi.hoisted(() => ({
         setPageSize: vi.fn(),
         resetFilters: vi.fn(),
         hasActiveFilters: false,
+        view: undefined as "my_tasks" | undefined,
+        setView: vi.fn(),
         queryParams: { page: 1, take: 25, sortBy: "updated_at" as const, sortOrder: "desc" as const },
     },
     queryResult: {
         data: [] as ResponseStockOpnameListItemDTO[],
-        meta: { items: [] as ResponseStockOpnameListItemDTO[], total: 0, page: 1, take: 25 },
+        meta: {
+            items: [] as ResponseStockOpnameListItemDTO[],
+            total: 0,
+            page: 1,
+            take: 25,
+            view_counts: undefined as { my_tasks?: number } | undefined,
+        },
         isLoading: false,
         isFetching: false,
         isError: false,
@@ -124,6 +132,33 @@ const ROW: ResponseStockOpnameListItemDTO = {
     updated_at: new Date("2026-11-22T10:00:00Z"),
 };
 
+const START_STEP: NonNullable<ResponseStockOpnameListItemDTO["next_steps"]>[number] = {
+    code: "START",
+    label: "Mulai hitung",
+    peran: "PJ",
+    pj_name: "Budi",
+    warehouse: { slug: "gfg-sby", name: "Gudang FG SBY" },
+    can_act: true,
+    reason: null,
+};
+
+const MY_TASK_ROW: ResponseStockOpnameListItemDTO = {
+    ...ROW,
+    slug: "so-202611-00003",
+    document_number: "SO-202611-00003",
+    status: "WAITING_APPROVAL",
+    next_steps: [
+        {
+            code: "DECIDE",
+            label: "Setujui atau kembalikan",
+            peran: "Kepala Gudang",
+            warehouse: { slug: "gfg-sby", name: "Gudang FG SBY" },
+            can_act: true,
+            reason: null,
+        },
+    ],
+};
+
 function renderList() {
     const store = createStore();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -140,10 +175,13 @@ beforeEach(() => {
     perms.held = new Set(["warehouse:opname:read", "warehouse:opname:write"]);
     hookMocks.listState.search = "";
     hookMocks.listState.hasActiveFilters = false;
+    hookMocks.listState.view = undefined;
+    hookMocks.listState.setView.mockReset();
     hookMocks.listState.setSearch.mockReset();
     hookMocks.listState.resetFilters.mockReset();
+    navigateMock.mockReset();
     hookMocks.queryResult.data = [ROW];
-    hookMocks.queryResult.meta = { items: [ROW], total: 1, page: 1, take: 25 };
+    hookMocks.queryResult.meta = { items: [ROW], total: 1, page: 1, take: 25, view_counts: undefined };
     hookMocks.queryResult.isLoading = false;
     hookMocks.queryResult.isError = false;
     hookMocks.warehouses = [
@@ -167,22 +205,73 @@ describe("StockOpnameList", () => {
         expect(hookMocks.listState.setSearch).toHaveBeenCalledWith("SO-202611");
     });
 
-    it("hides + Buat plan button without warehouse:opname:write", () => {
+    it("hides Rencanakan Opname button without warehouse:opname:write", () => {
         perms.held = new Set(["warehouse:opname:read"]);
         renderList();
-        expect(screen.queryByRole("button", { name: /buat plan/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Rencanakan Opname" })).toBeNull();
     });
 
-    it("shows + Buat plan button with warehouse:opname:write", () => {
+    it("shows Rencanakan Opname button with warehouse:opname:write (ui.md, button label)", () => {
         renderList();
-        expect(screen.getByRole("button", { name: /buat plan/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Rencanakan Opname" })).toBeDefined();
+    });
+
+    it("AC26 shows the tab Perlu Tindakan Saya with its count above the filters and the Langkah Berikutnya column", () => {
+        hookMocks.queryResult.data = [MY_TASK_ROW];
+        hookMocks.queryResult.meta = { items: [MY_TASK_ROW], total: 1, page: 1, take: 25, view_counts: { my_tasks: 1 } };
+        renderList();
+
+        const tabs = screen.getAllByRole("tab");
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["Perlu Tindakan Saya (1)", "Semua (1)"]);
+        const tablist = screen.getByRole("tablist");
+        const searchInput = screen.getByPlaceholderText("Cari nomor");
+        expect(tablist.compareDocumentPosition(searchInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "Langkah Berikutnya" })).toBeDefined();
+        expect(screen.getByText("Setujui atau kembalikan")).toBeDefined();
+    });
+
+    it("AC26 the tab Perlu Tindakan Saya sets view=my_tasks and Semua removes it", () => {
+        hookMocks.listState.view = "my_tasks";
+        renderList();
+        expect(screen.getByRole("tab", { name: /Perlu Tindakan Saya/ }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("tab", { name: "Semua" }).getAttribute("aria-selected")).toBe("false");
+
+        fireEvent.click(screen.getByRole("tab", { name: "Semua" }));
+        expect(hookMocks.listState.setView).toHaveBeenLastCalledWith(undefined);
+
+        fireEvent.click(screen.getByRole("tab", { name: /Perlu Tindakan Saya/ }));
+        expect(hookMocks.listState.setView).toHaveBeenLastCalledWith("my_tasks");
+    });
+
+    it("N7 a URL without view selects Semua and the list never navigates by itself", () => {
+        hookMocks.queryResult.meta = { items: [ROW], total: 1, page: 1, take: 25, view_counts: { my_tasks: 1 } };
+        renderList();
+        expect(screen.getByRole("tab", { name: "Semua (1)" }).getAttribute("aria-selected")).toBe("true");
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    it("AC27 a PLANNED opname with the S1 step renders Mulai hitung in the Langkah Berikutnya column", () => {
+        const planned: ResponseStockOpnameListItemDTO = { ...ROW, next_steps: [START_STEP] };
+        hookMocks.queryResult.data = [planned];
+        hookMocks.queryResult.meta = { items: [planned], total: 1, page: 1, take: 25, view_counts: undefined };
+        renderList();
+        expect(screen.getByText("Mulai hitung")).toBeDefined();
+    });
+
+    it("AC27 an empty my_tasks page renders its own empty text, not the no-opname text", () => {
+        hookMocks.listState.view = "my_tasks";
+        hookMocks.queryResult.data = [];
+        hookMocks.queryResult.meta = { items: [], total: 0, page: 1, take: 25, view_counts: undefined };
+        renderList();
+        expect(screen.getByText("Tidak ada stock opname yang menunggu tindakan Anda.")).toBeDefined();
+        expect(screen.queryByText("Belum ada stock opname. Rencanakan opname pertama.")).toBeNull();
     });
 
     it("shows distinct empty states for no opname yet vs filtered empty (DS-G06)", () => {
         hookMocks.queryResult.data = [];
-        hookMocks.queryResult.meta = { items: [], total: 0, page: 1, take: 25 };
+        hookMocks.queryResult.meta = { items: [], total: 0, page: 1, take: 25, view_counts: undefined };
         const { unmount } = renderList();
-        expect(screen.getByText("Belum ada stock opname. Buat plan pertama.")).toBeDefined();
+        expect(screen.getByText("Belum ada stock opname. Rencanakan opname pertama.")).toBeDefined();
         unmount();
 
         hookMocks.listState.hasActiveFilters = true;
@@ -211,7 +300,7 @@ describe("StockOpnameList", () => {
             accuracy_pct: 66.67,
         };
         hookMocks.queryResult.data = [ROW, countedRow];
-        hookMocks.queryResult.meta = { items: [ROW, countedRow], total: 2, page: 1, take: 25 };
+        hookMocks.queryResult.meta = { items: [ROW, countedRow], total: 2, page: 1, take: 25, view_counts: undefined };
 
         renderList();
 
@@ -220,7 +309,8 @@ describe("StockOpnameList", () => {
 
         const rows = screen.getAllByRole("row");
         expect(rows.length).toBeGreaterThanOrEqual(3);
-        expect(within(rows[1]).getByText("–")).toBeDefined();
+        // The column Langkah Berikutnya also shows "–", so the check reads the Akurasi cell only.
+        expect(rows[1].querySelector('[data-column-id="accuracy_pct"]')?.textContent).toBe("–");
         expect(within(rows[2]).getByText("66,67 %")).toBeDefined();
     });
 });

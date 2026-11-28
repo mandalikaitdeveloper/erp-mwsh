@@ -30,7 +30,8 @@ describe("copy from another Role", () => {
 });
 
 // #111: access levels per scope and automatic prerequisites (docs/modules/rbac/README.md BR1-BR4).
-import { applyScopeLevel, applyWarehouseAccess, canDelegatePermission, normalizeWarehouseAccess, clearWithDependents, scopeLevelOf, selectWithPrerequisites, withPrerequisites } from "@/features/rbac/role/permission-selection";
+import { applyScopeLevel, applyWarehouseAccess, applyWarehouseRole, canDelegatePermission, normalizeWarehouseAccess, clearWithDependents, scopeLevelOf, selectWithPrerequisites, withPrerequisites } from "@/features/rbac/role/permission-selection";
+import { warehouseRoleOf } from "@erp/shared/rbac/warehouse-roles";
 
 describe("access level per scope", () => {
     const warehouse = ["warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete"];
@@ -339,11 +340,50 @@ describe("Stock Opname RBAC selection and Gudang coexistence (BR26, N4, AC36)", 
         expect(level.selected.has("warehouse:read")).toBe(false);
     });
 
-    test("scope level reflects Lihat, Kelola, Penuh, and custom when tolerance is unticked (AC33, AC36)", () => {
-        expect(scopeLevelOf(new Set(["warehouse:opname:read"]), OPNAME_KEYS)).toBe("view");
-        expect(scopeLevelOf(new Set(["warehouse:opname:read", "warehouse:opname:write"]), OPNAME_KEYS)).toBe("manage");
-        expect(scopeLevelOf(new Set(OPNAME_KEYS), OPNAME_KEYS)).toBe("full");
-        expect(scopeLevelOf(new Set(["warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve"]), OPNAME_KEYS)).toBe("custom");
+    describe("Peran Gudang presets (BR13, BR14, AC15, AC16)", () => {
+        const HEAD_ELEVEN = [
+            "warehouse:transfer:read",
+            "warehouse:transfer:write",
+            "warehouse:transfer:prepare",
+            "warehouse:transfer:send",
+            "warehouse:transfer:receive",
+            "warehouse:transfer:approve-send",
+            "warehouse:transfer:approve-receive",
+            "warehouse:transfer:approve-loss",
+            "warehouse:opname:read",
+            "warehouse:opname:write",
+            "warehouse:opname:approve",
+        ];
+
+        test("picking Kepala Gudang adds the eleven keys and keeps the Cakupan key, with no tolerance key (AC15)", () => {
+            const next = applyWarehouseRole(new Set(["warehouse:read:gfg-sby"]), "head");
+            expect([...next].sort()).toEqual(["warehouse:read:gfg-sby", ...HEAD_ELEVEN].sort());
+            expect(next.has("warehouse:opname:tolerance")).toBe(false);
+        });
+
+        test("clearing approve-loss from Kepala Gudang leaves Kustom (AC16)", () => {
+            const next = applyWarehouseRole(new Set(), "head");
+            next.delete("warehouse:transfer:approve-loss");
+            expect(warehouseRoleOf(next)).toBe("custom");
+        });
+
+        test("only warehouse:transfer:read and warehouse:opname:read shows Lihat saja (AC16)", () => {
+            const next = applyWarehouseRole(new Set(), "view");
+            expect([...next].sort()).toEqual(["warehouse:opname:read", "warehouse:transfer:read"]);
+            expect(warehouseRoleOf(next)).toBe("view");
+        });
+
+        test("Lihat saja replaces the write keys of Staf Gudang and keeps keys outside the preset (BR14)", () => {
+            const staff = applyWarehouseRole(new Set(["a", "warehouse:read"]), "staff");
+            const view = applyWarehouseRole(staff, "view");
+            expect([...view].sort()).toEqual(["a", "warehouse:opname:read", "warehouse:read", "warehouse:transfer:read"].sort());
+        });
+
+        test("the tolerance key shows Kustom, never a preset (BR13, BR14)", () => {
+            const next = applyWarehouseRole(new Set(), "head");
+            next.add("warehouse:opname:tolerance");
+            expect(warehouseRoleOf(next)).toBe("custom");
+        });
     });
 
     test("saving the Gudang panel keeps held warehouse:opname:* keys intact (N4)", () => {

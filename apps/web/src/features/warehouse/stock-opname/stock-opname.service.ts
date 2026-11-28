@@ -17,7 +17,7 @@ import type {
     ResponseStockOpnameCountsPreviewDTO,
     ResponseStockOpnameDTO,
     ResponseStockOpnameItemDTO,
-    ResponseStockOpnameListItemDTO,
+    ResponseStockOpnameListDTO,
     ResponseStockOpnamePjOptionDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
@@ -25,8 +25,8 @@ const BASE = "/warehouse/stock-opname";
 
 export const list = (
     params: Partial<QueryStockOpnameDTO> = {},
-): Promise<PaginatedResponse<ResponseStockOpnameListItemDTO, QueryStockOpnameDTO>> =>
-    apiFetch<PaginatedResponse<ResponseStockOpnameListItemDTO, QueryStockOpnameDTO>>(BASE, {
+): Promise<ResponseStockOpnameListDTO> =>
+    apiFetch<ResponseStockOpnameListDTO>(BASE, {
         searchParams: params,
     });
 

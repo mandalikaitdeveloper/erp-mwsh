@@ -1,13 +1,14 @@
 # Warehouse UX and flow revision — Flows
 
-Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items stay `planned`. The transfer and opname state machines do not change (README BR19); see
+Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items (BR13–BR22) are `implemented` ([plan slice 2](../../../plans/2026-11-29-warehouse-ux-flow-slice-2.md)). The transfer and opname state machines do not change (README BR19); see
 [transfer flow](../transfer/flow.md) and [stock-opname flow](../stock-opname/flow.md). This file adds
 the derived "next step" of each state, the "Perlu Tindakan Saya" filter, and the Outlet supply save.
 
 ## Next steps — transfer (BR16, BR18)
 
-One function in `transfer.shared.ts` (API, approved suffix) gives the open steps of one transfer for
-one actor. The list filter `status_group=my_tasks` applies the same conditions in SQL
+One function in `transfer/internal/transfer-next-steps.shared.ts` (API, approved suffix) gives the open steps of one transfer for
+one actor. The T6 free-difference condition reads one tagged `$queryRaw` id query limited to the actor's destination
+Warehouses and capped at 5000 ids, with a logged warning above the cap (be security SEC-1, CODE be r3 F1). The list filter `status_group=my_tasks` applies the same conditions in SQL
 (one query, no loop per row). A test compares the two on the same fixtures.
 
 | # | Code | Condition on the transfer | Key | Side (scope) | Actor rule | Label | Peran |

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
-export const WAREHOUSE_DETAIL_TABS = ["stock", "transfer", "network", "info"] as const;
+export const WAREHOUSE_DETAIL_TABS = ["stock", "transfer", "opname", "network", "info"] as const;
 export type WarehouseDetailTab = (typeof WAREHOUSE_DETAIL_TABS)[number];
 
 // An unknown `tab` value in the URL falls back to the first visible tab.
@@ -11,6 +11,7 @@ export const WarehouseDetailTabSchema = z.enum(WAREHOUSE_DETAIL_TABS).optional()
 export const WAREHOUSE_DETAIL_TAB_LABELS: Record<WarehouseDetailTab, string> = {
     stock: "Stok",
     transfer: "Transfer Stok",
+    opname: "Stock Opname",
     network: "Jaringan Pasokan",
     info: "Informasi",
 };
@@ -18,6 +19,7 @@ export const WAREHOUSE_DETAIL_TAB_LABELS: Record<WarehouseDetailTab, string> = {
 export interface WarehouseDetailTabAccess {
     stockRead: boolean;
     transferRead: boolean;
+    opnameRead: boolean;
 }
 
 type WarehouseTabFacts = Pick<ResponseWarehouseDTO, "stock_role" | "deleted_at">;
@@ -29,6 +31,7 @@ export function visibleWarehouseDetailTabs(warehouse: WarehouseTabFacts, access:
     return WAREHOUSE_DETAIL_TABS.filter((tab) => {
         if (tab === "stock") return isActive && access.stockRead;
         if (tab === "transfer") return isActive && isStandard && access.transferRead;
+        if (tab === "opname") return isActive && isStandard && access.opnameRead;
         return true;
     });
 }

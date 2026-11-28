@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSidebarGroups, isPathActive, SIDEBAR_GROUPS } from "@/components/layout/sidebar.config";
+import { applyMyTasksBadges, filterSidebarGroups, isPathActive, SIDEBAR_GROUPS } from "@/components/layout/sidebar.config";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 
@@ -27,5 +27,44 @@ describe("warehouse sidebar group", () => {
     expect(isPathActive("/warehouse/transfer", "/warehouse/transfer")).toBe(true);
     expect(isPathActive("/warehouse/stock-opname", "/warehouse")).toBe(false);
     expect(isPathActive("/warehouse/stock-opname", "/warehouse/stock-opname")).toBe(true);
+  });
+});
+
+function gudangItems(groups: ReturnType<typeof applyMyTasksBadges>) {
+  return groups.flatMap((group) => group.items).find((item) => item.title === "Gudang")?.items ?? [];
+}
+
+describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
+  it("AC22 shows the badge 1 on Transfer Stok when the transfer count is 1", () => {
+    const groups = applyMyTasksBadges(SIDEBAR_GROUPS, { transfer: 1, opname: null });
+    expect(gudangItems(groups).find((item) => item.title === "Transfer Stok")?.badge).toBe(1);
+  });
+
+  it("AC22 shows the opname count on Stock Opname", () => {
+    const groups = applyMyTasksBadges(SIDEBAR_GROUPS, { transfer: null, opname: 3 });
+    expect(gudangItems(groups).find((item) => item.title === "Stock Opname")?.badge).toBe(3);
+  });
+
+  it("AC22 shows no badge on Transfer Stok when the count is 0", () => {
+    const groups = applyMyTasksBadges(SIDEBAR_GROUPS, { transfer: 0, opname: 0 });
+    expect(gudangItems(groups).find((item) => item.title === "Transfer Stok")?.badge).toBeUndefined();
+    expect(gudangItems(groups).find((item) => item.title === "Stock Opname")?.badge).toBeUndefined();
+  });
+
+  it("AC22 shows no badge while the count loads or after an error (null)", () => {
+    const groups = applyMyTasksBadges(SIDEBAR_GROUPS, { transfer: null, opname: null });
+    expect(gudangItems(groups).find((item) => item.title === "Transfer Stok")?.badge).toBeUndefined();
+    expect(gudangItems(groups).find((item) => item.title === "Stock Opname")?.badge).toBeUndefined();
+  });
+
+  it("BR17 leaves the PO approval inbox badge unchanged", () => {
+    const groups = applyMyTasksBadges(SIDEBAR_GROUPS, { transfer: 2, opname: 2 });
+    const inbox = groups.flatMap((group) => group.items).find((item) => item.url === "/purchase/po/approvals");
+    expect(inbox?.badge).toBeUndefined();
+  });
+
+  it("AB3 counts each item from its own field only", () => {
+    const groups = applyMyTasksBadges(SIDEBAR_GROUPS, { transfer: 4, opname: null });
+    expect(gudangItems(groups).find((item) => item.title === "Stock Opname")?.badge).toBeUndefined();
   });
 });

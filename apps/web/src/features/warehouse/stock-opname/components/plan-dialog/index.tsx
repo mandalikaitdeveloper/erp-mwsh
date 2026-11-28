@@ -34,13 +34,15 @@ interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     opname?: ResponseStockOpnameDTO | null;
+    /** Warehouse of the Detail Gudang page: sets the Gudang and disables its select (N9). */
+    fixedWarehouse?: { slug: string; name: string } | null;
 }
 
 function todayYmd(): string {
     return format(new Date(), "yyyy-MM-dd");
 }
 
-export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Props) {
+export function StockOpnamePlanDialog({ open, onOpenChange, opname = null, fixedWarehouse = null }: Props) {
     const isEdit = opname !== null;
     const navigate = useNavigate();
     const setError = useSetAtom(errorAtom);
@@ -62,10 +64,12 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
     const initialDate = opname?.scheduled_on ?? todayYmd();
     const initialPeriod = opname?.stock_period ?? initialDate.slice(0, 7);
 
+    const presetWarehouseSlug = opname?.warehouse.slug ?? fixedWarehouse?.slug ?? "";
+
     const form = useForm<RequestCreateStockOpnameDTO>({
         resolver: zodResolver(RequestCreateStockOpnameSchema),
         defaultValues: {
-            warehouse_slug: opname?.warehouse.slug ?? "",
+            warehouse_slug: presetWarehouseSlug,
             scheduled_on: initialDate,
             stock_period: initialPeriod,
             pj_account_id: opname?.pj.id ?? "",
@@ -79,13 +83,13 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
         setServerError(null);
         setPjSearch("");
         form.reset({
-            warehouse_slug: opname?.warehouse.slug ?? "",
+            warehouse_slug: presetWarehouseSlug,
             scheduled_on: date,
             stock_period: opname?.stock_period ?? date.slice(0, 7),
             pj_account_id: opname?.pj.id ?? "",
             idempotency_key: form.getValues("idempotency_key"),
         });
-    }, [open, opname, form]);
+    }, [open, opname, form, presetWarehouseSlug]);
 
     useEffect(() => {
         if (!open) return;
@@ -115,8 +119,11 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
                 description: opname.warehouse.slug,
             });
         }
+        if (fixedWarehouse && !list.some((opt) => opt.value === fixedWarehouse.slug)) {
+            list.unshift({ value: fixedWarehouse.slug, label: fixedWarehouse.name, description: fixedWarehouse.slug });
+        }
         return list;
-    }, [standardWarehouses, opname]);
+    }, [standardWarehouses, opname, fixedWarehouse]);
 
     const pjOptions = useMemo<Option[]>(() => {
         const list: Option[] = (pjOptionsQuery.data ?? []).map((p) => ({
@@ -208,7 +215,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
                         options={warehouseOptions}
                         isLoading={warehousesLoading}
                         canSearching
-                        disabled={isEdit || isPending}
+                        disabled={isEdit || fixedWarehouse !== null || isPending}
                         required
                         error={form.formState.errors.warehouse_slug}
                         onValueChange={() => {
