@@ -34,7 +34,8 @@ developer holds `ARC`.
    other roster field (`templates/plan-mini.md`). `Finish` is `stop before push` unless the user
    named another.
 5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
-   Commit the plan mini with the first task, or alone as `docs(plan): <topic>`.
+   Commit the plan mini alone as `docs(plan): <topic>`.
+   Commit the approved plan mini alone before the first commit that changes code (L347).
 6. Ask the Plan stop in one message (flow §5): the plan path, the board path, `Setujui plan?
    ya / revisi <apa>`, and `Main executor?` as a choice of the detected `agent:model` values
    (flow §5 → Executor rule). Never pre-fill the executor. Record both answers in
@@ -117,7 +118,7 @@ developer holds `ARC`.
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
 | `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. A `self-review` row names the skill whose checklist it runs; the `QA` self-review row writes `none (QA checklist: docs/qa/README.md)`, because no skill owns that checklist. A `hand-off` row writes `none (hand-off)`: it loads no skill, and `docs/team.md` → Hand-offs governs it. The holder's session runs `self-review` and `hand-off` rows; a worker never gets them. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
-| `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`) |
+| `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`). A UI or asset task also gets a visual or browser check, not only a test command (L331) |
 | `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
 
 0. **Group by position.** Write one table. Order the rows by position in hand-off order:
@@ -138,6 +139,8 @@ developer holds `ARC`.
    code commit. Split a task that needs two skills
    from different tracks.
 2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
+   Check each contract-lock path against flow §6.2; never copy contract rows from an earlier plan (L338).
+   When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
    On Full with a frontend track, the `contract` task comes first:

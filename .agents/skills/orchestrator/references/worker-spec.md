@@ -73,6 +73,7 @@ Security row (when it is in this unit):
     Outcome: checkpoint. Do not fix findings in this launch.
   - Write the three lines check:security reads: the skill name, `Scope:` with apps/api or apps/web, and the exact `Status: PASS` (L240).
   - Keep one final `Status:` line in a security evidence file; earlier sections write `Section result:` (L323).
+  - Start the evidence line with `Re-review:`; `check:security` matches only that line start (L341).
 
 Final report (last message), in this order:
   1. Changed files

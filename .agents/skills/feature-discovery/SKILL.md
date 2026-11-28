@@ -57,6 +57,8 @@ A rule can read rows that another screen hides or locks. Then find how a user cr
 Write that path, or its absence, in `Codebase findings` (L260).
 Inventory a UI term rename with a case-insensitive search; lowercase uses inside sentences count too (L259).
 Before a design changes a print, list each existing signature box and name its new role (L272).
+Before a design sets a format rule on a stored column, query its value shapes in a dev database clone (L322).
+When a module replaces old modules, list each old behavior from code as a BR or a non-goal (L327).
 
 ### 3. Challenge the idea
 

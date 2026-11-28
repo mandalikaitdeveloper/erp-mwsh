@@ -85,6 +85,7 @@ mode skips this check.
    fixes it, and its Verification is the app type check, green.
 
    Wait for the baseline exit before editing task files; only read-only discovery may run alongside it (L156).
+   Run `bun run check:bun` before `bun install` and the baseline; an older Bun cannot read `bun.lock` (L344).
 
 One controller owns each Postgres database and `REDIS_DB` pair (a test slot). Never run two
 suites against the same pair at the same time, even when the code ownership is disjoint (L031).

@@ -104,7 +104,7 @@ Run the affected files while you work, with the package timeout:
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
 Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. `bun test` loads each file only when the run reaches it (L198).
-After a test seeds a large fixture, run `ANALYZE` on the seeded tables before it measures plans or timeouts (`docs/plans/2026-11-24-forecast-group-load-timeout.md`).
+After a test seeds a large fixture or a bulk raw INSERT, run `ANALYZE` on those tables before timed queries (L336).
 Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 
 ## Sandbox and local services
