@@ -8,9 +8,9 @@ Remediation:
 - SEC-5 (Low): fixed in db7bab9c2. One budget of 45 s covers all attempts. Each transaction timeout is the time left, and the connection wait is at most 10 s, so the last attempt ends by 55 s (bound stated in the code comment). No test: the review marked it optional.
 - SEC-4 (Low): rejected, no code change. Verified: `outlet:update` requires `outlet:read` (`packages/shared/src/rbac/permission-dependencies.ts:110`), and the echo pattern matches `outlet.service.ts:80-83`. An actor with `outlet:update` already reads Outlet names.
 
-Re-review: HEAD db7bab9c2 (last code commit; the evidence commit changes docs only). Result: each accepted finding was checked against its diff and its test. SEC-1 and SEC-2 (Medium) are closed. No high or medium finding stays open. The re-check ran in the building session; no reviewer was launched (continuation brief).
+Re-review: Re-review 2 (Outlet scope change: T24, T25, fix 2d54257f1; HEAD 2d54257f1). See the section "Re-review 2 (Outlet scope change)" at the end of this file. SEC-6 and SEC-7 (Medium) stay open; SEC-8 and SEC-9 (Low) are open too. No fix was made in this launch. Re-review 1 (HEAD db7bab9c2) closed SEC-1 and SEC-2 (Medium), and its result stands for that range.
 
-Status: PASS
+Status: OPEN (SEC-6 and SEC-7 are Medium and not fixed)
 
 # Security Review — ux-flow slice 1, backend (checkpoint after T7 and T8)
 
@@ -147,3 +147,101 @@ Confidence labels: **[Certain]** for a fact read from code or a test run. **[Lik
 |---|---|---|---|
 | T7, T8 | backend-security-review checkpoint | FAIL: SEC-1 (Medium), SEC-2 (Medium); Low SEC-3, SEC-4, SEC-5 | this file |
 | T7, T8 | backend-security-review re-review | PASS: SEC-1, SEC-2, SEC-3, SEC-5 fixed; SEC-4 rejected (verified) | this file, Remediation section |
+| T24, T25, fix 2d54257f1 | backend-security-review re-review 2 | OPEN: SEC-6 (Medium), SEC-7 (Medium); Low SEC-8, SEC-9. No fix in this launch | this file, section "Re-review 2 (Outlet scope change)" |
+
+# Re-review 2 (Outlet scope change)
+
+Scope: T24 (Outlet create with `primary_warehouse_slug`; Outlet update without supplier fields), T25 (`primary_outlet_slugs` on the Outlet supply save), fix 2d54257f1.
+Diff: `git diff 998dfdd62..2d54257f1 -- apps/api` (12 files, 442 insertions, 134 deletions).
+Routes reviewed: `POST /api/app/outlet`, `PUT /api/app/outlet/:slug`, `PUT /api/app/warehouse/:slug/outlet-supplies`. Sibling routes of `outlet.route.ts` checked for the gate only; no change.
+Method: read the diff and the full service files; Zod probe of the shared schemas (scratch, not committed); scoped test run. No code change. No reviewer launched.
+
+Confidence labels: **[Certain]** for a fact read from code or a probe. **[Likely]** for an inference from code. **[Guessing]** for a gap in information.
+
+## Findings
+
+### SEC-6 (Medium): Outlet create reads the Warehouse without a lock; a soft delete can commit first
+
+- Path: `apps/api/src/modules/application/outlet/outlet.service.ts`, `create`, transaction, `resolveSupplyWarehouses` (plain read, no `FOR SHARE`). Soft delete: `apps/api/src/modules/application/warehouse/warehouse.service.ts:581` (`FOR UPDATE`) and `:586` (link check).
+- Risk: **[Likely]** Create reads the Warehouse as active. Soft delete locks it, finds no committed link, and commits the trash. The create then inserts its link. The foreign key takes `FOR KEY SHARE`, which the trash does not block. Result: an active Outlet supplied by a trashed Warehouse. The window existed before this range for `supply_warehouse_slugs`. The primary path makes it the normal create path.
+- Rules: D14, T07. `docs/modules/warehouse/ux-flow/flow.md` → Lock order says every writer takes `FOR SHARE`. Its "Tambah Outlet" row takes no lock and does not cover a trash race.
+- Fix: in the create transaction, run `SELECT id FROM warehouses WHERE id IN (...) ORDER BY id FOR SHARE` before `resolveSupplyWarehouses`. Then read the rows. Update the "Tambah Outlet" row of `flow.md`.
+- Test (held-lock, deterministic): (a) a create holds `FOR SHARE` on W and does not commit; start `softDelete(W)`; commit the create; expect 400 and `deleted_at` null. (b) Reverse order: soft delete holds the lock; the create waits; after the commit, expect 400 and no Outlet row.
+
+### SEC-7 (Medium): Outlet create links a Warehouse outside the actor's warehouse scope
+
+- Path: `apps/api/src/modules/application/outlet/outlet.route.ts:47-50` (`requirePerm("outlet:create")` only, no scope). `outlet.service.ts`, `resolveSupplyWarehouses` (no scope filter). The response (`mapResponse`) returns `supplies[].name`.
+- Risk: **[Likely]** A Role with `outlet:create` and `warehouse:read:<slug>` can make an Outlet supplied by a Warehouse outside its scope. That changes the other Warehouse's supply relation. AB1 denies the same change from the Warehouse side. The response shows the Warehouse name. The legacy `supply_warehouse_slugs` path has the same gap; it predates this range.
+- Rules: S05, API1; access-scope AB1.
+- Decision for the owner: whether `outlet:create` is a global key. **[Guessing]** The design expects the scope on this relation, because AB1 applies it.
+- Fix (default): pass `resolveWarehouseScope(user)` into `create`. Add `warehouseScopeWhere(scope)` to the Warehouse lookup. An out-of-scope slug gets the same 400 as a missing slug. If the owner keeps the key global, record that decision in the module docs and in access-scope.
+- Test: a scoped actor with `outlet:create` and `warehouse:read:gfg-sby` posts primary `gfg-bdg`. Expect 400, no Outlet row, no link row. The same actor posts `gfg-sby`. Expect 201.
+
+### SEC-8 (Low): Outlet create errors reveal Warehouse slugs and types
+
+- Path: `outlet.service.ts`, `resolveSupplyWarehouses`: "Warehouse berikut tidak ditemukan / sudah dihapus: <slugs>" and "Warehouse berikut bukan tipe FINISH_GOODS: <slugs>".
+- Risk: **[Certain]** A caller with only `outlet:create` learns whether an active Warehouse slug exists, and its type. The message echoes request values as JSON. No injection.
+- Rules: E04, S03.
+- Fix: with SEC-7, an out-of-scope, missing, or trashed slug gets one message. Name the type only for an in-scope Warehouse.
+- Test: a missing slug and an out-of-scope RM slug return the same status and body.
+
+### SEC-9 (Low): Outlet create and update have no body limit; legacy supplier slugs have no length cap
+
+- Path: `outlet.route.ts:47-56` (no `bodyLimit` on `POST /` or `PUT /:slug`). `packages/shared/src/outlet/outlet.schema.ts:21` (`supply_warehouse_slugs` items: `z.string().trim().min(1)`, no `.max`). `apps/api/src/app.ts` sets no global body limit; only the auth routes have one.
+- Risk: **[Certain]** A caller with `outlet:create` can send up to 20 slugs of any length. The body is read in full before `validate` runs. The primary path caps its slug at 255 characters; the legacy path does not.
+- Rules: S06, API4.
+- Fix: add `.max(255)` to the item schema. Add a 256 KB `bodyLimit` to `POST /` and `PUT /:slug`, as SEC-3 did for the save route.
+- Test: a body over 256 KB answers 413. A 256-character slug is refused with no row change.
+
+## Checked, no issue
+
+- **Authorization (S01, S05).** `requirePerm` on every Outlet route is unchanged in this range. The save route keeps three keys (`outlet-supply.route.ts:16-18`). The scoped Warehouse lookup (`saveOutletSupplies`) answers 404 out of scope. Scoped tests pass (see Commands).
+- **Mass assignment (BR23, C10).** `UpdateOutletSchema` omits both supplier keys (`packages/shared/src/outlet/outlet.schema.ts:53-57`). Probe [Certain]: an update body with `supply_warehouse_slugs` and `primary_warehouse_slug` parses to `{ name }`. `update` writes only the named fields and no `outlet_warehouses` row.
+- **Type reset (AC31).** Probe [Certain]: a body without `type` has no `type` key after parsing. A body with `POPUP` keeps `POPUP`. The write uses `type: data.type`, so `undefined` leaves the column alone.
+- **Create validation (AC30).** Probe [Certain]: both supplier keys are refused; neither is refused; `primary_warehouse_slug` alone is accepted. The FINISH_GOODS and trash check runs inside the create transaction. It has no lock (SEC-6).
+- **Primary subset (C11).** `saveOutletSupplies` refuses a primary slug outside `outlet_slugs` with 422 (`ValidationError`) before any database read. No oracle.
+- **Lock order (D14).** Unchanged: Warehouse `FOR SHARE` (step 1), then sorted Outlet `FOR UPDATE` (step 4). The primary order reads `rowsOfOutlets` after the lock, and `readIds` is inside the lock set. No new lock.
+- **Priority rewrite (D09).** One `deleteMany` and one `createMany` for all touched Outlets. No query in a loop. The new list keeps the old order after the primary, so priorities run 1..n.
+- **Activity log (S14).** `outlet.controller.ts` `createHandler` and `updateHandler` write one row each. Save lines use database slugs (`rowOf(id).slug`), never request text. This includes the "dijadikan utama" rows.
+- **Errors (E01–E04).** The new code throws only `AppError` subclasses (`ValidationError`, `BadRequestError`, `ConflictError`, `NotFoundError`). No Prisma text reaches the client.
+- **Bounds (S22, D10).** Save: 500 slugs per array, 1000 links, 256 KB body (SEC-3 still in place). Two full arrays of 255-character slugs come to about 258 KB, below the 262,144-byte limit **[Likely]**.
+- **Raw SQL (BSEC003).** No new raw SQL in this range. Existing tagged templates and `Prisma.join` are unchanged.
+- **Response (S03, API3).** `mapResponse` returns the mapped DTO. No new field.
+- **Idempotency (S11).** n/a for the save: no stock, money, or document write. The save replaces one set; a repeat changes no row. Outlet create is not idempotent: a retry adds a second Outlet, as before this range. This is a UX note, not an S11 finding.
+
+## Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| POST /api/app/outlet | ok (S10: server sets slug, code, updated_by) | UX note: retry adds a second Outlet | ok (403 without `outlet:create`) | 🔴 SEC-7 | n/a | 🔴 SEC-6 (trash race) | n/a |
+| PUT /api/app/outlet/:slug | ok (supplier keys stripped, probe) | ok (no link change) | ok (403 without `outlet:update`) | n/a (Outlet has no warehouse scope) | n/a | n/a | n/a |
+| PUT /api/app/warehouse/:slug/outlet-supplies | ok (slugs only; ids and priority from the server) | ok (set semantics, Outlet lock) | ok (403, three keys) | ok (404) | n/a | ok (400 for a trashed Warehouse; trash race covered by SEC-1 test) | n/a |
+
+## Coverage (owasp.md)
+
+- Idempotency: n/a. No stock, money, or document write (S11). The save replaces one set and a repeat changes no row. Outlet create is not idempotent (UX note only).
+- Race conditions: found (SEC-6). Not found: save lock order (held-lock tests AC14, AB4; SEC-2 stale-retry test present).
+- N+1: not found. The primary path reuses the same reads; `rowsOfOutlets` runs once per save.
+- A01 Access control / API1 / API5 / API7: found (SEC-7, Outlet create scope). Not found: `requirePerm` unchanged on the Outlet and save routes; scope 404 on save. API7: n/a (no URL from a user).
+- A02 Misconfiguration / API8: found (SEC-9, no body limit on Outlet `POST` and `PUT`). Not found: CORS and `secureHeaders` unchanged in this range.
+- A03 Supply chain: n/a. No dependency change in the range; `check:audit` not run.
+- A04 Cryptography: n/a. No secret, token, or hash in the change.
+- A05 Injection: not found. Tagged templates, `Prisma.join`, bounded input; no new raw SQL.
+- A06 Insecure design / API6: found (SEC-6, SEC-7).
+- A07 Authentication / API2: n/a. No change to login, refresh, or token.
+- A08 Data integrity: found (SEC-6). Not found: priorities 1..n after the rewrite; Outlet type not reset on update.
+- A09 Logging and alerting: not found. `logActivity` on each write; database slugs only. The repo has no alert rule.
+- A10 Exceptional conditions: not found. `AppError` only; the SEC-5 budget is still in place.
+- API3 Object properties: not found. The probe strips supplier keys; the response DTO is mapped.
+- API4 Resource consumption: found (SEC-9). Not found: save body cap (SEC-3), 500-slug and 1000-link caps.
+- API9 Inventory: n/a. No integration route in the range; `docs/integration/openapi.v1.json` is unchanged.
+- API10 Third-party APIs: n/a. No outbound call.
+
+## Commands
+
+- `git fetch origin main`: exit 0.
+- `bun run check:security -- --base f46cf7c17 --head HEAD` (before the evidence commit): exit 0. Last line: `security-quality: PASS (67 changed files, 2 security scope(s))`. This run checks the committed range before this section.
+- `bun run --cwd apps/api test src/test/outlet src/test/warehouse/outlet-supply`: exit 0. 197 pass, 0 fail, 856 `expect()` calls. Database `flamboyan_whui_be_test`, Redis 6391 index 5.
+- `bun /tmp/warehouse-ui-flow/probe-outlet-schema.ts` and `probe-outlet-type.ts`: exit 0. Scratch files, not committed.
+
+Expected after the evidence commit: the scan fails, because `Status:` no longer reads exactly `PASS`. That is the gate working. The fix loop must close SEC-6 and SEC-7 first.
