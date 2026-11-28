@@ -2,7 +2,7 @@ Skill: backend-security-review
 Scope: apps/api (warehouse my-tasks count; transfer list and detail next_steps and status_group=my_tasks; stock-opname list and detail next_steps and view=my_tasks; range cfd9e2d19^..HEAD, with the contract commit cfd9e2d19 in packages/shared)
 Findings: SEC-1 (Medium, S22, D10, API4), SEC-2 (Low, S22, API4, API6), SEC-3 (Low, N3, N4, FS01), SEC-4 (Low, decision, FS01). No High finding. SEC-1 to SEC-3 are fixed. SEC-4 is a recorded risk with no code change.
 Remediation: SEC-1 fixed in 764a2bf94bc70d35bcb2ee96a35081ae985c0a18; its residual (F1, id cap) fixed in 3eaec1a1e. SEC-2 fixed in 0a7db38ffdb6d5755f44b6866800347de01fd4d2. SEC-3 fixed in 55ac35a25f433938f9c2b256add806ab16195e24. SEC-4: no code change. Details in "Remediation (continuation)".
-Re-review: pending. The scan of the evidence commit runs next; its output replaces this line (see Commands run, continuation 2).
+Re-review: `security-quality: PASS (37 changed files, 1 security scope(s))` (exit 0, run on 7c1eed7a1 after the F1 fix; 0 findings). The F1 residual of SEC-1 is in Remediation (continuation, SEC-1 residual).
 Status: PASS
 
 # Security Review — warehouse ux-flow slice 2, backend (checkpoint after T7, T8, T9)
@@ -155,3 +155,11 @@ Continuation (after the fixes; each command ran without a pipe):
 - `bun run check:parity` → exit 0. enum-parity 0 error. module-parity 0 warn.
 - `git fetch origin main` → exit 0. Base `6d555b99d293a0ee81c02bbaf1b772d7892242b5`.
 - `bun run check:security -- --base 6d555b99d293a0ee81c02bbaf1b772d7892242b5 --head HEAD` → see Re-review.
+
+Continuation 2 (F1, the id cap; commit 3eaec1a1e, evidence commit 7c1eed7a1):
+
+- `bun run --cwd apps/api test src/test/warehouse/transfer/ src/test/warehouse/my-tasks/` → exit 0. 387 pass, 0 fail, 17 files.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → exit 0. Conventions 0 error, 0 warn. Arch 74 pass. `tsc --noEmit` exit 0.
+- `bun run check:parity` → exit 0. enum-parity 0 error. module-parity 0 warn.
+- `git fetch origin main` → exit 0.
+- `bun run check:security -- --base 6d555b99d293a0ee81c02bbaf1b772d7892242b5 --head HEAD` → exit 0, PASS (see Re-review).
