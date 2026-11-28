@@ -138,6 +138,21 @@ describe("Perlu Tindakan Saya of Stock Opname", () => {
         }
     });
 
+    test("SEC-3: a system position that is not the PJ sees no PJ step in a list row, and the detail keeps S1–S3 (N3, N4)", async () => {
+        await seed();
+        // planToday (PLANNED, due today) and counting (COUNTING) belong to PJ Ani; the system position passes the PJ rule.
+        const all = await listOf(systemActor);
+        const pjCodes = ["START", "COUNT", "POST"];
+        for (const item of all.items) {
+            if (!mine([item]).length) continue;
+            expect(item.next_steps?.filter((step) => pjCodes.includes(step.code)) ?? []).toEqual([]);
+        }
+        // The list and the view agree: neither shows Ani's rows to the system position (N3).
+        expect(mine((await listOf(systemActor, { view: "my_tasks" })).items).includes(rows.counting.slug)).toBe(false);
+        // The detail keeps the system rule (N4): the system position can act on the PJ's COUNTING row.
+        expect(brief(await stepsOf(rows.counting.slug, systemActor))).toEqual([["COUNT", true, null]]);
+    });
+
     test("C7: detail of SO-2 for the PJ gives START with NOT_YET and the PJ name (BR20, N4)", async () => {
         await seed();
         const steps = await stepsOf(rows.planTomorrow.slug, actorOfPerson("ani"));

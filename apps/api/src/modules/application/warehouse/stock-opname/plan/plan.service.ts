@@ -9,7 +9,7 @@ import type { PaginatedResponse } from "../../../../../types/index.js";
 import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import {
     ACTIVE_STATUSES, accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, jakartaToday, loadDetail, loadItemIdentities,
-    loadListAccuracies, lockOpname, monthText, opnameInclude, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
+    loadListAccuracies, lockOpname, monthText, opnameInclude, opnameListNextSteps, opnameMyTasksWhere, opnameNextStepSnapshot, opnameNextSteps, opnameNotFound,
     periodFits, pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemResponse, toListItem, toMonth, warehouseInvalid,
     warehouseNotFound, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -153,7 +153,7 @@ export const list = async (query: QueryStockOpnameDTO, scope: WarehouseScope, ac
         // C6: a row carries only the steps the actor can take now.
         items: rows.map((row) => ({
             ...toListItem(row, accuracies.get(row.id) ?? null),
-            next_steps: opnameNextSteps(opnameNextStepSnapshot(row), actor, scope, today).filter((step) => step.can_act),
+            next_steps: opnameListNextSteps(opnameNextStepSnapshot(row), actor, scope, today),
         })),
         total, page: query.page, take, query,
         view_counts: { my_tasks: myTasksTotal },

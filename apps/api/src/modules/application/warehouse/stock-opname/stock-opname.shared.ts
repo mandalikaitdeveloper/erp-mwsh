@@ -360,6 +360,17 @@ export function opnameNextSteps(s: OpnameNextStepSnapshot, actor: OpnameActor, s
     });
 }
 
+const isPjStep = (code: string): boolean => OPNAME_STEPS.some((step) => step.pj && step.code === code);
+
+/**
+ * The steps of a list row: the steps the actor can take now, and a PJ step (S1–S3) only for the PJ of the row.
+ * The filter `view=my_tasks` matches a PJ step by `pj_account_id` only, so a system position that is not the PJ sees none (N3, SEC-3).
+ */
+export function opnameListNextSteps(s: OpnameNextStepSnapshot, actor: OpnameActor, scope: WarehouseScope, today: string): WarehouseNextStepDTO[] {
+    const isPj = s.pj_account_id === actor.id;
+    return opnameNextSteps(s, actor, scope, today).filter((step) => step.can_act && (isPj || !isPjStep(step.code)));
+}
+
 /**
  * The `where` of `view=my_tasks`: one branch per step the actor holds the key of, with the step's condition and actor
  * rule. The Warehouse scope applies to every branch. One query, no loop per row (N3).
