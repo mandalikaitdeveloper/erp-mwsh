@@ -251,6 +251,9 @@ describe("threshold status (BR9, BR10, ADR 0020 §5)", () => {
         const markdown = renderReport([record, http]);
 
         expect(markdown).toContain("### Size 1,000,000 rows, http");
+        expect(markdown).toContain("### Candidates at 1,000,000 rows, in-process");
+        expect(markdown).toContain("### Candidates at 1,000,000 rows, http");
+        expect(markdown).toMatch(/\| 1,000,000, http \| AC6-window \|/);
         const activity = markdown.split("## Flow: Activity log list")[1]?.split("## Flow:")[0] ?? "";
         expect(activity).not.toContain(", http");
     });

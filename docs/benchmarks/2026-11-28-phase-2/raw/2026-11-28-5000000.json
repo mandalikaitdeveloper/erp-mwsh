@@ -1,0 +1,4977 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-28",
+  "profile": "local-vps-profile",
+  "environment": {
+    "hardware": {
+      "cpu_model": "Apple M4",
+      "cpu_cores": 10,
+      "memory_gb": 16,
+      "platform": "darwin arm64",
+      "bun": "1.4.5"
+    },
+    "postgres_version": "PostgreSQL 18.4 (Homebrew) on aarch64-apple-darwin25.4.0, compiled by Apple clang version 21.0.0 (clang-2100.0.123.102), 64-bit",
+    "settings": {
+      "shared_buffers": "1GB",
+      "effective_cache_size": "4GB",
+      "work_mem": "8MB",
+      "maintenance_work_mem": "256MB",
+      "max_worker_processes": "2",
+      "max_parallel_workers": "2",
+      "max_parallel_workers_per_gather": "1",
+      "log_lock_waits": "on",
+      "random_page_cost": "4"
+    },
+    "indexes": [
+      {
+        "table": "fg_issuances",
+        "name": "fg_issuances_channel_id_idx",
+        "definition": "CREATE INDEX fg_issuances_channel_id_idx ON public.fg_issuances USING btree (channel_id)"
+      },
+      {
+        "table": "fg_issuances",
+        "name": "fg_issuances_fg_id_channel_id_year_month_key",
+        "definition": "CREATE UNIQUE INDEX fg_issuances_fg_id_channel_id_year_month_key ON public.fg_issuances USING btree (fg_id, channel_id, year, month)"
+      },
+      {
+        "table": "fg_issuances",
+        "name": "fg_issuances_fg_id_year_month_idx",
+        "definition": "CREATE INDEX fg_issuances_fg_id_year_month_idx ON public.fg_issuances USING btree (fg_id, year, month)"
+      },
+      {
+        "table": "fg_issuances",
+        "name": "fg_issuances_pkey",
+        "definition": "CREATE UNIQUE INDEX fg_issuances_pkey ON public.fg_issuances USING btree (id)"
+      },
+      {
+        "table": "fg_issuances",
+        "name": "fg_issuances_year_month_idx",
+        "definition": "CREATE INDEX fg_issuances_year_month_idx ON public.fg_issuances USING btree (year, month)"
+      },
+      {
+        "table": "fg_stocks",
+        "name": "fg_stocks_fg_id_location_id_stock_condition_period_month_key",
+        "definition": "CREATE UNIQUE INDEX fg_stocks_fg_id_location_id_stock_condition_period_month_key ON public.fg_stocks USING btree (fg_id, location_id, stock_condition, period_month)"
+      },
+      {
+        "table": "fg_stocks",
+        "name": "fg_stocks_location_id_idx",
+        "definition": "CREATE INDEX fg_stocks_location_id_idx ON public.fg_stocks USING btree (location_id)"
+      },
+      {
+        "table": "fg_stocks",
+        "name": "fg_stocks_period_month_fg_id_idx",
+        "definition": "CREATE INDEX fg_stocks_period_month_fg_id_idx ON public.fg_stocks USING btree (period_month, fg_id)"
+      },
+      {
+        "table": "fg_stocks",
+        "name": "fg_stocks_period_month_location_id_stock_condition_fg_id_idx",
+        "definition": "CREATE INDEX fg_stocks_period_month_location_id_stock_condition_fg_id_idx ON public.fg_stocks USING btree (period_month, location_id, stock_condition, fg_id)"
+      },
+      {
+        "table": "fg_stocks",
+        "name": "fg_stocks_pkey",
+        "definition": "CREATE UNIQUE INDEX fg_stocks_pkey ON public.fg_stocks USING btree (id)"
+      },
+      {
+        "table": "fg_stocks",
+        "name": "fg_stocks_updated_at_idx",
+        "definition": "CREATE INDEX fg_stocks_updated_at_idx ON public.fg_stocks USING btree (updated_at)"
+      },
+      {
+        "table": "logging_activities",
+        "name": "logging_activities_activity_created_at_idx",
+        "definition": "CREATE INDEX logging_activities_activity_created_at_idx ON public.logging_activities USING btree (activity, created_at)"
+      },
+      {
+        "table": "logging_activities",
+        "name": "logging_activities_created_at_idx",
+        "definition": "CREATE INDEX logging_activities_created_at_idx ON public.logging_activities USING btree (created_at)"
+      },
+      {
+        "table": "logging_activities",
+        "name": "logging_activities_description_trgm_idx",
+        "definition": "CREATE INDEX logging_activities_description_trgm_idx ON public.logging_activities USING gin (description gin_trgm_ops)"
+      },
+      {
+        "table": "logging_activities",
+        "name": "logging_activities_email_activity_idx",
+        "definition": "CREATE INDEX logging_activities_email_activity_idx ON public.logging_activities USING btree (email, activity)"
+      },
+      {
+        "table": "logging_activities",
+        "name": "logging_activities_email_trgm_idx",
+        "definition": "CREATE INDEX logging_activities_email_trgm_idx ON public.logging_activities USING gin (email gin_trgm_ops)"
+      },
+      {
+        "table": "logging_activities",
+        "name": "logging_activities_pkey",
+        "definition": "CREATE UNIQUE INDEX logging_activities_pkey ON public.logging_activities USING btree (id)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_condition_document_id_idx",
+        "definition": "CREATE INDEX stock_movements_condition_document_id_idx ON public.stock_movements USING btree (condition_document_id)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_correction_of_id_idx",
+        "definition": "CREATE INDEX stock_movements_correction_of_id_idx ON public.stock_movements USING btree (correction_of_id)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_entity_type_entity_id_created_at_idx",
+        "definition": "CREATE INDEX stock_movements_entity_type_entity_id_created_at_idx ON public.stock_movements USING btree (entity_type, entity_id, created_at)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_entity_type_entity_id_idx",
+        "definition": "CREATE INDEX stock_movements_entity_type_entity_id_idx ON public.stock_movements USING btree (entity_type, entity_id)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_entity_type_entity_id_period_month_idx",
+        "definition": "CREATE INDEX stock_movements_entity_type_entity_id_period_month_idx ON public.stock_movements USING btree (entity_type, entity_id, period_month)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_idempotency_scope_idempotency_key_key",
+        "definition": "CREATE UNIQUE INDEX stock_movements_idempotency_scope_idempotency_key_key ON public.stock_movements USING btree (idempotency_scope, idempotency_key)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_location_id_idx",
+        "definition": "CREATE INDEX stock_movements_location_id_idx ON public.stock_movements USING btree (location_id)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_pkey",
+        "definition": "CREATE UNIQUE INDEX stock_movements_pkey ON public.stock_movements USING btree (id)"
+      },
+      {
+        "table": "stock_movements",
+        "name": "stock_movements_posting_group_id_idx",
+        "definition": "CREATE INDEX stock_movements_posting_group_id_idx ON public.stock_movements USING btree (posting_group_id)"
+      }
+    ],
+    "production_reference": "2 vCPU, 8 GB RAM, 80 GB SSD"
+  },
+  "load_ms": 325896.583958,
+  "log_level": "error",
+  "run": {
+    "size": 5000000,
+    "started_at": "2026-11-28T06:52:24.887Z",
+    "finished_at": "2026-11-28T06:55:38.072Z",
+    "target": {
+      "host": "localhost",
+      "port": 5440,
+      "database": "flamboyan_bench_test"
+    },
+    "transport": "in-process",
+    "load_generator": "same Bun process as the API (app.request)",
+    "stored": {
+      "logging_activities": 5000000,
+      "stock_movements": 5000000,
+      "fg_stocks": 5000000,
+      "fg_issuances": 5000000
+    },
+    "parents": {
+      "finish_goods": 2000,
+      "warehouses": 20,
+      "outlets": 150,
+      "accounts": 200
+    },
+    "hot": {
+      "fg_id": "bench-fg-0000",
+      "fg_slug": "bench-fg-0000",
+      "location_id": "bench-loc-000",
+      "location_slug": "bench-wh-000"
+    },
+    "current_month": "2026-11",
+    "levels": [
+      1,
+      10,
+      25
+    ],
+    "warmup": 20,
+    "measured": 200,
+    "cases": [
+      {
+        "flow": "activity-log",
+        "case": "activity-log:page-1",
+        "title": "Activity log, page 1",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/activity-logs?take=20&page=1"
+        },
+        "returned_rows": 20,
+        "cold_ms": 35.21916699997382,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 0.6196249999920838,
+            "p95_ms": 0.7563340000342578,
+            "p99_ms": 1.1193750000093132,
+            "min_ms": 0.5397079999675043,
+            "max_ms": 2.609375,
+            "mean_ms": 0.6468631299998379,
+            "lock_waits": {
+              "samples": 3,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 332.6,
+            "peak_server_rss_mb": 135.4
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 1.3552079999935813,
+            "p95_ms": 2.0273750000051223,
+            "p99_ms": 2.352541000000201,
+            "min_ms": 0.9442500000004657,
+            "max_ms": 2.7677919999696314,
+            "mean_ms": 1.4423814649984705,
+            "lock_waits": {
+              "samples": 1,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 331.3,
+            "peak_server_rss_mb": 240.3
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 3.259916999959387,
+            "p95_ms": 4.120958999963477,
+            "p99_ms": 5.194125000038184,
+            "min_ms": 2.2627909999573603,
+            "max_ms": 5.290707999956794,
+            "mean_ms": 3.3276271250011633,
+            "lock_waits": {
+              "samples": 1,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 332,
+            "peak_server_rss_mb": 240.6
+          }
+        ]
+      },
+      {
+        "flow": "activity-log",
+        "case": "activity-log:page-500",
+        "title": "Activity log, page 500 (deepest in the window)",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/activity-logs?take=20&page=500"
+        },
+        "returned_rows": 20,
+        "cold_ms": 16.61770899995463,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 1.8781249999883585,
+            "p95_ms": 2.1746670000138693,
+            "p99_ms": 2.5832500000251457,
+            "min_ms": 1.8046250000479631,
+            "max_ms": 2.6590410000062548,
+            "mean_ms": 1.9157334950013318,
+            "lock_waits": {
+              "samples": 7,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 331.5,
+            "peak_server_rss_mb": 155.3
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 3.9879589999909513,
+            "p95_ms": 5.1677919999929145,
+            "p99_ms": 5.549874999967869,
+            "min_ms": 2.252457999973558,
+            "max_ms": 5.791250000009313,
+            "mean_ms": 4.009733964997285,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 332.4,
+            "peak_server_rss_mb": 275.6
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 9.643791000009514,
+            "p95_ms": 11.634083000011742,
+            "p99_ms": 12.46775000001071,
+            "min_ms": 3.6763750000391155,
+            "max_ms": 13.077458999992814,
+            "mean_ms": 9.595888315002377,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 332.8,
+            "peak_server_rss_mb": 275.7
+          }
+        ]
+      },
+      {
+        "flow": "activity-log",
+        "case": "activity-log:search-description",
+        "title": "Activity log, search in description",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/activity-logs?take=20&page=1&search=invoice"
+        },
+        "returned_rows": 20,
+        "cold_ms": 232.13099999999395,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 99.66370900004404,
+            "p95_ms": 107.66270799998892,
+            "p99_ms": 111.57312499999534,
+            "min_ms": 96.00433399999747,
+            "max_ms": 112.76820799999405,
+            "mean_ms": 100.35779767000116,
+            "lock_waits": {
+              "samples": 315,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 331.8,
+            "peak_server_rss_mb": 1773.8
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 161.5834170000162,
+            "p95_ms": 190.36358299996937,
+            "p99_ms": 226.3042500000447,
+            "min_ms": 126.39520900003845,
+            "max_ms": 258.70437500003027,
+            "mean_ms": 162.80989769499809,
+            "lock_waits": {
+              "samples": 44,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 326,
+            "peak_server_rss_mb": 6186.6
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 402.58050000004005,
+            "p95_ms": 470.98970900004497,
+            "p99_ms": 483.68325000000186,
+            "min_ms": 136.0255420000176,
+            "max_ms": 487.4742920000572,
+            "mean_ms": 394.0310762349993,
+            "lock_waits": {
+              "samples": 43,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 325.6,
+            "peak_server_rss_mb": 6190
+          }
+        ]
+      },
+      {
+        "flow": "activity-log",
+        "case": "activity-log:search-email",
+        "title": "Activity log, search in email",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/activity-logs?take=20&page=1&email=account-0010%40"
+        },
+        "returned_rows": 20,
+        "cold_ms": 240.2769589999807,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 149.14587499998743,
+            "p95_ms": 151.20854100002907,
+            "p99_ms": 153.7420830000192,
+            "min_ms": 146.9425410000258,
+            "max_ms": 155.99062500003492,
+            "mean_ms": 149.1998162100007,
+            "lock_waits": {
+              "samples": 472,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 326.4,
+            "peak_server_rss_mb": 1222.1
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 207.2110419999808,
+            "p95_ms": 224.65212500002235,
+            "p99_ms": 247.06770799995866,
+            "min_ms": 164.67179200000828,
+            "max_ms": 304.74312500003725,
+            "mean_ms": 207.8885332900021,
+            "lock_waits": {
+              "samples": 57,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 324.6,
+            "peak_server_rss_mb": 3886.4
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 496.5455420000362,
+            "p95_ms": 605.503583999991,
+            "p99_ms": 616.7557919999817,
+            "min_ms": 197.6693329999689,
+            "max_ms": 620.4417499999981,
+            "mean_ms": 503.7269610699968,
+            "lock_waits": {
+              "samples": 57,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 324.6,
+            "peak_server_rss_mb": 3889.1
+          }
+        ]
+      },
+      {
+        "flow": "stock-write",
+        "case": "stock-write:hot-item",
+        "title": "Stock posting, parallel on one hot item",
+        "kind": "write",
+        "request": {
+          "method": "POST",
+          "path": "/api/app/inventory/fg/stock/adjust",
+          "body": {
+            "fg_slug": "bench-fg-0000",
+            "location_slug": "bench-wh-000",
+            "mode": "IN",
+            "qty": 1,
+            "reason": "bench hot item",
+            "idempotency_key": "adc9dd0c-1e9d-4926-aff8-501c68fad669"
+          }
+        },
+        "returned_rows": 1,
+        "cold_ms": null,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": 660,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 2.0037499999743886,
+            "p95_ms": 2.963791999965906,
+            "p99_ms": 3.8256249999976717,
+            "min_ms": 1.3979160000453703,
+            "max_ms": 5.4642920000478625,
+            "mean_ms": 2.1003072999982395,
+            "lock_waits": {
+              "samples": 7,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 327.2,
+            "peak_server_rss_mb": 3899
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 10.471375000022817,
+            "p95_ms": 13.858291999960784,
+            "p99_ms": 16.274999999965075,
+            "min_ms": 1.962375000002794,
+            "max_ms": 16.521165999991354,
+            "mean_ms": 10.890797265000874,
+            "lock_waits": {
+              "samples": 4,
+              "samples_with_wait": 3,
+              "peak_waiting_sessions": 8
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 326.8,
+            "peak_server_rss_mb": 3957.1
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 28.179917000001296,
+            "p95_ms": 33.69099999999162,
+            "p99_ms": 46.992834000033326,
+            "min_ms": 17.463792000024114,
+            "max_ms": 47.23445799999172,
+            "mean_ms": 27.013741660000232,
+            "lock_waits": {
+              "samples": 4,
+              "samples_with_wait": 3,
+              "peak_waiting_sessions": 8
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 326.8,
+            "peak_server_rss_mb": 3967
+          }
+        ]
+      },
+      {
+        "flow": "stock-write",
+        "case": "stock-write:distinct-items",
+        "title": "Stock posting, distinct items",
+        "kind": "write",
+        "request": {
+          "method": "POST",
+          "path": "/api/app/inventory/fg/stock/adjust",
+          "body": {
+            "fg_slug": "bench-fg-0001",
+            "location_slug": "bench-wh-000",
+            "mode": "IN",
+            "qty": 1,
+            "reason": "bench distinct items",
+            "idempotency_key": "2f216533-3c53-4d17-91b1-0086b1d40491"
+          }
+        },
+        "returned_rows": 1,
+        "cold_ms": null,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": 660,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 2.1127500000293367,
+            "p95_ms": 2.7854170000064187,
+            "p99_ms": 3.5850830000126734,
+            "min_ms": 1.7380840000114404,
+            "max_ms": 5.372457999968901,
+            "mean_ms": 2.1973366849994638,
+            "lock_waits": {
+              "samples": 8,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 330.6,
+            "peak_server_rss_mb": 3985.7
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 7.23237500002142,
+            "p95_ms": 11.14770899998257,
+            "p99_ms": 12.269542000023648,
+            "min_ms": 4.867874999996275,
+            "max_ms": 12.979458999994677,
+            "mean_ms": 7.58972083499888,
+            "lock_waits": {
+              "samples": 3,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 326.2,
+            "peak_server_rss_mb": 4026.2
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 17.914041999960318,
+            "p95_ms": 24.051082999969367,
+            "p99_ms": 27.0447920000297,
+            "min_ms": 13.464875000005122,
+            "max_ms": 31.896917000005487,
+            "mean_ms": 18.383837924998662,
+            "lock_waits": {
+              "samples": 3,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 325.6,
+            "peak_server_rss_mb": 4053.8
+          }
+        ]
+      },
+      {
+        "flow": "fg-stock-read",
+        "case": "fg-stock:list-page-1",
+        "title": "FG stock list, page 1",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/inventory/fg/stock?take=20&page=1&period_month=2026-11"
+        },
+        "returned_rows": 20,
+        "cold_ms": 68.57979099999648,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 6.463500000012573,
+            "p95_ms": 8.668666999961715,
+            "p99_ms": 9.597332999983337,
+            "min_ms": 5.8924999999580905,
+            "max_ms": 13.750916000048164,
+            "mean_ms": 6.839562689997256,
+            "lock_waits": {
+              "samples": 22,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 343.1,
+            "peak_server_rss_mb": 180.5
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 64.55387500004144,
+            "p95_ms": 81.77470799995353,
+            "p99_ms": 90.44512499996927,
+            "min_ms": 35.126791000016965,
+            "max_ms": 102.66862499999115,
+            "mean_ms": 64.45876584000158,
+            "lock_waits": {
+              "samples": 13,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 357.8,
+            "peak_server_rss_mb": 309.3
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 161.09179199999198,
+            "p95_ms": 183.08587499998976,
+            "p99_ms": 189.920999999973,
+            "min_ms": 101.6512090000324,
+            "max_ms": 198.15025000000605,
+            "mean_ms": 160.55269412500027,
+            "lock_waits": {
+              "samples": 11,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 354.5,
+            "peak_server_rss_mb": 309.4
+          }
+        ]
+      },
+      {
+        "flow": "fg-stock-read",
+        "case": "fg-stock:list-last",
+        "title": "FG stock list, page 100 (last non-empty)",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/inventory/fg/stock?take=20&page=100&period_month=2026-11"
+        },
+        "returned_rows": 20,
+        "cold_ms": 50.90366599999834,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 6.37233300000662,
+            "p95_ms": 8.719290999986697,
+            "p99_ms": 9.547416999994311,
+            "min_ms": 5.899917000031564,
+            "max_ms": 15.109209000016563,
+            "mean_ms": 6.754025580000307,
+            "lock_waits": {
+              "samples": 21,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322.7,
+            "peak_server_rss_mb": 165.1
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 63.49020900001051,
+            "p95_ms": 79.97045799996704,
+            "p99_ms": 91.42787499999395,
+            "min_ms": 42.45983400003752,
+            "max_ms": 107.39633399999002,
+            "mean_ms": 63.738609150000265,
+            "lock_waits": {
+              "samples": 12,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322.7,
+            "peak_server_rss_mb": 295.7
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 166.75050000002375,
+            "p95_ms": 188.0092500000028,
+            "p99_ms": 195.51554100000067,
+            "min_ms": 107.02016700000968,
+            "max_ms": 199.90666699997382,
+            "mean_ms": 165.44818189500248,
+            "lock_waits": {
+              "samples": 12,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322.6,
+            "peak_server_rss_mb": 295.8
+          }
+        ]
+      },
+      {
+        "flow": "fg-stock-read",
+        "case": "fg-stock:summary-page-1",
+        "title": "FG stock summary, page 1",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/inventory/fg/stock/summary?take=20&page=1&period_month=2026-11"
+        },
+        "returned_rows": 20,
+        "cold_ms": 50.46616599999834,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 2.9214589999755844,
+            "p95_ms": 4.529125000000931,
+            "p99_ms": 5.103459000005387,
+            "min_ms": 2.783999999985099,
+            "max_ms": 5.187040999997407,
+            "mean_ms": 3.0564043049994507,
+            "lock_waits": {
+              "samples": 10,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322.1,
+            "peak_server_rss_mb": 144.8
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 26.86216700001387,
+            "p95_ms": 36.81099999998696,
+            "p99_ms": 40.735665999993216,
+            "min_ms": 8.017541999986861,
+            "max_ms": 42.0303750000312,
+            "mean_ms": 26.613182520001136,
+            "lock_waits": {
+              "samples": 7,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322.1,
+            "peak_server_rss_mb": 287
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 62.46045899996534,
+            "p95_ms": 75.21612500003539,
+            "p99_ms": 80.11912500002654,
+            "min_ms": 8.294916999991983,
+            "max_ms": 83.61625000002095,
+            "mean_ms": 60.209574410003555,
+            "lock_waits": {
+              "samples": 6,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 324.9,
+            "peak_server_rss_mb": 287.6
+          }
+        ]
+      },
+      {
+        "flow": "fg-stock-read",
+        "case": "fg-stock:summary-last",
+        "title": "FG stock summary, page 100 (last non-empty)",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/inventory/fg/stock/summary?take=20&page=100&period_month=2026-11"
+        },
+        "returned_rows": 20,
+        "cold_ms": 36.645875000045635,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 2.95474999997532,
+            "p95_ms": 3.882333000015933,
+            "p99_ms": 5.273667000001296,
+            "min_ms": 2.7922909999615513,
+            "max_ms": 5.574832999962382,
+            "mean_ms": 3.116753085000964,
+            "lock_waits": {
+              "samples": 10,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 353.2,
+            "peak_server_rss_mb": 145.4
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 25.131292000005487,
+            "p95_ms": 35.78995899995789,
+            "p99_ms": 38.96083300001919,
+            "min_ms": 8.017584000015631,
+            "max_ms": 42.00716600002488,
+            "mean_ms": 25.10468394499854,
+            "lock_waits": {
+              "samples": 7,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 352.5,
+            "peak_server_rss_mb": 289.8
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 66.94566600001417,
+            "p95_ms": 78.99095800000941,
+            "p99_ms": 83.64529199997196,
+            "min_ms": 9.726624999952037,
+            "max_ms": 86.86337500001537,
+            "mean_ms": 63.59235960499645,
+            "lock_waits": {
+              "samples": 6,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 362.9,
+            "peak_server_rss_mb": 290.8
+          }
+        ]
+      },
+      {
+        "flow": "idempotency-replay",
+        "case": "idempotency-replay:replay",
+        "title": "Idempotency replay lookup",
+        "kind": "write",
+        "request": {
+          "method": "POST",
+          "path": "/api/app/inventory/fg/stock/adjust",
+          "body": {
+            "fg_slug": "bench-fg-0000",
+            "location_slug": "bench-wh-000",
+            "mode": "IN",
+            "qty": 1,
+            "reason": "bench replay",
+            "idempotency_key": "7f216c3c-7c46-4861-9355-f85d1894e372"
+          }
+        },
+        "returned_rows": 1,
+        "cold_ms": null,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": 1,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 0.3407920000026934,
+            "p95_ms": 0.500458000053186,
+            "p99_ms": 0.6074590000207536,
+            "min_ms": 0.3042089999653399,
+            "max_ms": 0.8330839999835007,
+            "mean_ms": 0.37022834499861346,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 357.1,
+            "peak_server_rss_mb": 300.1
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 2.572290999989491,
+            "p95_ms": 4.429791999980807,
+            "p99_ms": 4.838374999992084,
+            "min_ms": 0.8384579999838024,
+            "max_ms": 4.956292000017129,
+            "mean_ms": 2.724204590000736,
+            "lock_waits": {
+              "samples": 1,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 351,
+            "peak_server_rss_mb": 305.3
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 3.653541999985464,
+            "p95_ms": 4.766292000014801,
+            "p99_ms": 5.019250000012107,
+            "min_ms": 1.9084579999907874,
+            "max_ms": 5.148291999998037,
+            "mean_ms": 3.713955005001044,
+            "lock_waits": {
+              "samples": 1,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 340.9,
+            "peak_server_rss_mb": 305.5
+          }
+        ]
+      },
+      {
+        "flow": "fg-detail",
+        "case": "fg-detail:hot",
+        "title": "FG detail, hot item (control)",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/inventory/fg/bench-fg-0000"
+        },
+        "returned_rows": null,
+        "cold_ms": 39.131999999983236,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 0.40912500000558794,
+            "p95_ms": 0.6624580000061542,
+            "p99_ms": 1.2079169999924488,
+            "min_ms": 0.3500830000266433,
+            "max_ms": 8.09554200002458,
+            "mean_ms": 0.4952762600037386,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 326.5,
+            "peak_server_rss_mb": 178.2
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 1.6234999999869615,
+            "p95_ms": 2.126583000004757,
+            "p99_ms": 2.8832079999847338,
+            "min_ms": 1.2247910000151023,
+            "max_ms": 3.1080410000286065,
+            "mean_ms": 1.6862293550005416,
+            "lock_waits": {
+              "samples": 1,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 324.2,
+            "peak_server_rss_mb": 247
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 4.105749999987893,
+            "p95_ms": 4.831666000012774,
+            "p99_ms": 5.0885830000042915,
+            "min_ms": 2.003000000026077,
+            "max_ms": 5.391416999977082,
+            "mean_ms": 4.1139250050004925,
+            "lock_waits": {
+              "samples": 1,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 323.4,
+            "peak_server_rss_mb": 247.7
+          }
+        ]
+      },
+      {
+        "flow": "issuance-report",
+        "case": "issuance-report:analytics-list",
+        "title": "Sales analytics list, 12 months, page 1",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/forecast/sales-analytics?start_year=2025&start_month=10&end_year=2026&end_month=9&take=20&page=1"
+        },
+        "returned_rows": 20,
+        "cold_ms": 112.3615839999984,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 58.59366700000828,
+            "p95_ms": 59.61266699997941,
+            "p99_ms": 62.0115409999853,
+            "min_ms": 56.81099999998696,
+            "max_ms": 64.03108300000895,
+            "mean_ms": 58.553530484998774,
+            "lock_waits": {
+              "samples": 185,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322.1,
+            "peak_server_rss_mb": 183.3
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 94.30112500005635,
+            "p95_ms": 113.78116700000828,
+            "p99_ms": 124.93629099999089,
+            "min_ms": 67.16770799999358,
+            "max_ms": 180.29779099998996,
+            "mean_ms": 95.20273995499942,
+            "lock_waits": {
+              "samples": 26,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 321.7,
+            "peak_server_rss_mb": 668.4
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 232.45254199998453,
+            "p95_ms": 269.0814159999718,
+            "p99_ms": 281.4142920000013,
+            "min_ms": 85.5812089999672,
+            "max_ms": 304.37274999998044,
+            "mean_ms": 225.73723606999877,
+            "lock_waits": {
+              "samples": 25,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 321.7,
+            "peak_server_rss_mb": 673
+          }
+        ]
+      },
+      {
+        "flow": "issuance-report",
+        "case": "issuance-report:analytics-summary",
+        "title": "Sales analytics summary, 12 months",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/forecast/sales-analytics/summary?start_year=2025&start_month=10&end_year=2026&end_month=9"
+        },
+        "returned_rows": null,
+        "cold_ms": 64.27991699997801,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 20.74625000002561,
+            "p95_ms": 21.321583000011742,
+            "p99_ms": 21.81470900005661,
+            "min_ms": 20.260834000015166,
+            "max_ms": 23.008333000005223,
+            "mean_ms": 20.77330122499843,
+            "lock_waits": {
+              "samples": 67,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 321.8,
+            "peak_server_rss_mb": 193.8
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 63.87758400000166,
+            "p95_ms": 83.31654200004414,
+            "p99_ms": 94.2477910000016,
+            "min_ms": 28.604749999998603,
+            "max_ms": 187.68416600005003,
+            "mean_ms": 62.88318396000279,
+            "lock_waits": {
+              "samples": 18,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 321.8,
+            "peak_server_rss_mb": 585.5
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 149.80804100004025,
+            "p95_ms": 175.4307920000283,
+            "p99_ms": 190.08749999996508,
+            "min_ms": 56.19337499997346,
+            "max_ms": 208.8222090000054,
+            "mean_ms": 146.10947896000056,
+            "lock_waits": {
+              "samples": 18,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 321.8,
+            "peak_server_rss_mb": 588.6
+          }
+        ]
+      },
+      {
+        "flow": "issuance-report",
+        "case": "issuance-report:rekap-page-1",
+        "title": "FG issuance rekap, latest month, page 1",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/inventory/issuance/fg/rekap?year=2026&month=9&take=20&page=1"
+        },
+        "returned_rows": 20,
+        "cold_ms": 46.47795899998164,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 5.7945419999887235,
+            "p95_ms": 6.1801249999552965,
+            "p99_ms": 7.394790999998804,
+            "min_ms": 5.585250000003725,
+            "max_ms": 7.75099999998929,
+            "mean_ms": 5.878339379998215,
+            "lock_waits": {
+              "samples": 19,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 321.9,
+            "peak_server_rss_mb": 128.1
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 11.238749999960419,
+            "p95_ms": 14.756541999988258,
+            "p99_ms": 17.693417000002228,
+            "min_ms": 8.054374999948777,
+            "max_ms": 18.286082999955397,
+            "mean_ms": 11.615546664996364,
+            "lock_waits": {
+              "samples": 4,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322,
+            "peak_server_rss_mb": 294.8
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 27.340499999991152,
+            "p95_ms": 31.80141700000968,
+            "p99_ms": 36.35612500004936,
+            "min_ms": 11.335666999977548,
+            "max_ms": 41.043541999999434,
+            "mean_ms": 27.32761686500162,
+            "lock_waits": {
+              "samples": 4,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322,
+            "peak_server_rss_mb": 296.7
+          }
+        ]
+      },
+      {
+        "flow": "issuance-report",
+        "case": "issuance-report:rekap-last",
+        "title": "FG issuance rekap, latest month, page 100 (last non-empty)",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/inventory/issuance/fg/rekap?year=2026&month=9&take=20&page=100"
+        },
+        "returned_rows": 20,
+        "cold_ms": 40.65124999999534,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 5.900250000006054,
+            "p95_ms": 6.369665999955032,
+            "p99_ms": 7.49758299998939,
+            "min_ms": 5.755209000024479,
+            "max_ms": 14.364250000042375,
+            "mean_ms": 6.013520625000237,
+            "lock_waits": {
+              "samples": 20,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322,
+            "peak_server_rss_mb": 128.1
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 10.713999999978114,
+            "p95_ms": 14.105416000005789,
+            "p99_ms": 15.2769580000313,
+            "min_ms": 7.383083999971859,
+            "max_ms": 17.448250000015832,
+            "mean_ms": 11.08355630000151,
+            "lock_waits": {
+              "samples": 4,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322,
+            "peak_server_rss_mb": 294.9
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 26.68166599998949,
+            "p95_ms": 33.944250000000466,
+            "p99_ms": 43.27491699997336,
+            "min_ms": 10.35758299997542,
+            "max_ms": 45.65345799998613,
+            "mean_ms": 27.104407490000884,
+            "lock_waits": {
+              "samples": 4,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322,
+            "peak_server_rss_mb": 296.3
+          }
+        ]
+      },
+      {
+        "flow": "outlet-grid",
+        "case": "outlet-grid:sales",
+        "title": "Outlet SALES grid, import month",
+        "kind": "read",
+        "request": {
+          "method": "GET",
+          "path": "/api/app/outlet/sales/grid?year=2026&month=11&take=20&page=1"
+        },
+        "returned_rows": 12,
+        "cold_ms": 109.03479099995457,
+        "cold_note": null,
+        "warmup_ok": 60,
+        "new_movements": null,
+        "levels": [
+          {
+            "concurrency": 1,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 57.982791000045836,
+            "p95_ms": 65.83137500000885,
+            "p99_ms": 68.76691700000083,
+            "min_ms": 52.56104100000812,
+            "max_ms": 70.06312500004424,
+            "mean_ms": 58.65790854500025,
+            "lock_waits": {
+              "samples": 101,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 322.7,
+            "peak_server_rss_mb": 139.2
+          },
+          {
+            "concurrency": 10,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 552.8642499999842,
+            "p95_ms": 742.6382500000182,
+            "p99_ms": 800.7201669999631,
+            "min_ms": 111.54891599999974,
+            "max_ms": 835.085000000021,
+            "mean_ms": 547.7385872350034,
+            "lock_waits": {
+              "samples": 34,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 328.4,
+            "peak_server_rss_mb": 272.8
+          },
+          {
+            "concurrency": 25,
+            "warmup": 20,
+            "warmup_ok": 20,
+            "measured": 200,
+            "ok": 200,
+            "errors": 0,
+            "error_rate": 0,
+            "p50_ms": 1358.5912909999606,
+            "p95_ms": 1555.7847090000287,
+            "p99_ms": 1682.3844589999644,
+            "min_ms": 712.7134579999838,
+            "max_ms": 1736.4409999999916,
+            "mean_ms": 1320.062511065001,
+            "lock_waits": {
+              "samples": 25,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "deadlocks": 0,
+            "peak_runner_rss_mb": 348.8,
+            "peak_server_rss_mb": 273.7
+          }
+        ]
+      }
+    ],
+    "imports": [
+      {
+        "flow": "issuance-import",
+        "case": "issuance-import:multi-50k",
+        "title": "FG issuance import, multi-channel file",
+        "file_bytes": 217459,
+        "entries": 50000,
+        "runs": [
+          {
+            "run": 1,
+            "path": "update",
+            "preview_ms": 92.40583400003379,
+            "enqueue_ms": 42.7833329999703,
+            "worker_ms": 5064.565999999992,
+            "total_ms": 5200.367084000027,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 81,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 553.6
+          },
+          {
+            "run": 2,
+            "path": "update",
+            "preview_ms": 86.84237500000745,
+            "enqueue_ms": 34.02974999998696,
+            "worker_ms": 5024.468208000006,
+            "total_ms": 5145.551500000001,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 80,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 639.7
+          },
+          {
+            "run": 3,
+            "path": "update",
+            "preview_ms": 65.41037500003586,
+            "enqueue_ms": 30.008166999963578,
+            "worker_ms": 4984.986124999996,
+            "total_ms": 5080.798208000022,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 80,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 459.5
+          },
+          {
+            "run": 4,
+            "path": "update",
+            "preview_ms": 59.90212500002235,
+            "enqueue_ms": 36.287083000002895,
+            "worker_ms": 4952.842540999991,
+            "total_ms": 5049.403250000032,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 79,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 358.6
+          },
+          {
+            "run": 5,
+            "path": "update",
+            "preview_ms": 59.12541599996621,
+            "enqueue_ms": 31.82737500005169,
+            "worker_ms": 4986.006500000018,
+            "total_ms": 5077.32904099999,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 80,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 336.4
+          }
+        ]
+      },
+      {
+        "flow": "outlet-upload",
+        "case": "outlet-upload:sales-50k",
+        "title": "Outlet SALES upload",
+        "file_bytes": 4889328,
+        "entries": 50000,
+        "runs": [
+          {
+            "run": 1,
+            "path": "insert",
+            "preview_ms": 124.25266699999338,
+            "enqueue_ms": 76.15166699996917,
+            "worker_ms": null,
+            "total_ms": 200.40495899994858,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 389.9
+          },
+          {
+            "run": 2,
+            "path": "update",
+            "preview_ms": 121.3442909999867,
+            "enqueue_ms": 64.78508400003193,
+            "worker_ms": null,
+            "total_ms": 186.12958300003083,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 434.2
+          },
+          {
+            "run": 3,
+            "path": "update",
+            "preview_ms": 112.61279099999228,
+            "enqueue_ms": 62.78262499999255,
+            "worker_ms": null,
+            "total_ms": 175.39562500000466,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 487.6
+          },
+          {
+            "run": 4,
+            "path": "update",
+            "preview_ms": 121.12120900000446,
+            "enqueue_ms": 62.59337499999674,
+            "worker_ms": null,
+            "total_ms": 183.71495900000446,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 518.5
+          },
+          {
+            "run": 5,
+            "path": "update",
+            "preview_ms": 113.08162499999162,
+            "enqueue_ms": 61.78670900000725,
+            "worker_ms": null,
+            "total_ms": 174.8685000000405,
+            "rows_written": 50000,
+            "lock_waits": {
+              "samples": 2,
+              "samples_with_wait": 0,
+              "peak_waiting_sessions": 0
+            },
+            "peak_runner_rss_mb": 479.4
+          }
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "id": "AC6-window",
+        "description": "Page 500 at take=20 returns 200 and page 501 returns 422",
+        "ok": true,
+        "detail": "page 500: 200, page 501: 422"
+      },
+      {
+        "id": "AC5-rekap-window",
+        "description": "Rekap page 501 at take=20 (beyond the list window) returns 400",
+        "ok": true,
+        "detail": "page 501: 400"
+      },
+      {
+        "id": "AC7-hot-balance",
+        "description": "20 parallel postings on one item: balance = start + posted",
+        "ok": true,
+        "detail": "start 724, posted 20, end 744, errors 0"
+      },
+      {
+        "id": "AC7b-unique-keys",
+        "description": "Parallel postings with their own keys create one movement each",
+        "ok": true,
+        "detail": "postings 20, new movements 20"
+      },
+      {
+        "id": "AC7-issuance-import-run-1",
+        "description": "Import run 1: the import month holds exactly the file quantities; other months unchanged",
+        "ok": true,
+        "detail": "rows 50000 of 50000, mismatches 0, other months 5000000 (before 5000000)"
+      },
+      {
+        "id": "AC7-issuance-import-run-2",
+        "description": "Import run 2: the import month holds exactly the file quantities; other months unchanged",
+        "ok": true,
+        "detail": "rows 50000 of 50000, mismatches 0, other months 5000000 (before 5000000)"
+      },
+      {
+        "id": "AC7-issuance-import-run-3",
+        "description": "Import run 3: the import month holds exactly the file quantities; other months unchanged",
+        "ok": true,
+        "detail": "rows 50000 of 50000, mismatches 0, other months 5000000 (before 5000000)"
+      },
+      {
+        "id": "AC7-issuance-import-run-4",
+        "description": "Import run 4: the import month holds exactly the file quantities; other months unchanged",
+        "ok": true,
+        "detail": "rows 50000 of 50000, mismatches 0, other months 5000000 (before 5000000)"
+      },
+      {
+        "id": "AC7-issuance-import-run-5",
+        "description": "Import run 5: the import month holds exactly the file quantities; other months unchanged",
+        "ok": true,
+        "detail": "rows 50000 of 50000, mismatches 0, other months 5000000 (before 5000000)"
+      },
+      {
+        "id": "AC9-outlet-upload-run-1",
+        "description": "Upload run 1: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "ok": true,
+        "detail": "stored 50000 of 50000, file 48cf9a76dd4d, execute 48cf9a76dd4d, grid 48cf9a76dd4d"
+      },
+      {
+        "id": "AC9-outlet-upload-run-2",
+        "description": "Upload run 2: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "ok": true,
+        "detail": "stored 50000 of 50000, file b33b404e923c, execute b33b404e923c, grid b33b404e923c"
+      },
+      {
+        "id": "AC9-outlet-upload-run-3",
+        "description": "Upload run 3: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "ok": true,
+        "detail": "stored 50000 of 50000, file 220f9d2cca9f, execute 220f9d2cca9f, grid 220f9d2cca9f"
+      },
+      {
+        "id": "AC9-outlet-upload-run-4",
+        "description": "Upload run 4: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "ok": true,
+        "detail": "stored 50000 of 50000, file 63021d7e68be, execute 63021d7e68be, grid 63021d7e68be"
+      },
+      {
+        "id": "AC9-outlet-upload-run-5",
+        "description": "Upload run 5: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "ok": true,
+        "detail": "stored 50000 of 50000, file fbe08031d560, execute fbe08031d560, grid fbe08031d560"
+      },
+      {
+        "id": "AC7-hot-balance-case",
+        "description": "Hot item balance = start + posted quantities (qty 1 each)",
+        "ok": true,
+        "detail": "start 744, posted 660, end 1404"
+      },
+      {
+        "id": "AC7b-keys-stock-write:hot-item",
+        "description": "One new movement per posting: every posting used its own key",
+        "ok": true,
+        "detail": "postings 660, new movements 660"
+      },
+      {
+        "id": "AC7b-keys-stock-write:distinct-items",
+        "description": "One new movement per posting: every posting used its own key",
+        "ok": true,
+        "detail": "postings 660, new movements 660"
+      },
+      {
+        "id": "AC6b-list-values",
+        "description": "FG stock list, last page: rows with stock values",
+        "ok": true,
+        "detail": "20 of 20 rows have stock"
+      },
+      {
+        "id": "AC6b-summary-values",
+        "description": "FG stock summary, last page: rows with stock values",
+        "ok": true,
+        "detail": "20 of 20 rows have stock"
+      },
+      {
+        "id": "replay-first-result",
+        "description": "The replay returns the first result and only the setup posting created a movement",
+        "ok": true,
+        "detail": "status 200, first movement 1000002730, replay movement 1000002730, new movements 1"
+      },
+      {
+        "id": "AB3-no-negative",
+        "description": "No balance written by this run is negative",
+        "ok": true,
+        "detail": "0 negative balances"
+      }
+    ],
+    "integrity": {
+      "postings": 20,
+      "ok": 20,
+      "errors": 0,
+      "balance_before": 724,
+      "balance_after": 744,
+      "new_movements": 20
+    },
+    "server_memory_note": "PostgreSQL processes of the local instance (ps, sum of rss; shared memory counts once per process, so the sum is a ceiling)",
+    "peak_runner_rss_mb": 362.9
+  },
+  "explains": {
+    "activity-log:page-1": {
+      "status": 200,
+      "statement_count": 3,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities\".\"id\" ASC LIMIT $1 OFFSET $2) AS \"sub\""
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.201,
+          "execution_ms": 0.028,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities",
+          "actual_rows": 20,
+          "planning_ms": 0.198,
+          "execution_ms": 0.036,
+          "shared_hit": 26,
+          "shared_read": 0,
+          "processed_rows": 21,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "logging_activities",
+              "index": "logging_activities_created_at_idx",
+              "actual_rows": 21,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 21
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Incremental Sort",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities\".\"id\" ASC LIMIT $1 OFFSET $2) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.019,
+          "execution_ms": 0.846,
+          "shared_hit": 31,
+          "shared_read": 0,
+          "processed_rows": 10001,
+          "scans": [
+            {
+              "node_type": "Index Only Scan",
+              "relation": "logging_activities",
+              "index": "logging_activities_pkey",
+              "actual_rows": 10001,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 10001
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Limit",
+            "Index Only Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "activity-log:page-500": {
+      "status": 200,
+      "statement_count": 3,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities\".\"id\" ASC LIMIT $1 OFFSET $2) AS \"sub\""
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.011,
+          "execution_ms": 0.009,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities",
+          "actual_rows": 20,
+          "planning_ms": 0.013,
+          "execution_ms": 2.177,
+          "shared_hit": 1565,
+          "shared_read": 0,
+          "processed_rows": 10001,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "logging_activities",
+              "index": "logging_activities_created_at_idx",
+              "actual_rows": 10001,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 10001
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Incremental Sort",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities\".\"id\" ASC LIMIT $1 OFFSET $2) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.012,
+          "execution_ms": 0.801,
+          "shared_hit": 31,
+          "shared_read": 0,
+          "processed_rows": 10001,
+          "scans": [
+            {
+              "node_type": "Index Only Scan",
+              "relation": "logging_activities",
+              "index": "logging_activities_pkey",
+              "actual_rows": 10001,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 10001
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Limit",
+            "Index Only Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "activity-log:search-description": {
+      "status": 200,
+      "statement_count": 3,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"descriptio",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"description\" ILIKE ('%' || $1 || '%') OFFSET $2) AS \"sub\""
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.025,
+          "execution_ms": 0.015,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"descriptio",
+          "actual_rows": 20,
+          "planning_ms": 0.537,
+          "execution_ms": 1.045,
+          "shared_hit": 1438,
+          "shared_read": 0,
+          "processed_rows": 3225,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "logging_activities",
+              "index": "logging_activities_created_at_idx",
+              "actual_rows": 21,
+              "loops": 1,
+              "rows_removed": 3204,
+              "processed_rows": 3225
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Incremental Sort",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"description\" ILIKE ('%' || $1 || '%') OFFSET $2) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.038,
+          "execution_ms": 127.217,
+          "shared_hit": 65899,
+          "shared_read": 0,
+          "processed_rows": 250845,
+          "scans": [
+            {
+              "node_type": "Bitmap Heap Scan",
+              "relation": "logging_activities",
+              "index": null,
+              "actual_rows": 250845,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 250845
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Bitmap Heap Scan",
+            "Bitmap Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "activity-log:search-email": {
+      "status": 200,
+      "statement_count": 3,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"email\" ILI",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"email\" ILIKE ('%' || $1 || '%') OFFSET $2) AS \"sub\""
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.024,
+          "execution_ms": 0.014,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"email\" ILI",
+          "actual_rows": 20,
+          "planning_ms": 0.072,
+          "execution_ms": 1.115,
+          "shared_hit": 1469,
+          "shared_read": 0,
+          "processed_rows": 4948,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "logging_activities",
+              "index": "logging_activities_created_at_idx",
+              "actual_rows": 21,
+              "loops": 1,
+              "rows_removed": 4927,
+              "processed_rows": 4948
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Incremental Sort",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"email\" ILIKE ('%' || $1 || '%') OFFSET $2) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.05,
+          "execution_ms": 153.87,
+          "shared_hit": 44499,
+          "shared_read": 0,
+          "processed_rows": 44352,
+          "scans": [
+            {
+              "node_type": "Bitmap Heap Scan",
+              "relation": "logging_activities",
+              "index": null,
+              "actual_rows": 44352,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 44352
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Bitmap Heap Scan",
+            "Bitmap Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "stock-write:hot-item": {
+      "status": 201,
+      "statement_count": 14,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
+        "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\", \"public\".\"warehouses\".\"type\"::text[], \"public\".\"warehouses\".\"stock_role\"::text, \"public\".\"warehouses\".\"opname_tolerance_pct\", \"public\".\"warehouses\".\"address\", \"public\".\"warehouses\".\"latitude\", \"public\".\"wa",
+        "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"slug\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\", \"public\".\"outlets\".\"type\"::text, \"public\".\"outlets\".\"phone\", \"public\".\"outlets\".\"address\", \"public\".\"outlets\".\"latitude\", \"public\".\"outlets\".\"longitude\", \"public\".\"outlets\".\"updated_by\", ",
+        "SELECT stock_role FROM warehouses WHERE id = $1 FOR SHARE",
+        "SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE",
+        "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+        "SELECT so.document_number, w.name AS warehouse_name FROM stock_opnames so JOIN warehouses w ON w.id = so.warehouse_id WHERE so.warehouse_id IN ($1) AND so.status IN ('COUNTING'::\"StockOpnameStatus\", 'COUNTED'::\"StockOpnameStatus\", 'WAITING_APPROVAL'::\"StockOpnameStatus\") ORDER BY so.document_number ",
+        "SELECT id FROM finish_goods WHERE id IN ($1) ORDER BY id FOR UPDATE",
+        "SELECT id, fg_id AS entity_id, location_id, stock_condition, period_month, qty FROM fg_stocks WHERE (fg_id, location_id, stock_condition) IN (($1, $2, $3::\"StockCondition\")) ORDER BY fg_id, location_id, stock_condition, period_month FOR UPDATE",
+        "UPDATE fg_stocks AS stock SET qty = changed.qty, qty_before = changed.qty_before, updated_by = $1, updated_at = NOW() AT TIME ZONE 'UTC' FROM (VALUES ($2::int, $3::numeric, $4::numeric)) AS changed(id, qty, qty_before) WHERE stock.id = changed.id",
+        "INSERT INTO \"public\".\"stock_movements\" (\"entity_type\",\"entity_id\",\"location_id\",\"period_month\",\"type\",\"qty\",\"qty_before\",\"qty_after\",\"reason\",\"correction_of_id\",\"stock_condition\",\"posting_group_id\",\"condition_document_id\",\"idempotency_scope\",\"idempotency_key\",\"request_hash\",\"created_by\",\"created_at\"",
+        "INSERT INTO \"public\".\"logging_activities\" (\"email\",\"activity\",\"description\",\"created_at\") VALUES ($1,CAST($2::text AS \"public\".\"LogActivities\"),$3,$4) RETURNING \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"loggin"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.016,
+          "execution_ms": 0.011,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+          "actual_rows": 0,
+          "planning_ms": 0.035,
+          "execution_ms": 0.007,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "stock_movements",
+              "index": "stock_movements_idempotency_scope_idempotency_key_key",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
+          "actual_rows": 1,
+          "planning_ms": 0.329,
+          "execution_ms": 0.02,
+          "shared_hit": 7,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_slug_key",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\", \"public\".\"warehouses\".\"type\"::text[], \"public\".\"warehouses\".\"stock_role\"::text, \"public\".\"warehouses\".\"opname_tolerance_pct\", \"public\".\"warehouses\".\"address\", \"public\".\"warehouses\".\"latitude\", \"public\".\"wa",
+          "actual_rows": 1,
+          "planning_ms": 0.301,
+          "execution_ms": 0.026,
+          "shared_hit": 9,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_slug_key",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"slug\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\", \"public\".\"outlets\".\"type\"::text, \"public\".\"outlets\".\"phone\", \"public\".\"outlets\".\"address\", \"public\".\"outlets\".\"latitude\", \"public\".\"outlets\".\"longitude\", \"public\".\"outlets\".\"updated_by\", ",
+          "actual_rows": 0,
+          "planning_ms": 0.303,
+          "execution_ms": 0.013,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 150,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "outlets",
+              "index": null,
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 150,
+              "processed_rows": 150
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "outlets",
+              "processed_rows": 150
+            }
+          ],
+          "node_types": [
+            "Limit",
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT stock_role FROM warehouses WHERE id = $1 FOR SHARE",
+          "actual_rows": 1,
+          "planning_ms": 0.011,
+          "execution_ms": 0.007,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE",
+          "actual_rows": 1,
+          "planning_ms": 0.014,
+          "execution_ms": 0.024,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+          "actual_rows": 0,
+          "planning_ms": 0.015,
+          "execution_ms": 0.005,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "stock_movements",
+              "index": "stock_movements_idempotency_scope_idempotency_key_key",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT so.document_number, w.name AS warehouse_name FROM stock_opnames so JOIN warehouses w ON w.id = so.warehouse_id WHERE so.warehouse_id IN ($1) AND so.status IN ('COUNTING'::\"StockOpnameStatus\", 'COUNTED'::\"StockOpnameStatus\", 'WAITING_APPROVAL'::\"StockOpnameStatus\") ORDER BY so.document_number ",
+          "actual_rows": 0,
+          "planning_ms": 0.43,
+          "execution_ms": 0.009,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "stock_opnames",
+              "index": "stock_opnames_one_active_per_warehouse",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            },
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_pkey",
+              "actual_rows": 0,
+              "loops": 0,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Sort",
+            "Nested Loop",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT id FROM finish_goods WHERE id IN ($1) ORDER BY id FOR UPDATE",
+          "actual_rows": 1,
+          "planning_ms": 0.011,
+          "execution_ms": 0.006,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT id, fg_id AS entity_id, location_id, stock_condition, period_month, qty FROM fg_stocks WHERE (fg_id, location_id, stock_condition) IN (($1, $2, $3::\"StockCondition\")) ORDER BY fg_id, location_id, stock_condition, period_month FOR UPDATE",
+          "actual_rows": 8,
+          "planning_ms": 0.169,
+          "execution_ms": 0.039,
+          "shared_hit": 28,
+          "shared_read": 0,
+          "processed_rows": 8,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_fg_id_location_id_stock_condition_period_month_key",
+              "actual_rows": 8,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 8
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "UPDATE fg_stocks AS stock SET qty = changed.qty, qty_before = changed.qty_before, updated_by = $1, updated_at = NOW() AT TIME ZONE 'UTC' FROM (VALUES ($2::int, $3::numeric, $4::numeric)) AS changed(id, qty, qty_before) WHERE stock.id = changed.id",
+          "actual_rows": 0,
+          "planning_ms": 0.021,
+          "execution_ms": 0.056,
+          "shared_hit": 40,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Update",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "INSERT INTO \"public\".\"stock_movements\" (\"entity_type\",\"entity_id\",\"location_id\",\"period_month\",\"type\",\"qty\",\"qty_before\",\"qty_after\",\"reason\",\"correction_of_id\",\"stock_condition\",\"posting_group_id\",\"condition_document_id\",\"idempotency_scope\",\"idempotency_key\",\"request_hash\",\"created_by\",\"created_at\"",
+          "actual_rows": 1,
+          "planning_ms": 0.019,
+          "execution_ms": 0.101,
+          "shared_hit": 52,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Insert",
+            "Result"
+          ],
+          "error": null
+        },
+        {
+          "statement": "INSERT INTO \"public\".\"logging_activities\" (\"email\",\"activity\",\"description\",\"created_at\") VALUES ($1,CAST($2::text AS \"public\".\"LogActivities\"),$3,$4) RETURNING \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"loggin",
+          "actual_rows": 1,
+          "planning_ms": 0.004,
+          "execution_ms": 0.062,
+          "shared_hit": 35,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Insert",
+            "Result"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": 5002726,
+      "movements_after": 5002726
+    },
+    "stock-write:distinct-items": {
+      "status": 201,
+      "statement_count": 14,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
+        "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\", \"public\".\"warehouses\".\"type\"::text[], \"public\".\"warehouses\".\"stock_role\"::text, \"public\".\"warehouses\".\"opname_tolerance_pct\", \"public\".\"warehouses\".\"address\", \"public\".\"warehouses\".\"latitude\", \"public\".\"wa",
+        "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"slug\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\", \"public\".\"outlets\".\"type\"::text, \"public\".\"outlets\".\"phone\", \"public\".\"outlets\".\"address\", \"public\".\"outlets\".\"latitude\", \"public\".\"outlets\".\"longitude\", \"public\".\"outlets\".\"updated_by\", ",
+        "SELECT stock_role FROM warehouses WHERE id = $1 FOR SHARE",
+        "SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE",
+        "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+        "SELECT so.document_number, w.name AS warehouse_name FROM stock_opnames so JOIN warehouses w ON w.id = so.warehouse_id WHERE so.warehouse_id IN ($1) AND so.status IN ('COUNTING'::\"StockOpnameStatus\", 'COUNTED'::\"StockOpnameStatus\", 'WAITING_APPROVAL'::\"StockOpnameStatus\") ORDER BY so.document_number ",
+        "SELECT id FROM finish_goods WHERE id IN ($1) ORDER BY id FOR UPDATE",
+        "SELECT id, fg_id AS entity_id, location_id, stock_condition, period_month, qty FROM fg_stocks WHERE (fg_id, location_id, stock_condition) IN (($1, $2, $3::\"StockCondition\")) ORDER BY fg_id, location_id, stock_condition, period_month FOR UPDATE",
+        "UPDATE fg_stocks AS stock SET qty = changed.qty, qty_before = changed.qty_before, updated_by = $1, updated_at = NOW() AT TIME ZONE 'UTC' FROM (VALUES ($2::int, $3::numeric, $4::numeric)) AS changed(id, qty, qty_before) WHERE stock.id = changed.id",
+        "INSERT INTO \"public\".\"stock_movements\" (\"entity_type\",\"entity_id\",\"location_id\",\"period_month\",\"type\",\"qty\",\"qty_before\",\"qty_after\",\"reason\",\"correction_of_id\",\"stock_condition\",\"posting_group_id\",\"condition_document_id\",\"idempotency_scope\",\"idempotency_key\",\"request_hash\",\"created_by\",\"created_at\"",
+        "INSERT INTO \"public\".\"logging_activities\" (\"email\",\"activity\",\"description\",\"created_at\") VALUES ($1,CAST($2::text AS \"public\".\"LogActivities\"),$3,$4) RETURNING \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"loggin"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.013,
+          "execution_ms": 0.011,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+          "actual_rows": 0,
+          "planning_ms": 0.017,
+          "execution_ms": 0.006,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "stock_movements",
+              "index": "stock_movements_idempotency_scope_idempotency_key_key",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
+          "actual_rows": 1,
+          "planning_ms": 0.033,
+          "execution_ms": 0.011,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_slug_key",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\", \"public\".\"warehouses\".\"type\"::text[], \"public\".\"warehouses\".\"stock_role\"::text, \"public\".\"warehouses\".\"opname_tolerance_pct\", \"public\".\"warehouses\".\"address\", \"public\".\"warehouses\".\"latitude\", \"public\".\"wa",
+          "actual_rows": 1,
+          "planning_ms": 0.029,
+          "execution_ms": 0.007,
+          "shared_hit": 2,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_slug_key",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"slug\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\", \"public\".\"outlets\".\"type\"::text, \"public\".\"outlets\".\"phone\", \"public\".\"outlets\".\"address\", \"public\".\"outlets\".\"latitude\", \"public\".\"outlets\".\"longitude\", \"public\".\"outlets\".\"updated_by\", ",
+          "actual_rows": 0,
+          "planning_ms": 0.029,
+          "execution_ms": 0.012,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 150,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "outlets",
+              "index": null,
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 150,
+              "processed_rows": 150
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "outlets",
+              "processed_rows": 150
+            }
+          ],
+          "node_types": [
+            "Limit",
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT stock_role FROM warehouses WHERE id = $1 FOR SHARE",
+          "actual_rows": 1,
+          "planning_ms": 0.012,
+          "execution_ms": 0.007,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE",
+          "actual_rows": 1,
+          "planning_ms": 0.013,
+          "execution_ms": 0.007,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+          "actual_rows": 0,
+          "planning_ms": 0.016,
+          "execution_ms": 0.006,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "stock_movements",
+              "index": "stock_movements_idempotency_scope_idempotency_key_key",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT so.document_number, w.name AS warehouse_name FROM stock_opnames so JOIN warehouses w ON w.id = so.warehouse_id WHERE so.warehouse_id IN ($1) AND so.status IN ('COUNTING'::\"StockOpnameStatus\", 'COUNTED'::\"StockOpnameStatus\", 'WAITING_APPROVAL'::\"StockOpnameStatus\") ORDER BY so.document_number ",
+          "actual_rows": 0,
+          "planning_ms": 0.07,
+          "execution_ms": 0.006,
+          "shared_hit": 2,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "stock_opnames",
+              "index": "stock_opnames_one_active_per_warehouse",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            },
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_pkey",
+              "actual_rows": 0,
+              "loops": 0,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Sort",
+            "Nested Loop",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT id FROM finish_goods WHERE id IN ($1) ORDER BY id FOR UPDATE",
+          "actual_rows": 1,
+          "planning_ms": 0.014,
+          "execution_ms": 0.007,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT id, fg_id AS entity_id, location_id, stock_condition, period_month, qty FROM fg_stocks WHERE (fg_id, location_id, stock_condition) IN (($1, $2, $3::\"StockCondition\")) ORDER BY fg_id, location_id, stock_condition, period_month FOR UPDATE",
+          "actual_rows": 8,
+          "planning_ms": 0.029,
+          "execution_ms": 0.022,
+          "shared_hit": 28,
+          "shared_read": 0,
+          "processed_rows": 8,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_fg_id_location_id_stock_condition_period_month_key",
+              "actual_rows": 8,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 8
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "LockRows",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "UPDATE fg_stocks AS stock SET qty = changed.qty, qty_before = changed.qty_before, updated_by = $1, updated_at = NOW() AT TIME ZONE 'UTC' FROM (VALUES ($2::int, $3::numeric, $4::numeric)) AS changed(id, qty, qty_before) WHERE stock.id = changed.id",
+          "actual_rows": 0,
+          "planning_ms": 0.016,
+          "execution_ms": 0.047,
+          "shared_hit": 33,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Update",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "INSERT INTO \"public\".\"stock_movements\" (\"entity_type\",\"entity_id\",\"location_id\",\"period_month\",\"type\",\"qty\",\"qty_before\",\"qty_after\",\"reason\",\"correction_of_id\",\"stock_condition\",\"posting_group_id\",\"condition_document_id\",\"idempotency_scope\",\"idempotency_key\",\"request_hash\",\"created_by\",\"created_at\"",
+          "actual_rows": 1,
+          "planning_ms": 0.009,
+          "execution_ms": 0.26,
+          "shared_hit": 27,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Insert",
+            "Result"
+          ],
+          "error": null
+        },
+        {
+          "statement": "INSERT INTO \"public\".\"logging_activities\" (\"email\",\"activity\",\"description\",\"created_at\") VALUES ($1,CAST($2::text AS \"public\".\"LogActivities\"),$3,$4) RETURNING \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"loggin",
+          "actual_rows": 1,
+          "planning_ms": 0.004,
+          "execution_ms": 0.031,
+          "shared_hit": 14,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Insert",
+            "Result"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": 5002727,
+      "movements_after": 5002727
+    },
+    "fg-stock:list-page-1": {
+      "status": 200,
+      "statement_count": 7,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"updated_at\" DESC",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+        "SELECT fg_id, location_id, stock_condition, qty, updated_at FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+        "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$3",
+        "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$",
+        "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.018,
+          "execution_ms": 0.012,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"updated_at\" DESC",
+          "actual_rows": 20,
+          "planning_ms": 0.039,
+          "execution_ms": 0.009,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 20,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_updated_at_idx",
+              "actual_rows": 20,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 20
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.014,
+          "execution_ms": 0.098,
+          "shared_hit": 10,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Index Only Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_is_others_deleted_at_idx",
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Index Only Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT fg_id, location_id, stock_condition, qty, updated_at FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+          "actual_rows": 6800,
+          "planning_ms": 0.036,
+          "execution_ms": 1.28,
+          "shared_hit": 6838,
+          "shared_read": 0,
+          "processed_rows": 6800,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_period_month_fg_id_idx",
+              "actual_rows": 6800,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 6800
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$3",
+          "actual_rows": 20,
+          "planning_ms": 0.041,
+          "execution_ms": 0.009,
+          "shared_hit": 2,
+          "shared_read": 0,
+          "processed_rows": 21,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_deleted_at_updated_at_idx",
+              "actual_rows": 20,
+              "loops": 1,
+              "rows_removed": 1,
+              "processed_rows": 21
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$",
+          "actual_rows": 150,
+          "planning_ms": 0.042,
+          "execution_ms": 0.019,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 150,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "outlets",
+              "index": null,
+              "actual_rows": 150,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 150
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "outlets",
+              "processed_rows": 150
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.014,
+          "execution_ms": 0.003,
+          "shared_hit": 1,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_stock_role_idx",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "fg-stock:list-last": {
+      "status": 200,
+      "statement_count": 7,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"updated_at\" DESC",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+        "SELECT fg_id, location_id, stock_condition, qty, updated_at FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+        "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$3",
+        "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$",
+        "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.012,
+          "execution_ms": 0.011,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"updated_at\" DESC",
+          "actual_rows": 20,
+          "planning_ms": 0.03,
+          "execution_ms": 0.194,
+          "shared_hit": 42,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_updated_at_idx",
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.015,
+          "execution_ms": 0.098,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Index Only Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_is_others_deleted_at_idx",
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Index Only Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT fg_id, location_id, stock_condition, qty, updated_at FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+          "actual_rows": 6800,
+          "planning_ms": 0.024,
+          "execution_ms": 1.109,
+          "shared_hit": 6810,
+          "shared_read": 0,
+          "processed_rows": 6800,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_period_month_fg_id_idx",
+              "actual_rows": 6800,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 6800
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$3",
+          "actual_rows": 20,
+          "planning_ms": 0.034,
+          "execution_ms": 0.007,
+          "shared_hit": 2,
+          "shared_read": 0,
+          "processed_rows": 21,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_deleted_at_updated_at_idx",
+              "actual_rows": 20,
+              "loops": 1,
+              "rows_removed": 1,
+              "processed_rows": 21
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$",
+          "actual_rows": 150,
+          "planning_ms": 0.037,
+          "execution_ms": 0.018,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 150,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "outlets",
+              "index": null,
+              "actual_rows": 150,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 150
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "outlets",
+              "processed_rows": 150
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.012,
+          "execution_ms": 0.002,
+          "shared_hit": 1,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_stock_role_idx",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "fg-stock:summary-page-1": {
+      "status": 200,
+      "statement_count": 5,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+        "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+        "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.011,
+          "execution_ms": 0.009,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
+          "actual_rows": 20,
+          "planning_ms": 0.019,
+          "execution_ms": 0.007,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 20,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_code_key",
+              "actual_rows": 20,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 20
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.014,
+          "execution_ms": 0.098,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Index Only Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_is_others_deleted_at_idx",
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Index Only Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+          "actual_rows": 6800,
+          "planning_ms": 0.024,
+          "execution_ms": 0.893,
+          "shared_hit": 6838,
+          "shared_read": 0,
+          "processed_rows": 6800,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_period_month_fg_id_idx",
+              "actual_rows": 6800,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 6800
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.012,
+          "execution_ms": 0.002,
+          "shared_hit": 1,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_stock_role_idx",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "fg-stock:summary-last": {
+      "status": 200,
+      "statement_count": 5,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+        "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+        "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.01,
+          "execution_ms": 0.009,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
+          "actual_rows": 20,
+          "planning_ms": 0.017,
+          "execution_ms": 0.187,
+          "shared_hit": 40,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_code_key",
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.014,
+          "execution_ms": 0.097,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Index Only Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_is_others_deleted_at_idx",
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Index Only Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+          "actual_rows": 6800,
+          "planning_ms": 0.02,
+          "execution_ms": 0.883,
+          "shared_hit": 6810,
+          "shared_read": 0,
+          "processed_rows": 6800,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_stocks",
+              "index": "fg_stocks_period_month_fg_id_idx",
+              "actual_rows": 6800,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 6800
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.013,
+          "execution_ms": 0.002,
+          "shared_hit": 1,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_stock_role_idx",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "idempotency-replay:replay": {
+      "status": 200,
+      "statement_count": 5,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\" FROM \"public\".\"finish_goods\" WHERE (\"public\".\"finish_goods\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
+        "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
+        "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.008,
+          "execution_ms": 0.008,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
+          "actual_rows": 1,
+          "planning_ms": 0.021,
+          "execution_ms": 0.013,
+          "shared_hit": 8,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "stock_movements",
+              "index": "stock_movements_idempotency_scope_idempotency_key_key",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\" FROM \"public\".\"finish_goods\" WHERE (\"public\".\"finish_goods\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
+          "actual_rows": 1,
+          "planning_ms": 0.013,
+          "execution_ms": 0.006,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
+          "actual_rows": 1,
+          "planning_ms": 0.01,
+          "execution_ms": 0.004,
+          "shared_hit": 2,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_pkey",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
+          "actual_rows": 0,
+          "planning_ms": 0.012,
+          "execution_ms": 0.006,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 150,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "outlets",
+              "index": null,
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 150,
+              "processed_rows": 150
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "outlets",
+              "processed_rows": 150
+            }
+          ],
+          "node_types": [
+            "Limit",
+            "Seq Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "fg-detail:hot": {
+      "status": 200,
+      "statement_count": 8,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
+        "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1) OFFSET $2",
+        "SELECT \"public\".\"finish_good_categories\".\"id\", \"public\".\"finish_good_categories\".\"slug\", \"public\".\"finish_good_categories\".\"name\" FROM \"public\".\"finish_good_categories\" WHERE \"public\".\"finish_good_categories\".\"id\" IN ($1) OFFSET $2",
+        "SELECT \"public\".\"units\".\"id\", \"public\".\"units\".\"slug\", \"public\".\"units\".\"name\" FROM \"public\".\"units\" WHERE \"public\".\"units\".\"id\" IN ($1) OFFSET $2",
+        "SELECT \"public\".\"finish_good_forecast_params\".\"fg_id\", \"public\".\"finish_good_forecast_params\".\"z_value\", \"public\".\"finish_good_forecast_params\".\"lead_time\", \"public\".\"finish_good_forecast_params\".\"reference_distribution_percentage\", \"public\".\"finish_good_forecast_params\".\"distribution_percentage\", \"",
+        "SELECT \"public\".\"raw_materials\".\"id\", \"public\".\"raw_materials\".\"slug\", \"public\".\"raw_materials\".\"barcode\", \"public\".\"raw_materials\".\"name\", \"public\".\"raw_materials\".\"deleted_at\", \"public\".\"raw_materials\".\"paired_fg_id\" FROM \"public\".\"raw_materials\" WHERE \"public\".\"raw_materials\".\"paired_fg_id\" IN ($",
+        "SELECT \"public\".\"forecast_groups\".\"id\", \"public\".\"forecast_groups\".\"name\", \"public\".\"forecast_groups\".\"name_key\", \"public\".\"forecast_groups\".\"version\", \"public\".\"forecast_groups\".\"created_by\", \"public\".\"forecast_groups\".\"updated_by\", \"public\".\"forecast_groups\".\"created_at\", \"public\".\"forecast_groups"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.008,
+          "execution_ms": 0.008,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
+          "actual_rows": 1,
+          "planning_ms": 0.019,
+          "execution_ms": 0.008,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 1,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_slug_key",
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 1
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1) OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.064,
+          "execution_ms": 0.001,
+          "shared_hit": 0,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Result"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_good_categories\".\"id\", \"public\".\"finish_good_categories\".\"slug\", \"public\".\"finish_good_categories\".\"name\" FROM \"public\".\"finish_good_categories\" WHERE \"public\".\"finish_good_categories\".\"id\" IN ($1) OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.058,
+          "execution_ms": 0.001,
+          "shared_hit": 0,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Result"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"units\".\"id\", \"public\".\"units\".\"slug\", \"public\".\"units\".\"name\" FROM \"public\".\"units\" WHERE \"public\".\"units\".\"id\" IN ($1) OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.098,
+          "execution_ms": 0.001,
+          "shared_hit": 0,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Result"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_good_forecast_params\".\"fg_id\", \"public\".\"finish_good_forecast_params\".\"z_value\", \"public\".\"finish_good_forecast_params\".\"lead_time\", \"public\".\"finish_good_forecast_params\".\"reference_distribution_percentage\", \"public\".\"finish_good_forecast_params\".\"distribution_percentage\", \"",
+          "actual_rows": 0,
+          "planning_ms": 0.096,
+          "execution_ms": 0.002,
+          "shared_hit": 2,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_good_forecast_params",
+              "index": "finish_good_forecast_params_pkey",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"raw_materials\".\"id\", \"public\".\"raw_materials\".\"slug\", \"public\".\"raw_materials\".\"barcode\", \"public\".\"raw_materials\".\"name\", \"public\".\"raw_materials\".\"deleted_at\", \"public\".\"raw_materials\".\"paired_fg_id\" FROM \"public\".\"raw_materials\" WHERE \"public\".\"raw_materials\".\"paired_fg_id\" IN ($",
+          "actual_rows": 0,
+          "planning_ms": 0.248,
+          "execution_ms": 0.002,
+          "shared_hit": 2,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "raw_materials",
+              "index": "raw_materials_paired_fg_id_key",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"forecast_groups\".\"id\", \"public\".\"forecast_groups\".\"name\", \"public\".\"forecast_groups\".\"name_key\", \"public\".\"forecast_groups\".\"version\", \"public\".\"forecast_groups\".\"created_by\", \"public\".\"forecast_groups\".\"updated_by\", \"public\".\"forecast_groups\".\"created_at\", \"public\".\"forecast_groups",
+          "actual_rows": 0,
+          "planning_ms": 0.068,
+          "execution_ms": 0.001,
+          "shared_hit": 0,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [],
+          "seq_scans": [],
+          "node_types": [
+            "Result"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "issuance-report:analytics-list": {
+      "status": 200,
+      "statement_count": 3,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT COUNT(*)::int AS n FROM ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id =",
+        "WITH scope AS ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id = fg.unit_id WHERE"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.035,
+          "execution_ms": 0.018,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*)::int AS n FROM ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id =",
+          "actual_rows": 1,
+          "planning_ms": 0.121,
+          "execution_ms": 0.206,
+          "shared_hit": 31,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "finish_goods",
+              "index": null,
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "finish_goods",
+              "processed_rows": 2000
+            }
+          ],
+          "node_types": [
+            "Aggregate",
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "WITH scope AS ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id = fg.unit_id WHERE",
+          "actual_rows": 260,
+          "planning_ms": 0.544,
+          "execution_ms": 74.449,
+          "shared_hit": 3205,
+          "shared_read": 0,
+          "processed_rows": 262000,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "finish_goods",
+              "index": null,
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            },
+            {
+              "node_type": "Seq Scan",
+              "relation": "finish_good_categories",
+              "index": null,
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            },
+            {
+              "node_type": "Seq Scan",
+              "relation": "finish_good_sizes",
+              "index": null,
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            },
+            {
+              "node_type": "Seq Scan",
+              "relation": "units",
+              "index": null,
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            },
+            {
+              "node_type": "Bitmap Heap Scan",
+              "relation": "fg_issuances",
+              "index": null,
+              "actual_rows": 260000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 260000
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "finish_goods",
+              "processed_rows": 2000
+            },
+            {
+              "relation": "finish_good_categories",
+              "processed_rows": 0
+            },
+            {
+              "relation": "finish_good_sizes",
+              "processed_rows": 0
+            },
+            {
+              "relation": "units",
+              "processed_rows": 0
+            }
+          ],
+          "node_types": [
+            "Sort",
+            "Hash Join",
+            "Seq Scan",
+            "Hash",
+            "Aggregate",
+            "Bitmap Heap Scan",
+            "Bitmap Index Scan",
+            "CTE Scan",
+            "Nested Loop",
+            "Subquery Scan",
+            "WindowAgg"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "issuance-report:analytics-summary": {
+      "status": 200,
+      "statement_count": 2,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "WITH scope AS ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id = fg.unit_id WHERE"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.018,
+          "execution_ms": 0.011,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "WITH scope AS ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id = fg.unit_id WHERE",
+          "actual_rows": 13,
+          "planning_ms": 0.147,
+          "execution_ms": 25.471,
+          "shared_hit": 3255,
+          "shared_read": 0,
+          "processed_rows": 264000,
+          "scans": [
+            {
+              "node_type": "Bitmap Heap Scan",
+              "relation": "fg_issuances",
+              "index": null,
+              "actual_rows": 130000,
+              "loops": 2,
+              "rows_removed": 0,
+              "processed_rows": 260000
+            },
+            {
+              "node_type": "Seq Scan",
+              "relation": "finish_goods",
+              "index": null,
+              "actual_rows": 2000,
+              "loops": 2,
+              "rows_removed": 0,
+              "processed_rows": 4000
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "finish_goods",
+              "processed_rows": 4000
+            }
+          ],
+          "node_types": [
+            "Aggregate",
+            "Gather Merge",
+            "Sort",
+            "Hash Join",
+            "Bitmap Heap Scan",
+            "Bitmap Index Scan",
+            "Hash",
+            "Seq Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "issuance-report:rekap-page-1": {
+      "status": 200,
+      "statement_count": 6,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "WITH filtered AS ( SELECT fg.id, fg.slug, COALESCE(SUM(iss.qty), 0) AS sort_value FROM finish_goods fg INNER JOIN fg_issuances iss ON iss.fg_id = fg.id AND iss.year = $1 AND iss.month = $2 WHERE fg.deleted_at IS NULL AND fg.status <> 'PENDING' GROUP BY fg.id ), page_rows AS ( SELECT id, ROW_NUMBER()",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\", \"public\".\"finish_goods\".\"size_id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,",
+        "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) OFFSET $21",
+        "SELECT \"public\".\"fg_issuances\".\"id\", \"public\".\"fg_issuances\".\"fg_id\", \"public\".\"fg_issuances\".\"channel_id\", \"public\".\"fg_issuances\".\"year\", \"public\".\"fg_issuances\".\"month\", \"public\".\"fg_issuances\".\"qty\", \"public\".\"fg_issuances\".\"locked_at\", \"public\".\"fg_issuances\".\"locked_by\", \"public\".\"fg_issuances",
+        "SELECT \"public\".\"issuance_channels\".\"id\", \"public\".\"issuance_channels\".\"code\", \"public\".\"issuance_channels\".\"name\" FROM \"public\".\"issuance_channels\" WHERE \"public\".\"issuance_channels\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.011,
+          "execution_ms": 0.01,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "WITH filtered AS ( SELECT fg.id, fg.slug, COALESCE(SUM(iss.qty), 0) AS sort_value FROM finish_goods fg INNER JOIN fg_issuances iss ON iss.fg_id = fg.id AND iss.year = $1 AND iss.month = $2 WHERE fg.deleted_at IS NULL AND fg.status <> 'PENDING' GROUP BY fg.id ), page_rows AS ( SELECT id, ROW_NUMBER()",
+          "actual_rows": 20,
+          "planning_ms": 0.102,
+          "execution_ms": 5.162,
+          "shared_hit": 277,
+          "shared_read": 0,
+          "processed_rows": 22000,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_issuances",
+              "index": "fg_issuances_year_month_idx",
+              "actual_rows": 20000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 20000
+            },
+            {
+              "node_type": "Seq Scan",
+              "relation": "finish_goods",
+              "index": null,
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "finish_goods",
+              "processed_rows": 2000
+            }
+          ],
+          "node_types": [
+            "Sort",
+            "Aggregate",
+            "Hash Join",
+            "Index Scan",
+            "Hash",
+            "Seq Scan",
+            "CTE Scan",
+            "Nested Loop",
+            "Result",
+            "Limit",
+            "WindowAgg"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\", \"public\".\"finish_goods\".\"size_id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,",
+          "actual_rows": 20,
+          "planning_ms": 0.016,
+          "execution_ms": 0.13,
+          "shared_hit": 30,
+          "shared_read": 0,
+          "processed_rows": 20,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_pkey",
+              "actual_rows": 20,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 20
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) OFFSET $21",
+          "actual_rows": 0,
+          "planning_ms": 0.01,
+          "execution_ms": 0.001,
+          "shared_hit": 0,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_good_sizes",
+              "index": "finish_good_sizes_pkey",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"fg_issuances\".\"id\", \"public\".\"fg_issuances\".\"fg_id\", \"public\".\"fg_issuances\".\"channel_id\", \"public\".\"fg_issuances\".\"year\", \"public\".\"fg_issuances\".\"month\", \"public\".\"fg_issuances\".\"qty\", \"public\".\"fg_issuances\".\"locked_at\", \"public\".\"fg_issuances\".\"locked_by\", \"public\".\"fg_issuances",
+          "actual_rows": 200,
+          "planning_ms": 0.152,
+          "execution_ms": 0.255,
+          "shared_hit": 229,
+          "shared_read": 0,
+          "processed_rows": 210,
+          "scans": [
+            {
+              "node_type": "Bitmap Heap Scan",
+              "relation": "fg_issuances",
+              "index": null,
+              "actual_rows": 200,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 200
+            },
+            {
+              "node_type": "Index Scan",
+              "relation": "issuance_channels",
+              "index": "issuance_channels_pkey",
+              "actual_rows": 1,
+              "loops": 10,
+              "rows_removed": 0,
+              "processed_rows": 10
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Sort",
+            "Nested Loop",
+            "Bitmap Heap Scan",
+            "Bitmap Index Scan",
+            "Memoize",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"issuance_channels\".\"id\", \"public\".\"issuance_channels\".\"code\", \"public\".\"issuance_channels\".\"name\" FROM \"public\".\"issuance_channels\" WHERE \"public\".\"issuance_channels\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,",
+          "actual_rows": 10,
+          "planning_ms": 0.027,
+          "execution_ms": 0.005,
+          "shared_hit": 1,
+          "shared_read": 0,
+          "processed_rows": 25,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "issuance_channels",
+              "index": null,
+              "actual_rows": 10,
+              "loops": 1,
+              "rows_removed": 15,
+              "processed_rows": 25
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "issuance_channels",
+              "processed_rows": 25
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "issuance-report:rekap-last": {
+      "status": 200,
+      "statement_count": 6,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "WITH filtered AS ( SELECT fg.id, fg.slug, COALESCE(SUM(iss.qty), 0) AS sort_value FROM finish_goods fg INNER JOIN fg_issuances iss ON iss.fg_id = fg.id AND iss.year = $1 AND iss.month = $2 WHERE fg.deleted_at IS NULL AND fg.status <> 'PENDING' GROUP BY fg.id ), page_rows AS ( SELECT id, ROW_NUMBER()",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\", \"public\".\"finish_goods\".\"size_id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,",
+        "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) OFFSET $21",
+        "SELECT \"public\".\"fg_issuances\".\"id\", \"public\".\"fg_issuances\".\"fg_id\", \"public\".\"fg_issuances\".\"channel_id\", \"public\".\"fg_issuances\".\"year\", \"public\".\"fg_issuances\".\"month\", \"public\".\"fg_issuances\".\"qty\", \"public\".\"fg_issuances\".\"locked_at\", \"public\".\"fg_issuances\".\"locked_by\", \"public\".\"fg_issuances",
+        "SELECT \"public\".\"issuance_channels\".\"id\", \"public\".\"issuance_channels\".\"code\", \"public\".\"issuance_channels\".\"name\" FROM \"public\".\"issuance_channels\" WHERE \"public\".\"issuance_channels\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.008,
+          "execution_ms": 0.007,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "WITH filtered AS ( SELECT fg.id, fg.slug, COALESCE(SUM(iss.qty), 0) AS sort_value FROM finish_goods fg INNER JOIN fg_issuances iss ON iss.fg_id = fg.id AND iss.year = $1 AND iss.month = $2 WHERE fg.deleted_at IS NULL AND fg.status <> 'PENDING' GROUP BY fg.id ), page_rows AS ( SELECT id, ROW_NUMBER()",
+          "actual_rows": 20,
+          "planning_ms": 0.09,
+          "execution_ms": 5.335,
+          "shared_hit": 277,
+          "shared_read": 0,
+          "processed_rows": 22000,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "fg_issuances",
+              "index": "fg_issuances_year_month_idx",
+              "actual_rows": 20000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 20000
+            },
+            {
+              "node_type": "Seq Scan",
+              "relation": "finish_goods",
+              "index": null,
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "finish_goods",
+              "processed_rows": 2000
+            }
+          ],
+          "node_types": [
+            "Sort",
+            "Aggregate",
+            "Hash Join",
+            "Index Scan",
+            "Hash",
+            "Seq Scan",
+            "CTE Scan",
+            "Nested Loop",
+            "Result",
+            "Limit",
+            "WindowAgg"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\", \"public\".\"finish_goods\".\"size_id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,",
+          "actual_rows": 20,
+          "planning_ms": 0.016,
+          "execution_ms": 0.113,
+          "shared_hit": 33,
+          "shared_read": 0,
+          "processed_rows": 20,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_pkey",
+              "actual_rows": 20,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 20
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) OFFSET $21",
+          "actual_rows": 0,
+          "planning_ms": 0.008,
+          "execution_ms": 0.001,
+          "shared_hit": 0,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_good_sizes",
+              "index": "finish_good_sizes_pkey",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"fg_issuances\".\"id\", \"public\".\"fg_issuances\".\"fg_id\", \"public\".\"fg_issuances\".\"channel_id\", \"public\".\"fg_issuances\".\"year\", \"public\".\"fg_issuances\".\"month\", \"public\".\"fg_issuances\".\"qty\", \"public\".\"fg_issuances\".\"locked_at\", \"public\".\"fg_issuances\".\"locked_by\", \"public\".\"fg_issuances",
+          "actual_rows": 200,
+          "planning_ms": 0.042,
+          "execution_ms": 0.239,
+          "shared_hit": 231,
+          "shared_read": 0,
+          "processed_rows": 210,
+          "scans": [
+            {
+              "node_type": "Bitmap Heap Scan",
+              "relation": "fg_issuances",
+              "index": null,
+              "actual_rows": 200,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 200
+            },
+            {
+              "node_type": "Index Scan",
+              "relation": "issuance_channels",
+              "index": "issuance_channels_pkey",
+              "actual_rows": 1,
+              "loops": 10,
+              "rows_removed": 0,
+              "processed_rows": 10
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Sort",
+            "Nested Loop",
+            "Bitmap Heap Scan",
+            "Bitmap Index Scan",
+            "Memoize",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"issuance_channels\".\"id\", \"public\".\"issuance_channels\".\"code\", \"public\".\"issuance_channels\".\"name\" FROM \"public\".\"issuance_channels\" WHERE \"public\".\"issuance_channels\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,",
+          "actual_rows": 10,
+          "planning_ms": 0.026,
+          "execution_ms": 0.005,
+          "shared_hit": 1,
+          "shared_read": 0,
+          "processed_rows": 25,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "issuance_channels",
+              "index": null,
+              "actual_rows": 10,
+              "loops": 1,
+              "rows_removed": 15,
+              "processed_rows": 25
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "issuance_channels",
+              "processed_rows": 25
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "outlet-grid:sales": {
+      "status": 200,
+      "statement_count": 3,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE \"public\".\"outlets\".\"code\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"code\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) OFFSET $13"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.028,
+          "execution_ms": 0.022,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE \"public\".\"outlets\".\"code\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,",
+          "actual_rows": 150,
+          "planning_ms": 0.057,
+          "execution_ms": 0.025,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 150,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "outlets",
+              "index": null,
+              "actual_rows": 150,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 150
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "outlets",
+              "processed_rows": 150
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"code\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) OFFSET $13",
+          "actual_rows": 12,
+          "planning_ms": 0.042,
+          "execution_ms": 0.022,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 12,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_code_key",
+              "actual_rows": 12,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 12
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    }
+  }
+}

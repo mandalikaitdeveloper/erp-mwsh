@@ -360,7 +360,7 @@ function renderCandidates(records: RunRecord[]): string {
     ];
     for (const record of records) {
         const found = bottleneckCandidates(record);
-        lines.push(`### Candidates at ${num(record.run.size)} rows`, "");
+        lines.push(`### Candidates at ${num(record.run.size)} rows, ${transportOf(record)}`, "");
         if (found.length === 0) lines.push("No candidate at this size.", "");
         else lines.push(...found.map((candidate) => `- \`${candidate.case}\` (${candidate.title}): ${candidate.reasons.join("; ")}`), "");
     }
@@ -368,7 +368,7 @@ function renderCandidates(records: RunRecord[]): string {
 }
 
 function renderChecks(records: RunRecord[]): string {
-    const rows = records.flatMap((record) => record.run.checks.map((check) => [num(record.run.size), check.id, check.description, check.ok ? "ok" : "not ok", check.detail]));
+    const rows = records.flatMap((record) => record.run.checks.map((check) => [`${num(record.run.size)}, ${transportOf(record)}`, check.id, check.description, check.ok ? "ok" : "not ok", check.detail]));
     return ["## Integrity and boundary checks", "", table(["Size", "Check", "What it proves", "Result", "Detail"], rows), ""].join("\n");
 }
 
