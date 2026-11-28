@@ -3262,189 +3262,9 @@
                 "gudang-jakarta-pusat"
               ]
             },
-            "description": "Partial update (`UpdateWarehouseSchema`). The optional `supplied_from_warehouse_slugs` and `supplies_to_warehouse_slugs` replace one side of the supply relation each (see the two \"Update Warehouse Supply\" items). The detail response holds `supplied_from` and `supplies_to`."
+            "description": "Partial update (`UpdateWarehouseSchema`). The optional `supplies_to_warehouse_slugs` replaces the Warehouses this one supplies (see the item \"Update Warehouse Supply (Gudang yang Dipasok)\"; ux-flow BR7 makes \"Dipasok dari\" read only). The detail response holds `supplied_from` and `supplies_to`."
           },
           "response": []
-        },
-        {
-          "name": "Update Warehouse Supply (Dipasok dari)",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"supplied_from_warehouse_slugs\": [\n    \"gudang-rm-pusat\"\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "app",
-                "warehouse",
-                "gudang-jakarta-pusat"
-              ]
-            },
-            "description": "Replaces every Warehouse that this one is supplied from (supply BR1, BR3). Needs `warehouse:update` and `warehouse:read`. 0-50 unique slugs; an empty array removes the side. The create endpoint takes no relation field (supply A7). Contract example of the revision 2026-11-22 (docs/modules/warehouse/supply/api.md, docs/modules/warehouse/transfer/api.md). Responses are expected contract fixtures, not captured live evidence."
-          },
-          "response": [
-            {
-              "name": "400 WAREHOUSE_SUPPLY_INVALID",
-              "originalRequest": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"supplied_from_warehouse_slugs\": [\n    \"gudang-rm-pusat\"\n  ]\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "warehouse",
-                    "gudang-jakarta-pusat"
-                  ]
-                }
-              },
-              "status": "Bad Request",
-              "code": 400,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Gudang Gudang RM Pusat dan Gudang Jakarta Pusat tidak punya tipe yang sama\",\n  \"code\": \"WAREHOUSE_SUPPLY_INVALID\"\n}"
-            },
-            {
-              "name": "409 WAREHOUSE_HAS_SUPPLY (role change)",
-              "originalRequest": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"stock_role\": \"QC_INCOMING\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "warehouse",
-                    "gudang-jakarta-pusat"
-                  ]
-                }
-              },
-              "status": "Conflict",
-              "code": 409,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Gudang masih terhubung di jaringan pasokan: Gudang RM Pusat. Keluarkan hubungan itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
-            },
-            {
-              "name": "422 duplicate slug",
-              "originalRequest": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"supplied_from_warehouse_slugs\": [\n    \"gudang-rm-pusat\",\n    \"gudang-rm-pusat\"\n  ]\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "warehouse",
-                    "gudang-jakarta-pusat"
-                  ]
-                }
-              },
-              "status": "Unprocessable Entity",
-              "code": 422,
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"custom\",\n      \"message\": \"Slug gudang tidak boleh duplikat\",\n      \"path\": [\n        \"supplied_from_warehouse_slugs\"\n      ]\n    }\n  ]\n}"
-            }
-          ]
         },
         {
           "name": "Update Warehouse Supply (Gudang yang Dipasok)",
@@ -3533,6 +3353,48 @@
               "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Tipe tidak dapat dihapus: gudang Gudang Cabang SBY tidak lagi punya tipe yang sama. Keluarkan hubungan itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
             }
           ]
+        },
+        {
+          "name": "Update Outlet yang Disuplai (Detail Gudang)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outlet_slugs\": [\n    \"pakuwon-mall-surabaya\",\n    \"tunjungan-plaza\"\n  ],\n  \"primary_outlet_slugs\": [\n    \"pakuwon-mall-surabaya\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/outlet-supplies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "warehouse",
+                "gudang-jakarta-pusat",
+                "outlet-supplies"
+              ]
+            },
+            "description": "Full next set of Outlets this FINISH_GOODS Warehouse supplies (ux-flow BR8-BR12, BR25). Needs warehouse:read, warehouse:update, outlet:update. A new Outlet gets this Warehouse as its last priority; primary_outlet_slugs (each also in outlet_slugs) makes this Warehouse priority 1. Errors: 400 WAREHOUSE_OUTLET_SUPPLY_INVALID, 413, 422."
+          },
+          "response": []
         },
         {
           "name": "Soft Delete Warehouse",
@@ -6020,7 +5882,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"OUT_PMS\",\n  \"name\": \"Pakuwon Mall Surabaya\",\n  \"type\": \"RETAIL\",\n  \"phone\": \"0311234567\",\n  \"address\": \"Jl. Puncak Indah Lontar No.2, Surabaya\",\n  \"latitude\": -7.289166,\n  \"longitude\": 112.674479,\n  \"supply_warehouse_slugs\": [\n    \"gudang-fg-surabaya\"\n  ]\n}",
+              "raw": "{\n  \"code\": \"OUT_PMS\",\n  \"name\": \"Pakuwon Mall Surabaya\",\n  \"type\": \"RETAIL\",\n  \"phone\": \"0311234567\",\n  \"address\": \"Jl. Puncak Indah Lontar No.2, Surabaya\",\n  \"latitude\": -7.289166,\n  \"longitude\": 112.674479,\n  \"primary_warehouse_slug\": \"gudang-jakarta-pusat\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6085,7 +5947,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Pakuwon Mall Surabaya Pusat\",\n  \"phone\": null,\n  \"supply_warehouse_slugs\": [\n    \"gudang-fg-surabaya\",\n    \"gudang-fg-jakarta\"\n  ]\n}",
+              "raw": "{\n  \"name\": \"Pakuwon Mall Surabaya Pusat\",\n  \"phone\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10276,7 +10138,7 @@
                         "revoke"
                       ]
                     },
-                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                    "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
                   }
                 }
               ]
@@ -10953,7 +10815,7 @@
                         "revoke"
                       ]
                     },
-                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                    "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
                   }
                 }
               ]
@@ -18596,7 +18458,7 @@
                     }
                   ]
                 },
-                "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
               }
             }
           ]

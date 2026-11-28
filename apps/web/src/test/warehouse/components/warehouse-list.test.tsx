@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -31,25 +32,12 @@ vi.mock("@/features/auth/use.permissions", () => {
     };
 });
 
-const hooks = vi.hoisted(() => ({ isTrashMode: false }));
+// The list rows come from the hook module; the test sets them per case, in the order the API returns.
+const hooks = vi.hoisted(() => ({ isTrashMode: false, rows: [] as ResponseWarehouseDTO[] }));
 vi.mock("@/features/warehouse/use.warehouse", () => ({
     useWarehouseQuery: () => ({
-        data: [
-            {
-                slug: "gudang-pusat",
-                name: "Gudang Pusat",
-                type: ["FINISH_GOODS"],
-                stock_role: "STANDARD",
-                address: null,
-                latitude: null,
-                longitude: null,
-                updated_by: null,
-                created_at: new Date("2026-01-01"),
-                updated_at: new Date("2026-01-02"),
-                deleted_at: hooks.isTrashMode ? new Date("2026-01-03") : null,
-            },
-        ],
-        meta: { total: 1 },
+        data: hooks.rows,
+        meta: { total: hooks.rows.length },
         isLoading: false,
         isFetching: false,
         isError: false,
@@ -82,13 +70,47 @@ vi.mock("@/features/warehouse/use.warehouse", () => ({
 
 import { WarehouseList } from "@/features/warehouse/components";
 
+function warehouse(overrides: Pick<ResponseWarehouseDTO, "slug" | "name"> & Partial<ResponseWarehouseDTO>): ResponseWarehouseDTO {
+    return {
+        type: ["FINISH_GOODS"],
+        stock_role: "STANDARD",
+        opname_tolerance_pct: 0,
+        address: null,
+        latitude: null,
+        longitude: null,
+        updated_by: null,
+        created_at: new Date("2026-01-01"),
+        updated_at: new Date("2026-01-02"),
+        deleted_at: null,
+        ...overrides,
+    };
+}
+
 const ROW_MENU = { name: "Pilih Aksi untuk Gudang Pusat" };
 
 const MASTER_KEYS = ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"];
 
+// AC1 example data: the six Warehouses in the order the API returns them (name A–Z, BR1).
+const SIX_WAREHOUSES: ResponseWarehouseDTO[] = [
+    warehouse({ slug: "gfg-bali", name: "Bali", supply_summary: { supplied_from_count: 0, supplies_to_count: 0, outlet_count: 3, active_transfer_count: 0 } }),
+    warehouse({ slug: "gfg-bdg", name: "Bandung", supply_summary: { supplied_from_count: 1, supplies_to_count: 0, outlet_count: 2, active_transfer_count: 1 } }),
+    warehouse({ slug: "gfg-cbb", name: "Cibubur", supply_summary: { supplied_from_count: 0, supplies_to_count: 0, outlet_count: 0, active_transfer_count: 0 } }),
+    warehouse({ slug: "grm-kdn", name: "Kandangan", type: ["RAW_MATERIAL"], supply_summary: { supplied_from_count: 0, supplies_to_count: 0, outlet_count: 0, active_transfer_count: 0 } }),
+    warehouse({ slug: "grm-prd", name: "Produksi", type: ["RAW_MATERIAL"], supply_summary: { supplied_from_count: 0, supplies_to_count: 0, outlet_count: 0, active_transfer_count: 0 } }),
+    warehouse({ slug: "gfg-sby", name: "Pusat SBY", supply_summary: { supplied_from_count: 0, supplies_to_count: 1, outlet_count: 1, active_transfer_count: 1 } }),
+];
+
+/** Cell text of one row keyed by its column heading (the table renders one heading per visible column). */
+function cellsOf(row: HTMLElement): Record<string, string> {
+    const headings = screen.getAllByRole("columnheader").map((heading) => heading.textContent?.trim() ?? "");
+    const cells = within(row).getAllByRole("cell").map((cell) => cell.textContent?.trim() ?? "");
+    return Object.fromEntries(headings.map((heading, index) => [heading, cells[index]]));
+}
+
 beforeEach(() => {
     perms.held = null;
     hooks.isTrashMode = false;
+    hooks.rows = [warehouse({ slug: "gudang-pusat", name: "Gudang Pusat" })];
     vi.stubGlobal("ResizeObserver", class {
         observe() {}
         unobserve() {}
@@ -99,10 +121,11 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    window.localStorage.clear();
 });
 
 describe("WarehouseList layout (list report)", () => {
-    it("shows the Warehouse as the first column with its type, stock role, and address", () => {
+    it("shows the Warehouse as the first column with its type and stock role", () => {
         render(<WarehouseList />);
         expect(screen.getByRole("heading", { level: 1, name: "Gudang" })).toBeDefined();
         expect(screen.getByRole("link", { name: "Gudang Pusat" }).getAttribute("href")).toBe("/warehouse/gudang-pusat");
@@ -121,7 +144,68 @@ describe("WarehouseList layout (list report)", () => {
     });
 });
 
-describe("WarehouseList master actions (BR6, BR7)", () => {
+describe("WarehouseList columns and rows (BR1, BR2, AC1–AC3)", () => {
+    it("AC1: shows the six Warehouses in the order the list returns them", () => {
+        hooks.rows = SIX_WAREHOUSES;
+        render(<WarehouseList />);
+        const names = screen.getAllByRole("link").map((link) => link.textContent);
+        expect(names).toEqual(["Bali", "Bandung", "Cibubur", "Kandangan", "Produksi", "Pusat SBY"]);
+    });
+
+    it("AC1: hides the columns Alamat, Dibuat, and Diperbarui by default and shows the operational ones", () => {
+        hooks.rows = SIX_WAREHOUSES;
+        render(<WarehouseList />);
+        expect(screen.getByRole("columnheader", { name: "TIPE" })).toBeDefined();
+        expect(screen.getByRole("columnheader", { name: "DIPASOK DARI" })).toBeDefined();
+        expect(screen.getByRole("columnheader", { name: "MEMASOK" })).toBeDefined();
+        expect(screen.queryByRole("columnheader", { name: "ALAMAT" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "DIBUAT" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "DIPERBARUI" })).toBeNull();
+    });
+
+    it("AC1: a user with an empty saved column choice still gets the new default (Q1)", () => {
+        // Users who opened the list before stored {} under the old table id.
+        window.localStorage.setItem("warehouse-table-visibility", "{}");
+        hooks.rows = SIX_WAREHOUSES;
+        render(<WarehouseList />);
+        expect(screen.queryByRole("columnheader", { name: "ALAMAT" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "DIBUAT" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "DIPERBARUI" })).toBeNull();
+    });
+
+    it("AC2: shows Dipasok dari, Memasok, and Transfer aktif from the supply summary of the row", () => {
+        hooks.rows = SIX_WAREHOUSES;
+        render(<WarehouseList />);
+        const row = screen.getByRole("row", { name: /Pusat SBY/ });
+        expect(cellsOf(row)).toMatchObject({
+            "DIPASOK DARI": "0",
+            MEMASOK: "1 gudang · 1 outlet",
+            "TRANSFER AKTIF": "1",
+        });
+    });
+
+    it("AC2: renders 0 for a count that the row does not carry while the column shows", () => {
+        hooks.rows = [
+            warehouse({ slug: "gfg-bali", name: "Bali" }),
+            warehouse({ slug: "gfg-sby", name: "Pusat SBY", supply_summary: { supplied_from_count: 0, supplies_to_count: 1, outlet_count: 1, active_transfer_count: 1 } }),
+        ];
+        render(<WarehouseList />);
+        expect(cellsOf(screen.getByRole("row", { name: /Bali/ }))).toMatchObject({
+            "DIPASOK DARI": "0",
+            MEMASOK: "0 gudang · 0 outlet",
+            "TRANSFER AKTIF": "0",
+        });
+    });
+
+    it("AC3: hides the column Transfer aktif when no row carries active_transfer_count", () => {
+        hooks.rows = [warehouse({ slug: "gfg-sby", name: "Pusat SBY", supply_summary: { supplied_from_count: 0, supplies_to_count: 1, outlet_count: 1 } })];
+        render(<WarehouseList />);
+        expect(screen.getByRole("columnheader", { name: "MEMASOK" })).toBeDefined();
+        expect(screen.queryByRole("columnheader", { name: "TRANSFER AKTIF" })).toBeNull();
+    });
+});
+
+describe("WarehouseList master actions (BR5, BR6, BR7)", () => {
     it("hides Tambah Gudang and the row actions with only Warehouse keys and every master key (AC7, AC9)", () => {
         perms.held = new Set(["warehouse:read:gudang-pusat", "warehouse:stock:read", ...MASTER_KEYS]);
         render(<WarehouseList />);
@@ -139,13 +223,15 @@ describe("WarehouseList master actions (BR6, BR7)", () => {
         expect(screen.queryByRole("button", { name: /pulihkan/i })).toBeNull();
     });
 
-    it("shows Tambah Gudang and the row menu with warehouse:read and the keys (AC6, AC9)", async () => {
+    it("AC6: the row menu of an active Warehouse has Hapus Gudang and no Ubah Gudang", async () => {
+        hooks.rows = SIX_WAREHOUSES;
         perms.held = new Set(["warehouse:read", ...MASTER_KEYS]);
         render(<WarehouseList />);
         expect(screen.getByRole("button", { name: /tambah gudang/i })).toBeDefined();
-        fireEvent.keyDown(screen.getByRole("button", ROW_MENU), { key: "ArrowDown" });
+        fireEvent.keyDown(screen.getByRole("button", { name: "Pilih Aksi untuk Bali" }), { key: "ArrowDown" });
         const menu = within(await screen.findByRole("menu"));
-        expect(menu.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Ubah Gudang", "Hapus Gudang"]);
+        expect(menu.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Hapus Gudang"]);
+        expect(menu.queryByRole("menuitem", { name: /ubah gudang/i })).toBeNull();
     });
 
     it("shows Kosongkan Sampah and Pulihkan in trash mode with warehouse:read and the keys (AC8, AC29)", () => {

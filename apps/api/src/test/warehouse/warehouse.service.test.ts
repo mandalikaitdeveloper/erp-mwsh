@@ -111,8 +111,9 @@ describe("warehouse supply guard + detail outlets", () => {
     test("softDelete blocked while supplying an active outlet; allowed after outlet trashed", async () => {
         const wh = await warehouseService.create({ name: "WH-TEST-Guard", type: ["FINISH_GOODS"] }, ACTOR);
         const outlet = await outletService.create(
-            { name: "WH-TEST-Outlet Guard", supply_warehouse_slugs: [wh.slug] },
+            { name: "WH-TEST-Outlet Guard", primary_warehouse_slug: wh.slug },
             ACTOR,
+            { all: true },
         );
 
         await expect(warehouseService.softDelete(wh.slug, ACTOR)).rejects.toThrow(
@@ -127,8 +128,9 @@ describe("warehouse supply guard + detail outlets", () => {
     test("clean → 409 ConflictError while trashed warehouse still referenced by junction", async () => {
         const wh = await warehouseService.create({ name: "WH-TEST-CleanRef", type: ["FINISH_GOODS"] }, ACTOR);
         const outlet = await outletService.create(
-            { name: "WH-TEST-Outlet CleanRef", supply_warehouse_slugs: [wh.slug] },
+            { name: "WH-TEST-Outlet CleanRef", primary_warehouse_slug: wh.slug },
             ACTOR,
+            { all: true },
         );
         await outletService.softDelete(outlet.slug, ACTOR);
         await warehouseService.softDelete(wh.slug, ACTOR);
@@ -144,12 +146,14 @@ describe("warehouse supply guard + detail outlets", () => {
     test("detail exposes only active outlets (sorted by name); trashed outlets excluded; list omits the field", async () => {
         const wh = await warehouseService.create({ name: "WH-TEST-Detail", type: ["FINISH_GOODS"] }, ACTOR);
         const oB = await outletService.create(
-            { name: "WH-TEST-Outlet Bravo", supply_warehouse_slugs: [wh.slug] },
+            { name: "WH-TEST-Outlet Bravo", primary_warehouse_slug: wh.slug },
             ACTOR,
+            { all: true },
         );
         const oA = await outletService.create(
-            { name: "WH-TEST-Outlet Alpha", supply_warehouse_slugs: [wh.slug] },
+            { name: "WH-TEST-Outlet Alpha", primary_warehouse_slug: wh.slug },
             ACTOR,
+            { all: true },
         );
         await outletService.softDelete(oB.slug, ACTOR);
 
@@ -500,7 +504,7 @@ describe("trash clean under the Warehouse lock (B3-F1, D14, E03)", () => {
     test("a reference that appears while the clean waits for the lock is seen: 409, nothing deleted, no 500", async () => {
         const trashed = await warehouseService.create({ name: "WH-TEST-T8-CLEAN-A", type: ["FINISH_GOODS"] }, ACTOR);
         const keeper = await warehouseService.create({ name: "WH-TEST-T8-CLEAN-K", type: ["FINISH_GOODS"] }, ACTOR);
-        const outlet = await outletService.create({ name: "WH-TEST-Outlet CleanLock", supply_warehouse_slugs: [keeper.slug] }, ACTOR);
+        const outlet = await outletService.create({ name: "WH-TEST-Outlet CleanLock", primary_warehouse_slug: keeper.slug }, ACTOR, { all: true });
         await warehouseService.softDelete(trashed.slug, ACTOR);
         const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: trashed.slug } });
         const outletRow = await prisma.outlet.findUniqueOrThrow({ where: { slug: outlet.slug } });

@@ -17,48 +17,40 @@ import { useWarehouseForm, useWarehouseSupplyOptions } from "../use.warehouse";
 import { WarehouseSupplyFormSchema } from "../warehouse.schema";
 import type { z } from "zod";
 
-type Direction = "supplied-from" | "supplies-to";
 type FormValues = z.infer<typeof WarehouseSupplyFormSchema>;
 
 interface Props {
     open: boolean;
     warehouse: ResponseWarehouseDTO;
-    direction: Direction;
     onOpenChange: (open: boolean) => void;
 }
 
-export function WarehouseSupplyDialog({ open, warehouse, direction, onOpenChange }: Props) {
-    const isFrom = direction === "supplied-from";
-    const title = isFrom ? "Ubah Gudang Pemasok" : "Ubah Gudang yang Dipasok";
-    const current = isFrom ? warehouse.supplied_from ?? [] : warehouse.supplies_to ?? [];
+/** Dialog "Ubah Gudang yang Dipasok": the only place that changes the supply relation (BR7). */
+export function WarehouseSupplyDialog({ open, warehouse, onOpenChange }: Props) {
+    const current = warehouse.supplies_to ?? [];
     const { update } = useWarehouseForm();
     const setError = useSetAtom(errorAtom);
     const optionsQuery = useWarehouseSupplyOptions(open);
     const form = useForm<FormValues>({
         resolver: zodResolver(WarehouseSupplyFormSchema),
-        defaultValues: { supplied_from_warehouse_slugs: [], supplies_to_warehouse_slugs: [] },
+        defaultValues: { supplies_to_warehouse_slugs: [] },
     });
 
     useEffect(() => {
         if (!open) return;
-        form.reset({
-            supplied_from_warehouse_slugs: isFrom ? current.map((item) => item.slug) : [],
-            supplies_to_warehouse_slugs: isFrom ? [] : current.map((item) => item.slug),
-        });
-    }, [open, warehouse.slug, direction]);
+        form.reset({ supplies_to_warehouse_slugs: current.map((item) => item.slug) });
+    }, [open, warehouse.slug]);
 
     const filteredOptions = useMemo(() => (optionsQuery.data?.items ?? []).filter((option) =>
         option.slug !== warehouse.slug && option.deleted_at == null && option.stock_role === "STANDARD" &&
         option.type.some((type) => warehouse.type.includes(type)),
     ).sort((left, right) => left.name.localeCompare(right.name)), [optionsQuery.data, warehouse]);
 
-    const fieldName = isFrom ? "supplied_from_warehouse_slugs" : "supplies_to_warehouse_slugs";
+    const fieldName = "supplies_to_warehouse_slugs";
     const submit = async (values: FormValues) => {
-        const body = isFrom
-            ? { supplied_from_warehouse_slugs: values.supplied_from_warehouse_slugs }
-            : { supplies_to_warehouse_slugs: values.supplies_to_warehouse_slugs };
+        const body = { supplies_to_warehouse_slugs: values.supplies_to_warehouse_slugs };
         try {
-            await update.mutateAsync({ slug: warehouse.slug, body, successMessage: isFrom ? "Gudang pemasok disimpan." : "Gudang yang dipasok disimpan." });
+            await update.mutateAsync({ slug: warehouse.slug, body, successMessage: "Gudang yang dipasok disimpan." });
             onOpenChange(false);
         } catch (error) {
             if (error instanceof ApiClientError && apiErrorCode(error) === "WAREHOUSE_SUPPLY_INVALID") {
@@ -78,12 +70,12 @@ export function WarehouseSupplyDialog({ open, warehouse, direction, onOpenChange
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-lg">
-                <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>Ubah Gudang yang Dipasok</DialogTitle></DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(submit)}>
                     <div className="flex flex-col gap-2 py-3">
                         <MultiSelectForm
                             name={fieldName}
-                            label={isFrom ? "Gudang Pemasok" : "Gudang yang Dipasok"}
+                            label="Gudang yang Dipasok"
                             control={form.control}
                             options={filteredOptions.map((option) => ({
                                 value: option.slug,

@@ -7,6 +7,8 @@ Design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md), [ADR 0009]
 Plans: [2026-11-21-warehouse-transfer](../../../plans/2026-11-21-warehouse-transfer.md), [2026-11-22-warehouse-transfer-scope-supply](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md)
 Related: [warehouse/supply](../supply/README.md) (the relation "Dipasok dari" that BR34 reads), [warehouse/access-scope](../access-scope/README.md) (the Warehouse scope that BR28 reads)
 
+Revision 2026-11-28 (planned, [ux-flow](../ux-flow/README.md)): the list tab "Perlu Tindakan Saya", the menu badge, the stepper, and the card "Menunggu" (ux-flow BR16–BR18). The server flow does not change (ux-flow BR19).
+
 ## Purpose
 
 Move stock of one item from one Warehouse to another Warehouse with one document. The document

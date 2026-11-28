@@ -9,12 +9,15 @@ import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
 import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import { OutletSupplyDialog } from "../outlet-supply/components/outlet-supply-dialog";
 import { WarehouseSupplyDialog } from "./warehouse-supply-dialog";
 
-type Direction = "supplied-from" | "supplies-to";
 type LinkedWarehouse = NonNullable<ResponseWarehouseDTO["supplied_from"]>[number];
 
 interface Props { warehouse: ResponseWarehouseDTO }
+
+const SUPPLIED_FROM_EMPTY = "Gudang ini belum punya gudang pemasok. Pemasok diatur di Detail Gudang pemasok, bagian Gudang yang Dipasok.";
+const SUPPLIED_FROM_NOTE = "Pemasok diatur di Detail Gudang pemasok, bagian Gudang yang Dipasok.";
 
 /**
  * Tab "Jaringan Pasokan": where stock comes from and where it goes, read left to right.
@@ -23,19 +26,35 @@ interface Props { warehouse: ResponseWarehouseDTO }
 export function WarehouseNetworkSection({ warehouse }: Props) {
     const permissions = usePermissions();
     const canRead = permissions.has(PERMISSIONS.warehouse.read);
-    const canEdit = canRead && permissions.has(PERMISSIONS.warehouse.update);
-    const [direction, setDirection] = useState<Direction | null>(null);
+    // BR7 / BR11: "Gudang yang Dipasok" and "Outlet yang Disuplai" each have their own key set.
+    const canEditSupplies = permissions.hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]);
+    // The Outlet option read (GET /outlet) needs outlet:read, so the dialog needs it too.
+    const canEditOutlets = permissions.hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update, PERMISSIONS.outlet.update, PERMISSIONS.outlet.read]);
+    const canReadOutlet = permissions.has(PERMISSIONS.outlet.read);
+    const [supplyOpen, setSupplyOpen] = useState(false);
+    const [outletOpen, setOutletOpen] = useState(false);
     const hasWarehouseSupply = warehouse.stock_role === "STANDARD" && warehouse.deleted_at == null;
-    const outlets = <OutletGroup outlets={warehouse.outlets ?? []} />;
+    // AC12: only a Finished Goods Warehouse that is not trashed supplies Outlets.
+    const canEditOutletSupply = canEditOutlets && warehouse.type.includes("FINISH_GOODS") && warehouse.deleted_at == null;
+    const outletAction = canEditOutletSupply ? (
+        <Button type="button" variant="ghost" size="sm" aria-label="Ubah Outlet yang Disuplai" onClick={() => setOutletOpen(true)}>
+            <Pencil aria-hidden="true" /> Ubah
+        </Button>
+    ) : null;
+    const outlets = <OutletGroup outlets={warehouse.outlets ?? []} action={outletAction} canRead={canReadOutlet} />;
+    const dialogs = (
+        <>
+            {outletOpen && <OutletSupplyDialog open warehouse={warehouse} onOpenChange={(open) => { if (!open) setOutletOpen(false); }} />}
+        </>
+    );
 
-    if (!hasWarehouseSupply) return <div className="flex flex-col gap-4">{outlets}</div>;
+    if (!hasWarehouseSupply) return <div className="flex flex-col gap-4">{outlets}{dialogs}</div>;
 
-    const editAction = (target: Direction, title: string) =>
-        canEdit ? (
-            <Button type="button" variant="ghost" size="sm" aria-label={`Ubah ${title}`} onClick={() => setDirection(target)}>
-                <Pencil aria-hidden="true" /> Ubah
-            </Button>
-        ) : null;
+    const suppliesAction = canEditSupplies ? (
+        <Button type="button" variant="ghost" size="sm" aria-label="Ubah Gudang yang Dipasok" onClick={() => setSupplyOpen(true)}>
+            <Pencil aria-hidden="true" /> Ubah
+        </Button>
+    ) : null;
 
     return (
         <>
@@ -46,8 +65,8 @@ export function WarehouseNetworkSection({ warehouse }: Props) {
                 <NetworkGroup
                     title="Dipasok dari"
                     count={warehouse.supplied_from?.length ?? 0}
-                    action={editAction("supplied-from", "Dipasok dari")}
-                    empty="Gudang ini belum punya gudang pemasok."
+                    empty={SUPPLIED_FROM_EMPTY}
+                    note={SUPPLIED_FROM_NOTE}
                 >
                     <WarehouseItems items={warehouse.supplied_from ?? []} canRead={canRead} />
                 </NetworkGroup>
@@ -66,7 +85,7 @@ export function WarehouseNetworkSection({ warehouse }: Props) {
                     <NetworkGroup
                         title="Gudang yang Dipasok"
                         count={warehouse.supplies_to?.length ?? 0}
-                        action={editAction("supplies-to", "Gudang yang Dipasok")}
+                        action={suppliesAction}
                         empty="Gudang ini belum memasok gudang lain."
                     >
                         <WarehouseItems items={warehouse.supplies_to ?? []} canRead={canRead} />
@@ -74,9 +93,10 @@ export function WarehouseNetworkSection({ warehouse }: Props) {
                     {outlets}
                 </div>
             </div>
-            {direction && (
-                <WarehouseSupplyDialog open warehouse={warehouse} direction={direction} onOpenChange={(open) => { if (!open) setDirection(null); }} />
+            {supplyOpen && (
+                <WarehouseSupplyDialog open warehouse={warehouse} onOpenChange={(open) => { if (!open) setSupplyOpen(false); }} />
             )}
+            {dialogs}
         </>
     );
 }
@@ -86,10 +106,11 @@ interface GroupProps {
     count: number;
     action?: ReactNode;
     empty: string;
-    children: ReactNode;
+    note?: string;
+    children?: ReactNode;
 }
 
-function NetworkGroup({ title, count, action, empty, children }: GroupProps) {
+function NetworkGroup({ title, count, action, empty, note, children }: GroupProps) {
     return (
         <Card className="gap-0 rounded-md border-border py-0 shadow-none">
             <CardHeader className="flex min-h-11 flex-row items-center justify-between gap-2 border-b border-border px-4 py-2">
@@ -97,7 +118,14 @@ function NetworkGroup({ title, count, action, empty, children }: GroupProps) {
                 {action}
             </CardHeader>
             <CardContent className="p-3">
-                {count === 0 ? <p className="px-1 py-2 text-xs text-muted-foreground">{empty}</p> : children}
+                {count === 0 ? (
+                    <p className="px-1 py-2 text-xs text-muted-foreground">{empty}</p>
+                ) : (
+                    <>
+                        {children}
+                        {note && <p className="px-1 pt-2 text-xs text-muted-foreground">{note}</p>}
+                    </>
+                )}
             </CardContent>
         </Card>
     );
@@ -129,15 +157,22 @@ function WarehouseItems({ items, canRead }: { items: LinkedWarehouse[]; canRead:
     );
 }
 
-function OutletGroup({ outlets }: { outlets: NonNullable<ResponseWarehouseDTO["outlets"]> }) {
+function OutletGroup({ outlets, action, canRead }: { outlets: NonNullable<ResponseWarehouseDTO["outlets"]>; action: ReactNode; canRead: boolean }) {
     return (
-        <NetworkGroup title="Outlet yang Disuplai" count={outlets.length} empty="Gudang ini belum menyuplai outlet.">
+        <NetworkGroup title="Outlet yang Disuplai" count={outlets.length} action={action} empty="Gudang ini belum menyuplai outlet.">
             <ul className="flex flex-col gap-2">
                 {outlets.map((outlet) => (
                     <li key={outlet.slug} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
                         {/* The user reads the outlet name, so it wraps instead of truncating (list-and-table.md → Wrapping). */}
                         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                            <span className="break-words text-sm font-semibold text-foreground">{outlet.name}</span>
+                            {/* The link needs outlet:read; without it the name is plain text (ui.md, Outlet yang Disuplai). */}
+                            {canRead ? (
+                                <Link to="/outlet/$slug" params={{ slug: outlet.slug }} className="break-words text-sm font-semibold text-foreground hover:text-primary hover:underline">
+                                    {outlet.name}
+                                </Link>
+                            ) : (
+                                <span className="break-words text-sm font-semibold text-foreground">{outlet.name}</span>
+                            )}
                             <span className="shrink-0 font-mono text-[10px] uppercase text-muted-foreground">{outlet.code}</span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">

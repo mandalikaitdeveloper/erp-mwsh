@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -291,11 +291,12 @@ describe("WarehouseDetail", () => {
         expect(screen.queryByRole("button", { name: /pulihkan/i })).toBeNull();
     });
 
-    it("shows Ubah and Hapus with warehouse:read and the keys (AC6)", async () => {
-        perms.held = new Set(["warehouse:read", ...MASTER_KEYS]);
-        renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByRole("button", { name: /^ubah$/i })).toBeDefined();
+    it("shows Hapus in the header and one Ubah per section on Informasi with the keys (AC4)", async () => {
+        perms.held = new Set(["warehouse:read", "warehouse:opname:tolerance", ...MASTER_KEYS]);
+        renderDetail(BASE_WAREHOUSE, "info");
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
         expect(screen.getByRole("button", { name: /hapus/i })).toBeDefined();
+        expect(screen.getAllByRole("button", { name: "Ubah" })).toHaveLength(2);
     });
 
     it("shows Pulihkan of a trashed Warehouse with warehouse:read and the key (AC8)", async () => {
@@ -322,18 +323,19 @@ describe("WarehouseDetail", () => {
         expect(screen.queryByText("Toleransi SO")).toBeNull();
     });
 
-    it("hides Ubah toleransi without warehouse:opname:tolerance even with warehouse:opname:approve (AC33)", async () => {
+    it("hides the Ubah of Stock Opname without warehouse:opname:tolerance even with warehouse:opname:approve (AC33)", async () => {
         perms.held = new Set(["warehouse:read", "warehouse:opname:read", "warehouse:opname:approve"]);
-        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2 });
-        expect(await screen.findByText(/^2\s*%$/)).toBeDefined();
+        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2 }, "info");
+        const stock = await screen.findByRole("region", { name: "Stock Opname" });
+        expect(within(stock).queryByRole("button", { name: "Ubah" })).toBeNull();
         expect(screen.queryByRole("button", { name: /ubah toleransi/i })).toBeNull();
     });
 
-    it("shows Ubah toleransi with warehouse:opname:tolerance and opens dialog with plan-copy hint (AC5)", async () => {
+    it("opens the tolerance dialog from the Stock Opname section on Informasi with the plan-copy hint (AC5)", async () => {
         perms.held = new Set(["warehouse:read", "warehouse:opname:tolerance"]);
-        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2.5 });
-        const btn = await screen.findByRole("button", { name: /ubah toleransi/i });
-        fireEvent.click(btn);
+        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2.5 }, "info");
+        const stock = await screen.findByRole("region", { name: "Stock Opname" });
+        fireEvent.click(within(stock).getByRole("button", { name: "Ubah" }));
         expect(await screen.findByText("Plan yang sudah dibuat tetap memakai toleransi lamanya.")).toBeDefined();
     });
 });

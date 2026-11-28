@@ -46,12 +46,12 @@ describe("PUT /warehouse/:slug with a relation field", () => {
         await seed("b");
         await seed("c");
 
-        const res = await put(superToken, `${PREFIX}b`, { supplied_from_warehouse_slugs: [a.slug] });
+        const res = await put(superToken, a.slug, { supplies_to_warehouse_slugs: [`${PREFIX}b`] });
         expect(res.status).toBe(200);
         const body = await res.json() as { data: unknown };
         const parsed = ResponseWarehouseSchema.safeParse(body.data);
         expect(parsed.success).toBe(true);
-        expect(parsed.data?.supplied_from).toEqual([{ slug: a.slug, name: "RT-SUP-A", type: ["RAW_MATERIAL"] }]);
+        expect(parsed.data?.supplies_to).toEqual([{ slug: `${PREFIX}b`, name: "RT-SUP-B", type: ["RAW_MATERIAL"] }]);
 
         const both = await put(superToken, a.slug, { supplies_to_warehouse_slugs: [`${PREFIX}b`, `${PREFIX}c`] });
         expect(both.status).toBe(200);
@@ -68,22 +68,22 @@ describe("PUT /warehouse/:slug with a relation field", () => {
         const a = await seed("a");
         await seed("b");
 
-        const missing = await put(superToken, a.slug, { supplied_from_warehouse_slugs: ["rt-sup-missing"] });
+        const missing = await put(superToken, a.slug, { supplies_to_warehouse_slugs: ["rt-sup-missing"] });
         expect(missing.status).toBe(400);
         expect((await missing.json() as { code: string }).code).toBe("WAREHOUSE_SUPPLY_INVALID");
 
-        const duplicate = await put(superToken, a.slug, { supplied_from_warehouse_slugs: [`${PREFIX}b`, `${PREFIX}b`] });
+        const duplicate = await put(superToken, a.slug, { supplies_to_warehouse_slugs: [`${PREFIX}b`, `${PREFIX}b`] });
         expect(duplicate.status).toBe(422);
-        const tooMany = await put(superToken, a.slug, { supplied_from_warehouse_slugs: Array.from({ length: 51 }, (_, i) => `rt-sup-x${i}`) });
+        const tooMany = await put(superToken, a.slug, { supplies_to_warehouse_slugs: Array.from({ length: 51 }, (_, i) => `rt-sup-x${i}`) });
         expect(tooMany.status).toBe(422);
-        const blank = await put(superToken, a.slug, { supplied_from_warehouse_slugs: ["  "] });
+        const blank = await put(superToken, a.slug, { supplies_to_warehouse_slugs: ["  "] });
         expect(blank.status).toBe(422);
         expect(await prisma.warehouseSupply.count({ where: { OR: [{ warehouse_id: a.id }, { supplier_warehouse_id: a.id }] } })).toBe(0);
     });
 
     test("401 without a token", async () => {
         const res = await app.request(`${BASE}/${PREFIX}b`, {
-            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supplied_from_warehouse_slugs: [] }),
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supplies_to_warehouse_slugs: [] }),
         });
         expect(res.status).toBe(401);
     });
@@ -92,31 +92,44 @@ describe("PUT /warehouse/:slug with a relation field", () => {
         const a = await seed("a");
         const b = await seed("b");
 
-        const readOnly = await put(await tokenWith(["warehouse:read"]), b.slug, { supplied_from_warehouse_slugs: [a.slug] });
+        const readOnly = await put(await tokenWith(["warehouse:read"]), b.slug, { supplies_to_warehouse_slugs: [a.slug] });
         expect(readOnly.status).toBe(403);
-        const unknown = await put(superToken, "rt-sup-nope", { supplied_from_warehouse_slugs: [] });
+        const unknown = await put(superToken, "rt-sup-nope", { supplies_to_warehouse_slugs: [] });
         expect(unknown.status).toBe(404);
-        expect(await prisma.warehouseSupply.count({ where: { warehouse_id: b.id } })).toBe(0);
+        expect(await prisma.warehouseSupply.count({ where: { supplier_warehouse_id: b.id } })).toBe(0);
     });
 
     test("AC5, AB1: a Role with only warehouse:read:<slug> and warehouse:update answers 403 and changes nothing", async () => {
         const a = await seed("a");
         const b = await seed("b");
 
-        const scoped = await put(await tokenWith([`warehouse:read:${b.slug}`, "warehouse:update"]), b.slug, { supplied_from_warehouse_slugs: [a.slug] });
+        const scoped = await put(await tokenWith([`warehouse:read:${b.slug}`, "warehouse:update"]), b.slug, { supplies_to_warehouse_slugs: [a.slug] });
 
         expect(scoped.status).toBe(403);
-        expect(await prisma.warehouseSupply.count({ where: { warehouse_id: b.id } })).toBe(0);
+        expect(await prisma.warehouseSupply.count({ where: { supplier_warehouse_id: b.id } })).toBe(0);
     });
 
     test("a token with warehouse:read and warehouse:update only (no all-keys) sets the relation", async () => {
         const a = await seed("a");
         const b = await seed("b");
 
-        const res = await put(await tokenWith(["warehouse:read", "warehouse:update"]), b.slug, { supplied_from_warehouse_slugs: [a.slug] });
+        const res = await put(await tokenWith(["warehouse:read", "warehouse:update"]), b.slug, { supplies_to_warehouse_slugs: [a.slug] });
 
         expect(res.status).toBe(200);
-        expect(await prisma.warehouseSupply.count({ where: { warehouse_id: b.id, supplier_warehouse_id: a.id } })).toBe(1);
+        expect(await prisma.warehouseSupply.count({ where: { supplier_warehouse_id: b.id, warehouse_id: a.id } })).toBe(1);
+    });
+
+    test("AC9: a request with supplied_from_warehouse_slugs answers 200 and changes no relation", async () => {
+        const a = await seed("a");
+        const b = await seed("b");
+        const c = await seed("c");
+        await prisma.warehouseSupply.create({ data: { warehouse_id: b.id, supplier_warehouse_id: a.id } });
+
+        const res = await put(superToken, b.slug, { supplied_from_warehouse_slugs: [c.slug] });
+
+        expect(res.status).toBe(200);
+        expect(await prisma.warehouseSupply.findMany({ where: { warehouse_id: b.id }, select: { supplier_warehouse_id: true } })).toEqual([{ supplier_warehouse_id: a.id }]);
+        expect(await prisma.warehouseSupply.count({ where: { supplier_warehouse_id: c.id } })).toBe(0);
     });
 });
 
@@ -173,7 +186,7 @@ describe("Warehouse relation visibility and lifecycle", () => {
 
         const res = await app.request(BASE, {
             method: "POST", headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-SUP-New", type: ["RAW_MATERIAL"], supplied_from_warehouse_slugs: [a.slug] }),
+            body: JSON.stringify({ name: "RT-SUP-New", type: ["RAW_MATERIAL"], supplies_to_warehouse_slugs: [a.slug] }),
         });
 
         expect(res.status).toBe(201);
@@ -187,18 +200,16 @@ describe("activity log of a relation save (security F1, S14)", () => {
         orderBy: { created_at: "desc" },
     })).description;
 
-    test("names the slugs added and removed on each side", async () => {
+    test("names the slugs added and removed on the supplies side", async () => {
         const a = await seed("a");
         const c = await seed("c");
-        await seed("b");
-        await prisma.warehouseSupply.create({ data: { warehouse_id: (await prisma.warehouse.findFirstOrThrow({ where: { slug: `${PREFIX}b` } })).id, supplier_warehouse_id: c.id } });
+        const b = await seed("b");
+        await prisma.warehouseSupply.create({ data: { warehouse_id: c.id, supplier_warehouse_id: b.id } });
 
-        const res = await put(superToken, `${PREFIX}b`, { supplied_from_warehouse_slugs: [a.slug], supplies_to_warehouse_slugs: [c.slug] });
+        const res = await put(superToken, b.slug, { supplies_to_warehouse_slugs: [a.slug] });
         expect(res.status).toBe(200);
 
-        const description = await lastLog();
-        expect(description).toContain(`dipasok dari -${c.slug} +${a.slug}`);
-        expect(description).toContain(`memasok +${c.slug}`);
+        expect(await lastLog()).toContain(`memasok -${c.slug} +${a.slug}`);
     });
 
     test("a save without a relation field adds no relation text", async () => {

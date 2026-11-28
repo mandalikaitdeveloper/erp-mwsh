@@ -7,11 +7,12 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { warehouseQueries } from "./warehouse.queries";
 import * as warehouseService from "./warehouse.service";
-import type {
-    RequestWarehouseDTO,
-    UpdateWarehouseDTO,
-    ResponseWarehouseDTO,
-    QueryWarehouseDTO,
+import {
+    QueryWarehouseSchema,
+    type RequestWarehouseDTO,
+    type UpdateWarehouseDTO,
+    type ResponseWarehouseDTO,
+    type QueryWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
@@ -19,6 +20,18 @@ import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.qu
 // `useNavigate` resolves `from` against the fullPath (group stripped).
 const ROUTE_ID = "/(application)/warehouse/";
 const ROUTE_PATH = "/warehouse/";
+
+// BR1: Daftar Gudang sorts by name A–Z until the URL holds a sort.
+export const WAREHOUSE_DEFAULT_SORT = { sortBy: "name", sortOrder: "asc" } as const;
+
+/** Parses the list search of the URL. The schema default is `updated_at desc`, so the default sort is set here first. */
+export function parseWarehouseListSearch(search: Record<string, unknown>): QueryWarehouseDTO {
+    return QueryWarehouseSchema.parse({
+        ...search,
+        sortBy: search.sortBy ?? WAREHOUSE_DEFAULT_SORT.sortBy,
+        sortOrder: search.sortOrder ?? WAREHOUSE_DEFAULT_SORT.sortOrder,
+    });
+}
 
 export function useWarehouse(params?: QueryWarehouseDTO, slug?: string) {
     const isListActive = !!(params && !slug);
@@ -157,8 +170,8 @@ export function useWarehouseTableState() {
     );
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const sortBy = search.sortBy ?? "updated_at";
-    const sortOrder = search.sortOrder ?? "desc";
+    const sortBy = search.sortBy ?? WAREHOUSE_DEFAULT_SORT.sortBy;
+    const sortOrder = search.sortOrder ?? WAREHOUSE_DEFAULT_SORT.sortOrder;
     const onSort = useCallback(
         (key: string) => {
             patch({

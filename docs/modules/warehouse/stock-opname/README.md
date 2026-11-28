@@ -1,5 +1,7 @@
 # Warehouse stock opname
 
+Revision 2026-11-28 (planned, [ux-flow](../ux-flow/README.md)): the list tab "Perlu Tindakan Saya", the menu badge, the stepper, the card "Menunggu", and the tab "Stock Opname" in Detail Gudang (ux-flow BR20–BR22). The server flow does not change (ux-flow BR19).
+
 Status: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md), branch `feature/stock-opname-gudang`)
 Owner modules: backend `apps/api/src/modules/application/warehouse/stock-opname/`, contract
 `packages/shared/src/warehouse/stock-opname/`, frontend `apps/web/src/features/warehouse/stock-opname/`

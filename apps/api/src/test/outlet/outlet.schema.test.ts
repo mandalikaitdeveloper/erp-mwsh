@@ -6,14 +6,14 @@ import {
 } from "../../modules/application/outlet/outlet.schema.js";
 
 describe("outlet.schema", () => {
-    test("Request accepts valid payload; code/phone optional; type defaults RETAIL", () => {
+    test("Request accepts valid payload with primary_warehouse_slug; code/phone optional; type defaults RETAIL", () => {
         const parsed = RequestOutletSchema.parse({
             name: "Pakuwon Mall Surabaya",
-            supply_warehouse_slugs: ["wh-fg-jakarta"],
+            primary_warehouse_slug: "wh-fg-jakarta",
         });
         expect(parsed.type).toBe("RETAIL");
         expect(parsed.code).toBeUndefined();
-        expect(parsed.supply_warehouse_slugs).toEqual(["wh-fg-jakarta"]);
+        expect(parsed.primary_warehouse_slug).toBe("wh-fg-jakarta");
     });
 
     test("Request rejects code containing spaces", () => {
@@ -21,31 +21,19 @@ describe("outlet.schema", () => {
             RequestOutletSchema.parse({
                 name: "Outlet X",
                 code: "OUT PMS",
-                supply_warehouse_slugs: ["wh-a"],
+                primary_warehouse_slug: "wh-a",
             }),
         ).toThrow();
     });
 
-    test("Request rejects empty supply array", () => {
-        expect(() =>
-            RequestOutletSchema.parse({ name: "Outlet X", supply_warehouse_slugs: [] }),
-        ).toThrow("minimal 1 warehouse FG");
+    test("Request rejects a body with no primary_warehouse_slug", () => {
+        expect(() => RequestOutletSchema.parse({ name: "Outlet X" })).toThrow("Gudang Pemasok Utama wajib diisi");
     });
 
-    test("Request rejects duplicate supply slugs", () => {
+    test("Request rejects a body that carries only the removed supply_warehouse_slugs", () => {
         expect(() =>
-            RequestOutletSchema.parse({
-                name: "Outlet X",
-                supply_warehouse_slugs: ["wh-a", "wh-a"],
-            }),
-        ).toThrow("duplikat");
-    });
-
-    test("Request rejects more than 20 supply slugs", () => {
-        const slugs = Array.from({ length: 21 }, (_, i) => `wh-${i}`);
-        expect(() =>
-            RequestOutletSchema.parse({ name: "Outlet X", supply_warehouse_slugs: slugs }),
-        ).toThrow("Maksimal 20");
+            RequestOutletSchema.parse({ name: "Outlet X", supply_warehouse_slugs: ["wh-a"] }),
+        ).toThrow();
     });
 
     test("Request rejects latitude out of range", () => {
@@ -53,7 +41,7 @@ describe("outlet.schema", () => {
             RequestOutletSchema.parse({
                 name: "Outlet X",
                 latitude: 200,
-                supply_warehouse_slugs: ["wh-a"],
+                primary_warehouse_slug: "wh-a",
             }),
         ).toThrow();
     });
