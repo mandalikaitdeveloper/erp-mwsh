@@ -169,3 +169,8 @@ Never delete a case; add `retired` with a reason and a date. The PR needs the la
 The repo has no k6 runner. Ask exactly: `Perlu menjalankan K6 untuk scope ini? (yes/no)`. Run only
 after an explicit `yes` with a confirmed target, auth, VUs, duration, thresholds, and data-safety
 boundary. Never against production. Otherwise record `K6: skipped — not requested`.
+
+For latency, plans, and imports at 1,000,000 rows or more, use the manual harness `bench:large`
+(`docs/testing/large-data-benchmark.md`, ADR 0014 and 0020). It runs on an isolated VPS-profile
+instance, never in CI or `bun test`, and its report marks rows `pass` or `fail` against the agreed
+thresholds.

@@ -32,7 +32,7 @@ describe("loadFixtures", () => {
     test("every table holds exactly the requested number of rows", async () => {
         const result = await loadFixtures(target, { size: 1_000 });
 
-        expect(result.counts).toEqual({ logging_activities: 1_000, stock_movements: 1_000, fg_stocks: 1_000 });
+        expect(result.counts).toEqual({ logging_activities: 1_000, stock_movements: 1_000, fg_stocks: 1_000, fg_issuances: 1_000 });
         expect(await count("logging_activities")).toBe(1_000);
         expect(await count("stock_movements")).toBe(1_000);
         expect(await count("fg_stocks")).toBe(1_000);
@@ -102,7 +102,7 @@ describe("loadFixtures", () => {
 
         const result = await loadFixtures(target, { size: 3_000 });
 
-        expect(result.counts).toEqual({ logging_activities: 3_000, stock_movements: 3_000, fg_stocks: 3_000 });
+        expect(result.counts).toEqual({ logging_activities: 3_000, stock_movements: 3_000, fg_stocks: 3_000, fg_issuances: 3_000 });
         const ids = await one<{ n: string; d: string; lo: number; hi: number }>(
             "SELECT count(*) AS n, count(DISTINCT id) AS d, min(id) AS lo, max(id) AS hi FROM logging_activities",
         );
@@ -205,5 +205,81 @@ describe("VPS profile file", () => {
             "shared_buffers = 1GB", "effective_cache_size = 4GB", "work_mem = 8MB", "maintenance_work_mem = 256MB",
             "max_worker_processes = 2", "max_parallel_workers = 2", "max_parallel_workers_per_gather = 1", "log_lock_waits = on",
         ]) expect(profile).toContain(line);
+    });
+});
+
+describe("fg_issuances fixture (phase 2, ADR 0020 §1)", () => {
+    // AC3: the frequency (row count) of each (item, channel) pair; the quantity sum breaks ties and carries the skew.
+    const topPairs = async (): Promise<{ fg_id: string; channel_id: number; n: string; q: string }[]> => (await pool.query(
+        `SELECT i.fg_id, c.code AS channel_id, count(*) AS n, sum(i.qty) AS q FROM fg_issuances i JOIN issuance_channels c ON c.id = i.channel_id
+          GROUP BY i.fg_id, c.code ORDER BY count(*) DESC, sum(i.qty) DESC, i.fg_id, c.code LIMIT 10`,
+    )).rows;
+
+    test("AC3: two loads give the same count and the same top-10 (item, channel) frequencies, with no duplicate key", async () => {
+        await loadFixtures(target, { size: 1_000 });
+        const first = { counts: await count("fg_issuances"), pairs: await topPairs() };
+        await resetFixtures(target);
+        expect(await count("fg_issuances")).toBe(0);
+
+        await loadFixtures(target, { size: 1_000 });
+
+        expect(await count("fg_issuances")).toBe(first.counts);
+        expect(await topPairs()).toEqual(first.pairs);
+        const distinct = await one<{ n: string }>(
+            "SELECT count(*) AS n FROM (SELECT DISTINCT fg_id, channel_id, year, month FROM fg_issuances) d",
+        );
+        expect(Number(distinct.n)).toBe(1_000);
+        await expect(pool.query(
+            `INSERT INTO fg_issuances (fg_id, channel_id, year, month, qty, created_by, updated_at)
+             SELECT fg_id, channel_id, year, month, 1, 'bench', now() FROM fg_issuances WHERE id = 1`,
+        )).rejects.toMatchObject({ code: "23505" });
+    });
+
+    test("25 active bench channels exist and the fixture rows use only the first 10", async () => {
+        // 40 items x 10 channels = 400 rows per month, so 1,000 rows reach every fixture channel.
+        const result = await loadFixtures(target, { size: 1_000, finishGoods: 40 });
+
+        const channels = (await pool.query("SELECT code, is_active FROM issuance_channels WHERE code LIKE 'BENCH-CH-%' ORDER BY code")).rows as { code: string; is_active: boolean }[];
+        expect(channels.map((row) => row.code)).toEqual(Array.from({ length: 25 }, (_, i) => `BENCH-CH-${String(i + 1).padStart(2, "0")}`));
+        expect(channels.every((row) => row.is_active)).toBe(true);
+        const used = (await pool.query(
+            "SELECT DISTINCT c.code FROM fg_issuances i JOIN issuance_channels c ON c.id = i.channel_id ORDER BY c.code",
+        )).rows.map((row: { code: string }) => row.code);
+        expect(used).toEqual(channels.slice(0, 10).map((row) => row.code));
+        expect(result.issuance.channel_codes).toEqual(channels.map((row) => row.code));
+    });
+
+    test("the current and the import month hold no row, the latest loaded month holds every item, and every qty is at least 1", async () => {
+        const result = await loadFixtures(target, { size: 1_000, finishGoods: 40 });
+
+        const [year, month] = result.current_month.split("-").map(Number) as [number, number];
+        const back = (months: number) => {
+            const index = year * 12 + (month - 1) - months;
+            return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+        };
+        expect(result.issuance.import_month).toEqual(back(1));
+        for (const period of [{ year, month }, back(1)]) {
+            const rows = await pool.query("SELECT count(*) AS n FROM fg_issuances WHERE year = $1 AND month = $2", [period.year, period.month]);
+            expect(Number(rows.rows[0].n)).toBe(0);
+        }
+        const latest = result.issuance.latest_month;
+        expect(latest).toEqual(back(2));
+        const items = await pool.query(
+            "SELECT count(DISTINCT fg_id) AS n, count(*) AS rows FROM fg_issuances WHERE year = $1 AND month = $2", [latest.year, latest.month],
+        );
+        expect(Number(items.rows[0].n)).toBe(40);
+        expect(Number(items.rows[0].rows)).toBe(400);
+        const low = await one<{ n: string }>("SELECT count(*) AS n FROM fg_issuances WHERE qty < 1");
+        expect(Number(low.n)).toBe(0);
+    });
+
+    test("removeFixtures deletes the fg_issuances rows and the bench channels", async () => {
+        await loadFixtures(target, { size: 1_000 });
+
+        await removeFixtures(target);
+
+        expect(await count("fg_issuances")).toBe(0);
+        const channels = await one<{ n: string }>("SELECT count(*) AS n FROM issuance_channels WHERE code LIKE 'BENCH-CH-%'");
+        expect(Number(channels.n)).toBe(0);
     });
 });

@@ -16,6 +16,12 @@ Prisma adds `ORDER BY id`, which can turn a trigram scan into a primary key scan
 Plan checks that must not regress live in `src/test/migration/` (`purchase-index-plans.test.ts`
 asserts that list queries use their indexes). Add one for a hot query you index.
 
+To see how a query behaves at 1,000,000 rows or more, run the manual benchmark
+(`docs/testing/large-data-benchmark.md`). In its report, compare `Rows processed` with
+`Rows returned`. A read case that processes more than 100 times the rows it returns is a
+bottleneck candidate. A `Seq Scan` on a table of 1,000,000 rows or more is one too. Judge latency
+only at the threshold point (1,000,000 rows, concurrency 10, `in-process`); other rows are `info`.
+
 ## Index design (D02)
 
 | Query shape | Prisma index |
