@@ -11,8 +11,19 @@ const warehouseServiceMock = vi.hoisted(() => ({
 }));
 vi.mock("@/features/warehouse/warehouse.service", () => warehouseServiceMock);
 
+// The URL search of the list route; each case sets it before it renders the table state.
+const routerState = vi.hoisted(() => ({ search: {} as Record<string, unknown> }));
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+    return {
+        ...actual,
+        useSearch: () => routerState.search,
+        useNavigate: () => vi.fn(),
+    };
+});
+
 import * as warehouseService from "@/features/warehouse/warehouse.service";
-import { useWarehouseForm, useWarehouseSupplyOptions } from "@/features/warehouse/use.warehouse";
+import { parseWarehouseListSearch, useWarehouseForm, useWarehouseSupplyOptions, useWarehouseTableState } from "@/features/warehouse/use.warehouse";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
@@ -76,5 +87,24 @@ describe("warehouse supply update cache", () => {
             await expect(result.current.update.mutateAsync({ slug: "warehouse-a", body: { supplies_to_warehouse_slugs: [] } })).rejects.toThrow("Gudang tidak ditemukan");
         });
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["warehouses", "warehouse-a"], type: "all" });
+    });
+});
+
+describe("warehouse list default sort (AC1, BR1)", () => {
+    it("AC1: sorts Daftar Gudang by name A–Z when the URL has no sort", () => {
+        routerState.search = {};
+        const { result } = renderHook(() => useWarehouseTableState());
+        expect(result.current.queryParams).toMatchObject({ sortBy: "name", sortOrder: "asc" });
+    });
+
+    it("AC1: keeps a sort that the URL holds", () => {
+        routerState.search = { sortBy: "created_at", sortOrder: "desc" };
+        const { result } = renderHook(() => useWarehouseTableState());
+        expect(result.current.queryParams).toMatchObject({ sortBy: "created_at", sortOrder: "desc" });
+    });
+
+    it("AC1: the route search parser fills name A–Z and keeps a sort from the URL", () => {
+        expect(parseWarehouseListSearch({})).toMatchObject({ sortBy: "name", sortOrder: "asc" });
+        expect(parseWarehouseListSearch({ sortBy: "updated_at", sortOrder: "desc" })).toMatchObject({ sortBy: "updated_at", sortOrder: "desc" });
     });
 });
