@@ -30,7 +30,7 @@ The Postman collection drops the field.
 |---|---|---|---|---|---|---|
 | GET | `/` | `warehouse:read` or a `warehouse:read:<slug>` key (existing) | `QueryWarehouseSchema` (unchanged; the web sends `sortBy=name&sortOrder=asc`) | rows of `ResponseWarehouseDTO` + `supply_summary` | unchanged | 1 |
 | PUT | `/:slug` | `warehouse:read` + `warehouse:update` (existing) | `UpdateWarehouseSchema` without `supplied_from_warehouse_slugs` | `ResponseWarehouseDTO` | unchanged | 1 |
-| PUT | `/:slug/outlet-supplies` | `warehouse:read` + `warehouse:update` + `outlet:update` | `RequestWarehouseOutletSupplySchema`: `outlet_slugs` (0–500, no duplicate) | `ResponseWarehouseDTO` (detail, with `outlets`) | 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID`, 403, 404, 422 | 1 |
+| PUT | `/:slug/outlet-supplies` | `warehouse:read` + `warehouse:update` + `outlet:update` | `RequestWarehouseOutletSupplySchema`: `outlet_slugs` (0–500, no duplicate); optional `primary_outlet_slugs` (no duplicate, each also in `outlet_slugs`; BR25) | `ResponseWarehouseDTO` (detail, with `outlets`) | 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID`, 403, 404, 413, 422 (duplicate slug, or a `primary_outlet_slugs` item outside `outlet_slugs`: "Outlet utama harus termasuk outlet yang dipilih") | 1 |
 | POST | `/api/app/outlet` (outlet module) | existing | `primary_warehouse_slug` instead of `supply_warehouse_slugs` (C10) | unchanged | 400 Warehouse not FG, trashed, or missing; 422 | 1 |
 | PUT | `/api/app/outlet/:slug` (outlet module) | existing | no supplier field; a sent `supply_warehouse_slugs` is stripped and changes no row | unchanged | unchanged | 1 |
 | GET | `/transfer` | `warehouse:transfer:read` (existing) | `status_group` may be `my_tasks` | list + `group_counts.my_tasks`; each row `next_steps` | unchanged | 2 |
