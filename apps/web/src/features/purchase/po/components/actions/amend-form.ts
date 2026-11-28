@@ -13,7 +13,7 @@ export type AmendLine = {
 };
 export type AmendState = {
     expectedDeliveryDate: string;
-    // PO number edit (BR8–BR10): the PO date as YYYY-MM-DD, the stored number, and the typed four digits of the
+    // PO number edit (BR8–BR10): the PO date as YYYY-MM-DD, the stored number, and the typed six digits of the
     // manual number (null while the "Isi nomor manual" toggle is off).
     poDate: string;
     poNumber: string;
@@ -57,6 +57,8 @@ export type PoNumberChange = { from: string; to: string; automatic: boolean } | 
 
 export function poNumberChange(state: Pick<AmendState, "poDate" | "poNumber" | "manualDigits">): PoNumberChange {
     if (state.manualDigits !== null) {
+        // Q3: the summary waits for six digits; a partial number is not the new number yet.
+        if (!/^\d{6}$/.test(state.manualDigits)) return { from: state.poNumber, to: `${poNumberPrefix(state.poDate)}…`, automatic: false };
         const to = buildManualPoNumber(state.poDate, state.manualDigits);
         return to === state.poNumber ? null : { from: state.poNumber, to, automatic: false };
     }

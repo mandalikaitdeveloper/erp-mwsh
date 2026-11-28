@@ -463,7 +463,7 @@ export const list = async (
         sortBy === "po_date"
             ? { po_date: sortOrder }
             : sortBy === "po_number"
-              ? { po_number: { sort: sortOrder, nulls: "last" } }
+              ? { po_number_sort: { sort: sortOrder, nulls: "last" } }
               : sortBy === "total_amount"
                 ? { total_amount: sortOrder }
                 : { created_at: sortOrder },
@@ -485,7 +485,7 @@ export const list = async (
             AND po.po_date >= ${new Date(Date.UTC(poYear, (poMonth ?? 1) - 1, 1))}
             AND po.po_date < ${new Date(Date.UTC(poMonth === undefined ? poYear + 1 : poYear, poMonth ?? 0, 1))}`;
         const sortColumn = sortBy === "po_date" ? Prisma.sql`po_date`
-            : sortBy === "po_number" ? Prisma.sql`po_number`
+            : sortBy === "po_number" ? Prisma.sql`po_number_sort`
             : sortBy === "total_amount" ? Prisma.sql`total_amount` : Prisma.sql`created_at`;
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
         const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
@@ -509,7 +509,7 @@ export const list = async (
                 CROSS JOIN LATERAL (SELECT * FROM purchase_orders WHERE supplier_id = ms.id OFFSET 0) po
                 WHERE NOT EXISTS (SELECT 1 FROM text_po WHERE text_po.id = po.id)
             ), filtered AS (
-                SELECT po.id, po.po_date, po.po_number, po.total_amount, po.created_at
+                SELECT po.id, po.po_date, po.po_number, po.po_number_sort, po.total_amount, po.created_at
                 FROM (SELECT * FROM text_po UNION ALL SELECT * FROM supplier_po) po
                 JOIN suppliers supplier ON supplier.id = po.supplier_id
                 WHERE (${categorySql})
@@ -648,7 +648,7 @@ export const listLines = async (
         sortBy === "po_date"
             ? { po: { po_date: sortOrder } }
             : sortBy === "po_number"
-              ? { po: { po_number: { sort: sortOrder, nulls: "last" } } }
+              ? { po: { po_number_sort: { sort: sortOrder, nulls: "last" } } }
               : sortBy === "total_amount"
                 ? { po: { total_amount: sortOrder } }
                 : { po: { created_at: sortOrder } };

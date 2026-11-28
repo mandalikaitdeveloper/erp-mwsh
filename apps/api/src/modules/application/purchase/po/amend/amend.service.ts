@@ -9,11 +9,11 @@ import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/
 import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
-import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, numberTakenError, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
 import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, lockPurchaseDocumentSequences, NUMBER_CHANGE_BLOCK_MESSAGE, raisePurchaseDocumentSequence, takePurchaseDocumentNumber, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
-import { assertManualNumberMonth, manualNumberSequence } from "./amend.utils.js";
+import { assertManualNumberMonth, fourDigitPoNumber, manualNumberSequence } from "./amend.utils.js";
 import { assertNoActivePoLineForRm } from "../po.service.js";
 
 export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
@@ -21,14 +21,6 @@ export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activit
 const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exempt: "Non-PPN" } as const;
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
 const sameDay = (left: Date | null, right: Date | null): boolean => (left?.getTime() ?? null) === (right?.getTime() ?? null);
-const numberTakenError = (): ConflictError =>
-    new ConflictError("Nomor PO sudah dipakai", "PURCHASE_ORDER_NUMBER_TAKEN", [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }]);
-// BR10, D13: the registry primary key is the last guard. The trigger raises 23505 inside the PO update
-// when a parallel writer took the manual number between our read and our write.
-const isNumberTakenError = (error: unknown): boolean =>
-    error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002"
-        ? String(error.meta?.target ?? "").includes("po_number") || String(error.meta?.modelName ?? "") === "PurchaseOrderNumber"
-        : /purchase_order_numbers_pkey/.test(error instanceof Error ? error.message : String(error));
 
 export const amendPurchaseOrder = async (
     slug: string,
@@ -40,6 +32,13 @@ export const amendPurchaseOrder = async (
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");
         if (po.status !== "ORDERED" && po.status !== "PARTIALLY_RECEIVED") {
+            // BR6: a date or number change on a PO outside the amendable statuses reports the
+            // number-change block on its field (AC15), not the general amend gate.
+            if (body.po_date !== undefined || body.po_number !== undefined) {
+                const path = body.po_number !== undefined ? "po_number" : "po_date";
+                const message = NUMBER_CHANGE_BLOCK_MESSAGE.STATUS;
+                throw new ValidationError(message, [{ path: [path], message }]);
+            }
             throw new ValidationError("Purchase Order tidak dapat di-amend pada status ini");
         }
         if (po.version !== body.expected_version) stalePurchaseOrder();
@@ -96,6 +95,14 @@ export const amendPurchaseOrder = async (
                 // D13: lock the sequence rows of the old and the new month in period_key order, then write.
                 const lockedSequence = await lockPurchaseDocumentSequences(tx, "PO", [previousPeriodKey, targetPeriodKey]);
                 if (requestedNumber !== null) {
+                    // BR8: one sequence value per month in either width. The sequence lock serializes the
+                    // writers, so a concurrent commit is visible here and the legacy four-digit number of
+                    // the same value is refused before the write; the registry trigger repeats the guard.
+                    const fourDigit = fourDigitPoNumber(requestedNumber);
+                    if (fourDigit !== null
+                        && await tx.purchaseOrderNumber.findFirst({ where: { po_number: fourDigit, po_id: { not: po.id } }, select: { po_number: true } })) {
+                        throw numberTakenError();
+                    }
                     await raisePurchaseDocumentSequence(tx, "PO", targetPeriodKey, manualNumberSequence(requestedNumber) + 1);
                     nextPoNumber = requestedNumber;
                 } else {

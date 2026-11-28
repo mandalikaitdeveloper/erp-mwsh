@@ -2515,7 +2515,7 @@ describe("Purchase Order publication", () => {
         await prisma.purchaseOrder.update({ where: { slug: healthy.slug }, data: { destination_warehouse_id: warehouseId } });
         await submitPurchaseOrder(healthy.slug, { expected_version: 1 }, ACTOR);
         const approved = await approvePurchaseOrder(healthy.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local");
-        expect(approved.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-0001`);
+        expect(approved.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-000001`);
     });
 
     test("publishes a DRAFT to ORDERED with a monthly number and version bump", async () => {
@@ -2524,7 +2524,7 @@ describe("Purchase Order publication", () => {
 
         const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         expect(ordered).toMatchObject({
-            po_number: `PO-${CURRENT_PERIOD_KEY}-0001`,
+            po_number: `PO-${CURRENT_PERIOD_KEY}-000001`,
             status: "ORDERED",
             version: 3,
             ordered_by: `${ACTOR}.approver`,
@@ -2589,15 +2589,33 @@ describe("Purchase Order publication", () => {
             .toMatchObject({ status: "DRAFT", version: 1 });
     });
 
-    test("returns 409 when the monthly sequence is exhausted", async () => {
+    test("returns 409 with the cap message when the monthly sequence passes 999999", async () => {
         await prisma.purchaseDocumentSequence.upsert({
             where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
-            update: { next_value: 10000 },
-            create: { document_type: "PO", period_key: CURRENT_PERIOD_KEY, next_value: 10000 },
+            update: { next_value: 1_000_000 },
+            create: { document_type: "PO", period_key: CURRENT_PERIOD_KEY, next_value: 1_000_000 },
         });
         const draft = await createDraft(draftPayload(), ACTOR);
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 409 });
+            .rejects.toMatchObject({ statusCode: 409, message: "Nomor dokumen bulan ini sudah melebihi batas (999999)" });
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { po_number: true } }))
+            .toEqual({ po_number: null });
+    });
+
+    test("uses 999999 as the last number of the month", async () => {
+        await prisma.purchaseDocumentSequence.upsert({
+            where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
+            update: { next_value: 999_999 },
+            create: { document_type: "PO", period_key: CURRENT_PERIOD_KEY, next_value: 999_999 },
+        });
+        const draft = await createDraft(draftPayload(), ACTOR);
+
+        const ordered = await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+
+        expect(ordered.po_number).toBe(`PO-${CURRENT_PERIOD_KEY}-999999`);
+        expect(await prisma.purchaseDocumentSequence.findUnique({
+            where: { document_type_period_key: { document_type: "PO", period_key: CURRENT_PERIOD_KEY } },
+        })).toMatchObject({ next_value: 1_000_000 });
     });
 
     test("assigns distinct sequential numbers to concurrent orders", async () => {
@@ -2614,7 +2632,7 @@ describe("Purchase Order publication", () => {
         expect(results.every((r) => r.status === "fulfilled")).toBe(true);
         const numbers = results.map((r) => (r.status === "fulfilled" ? r.value.po_number : null));
         expect(new Set(numbers).size).toBe(2);
-        expect(numbers.includes(`PO-${CURRENT_PERIOD_KEY}-0001`)).toBe(true);
+        expect(numbers.includes(`PO-${CURRENT_PERIOD_KEY}-000001`)).toBe(true);
     });
 });
 
@@ -2647,6 +2665,42 @@ describe("Purchase Order number sorting", () => {
         const pendingSearch = await list({ scope: "draft", search: pendingDraft.slug, sort_by: "po_number", sort_order: "desc" }, systemActor);
         expect(numberedSearch.items[0]?.po_number).toBe(numbered.po_number);
         expect(pendingSearch.items[0]?.po_number).toBeNull();
+    });
+
+    // AC18, BR9: the trigger-filled sort key decides the order, so a 4-digit value and a 6-digit
+    // value of one month compare by sequence number, not by the raw string. Fixtures write
+    // po_number only; the database trigger fills po_number_sort (data.md invariant).
+    const seedNumberedPos = async () => {
+        const numbers = ["PO-202611-0123", "PO-202611-000124", "PO-202611-000050", "PO-202610-0999"];
+        for (const [index, poNumber] of numbers.entries()) {
+            await prisma.purchaseOrder.create({
+                data: {
+                    slug: `po-number-sort-${index}`, po_number: poNumber, supplier_id: supplierId, source: "MANUAL",
+                    status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2026-11-03T00:00:00.000Z"),
+                    total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+                    created_by: ACTOR, updated_by: ACTOR,
+                },
+            });
+        }
+        return ["PO-202610-0999", "PO-202611-000050", "PO-202611-0123", "PO-202611-000124"];
+    };
+
+    test("orders a mixed-width PO number by month, then by sequence value (AC18)", async () => {
+        const expectedAsc = await seedNumberedPos();
+
+        const asc = await list({ sort_by: "po_number", sort_order: "asc" }, systemActor);
+        expect(asc.items.map((row) => row.po_number)).toEqual(expectedAsc);
+        const desc = await list({ sort_by: "po_number", sort_order: "desc" }, systemActor);
+        expect(desc.items.map((row) => row.po_number)).toEqual([...expectedAsc].reverse());
+    });
+
+    test("orders the search path by the same mixed-width key (AC18)", async () => {
+        const expectedAsc = await seedNumberedPos();
+
+        const asc = await list({ search: "PO-2026", sort_by: "po_number", sort_order: "asc" }, systemActor);
+        expect(asc.items.map((row) => row.po_number)).toEqual(expectedAsc);
+        const desc = await list({ search: "PO-2026", sort_by: "po_number", sort_order: "desc" }, systemActor);
+        expect(desc.items.map((row) => row.po_number)).toEqual([...expectedAsc].reverse());
     });
 });
 
