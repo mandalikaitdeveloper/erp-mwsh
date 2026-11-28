@@ -34,12 +34,12 @@ item 1), `start-feature` (step 0 routing), `bug-fix` (§1 branch), `branch-finis
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-28 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (other model family; DESIGN stage; flow and skills change)
+- Main executor: claude:opus-5-5
+- Code reviewer: codex:gpt-6-luna high (DESIGN stage, `.agents/prompt-review.md`)
 - Review cap: 3
 - Finish: push + PR into `staging`; the user merges
 - Team mode: solo
