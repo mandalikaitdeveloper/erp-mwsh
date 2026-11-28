@@ -358,3 +358,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L328 | 2026-11-27 | process | Keep impact maps and task-order drafts out of docs/plans/; check:plan-gate reads every file there as a plan. | check:plan-gate, docs/plans, impact, todo, draft, ADR | active |
 | L329 | 2026-11-28 | process | Job PRs target staging; only the staging release PR and hotfix/* target main. | staging, main, release, PR base, revert, hotfix | active |
 | L330 | 2026-11-28 | tooling | After a PR create, read its base; a branch on an old base runs the old repo scripts. | gh.ts, pr create, PR base, staging, worktree, stale | active |
+| L331 | 2026-11-18 | process | Give a UI or asset task a visual or browser check in its Verification, not only a test command. | Verification, visual, browser, screenshot, presentation, favicon, plan | active |
