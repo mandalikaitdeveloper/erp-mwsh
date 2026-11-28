@@ -38,8 +38,8 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `staging`, and the PR base fits it (§2.0.1):
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)" --base <pr-base>`
       exits 0. `<pr-base>` is `staging`, or `main` for `hotfix/*` (`bun scripts/base-branch.ts`).
-- [ ] `hotfix/*` only: the branch holds no `staging`-only work. Both checks of flow §2.0.2
-      item 4 (same commits, same patches) print `0`. An urgent change has its `Urgent:` line
+- [ ] `hotfix/*` only: the branch holds no `staging`-only work. Run flow §2.0.2 item 4 in full: the fetch
+      and ref check first, then both checks (same commits, same patches) print `0`. An urgent change has its `Urgent:` line
       in the plan and the PR (flow §2.0.2).
 - [ ] Team mode: `bun run check:positions -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`
       exits 0. It is advisory, by commit email. The CI `positions` job decides with the PR author
