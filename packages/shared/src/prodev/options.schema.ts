@@ -52,9 +52,6 @@ export type ResponseProdevFgOptionRowDTO = z.infer<typeof ResponseProdevFgOption
 
 export const ResponseProdevFgOptionListSchema = zPaginated(ResponseProdevFgOptionRowSchema, QueryProdevFgOptionSchema);
 export type ResponseProdevFgOptionListDTO = z.infer<typeof ResponseProdevFgOptionListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListProdevFgOptionSchema = ResponseProdevFgOptionListSchema;
-export type ResponseListProdevFgOptionDTO = ResponseProdevFgOptionListDTO;
 
 export const QueryProdevAdoptableGroupSchema = withListWindow(z.object({
   ...prodevPageFields,
@@ -73,9 +70,6 @@ export type ResponseProdevAdoptableGroupDTO = z.infer<typeof ResponseProdevAdopt
 
 export const ResponseProdevAdoptableGroupListSchema = zPaginated(ResponseProdevAdoptableGroupSchema, QueryProdevAdoptableGroupSchema);
 export type ResponseProdevAdoptableGroupListDTO = z.infer<typeof ResponseProdevAdoptableGroupListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListProdevAdoptableGroupSchema = ResponseProdevAdoptableGroupListSchema;
-export type ResponseListProdevAdoptableGroupDTO = ResponseProdevAdoptableGroupListDTO;
 
 export const QueryProdevReferenceGroupSchema = withListWindow(z.object({
   ...prodevPageFields,
@@ -92,9 +86,6 @@ export type ResponseProdevReferenceGroupDTO = z.infer<typeof ResponseProdevRefer
 
 export const ResponseProdevReferenceGroupListSchema = zPaginated(ResponseProdevReferenceGroupSchema, QueryProdevReferenceGroupSchema);
 export type ResponseProdevReferenceGroupListDTO = z.infer<typeof ResponseProdevReferenceGroupListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListProdevReferenceGroupSchema = ResponseProdevReferenceGroupListSchema;
-export type ResponseListProdevReferenceGroupDTO = ResponseProdevReferenceGroupListDTO;
 
 export const ParamProdevReferenceGroupSchema = z.object({ id: z.guid("Grup referensi tidak valid") });
 export type ParamProdevReferenceGroupDTO = z.infer<typeof ParamProdevReferenceGroupSchema>;
@@ -114,9 +105,6 @@ export type ResponseProdevReferenceMemberDTO = z.infer<typeof ResponseProdevRefe
 
 export const ResponseProdevReferenceMemberListSchema = zPaginated(ResponseProdevReferenceMemberSchema, QueryProdevReferenceMemberSchema);
 export type ResponseProdevReferenceMemberListDTO = z.infer<typeof ResponseProdevReferenceMemberListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListProdevReferenceMemberSchema = ResponseProdevReferenceMemberListSchema;
-export type ResponseListProdevReferenceMemberDTO = ResponseProdevReferenceMemberListDTO;
 
 export const ParamProdevReferenceBomSchema = z.object({ fg_slug: prodevFgSlug });
 export type ParamProdevReferenceBomDTO = z.infer<typeof ParamProdevReferenceBomSchema>;
@@ -145,6 +133,3 @@ export type ResponseProdevRmOptionDTO = z.infer<typeof ResponseProdevRmOptionSch
 
 export const ResponseProdevRmOptionListSchema = zPaginated(ResponseProdevRmOptionSchema, QueryProdevRmOptionSchema);
 export type ResponseProdevRmOptionListDTO = z.infer<typeof ResponseProdevRmOptionListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListProdevRmOptionSchema = ResponseProdevRmOptionListSchema;
-export type ResponseListProdevRmOptionDTO = ResponseProdevRmOptionListDTO;

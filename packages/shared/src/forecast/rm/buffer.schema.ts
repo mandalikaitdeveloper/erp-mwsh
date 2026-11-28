@@ -78,9 +78,6 @@ export type ResponseRmForecastBufferDTO = z.infer<typeof ResponseRmForecastBuffe
 // The list endpoint returns PaginatedResponse<ResponseRmForecastBufferDTO, QueryRmForecastBufferDTO>.
 export const ResponseRmForecastBufferListSchema = zPaginated(ResponseRmForecastBufferSchema, QueryRmForecastBufferSchema);
 export type ResponseRmForecastBufferListDTO = z.infer<typeof ResponseRmForecastBufferListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListRmForecastBufferSchema = ResponseRmForecastBufferListSchema;
-export type ResponseListRmForecastBufferDTO = ResponseRmForecastBufferListDTO;
 
 export const ResponseActiveRmForecastBufferSchema = ResponseRmForecastBufferSchema.nullable();
 export type ResponseActiveRmForecastBufferDTO = z.infer<typeof ResponseActiveRmForecastBufferSchema>;

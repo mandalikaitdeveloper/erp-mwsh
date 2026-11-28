@@ -131,9 +131,6 @@ export type ResponseProdevProjectionDTO = z.infer<typeof ResponseProdevProjectio
 // The list endpoint returns PaginatedResponse<ResponseProdevProjectionDTO, QueryProdevProjectionDTO>.
 export const ResponseProdevProjectionListSchema = zPaginated(ResponseProdevProjectionSchema, QueryProdevProjectionSchema);
 export type ResponseProdevProjectionListDTO = z.infer<typeof ResponseProdevProjectionListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListProdevProjectionSchema = ResponseProdevProjectionListSchema;
-export type ResponseListProdevProjectionDTO = ResponseProdevProjectionListDTO;
 
 export const ResponseProdevProjectionDeleteSchema = z.object({ message: z.string() });
 export type ResponseProdevProjectionDeleteDTO = z.infer<typeof ResponseProdevProjectionDeleteSchema>;

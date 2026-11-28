@@ -69,9 +69,6 @@ export type ResponseProdevRecommendationDTO = z.infer<typeof ResponseProdevRecom
 
 export const ResponseProdevRecommendationListSchema = zPaginated(ResponseProdevRecommendationSchema, QueryProdevRecommendationSchema);
 export type ResponseProdevRecommendationListDTO = z.infer<typeof ResponseProdevRecommendationListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseListProdevRecommendationSchema = ResponseProdevRecommendationListSchema;
-export type ResponseListProdevRecommendationDTO = ResponseProdevRecommendationListDTO;
 
 export const ResponseProdevCorrectionsSchema = z.object({
   items: z.array(z.object({

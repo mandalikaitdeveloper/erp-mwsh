@@ -58,9 +58,6 @@ export type ResponseRmNoteHistoryDTO = z.infer<typeof ResponseRmNoteHistorySchem
 
 export const ResponseRmNoteHistoryListSchema = zPaginated(ResponseRmNoteHistorySchema, QueryRmNoteHistorySchema);
 export type ResponseRmNoteHistoryListDTO = z.infer<typeof ResponseRmNoteHistoryListSchema>;
-// Temporary alias until #537 T12.
-export const ResponseRmNoteListHistorySchema = ResponseRmNoteHistoryListSchema;
-export type ResponseRmNoteListHistoryDTO = ResponseRmNoteHistoryListDTO;
 
 // Save response: the current note after the save, or null after a clear.
 export const ResponseRmNoteSaveSchema = ResponseRmNoteSchema.nullable();
