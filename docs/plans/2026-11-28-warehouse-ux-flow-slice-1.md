@@ -104,7 +104,8 @@ does not change), no new permission key.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Plan approved: user, 2026-11-28 (start bundle: design and plan slice 1, executors kept, ask-list commands approved for the session)
+- Execution mode: 1 (Full execution)
 - Transport: orca
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5

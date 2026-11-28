@@ -1,7 +1,7 @@
 # Warehouse UX and flow revision — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/warehouse/` and
-`apps/web/src/features/rbac/role/`. Every item below is `planned` (plan written by `feature-plan`).
+`apps/web/src/features/rbac/role/`. Every item below is `planned`: slice 1 (BR1–BR12) in [plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md); slice 2 (BR13–BR22) waits for its own plan.
 Slice 1 = BR1–BR12 (Daftar Gudang, Detail Gudang, supply). Slice 2 = BR13–BR22 (Peran Gudang,
 "Perlu Tindakan Saya", stepper, card "Menunggu", tab "Stock Opname").
 
