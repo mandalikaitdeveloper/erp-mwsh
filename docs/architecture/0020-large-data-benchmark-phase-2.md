@@ -54,7 +54,10 @@ The runner measures an import as one timed sequence, not as concurrent requests.
 the sequence five times and reports p50, max, and each run.
 
 **FG issuance import** (`issuance-import:multi-50k`). The runner builds one multi-channel CSV in
-memory: 2,000 SKU rows × 25 channel columns = 50,000 entries, quantities from the seeded hash.
+memory: 2,000 SKU rows × 25 channel columns = 50,000 entries. Every cell holds a quantity of at
+least 1 from the seeded hash: an empty cell is not an entry, and a 0 into an empty month is a
+no-op (`bulk/bulk.upsert.ts`), so both would lower the rows written. The file is about 0.3 MB; the
+runner asserts that it stays under the 10 MiB limit (`import.service.ts:25`) before the first run.
 Each run:
 
 1. `POST /api/app/inventory/issuance/fg/import/preview` (multipart, `mode=multi`): timed as `preview_ms`.
