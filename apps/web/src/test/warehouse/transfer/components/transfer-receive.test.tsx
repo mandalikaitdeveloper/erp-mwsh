@@ -4,6 +4,7 @@ import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TransferReceive } from "@/features/warehouse/transfer/components/transfer-receive";
 import { ApiClientError } from "@/lib/api";
@@ -11,7 +12,7 @@ import { ApiClientError } from "@/lib/api";
 const mutation = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({ pending: false, detailError: false }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => state.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: { slug: "trf-a", document_number: "TRF-001", version: 1, entity_type: "FG", source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", sent_qty: 5, received_qty: 1, free_qty: 2 }] }, isPending: false, isError: false }),

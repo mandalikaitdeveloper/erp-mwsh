@@ -22,6 +22,8 @@ interface Props extends Omit<FGRowActionsProps, "product"> {
     isRestoring?: boolean;
     isTrashMode?: boolean;
     canViewForecast?: boolean;
+    /** Show "Belum Dikelompokkan" for an FG without a group (FG Forecast active + Percentage). */
+    showUngroupedLabel?: boolean;
 }
 
 const formatPct = (v: number | null | undefined): string =>
@@ -126,6 +128,7 @@ export const FGColumns = ({
     isResyncing,
     isTrashMode,
     canViewForecast,
+    showUngroupedLabel = false,
 }: Props): ColumnDef<ResponseFGDTO>[] => [
     {
         id: "code",
@@ -169,7 +172,9 @@ export const FGColumns = ({
                 <span className="text-xs text-muted-foreground">
                     {row.original.category ?? "—"}
                 </span>
-                <ForecastGroupLabel group={row.original.forecast_group} />
+                {(row.original.forecast_group || showUngroupedLabel) && (
+                    <ForecastGroupLabel group={row.original.forecast_group} />
+                )}
             </div>
         ),
     },

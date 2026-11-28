@@ -61,7 +61,7 @@ describe("WarehouseStockSection", () => {
 
     it("shows one tab per type and asks the hook for the first type by default", () => {
         renderSection(["FINISH_GOODS", "RAW_MATERIAL"]);
-        expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["FG", "RM"]);
+        expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Finished Goods", "Raw Material"]);
         expect(hooks.useWarehouseStock).toHaveBeenCalledWith("pusat", { ...query, item_type: "FG" }, true);
     });
 
@@ -74,7 +74,7 @@ describe("WarehouseStockSection", () => {
 
     it("a tab switch patches item_type and resets the page", () => {
         renderSection(["FINISH_GOODS", "RAW_MATERIAL"]);
-        const rmTab = screen.getByRole("tab", { name: "RM" });
+        const rmTab = screen.getByRole("tab", { name: "Raw Material" });
         fireEvent.mouseDown(rmTab);
         fireEvent.click(rmTab);
         expect(hooks.patch).toHaveBeenCalledWith({ item_type: "RM" });

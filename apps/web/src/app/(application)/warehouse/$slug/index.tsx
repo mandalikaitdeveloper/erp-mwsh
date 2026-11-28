@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { createFileRoute, Link, type SearchSchemaInput } from "@tanstack/react-router";
 import { QueryWarehouseStockSchema, type QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
 import { AlertTriangle } from "lucide-react";
@@ -7,12 +7,17 @@ import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
+import { WarehouseDetailTabSchema, type WarehouseDetailTab } from "@/features/warehouse/warehouse-detail-tabs";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
-    validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => QueryWarehouseStockSchema.parse(search),
+    // `tab` is page state; the Stok section owns the other keys (FD04).
+    validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => ({
+        ...QueryWarehouseStockSchema.parse(search),
+        tab: WarehouseDetailTabSchema.parse(search.tab),
+    }),
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(warehouseQueries.detail(params.slug)),
     beforeLoad: ({ context, params }) =>
@@ -26,15 +31,28 @@ export const Route = createFileRoute("/(application)/warehouse/$slug/")({
 
 function WarehouseDetailPage() {
     const { slug } = Route.useParams();
-    const query = Route.useSearch();
+    const search = Route.useSearch();
+    const tab = search.tab;
+    // Keep one stable stock query object per URL change; a fresh object each render would churn the hooks.
+    const query = useMemo<QueryWarehouseStockDTO>(() => {
+        const { tab: _tab, ...stock } = search;
+        return stock;
+    }, [search]);
     const go = Route.useNavigate();
+    // The Stok section never sees `tab`, so it never reaches the stock API request.
     const navigate = useCallback(
         (search: QueryWarehouseStockDTO, replace = false) => {
-            void go({ search, replace });
+            void go({ search: { ...search, tab }, replace });
+        },
+        [go, tab],
+    );
+    const onTabChange = useCallback(
+        (next: WarehouseDetailTab) => {
+            void go({ search: (prev) => ({ ...prev, tab: next }), replace: true });
         },
         [go],
     );
-    return <WarehouseDetail slug={slug} query={query} navigate={navigate} />;
+    return <WarehouseDetail slug={slug} query={query} navigate={navigate} tab={tab} onTabChange={onTabChange} />;
 }
 
 function WarehouseDetailPending() {
