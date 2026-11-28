@@ -37,6 +37,8 @@ Modules: `-` · Issue: #536 (milestone #46) · Lesson: L348
    `RM_ANCHOR_ROLES → RmAnchorRole`: today neither side pairs, so its values are never compared.
    Baseline: 16 copies in 9 files (`RMWorkOrderStatus` ×11, `RmPlanningGroup`,
    `RMWorkOrderChangeType`, `ItemType`, `STATUS`, `SupplierCurrency`, frozen `PurchaseChargeTreatment`).
+   Build result (T3): 18 copies in 13 entries. The multi-line scan also found `GENDER`
+   (`inventory/fg/import/import.schema.ts`) and `SupplierSource` (`suppliers/import/import.schema.ts`).
 4. The handoff's 30-minute hang on an `enums.ts` import did not reproduce: `check-parity.ts`
    imports it and exits in 0.03 s; a probe with the same import ran in under 1 s.
 
