@@ -20,13 +20,19 @@ the plans already written.
 
 | Code | Position | Holder | Git email | GitHub login |
 |---|---|---|---|---|
-| `SA` | System Analyst | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `SA` | System Analyst | Mikael, Epheyy | mikaeladityan.99@gmail.com, 157876986+Epheyy@users.noreply.github.com | mikaeladityan, Epheyy |
 | `ARC` | System Architect | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 | `BE` | Backend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 | `FE` | Frontend developer | Kujangga, Mikael | kujanggumelar@gmail.com, 77563399+kujangga@users.noreply.github.com, mikaeladityan.99@gmail.com | kujangga, mikaeladityan |
-| `QA` | QA Security | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `QA` | QA Security | Mikael, Ragel Listiyono | mikaeladityan.99@gmail.com, 143491291+ragellistiyono@users.noreply.github.com | mikaeladityan, ragellistiyono |
 
 - Kujangga is the primary FE developer. Mikael also holds FE as a fullstack developer.
+- Mikael is the project lead. Mikael holds every position as `ARC` and fullstack developer.
+- Epheyy holds `SA`. Ragel Listiyono holds `QA`.
+- Each holder sets `git config user.email` to the registered address. Epheyy and Ragel use their
+  GitHub noreply address.
+- Mikael opens the integration PR into `staging`. CI checks each unsigned commit against the PR
+  author (§Position guard).
 - One person can hold several positions, for example `ARC` and `BE`. Write the same name and
   the same email on each row.
 - In `team` mode, write the person's name in `Holder`. Write the email of
@@ -112,7 +118,7 @@ Every new holder starts the same way, then follows the entry of the position.
 
 1. Set the identity: `git config user.email <email>`.
 2. Run `bun run team:whoami`. On `posisi belum terdaftar`, send the registration request
-   (§Position guard) to `ARC` and wait until the rows are on `main`.
+   (§Position guard) to `ARC` and wait until the rows are on the base branch (`staging`).
 3. Run `bun run team:queue --mine` to see the modules waiting for you.
 4. Start the entry of the position:
 
@@ -148,17 +154,18 @@ checks every commit.
 
 **Identity.** At session start the agent runs `bun run team:whoami`. It maps
 `git config user.email` to the positions in §Positions. `team:whoami` reads `Mode:` and
-§Positions from `origin/main` (`git fetch origin main`, then `git show origin/main:docs/team.md`).
-It never reads the working tree, so a local edit of this file unlocks nothing. When the fetch
-fails in team mode, it reports `origin/main tidak terjangkau`, and the agent stays read-only.
-Solo mode at the last fetched `origin/main` proceeds with a note.
+§Positions at the policy ref of the job branch. That ref is the PR base: `origin/staging`, or
+`origin/main` for `hotfix/*` (`scripts/base-branch.ts`). It fetches the ref, then runs
+`git show <ref>:docs/team.md`. It never reads the working tree, so a local edit of this file
+unlocks nothing. When the fetch fails in team mode, it reports `<ref> tidak terjangkau`, and the
+agent stays read-only. Solo mode at the last fetched ref proceeds with a note.
 
 | `team:whoami` output | The agent does |
 |---|---|
 | `user.email belum diatur` | Ask the user to run `git config user.email <email>`. Edit nothing until it is set |
 | `posisi belum terdaftar — jalankan start-feature` | Ask the position question below. Write the registration request for `ARC`. Stay read-only |
 | `memegang: <codes>` | Act only for these positions |
-| `origin/main tidak terjangkau` or `tidak bisa dibaca` | Say so. Stay read-only until `git fetch origin main` works |
+| `<ref> tidak terjangkau` or `tidak bisa dibaca` | Say so. Stay read-only until `git fetch origin <branch>` works |
 
 The position question, as one multi-select choice (Claude Code `AskUserQuestion`):
 
@@ -181,7 +188,7 @@ Posisi: <codes>. Mohon commit ke docs/team.md lewat branch docs/.
 
 `ARC` commits the rows on a `docs/` branch (reviewer rule of flow §2.0). Before the switch to
 `team`, while no `ARC` holder exists, the repo owner does it. The rows count only after they
-reach `main`: `check:positions` reads the base revision.
+reach the base branch (`staging`): `check:positions` reads the base revision.
 
 **Refusal.** When the user asks for work that a position they do not hold owns, the agent
 refuses. A user instruction does not override this; only a commit to `docs/team.md` that
