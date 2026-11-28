@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
+import { zPaginated } from "../../lib/paginated.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderPaymentStatusEnumSchema,
@@ -237,11 +238,6 @@ export type RequestPurchaseTrackingArrivalDTO = z.input<typeof RequestPurchaseTr
 
 // ─── Responses ───────────────────────────────────────────────────────────────
 const PoStatusSchema = z.enum(PURCHASE_TRACKING_STATUS);
-const PagingSchema = {
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-};
 
 export const ResponsePurchaseTrackingProductionSchema = z.object({
   po_item_slug: z.string(),
@@ -322,10 +318,7 @@ export type ResponsePurchaseTrackingQcWarehouseDTO = z.infer<typeof ResponsePurc
 export const ResponsePurchaseTrackingQcWarehouseListSchema = z.array(ResponsePurchaseTrackingQcWarehouseSchema);
 export type ResponsePurchaseTrackingQcWarehouseListDTO = z.infer<typeof ResponsePurchaseTrackingQcWarehouseListSchema>;
 
-export const ResponsePurchaseTrackingShipmentListSchema = z.object({
-  items: z.array(ResponsePurchaseTrackingShipmentSchema),
-  ...PagingSchema,
-});
+export const ResponsePurchaseTrackingShipmentListSchema = zPaginated(ResponsePurchaseTrackingShipmentSchema);
 export type ResponsePurchaseTrackingShipmentListDTO = z.infer<typeof ResponsePurchaseTrackingShipmentListSchema>;
 
 export const ResponsePurchaseTrackingChangeSchema = z.object({
@@ -342,10 +335,7 @@ export const ResponsePurchaseTrackingChangeSchema = z.object({
 });
 export type ResponsePurchaseTrackingChangeDTO = z.infer<typeof ResponsePurchaseTrackingChangeSchema>;
 
-export const ResponsePurchaseTrackingChangeListSchema = z.object({
-  items: z.array(ResponsePurchaseTrackingChangeSchema),
-  ...PagingSchema,
-});
+export const ResponsePurchaseTrackingChangeListSchema = zPaginated(ResponsePurchaseTrackingChangeSchema);
 export type ResponsePurchaseTrackingChangeListDTO = z.infer<typeof ResponsePurchaseTrackingChangeListSchema>;
 
 // Quantities per unit. Shipment-derived fields are null when the PO has no shipment data (history PO).
@@ -380,11 +370,7 @@ export const ResponsePurchaseTrackingRowSchema = z.object({
 });
 export type ResponsePurchaseTrackingRowDTO = z.infer<typeof ResponsePurchaseTrackingRowSchema>;
 
-export const ResponsePurchaseTrackingListSchema = z.object({
-  items: z.array(ResponsePurchaseTrackingRowSchema),
-  ...PagingSchema,
-  query: QueryPurchaseTrackingSchema,
-});
+export const ResponsePurchaseTrackingListSchema = zPaginated(ResponsePurchaseTrackingRowSchema, QueryPurchaseTrackingSchema);
 export type ResponsePurchaseTrackingListDTO = z.infer<typeof ResponsePurchaseTrackingListSchema>;
 
 export const ResponsePurchaseTrackingItemSchema = z.object({

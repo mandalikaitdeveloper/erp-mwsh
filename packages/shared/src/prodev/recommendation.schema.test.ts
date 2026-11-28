@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   QueryProdevRecommendationSchema,
   RequestProdevCorrectionsSchema,
-  ResponseListProdevRecommendationSchema,
+  ResponseProdevRecommendationListSchema,
   ResponseProdevCorrectionsSchema,
   ResponseProdevRecommendationSchema,
 } from "./recommendation.schema.ts";
@@ -75,7 +75,7 @@ describe("Recommendation responses (BR5, BR6, BR7)", () => {
   const list = { items: [item], total: 1, page: 1, take: 20, query: { page: 1, take: 20 } };
 
   test("parses a row with its correction and Work Orders; correction may be null", () => {
-    const parsed = ResponseListProdevRecommendationSchema.parse(list);
+    const parsed = ResponseProdevRecommendationListSchema.parse(list);
     expect(parsed.items[0]?.correction?.updated_at).toBeInstanceOf(Date);
     expect(ResponseProdevRecommendationSchema.parse({ ...item, correction: null, work_orders: [] }).correction).toBeNull();
   });

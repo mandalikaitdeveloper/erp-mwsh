@@ -40,12 +40,3 @@ export const prodevSalesMonth = z.object({
 });
 
 export const prodevRole = ForecastRoleEnumSchema.nullable();
-
-/** Paged list envelope: the items, the paging numbers, and the echoed query. */
-export const prodevListShape = <Item extends z.ZodType, Query extends z.ZodType>(item: Item, query: Query) => ({
-  items: z.array(item),
-  total: z.number().int().min(0),
-  page: z.number().int().min(1),
-  take: z.number().int().min(1),
-  query,
-});
