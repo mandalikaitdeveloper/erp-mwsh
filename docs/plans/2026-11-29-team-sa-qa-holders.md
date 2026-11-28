@@ -51,12 +51,15 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| build | T1 | claude:sonnet-5-5 | 80768ddc2 → this commit | `parseTeam` check script (`/private/tmp/claude-501/team-sa-qa/check.ts`); `bun run check:workflow`; `bun run test:scripts` | 0 | `positionsOf`: `mikaeladityan.99@gmail.com` = SA, ARC, BE, FE, QA; Epheyy noreply = SA; Ragel noreply = QA; `kujanggumelar@gmail.com` = FE. `positionsOfLogin`: same for `mikaeladityan`, `Epheyy`, `ragellistiyono`, `kujangga`. `check:workflow` `0 error`; `test:scripts` `287 pass 0 fail`; no lesson |
+| build | T1 | claude:sonnet-5-5 | 80768ddc2 → 484bfc2ca | `parseTeam` check script (`/private/tmp/claude-501/team-sa-qa/check.ts`); `bun run check:workflow`; `bun run test:scripts` | 0 | `positionsOf`: `mikaeladityan.99@gmail.com` = SA, ARC, BE, FE, QA; Epheyy noreply = SA; Ragel noreply = QA; `kujanggumelar@gmail.com` = FE. `positionsOfLogin`: same for `mikaeladityan`, `Epheyy`, `ragellistiyono`, `kujangga`. `check:workflow` `0 error`; `test:scripts` `287 pass 0 fail`; no lesson |
+| review | T2 | codex:gpt-6-luna medium | 484bfc2ca | DESIGN review r1 (Orca worker, detached review worktree) | 0 | `Verdict: APPROVED`, no findings; `docs/reviews/2026-11-29-team-sa-qa-holders-design-r1.md` |
+| self-review ARC | T1–T2 | claude:opus-5-5 | 484bfc2ca | `feature-plan` Checklist; prompt-review Workflow docs self-check | – | rows keep the `FE` cell format; parser gives SA/QA/FE/all for each email and login; no added sentence over 25 words; `branch-finish` gives the final PR to `QA`, which Mikael holds |
+| hand-off | T2 | claude:opus-5-5 | 484bfc2ca → records commit | – | – | Next: user (Mikael Aditya N), push and PR into `staging` on go-ahead; Finish: stop before push |
 
 ## Record
 
-Fast: the verify output goes here.
+Fast verify on `484bfc2ca`: see the T1 ledger row (`check:workflow` 0 error, `test:scripts` 287 pass 0 fail).
 
 QA report: n/a — team configuration only; no endpoint, screen, or form changes
 
-Lessons: PENDING
+Lessons: none — no mistake, blocked command, or finding in this job
