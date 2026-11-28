@@ -79,9 +79,12 @@ export type ParamSupplierDTO = z.infer<typeof ParamSupplierSchema>;
 ```
 
 Rules (H01, H02):
-- Base pairs only. No `RequestCreateSupplierSchema`, no `RequestUpdateSupplierSchema`, no exported
-  `Partial<…>` type. The route uses `RequestSupplierSchema.partial()` inline; the service takes
-  `Partial<RequestSupplierDTO>`.
+- Base pairs. No mechanical derivative: no exported `RequestSupplierSchema.partial()` copy, no
+  exported `Partial<…>` type. The route uses `RequestSupplierSchema.partial()` inline; the service
+  takes `Partial<RequestSupplierDTO>`.
+- Export a `Request<F><Action>Schema` + DTO only for a real shape difference: a create-only
+  field, a required `version` on update, or a different default or refine
+  (`backend-dev-flow/references/rules/api.md` → H01). Supplier has none, so it has no such schema.
 - `z.input<>` for the Request DTO; `z.infer<>` for Response, Query, Param.
 - Enums from `../enums.js`; never inline arrays, never `@prisma/client`.
 - A list returns `PaginatedResponse<ResponseSupplierDTO, QuerySupplierDTO>` (from `@erp/shared`). No list schema.
