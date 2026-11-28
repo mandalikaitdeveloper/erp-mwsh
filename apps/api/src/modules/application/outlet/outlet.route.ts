@@ -4,7 +4,7 @@ import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
 import { PayloadTooLargeError } from "../../../lib/errors.js";
 import {
-    RequestOutletCreateSchema, UpdateOutletSchema, QueryOutletSchema, ParamOutletSchema,
+    RequestOutletSchema, UpdateOutletSchema, QueryOutletSchema, ParamOutletSchema,
 } from "./outlet.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
@@ -55,7 +55,7 @@ outletRoute.get("/",
 outletRoute.post("/",
     requirePerm("outlet:create"),
     outletWriteBodyLimit,
-    validate("json", RequestOutletCreateSchema),
+    validate("json", RequestOutletSchema),
     createHandler,
 );
 

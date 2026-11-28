@@ -144,10 +144,7 @@ export const create = async (
     scope: WarehouseScopeOfKeys,
 ): Promise<ResponseOutletDTO> => {
     // BR23: "Gudang Pemasok Utama" becomes the only supplier at priority 1.
-    // supply_warehouse_slugs stays until T28 (migration window, N7).
-    const supplySlugs = data.primary_warehouse_slug !== undefined
-        ? [data.primary_warehouse_slug]
-        : (data.supply_warehouse_slugs ?? []);
+    const supplySlugs = [data.primary_warehouse_slug];
     try {
         const slug = await generateOutletSlug(data.name);
         const code = data.code ?? (await generateOutletCode(data.name));

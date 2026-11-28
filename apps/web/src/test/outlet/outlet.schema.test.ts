@@ -5,36 +5,27 @@ import {
     ResponseOutletSchema,
 } from "@erp/shared/outlet/outlet.schema";
 
-const base = { name: "Toko Kuta", supply_warehouse_slugs: ["gudang-fg"] };
+const base = { name: "Toko Kuta", primary_warehouse_slug: "gudang-fg" };
 
-describe("RequestOutletSchema — supply route (mandatory, ordered, unique)", () => {
+describe("RequestOutletSchema — primary Warehouse (BR23, required)", () => {
     it("accepts a minimal valid outlet and defaults type to RETAIL", () => {
         const parsed = RequestOutletSchema.parse(base);
         expect(parsed.type).toBe("RETAIL");
-        expect(parsed.supply_warehouse_slugs).toEqual(["gudang-fg"]);
+        expect(parsed.primary_warehouse_slug).toBe("gudang-fg");
     });
 
-    it("rejects an empty supply list (outlet must have >= 1 FG warehouse)", () => {
-        expect(() => RequestOutletSchema.parse({ ...base, supply_warehouse_slugs: [] })).toThrow();
+    it("rejects a blank primary warehouse slug with the Indonesian message", () => {
+        const result = RequestOutletSchema.safeParse({ ...base, primary_warehouse_slug: "  " });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues[0]?.message).toBe("Gudang Pemasok Utama wajib diisi");
     });
 
-    it("rejects duplicate supply warehouses", () => {
-        expect(() =>
-            RequestOutletSchema.parse({ ...base, supply_warehouse_slugs: ["a", "a"] }),
-        ).toThrow();
+    it("rejects a body with no primary warehouse slug", () => {
+        expect(RequestOutletSchema.safeParse({ name: "Toko Kuta" }).success).toBe(false);
     });
 
-    it("rejects more than 20 supply warehouses", () => {
-        const many = Array.from({ length: 21 }, (_, i) => `gudang-${i}`);
-        expect(() => RequestOutletSchema.parse({ ...base, supply_warehouse_slugs: many })).toThrow();
-    });
-
-    it("preserves supply order (order is the priority the BE persists)", () => {
-        const parsed = RequestOutletSchema.parse({
-            ...base,
-            supply_warehouse_slugs: ["gudang-c", "gudang-a", "gudang-b"],
-        });
-        expect(parsed.supply_warehouse_slugs).toEqual(["gudang-c", "gudang-a", "gudang-b"]);
+    it("rejects the removed supply list when no primary warehouse slug is sent", () => {
+        expect(RequestOutletSchema.safeParse({ name: "Toko Kuta", supply_warehouse_slugs: ["gudang-fg"] }).success).toBe(false);
     });
 });
 

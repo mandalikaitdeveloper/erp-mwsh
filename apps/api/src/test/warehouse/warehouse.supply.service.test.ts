@@ -363,7 +363,7 @@ describe("warehouse supply: stale lock set and independence (review SB1-F4)", ()
     test("BR7: clearing Gudang yang Dipasok of A keeps the Outlet supply of A", async () => {
         const a = await seed("a", FG);
         await seed("b", FG);
-        const outlet = await outletService.create({ name: "WH-SUP-OUT Alpha", supply_warehouse_slugs: [a.slug] }, ACTOR, { all: true });
+        const outlet = await outletService.create({ name: "WH-SUP-OUT Alpha", primary_warehouse_slug: a.slug }, ACTOR, { all: true });
         await update(a.slug, { supplies_to_warehouse_slugs: [`${PREFIX}b`] });
         const before = (await warehouseService.detail(a.slug, ALL)).outlets;
 

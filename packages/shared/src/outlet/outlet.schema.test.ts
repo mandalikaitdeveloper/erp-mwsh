@@ -1,19 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
-    RequestOutletCreateSchema,
     RequestOutletSchema,
     UpdateOutletSchema,
-    type RequestOutletCreateDTO,
+    type RequestOutletDTO,
     type UpdateOutletDTO,
 } from "./outlet.schema.js";
 
 // Warehouse ux-flow slice 1 (BR23, BR8): "Tambah Outlet" names one primary Warehouse;
-// "Ubah Outlet" has no supplier field. Additive window (N7): the old field still parses.
-const create = (value: unknown) => RequestOutletCreateSchema.safeParse(value);
+// "Ubah Outlet" has no supplier field. After N8 the create takes primary_warehouse_slug only.
+const create = (value: unknown) => RequestOutletSchema.safeParse(value);
 
-describe("RequestOutletCreateSchema (AC30)", () => {
+describe("RequestOutletSchema create (AC30)", () => {
     test("AC30: accepts primary_warehouse_slug alone and trims it", () => {
-        const parsed: RequestOutletCreateDTO = RequestOutletCreateSchema.parse({ name: "Outlet O9", primary_warehouse_slug: " gfg-sby " });
+        const parsed: RequestOutletDTO = RequestOutletSchema.parse({ name: "Outlet O9", primary_warehouse_slug: " gfg-sby " });
         expect(parsed.primary_warehouse_slug).toBe("gfg-sby");
     });
 
@@ -27,34 +26,33 @@ describe("RequestOutletCreateSchema (AC30)", () => {
         expect(create({ name: "Outlet O9", primary_warehouse_slug: "   " }).success).toBe(false);
     });
 
-    test("accepts the old supply_warehouse_slugs alone during the migration window", () => {
-        expect(create({ name: "Outlet O9", supply_warehouse_slugs: ["gfg-sby"] }).success).toBe(true);
+    test("AC30: refuses the removed supply_warehouse_slugs alone (N8, 422 at the route)", () => {
+        expect(create({ name: "Outlet O9", supply_warehouse_slugs: ["gfg-sby"] }).success).toBe(false);
     });
 
-    test("refuses a request with both fields", () => {
-        expect(create({ name: "Outlet O9", primary_warehouse_slug: "gfg-sby", supply_warehouse_slugs: ["gfg-sby"] }).success).toBe(false);
+    test("AC30: the removed supply_warehouse_slugs is stripped when primary_warehouse_slug is also sent", () => {
+        const parsed: RequestOutletDTO = RequestOutletSchema.parse({
+            name: "Outlet O9",
+            primary_warehouse_slug: "gfg-sby",
+            supply_warehouse_slugs: ["gfg-bdg"],
+        });
+        expect(parsed).not.toHaveProperty("supply_warehouse_slugs");
+        expect(parsed.primary_warehouse_slug).toBe("gfg-sby");
     });
 
-    test("keeps the old rules for supply_warehouse_slugs: not empty, no duplicate", () => {
-        expect(create({ name: "Outlet O9", supply_warehouse_slugs: [] }).success).toBe(false);
-        expect(create({ name: "Outlet O9", supply_warehouse_slugs: ["a", "a"] }).success).toBe(false);
+    test("SEC-9: refuses a primary slug of 256 characters", () => {
+        expect(create({ name: "Outlet O9", primary_warehouse_slug: "a".repeat(256) }).success).toBe(false);
+    });
+
+    test("SEC-9: accepts a primary slug of 255 characters", () => {
+        expect(create({ name: "Outlet O9", primary_warehouse_slug: "a".repeat(255) }).success).toBe(true);
     });
 });
 
 describe("RequestOutletSchema (additive lock)", () => {
-    test("still requires supply_warehouse_slugs and keeps .partial() usable", () => {
+    test("still requires primary_warehouse_slug and keeps .partial() usable", () => {
         expect(RequestOutletSchema.safeParse({ name: "Outlet O9" }).success).toBe(false);
         expect(RequestOutletSchema.partial().safeParse({ name: "Outlet O9" }).success).toBe(true);
-    });
-});
-
-describe("RequestOutletCreateSchema slug length (SEC-9)", () => {
-    test("SEC-9: refuses a legacy supply slug of 256 characters", () => {
-        expect(create({ name: "Outlet O9", supply_warehouse_slugs: ["a".repeat(256)] }).success).toBe(false);
-    });
-
-    test("SEC-9: accepts a legacy supply slug of 255 characters", () => {
-        expect(create({ name: "Outlet O9", supply_warehouse_slugs: ["a".repeat(255)] }).success).toBe(true);
     });
 });
 

@@ -57,6 +57,13 @@ afterAll(async () => {
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
 
+// Fixture only: the create path gives one Warehouse (BR23). A second supplier is a junction row, as Detail Gudang writes it.
+async function addSupplier(outletSlug: string, warehouseSlug: string, priority: number) {
+    const outlet = await prisma.outlet.findUniqueOrThrow({ where: { slug: outletSlug }, select: { id: true } });
+    const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: warehouseSlug }, select: { id: true } });
+    await prisma.outletWarehouse.create({ data: { outlet_id: outlet.id, warehouse_id: warehouse.id, priority } });
+}
+
 describe("outlet routes integration", () => {
     test("RBAC: staff without outlet:read → 403 on GET; without outlet:create → 403 on POST", async () => {
         const getRes = await app.request("/api/app/outlet", { headers: auth(noPermToken) });
@@ -65,30 +72,33 @@ describe("outlet routes integration", () => {
         const postRes = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(noPermToken),
-            body: JSON.stringify({ name: "RT-OUT-NoPerm", supply_warehouse_slugs: [fgSlug] }),
+            body: JSON.stringify({ name: "RT-OUT-NoPerm", primary_warehouse_slug: fgSlug }),
         });
         expect(postRes.status).toBe(403);
     });
 
-    test("Validation: POST empty supplies → 422; unknown warehouse slug → 400; non-FG warehouse slug → 400", async () => {
-        const emptyRes = await app.request("/api/app/outlet", {
+    test("Validation: POST with the removed supply_warehouse_slugs and no primary → 422 and no Outlet", async () => {
+        const res = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-OUT-Empty", supply_warehouse_slugs: [] }),
+            body: JSON.stringify({ name: "RT-OUT-SupplyOnly", supply_warehouse_slugs: [fgSlug] }),
         });
-        expect(emptyRes.status).toBe(422);
+        expect(res.status).toBe(422);
+        expect(await prisma.outlet.count({ where: { name: "RT-OUT-SupplyOnly" } })).toBe(0);
+    });
 
+    test("Validation: POST with a primary slug that is unknown → 400; non-FG warehouse slug → 400", async () => {
         const unknownRes = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-OUT-Unknown", supply_warehouse_slugs: ["unknown-wh"] }),
+            body: JSON.stringify({ name: "RT-OUT-Unknown", primary_warehouse_slug: "unknown-wh" }),
         });
         expect(unknownRes.status).toBe(400);
 
         const nonFgRes = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-OUT-NonFG", supply_warehouse_slugs: [rmSlug] }),
+            body: JSON.stringify({ name: "RT-OUT-NonFG", primary_warehouse_slug: rmSlug }),
         });
         expect(nonFgRes.status).toBe(400);
     });
@@ -148,10 +158,11 @@ describe("outlet routes integration", () => {
         const createRes = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-OUT-Keep A", supply_warehouse_slugs: [fgSlug, fg2Slug] }),
+            body: JSON.stringify({ name: "RT-OUT-Keep A", primary_warehouse_slug: fgSlug }),
         });
         expect(createRes.status).toBe(201);
         const slug = (await createRes.json()).data.slug;
+        await addSupplier(slug, fg2Slug, 2);
 
         const updateRes = await app.request(`/api/app/outlet/${slug}`, {
             method: "PUT",
@@ -171,10 +182,11 @@ describe("outlet routes integration", () => {
         const createRes = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-OUT-Keep B", supply_warehouse_slugs: [fgSlug, fg2Slug] }),
+            body: JSON.stringify({ name: "RT-OUT-Keep B", primary_warehouse_slug: fgSlug }),
         });
         expect(createRes.status).toBe(201);
         const created = (await createRes.json()).data;
+        await addSupplier(created.slug, fg2Slug, 2);
 
         const updateRes = await app.request(`/api/app/outlet/${created.slug}`, {
             method: "PUT",
@@ -200,7 +212,7 @@ describe("outlet routes integration", () => {
         const createRes = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-OUT-Surabaya", type: "RETAIL", supply_warehouse_slugs: [fgSlug] }),
+            body: JSON.stringify({ name: "RT-OUT-Surabaya", type: "RETAIL", primary_warehouse_slug: fgSlug }),
         });
         expect(createRes.status).toBe(201);
         const createBody = await createRes.json();
@@ -251,12 +263,12 @@ describe("outlet routes integration", () => {
             app.request("/api/app/outlet", {
                 method: "POST",
                 headers: auth(superToken),
-                body: JSON.stringify({ name: "RT-OUT-Race 1", code: "OUT_RACE_RT", supply_warehouse_slugs: [fgSlug] }),
+                body: JSON.stringify({ name: "RT-OUT-Race 1", code: "OUT_RACE_RT", primary_warehouse_slug: fgSlug }),
             }),
             app.request("/api/app/outlet", {
                 method: "POST",
                 headers: auth(superToken),
-                body: JSON.stringify({ name: "RT-OUT-Race 2", code: "OUT_RACE_RT", supply_warehouse_slugs: [fgSlug] }),
+                body: JSON.stringify({ name: "RT-OUT-Race 2", code: "OUT_RACE_RT", primary_warehouse_slug: fgSlug }),
             }),
         ]);
         const statuses = results.map((r) => r.status);

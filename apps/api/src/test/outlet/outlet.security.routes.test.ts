@@ -6,7 +6,7 @@ import { TEST_STAFF_ID } from "../setup.js";
 
 // ux-flow BE security re-review 2 (Outlet create and update):
 // SEC-7 Warehouse scope of the create, SEC-8 one refusal for a missing, trashed, or out-of-scope Warehouse,
-// SEC-9 body limit (256 KB) and the 255-character cap of a supply slug. Names use the prefix `OUTSEC`, slugs `outsec-`.
+// SEC-9 body limit (256 KB) and the 255-character cap of a primary slug. Names use the prefix `OUTSEC`, slugs `outsec-`.
 const STAFF_EMAIL = "outlet.sec.staff@test.local";
 const BODY_LIMIT_PAD = 300 * 1024;
 
@@ -60,11 +60,11 @@ describe("POST /api/app/outlet: Warehouse scope (SEC-7)", () => {
         expect(res.status).toBe(201);
     });
 
-    test("SEC-7: the legacy supply_warehouse_slugs path has the same scope check and writes no Outlet", async () => {
+    test("SEC-7: the removed supply_warehouse_slugs field alone answers 422 and writes no Outlet", async () => {
         const token = await tokenWith(["outlet:create", "warehouse:read:outsec-wh-in"]);
         const res = await post(token, { name: "OUTSEC Legacy Out", supply_warehouse_slugs: ["outsec-wh-out"] });
 
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(422);
         expect(await prisma.outlet.count({ where: { name: "OUTSEC Legacy Out" } })).toBe(0);
     });
 });
@@ -112,14 +112,6 @@ describe("Outlet create and update: body limit and slug length (SEC-9)", () => {
         expect((await prisma.outlet.findUniqueOrThrow({ where: { slug: "outsec-put" } })).name).toBe("OUTSEC Put");
     });
 
-    test("SEC-9: a 256-character legacy supply slug gets 422 and writes no Outlet", async () => {
-        const token = await tokenWith(["outlet:create", "warehouse:read"]);
-        const res = await post(token, { name: "OUTSEC Long", supply_warehouse_slugs: ["a".repeat(256)] });
-
-        expect(res.status).toBe(422);
-        expect(await prisma.outlet.count({ where: { name: "OUTSEC Long" } })).toBe(0);
-    });
-
     test("SEC-9: a 256-character primary slug gets 422 and writes no Outlet", async () => {
         const token = await tokenWith(["outlet:create", "warehouse:read"]);
         const res = await post(token, { name: "OUTSEC Long Primary", primary_warehouse_slug: "a".repeat(256) });
@@ -128,9 +120,9 @@ describe("Outlet create and update: body limit and slug length (SEC-9)", () => {
         expect(await prisma.outlet.count({ where: { name: "OUTSEC Long Primary" } })).toBe(0);
     });
 
-    test("SEC-9: a 255-character legacy supply slug passes the length rule (an unknown Warehouse answers 400, not 422)", async () => {
+    test("SEC-9: a 255-character primary slug passes the length rule (an unknown Warehouse answers 400, not 422)", async () => {
         const token = await tokenWith(["outlet:create", "warehouse:read"]);
-        const res = await post(token, { name: "OUTSEC Edge", supply_warehouse_slugs: ["b".repeat(255)] });
+        const res = await post(token, { name: "OUTSEC Edge", primary_warehouse_slug: "b".repeat(255) });
 
         expect(res.status).toBe(400);
     });
