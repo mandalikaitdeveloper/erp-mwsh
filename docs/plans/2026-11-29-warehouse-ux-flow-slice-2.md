@@ -173,7 +173,8 @@ route and no route tree change. No new permission key, so `permission-scopes.ts`
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Plan approved: user, 2026-11-29 (start bundle: module docs and plan slice 2, N8 included; executors kept; ask-list commands approved for the session)
+- Execution mode: 1 (Full execution)
 - Transport: orca (Orca 1.4.279; this session is an Orca chat, parent `orca-provider-exec`)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5
@@ -196,8 +197,8 @@ route and no route tree change. No new permission key, so `permission-scopes.ts`
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #47
+- Issues: contract #538, be #539, fe #540, docs #541, qa #542
 - Branch cleanup: ask after merge (repo keeps merged branches, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
@@ -209,3 +210,4 @@ route and no route tree change. No new permission key, so `permission-scopes.ts`
 | PLAN r1 | – | codex:gpt-6-luna high | 10b62dccc | Orca worker, review worktree | 0 | REVISE: F1 medium (UI tests for AC21, AC27) accepted, also AC19, AC20; fixed in bb23f9544; `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-plan-r1.md` |
 | PLAN r2 | – | codex:gpt-6-luna high | bb23f9544 | Orca worker, delta | 0 | APPROVED; `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-plan-r2.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | bb23f9544 | `feature-plan` Checklist | – | every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows (fe hand-off T27); QA group has BB, WB, sign-off; AC15–AC29, BR13–BR22, AB2, AB3, AB5 map to Verifications; screen ACs have UI cases; test paths match the Vitest globs; no path owned by two tracks; no fe task before T6; no migration; Execution mode PENDING |
+| start bundle | – | user | 28d3b1a7f | AskUserQuestion | – | docs + plan approved, mode 1, executors contract=claude:sonnet, be=claude:haiku, fe=claude:haiku kept; GitHub milestone #47, issues #538–#542 |

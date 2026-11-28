@@ -1,8 +1,8 @@
 # Warehouse UX and flow revision
 
-Status: slice 1 implemented (BR1–BR12, BR23–BR25; plan slice 1, branch `feature/warehouse-ui-flow`, QA pending); slice 2 planned (BR13–BR22)
+Status: slice 1 implemented (BR1–BR12, BR23–BR25; plan slice 1, branch `feature/warehouse-ui-flow`, QA pending); slice 2 planned (BR13–BR22; plan slice 2, branch `hotfix/warehouse-ux-flow-slice-2`)
 Docs: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md), [data.md](data.md)
-Plans: [slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md) (BR1–BR12, BR23–BR25); slice 2 (BR13–BR22) pending
+Plans: [slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md) (BR1–BR12, BR23–BR25); [slice 2](../../../plans/2026-11-29-warehouse-ux-flow-slice-2.md) (BR13–BR22)
 Owner modules: frontend `apps/web/src/features/warehouse/` and `apps/web/src/features/rbac/role/`,
 backend `apps/api/src/modules/application/warehouse/` (master, transfer, stock-opname) and
 `apps/api/src/modules/application/outlet/` (supply rows only), contract `packages/shared/src/warehouse/`,
