@@ -82,6 +82,12 @@ export function getStockOpnameListColumns({
             },
         },
         {
+            id: "next_steps",
+            meta: { label: "Langkah Berikutnya" },
+            header: "Langkah Berikutnya",
+            cell: ({ row }) => row.original.next_steps?.map((step) => step.label).join(", ") || "–",
+        },
+        {
             accessorKey: "scheduled_on",
             meta: { label: "Tanggal jadwal" },
             header: () => (

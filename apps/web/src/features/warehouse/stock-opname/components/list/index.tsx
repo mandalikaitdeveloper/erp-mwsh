@@ -60,6 +60,7 @@ export function StockOpnameList() {
 
     const showSkeleton = (isLoading || isFetching) && data.length === 0 && !meta;
     const noScopeWarehouses = !warehousesLoading && standardWarehouses.length === 0;
+    const myTasksCount = meta?.view_counts?.my_tasks ?? 0;
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -73,9 +74,32 @@ export function StockOpnameList() {
                 <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                     <Button onClick={() => setPlanOpen(true)} className="w-fit font-bold">
                         <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Buat plan
+                        Rencanakan Opname
                     </Button>
                 </Can>
+            </div>
+
+            <div role="tablist" aria-label="Filter tampilan stock opname" className="flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border">
+                <Button
+                    type="button"
+                    role="tab"
+                    aria-selected={state.view === "my_tasks"}
+                    variant="ghost"
+                    className="h-10 shrink-0 rounded-none border-b-2 border-transparent px-3 text-muted-foreground aria-selected:border-primary aria-selected:text-primary"
+                    onClick={() => state.setView("my_tasks")}
+                >
+                    Perlu Tindakan Saya ({myTasksCount})
+                </Button>
+                <Button
+                    type="button"
+                    role="tab"
+                    aria-selected={!state.view}
+                    variant="ghost"
+                    className="h-10 shrink-0 rounded-none border-b-2 border-transparent px-3 text-muted-foreground aria-selected:border-primary aria-selected:text-primary"
+                    onClick={() => state.setView(undefined)}
+                >
+                    {!state.view && meta ? `Semua (${meta.total})` : "Semua"}
+                </Button>
             </div>
 
             <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:flex-wrap md:items-center">
@@ -165,6 +189,10 @@ export function StockOpnameList() {
                                 Reset filter
                             </Button>
                         </>
+                    ) : state.view === "my_tasks" ? (
+                        <p className="text-sm font-bold text-foreground">
+                            Tidak ada stock opname yang menunggu tindakan Anda.
+                        </p>
                     ) : noScopeWarehouses ? (
                         <>
                             <p className="text-sm font-bold text-foreground">
@@ -185,7 +213,7 @@ export function StockOpnameList() {
                             <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                                 <Button size="sm" onClick={() => setPlanOpen(true)}>
                                     <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                    Buat plan
+                                    Rencanakan Opname
                                 </Button>
                             </Can>
                         </>

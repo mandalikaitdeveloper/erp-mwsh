@@ -421,6 +421,7 @@ export function useStockOpnameTableState() {
             warehouse: search.warehouse ?? undefined,
             status: search.status ?? undefined,
             stock_period: search.stock_period ?? undefined,
+            view: search.view ?? undefined,
             page: search.page ?? 1,
             take: search.take ?? STOCK_OPNAME_LIST_TAKE,
             sortBy,
@@ -442,6 +443,9 @@ export function useStockOpnameTableState() {
         setStatus: (status: StockOpnameStatusDTO | undefined) => void patch({ status, page: 1 }),
         stockPeriod: search.stock_period,
         setStockPeriod: (stock_period: string | undefined) => void patch({ stock_period, page: 1 }),
+        // AC26, N7: the tab sets view=my_tasks; "Semua" passes undefined and removes it from the URL.
+        view: search.view,
+        setView: (view: QueryStockOpnameDTO["view"]) => void patch({ view, page: 1 }),
         sortBy,
         sortOrder,
         onSort,

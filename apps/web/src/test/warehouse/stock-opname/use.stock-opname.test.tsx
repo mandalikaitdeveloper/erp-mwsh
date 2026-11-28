@@ -24,10 +24,24 @@ vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({
     updateTolerance: vi.fn(),
 }));
 
+const routerMocks = vi.hoisted(() => ({
+    navigate: vi.fn(),
+    search: { view: undefined } as { view?: string },
+}));
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+    return {
+        ...actual,
+        useNavigate: () => routerMocks.navigate,
+        useSearch: () => routerMocks.search,
+    };
+});
+
 import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opname.service";
 import { STOCK_OPNAME_KEY } from "@/features/warehouse/stock-opname/stock-opname.queries";
 import {
     useActionStockOpname,
+    useStockOpnameTableState,
     useFormStockOpname,
     useFormStockOpnameTolerance,
     useStockOpname,
@@ -180,6 +194,44 @@ describe("useStockOpname READ hook (FD10 skipToken)", () => {
         const { result } = renderHook(() => useStockOpnamePjOptions(""), { wrapper });
         expect(result.current.isLoading).toBe(false);
         expect(stockOpnameService.pjOptions).not.toHaveBeenCalled();
+    });
+});
+
+describe("useStockOpnameTableState view tabs (AC26, N7)", () => {
+    afterEach(() => {
+        routerMocks.search.view = undefined;
+    });
+
+    it("AC26 reads view=my_tasks from the URL into the list query params", () => {
+        routerMocks.search.view = "my_tasks";
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useStockOpnameTableState(), { wrapper });
+        expect(result.current.queryParams.view).toBe("my_tasks");
+    });
+
+    it("AC26 setView(my_tasks) writes view=my_tasks into the URL and resets page to 1", () => {
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useStockOpnameTableState(), { wrapper });
+        act(() => {
+            result.current.setView("my_tasks");
+        });
+        const updater = routerMocks.navigate.mock.calls[0]?.[0]?.search;
+        expect(updater({ page: 3, take: 25, sortBy: "updated_at", sortOrder: "desc" })).toMatchObject({
+            view: "my_tasks",
+            page: 1,
+        });
+    });
+
+    it("AC26 setView(undefined) removes view from the URL so the tab Semua shows", () => {
+        routerMocks.search.view = "my_tasks";
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useStockOpnameTableState(), { wrapper });
+        act(() => {
+            result.current.setView(undefined);
+        });
+        const updater = routerMocks.navigate.mock.calls[0]?.[0]?.search;
+        const next = updater({ view: "my_tasks", page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" });
+        expect(next.view).toBeUndefined();
     });
 });
 
