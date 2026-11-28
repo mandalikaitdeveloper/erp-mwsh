@@ -37,7 +37,7 @@ digraph start_feature {
     "Create a worktree" -> "Job?";
     "Update base, create branch" -> "Job?";
     "Job?" -> "Step 4: run shape + roster" [label="any job on Standard or Full"];
-    "Job?" -> "bug-fix" [label="bugfix, hotfix"];
+    "Job?" -> "bug-fix" [label="bugfix, hotfix (production bug)"];
     "Job?" -> "Plan mini, Plan stop, edit, verify" [label="Fast feature, Fast refactor, chore, docs"];
     "Step 4: run shape + roster" -> "feature-discovery, Ready stop";
     "feature-discovery, Ready stop" -> "Design (Full) or plan (Standard)";
@@ -75,8 +75,10 @@ step 4 fills it. `ARC` owns the contract lock (`docs/team.md` → Team mode). Th
 only for the positions of its holder (`docs/team.md` → Position boundary).
 
 Then route:
-- `bugfix`, `hotfix` → steps 1–3 here (branch), then `bug-fix`. Skip step 4; ask the reviewer
-  in the step 0 line.
+- `bugfix`, and `hotfix` for a production bug → steps 1–3 here (branch), then `bug-fix`. Skip
+  step 4; ask the reviewer in the step 0 line.
+- `hotfix` for an urgent change (flow §2.0.2, only when the user marks it) → steps 1–3 with base
+  `main`, then the route of its own job type below. Say `Job: hotfix (urgent <job type>)`.
 - `chore`, `docs` → steps 1–3, then the plan mini (`feature-plan` → Plan mini) and its Plan
   stop (flow §5), then edit. Skip step 4. A `docs` job that touches `.agents/`,
   the agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/`,
@@ -263,6 +265,7 @@ after the contract lock (flow §6.2), never before it.
 | New feature | `feature/` | `feature/inventory-fg` | `feat` |
 | Bug that is not urgent | `bugfix/` | `bugfix/sheet-sync-retry` | `fix` |
 | Production emergency | `hotfix/` | `hotfix/auth-token-null` | `fix` |
+| Urgent change (the user marks it, flow §2.0.2) | `hotfix/` | `hotfix/warehouse-detail-layout` | type of its own job |
 | Same behavior, new structure | `refactor/` | `refactor/split-po-service` | `refactor`, `perf` |
 | Dependency, toolchain, CI | `chore/` | `chore/bump-prisma-7-9` | `build`, `ci`, `chore` |
 | Docs, skills, agent config | `docs/` | `docs/roster-gate` | `docs` |

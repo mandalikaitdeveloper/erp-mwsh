@@ -11,7 +11,8 @@ No fix before the cause is known. A guess that makes the symptom go away usually
 
 On `main` or `staging`: run `start-feature` steps 0–3. They create `bugfix/<short-name>` from
 `staging`, or `hotfix/<short-name>` from `main` for a production emergency, before the first
-commit. A merged hotfix needs a back-merge PR from `main` into `staging` (flow §2.0.1). Inside `feature-execute`, stay on the
+commit. A merged hotfix needs a back-merge PR from `main` into `staging` (flow §2.0.1). An urgent
+change that is not a bug uses the entry of its own job type, not this skill (flow §2.0.2). Inside `feature-execute`, stay on the
 plan's branch and run §2–§6 only. Skip §7–§8: the task's `Verification` and the track gates cover
 the fix, and the ledger row holds the root cause (flow §8). The plan is approved there, so §3
 writes the failing test on the branch.
