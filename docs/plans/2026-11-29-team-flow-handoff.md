@@ -1,7 +1,91 @@
 # Plan: team flow hand-off
 
 Date: 2026-11-29 · Branch: `docs/team-flow-handoff` (flow §2.0) · Tier: Standard · Job: docs
-Issue: #545
+Modules: `-` (platform change; design: [ADR 0021](../architecture/0021-team-flow-handoff.md)) · Issue: #545
+
+## Change brief
+
+Team mode (active since PR #546) gets a hand-off flow that lets holders work in parallel
+(ADR 0021). A holder of several positions is asked at each boundary on Standard and Full, with
+a parallel `be`/`fe` option (BR1, BR2, BR13). The path holder writes a Fast or Bug plan mini;
+a team plan mini may hold a `be` and an `fe` track (BR3, BR4). Each holder chooses its roster at
+its phase start (BR9–BR12). GitHub gets a milestone and phase issues with assignees and
+hand-off comments; the PRD stays the source of truth (BR5–BR8). Findings and rules: `## Discovery`.
+Non-goals: the CI `positions` check, Path ownership, GitHub Projects, commit signing.
+
+## Per position
+
+Hand-off order: SA → ARC → ARC (records) → QA. `BE` and `FE` are `n/a`: this change has only a
+`docs` track, owned by `ARC` (`docs/team.md` → Path ownership: unmatched paths and
+`docs/team.md` belong to `ARC`).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (done); SA hand-off note in `## Discovery` → `### Ready` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T11 | Start bundle approved; `self-review ARC` row; T4–T9 committed; records T10 | QA (Mikael Aditya N) |
+| QA | Mikael Aditya N | T12–T15 | CODE branch review `APPROVED`; QA report PASS; sign-off | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded (done, `b9e984924`, again `bb8ce8bbf`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA hand-off note in `### Ready`; next ARC (Mikael Aditya N) | T2 |
+| T4 | docs | ARC | tooling | `.agents/skills/github-tracking/scripts/gh.ts`, `.agents/skills/github-tracking/scripts/gh.test.ts` | `github-tracking` | – | New tests fail first: `bun test ./.agents/skills/github-tracking/scripts/` (`issue create --assignees`, `issue assign`, `issue comment` call the right path and body with a fake `api`; `issue comment` without `--body-file` fails with no call (AC10, AC11); `labels ensure` lists five `position:*` labels). Then `bun run test:scripts`; `bun run typecheck:scripts` | T3 |
+| T5 | docs | ARC | docs | `docs/team.md` (§Position boundary, §Team mode roster rows, §Rules that change from `solo`, §Hand-offs), `docs/ai-development-flow.md` (§2.0 plan mini track limit, §5 Executor rule, Position boundary paragraph), `AGENTS.md` (Workflow → Team mode) | `start-feature` | – | see N1; `rg -n 'continues only into' docs AGENTS.md .agents` prints only the new owner sentence in `docs/team.md`; `bun run check:workflow`; sentence check of `.agents/prompt-review.md` → Workflow docs self-check | T3 |
+| T6 | docs | ARC | docs | `.agents/skills/start-feature/SKILL.md` (step 0, step 4), `.agents/skills/feature-discovery/SKILL.md` (step 7), `.agents/skills/feature-design/SKILL.md` (SA hand-off), `.agents/skills/orchestrator/references/roster.md` | `start-feature` | – | Each edited section cites `docs/team.md` §Position boundary and restates no rule (N1); `bun run check:workflow` | T5 |
+| T7 | docs | ARC | docs | `.agents/skills/feature-plan/SKILL.md` (Owner line, Plan mini steps, Execution Context step), `.agents/skills/feature-plan/templates/plan.md`, `.agents/skills/feature-plan/templates/plan-mini.md`, `.agents/skills/feature-execute/SKILL.md` (Position check, hand-off, §7), `.agents/skills/branch-finish/SKILL.md`, `.agents/skills/bug-fix/SKILL.md` | `feature-plan` | – | `rg -n 'the plan mini included' .agents docs AGENTS.md` prints nothing; templates hold the per-position fields of ADR 0021 §4; `bun run check:workflow`; `bun run check:plan-gate` | T5 |
+| T8 | docs | ARC | docs | `.agents/skills/github-tracking/SKILL.md`, `.agents/skills/github-tracking/templates/issue-track.md`, `.agents/skills/github-tracking/templates/issue-phase.md` (new) | `github-tracking` | – | Moments table has step 4 (milestone, phase issues, assignees), each hand-off (close, comment), and the Fast/Bug `ya` issue; `rg -n 'erp-flamboyan' .agents/skills/github-tracking` prints nothing; `bun run test:scripts` | T4, T5 |
+| T9 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: `feature-plan` Checklist; every BR maps to a Verification (N2) | T3 |
+| T10 | docs | ARC | docs | `docs/architecture/0021-team-flow-handoff.md` (Status Accepted), `docs/architecture/README.md` row | `module-documentation` | – | Status line and index row say Accepted with the date; links resolve | T4–T8 |
+| T11 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael Aditya N); boundary question asked (ADR 0021 §2) | T10 |
+| T12 | qa | QA | black box | `docs/qa/2026-11-29-team-flow-handoff.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC (AC1–AC19, AC6b–AC6h, AC8b): a dry run of the edited skill text for the agent cases, the T4 tests for AC10–AC11; every row PASS | T11 |
+| T13 | qa | QA | white box | `docs/qa/2026-11-29-team-flow-handoff.md` → White box | `backend-code-review` | – | One WB row per BR (BR1–BR13) with `path:line`; CODE branch review by the Code reviewer `APPROVED` | T11 |
+| T14 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status | T12, T13 |
+| T15 | qa | QA | hand-off | `docs/qa/2026-11-29-team-flow-handoff.md` → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; end stop to the user | T14 |
+
+Notes:
+- N1: `docs/team.md` §Position boundary owns the boundary question, the parallel choice, and
+  the per-position roster (ADR 0021 §1). Present text: `docs/team.md:142-144`,
+  `docs/ai-development-flow.md:323-324`, `feature-execute` SKILL.md:50 restate "continues only
+  into". T5 rewrites the owner; T6 and T7 replace each restatement with a citation.
+- N2: BR → task: BR1, BR2, BR13 → T5, T6, T7; BR3, BR4 → T5, T7; BR5, BR6, BR7 → T8;
+  BR8 → T4; BR9–BR12 → T5, T6, T7.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| docs | Main executor (ARC holder Mikael Aditya N) | `docs/team-flow-handoff` | the files of T4–T8 and T10, the plan ledger | `apps/`, `packages/`, `scripts/`, `.github/` |
+| qa | QA holder (Mikael Aditya N) | `docs/team-flow-handoff`, after T11 | `docs/qa/2026-11-29-team-flow-handoff.md`, its review records in `docs/reviews/`, the plan ledger | everything else |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: orca (Main executor runs as an Orca worker in this checkout; this session coordinates)
+- Orchestrator: none (docs job; `orchestrator` is not for docs jobs)
+- Doc author: claude:opus-5-5
+- Doc reviewer: codex:gpt-6-luna high (one DESIGN+PLAN review, Standard)
+- Main executor: claude:sonnet-5-5
+- Parallel executors: none (one `docs` track)
+- Code reviewer: codex:gpt-6-luna high
+- Review cap: 2 (Standard, flow §7)
+- Finish: stop before push
+- GitHub tracking: yes (#545 decision 3; milestone and issues after the approval)
+- Team mode: team (`origin/staging`)
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=Mikael Aditya N
+- QA report: `docs/qa/2026-11-29-team-flow-handoff.md` (team mode: required on Standard)
+- Contract SHA: n/a (no contract lock)
+- Fork SHA: n/a (one track on the job branch)
+- Base commit: `PENDING`
+- Environment per track: n/a (no database, Redis, or ports; `test:scripts` only)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING` (#545 is the request issue)
+- Branch cleanup: ask after merge (`delete_branch_on_merge` off)
 
 ## Discovery
 
@@ -178,3 +262,12 @@ SA hand-off note (SA → ARC, both Mikael Aditya N):
 - SA roster: discovery executor `claude:opus-5-5` (this session).
 - Open for ARC: the twin-file list for the boundary rule (`docs/team.md`, flow, `feature-execute`);
   the stale origin name in `github-tracking`; the size split option (one branch, user preference).
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T2 | claude:opus-5-5 | bb8ce8bbf | `feature-discovery` Definition of Ready | – | copied from the SA hand-off note: every BR has an AC; negative or boundary cases AC2, AC3, AC6, AC6c, AC6g, AC8b, AC13, AC18; no screen; no organization scope |
+| self-review ARC | T9 | claude:opus-5-5 | (this commit) | `feature-plan` Checklist | – | every task has Owner, REQUIRED SKILL, Verification; groups SA → ARC → QA end with self-review and hand-off rows; QA group has BB, WB, sign-off; N2 maps BR1–BR13 to tasks; one track, no shared path; Execution mode PENDING |
