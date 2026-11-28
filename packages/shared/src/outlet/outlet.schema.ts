@@ -41,7 +41,17 @@ export const UpdateOutletSchema = RequestOutletSchema
   .partial()
   // .partial() keeps the create default RETAIL; an update without type must not reset it.
   .extend({ type: z.enum(OUTLET_TYPE).optional() });
-export type UpdateOutletDTO = Partial<Omit<RequestOutletDTO, "primary_warehouse_slug">>;
+// Manual DTO (not z.input — avoids unknown leaked by z.preprocess). It lists the fields of RequestOutletDTO without
+// primary_warehouse_slug, each optional.
+export type UpdateOutletDTO = {
+  code?: string | null;
+  name?: string;
+  type?: OutletTypeDTO;
+  phone?: string | null;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+};
 
 export const ResponseOutletSchema = z.object({
   slug: z.string(),
