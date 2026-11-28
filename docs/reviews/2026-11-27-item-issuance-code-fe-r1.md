@@ -153,3 +153,20 @@ Findings:
 Coverage: Memeriksa seluruh delta FE QF1/QF3, pencarian referensi sentinel dan formatter di features/item/issuance, aturan channelCode, BR5-BR7, tes baru, serta konteks review sebelumnya; memastikan apps/web/src/lib/utils.ts tidak berubah.
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Tidak memeriksa behavior browser langsung; bukti UI berasal dari kode dan tes yang ditambahkan.
 
+
+## QA fixes (round 2, delta)
+
+- Reviewed SHA: e21897468 (delta `git diff c59f25b23..e21897468`; fix commits 0ff29b9be, e21897468; dispatch ctx_80c99b7adcac)
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_0eaff30c1b4a`; review worktree clean before and after
+- Verdict: **APPROVED** (0 open)
+
+## worker_done msg_988deefe17d3 ctx_0eaff30c1b4a CODE review approved: item issuance FE round 2 delta
+Verdict: APPROVED
+Summary: [Certain] Round 1 F1 and F2 are fixed, and live QA QF1b is met. The delta adds no actionable defect.
+
+Findings:
+- None.
+
+Coverage: Checked the exact delta from c59f25b23 to e21897468, both prior review records, prefixed option value encode/decode behavior in the lock panel and filter row, code/name labels with “Semua Channel” first, and Catat RM/FG total UI tests.
+Limitations: Did not run tests, gates, or browser checks, as instructed; relied on the supplied worker evidence for test:ui and web gate.
+
