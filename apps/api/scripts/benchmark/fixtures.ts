@@ -30,6 +30,8 @@ const SKEW_POWER = 7;
 const FIXTURE_TABLES = ["logging_activities", "stock_movements", "fg_stocks", "fg_issuances"] as const;
 /** Bench issuance channels (ADR 0020 §1, ASSUMPTION A1): the import file uses all of them. */
 export const BENCH_CHANNEL_COUNT = 25;
+/** Locations that hold a balance of one item in one month; × 2 conditions = 4 rows, the real maximum (#517). */
+export const STOCK_LOCATIONS_PER_ITEM = 2;
 /** The `fg_issuances` fixture spreads over the first channels only. */
 export const FIXTURE_CHANNEL_COUNT = 10;
 export const benchChannelCode = (index: number): string => `BENCH-CH-${String(index + 1).padStart(2, "0")}`;
@@ -115,20 +117,23 @@ const BATCH_SQL: Record<FixtureTable, string> = {
                        1 + floor(${unit("n", "mqty")} * 100)::int AS qty,
                        100 + floor(${unit("n", "mbefore")} * 10000)::int AS before
                   FROM generate_series($1::int, $2::int) AS n) s`,
-    // The row number decodes into a unique item x location x condition x month key, item fastest, so a
-    // partial month still covers every item. Quantity carries the skew; a unique key cannot.
+    // Real density (#517, development database 2026-11-28): at most 4 rows per item and month. The row
+    // number decodes into item (fastest) x location slot ($7 slots) x condition x month, so the unique key
+    // holds and a partial month still covers every item. Slot k of item i sits at location
+    // (i + k * floor(L / slots)) mod L, so the slots differ. Quantity carries the skew.
     fg_stocks: `
         INSERT INTO fg_stocks (id, fg_id, location_id, stock_condition, period_month, qty, qty_before, updated_by, updated_at)
         SELECT s.n,
-               'bench-fg-' || lpad((s.idx % $4::int)::text, 4, '0'),
-               'bench-loc-' || lpad(((s.idx / $4::int) % $5::int)::text, 3, '0'),
-               (ARRAY['GOOD','REJECT'])[1 + s.idx / ($4::int * $5::int)]::"StockCondition",
+               'bench-fg-' || lpad(s.item::text, 4, '0'),
+               'bench-loc-' || lpad(((s.item + s.slot * ($5::int / $7::int)) % $5::int)::text, 3, '0'),
+               (ARRAY['GOOD','REJECT'])[1 + s.idx / ($4::int * $7::int)]::"StockCondition",
                ($6::date - (s.month_back || ' months')::interval)::date,
                floor(1000 * power(s.u_qty, 3))::int, 0, 'bench',
                $3::timestamptz - s.n * interval '1 second'
-          FROM (SELECT n, (n - 1) % ($4::int * $5::int * 2) AS idx, (n - 1) / ($4::int * $5::int * 2) AS month_back,
-                       ${unit("n", "sqty")} AS u_qty
-                  FROM generate_series($1::int, $2::int) AS n) s`,
+          FROM (SELECT n, idx, idx % $4::int AS item, (idx / $4::int) % $7::int AS slot, month_back, u_qty
+                  FROM (SELECT n, (n - 1) % ($4::int * $7::int * 2) AS idx, (n - 1) / ($4::int * $7::int * 2) AS month_back,
+                               ${unit("n", "sqty")} AS u_qty
+                          FROM generate_series($1::int, $2::int) AS n) raw) s`,
     // The row number decodes into item (fastest) x channel x month, months back from two months before the
     // current one, so the unique key holds and the latest month is complete. The month before the current
     // one stays empty: it is the latest closed period, the only target the FG issuance import accepts
@@ -157,7 +162,7 @@ function batchParameters(table: FixtureTable, from: number, to: number, anchor: 
     if (table === "logging_activities") return [from, to, anchor, resolved.accounts];
     if (table === "stock_movements") return [from, to, anchor, resolved.finishGoods, resolved.locations];
     if (table === "fg_issuances") return [from, to, anchor, resolved.finishGoods, channelIds, firstMonth];
-    return [from, to, anchor, resolved.finishGoods, resolved.locations, firstMonth];
+    return [from, to, anchor, resolved.finishGoods, resolved.locations, firstMonth, Math.min(STOCK_LOCATIONS_PER_ITEM, resolved.locations)];
 }
 
 const monthText = ({ year, month }: { year: number; month: number }): string => `${year}-${String(month).padStart(2, "0")}`;
@@ -169,8 +174,9 @@ export function previousMonth(currentMonth: string): { year: number; month: numb
 }
 
 function resolve(options: FixtureOptions): Resolved {
-    const locations = positiveInteger("locations", options.locations ?? 170);
-    const warehouses = Math.min(positiveInteger("warehouses", options.warehouses ?? 20), locations);
+    // Active locations on the development database, 2026-11-28: 9 warehouses and 32 outlets (#517).
+    const locations = positiveInteger("locations", options.locations ?? 41);
+    const warehouses = Math.min(positiveInteger("warehouses", options.warehouses ?? 9), locations);
     return {
         finishGoods: positiveInteger("finishGoods", options.finishGoods ?? 2_000),
         accounts: positiveInteger("accounts", options.accounts ?? 200),

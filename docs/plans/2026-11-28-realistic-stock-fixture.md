@@ -48,6 +48,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| move to main | – | claude:claude-opus-5-5 | `origin/staging` → `origin/main` `756096f66` | `git rebase --onto origin/main <staging base>`; `git branch -m hotfix/realistic-stock-fixture` (flow §2.0.2 item 5) | 0 | The user chose `main (urgent)` at the Plan stop. Only the plan commit moved; harness identical on `main` and `staging`; item 4: same commits 0, same patches 0 |
+| T1 | T1 | claude:claude-opus-5-5 | `9726a87b1` → T1 commit | `bun run --cwd apps/api test src/test/scripts/`; `bun run --cwd apps/api typecheck` | 0 | RED: 2 fail (41-location parents; 4 rows per item-month). GREEN: 165 pass; typecheck 0 errors |
 
 ## Record
 
