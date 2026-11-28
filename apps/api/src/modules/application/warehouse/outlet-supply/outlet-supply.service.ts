@@ -128,7 +128,7 @@ const applyOutletSupplies = async (
     const problems: string[] = [];
     for (const id of removedIds) {
         const remaining = oldOrder.get(id)!.filter((wid) => wid !== warehouseId);
-        if (remaining.length === 0) problems.push(`Outlet ${rowOf(id).name} hanya disuplai gudang ini. Tambahkan gudang lain di form Outlet dulu.`);
+        if (remaining.length === 0) problems.push(`Outlet ${rowOf(id).name} hanya disuplai gudang ini. Tambahkan outlet ini di Detail Gudang lain lebih dulu, lalu lepas dari gudang ini.`);
     }
     for (const id of addedIds) {
         if (oldOrder.get(id)!.length + 1 > MAX_SUPPLIERS_PER_OUTLET) {

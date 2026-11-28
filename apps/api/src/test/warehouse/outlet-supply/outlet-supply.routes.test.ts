@@ -143,7 +143,9 @@ describe("PUT /warehouse/:slug/outlet-supplies: validation and refusals", () => 
         expect(res.status).toBe(400);
         const body = await res.json() as { code: string; message: string };
         expect(body.code).toBe("WAREHOUSE_OUTLET_SUPPLY_INVALID");
-        expect(body.message).toContain("OSTEST O1");
+        expect(body.message).toBe(
+            "Outlet OSTEST O1 hanya disuplai gudang ini. Tambahkan outlet ini di Detail Gudang lain lebih dulu, lalu lepas dari gudang ini.",
+        );
         expect(await rowsOf(o1.id)).toEqual([`${PREFIX}sby:1`]);
     });
 
