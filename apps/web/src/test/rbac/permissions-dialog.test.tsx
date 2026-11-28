@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { WAREHOUSE_ACCESS_REQUIRED_KEYS } from "@erp/shared/rbac/warehouse-access";
+import { warehouseRoleOf } from "@erp/shared/rbac/warehouse-roles";
 import { PermissionsDialog } from "@/features/rbac/role/components/permissions-dialog";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissionEditor } from "@/features/rbac/role/use.permission-editor";
@@ -67,6 +68,22 @@ const warehouseCatalog = [
     { key: "inventory:rm:read", description: "Lihat RM", module: "inventory" },
     { key: "master:charge_category:read", description: "Lihat jenis biaya", module: "master" },
 ];
+// The twelve Peran Gudang keys (BR13) with their catalog names: the transfer and stock opname keys of the panel Gudang.
+const ROLE_ITEMS = [
+    { key: "warehouse:transfer:read", description: "Lihat transfer", module: "warehouse" },
+    { key: "warehouse:transfer:write", description: "Buat dan ubah draft transfer", module: "warehouse" },
+    { key: "warehouse:transfer:prepare", description: "Siapkan transfer", module: "warehouse" },
+    { key: "warehouse:transfer:send", description: "Kirim transfer", module: "warehouse" },
+    { key: "warehouse:transfer:receive", description: "Catat penerimaan transfer", module: "warehouse" },
+    { key: "warehouse:transfer:approve-send", description: "Setujui kirim transfer", module: "warehouse" },
+    { key: "warehouse:transfer:approve-receive", description: "Setujui penerimaan transfer", module: "warehouse" },
+    { key: "warehouse:transfer:approve-loss", description: "Setujui kehilangan transfer", module: "warehouse" },
+    { key: "warehouse:opname:read", description: "Lihat stock opname", module: "warehouse" },
+    { key: "warehouse:opname:write", description: "Kelola stock opname", module: "warehouse" },
+    { key: "warehouse:opname:approve", description: "Setujui stock opname", module: "warehouse" },
+    { key: "warehouse:opname:tolerance", description: "Ubah toleransi stock opname", module: "warehouse" },
+];
+const roleCatalog = [...warehouseCatalog, ...ROLE_ITEMS];
 let catalog = baseCatalog;
 const viewer = { permissions: [MANAGE, READ_ORDER], is_system: false };
 let latestMutate: ReturnType<typeof vi.fn>;
@@ -154,6 +171,8 @@ describe("PermissionsDialog", () => {
                 warehouseChoice: editorState.warehouseChoice,
                 setWarehouseAccess: vi.fn(),
                 warehouseAdjusted: [],
+                warehouseRole: warehouseRoleOf(selected),
+                setWarehouseRole: vi.fn(),
                 warehouseIncomplete: false,
                 undelegableAdded: [],
                 toggleKey: (key: string) => toggleScope([key]),
@@ -172,30 +191,36 @@ describe("PermissionsDialog", () => {
         expect(divisionCheckbox.hasAttribute("disabled")).toBe(false);
     });
 
-    test("blocks new transfer permissions when Gudang tertentu has no Warehouse selected", async () => {
-        catalog = [...baseCatalog, ...WAREHOUSE_ACCESS_REQUIRED_KEYS.map((key) => ({ key, description: key, module: "warehouse" }))];
+    test("disables Peran Gudang and offers no transfer key while no Warehouse access is held (AC17, BR32)", async () => {
+        catalog = roleCatalog;
         editorState.warehouseChoice = { scope: "specific", level: "view", slugs: [] };
         viewer.permissions = [MANAGE, DIVISION_MANAGE, ...WAREHOUSE_ACCESS_REQUIRED_KEYS];
         renderDialog();
 
-        const checkbox = await screen.findByRole("checkbox", { name: /warehouse:transfer:read/ });
-        expect(checkbox.hasAttribute("disabled")).toBe(true);
-        const transferScope = screen.getByRole("region", { name: "Gudang — Transfer Stok" });
-        expect(within(transferScope).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(true);
-        expect(within(transferScope).getByRole("radio", { name: "Lihat" }).hasAttribute("disabled")).toBe(true);
+        const panel = await screen.findByRole("region", { name: "Gudang" });
+        const group = within(panel).getByRole("radiogroup", { name: /Peran Gudang/ });
+        for (const radio of within(group).getAllByRole("radio")) expect(radio.hasAttribute("disabled")).toBe(true);
+        expect(within(panel).queryByRole("checkbox", { name: /warehouse:transfer:read/ })).toBeNull();
     });
 
-    test("Buka Akses Gudang switches from transfer actions to the Gudang panel", async () => {
-        catalog = [
-            ...baseCatalog,
-            { key: "warehouse:read", description: "Lihat data gudang", module: "warehouse" },
-            { key: "warehouse:transfer:read", description: "Lihat transfer", module: "warehouse" },
-        ];
+    test("the transfer and stock opname scopes show no own panel; one panel Gudang holds Peran Gudang (N5)", async () => {
+        catalog = roleCatalog;
         renderDialog();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Buka Akses Gudang" }));
+        const panel = await screen.findByRole("region", { name: "Gudang" });
+        expect(within(panel).getByRole("radiogroup", { name: /Peran Gudang/ })).toBeDefined();
+        expect(screen.queryByRole("region", { name: "Gudang — Transfer Stok" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Stock Opname" })).toBeNull();
+    });
+
+    test("the navigation entry Gudang — Transfer Stok opens the panel Gudang (N5)", async () => {
+        catalog = roleCatalog;
+        renderDialog();
+
+        fireEvent.click(await screen.findByRole("button", { name: /Gudang — Transfer Stok/ }));
 
         expect(await screen.findByRole("region", { name: "Gudang" })).toBeDefined();
+        expect(screen.queryByRole("region", { name: "Stock Opname" })).toBeNull();
     });
 
     test("requires explicit confirmation only when removing own role-manage permission", async () => {
@@ -366,14 +391,14 @@ describe("PermissionsDialog", () => {
         });
     });
 
-    describe("Stock Opname two-step access with the real editor hook (BR26, AC36)", () => {
+    describe("Stock Opname in the panel Gudang with the real editor hook (BR26, AC17, AC36)", () => {
         const OPNAME_ITEMS = [
             { key: "warehouse:opname:read", description: "Lihat stock opname", module: "warehouse" },
             { key: "warehouse:opname:write", description: "Kelola stock opname", module: "warehouse" },
             { key: "warehouse:opname:approve", description: "Setujui stock opname", module: "warehouse" },
             { key: "warehouse:opname:tolerance", description: "Ubah toleransi stock opname", module: "warehouse" },
         ];
-        const opnameCatalog = [...warehouseCatalog, ...OPNAME_ITEMS];
+        const opnameCatalog = roleCatalog;
         const openWithOpname = async (held: string[], viewerPerms: string[] = OPNAME_ITEMS.map((item) => item.key)) => {
             const real = await vi.importActual<typeof import("@/features/rbac/role/use.permission-editor")>("@/features/rbac/role/use.permission-editor");
             vi.mocked(usePermissionEditor).mockImplementation(real.usePermissionEditor);
@@ -383,45 +408,37 @@ describe("PermissionsDialog", () => {
             viewer.permissions = [MANAGE, DIVISION_MANAGE, WH_SBY, ...viewerPerms];
             viewer.is_system = false;
             renderDialog();
-            return screen.findByRole("region", { name: "Stock Opname" });
+            return screen.findByRole("region", { name: "Gudang" });
         };
 
-        test("with Tidak ada akses, opname controls are disabled, no key changes, and a saved key can still be cleared (AC36)", async () => {
-            const section = await openWithOpname([MANAGE, DIVISION_MANAGE]);
-            expect(screen.getByText("Langkah 2 Level Stock Opname")).toBeDefined();
-            const approveCheckbox = within(section).getByRole("checkbox", { name: /Setujui stock opname/ });
-            expect(approveCheckbox.hasAttribute("disabled")).toBe(true);
-            expect(within(section).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(true);
-            expect(within(section).getByRole("radio", { name: "Lihat" }).hasAttribute("disabled")).toBe(true);
-            expect(within(section).getByRole("radio", { name: "Kelola" }).hasAttribute("disabled")).toBe(true);
-            expect(within(section).getByRole("radio", { name: "Penuh" }).hasAttribute("disabled")).toBe(true);
-            expect(within(section).getByRole("radio", { name: "Tidak ada" }).hasAttribute("disabled")).toBe(false);
-
-            fireEvent.click(approveCheckbox);
-            expect(approveCheckbox.getAttribute("data-state")).toBe("unchecked");
+        test("with Tidak ada akses, Peran Gudang is disabled and offers no opname key (AC17, BR26)", async () => {
+            const panel = await openWithOpname([MANAGE, DIVISION_MANAGE]);
+            const group = within(panel).getByRole("radiogroup", { name: /Peran Gudang/ });
+            for (const radio of within(group).getAllByRole("radio")) expect(radio.hasAttribute("disabled")).toBe(true);
+            expect(within(panel).queryByRole("checkbox", { name: /Setujui stock opname/ })).toBeNull();
             expect(screen.getByRole("button", { name: "Simpan Hak Akses" }).hasAttribute("disabled")).toBe(true);
-
-            fireEvent.click(screen.getByRole("button", { name: "Buka Akses Gudang" }));
-            expect(await screen.findByRole("region", { name: "Gudang" })).toBeDefined();
         });
 
-        test("a saved opname key without Warehouse access shows the alert and stays enabled so it can be cleared (AC36)", async () => {
+        test("a saved opname key without Warehouse access stays enabled so it can be cleared, and Peran Gudang is disabled (AC17)", async () => {
             const section = await openWithOpname([MANAGE, DIVISION_MANAGE, "warehouse:opname:read"]);
-            const alert = screen.getByRole("alert");
-            expect(alert.textContent).toContain("Level Stock Opname berikut belum berlaku karena Jabatan ini belum punya Akses Gudang:");
-            expect(alert.textContent).toContain("Lihat stock opname");
+            const group = within(section).getByRole("radiogroup", { name: /Peran Gudang/ });
+            for (const radio of within(group).getAllByRole("radio")) expect(radio.hasAttribute("disabled")).toBe(true);
             const readCheckbox = within(section).getByRole("checkbox", { name: /Lihat stock opname/ });
             const writeCheckbox = within(section).getByRole("checkbox", { name: /Kelola stock opname/ });
             expect(readCheckbox.hasAttribute("disabled")).toBe(false);
             expect(writeCheckbox.hasAttribute("disabled")).toBe(true);
 
             fireEvent.click(readCheckbox);
-            await waitFor(() => expect(readCheckbox.getAttribute("data-state")).toBe("unchecked"));
+            await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Lihat stock opname/ })).toBeNull());
+            fireEvent.click(screen.getByRole("button", { name: "Simpan Hak Akses" }));
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            const sent = (services.updatePermissions.mock.calls[0]?.[1] as { permissions: string[] }).permissions;
+            expect(sent).not.toContain("warehouse:opname:read");
         });
 
-        test("with Gudang tertentu gfg-sby, selecting warehouse:opname:approve adds warehouse:opname:read only and no warehouse:read (AC36)", async () => {
+        test("with Gudang tertentu gfg-sby, Kustom ticks warehouse:opname:approve, which adds warehouse:opname:read only and no warehouse:read (AC36)", async () => {
             const section = await openWithOpname([MANAGE, DIVISION_MANAGE, WH_SBY]);
-            expect(screen.getByText("Gudang tertentu: Pusat SBY")).toBeDefined();
+            fireEvent.click(within(section).getByRole("radio", { name: "Kustom" }));
 
             const approveCheckbox = within(section).getByRole("checkbox", { name: /Setujui stock opname/ });
             expect(approveCheckbox.hasAttribute("disabled")).toBe(false);
@@ -439,6 +456,75 @@ describe("PermissionsDialog", () => {
             expect(sent).toContain("warehouse:opname:read");
             expect(sent).toContain("warehouse:opname:approve");
             expect(sent).not.toContain("warehouse:read");
+        });
+    });
+
+    describe("Peran Gudang with the real editor hook (BR13, BR14, AC15, AC16)", () => {
+        const HEAD_ELEVEN = ROLE_ITEMS.map((item) => item.key).filter((key) => key !== "warehouse:opname:tolerance");
+        const openRole = async (held: string[]) => {
+            const real = await vi.importActual<typeof import("@/features/rbac/role/use.permission-editor")>("@/features/rbac/role/use.permission-editor");
+            vi.mocked(usePermissionEditor).mockImplementation(real.usePermissionEditor);
+            services.catalog.mockResolvedValue(roleCatalog);
+            services.detail.mockResolvedValue({ ...role, permissions: held });
+            services.updatePermissions.mockResolvedValue({ ...role, permissions: held });
+            viewer.permissions = [MANAGE, DIVISION_MANAGE, WH_SBY, ...ROLE_ITEMS.map((item) => item.key)];
+            viewer.is_system = false;
+            renderDialog();
+            return screen.findByRole("region", { name: "Gudang" });
+        };
+        const saveButton = () => screen.getByRole("button", { name: "Simpan Hak Akses" });
+        const checked = (name: string) => screen.getByRole("radio", { name }).getAttribute("aria-checked") === "true";
+
+        test("picking Kepala Gudang with Gudang tertentu gfg-sby saves warehouse:read:gfg-sby and the eleven keys, no tolerance key (AC15)", async () => {
+            const panel = await openRole([MANAGE, DIVISION_MANAGE]);
+            fireEvent.click(within(panel).getByRole("radio", { name: "Gudang tertentu" }));
+            fireEvent.click(await within(panel).findByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }));
+            fireEvent.click(within(panel).getByRole("radio", { name: "Kepala Gudang" }));
+            expect(checked("Kepala Gudang")).toBe(true);
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+
+            fireEvent.click(saveButton());
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            const sent = (services.updatePermissions.mock.calls[0]?.[1] as { permissions: string[] }).permissions;
+            expect(sent).toEqual(expect.arrayContaining([MANAGE, DIVISION_MANAGE, WH_SBY, ...HEAD_ELEVEN]));
+            expect(sent).not.toContain("warehouse:opname:tolerance");
+            expect(sent).not.toContain("warehouse:read");
+        });
+
+        test("clearing warehouse:transfer:approve-loss from Kepala Gudang shows Kustom (AC16)", async () => {
+            const panel = await openRole([MANAGE, DIVISION_MANAGE, WH_SBY]);
+            fireEvent.click(within(panel).getByRole("radio", { name: "Kepala Gudang" }));
+            expect(checked("Kepala Gudang")).toBe(true);
+            fireEvent.click(within(panel).getByRole("radio", { name: "Kustom" }));
+            fireEvent.click(await within(panel).findByRole("checkbox", { name: /warehouse:transfer:approve-loss/ }));
+
+            await waitFor(() => expect(checked("Kustom")).toBe(true));
+            expect(checked("Kepala Gudang")).toBe(false);
+        });
+
+        test("AC51: a saved transfer send key without Warehouse access is listed as not effective, stays clearable, and Simpan accepts the Role", async () => {
+            const sendKey = "warehouse:transfer:send";
+            const panel = await openRole([MANAGE, DIVISION_MANAGE, sendKey]);
+            expect(within(panel).getByRole("alert").textContent).toBe("Izin berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: Kirim transfer. Pilih Akses Gudang lebih dulu.");
+            const sendCheckbox = within(panel).getByRole("checkbox", { name: /Kirim transfer/ });
+            expect(sendCheckbox.hasAttribute("disabled")).toBe(false);
+            expect(sendCheckbox.getAttribute("data-state")).toBe("checked");
+            expect(services.updatePermissions).not.toHaveBeenCalled();
+
+            fireEvent.click(sendCheckbox);
+            // Nothing held now: the key list hides, as in the opname case above (AC17).
+            await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Kirim transfer/ })).toBeNull());
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            fireEvent.click(saveButton());
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            const sent = (services.updatePermissions.mock.calls[0]?.[1] as { permissions: string[] }).permissions;
+            expect(sent).not.toContain(sendKey);
+            expect(sent).toEqual(expect.arrayContaining([MANAGE, DIVISION_MANAGE]));
+        });
+
+        test("an opname key held without Warehouse access is listed in the same warning (BR26)", async () => {
+            const panel = await openRole([MANAGE, DIVISION_MANAGE, "warehouse:opname:approve"]);
+            expect(within(panel).getByRole("alert").textContent).toBe("Izin berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: Setujui stock opname. Pilih Akses Gudang lebih dulu.");
         });
     });
 

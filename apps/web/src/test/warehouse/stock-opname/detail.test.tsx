@@ -12,6 +12,7 @@ import type {
     ResponseStockOpnameDTO,
     ResponseStockOpnameItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import type { WarehouseNextStepDTO } from "@erp/shared/warehouse/next-step.schema";
 
 const blockerMock = vi.hoisted(() => ({
     lastConfig: null as { disabled?: boolean } | null,
@@ -199,6 +200,39 @@ const BLIND_ITEM: ResponseStockOpnameItemDTO = {
     within_tolerance: null,
 };
 
+// One open step as the server sends it in `next_steps`. The UI shows or hides it by `can_act` only.
+function nextStep(
+    code: WarehouseNextStepDTO["code"],
+    options: {
+        canAct?: boolean;
+        reason?: WarehouseNextStepDTO["reason"];
+        peran?: WarehouseNextStepDTO["peran"];
+        warehouse?: string;
+    } = {},
+): WarehouseNextStepDTO {
+    const canAct = options.canAct ?? true;
+    const peran = options.peran ?? (code === "DECIDE" ? "Kepala Gudang" : "PJ");
+    return {
+        code,
+        label: code,
+        peran,
+        ...(peran === "PJ" ? { pj_name: "Budi PJ" } : {}),
+        warehouse: { slug: "gfg-sby", name: options.warehouse ?? "Gudang FG SBY" },
+        can_act: canAct,
+        reason: canAct ? null : (options.reason ?? "ACTOR_RULE"),
+    };
+}
+
+function cardLine(text: string): HTMLElement {
+    const line = screen.getByText(text).closest("li");
+    if (line === null) throw new Error(`Card line not found: ${text}`);
+    return line;
+}
+
+function stepStates(stepper: HTMLElement): Array<string | undefined> {
+    return Array.from(stepper.querySelectorAll("li")).map((item) => item.dataset.state);
+}
+
 function renderDetail(userId: string) {
     const store = createStore();
     const authUser: AuthUser = {
@@ -231,6 +265,8 @@ beforeEach(() => {
     blockerMock.status = "idle";
     hookMocks.opname = BASE_OPNAME;
     hookMocks.items = [BLIND_ITEM];
+    hookMocks.start.mockReset();
+    hookMocks.post.mockReset();
     hookMocks.finish.mockReset();
     hookMocks.saveCounts.mockReset();
     hookMocks.approve.mockReset();
@@ -256,6 +292,7 @@ describe("StockOpnameDetail", () => {
     });
 
     it("activates unsaved guard and blocks Selesai hitung while rows are unsaved", async () => {
+        hookMocks.opname = { ...BASE_OPNAME, next_steps: [nextStep("COUNT")] };
         renderDetail("acc-pj");
         expect(blockerMock.lastConfig?.disabled).toBe(true);
 
@@ -278,6 +315,7 @@ describe("StockOpnameDetail", () => {
             ...BASE_OPNAME,
             status: "WAITING_APPROVAL",
             summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+            next_steps: [nextStep("DECIDE", { canAct: false })],
         };
         hookMocks.items = [
             { ...BLIND_ITEM, system_qty: 20, difference: -10, difference_pct: -50, within_tolerance: false },
@@ -289,6 +327,12 @@ describe("StockOpnameDetail", () => {
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
         unmount();
 
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "WAITING_APPROVAL",
+            summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+            next_steps: [nextStep("DECIDE")],
+        };
         renderDetail("acc-approver");
         expect(screen.getByRole("button", { name: "Approve" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Kembalikan" })).toBeDefined();
@@ -296,18 +340,30 @@ describe("StockOpnameDetail", () => {
         expect(screen.getAllByText("Di luar toleransi").length).toBeGreaterThanOrEqual(2);
     });
 
-    it("disables Mulai hitung before scheduled_on with Indonesian date hint (BR7, AC9)", () => {
+    it("shows Dijadwalkan with the date and PJ name for a PLANNED opname before scheduled_on (BR7, AC9, BR21)", () => {
         hookMocks.opname = {
             ...BASE_OPNAME,
             status: "PLANNED",
             scheduled_on: "2026-11-30",
             started_at: null,
             count_month: null,
+            next_steps: [nextStep("START", { canAct: false, reason: "NOT_YET" })],
         };
         renderDetail("acc-pj");
-        const startBtn = screen.getByRole("button", { name: "Mulai hitung" });
-        expect((startBtn as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByText(/Bisa dimulai mulai/i)).toBeDefined();
+        expect(screen.getByText("Dijadwalkan 30 Nov 2026, PJ Budi PJ.")).toBeDefined();
+    });
+
+    it("shows no Mulai hitung button before scheduled_on when can_act is false (BR7, N8)", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "PLANNED",
+            scheduled_on: "2026-11-30",
+            started_at: null,
+            count_month: null,
+            next_steps: [nextStep("START", { canAct: false, reason: "NOT_YET" })],
+        };
+        renderDetail("acc-pj");
+        expect(screen.queryByRole("button", { name: "Mulai hitung" })).toBeNull();
     });
 
     it("keeps system_qty, difference, accuracy, and tolerance filter hidden for CANCELLED before first finish (BR10 extended, AC40)", () => {
@@ -347,6 +403,7 @@ describe("StockOpnameDetail", () => {
             ...BASE_OPNAME,
             status: "WAITING_APPROVAL",
             summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+            next_steps: [nextStep("DECIDE")],
         };
         hookMocks.returnOpname.mockRejectedValueOnce(
             new ApiClientError(422, "Validasi gagal", {
@@ -389,14 +446,8 @@ describe("StockOpnameDetail", () => {
 
     it("gates detail header write controls via <Can> while enforcing PJ and approver actor rules (FS01)", () => {
         const headerHandlers = {
-            unsavedCount: 0,
             pendingAction: null,
             onEditPlan: vi.fn(),
-            onStartClick: vi.fn(),
-            onFinishClick: vi.fn(),
-            onPostClick: vi.fn(),
-            onApproveClick: vi.fn(),
-            onReturnClick: vi.fn(),
             onCancelClick: vi.fn(),
         };
 
@@ -413,11 +464,9 @@ describe("StockOpnameDetail", () => {
             <StockOpnameDetailHeader
                 opname={plannedOpname}
                 isPjActor
-                isPjAccount
                 {...headerHandlers}
             />,
         );
-        expect(screen.queryByRole("button", { name: "Mulai hitung" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
         unmountNoPerm();
@@ -428,11 +477,9 @@ describe("StockOpnameDetail", () => {
             <StockOpnameDetailHeader
                 opname={plannedOpname}
                 isPjActor
-                isPjAccount
                 {...headerHandlers}
             />,
         );
-        expect(screen.getByRole("button", { name: "Mulai hitung" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Edit plan" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
         unmountWritePj();
@@ -536,6 +583,7 @@ describe("StockOpnameDetail", () => {
             status: ResponseStockOpnameDTO["status"];
             actor: string;
             permsHeld: string[];
+            stepCode: WarehouseNextStepDTO["code"];
             triggerLabel: string;
             expectedTitle: string;
             expectedBody: string;
@@ -544,6 +592,7 @@ describe("StockOpnameDetail", () => {
                 status: "PLANNED",
                 actor: "acc-pj",
                 permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                stepCode: "START",
                 triggerLabel: "Mulai hitung",
                 expectedTitle: "Mulai hitung SO-202611-00001?",
                 expectedBody: "Stok Gudang Gudang FG SBY dibekukan sampai SO diposting atau dibatalkan.",
@@ -552,6 +601,7 @@ describe("StockOpnameDetail", () => {
                 status: "COUNTING",
                 actor: "acc-pj",
                 permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                stepCode: "COUNT",
                 triggerLabel: "Selesai hitung",
                 expectedTitle: "Selesai hitung SO-202611-00001?",
                 expectedBody: "Saldo sistem dan selisih akan tampil.",
@@ -560,6 +610,7 @@ describe("StockOpnameDetail", () => {
                 status: "COUNTED",
                 actor: "acc-pj",
                 permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                stepCode: "POST",
                 triggerLabel: "Posting",
                 expectedTitle: "Posting SO-202611-00001?",
                 expectedBody: "Selisih 1 item masuk ke stok November 2026.",
@@ -568,6 +619,7 @@ describe("StockOpnameDetail", () => {
                 status: "WAITING_APPROVAL",
                 actor: "acc-approver",
                 permsHeld: ["warehouse:opname:read", "warehouse:opname:approve"],
+                stepCode: "DECIDE",
                 triggerLabel: "Approve",
                 expectedTitle: "Approve dan posting SO-202611-00001?",
                 expectedBody: "2 item di luar toleransi.",
@@ -579,6 +631,7 @@ describe("StockOpnameDetail", () => {
             hookMocks.opname = {
                 ...BASE_OPNAME,
                 status: testCase.status,
+                next_steps: [nextStep(testCase.stepCode)],
                 started_at: testCase.status === "PLANNED" ? null : BASE_OPNAME.started_at,
                 count_month: testCase.status === "PLANNED" ? null : "2026-11",
                 summary:
@@ -658,5 +711,136 @@ describe("StockOpnameDetail", () => {
         expect(screen.getByText("2,50 %")).toBeDefined();
         expect(screen.getByText("0,00 %")).toBeDefined();
         expect(screen.getByText("—")).toBeDefined();
+    });
+});
+
+describe("StockOpnameDetail card steps and stepper (N8, BR21, AC28)", () => {
+    it("AC28 reads that the approval waits for Kepala Gudang of Pusat SBY in the card Menunggu (BR21)", () => {
+        perms.held = new Set(["warehouse:opname:read"]);
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "WAITING_APPROVAL",
+            summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+            next_steps: [nextStep("DECIDE", { canAct: false, reason: "NO_PERMISSION", warehouse: "Pusat SBY" })],
+        };
+        renderDetail("acc-ani");
+        expect(screen.getByText("Menunggu: Approval oleh Kepala Gudang · Pusat SBY")).toBeDefined();
+    });
+
+    it("AC28 shows no approval action button for Ani, who holds no approve key (BR21)", () => {
+        perms.held = new Set(["warehouse:opname:read"]);
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "WAITING_APPROVAL",
+            summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+            next_steps: [nextStep("DECIDE", { canAct: false, reason: "NO_PERMISSION", warehouse: "Pusat SBY" })],
+        };
+        renderDetail("acc-ani");
+        expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kembalikan" })).toBeNull();
+    });
+
+    it("N8 moves Mulai hitung into the card and starts the count through the start action (BR7)", async () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "PLANNED",
+            started_at: null,
+            count_month: null,
+            next_steps: [nextStep("START")],
+        };
+        renderDetail("acc-pj");
+        fireEvent.click(
+            within(cardLine("Menunggu: Mulai hitung oleh PJ: Budi PJ · Gudang FG SBY")).getByRole("button", {
+                name: "Mulai hitung",
+            }),
+        );
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mulai hitung" }));
+        await waitFor(() => {
+            expect(hookMocks.start).toHaveBeenCalledWith("so-202611-00001");
+        });
+    });
+
+    it("N8 keeps Approve and Kembalikan in the card for the approver (BR18, AC28)", () => {
+        perms.held = new Set(["warehouse:opname:read", "warehouse:opname:approve"]);
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "WAITING_APPROVAL",
+            summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+            next_steps: [nextStep("DECIDE")],
+        };
+        renderDetail("acc-approver");
+        const line = cardLine("Menunggu: Approval oleh Kepala Gudang · Gudang FG SBY");
+        expect(within(line).getByRole("button", { name: "Approve" })).toBeDefined();
+        expect(within(line).getByRole("button", { name: "Kembalikan" })).toBeDefined();
+    });
+
+    it("N8 sends the card Approve through the approve action with the document slug (BR18)", async () => {
+        perms.held = new Set(["warehouse:opname:read", "warehouse:opname:approve"]);
+        hookMocks.approve.mockResolvedValueOnce(undefined);
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "WAITING_APPROVAL",
+            summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+            next_steps: [nextStep("DECIDE")],
+        };
+        renderDetail("acc-approver");
+        fireEvent.click(
+            within(cardLine("Menunggu: Approval oleh Kepala Gudang · Gudang FG SBY")).getByRole("button", {
+                name: "Approve",
+            }),
+        );
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
+        await waitFor(() => {
+            expect(hookMocks.approve).toHaveBeenCalledWith({ slug: "so-202611-00001" });
+        });
+    });
+
+    it("BR21 marks Persetujuan as dilewati on the COUNTED path and Diposting as the next step", () => {
+        hookMocks.opname = { ...BASE_OPNAME, status: "COUNTED", next_steps: [nextStep("POST")] };
+        renderDetail("acc-pj");
+        const stepper = screen.getByRole("list", { name: "Langkah stock opname" });
+        expect(stepStates(stepper)).toEqual(["done", "done", "skipped", "current"]);
+        expect(within(stepper).getByText("dilewati")).toBeDefined();
+    });
+
+    it("BR21 stops the stepper at Penghitungan with the label Dibatalkan for a cancelled opname", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "CANCELLED",
+            finished_at: null,
+            cancelled_at: new Date("2026-11-22T09:30:00Z"),
+            cancel_reason: "Salah jadwal",
+        };
+        renderDetail("acc-pj");
+        const stepper = screen.getByRole("list", { name: "Langkah stock opname" });
+        expect(stepStates(stepper)).toEqual(["done", "current", "next", "next"]);
+        expect(within(stepper).getByText("Dibatalkan")).toBeDefined();
+    });
+
+    it("BR21 shows the final text Stock opname diposting for a POSTED opname without an approval decision", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "POSTED",
+            finished_at: new Date("2026-11-22T09:30:00Z"),
+            posted_at: new Date("2026-11-22T09:45:00Z"),
+            decisions: [],
+        };
+        renderDetail("acc-pj");
+        expect(screen.getByText("Stock opname diposting.")).toBeDefined();
+        const stepper = screen.getByRole("list", { name: "Langkah stock opname" });
+        expect(stepStates(stepper)).toEqual(["done", "done", "skipped", "current"]);
+    });
+
+    it("N8 keeps Edit plan and Batalkan in the header of a PLANNED opname", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "PLANNED",
+            started_at: null,
+            count_month: null,
+            next_steps: [nextStep("START")],
+        };
+        renderDetail("acc-pj");
+        expect(screen.getByRole("button", { name: "Edit plan" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
     });
 });

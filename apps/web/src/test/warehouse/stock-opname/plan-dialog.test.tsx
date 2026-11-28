@@ -109,14 +109,23 @@ const EXISTING_OPNAME: ResponseStockOpnameDTO = {
     decisions: [],
 };
 
-function renderDialog(opname?: ResponseStockOpnameDTO | null, open = true) {
+function renderDialog(
+    opname?: ResponseStockOpnameDTO | null,
+    open = true,
+    fixedWarehouse: { slug: string; name: string } | null = null,
+) {
     const store = createStore();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onOpenChange = vi.fn();
     const result = render(
         <JotaiProvider store={store}>
             <QueryClientProvider client={qc}>
-                <StockOpnamePlanDialog open={open} onOpenChange={onOpenChange} opname={opname ?? null} />
+                <StockOpnamePlanDialog
+                    open={open}
+                    onOpenChange={onOpenChange}
+                    opname={opname ?? null}
+                    fixedWarehouse={fixedWarehouse}
+                />
             </QueryClientProvider>
         </JotaiProvider>,
     );
@@ -184,6 +193,29 @@ describe("StockOpnamePlanDialog", () => {
         const warehouseTrigger = screen.getByRole("combobox", { name: /gudang/i });
         expect((warehouseTrigger as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText(/3,5\s*%/)).toBeDefined();
+    });
+
+    it("fixes the Gudang to the Warehouse of the Detail page and sends it without a choice (N9, AC29)", async () => {
+        createMock.mockResolvedValueOnce({ slug: "so-202611-00002" });
+        renderDialog(null, true, { slug: "gfg-sby", name: "Gudang FG SBY" });
+
+        const warehouse = screen.getByRole("combobox", { name: /gudang/i }) as HTMLButtonElement;
+        expect(warehouse.disabled).toBe(true);
+        expect(warehouse.textContent).toContain("Gudang FG SBY");
+
+        fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
+        fireEvent.click(await screen.findByText("Budi Santoso"));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ warehouse_slug: "gfg-sby", pj_account_id: "acc-1" }));
+        });
+    });
+
+    it("keeps the Gudang choice open when no Warehouse is fixed (N9, existing callers)", () => {
+        renderDialog(null, true);
+        const warehouse = screen.getByRole("combobox", { name: /gudang/i }) as HTMLButtonElement;
+        expect(warehouse.disabled).toBe(false);
     });
 
     it("gates pj-options and warehouse queries when dialog is closed (FS01, FD10)", () => {

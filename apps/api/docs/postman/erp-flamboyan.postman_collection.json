@@ -3583,6 +3583,47 @@
               "response": []
             },
             {
+              "name": "List Transfers (Perlu Tindakan Saya)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer?status_group=my_tasks&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer"
+                  ],
+                  "query": [
+                    {
+                      "key": "status_group",
+                      "value": "my_tasks"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "Slice 2 (ux-flow C4): transfers whose next step the token's account can take now. Response: group_counts.my_tasks; each row next_steps (can_act steps only). Permission warehouse:transfer:read."
+              },
+              "response": []
+            },
+            {
               "name": "Warehouse Options",
               "request": {
                 "method": "GET",
@@ -4804,6 +4845,86 @@
               }
             },
             {
+              "name": "List (Perlu Tindakan Saya)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname?view=my_tasks&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock-opname"
+                  ],
+                  "query": [
+                    {
+                      "key": "view",
+                      "value": "my_tasks"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Slice 2 (ux-flow C6): opnames whose next step the account can take now; view=active gives COUNTING, COUNTED, WAITING_APPROVAL. Response: view_counts.my_tasks; rows next_steps. Permission warehouse:opname:read."
+              },
+              "response": []
+            },
+            {
+              "name": "List (active, one Warehouse)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/stock-opname?warehouse={{warehouse_slug}}&view=active&take=1",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "stock-opname"
+                  ],
+                  "query": [
+                    {
+                      "key": "warehouse",
+                      "value": "{{warehouse_slug}}"
+                    },
+                    {
+                      "key": "view",
+                      "value": "active"
+                    },
+                    {
+                      "key": "take",
+                      "value": "1"
+                    }
+                  ]
+                },
+                "description": "Slice 2 (ux-flow C6, tab Stock Opname of Detail Gudang): the active opname of one Warehouse."
+              },
+              "response": []
+            },
+            {
               "name": "PJ Options",
               "request": {
                 "method": "GET",
@@ -5318,6 +5439,34 @@
               }
             }
           ]
+        },
+        {
+          "name": "My Tasks Count (badge)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/warehouse/my-tasks/count",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "warehouse",
+                "my-tasks",
+                "count"
+              ]
+            },
+            "description": "Slice 2 (ux-flow C8): menu badge counts. Permission warehouse:transfer:read or warehouse:opname:read (requireAnyPerm); `transfer` only with transfer read, `opname` only with opname read. 429 above 30 requests per 60 s."
+          },
+          "response": []
         }
       ]
     },

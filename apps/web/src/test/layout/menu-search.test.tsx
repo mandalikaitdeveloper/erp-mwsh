@@ -28,6 +28,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
     hasAny: (keys: string[]) => state.permissions === null || keys.some(key => state.permissions?.includes(key)),
 }) }));
+vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({ useMyTasksCount: () => ({ transfer: null, opname: null, status: "pending" }) }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: (enabled: boolean) => {
     mocks.settings(enabled); return { data: { fg_forecast_active: state.fgActive } };
 } }));

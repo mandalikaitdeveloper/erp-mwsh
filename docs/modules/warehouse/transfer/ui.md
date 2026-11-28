@@ -79,7 +79,7 @@ wire values.
 
 ```wireframe
 Sidebar @sidebar | Transfer Stok @primary | Buat Transfer Stok @primary
-Semua (n) | Draf (n) | Disiapkan (n) | Menunggu Persetujuan (n) | Siap Kirim (n) | Dalam Perjalanan (n) | Selesai (n) | Dibatalkan (n)
+Perlu Tindakan Saya (n) | Semua (n) | Draf (n) | Disiapkan (n) | Menunggu Persetujuan (n) | Siap Kirim (n) | Dalam Perjalanan (n) | Selesai (n) | Dibatalkan (n)
 Cari nomor transfer | Semua Jenis | Semua Gudang Asal | Semua Gudang Tujuan | Atur Ulang @muted
 Transfer Stok (n) | Muat Ulang @muted | Pengaturan Kolom @muted
 Nomor | Jenis | Gudang Asal | Gudang Tujuan | Status | Selisih Terbuka | Tanggal @table
@@ -322,6 +322,9 @@ flowchart LR
 ```
 
 ### Role permission editor — scope "Gudang — Transfer Stok"
+
+Superseded 2026-11-29 by [ux-flow](../ux-flow/ui.md) slice 2: the steps below are gone; the panel "Gudang" holds
+Cakupan, Level, and "Peran Gudang". AC51 keeps its warning there. The text below is history.
 
 Floorplan: section of the editor dialog (existing). A header block "Langkah pemberian akses"
 comes above the existing action list of the scope. It changes no other panel.

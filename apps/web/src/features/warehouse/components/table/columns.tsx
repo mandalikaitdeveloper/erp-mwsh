@@ -1,5 +1,6 @@
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ParseDate, cn, formatNumber } from "@/lib/utils";
@@ -42,8 +43,13 @@ export const WarehouseColumns = ({ sortBy, sortOrder, onSort, showActiveTransfer
         header: () => <SortableHeader label="GUDANG" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
         cell: ({ row }) => (
             <div className="flex min-w-0 flex-col">
-                <Link to="/warehouse/$slug" params={{ slug: row.original.slug }} className="text-sm font-bold leading-tight text-foreground hover:text-primary hover:underline">
+                <Link
+                    to="/warehouse/$slug"
+                    params={{ slug: row.original.slug }}
+                    className="inline-flex items-center gap-1 text-sm font-bold leading-tight text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+                >
                     {row.original.name}
+                    <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
                 </Link>
                 <span className="font-mono text-[10px] text-muted-foreground">{row.original.slug}</span>
             </div>

@@ -32,6 +32,9 @@ middleware, dan test yang relevan tersedia.
 | Transfer Stok | Dokumen pemindahan stok RM atau FG dari satu Warehouse ke Warehouse lain: draft, packing list, siapkan, persetujuan, kirim, terima, selisih (`docs/modules/warehouse/transfer/`). |
 | Dalam Perjalanan | Gudang sistem (`stock_role` `IN_TRANSIT`) yang menampung stok antara Kirim dan Terima; tidak bisa dipilih atau diubah user (ADR 0009). |
 | Selisih | Jumlah terkirim yang belum diterima, dikembalikan, atau dicatat hilang pada satu baris Transfer Stok. |
+| Peran Gudang | Preset izin Transfer Stok dan Stock Opname per Jabatan di editor Role: "Lihat saja", "Staf Gudang", "Kepala Gudang", atau "Kustom". Preset hanya memilih key; cakupan gudang tetap dari panel "Gudang" (`docs/modules/warehouse/ux-flow/`). |
+| Perlu Tindakan Saya | Tab pertama Transfer Stok dan Stock Opname: dokumen yang langkah berikutnya bisa diambil user sekarang (key, cakupan gudang, aturan aktor). Jumlahnya tampil sebagai badge menu (`docs/modules/warehouse/ux-flow/`). |
+| Menunggu | Kartu di detail Transfer Stok dan Stock Opname yang menyebut langkah berikutnya, Peran Gudang yang mengambilnya, dan gudangnya; tombol tampil bila user bisa bertindak, selain itu alasannya (`docs/modules/warehouse/ux-flow/`). |
 | Dipasok dari | Relasi master antar Warehouse: Warehouse B "dipasok dari" Warehouse A. Sisi A menyebutnya "Gudang yang Dipasok". Tujuan Transfer Stok wajib dipasok dari gudang asal. Relasi ini terpisah dari pasokan Outlet (`docs/modules/warehouse/supply/`). Hanya sisi gudang pemasok ("Gudang yang Dipasok") yang mengubahnya. Pasokan Outlet ("Outlet yang Disuplai") juga diatur di Detail Gudang; Outlet baru memilih satu "Gudang Pemasok Utama" (`docs/modules/warehouse/ux-flow/`). |
 | Outlet | Unit/lokasi operasional yang memiliki domain tersendiri. |
 | Supplier | Pihak pemasok yang digunakan oleh proses purchase. |

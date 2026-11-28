@@ -46,6 +46,9 @@ The Warehouse slug `stock-opname` is reserved (data.md → Data rules), so no Wa
 
 ### List `/warehouse/stock-opname`
 
+Revised 2026-11-29 by [ux-flow](../ux-flow/ui.md) slice 2: tabs "Perlu Tindakan Saya" and "Semua" above the filters, the column
+"Langkah Berikutnya", and the button "Rencanakan Opname".
+
 Task: a planner, PJ, or approver finds the opnames of its Warehouses and opens one; daily to
 monthly. Floorplan: list report. Loading mode: paged, 25 per page (user, Q16).
 
@@ -92,6 +95,9 @@ Batal @muted | Simpan @primary
 | Simpan | – | create `POST /api/app/warehouse/stock-opname` with `idempotency_key` per dialog open; edit `PUT /api/app/warehouse/stock-opname/:slug`; 422 → field, 409 → error toast | `warehouse:opname:write` | AC3, AC4, AC6 |
 
 ### Detail `/warehouse/stock-opname/$slug`
+
+Revised 2026-11-29 by [ux-flow](../ux-flow/ui.md) slice 2: a stepper and the card "Menunggu" below the header hold the step
+buttons (Mulai hitung, Selesai hitung, Posting, Approve, Kembalikan); the header keeps Edit plan and Batalkan.
 
 Task: the PJ runs one opname from start to posting; the approver decides it. Floorplan: object
 page. One layout for every status; the status selects the header actions and the item columns.
@@ -165,6 +171,8 @@ Batal @muted | Terapkan @primary
 
 ### Warehouse detail `/warehouse/$slug` (changed)
 
+Revised 2026-11-29 by [ux-flow](../ux-flow/ui.md) slice 2: the tab "Stock Opname" (BR22).
+
 The header gets one line "Toleransi SO: <n> %" for a `STANDARD` Warehouse. The action "Ubah
 toleransi" sits next to it.
 
@@ -180,6 +188,9 @@ links, and every link to them leave the app (BR25, AC35). A bookmarked URL shows
 not-found page. Adjust and reject stay.
 
 ### Role permission editor (changed)
+
+Revised 2026-11-29 by [ux-flow](../ux-flow/ui.md) slice 2: the opname keys are part of "Peran Gudang" in the panel "Gudang";
+`warehouse:opname:tolerance` is set only through "Kustom".
 
 The four keys show as one group "Stock Opname". The group uses the generic level control of the
 RBAC editor: Lihat = `warehouse:opname:read`, Kelola = `+ warehouse:opname:write`, Penuh =
@@ -224,6 +235,8 @@ lets the administrator untick one key of a level (AC33).
 | list | `status` | Status | all |
 | list | `stock_period` | Periode stok | all |
 | list | `page` | pager | 1 |
+| list | `view` | tabs "Perlu Tindakan Saya" (`my_tasks`) and "Semua" (no value) (ux-flow slice 2) | none; the menu link adds `my_tasks` while its badge shows |
+| Detail Gudang, tab Stock Opname | `opname_page` | history pager (ux-flow slice 2) | 1 |
 | detail | `search`, `outside_only`, `uncounted_only` | item filters | empty, false, false |
 
 ## Forms
