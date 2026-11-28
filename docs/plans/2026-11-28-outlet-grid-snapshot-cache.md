@@ -47,6 +47,7 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | move to main | – | claude:claude-opus-5-5 | `bd1e3215d` (staging) → `origin/main` `d0e15518c` | `git rebase --onto origin/main bd1e3215d`; `git branch -m hotfix/outlet-grid-snapshot-cache` (flow §2.0.2 item 5) | 0 | The user changed the target to `main` during T2. Only the two plan commits moved. Item 4 checks: same commits 0, same patches 0. The outlet code is identical on `main` and `staging` (`git diff origin/main origin/staging -- apps/api/src/lib/outlet-json-storage.ts apps/api/src/modules/application/outlet …` empty), so the T2 before run stays valid |
 | T2 before | T2 | claude:claude-opus-5-5 | `1537178a7` (staging base, outlet code = main) | `bench:large -- --size 5000000 --cases outlet-grid --levels 1,10,25 --no-explain --out /tmp/outlet-grid-cache/before` (VPS-profile instance, Redis 6380 index 7) | 0 | Grid p50/p95: c=1 56.7/62.8 ms, c=10 551.5/663.4 ms, c=25 1,333.6/1,534.6 ms; 0% errors; integrity 0 `not ok` |
+| T1 | T1 | claude:claude-opus-5-5 | `998b078fb` → T1 commit | `bun run --cwd apps/api test src/test/outlet/ src/test/forecast/`; `bun run --cwd apps/api typecheck`; `check:conventions` | 0 | RED: export missing (file fails to load). GREEN: 1,920 pass; typecheck 0 errors; conventions 0 error. L009 mutation: with the cache lookup disabled, 2 of the 6 new tests fail (same-object, LRU); restored, 10 pass. A forced cast (`as OutletUploadRowDTO[]`) was replaced by an in-place `Object.freeze`. Worktree databases recreated on the `main` schema after the move |
 
 ## Record
 

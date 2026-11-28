@@ -1,10 +1,11 @@
-import { expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { readBoundedFile, replaceJsonFile } from "../../../lib/atomic-json-file.js";
 import { parseSnapshot, ACTIVE_JSON_MAX_BYTES } from "../../../modules/application/outlet/view/view.shared.js";
+import { clearOutletSnapshotCache, OUTLET_SNAPSHOT_CACHE_LIMIT } from "../../../lib/outlet-json-storage.js";
 
 test("bounded file reader detects missing, oversize and complete atomic replacements", async () => {
     const dir = await mkdtemp(join(tmpdir(), "outlet-snapshot-"));
@@ -64,4 +65,59 @@ test("period snapshot reader returns null only for absent files and fails closed
         if (previous === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR; else process.env.OUTLET_JSON_STORAGE_DIR = previous;
         await rm(dir, { recursive: true, force: true });
     }
+});
+
+describe("snapshot cache per revision (#518)", () => {
+    const fileFor = (quantity: number, month = 4) => Buffer.from(JSON.stringify([
+        { outlet_code: "O", product_code: "P", date: `2026-${String(month).padStart(2, "0")}-01`, quantity },
+    ]));
+    beforeEach(() => { clearOutletSnapshotCache(); });
+
+    test("the same bytes return the same validated snapshot", () => {
+        const first = parseSnapshot(fileFor(1), 2026, 4);
+
+        expect(parseSnapshot(fileFor(1), 2026, 4)).toBe(first);
+    });
+
+    test("other bytes parse again and get their own revision", () => {
+        const first = parseSnapshot(fileFor(1), 2026, 4);
+
+        const second = parseSnapshot(fileFor(2), 2026, 4);
+
+        expect(second).not.toBe(first);
+        expect(second.rows[0]?.quantity).toBe(2);
+        expect(second.revision).not.toBe(first.revision);
+    });
+
+    test("cached bytes of one period never pass the check of another period", () => {
+        parseSnapshot(fileFor(1, 4), 2026, 4);
+
+        expect(() => parseSnapshot(fileFor(1, 4), 2026, 5)).toThrow();
+    });
+
+    test("invalid bytes throw on every read and are not cached", () => {
+        const bad = Buffer.from(JSON.stringify([{ outlet_code: "O", product_code: "P", date: "2026-04-01", quantity: -1 }]));
+
+        expect(() => parseSnapshot(bad, 2026, 4)).toThrow();
+        expect(() => parseSnapshot(bad, 2026, 4)).toThrow();
+    });
+
+    test("the cache keeps the most recently used entries up to its limit", () => {
+        const snapshots = Array.from({ length: OUTLET_SNAPSHOT_CACHE_LIMIT }, (_, i) => parseSnapshot(fileFor(i + 1), 2026, 4));
+        const [first, second] = [snapshots[0]!, snapshots[1]!];
+        expect(parseSnapshot(fileFor(1), 2026, 4)).toBe(first);
+
+        parseSnapshot(fileFor(999), 2026, 4);
+
+        expect(parseSnapshot(fileFor(1), 2026, 4)).toBe(first);
+        expect(parseSnapshot(fileFor(2), 2026, 4)).not.toBe(second);
+    });
+
+    test("a shared snapshot is frozen, so no caller can change it", () => {
+        const snapshot = parseSnapshot(fileFor(1), 2026, 4);
+
+        expect(Object.isFrozen(snapshot)).toBe(true);
+        expect(Object.isFrozen(snapshot.rows)).toBe(true);
+        expect(Object.isFrozen(snapshot.rows[0]!)).toBe(true);
+    });
 });
