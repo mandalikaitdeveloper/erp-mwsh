@@ -1,0 +1,64 @@
+# Plan: html-notranslate
+
+Date: 2026-11-28 · Branch: `hotfix/html-notranslate` (flow §2.0) · Tier: Bug · Job: hotfix
+Modules: `-` (app shell, `apps/web/src/app/__root.tsx`)
+
+## Brief
+
+- Goal: stop the crash "Failed to execute 'removeChild' on 'Node'" on the product list and other screens.
+- Expected result: the browser does not offer or run page translation, and React keeps control of the DOM.
+- Non-goals: support for machine translation of the UI; a change to any feature screen.
+
+## Design
+
+- Symptom: on `/inventory/fg` (Daftar Produk) the screen goes blank with `NotFoundError: Failed to
+  execute 'removeChild' on 'Node': The node to be removed is not a child of this node.` The user saw
+  the text in Indonesian. Chrome always writes DOMException text in English, so the page text was translated.
+- Trigger (reproduced, 2026-11-28): log in, open `/inventory/fg`, replace each text node with
+  `<font><font>text</font></font>` (what Google Translate does), click the tab `Discontinue`.
+  React throws in `removeChildFromContainer` and the route error boundary replaces the screen.
+  Without the simulated translation, 18 interactions on the same screen give no error.
+- Root cause: `apps/web/src/app/__root.tsx:50` sets `<html lang="en">` while the UI text is Indonesian.
+  Chrome detects a language mismatch and offers or auto-runs translation. The translator moves the text
+  nodes that React owns, so a later React delete or update fails.
+- Expected result source: the user report (the screen must not crash); `docs/DESIGN.md` sets Indonesian UI text.
+- Scope (sweep of 20 list screens, 2026-11-28): no error without translation. With the simulated
+  translation, `/inventory/rm/stock` and `/forecast` also throw the same error. Source scan of
+  `apps/web/src`: no `dangerouslySetInnerHTML`, no `createPortal`, no text writes; direct DOM calls
+  touch only own download links, print windows, and pin CSS variables. The cause is global, not one module.
+- Fix: set `lang="id"` and `translate="no"` on `<html>`, and add `<meta name="google" content="notranslate">`
+  to the root `head`. Chrome and Google Translate skip a page with these markers.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | route (root shell) | `apps/web/src/app/__root.tsx`, `apps/web/src/test/layout/root-notranslate.test.ts` | `frontend-route` | `bun run --cwd apps/web test:logic src/test/layout/root-notranslate.test.ts` (fails first); live check on `/inventory/fg`: the `html` element has `lang="id"` and `translate="no"` | – |
+
+## Execution Context
+
+- Plan approved: user, 2026-11-28 (Plan stop, flow §5)
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: claude:opus-5-5 (this session; the user approved without naming another executor)
+- Code reviewer: codex:gpt-6-luna medium
+- Review cap: 2 (hotfix)
+- Finish: stop before push (default)
+- Team mode: solo
+- Positions: SA=n/a; ARC=solo; BE=n/a; FE=solo; QA=n/a
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| repro | T1 | claude:opus-5-5 | 0a758556e → – | Playwright on `localhost:3001/inventory/fg` with simulated translation | error | `NotFoundError ... removeChildFromContainer`, route error boundary |
+| RED | T1 | claude:opus-5-5 | 0a758556e → – | `bun run --cwd apps/web test:logic src/test/layout/root-notranslate.test.ts` | 1 | 3 failed (lang, translate, meta) |
+
+## Record
+
+Bug only: the `bug-fix` report goes here at the end.
+
+QA report: n/a — solo mode, hotfix
+
+Lessons: <pending>
