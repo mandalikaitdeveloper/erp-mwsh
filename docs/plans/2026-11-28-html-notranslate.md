@@ -54,6 +54,8 @@ Modules: `-` (app shell, `apps/web/src/app/__root.tsx`)
 |---|---|---|---|---|---|---|
 | repro | T1 | claude:opus-5-5 | 0a758556e → – | Playwright on `localhost:3001/inventory/fg` with simulated translation | error | `NotFoundError ... removeChildFromContainer`, route error boundary |
 | RED | T1 | claude:opus-5-5 | 0a758556e → – | `bun run --cwd apps/web test:logic src/test/layout/root-notranslate.test.ts` | 1 | 3 failed (lang, translate, meta) |
+| GREEN | T1 | claude:opus-5-5 | – → T1 commit | same test; `test:logic src/test/layout`; `tsc --noEmit` | 0 | 3/3; 219/219; tsc clean |
+| live | T1 | claude:opus-5-5 | T1 commit | vite dev :3011, `/inventory/fg`, tab Discontinue | 0 | `lang=id`, `translate=no`, meta `notranslate`, no page error; no lesson |
 
 ## Record
 
