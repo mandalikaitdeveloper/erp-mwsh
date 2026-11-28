@@ -59,6 +59,15 @@ vi.mock("@/features/warehouse/stock/components/stock-section", () => ({
 
 vi.mock("@/features/warehouse/transfer/transfer.service", () => ({ list: transferList, detail: vi.fn(), printData: vi.fn(), warehouseOptions: vi.fn(), itemOptions: vi.fn() }));
 
+// The tab content is tested in warehouse-opname-section.test.tsx; here only the tab rules and the mount.
+const opnameSectionMounts = vi.hoisted(() => vi.fn());
+vi.mock("@/features/warehouse/stock-opname/components/warehouse-opname-section", () => ({
+    WarehouseOpnameSection: (props: { warehouse: { slug: string } }) => {
+        opnameSectionMounts(props.warehouse.slug);
+        return <div data-testid="opname-section">Opname section</div>;
+    },
+}));
+
 import * as warehouseService from "@/features/warehouse/warehouse.service";
 import { PERMISSIONS } from "@/shared/permissions";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
@@ -103,6 +112,7 @@ beforeEach(() => {
     vi.mocked(warehouseService.detail).mockReset();
     perms.held = null;
     sectionProps.last = null;
+    opnameSectionMounts.mockReset();
     onTabChange.mockReset();
     transferList.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {}, group_counts: { draft: 0, preparing: 0, pending_approval: 0, ready_to_send: 0, in_transit: 0, completed: 0, cancelled: 0 } });
 });
@@ -125,7 +135,7 @@ describe("WarehouseDetail", () => {
         expect(screen.getByText("Aktif")).toBeDefined();
         expect(screen.getByText("Peran Stok")).toBeDefined();
         expect(screen.getByText("Standard")).toBeDefined();
-        expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Stok", "Transfer Stok", "Jaringan Pasokan", "Informasi"]);
+        expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Stok", "Transfer Stok", "Stock Opname", "Jaringan Pasokan", "Informasi"]);
         expect(screen.getByRole("tab", { name: "Stok" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.getByTestId("stock-section")).toBeDefined();
     });
@@ -274,6 +284,34 @@ describe("WarehouseDetail", () => {
         expect(screen.getByText("Dalam Perjalanan")).toBeDefined();
         fireEvent.mouseDown(screen.getByRole("tab", { name: /Masuk/ }));
         expect(await screen.findByText("Belum ada transfer masuk ke gudang ini.")).toBeDefined();
+    });
+
+    it("opens the tab Stock Opname with its section for a holder of warehouse:opname:read (AC29)", async () => {
+        perms.held = new Set([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.opnameRead]);
+        renderDetail(BASE_WAREHOUSE, "opname");
+        expect(await screen.findByTestId("opname-section")).toBeDefined();
+        expect(screen.getByRole("tab", { name: "Stock Opname" }).getAttribute("aria-selected")).toBe("true");
+        expect(opnameSectionMounts).toHaveBeenCalledWith(BASE_WAREHOUSE.slug);
+    });
+
+    it("hides the tab Stock Opname for a Warehouse in the trash (AC29)", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByRole("tab", { name: "Jaringan Pasokan" })).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Stock Opname" })).toBeNull();
+    });
+
+    it("hides the tab Stock Opname for a QC_INCOMING Warehouse (AC29)", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" });
+        expect(await screen.findByRole("tab", { name: "Jaringan Pasokan" })).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Stock Opname" })).toBeNull();
+    });
+
+    it("hides the tab Stock Opname without warehouse:opname:read and does not mount its section (AC29)", async () => {
+        perms.held = new Set([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.stockRead, PERMISSIONS.warehouse.transferRead]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByRole("tab", { name: "Jaringan Pasokan" })).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Stock Opname" })).toBeNull();
+        expect(opnameSectionMounts).not.toHaveBeenCalled();
     });
 
     it("hides Ubah and Hapus with only Warehouse keys and every master key (AC7, AC9)", async () => {
