@@ -1,0 +1,123 @@
+# Plan: clear the R005 and inline-enum baselines
+
+Date: 2026-11-29 · Branch: `refactor/schema-baselines` (flow §2.0) · Tier: Standard · Job: refactor
+Modules: `-` (contract hygiene across `packages/shared`) · Issue: #550 (milestone #46) · Lesson: L348
+
+## Change brief
+
+#536 made the H01 gates see `@erp/shared`. The existing hits sit in two baseline allowlists:
+`packages/shared/scripts/conventions/r005-baseline.ts` (3 mechanical derivatives) and
+`scripts/parity/allowlist.ts` → `INLINE_ENUM_BASELINE` (18 inline Prisma enum copies in 13 entries).
+This job removes every entry that has a fix. Each removal is in the same commit as its fix, and a
+stale entry fails the gate, so the gate proves each removal.
+
+The wire stays the same. Every changed schema accepts and returns the same values as before.
+Exported names that `apps/api` and `apps/web` import stay, so neither app changes.
+
+Non-goals: the `zPaginated` migration (#537). Any shape change of a request or response.
+
+Module docs: no delta. No module behavior, endpoint, screen, or data changes (`feature-design`
+Standard delta is empty). `docs/modules/forecast/anchor-group/{api,data}.md` name the Prisma enums
+only, and they stay correct.
+
+## Discovery
+
+Codebase findings (`docs/conventions/discovery.md` §2), 2026-11-29, `origin/staging` `f77ac85ba`:
+
+| # | Finding | Source |
+|---|---|---|
+| F1 | `ResponseSignOffSummarySchema` is `ResponseSignOffSchema.omit({...})` and has one consumer: `sign_off` in the approvers response of the same file. No app imports the schema or `ResponseSignOffSummaryDTO`. | `packages/shared/src/forecast/sign-off/sign-off.schema.ts:158-193`; grep `apps/` 0 hits |
+| F2 | `UpdateOutletSchema` already has a shape difference (`.extend({ type: optional })`, no create default). Only its DTO is `Partial<Omit<RequestOutletDTO, …>>`. `RequestOutletDTO` is a manual type because `z.preprocess` leaks `unknown` into `z.input`. Consumers: API controller, service, service test. | `outlet.schema.ts:13-44`; `apps/api/.../outlet/outlet.{controller,service}.ts`, `apps/api/src/test/outlet/outlet.service.test.ts:194` |
+| F3 | `UpdateWarehouseSchema` is `.partial().extend(...)` and passes. Only `UpdateWarehouseDTO = Partial<RequestWarehouseDTO> & {…}` is a hit. Consumers: API controller, service; web service and hook. | `warehouse.schema.ts:55,93`; `apps/web/src/features/warehouse/{warehouse.service,use.warehouse}.ts` |
+| F4 | `enums.ts` has no array for `RMWorkOrderStatus`, `RmPlanningGroup`, `RMWorkOrderChangeType`. `normalizeName` pairs a PascalCase array with the Prisma enum of the same name. | `packages/shared/src/enums.ts`; `scripts/parity/enum-parity.ts:16` |
+| F5 | Arrays already exist for `ITEM_TYPE`, `STATUS`, `SupplierCurrency`, `GENDER`, `SupplierSource`. | `enums.ts:5-13` |
+| F6 | `po.schema.discount-enum.frozen.ts:21` copies `PurchaseChargeTreatment` on purpose: a frozen compat contract must keep its own values when the live enum changes. | the file header, `INLINE_ENUM_BASELINE[0]` reason |
+
+Rules (BR) and examples (AC):
+
+| BR | Rule | AC |
+|---|---|---|
+| BR1 | No exported mechanical derivative in `@erp/shared` (H01 Iron Law). A projection keeps one source: its consumer derives it inline. | AC1: `r005-baseline.ts` holds 0 entries and `bun run --cwd packages/shared gate` exits 0. AC2: a planted `export const XSchema = YSchema.omit({...})` still fails the gate (the gate is not weakened). |
+| BR2 | A request DTO that is not a mechanical derivative lists its fields (manual type, same as `RequestOutletDTO`), or uses `z.input`/`z.infer` of its own schema. | AC3: `UpdateOutletDTO` and `UpdateWarehouseDTO` keep their names and accept the same fields; `apps/api` and `apps/web` typecheck without an edit. |
+| BR3 | A Prisma enum that a wire schema uses has its array in `enums.ts`; wire schemas use that array, never a literal copy. | AC4: `INLINE_ENUM_BASELINE` holds only the frozen entry and `bun scripts/check-parity.ts --strict` exits 0. AC5: a planted `z.enum(["DRAFT","APPROVED"])` still fails parity. |
+| BR4 | A frozen compat copy keeps its own literal values. | AC6: the frozen entry stays, with a reason that says it is permanent (not debt). |
+| BR5 | The wire does not change. | AC7: every existing `packages/shared`, `apps/api`, and `apps/web` test passes unchanged; the shared schema tests of outlet, warehouse supply, and sign-off pass. |
+
+Decisions taken without a stop (user: "kerjakan semuanya sampai bersih", autonomous run approved 2026-11-29):
+
+- N1 (F1): inline `ResponseSignOffSchema.omit({...})` at the `sign_off` field and delete the
+  unused `ResponseSignOffSummarySchema` and `ResponseSignOffSummaryDTO` exports. Reason: one source
+  for the fields; an explicit copy would drift. A plain `z.object` copy was rejected for that reason.
+- N2 (F2, F3): write `UpdateOutletDTO` and `UpdateWarehouseDTO` as explicit field lists, like
+  `RequestOutletDTO` and `RequestWarehouseDTO` in the same files. Reason: `z.input` gives `unknown`
+  through `z.preprocess`; names stay, so no app changes.
+- N3 (F6): keep the frozen entry. Reword its reason and the list header: frozen compat copies are
+  permanent exceptions, every other entry is debt.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1 | Discovery above; Ready passed (autonomous approval) | ARC (Mikael), same session |
+| ARC | Mikael | T2–T5 | Contract commits with the shared gate and parity green; records | QA (Mikael), same session |
+| BE | n/a | – | No `apps/api` change (AC3) | – |
+| FE | n/a | – | No `apps/web` change (AC3) | – |
+| QA | Mikael | T6–T7 | CODE review `APPROVED`, QA report PASS | User (end stop) |
+
+Boundary questions (`docs/team.md` → Position boundary): one holder holds every position; the
+user chose an autonomous run, so this session continues at each boundary and records it here.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → Discovery | `feature-discovery` | – | BR/AC rows above; Ready recorded in the ledger | – |
+| T2 | contract | ARC | shared contract | `packages/shared/src/enums.ts`, the 11 shared files of `INLINE_ENUM_BASELINE` except the frozen one, `scripts/parity/allowlist.ts` | `backend-dev-flow`, `backend-testing` | H01, L348 | Plant first: delete one baseline entry → `bun scripts/check-parity.ts --strict` exits 1 (stale-or-hit proof). Then fix: `bun scripts/check-parity.ts --strict` exit 0; `bun run --cwd packages/shared gate`; `bun test packages/shared/src`; plant `z.enum(["DRAFT","APPROVED"])` in one wire schema → parity exits 1, revert (AC5) | T1 |
+| T3 | contract | ARC | shared contract | `packages/shared/src/forecast/sign-off/sign-off.schema.ts`, `packages/shared/src/outlet/outlet.schema.ts`, `packages/shared/src/warehouse/warehouse.schema.ts`, `packages/shared/scripts/conventions/r005-baseline.ts` | `backend-dev-flow`, `backend-testing` | H01, R005 | `bun run --cwd packages/shared gate` exit 0 with an empty baseline; `bun test packages/shared/src/outlet packages/shared/src/warehouse packages/shared/src/forecast/sign-off`; plant `export const PlantSchema = ResponseSignOffSchema.omit({ stage: true })` → gate exits 1, revert (AC2); `bun run --cwd apps/api build` then `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (AC3) | T2 |
+| T4 | contract | ARC | self-review | – | `backend-security-review` | – | Ledger row `self-review ARC`: diff is wire-neutral (each replaced literal equals its array; each DTO lists the same fields as before) | T3 |
+| T5 | docs | ARC | records | `.agents/skills/backend-dev-flow/references/rules/api.md` (H01 baseline sentence), this plan | `module-documentation` | – | H01 text says the R005 baseline is empty and the parity baseline holds only frozen compat copies | T4 |
+| T6 | qa | QA | review | `docs/reviews/2026-11-29-schema-baselines-code-r<n>.md`, `docs/qa/2026-11-29-schema-baselines.md` | `backend-code-review` | – | CODE review `APPROVED` (codex gpt-6-luna medium, slices ≤5 files); QA report: BB = gate and test runs per AC, WB = one row per BR with `path:line` | T5 |
+| T7 | qa | QA | hand-off | – | none (hand-off) | – | `branch-finish`: verify on the final commit, push, PR → `staging` | T6 |
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet-5-5 (Orca worker, ARC) | `refactor/schema-baselines` (main checkout) | `packages/shared/src/`, `packages/shared/scripts/conventions/r005-baseline.ts`, `scripts/parity/allowlist.ts` | `apps/`, `scripts/` other than the allowlist, `.agents/` |
+| docs, qa | this session (claude:opus-5-5) | same | this plan, `.agents/skills/backend-dev-flow/references/rules/api.md`, `docs/reviews/`, `docs/qa/` | `apps/`, `packages/` |
+
+## Execution Context
+
+- Plan approved: user, 2026-11-29 — autonomous run to PR push ("kerjakan semuanya sampai bersih";
+  Ready and start bundle approved up front, AskUserQuestion answer)
+- Execution mode: 1 (Full execution)
+- Transport: orca (worker-start from this session)
+- Orchestrator: this session (claude:opus-5-5)
+- Doc author: claude:opus-5-5
+- Doc reviewer: codex:gpt-6-luna medium (combined DESIGN+PLAN, slices ≤5 files)
+- Main executor (contract): claude:sonnet-5-5 (user choice)
+- Parallel executors: `be = none; fe = none` (no `apps/` change). User choice for tracks that
+  exist in #537: be = opencode:deepseek high, fe = claude:haiku high
+- Per-position fields: `SA executor = claude:opus-5-5; Contract executor = claude:sonnet-5-5; be run shape = n/a; fe run shape = n/a; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: codex:gpt-6-luna medium
+- Review cap: 3
+- Finish: push + PR → `staging` (autonomous run)
+- GitHub tracking: yes (issue #550, milestone #46)
+- Team mode: team (`docs/team.md` at `origin/staging`)
+- Positions: `SA=Mikael; ARC=Mikael; BE=n/a; FE=n/a; QA=Mikael`
+- QA report: `docs/qa/2026-11-29-schema-baselines.md`
+- Contract SHA: `PENDING`
+- Base commit: `f77ac85ba`
+- Environment per track: contract = no database (shared tests and gates only)
+
+## GitHub
+
+- Milestone: #46 `schema-contract-followups`
+- Issues: #550
+- Branch cleanup: auto-delete off; ask after merge
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T1 | claude:opus-5-5 | `f77ac85ba` → plan commit | discovery greps above | 0 | Every BR has an AC; AC2 and AC5 are negative cases. Ready: autonomous approval |
