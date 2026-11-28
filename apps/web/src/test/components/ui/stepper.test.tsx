@@ -62,4 +62,23 @@ describe("Stepper", () => {
         expect(screen.getAllByRole("listitem")[1]?.getAttribute("aria-current")).toBe("step");
         expect(screen.getAllByRole("button")).toHaveLength(3);
     });
+
+    it("A4: renders a skipped step with the text dilewati and never as a button", () => {
+        render(<Stepper steps={STEPS} current={2} skipped={[1]} onStepSelect={vi.fn()} />);
+
+        const items = screen.getAllByRole("listitem");
+        expect(items[1]?.getAttribute("data-state")).toBe("skipped");
+        expect(items[1]?.textContent).toContain("FG Baru");
+        expect(items[1]?.textContent).toContain("dilewati");
+        expect(screen.queryByRole("button", { name: /FG Baru/ })).toBeNull();
+    });
+
+    it("A4 and N6: renders the stopped step with the stopped label in place of its own label", () => {
+        render(<Stepper steps={STEPS} current={2} stoppedLabel="Dibatalkan" />);
+
+        const item = screen.getAllByRole("listitem")[2];
+        expect(item?.getAttribute("aria-current")).toBe("step");
+        expect(item?.textContent).toContain("Dibatalkan");
+        expect(item?.textContent).not.toContain("BOM");
+    });
 });
