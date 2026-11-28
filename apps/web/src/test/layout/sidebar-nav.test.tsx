@@ -5,10 +5,13 @@ import type { AnchorHTMLAttributes } from "react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false, approvalEnabled: true, approvalReady: true, pending: 0 as number | null }));
+const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false, approvalEnabled: true, approvalReady: true, pending: 0 as number | null, myTasks: { transfer: null, opname: null } as { transfer: number | null; opname: number | null } }));
 vi.mock("@/features/purchase/po/use.po", () => ({
     usePurchaseSettings: () => ({ poApprovalEnabled: state.approvalEnabled, isReady: state.approvalReady, isLoading: false, isError: false, refetch: vi.fn() }),
     usePendingApprovalCount: (enabled: boolean) => ({ count: enabled && state.pending !== null ? state.pending : null, status: state.pending === null ? "pending" : "success" }),
+}));
+vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({
+    useMyTasksCount: () => ({ ...state.myTasks, status: state.myTasks.transfer === null && state.myTasks.opname === null ? "pending" : "success" }),
 }));
 vi.mock("@/features/me/sso/use.sso", () => ({ useSsoApps: () => ({ apps: [], isLoading: false, isError: false }), useActionSso: vi.fn() }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: { fg_forecast_active: state.fgActive } }) }));
@@ -102,6 +105,39 @@ describe("purchase navigation after the old category routes redirect to /purchas
         render(<SidebarNav />);
         const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
         expect(current.map((link) => link.getAttribute("href"))).toEqual(["/purchase/po"]);
+    });
+});
+
+describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
+    const readBoth = () => { state.permissions = [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead]; };
+    const renderOpenGudang = () => {
+        render(<SidebarNav />);
+        fireEvent.click(screen.getByRole("button", { name: /^Gudang$/ }));
+    };
+    it("AC22 shows the badge 1 on Transfer Stok", () => {
+        readBoth();
+        state.myTasks = { transfer: 1, opname: null };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Transfer Stok/ }).textContent).toContain("1");
+    });
+    it("AC22 shows no badge on Transfer Stok at count 0", () => {
+        readBoth();
+        state.myTasks = { transfer: 0, opname: 0 };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Transfer Stok/ }).textContent).toBe("Transfer Stok");
+    });
+    it("AC22 shows no badge while the count loads or fails", () => {
+        readBoth();
+        state.myTasks = { transfer: null, opname: null };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Transfer Stok/ }).textContent).toBe("Transfer Stok");
+        expect(screen.getByRole("link", { name: /Stock Opname/ }).textContent).toBe("Stock Opname");
+    });
+    it("AC22 shows the opname count on Stock Opname", () => {
+        readBoth();
+        state.myTasks = { transfer: null, opname: 2 };
+        renderOpenGudang();
+        expect(screen.getByRole("link", { name: /Stock Opname/ }).textContent).toContain("2");
     });
 });
 

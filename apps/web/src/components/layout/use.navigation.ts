@@ -4,10 +4,11 @@ import { actAsCanStartAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { useMyTasksCount } from "@/features/warehouse/my-tasks/use.my-tasks";
 import { usePendingApprovalCount, usePurchaseSettings } from "@/features/purchase/po/use.po";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { ACCOUNT_MENU_ITEMS } from "./account-menu.config";
-import { applyApprovalInbox, filterSidebarGroups, filterSidebarItems, SIDEBAR_GROUPS } from "./sidebar.config";
+import { applyApprovalInbox, applyMyTasksBadges, filterSidebarGroups, filterSidebarItems, SIDEBAR_GROUPS } from "./sidebar.config";
 
 /** Keep shell navigation on the same permission and settings snapshot. */
 export function useNavigation() {
@@ -18,15 +19,17 @@ export function useNavigation() {
     const approvalActive = approvalReady && poApprovalEnabled;
     const canStartActAs = useAtomValue(actAsCanStartAtom) === true;
     const { count: pendingCount } = usePendingApprovalCount(hasAny(anyPurchaseApprovePermission()));
+    // BR17: the count query runs only with both read keys (plan T19).
+    const myTasks = useMyTasksCount(hasAny([PERMISSIONS.warehouse.transferRead]) && hasAny([PERMISSIONS.warehouse.opnameRead]));
 
     return useMemo(() => {
         const can = (perm: PermissionKey | PermissionKey[]) =>
             hasAny(Array.isArray(perm) ? perm : [perm]);
         return {
-            sidebarGroups: applyApprovalInbox(filterSidebarGroups(SIDEBAR_GROUPS, can, fgForecastActive, { canStartActAs, holdsScoped: hasScoped }), {
+            sidebarGroups: applyMyTasksBadges(applyApprovalInbox(filterSidebarGroups(SIDEBAR_GROUPS, can, fgForecastActive, { canStartActAs, holdsScoped: hasScoped }), {
                 approvalActive, pendingCount,
-            }),
+            }), { transfer: myTasks.transfer, opname: myTasks.opname }),
             accountItems: filterSidebarItems(ACCOUNT_MENU_ITEMS, can),
         };
-    }, [hasAny, hasScoped,fgForecastActive, approvalActive, pendingCount, canStartActAs]);
+    }, [hasAny, hasScoped,fgForecastActive, approvalActive, pendingCount, canStartActAs, myTasks.transfer, myTasks.opname]);
 }

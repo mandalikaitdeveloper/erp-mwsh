@@ -22,6 +22,7 @@ import {
     type ResponseStockOpnameCountsPreviewDTO,
     type ResponseStockOpnameDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { STOCK_OPNAME_KEY, STOCK_OPNAME_LIST_TAKE, stockOpnameQueries } from "./stock-opname.queries";
 import * as stockOpnameService from "./stock-opname.service";
 
@@ -166,7 +167,11 @@ export function useFormStockOpname(open?: boolean) {
     const qc = useQueryClient();
     const { key: idempotencyKey, resetKey: resetIdempotencyKey, resolveKey } = useIdempotencyKey(open);
 
-    const invalidate = () => qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+    const invalidate = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
+        ]);
 
     const create = useMutation<
         ResponseStockOpnameDTO,
@@ -218,6 +223,7 @@ export function useFormStockOpnameTolerance() {
             void Promise.all([
                 qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" }),
                 qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+                qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
             ]);
         },
     });
@@ -232,10 +238,15 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
     const postKey = useIdempotencyKey(options?.postOpen);
     const approveKey = useIdempotencyKey(options?.approveOpen);
 
-    const invalidateOpname = () => qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+    const invalidateOpname = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
+        ]);
     const invalidateAfterPost = () =>
         Promise.all([
             qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" }),
             qc.invalidateQueries({ queryKey: ["warehouse-stock"], type: "all" }),
             qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
             qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }),

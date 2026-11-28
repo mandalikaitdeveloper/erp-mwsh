@@ -9,8 +9,14 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ fgActive: undefined as boolean | undefined, approvalEnabled: false, approvalReady: true, pending: null as number | null }));
-const mocks = vi.hoisted(() => ({ settings: vi.fn(), purchase: vi.fn(), pending: vi.fn() }));
+const state = vi.hoisted(() => ({
+    fgActive: undefined as boolean | undefined, approvalEnabled: false, approvalReady: true, pending: null as number | null,
+    myTasks: { transfer: null, opname: null } as { transfer: number | null; opname: number | null },
+}));
+const mocks = vi.hoisted(() => ({ settings: vi.fn(), purchase: vi.fn(), pending: vi.fn(), myTasks: vi.fn() }));
+vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({
+    useMyTasksCount: (enabled: boolean) => { mocks.myTasks(enabled); return { ...state.myTasks, status: "success" }; },
+}));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: (enabled: boolean) => {
     mocks.settings(enabled);
     return { data: state.fgActive === undefined ? undefined : { fg_forecast_active: state.fgActive } };
@@ -36,7 +42,28 @@ function leaves(items: SidebarItemConfig[]): SidebarItemConfig[] {
     return items.flatMap(item => item.items ? leaves(item.items) : item.url ? [item] : []);
 }
 
-beforeEach(() => { vi.clearAllMocks(); state.fgActive = undefined; state.approvalEnabled = false; state.approvalReady = true; state.pending = null; });
+beforeEach(() => { vi.clearAllMocks(); state.fgActive = undefined; state.approvalEnabled = false; state.approvalReady = true; state.pending = null; state.myTasks = { transfer: null, opname: null }; });
+
+describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
+    const bothReadKeys = [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead];
+
+    it("BR17 asks for the count only when the actor holds both read keys", () => {
+        setup(user(bothReadKeys));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(true);
+    });
+
+    it("BR17 keeps the count query off when the actor holds only the transfer read key", () => {
+        setup(user([PERMISSIONS.warehouse.transferRead]));
+        expect(mocks.myTasks).toHaveBeenLastCalledWith(false);
+    });
+
+    it("AC22 puts the count 1 as the badge of Transfer Stok in the shell navigation", () => {
+        state.myTasks = { transfer: 1, opname: null };
+        const { result } = setup(user(bothReadKeys));
+        const transfer = leaves(result.current.sidebarGroups.flatMap(group => group.items)).find(item => item.title === "Transfer Stok");
+        expect(transfer?.badge).toBe(1);
+    });
+});
 
 describe("shared navigation visibility", () => {
     it("keeps own-account links and gates existing setting queries", () => {

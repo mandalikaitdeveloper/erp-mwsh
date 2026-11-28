@@ -780,6 +780,33 @@ export function applyApprovalInbox(
     .filter((group) => group.items.some((i) => i.url || i.items?.length));
 }
 
+const WAREHOUSE_TRANSFER_URL = "/warehouse/transfer";
+const WAREHOUSE_STOCK_OPNAME_URL = "/warehouse/stock-opname";
+
+/** Counts of "Perlu Tindakan Saya" (BR17). `null` means no value: loading, failed, or no read key. */
+export interface MyTasksBadgeCounts {
+  transfer: number | null;
+  opname: number | null;
+}
+
+/**
+ * Badges of "Transfer Stok" and "Stock Opname" (BR17, AC22). A count above zero is the badge.
+ * Zero, `null`, and every other item stay unchanged. The PO inbox badge uses `applyApprovalInbox`.
+ */
+export function applyMyTasksBadges(groups: SidebarGroupConfig[], counts: MyTasksBadgeCounts): SidebarGroupConfig[] {
+  const countFor = (item: SidebarItemConfig): number | null => {
+    if (item.url === WAREHOUSE_TRANSFER_URL) return counts.transfer;
+    if (item.url === WAREHOUSE_STOCK_OPNAME_URL) return counts.opname;
+    return null;
+  };
+  const withBadge = (item: SidebarItemConfig): SidebarItemConfig => {
+    const count = countFor(item);
+    const badged = count !== null && count > 0 ? { ...item, badge: count } : item;
+    return badged.items ? { ...badged, items: badged.items.map(withBadge) } : badged;
+  };
+  return groups.map((group) => ({ ...group, items: group.items.map(withBadge) }));
+}
+
 /** Apply `filterSidebarItems` across every group, dropping any that empty out. */
 export function filterSidebarGroups(
   groups: SidebarGroupConfig[],
