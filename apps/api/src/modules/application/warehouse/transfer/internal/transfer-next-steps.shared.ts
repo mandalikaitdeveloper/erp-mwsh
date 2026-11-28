@@ -3,6 +3,10 @@ import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepReasonEnumDTO } from "@erp/shared/warehouse/next-step.schema";
 import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
 import { freeQty, scopeOfActor, slugInScope, type TransferActor, type TransferSide } from "./transfer.shared.js";
+import { logger } from "../../../../../lib/logger.js";
+
+/** The most free-difference ids that one list or badge call holds (S22, D10). Above it, RECEIVE is missing for the rest. */
+const FREE_DIFFERENCE_ID_LIMIT = 5000;
 
 // Next steps of one transfer (docs/modules/warehouse/ux-flow/flow.md → Next steps, BR16, N3). One table gives the steps
 // of one document for one actor (`transferNextSteps`), and the same conditions in Prisma `where` form (`myTasksWhere`).
@@ -155,8 +159,15 @@ export function transferNextSteps(s: NextStepSnapshot, actor: NextStepActor): Wa
 /**
  * The ids of IN_TRANSIT transfers with a line whose free difference is above 0 (the T6 condition), limited to the
  * destination Warehouses in the actor's scope (RECEIVE is a destination step, SEC-1). One query. An empty scope returns [].
+ * The ids are capped at `limit` in id order (S22, D10). Above the cap the function logs one warning, and RECEIVE is
+ * missing for the transfers past the cap. The list and the count still answer 200.
  */
-export async function freeDifferenceTransferIds(client: Prisma.DefaultPrismaClient, scope: WarehouseScopeOfKeys): Promise<string[]> {
+export async function freeDifferenceTransferIds(
+    client: Prisma.DefaultPrismaClient,
+    scope: WarehouseScopeOfKeys,
+    actorId: string,
+    limit = FREE_DIFFERENCE_ID_LIMIT,
+): Promise<string[]> {
     if (!scope.all && scope.slugs.length === 0) return [];
     const warehouseScope = scope.all ? Prisma.empty : Prisma.sql`AND w.slug IN (${Prisma.join(scope.slugs)})`;
     const rows = await client.$queryRaw<Array<{ id: string }>>`
@@ -167,8 +178,11 @@ export async function freeDifferenceTransferIds(client: Prisma.DefaultPrismaClie
         WHERE t.status = 'IN_TRANSIT'
           AND i.sent_qty - i.received_qty - i.returned_qty - i.lost_qty - i.pending_qty > 0
           ${warehouseScope}
+        ORDER BY t.id
+        LIMIT ${limit + 1}
     `;
-    return rows.map((row) => row.id);
+    if (rows.length > limit) logger.warn("free-difference ids cut at the limit", { actor_id: actorId, limit });
+    return rows.slice(0, limit).map((row) => row.id);
 }
 
 /**
@@ -177,7 +191,7 @@ export async function freeDifferenceTransferIds(client: Prisma.DefaultPrismaClie
  */
 export async function myTasksWhere(client: Prisma.DefaultPrismaClient, actor: NextStepActor): Promise<Prisma.StockTransferWhereInput> {
     const scope = scopeOfActor(actor);
-    const freeDifferenceIds = hasKey(actor, P.transferReceive) ? await freeDifferenceTransferIds(client, scope) : [];
+    const freeDifferenceIds = hasKey(actor, P.transferReceive) ? await freeDifferenceTransferIds(client, scope, actor.id) : [];
     const branches: Prisma.StockTransferWhereInput[] = [];
     for (const step of STEPS) {
         if (!hasKey(actor, step.key)) continue;

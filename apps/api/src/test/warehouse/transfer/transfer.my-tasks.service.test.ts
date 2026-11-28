@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { logger } from "../../../lib/logger.js";
 import { detail, list } from "../../../modules/application/warehouse/transfer/transfer.service.js";
 import { QueryStockTransferSchema, type ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import type { TransferActor } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
@@ -255,7 +256,7 @@ describe("SEC-1: the free-difference ids keep only the actor's Warehouse scope (
         const toSby = await transfers.send(outside.slug, { idempotency_key: key() }, A.sysB);
         expect(toSby.status).toBe("IN_TRANSIT");
 
-        const ids = await freeDifferenceTransferIds(prisma, scopeOfActor(A.citra));
+        const ids = await freeDifferenceTransferIds(prisma, scopeOfActor(A.citra), A.citra.id);
         expect(ids).toContain(await idOf(toBdg.slug));
         expect(ids).not.toContain(await idOf(toSby.slug));
     });
@@ -266,13 +267,39 @@ describe("SEC-1: the free-difference ids keep only the actor's Warehouse scope (
         await transfers.approveSend(outside.slug, { idempotency_key: key() }, A.sysB);
         await transfers.send(outside.slug, { idempotency_key: key() }, A.sysB);
 
-        const ids = await freeDifferenceTransferIds(prisma, scopeOfActor(A.sysA));
+        const ids = await freeDifferenceTransferIds(prisma, scopeOfActor(A.sysA), A.sysA.id);
         expect(ids).toContain(await idOf(toBdg.slug));
         expect(ids).toContain(await idOf(outside.slug));
     });
 
     test("an actor with an empty Warehouse scope gets [] without a query", async () => {
         const noQuery = { $queryRaw: () => { throw new Error("no query expected for an empty scope"); } } as unknown as Prisma.DefaultPrismaClient;
-        expect(await freeDifferenceTransferIds(noQuery, { all: false, slugs: [] })).toEqual([]);
+        expect(await freeDifferenceTransferIds(noQuery, { all: false, slugs: [] }, A.citra.id)).toEqual([]);
+    });
+});
+
+describe("FREE_DIFFERENCE_ID_LIMIT: the free-difference ids are bounded (S22, D10)", () => {
+    const idOf = async (slug: string) => (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
+
+    test("a limit of 1 keeps one id, logs one warning, and the my_tasks list still succeeds", async () => {
+        const first = await inTransit(A.ani, A.budi, A.ani);
+        const second = await inTransit(A.ani, A.budi, A.ani);
+        const candidates = [await idOf(first.slug), await idOf(second.slug)];
+        const warn = spyOn(logger, "warn");
+        warn.mockClear();
+        try {
+            const ids = await freeDifferenceTransferIds(prisma, scopeOfActor(A.dedi), A.dedi.id, 1);
+
+            expect(ids).toHaveLength(1);
+            expect(ids.every((id) => candidates.includes(id))).toBe(true);
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn).toHaveBeenCalledWith("free-difference ids cut at the limit", { actor_id: A.dedi.id, limit: 1 });
+
+            // The default limit covers two transfers: the list shows both and logs nothing more.
+            expect(await tasksOf(A.dedi)).toEqual([first.slug, second.slug].sort());
+            expect(warn).toHaveBeenCalledTimes(1);
+        } finally {
+            warn.mockRestore();
+        }
     });
 });
