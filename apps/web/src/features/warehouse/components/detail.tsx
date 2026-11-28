@@ -16,6 +16,7 @@ import {
 import { WarehouseStockSection } from "../stock/components/stock-section";
 import { StockOpnameToleranceDialog } from "../stock-opname/components/tolerance-dialog";
 import { WarehouseTransferSection } from "../transfer/components/warehouse-transfer-section";
+import { WarehouseOpnameSection } from "../stock-opname/components/warehouse-opname-section";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WarehouseDetailHeader } from "./detail-header";
 import { WarehouseNetworkSection } from "./warehouse-network-section";
@@ -29,10 +30,13 @@ interface Props {
     /** Active tab from the URL; a missing or hidden tab falls back to the first visible tab. */
     tab?: WarehouseDetailTab;
     onTabChange: (tab: WarehouseDetailTab) => void;
+    /** History page of the tab Stock Opname, from the URL (`opname_page`). */
+    opnamePage: number;
+    onOpnamePageChange: (page: number) => void;
 }
 
 // Object page (floorplans.md): header with key facts, then one tab per section.
-export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onTabChange }: Props) {
+export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onTabChange, opnamePage, onOpnamePageChange }: Props) {
     const navigate = useNavigate();
     const permissions = usePermissions();
     const { warehouse, isLoading } = useWarehouse(undefined, slug);
@@ -47,6 +51,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onT
     const tabs = visibleWarehouseDetailTabs(warehouse, {
         stockRead: permissions.has(PERMISSIONS.warehouse.stockRead),
         transferRead: permissions.has(PERMISSIONS.warehouse.transferRead),
+        opnameRead: permissions.has(PERMISSIONS.warehouse.opnameRead),
     });
     const activeTab = resolveWarehouseDetailTab(tab, tabs);
 
@@ -84,6 +89,11 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onT
                 {tabs.includes("transfer") && (
                     <TabsContent value="transfer">
                         <WarehouseTransferSection warehouse={warehouse} />
+                    </TabsContent>
+                )}
+                {tabs.includes("opname") && (
+                    <TabsContent value="opname">
+                        <WarehouseOpnameSection warehouse={warehouse} opnamePage={opnamePage} onOpnamePageChange={onOpnamePageChange} />
                     </TabsContent>
                 )}
                 <TabsContent value="network" className="flex flex-col gap-3">

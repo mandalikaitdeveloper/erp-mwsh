@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { parseWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { warehouseAccessKeys, type WarehouseAccessChoice, type WarehouseLevel, type WarehouseScope } from "@erp/shared/rbac/warehouse-access";
+import type { WarehouseRole, WarehouseRoleMatch } from "@erp/shared/rbac/warehouse-roles";
+import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
 import type { PermissionScope } from "../../permission/permission-scopes";
+import { SEGMENT_ACTIVE, WarehouseRoleControl } from "./warehouse-role-control";
 
 const SCOPES: ReadonlyArray<{ value: WarehouseScope; label: string }> = [
     { value: "none", label: "Tidak ada akses" },
@@ -20,7 +23,6 @@ const LEVELS: ReadonlyArray<{ value: WarehouseLevel; label: string; line: string
 
 const MASTER_HINT = "Kelola master hanya untuk cakupan Semua gudang.";
 const MASTER_HINT_ID = "warehouse-access-master-hint";
-const SEGMENT_ACTIVE = "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground";
 
 type Props = {
     scope: PermissionScope;
@@ -33,10 +35,18 @@ type Props = {
     onChange: (change: Partial<WarehouseAccessChoice>) => void;
     /** BR15: false for a key the actor cannot grant; the backend refuses it on save. */
     delegable: (key: string) => boolean;
+    /** Peran Gudang (BR13, BR14): the selection, its Peran, and the catalog that names the twelve keys. */
+    selected: ReadonlySet<string>;
+    role: WarehouseRoleMatch | null;
+    catalog: readonly ResponsePermissionItemDTO[];
+    /** AC17: Cakupan "Tidak ada akses" disables Peran Gudang; a held key can still be cleared. */
+    roleDisabled: boolean;
+    onRole: (role: WarehouseRole) => void;
+    onToggleKey: (key: string) => void;
 };
 
-/** Panel "Gudang" of the Role permission editor: two choices, Cakupan and Level, build the `warehouse:*` keys (BR16). */
-export function WarehouseAccessPanel({ scope, choice, adjusted, incomplete, onChange, delegable }: Props) {
+/** Panel "Gudang" of the Role permission editor: Cakupan and Level build the `warehouse:*` keys (BR16); Peran Gudang sets the twelve keys (BR13). */
+export function WarehouseAccessPanel({ scope, choice, adjusted, incomplete, onChange, delegable, selected, role, catalog, roleDisabled, onRole, onToggleKey }: Props) {
     const warehouses = scope.items.filter((item) => parseWarehouseReadKey(item.key) !== null);
     const specific = choice.scope === "specific";
     // Static keys of the choice (Semua gudang, stock, master) the actor may not grant. Warehouse keys show on their checkbox.
@@ -136,6 +146,16 @@ export function WarehouseAccessPanel({ scope, choice, adjusted, incomplete, onCh
                         ))}
                     </ul>
                 </div>
+
+                <WarehouseRoleControl
+                    role={role}
+                    selected={selected}
+                    catalog={catalog}
+                    disabled={roleDisabled}
+                    delegable={delegable}
+                    onPreset={onRole}
+                    onToggleKey={onToggleKey}
+                />
 
                 {blockedStatic.length > 0 && (
                     <ul className="flex flex-col gap-0.5 text-[10px]">

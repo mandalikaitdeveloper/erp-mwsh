@@ -416,6 +416,56 @@ describe("usePermissionEditor warehouse access (BR16-BR18, AC32-AC36)", () => {
     });
 });
 
+describe("usePermissionEditor Peran Gudang (BR13, BR14, AC15, AC16)", () => {
+    const TWELVE = [...WAREHOUSE_ACCESS_REQUIRED_KEYS];
+    const HEAD_ELEVEN = TWELVE.filter((key) => key !== "warehouse:opname:tolerance");
+    const catalog = ["a", "drp:warehouse:read", "warehouse:read", "warehouse:stock:read", "warehouse:read:gfg-sby", ...TWELVE];
+    const ready = async (permissions: string[]) => {
+        const held = makeRole("r1", permissions);
+        catalogMock.mockReset().mockResolvedValue(catalog.map((key) => ({ key, description: key, module: key.split(":")[0] })));
+        detailMock.mockReset().mockResolvedValue(held);
+        mutateMock.mockReset();
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: held }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        return hook.result;
+    };
+    const savedKeys = () => (mutateMock.mock.calls[0]?.[0] as { body: { permissions: string[] } }).body.permissions;
+
+    test("picking Kepala Gudang with Cakupan gfg-sby saves warehouse:read:gfg-sby and the eleven keys, no tolerance key (AC15)", async () => {
+        const result = await ready(["a"]);
+        act(() => result.current.setWarehouseAccess({ scope: "specific", slugs: ["gfg-sby"] }));
+        act(() => result.current.setWarehouseRole("head"));
+        act(() => result.current.save());
+        expect([...savedKeys()].sort()).toEqual(["a", "warehouse:read:gfg-sby", ...HEAD_ELEVEN].sort());
+        expect(savedKeys()).not.toContain("warehouse:opname:tolerance");
+    });
+
+    test("a preset replaces the earlier preset keys and keeps the Cakupan key (BR14)", async () => {
+        const result = await ready(["a", "warehouse:read:gfg-sby"]);
+        act(() => result.current.setWarehouseRole("staff"));
+        act(() => result.current.setWarehouseRole("view"));
+        expect(result.current.selected).toEqual(new Set(["a", "warehouse:read:gfg-sby", "warehouse:transfer:read", "warehouse:opname:read"]));
+    });
+
+    test("clearing warehouse:transfer:approve-loss from Kepala Gudang shows Kustom (AC16)", async () => {
+        const result = await ready(["a"]);
+        act(() => result.current.setWarehouseRole("head"));
+        expect(result.current.warehouseRole).toBe("head");
+        act(() => result.current.toggleKey("warehouse:transfer:approve-loss"));
+        expect(result.current.warehouseRole).toBe("custom");
+    });
+
+    test("a Role with only warehouse:transfer:read and warehouse:opname:read shows Lihat saja (AC16)", async () => {
+        const result = await ready(["a", "warehouse:transfer:read", "warehouse:opname:read"]);
+        expect(result.current.warehouseRole).toBe("view");
+    });
+
+    test("a Role without any Peran Gudang key shows no Peran (AC16)", async () => {
+        const result = await ready(["a", "warehouse:read:gfg-sby"]);
+        expect(result.current.warehouseRole).toBeNull();
+    });
+});
+
 describe("usePermissionEditor with satellite app items (sso-multi-app T14)", () => {
     const app = { code: "ecommerce", name: "E-commerce" };
     const appRole = makeRole("r9", ["ecommerce:old:read"]);

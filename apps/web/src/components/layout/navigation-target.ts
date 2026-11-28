@@ -12,6 +12,7 @@ export function navigationTarget(item: SidebarItemConfig, pathname: string, sear
         to: item.url,
         search: item.rmPlanningGroup !== undefined
             ? rmPlanningNavigation(pathname, search, item.rmPlanningGroup)
-            : item.url === "/forecast/recipe" ? recipeForecastHandoff(pathname, search) : undefined,
+            : item.url === "/forecast/recipe" ? recipeForecastHandoff(pathname, search)
+            : item.badge !== undefined ? item.badgeSearch : undefined,
     };
 }

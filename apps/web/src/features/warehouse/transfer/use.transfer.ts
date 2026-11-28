@@ -18,6 +18,7 @@ import type { QueryStockTransferWarehouseOptionDTO, ResponseStockTransferDTO } f
 import { errorAtom, notificationAtom } from "@/shared/store";
 import * as transferService from "./transfer.service";
 import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
+import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -114,6 +115,7 @@ function useTransferAction<T extends IdempotentBody>(
       pending.current = null;
       setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
+      await queryClient.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" });
       if (postsStock) await Promise.all([
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock"] : ["inventory.fg.stock"], type: "all" }),
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock.summary"] : ["inventory.fg.stock.summary"], type: "all" }),
@@ -151,6 +153,7 @@ export function useActionTransferSubmitCreated() {
       pending.current = null;
       setNotification({ title: "Transfer Stok", message: "Transfer diajukan" });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
+      await queryClient.invalidateQueries({ queryKey: warehouseMyTasksKeys.all, type: "all" });
     },
     onError: (error) => { if (![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal mengajukan transfer" }); },
   });

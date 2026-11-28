@@ -4,6 +4,7 @@ import { Provider, createStore } from "jotai";
 import { createElement, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({ useMyTasksCount: () => ({ transfer: null, opname: null, status: "pending" }) }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: undefined }) }));
 vi.mock("@/features/purchase/po/use.po", () => ({
   usePurchaseSettings: () => ({ poApprovalEnabled: false }),

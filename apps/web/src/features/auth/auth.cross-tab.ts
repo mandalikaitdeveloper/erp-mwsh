@@ -5,6 +5,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
+import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
+import { STOCK_OPNAME_KEY } from "@/features/warehouse/stock-opname/stock-opname.queries";
+import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import { endSessionForAccountChange } from "./auth.refresh-lock";
@@ -26,6 +29,10 @@ export const removePersonalCaches = (qc: QueryClient): void => {
   qc.removeQueries({ queryKey: ["me.address"] });
   qc.removeQueries({ queryKey: [ACT_AS_KEY] });
   qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
+  // F4: the warehouse lists and the menu badge count depend on the account's permissions and scope.
+  qc.removeQueries({ queryKey: warehouseMyTasksKeys.all });
+  qc.removeQueries({ queryKey: warehouseTransferKeys.all });
+  qc.removeQueries({ queryKey: [STOCK_OPNAME_KEY] });
 };
 
 /** Returns the signal when the data has the exact shape of one, else null. */

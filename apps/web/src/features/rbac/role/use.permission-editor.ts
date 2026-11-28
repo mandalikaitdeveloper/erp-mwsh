@@ -4,12 +4,14 @@ import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { warehouseAccessChoiceOf, type WarehouseAccessChoice, type WarehouseLevel, type WarehouseScope } from "@erp/shared/rbac/warehouse-access";
+import { warehouseRoleOf, type WarehouseRole } from "@erp/shared/rbac/warehouse-roles";
 import { permissionQueries } from "../permission/permission.queries";
 import { roleQueries } from "./role.queries";
 import { useFormRole } from "./use.role";
 import {
     applyScopeLevel,
     applyWarehouseAccessWithDependents,
+    applyWarehouseRole,
     buildPermissionMeta,
     clearWithDependents,
     normalizeWarehouseAccess,
@@ -105,6 +107,8 @@ export function usePermissionEditor({
         return { scope: warehouseDraft.scope, level: warehouseDraft.level, slugs: [] };
     }, [selected, warehouseDraft]);
     const warehouseIncomplete = warehouseChoice.scope === "specific" && warehouseChoice.slugs.length === 0;
+    // BR14: the Peran Gudang of the held keys, "custom" for a set that matches no preset, null for none.
+    const warehouseRole = useMemo(() => warehouseRoleOf(selected), [selected]);
     // BR16 rule 2: Kelola master needs Semua gudang, so a change to Gudang tertentu lowers the level.
     const setWarehouseAccess = useCallback((change: Partial<WarehouseAccessChoice>) => {
         const merged = { ...warehouseChoice, ...change };
@@ -122,6 +126,11 @@ export function usePermissionEditor({
         setWarehouseDraft({ scope: next.scope, level: next.level });
         setAutoAdded([]);
     }, [selected, warehouseChoice]);
+    // BR13, BR14: a preset replaces the twelve governed keys; the Cakupan and Level keys stay as they are.
+    const setWarehouseRole = useCallback((role: WarehouseRole) => {
+        setSelected((current) => applyWarehouseRole(current, role));
+        setAutoAdded([]);
+    }, []);
     // Bulk changes add prerequisites too (BR3, code review §B r1 F1).
     const toggleScope = useCallback((keys: readonly string[]) => {
         const result = withPrerequisites(selected, togglePermissionScope(selected, keys), meta);
@@ -230,6 +239,8 @@ export function usePermissionEditor({
         retry,
         warehouseChoice,
         setWarehouseAccess,
+        warehouseRole,
+        setWarehouseRole,
         warehouseIncomplete,
         // The BR18 mark: keys the save removes, minus the ones the administrator selected again.
         warehouseAdjusted: warehouseAdjusted.filter((key) => !selected.has(key)),

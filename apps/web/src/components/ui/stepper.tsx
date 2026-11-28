@@ -14,12 +14,18 @@ export interface StepperProps extends Omit<React.ComponentProps<"ol">, "children
     current: number;
     /** Makes the done steps buttons. A next step is never selectable. */
     onStepSelect?: (index: number) => void;
+    /** Zero-based indexes of steps the process skipped. Each shows "dilewati" and is never a button. */
+    skipped?: readonly number[];
+    /** Replaces the label of the current step when the process stopped there, for example "Dibatalkan". */
+    stoppedLabel?: string;
 }
 
-type StepState = "done" | "current" | "next";
+type StepState = "done" | "current" | "next" | "skipped";
 
-const stateOf = (index: number, current: number): StepState =>
-    index < current ? "done" : index === current ? "current" : "next";
+const stateOf = (index: number, current: number, skipped: readonly number[]): StepState => {
+    if (index !== current && skipped.includes(index)) return "skipped";
+    return index < current ? "done" : index === current ? "current" : "next";
+};
 
 function StepMarker({ index, state }: { index: number; state: StepState }) {
     return (
@@ -30,6 +36,7 @@ function StepMarker({ index, state }: { index: number; state: StepState }) {
                 state === "current" && "border-2 border-primary bg-primary text-primary-foreground",
                 state === "done" && "bg-success text-success-foreground",
                 state === "next" && "bg-muted text-muted-foreground",
+                state === "skipped" && "border border-dashed border-muted-foreground text-muted-foreground",
             )}
         >
             {state === "done" ? <Check className="size-4" /> : index + 1}
@@ -37,30 +44,35 @@ function StepMarker({ index, state }: { index: number; state: StepState }) {
     );
 }
 
-function StepLabel({ label, state }: { label: string; state: StepState }) {
+function StepLabel({ label, state, stopped }: { label: string; state: StepState; stopped: boolean }) {
     return (
         <span
             className={cn(
                 "text-[10px] font-bold uppercase tracking-widest",
                 state === "current" ? "text-primary" : "text-muted-foreground",
+                stopped && "text-destructive",
             )}
         >
             {label}
             {state === "done" && <span className="sr-only"> (Selesai)</span>}
+            {state === "skipped" && (
+                <span className="block font-normal normal-case tracking-normal">dilewati</span>
+            )}
         </span>
     );
 }
 
 /** Horizontal step indicator. State comes from `current`; the parent owns navigation. */
-function Stepper({ steps, current, onStepSelect, className, ...props }: StepperProps) {
+function Stepper({ steps, current, onStepSelect, skipped = [], stoppedLabel, className, ...props }: StepperProps) {
     return (
         <ol className={cn("flex w-full items-start justify-center", className)} {...props}>
             {steps.map((step, index) => {
-                const state = stateOf(index, current);
+                const state = stateOf(index, current, skipped);
+                const stopped = stoppedLabel !== undefined && index === current;
                 const content = (
                     <>
                         <StepMarker index={index} state={state} />
-                        <StepLabel label={step.label} state={state} />
+                        <StepLabel label={stopped ? stoppedLabel : step.label} state={state} stopped={stopped} />
                     </>
                 );
                 return (
@@ -70,7 +82,7 @@ function Stepper({ steps, current, onStepSelect, className, ...props }: StepperP
                         aria-current={state === "current" ? "step" : undefined}
                         className="flex items-start"
                     >
-                        {onStepSelect && state !== "current" ? (
+                        {onStepSelect && state !== "current" && state !== "skipped" ? (
                             <Button
                                 type="button"
                                 variant="ghost"
