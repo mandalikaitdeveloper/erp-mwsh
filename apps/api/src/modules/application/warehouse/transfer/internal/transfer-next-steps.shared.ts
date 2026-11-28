@@ -1,0 +1,212 @@
+import { Prisma, type StockTransferReceiptStatus, type StockTransferResolutionKind, type StockTransferResolutionStatus, type StockTransferStatus } from "@prisma/client";
+import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
+import type { WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepReasonEnumDTO } from "@erp/shared/warehouse/next-step.schema";
+import type { WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
+import { freeQty, scopeOfActor, slugInScope, type TransferActor, type TransferSide } from "./transfer.shared.js";
+import { logger } from "../../../../../lib/logger.js";
+
+/** The most free-difference ids that one list or badge call holds (S22, D10). Above it, RECEIVE is missing for the rest. */
+const FREE_DIFFERENCE_ID_LIMIT = 5000;
+
+// Next steps of one transfer (docs/modules/warehouse/ux-flow/flow.md → Next steps, BR16, N3). One table gives the steps
+// of one document for one actor (`transferNextSteps`), and the same conditions in Prisma `where` form (`myTasksWhere`).
+// The list filter `status_group=my_tasks` and the detail `next_steps` therefore read one definition.
+
+const P = PERMISSIONS.warehouse;
+
+export type NextStepActor = Pick<TransferActor, "id" | "perms" | "is_system">;
+
+/** The loaded rows that one transfer's steps read. The list and the detail load this shape (no query per row). */
+export type NextStepSnapshot = {
+    status: StockTransferStatus;
+    created_by_id: string;
+    source_warehouse: { slug: string; name: string };
+    destination_warehouse: { slug: string; name: string };
+    events: ReadonlyArray<{ action: string; actor_id: string }>;
+    receipts: ReadonlyArray<{ status: StockTransferReceiptStatus; checked_by_id: string }>;
+    resolutions: ReadonlyArray<{ kind: StockTransferResolutionKind; status: StockTransferResolutionStatus; recorded_by_id: string }>;
+    items: ReadonlyArray<{ sent_qty: Prisma.Decimal; received_qty: Prisma.Decimal; returned_qty: Prisma.Decimal; lost_qty: Prisma.Decimal; pending_qty: Prisma.Decimal }>;
+};
+
+/** The filter input that a step needs beyond the actor: the ids of IN_TRANSIT transfers with a free difference (T6). */
+type FilterContext = { actorId: string; freeDifferenceIds: readonly string[] };
+
+type Step = {
+    code: WarehouseNextStepCodeEnumDTO;
+    label: string;
+    peran: "Staf Gudang" | "Kepala Gudang";
+    key: PermissionKey;
+    side: TransferSide;
+    /** The condition on the transfer (the step exists when true). */
+    open: (s: NextStepSnapshot) => boolean;
+    /** The actor rule (true when none bars the actor). */
+    allowed: (s: NextStepSnapshot, actorId: string) => boolean;
+    /** The same condition and actor rule as `open` and `allowed`, in Prisma form. */
+    where: (ctx: FilterContext) => Prisma.StockTransferWhereInput;
+};
+
+const PREPARER_ACTIONS = ["PREPARE", "REQUEST_SEND"] as const;
+const isPreparer = (s: NextStepSnapshot, actorId: string): boolean =>
+    s.events.some((event) => (PREPARER_ACTIONS as readonly string[]).includes(event.action) && event.actor_id === actorId);
+const pendingReceipts = (s: NextStepSnapshot) => s.receipts.filter((receipt) => receipt.status === "PENDING_APPROVAL");
+const pendingLosses = (s: NextStepSnapshot) => s.resolutions.filter((item) => item.kind === "LOSS" && item.status === "PENDING");
+const pendingReturns = (s: NextStepSnapshot) => s.resolutions.filter((item) => item.kind === "RETURN" && item.status === "PENDING");
+
+// The table, in the order of flow.md (T1–T9). Labels and Peran are the flow.md and README A6 values.
+const STEPS: readonly Step[] = [
+    {
+        code: "SUBMIT", label: "Ajukan draft", peran: "Staf Gudang", key: P.transferWrite, side: "source",
+        open: (s) => s.status === "DRAFT",
+        allowed: (s, actorId) => s.created_by_id === actorId,
+        where: ({ actorId }) => ({ status: "DRAFT", created_by_id: actorId }),
+    },
+    {
+        code: "PREPARE", label: "Siapkan barang", peran: "Staf Gudang", key: P.transferPrepare, side: "source",
+        open: (s) => s.status === "PACKING_LIST",
+        allowed: () => true,
+        where: () => ({ status: "PACKING_LIST" }),
+    },
+    {
+        code: "REQUEST_SEND", label: "Ajukan persetujuan kirim", peran: "Staf Gudang", key: P.transferPrepare, side: "source",
+        open: (s) => s.status === "PREPARED",
+        allowed: () => true,
+        where: () => ({ status: "PREPARED" }),
+    },
+    {
+        code: "APPROVE_SEND", label: "Setujui kirim", peran: "Kepala Gudang", key: P.transferApproveSend, side: "source",
+        open: (s) => s.status === "PENDING_SEND_APPROVAL",
+        // BR6: the actor has no PREPARE or REQUEST_SEND event on the transfer.
+        allowed: (s, actorId) => !isPreparer(s, actorId),
+        where: ({ actorId }) => ({
+            status: "PENDING_SEND_APPROVAL",
+            NOT: { events: { some: { action: { in: [...PREPARER_ACTIONS] }, actor_id: actorId } } },
+        }),
+    },
+    {
+        code: "SEND", label: "Kirim barang", peran: "Staf Gudang", key: P.transferSend, side: "source",
+        open: (s) => s.status === "READY_TO_SEND",
+        allowed: () => true,
+        where: () => ({ status: "READY_TO_SEND" }),
+    },
+    {
+        code: "RECEIVE", label: "Catat penerimaan", peran: "Staf Gudang", key: P.transferReceive, side: "destination",
+        // No receipt waits, and one line has a free difference above 0.
+        open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length === 0 && s.items.some((item) => freeQty(item).greaterThan(0)),
+        allowed: () => true,
+        where: ({ freeDifferenceIds }) => ({
+            status: "IN_TRANSIT",
+            receipts: { none: { status: "PENDING_APPROVAL" } },
+            id: { in: [...freeDifferenceIds] },
+        }),
+    },
+    {
+        code: "APPROVE_RECEIPT", label: "Setujui penerimaan", peran: "Kepala Gudang", key: P.transferApproveReceive, side: "destination",
+        open: (s) => s.status === "IN_TRANSIT" && pendingReceipts(s).length > 0,
+        // BR13: the actor did not enter that check.
+        allowed: (s, actorId) => pendingReceipts(s).some((receipt) => receipt.checked_by_id !== actorId),
+        where: ({ actorId }) => ({
+            status: "IN_TRANSIT",
+            receipts: { some: { status: "PENDING_APPROVAL", checked_by_id: { not: actorId } } },
+        }),
+    },
+    {
+        code: "APPROVE_LOSS", label: "Setujui kehilangan", peran: "Kepala Gudang", key: P.transferApproveLoss, side: "destination",
+        open: (s) => s.status === "IN_TRANSIT" && pendingLosses(s).length > 0,
+        // BR17: the actor entered no receipt check of the transfer, and did not record that loss.
+        allowed: (s, actorId) => !s.receipts.some((receipt) => receipt.checked_by_id === actorId)
+            && pendingLosses(s).some((item) => item.recorded_by_id !== actorId),
+        where: ({ actorId }) => ({
+            status: "IN_TRANSIT",
+            resolutions: { some: { kind: "LOSS", status: "PENDING", recorded_by_id: { not: actorId } } },
+            NOT: { receipts: { some: { checked_by_id: actorId } } },
+        }),
+    },
+    {
+        code: "CONFIRM_RETURN", label: "Konfirmasi retur", peran: "Staf Gudang", key: P.transferSend, side: "source",
+        open: (s) => s.status === "IN_TRANSIT" && pendingReturns(s).length > 0,
+        allowed: () => true,
+        where: () => ({ status: "IN_TRANSIT", resolutions: { some: { kind: "RETURN", status: "PENDING" } } }),
+    },
+];
+
+const hasKey = (actor: NextStepActor, key: PermissionKey): boolean => actor.is_system || actor.perms.includes(key);
+
+/** The first failing check, in the order NO_PERMISSION, OUT_OF_SCOPE, ACTOR_RULE; null when the actor can act (BR16). */
+function reasonOf(step: Step, s: NextStepSnapshot, actor: NextStepActor): WarehouseNextStepReasonEnumDTO | null {
+    if (!hasKey(actor, step.key)) return "NO_PERMISSION";
+    const warehouse = step.side === "source" ? s.source_warehouse : s.destination_warehouse;
+    if (!slugInScope(scopeOfActor(actor), warehouse.slug)) return "OUT_OF_SCOPE";
+    if (!step.allowed(s, actor.id)) return "ACTOR_RULE";
+    return null;
+}
+
+/** Every open step of one transfer for one actor, in flow order. The detail shows all of them (C5). */
+export function transferNextSteps(s: NextStepSnapshot, actor: NextStepActor): WarehouseNextStepDTO[] {
+    return STEPS.filter((step) => step.open(s)).map((step) => {
+        const warehouse = step.side === "source" ? s.source_warehouse : s.destination_warehouse;
+        const reason = reasonOf(step, s, actor);
+        return {
+            code: step.code,
+            label: step.label,
+            peran: step.peran,
+            warehouse: { slug: warehouse.slug, name: warehouse.name },
+            can_act: reason === null,
+            reason,
+        };
+    });
+}
+
+/**
+ * The ids of IN_TRANSIT transfers with a line whose free difference is above 0 (the T6 condition), limited to the
+ * destination Warehouses in the actor's scope (RECEIVE is a destination step, SEC-1). One query. An empty scope returns [].
+ * The ids are capped at `limit` in id order (S22, D10). Above the cap the function logs one warning, and RECEIVE is
+ * missing for the transfers past the cap. The list and the count still answer 200.
+ */
+export async function freeDifferenceTransferIds(
+    client: Prisma.DefaultPrismaClient,
+    scope: WarehouseScopeOfKeys,
+    actorId: string,
+    limit = FREE_DIFFERENCE_ID_LIMIT,
+): Promise<string[]> {
+    if (!scope.all && scope.slugs.length === 0) return [];
+    const warehouseScope = scope.all ? Prisma.empty : Prisma.sql`AND w.slug IN (${Prisma.join(scope.slugs)})`;
+    const rows = await client.$queryRaw<Array<{ id: string }>>`
+        SELECT DISTINCT t.id
+        FROM stock_transfers t
+        JOIN stock_transfer_items i ON i.transfer_id = t.id
+        JOIN warehouses w ON w.id = t.destination_warehouse_id
+        WHERE t.status = 'IN_TRANSIT'
+          AND i.sent_qty - i.received_qty - i.returned_qty - i.lost_qty - i.pending_qty > 0
+          ${warehouseScope}
+        ORDER BY t.id
+        LIMIT ${limit + 1}
+    `;
+    if (rows.length > limit) logger.warn("free-difference ids cut at the limit", { actor_id: actorId, limit });
+    return rows.slice(0, limit).map((row) => row.id);
+}
+
+/**
+ * The `where` of `status_group=my_tasks`: one branch per step the actor holds the key of, each with the step's
+ * condition, actor rule, and side scope (BR31). A transfer matches when one branch matches. No loop per row.
+ */
+export async function myTasksWhere(client: Prisma.DefaultPrismaClient, actor: NextStepActor): Promise<Prisma.StockTransferWhereInput> {
+    const scope = scopeOfActor(actor);
+    const freeDifferenceIds = hasKey(actor, P.transferReceive) ? await freeDifferenceTransferIds(client, scope, actor.id) : [];
+    const branches: Prisma.StockTransferWhereInput[] = [];
+    for (const step of STEPS) {
+        if (!hasKey(actor, step.key)) continue;
+        const sideScope: Prisma.StockTransferWhereInput = scope.all ? {}
+            : step.side === "source" ? { source_warehouse: { slug: { in: scope.slugs } } }
+                : { destination_warehouse: { slug: { in: scope.slugs } } };
+        branches.push({ AND: [step.where({ actorId: actor.id, freeDifferenceIds }), sideScope] });
+    }
+    return branches.length === 0 ? { id: { in: [] } } : { OR: branches };
+}
+
+/** Relations the step rows need: the events of the preparers, the receipts, the pending outcomes, and the lines. */
+export const NEXT_STEP_INCLUDE = {
+    events: { where: { action: { in: [...PREPARER_ACTIONS] } }, select: { action: true, actor_id: true } },
+    receipts: { select: { status: true, checked_by_id: true } },
+    resolutions: { where: { status: "PENDING" }, select: { kind: true, status: true, recorded_by_id: true } },
+    items: { select: { sent_qty: true, received_qty: true, returned_qty: true, lost_qty: true, pending_qty: true } },
+} as const satisfies Prisma.StockTransferInclude;

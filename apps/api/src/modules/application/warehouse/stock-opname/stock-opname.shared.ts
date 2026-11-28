@@ -7,6 +7,9 @@ import { resolveWarehouseScope, warehouseScopeWhere, type WarehouseScope } from 
 import type {
     ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import type {
+    WarehouseNextStepCodeEnumDTO, WarehouseNextStepDTO, WarehouseNextStepPeranEnumDTO, WarehouseNextStepReasonEnumDTO,
+} from "@erp/shared/warehouse/next-step.schema";
 
 // Rules shared by the sub-features of the stock opname: scope, PJ, status guards, error factories,
 // the item result (BR14-BR16), and the response mappers.
@@ -266,3 +269,128 @@ export function toItemResponse(row: ItemRow, identity: ItemIdentity | undefined,
         within_tolerance: result?.within_tolerance ?? null,
     };
 }
+
+// ─── Next steps (BR20, flow.md → Next steps, N3, N4) ────────────────────
+// One table gives the open steps of one opname for one actor (`opnameNextSteps`). The same conditions in Prisma form
+// (`opnameMyTasksWhere`) feed the list filter `view=my_tasks`, so the filter and the detail never disagree.
+
+/** The loaded fields that the steps read. The list and the detail load the opname with `opnameInclude`. */
+export type OpnameNextStepSnapshot = {
+    status: StockOpnameStatus;
+    scheduled_on: string;
+    pj_account_id: string;
+    pj_name: string;
+    warehouse: { slug: string; name: string };
+};
+
+type OpnameStep = {
+    code: WarehouseNextStepCodeEnumDTO;
+    label: string;
+    peran: WarehouseNextStepPeranEnumDTO;
+    /** The permission key of the step. A system position passes it (hasKey). */
+    key: string;
+    /** The PJ steps S1–S3 (opname BR7): the PJ name is shown on them. */
+    pj: boolean;
+    /** The condition on the opname (the step exists when true). */
+    open: (s: OpnameNextStepSnapshot) => boolean;
+    /** The actor rule (true when none bars the actor). A system position passes the PJ rule (assertPj). */
+    allowed: (s: OpnameNextStepSnapshot, actor: OpnameActor) => boolean;
+    /** S1 before the scheduled date: the step exists, but the actor cannot act yet. */
+    notYet?: (s: OpnameNextStepSnapshot, today: string) => boolean;
+    /** The same condition and actor rule as `open` and `allowed`, in Prisma form. */
+    where: (actorId: string, today: string) => Prisma.StockOpnameWhereInput;
+};
+
+const pjAllowed = (s: OpnameNextStepSnapshot, actor: OpnameActor): boolean => actor.is_system || actor.id === s.pj_account_id;
+
+// The table, in the order of flow.md (S1–S4). Labels and Peran are the flow.md and README A6 values.
+const OPNAME_STEPS: readonly OpnameStep[] = [
+    {
+        code: "START", label: "Mulai hitung", peran: "PJ", key: OPNAME_WRITE_KEY, pj: true,
+        open: (s) => s.status === "PLANNED",
+        allowed: pjAllowed,
+        notYet: (s, today) => s.scheduled_on > today,
+        where: (actorId, today) => ({ status: "PLANNED", scheduled_on: { lte: toDay(today) }, pj_account_id: actorId }),
+    },
+    {
+        code: "COUNT", label: "Isi dan selesaikan hitungan", peran: "PJ", key: OPNAME_WRITE_KEY, pj: true,
+        open: (s) => s.status === "COUNTING",
+        allowed: pjAllowed,
+        where: (actorId) => ({ status: "COUNTING", pj_account_id: actorId }),
+    },
+    {
+        code: "POST", label: "Posting hasil", peran: "PJ", key: OPNAME_WRITE_KEY, pj: true,
+        open: (s) => s.status === "COUNTED",
+        allowed: pjAllowed,
+        where: (actorId) => ({ status: "COUNTED", pj_account_id: actorId }),
+    },
+    {
+        code: "DECIDE", label: "Setujui atau kembalikan", peran: "Kepala Gudang", key: OPNAME_APPROVE_KEY, pj: false,
+        open: (s) => s.status === "WAITING_APPROVAL",
+        // BR18: the approver is never the PJ, a system position included.
+        allowed: (s, actor) => actor.id !== s.pj_account_id,
+        where: (actorId) => ({ status: "WAITING_APPROVAL", pj_account_id: { not: actorId } }),
+    },
+];
+
+const slugInScope = (scope: WarehouseScope, slug: string): boolean => scope.all || scope.slugs.includes(slug);
+
+/** The first failing check, in the order NO_PERMISSION, OUT_OF_SCOPE, ACTOR_RULE, NOT_YET; null when the actor can act. */
+function opnameReasonOf(step: OpnameStep, s: OpnameNextStepSnapshot, actor: OpnameActor, scope: WarehouseScope, today: string): WarehouseNextStepReasonEnumDTO | null {
+    if (!hasKey(actor, step.key)) return "NO_PERMISSION";
+    if (!slugInScope(scope, s.warehouse.slug)) return "OUT_OF_SCOPE";
+    if (!step.allowed(s, actor)) return "ACTOR_RULE";
+    if (step.notYet?.(s, today)) return "NOT_YET";
+    return null;
+}
+
+/** Every open step of one opname for one actor, in flow order. The detail shows all of them (C7). */
+export function opnameNextSteps(s: OpnameNextStepSnapshot, actor: OpnameActor, scope: WarehouseScope, today: string): WarehouseNextStepDTO[] {
+    return OPNAME_STEPS.filter((step) => step.open(s)).map((step) => {
+        const reason = opnameReasonOf(step, s, actor, scope, today);
+        return {
+            code: step.code,
+            label: step.label,
+            peran: step.peran,
+            ...(step.pj ? { pj_name: s.pj_name } : {}),
+            warehouse: { slug: s.warehouse.slug, name: s.warehouse.name },
+            can_act: reason === null,
+            reason,
+        };
+    });
+}
+
+const isPjStep = (code: string): boolean => OPNAME_STEPS.some((step) => step.pj && step.code === code);
+
+/**
+ * The steps of a list row: the steps the actor can take now, and a PJ step (S1–S3) only for the PJ of the row.
+ * The filter `view=my_tasks` matches a PJ step by `pj_account_id` only, so a system position that is not the PJ sees none (N3, SEC-3).
+ */
+export function opnameListNextSteps(s: OpnameNextStepSnapshot, actor: OpnameActor, scope: WarehouseScope, today: string): WarehouseNextStepDTO[] {
+    const isPj = s.pj_account_id === actor.id;
+    return opnameNextSteps(s, actor, scope, today).filter((step) => step.can_act && (isPj || !isPjStep(step.code)));
+}
+
+/**
+ * The `where` of `view=my_tasks`: one branch per step the actor holds the key of, with the step's condition and actor
+ * rule. The Warehouse scope applies to every branch. One query, no loop per row (N3).
+ */
+export function opnameMyTasksWhere(actor: OpnameActor, scope: WarehouseScope, today: string): Prisma.StockOpnameWhereInput {
+    const branches = OPNAME_STEPS.filter((step) => hasKey(actor, step.key)).map((step) => step.where(actor.id, today));
+    return { AND: [{ warehouse: warehouseScopeWhere(scope) }, branches.length === 0 ? { id: { in: [] } } : { OR: branches }] };
+}
+
+/** The step snapshot of a loaded opname row (`opnameInclude`). */
+export const opnameNextStepSnapshot = (row: {
+    status: StockOpnameStatus;
+    scheduled_on: Date;
+    pj_account_id: string;
+    pj: Parameters<typeof accountName>[0];
+    warehouse: { slug: string; name: string };
+}): OpnameNextStepSnapshot => ({
+    status: row.status,
+    scheduled_on: dayText(row.scheduled_on),
+    pj_account_id: row.pj_account_id,
+    pj_name: accountName(row.pj),
+    warehouse: { slug: row.warehouse.slug, name: row.warehouse.name },
+});

@@ -11,6 +11,7 @@ import stockOpnameRoute from "./stock-opname/stock-opname.route.js";
 import createToleranceRoute from "./stock-opname/tolerance/tolerance.route.js";
 import createOutletSupplyRoute from "./outlet-supply/outlet-supply.route.js";
 import transferRoute from "./transfer/transfer.route.js";
+import myTasksRoute from "./my-tasks/my-tasks.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 // Master actions (BR6, BR7): the action key plus the static `warehouse:read`, never a scoped read key.
@@ -36,6 +37,9 @@ warehouseRoute.patch("/restore/:slug",
 
 // Stock opname documents: /stock-opname/* (own keys; the slug `stock-opname` is reserved, so no Warehouse shadows it)
 warehouseRoute.route("/stock-opname", stockOpnameRoute);
+
+// Badge count of Perlu Tindakan Saya: GET /my-tasks/count (ux-flow C8). Static path, so it stays before /:slug.
+warehouseRoute.route("/my-tasks", myTasksRoute);
 
 // Stock of one Warehouse: GET /:slug/stock (own key and rate limit; static segment, so no clash with /:slug)
 warehouseRoute.route("/", createStockRoute());

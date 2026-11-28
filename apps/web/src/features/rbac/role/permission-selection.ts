@@ -6,6 +6,7 @@ import { hasScopedKeyPrefix, parseScopedKey } from "@erp/shared/rbac/scoped-keys
 import { warehouseAccessChoiceOf, warehouseAccessKeys, type WarehouseAccessChoice } from "@erp/shared/rbac/warehouse-access";
 import { WAREHOUSE_ACCESS_REQUIRED_KEYS } from "@erp/shared/rbac/warehouse-access";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { warehouseRoleKeys, type WarehouseRole } from "@erp/shared/rbac/warehouse-roles";
 
 export function togglePermissionScope(selected: ReadonlySet<string>, keys: readonly string[]): Set<string> {
     const next = new Set(selected);
@@ -194,6 +195,16 @@ export function applyWarehouseAccessWithDependents(selected: ReadonlySet<string>
 export function normalizeWarehouseAccess(selected: ReadonlySet<string>): { selected: Set<string>; removed: string[] } {
     const { removed } = warehouseAccessChoiceOf(selected);
     return { selected: new Set([...selected].filter((key) => !removed.includes(key))), removed };
+}
+
+/**
+ * BR13, BR14: a Peran Gudang preset replaces the twelve governed keys. The Cakupan and Level keys and
+ * every other key stay. The preset keys come from the locked contract (`warehouseRoleKeys`).
+ */
+export function applyWarehouseRole(selected: ReadonlySet<string>, role: WarehouseRole): Set<string> {
+    const next = new Set([...selected].filter((key) => !WAREHOUSE_ACCESS_REQUIRED_KEYS.includes(key)));
+    warehouseRoleKeys(role).forEach((key) => next.add(key));
+    return next;
 }
 
 /**

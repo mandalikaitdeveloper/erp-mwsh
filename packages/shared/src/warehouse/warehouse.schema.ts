@@ -156,6 +156,14 @@ export const QueryWarehouseSchema = withListWindow(z.object({
 }));
 export type QueryWarehouseDTO = z.infer<typeof QueryWarehouseSchema>;
 
+// GET /my-tasks/count (slice 2, ux-flow C8): `transfer` only with warehouse:transfer:read, `opname` only with
+// warehouse:opname:read. Each is the total of the matching list tab.
+export const ResponseWarehouseMyTasksCountSchema = z.object({
+  transfer: z.number().int().nonnegative().optional(),
+  opname: z.number().int().nonnegative().optional(),
+});
+export type ResponseWarehouseMyTasksCountDTO = z.infer<typeof ResponseWarehouseMyTasksCountSchema>;
+
 export const ParamWarehouseSchema = z.object({
   slug: z.string().trim().min(1, "Slug gudang tidak valid"),
 });

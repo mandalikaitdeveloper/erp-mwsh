@@ -1,9 +1,17 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
+import * as planServiceModule from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, month, systemActor, type Person } from "./fixtures.js";
+
+// These tests check the rows, the summary, and the detail fields. The system actor only adds `next_steps` to them;
+// the my-tasks tests cover the steps and the `view` filter.
+const planService = {
+    ...planServiceModule,
+    list: (query: Parameters<typeof planServiceModule.list>[0], scope: WarehouseScope) => planServiceModule.list(query, scope, systemActor),
+    detail: (slug: string, scope: WarehouseScope) => planServiceModule.detail(slug, scope, systemActor),
+};
 
 const PREFIX = "sopl";
 const WH = "sopl-wh-";

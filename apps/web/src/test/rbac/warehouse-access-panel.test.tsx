@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { WarehouseAccessChoice } from "@erp/shared/rbac/warehouse-access";
+import type { WarehouseRoleMatch } from "@erp/shared/rbac/warehouse-roles";
 import { getPermissionScopes } from "@/features/rbac/permission/permission-scopes";
 import { WarehouseAccessPanel } from "@/features/rbac/role/components/warehouse-access-panel";
 
@@ -17,6 +18,9 @@ type Overrides = Partial<{
     incomplete: boolean;
     catalog: typeof items;
     delegable: (key: string) => boolean;
+    selected: Set<string>;
+    role: WarehouseRoleMatch | null;
+    roleDisabled: boolean;
 }>;
 
 function renderPanel(overrides: Overrides = {}) {
@@ -31,6 +35,12 @@ function renderPanel(overrides: Overrides = {}) {
             incomplete={overrides.incomplete ?? false}
             onChange={onChange}
             delegable={overrides.delegable ?? (() => true)}
+            selected={overrides.selected ?? new Set()}
+            role={overrides.role ?? null}
+            catalog={[]}
+            roleDisabled={overrides.roleDisabled ?? false}
+            onRole={vi.fn()}
+            onToggleKey={vi.fn()}
         />,
     );
     return onChange;
@@ -148,5 +158,21 @@ describe("WarehouseAccessPanel", () => {
     test("marks a Semua gudang key the actor cannot delegate (AC26)", () => {
         renderPanel({ choice: { scope: "all", level: "view", slugs: [] }, delegable: () => false });
         expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
+    });
+
+    test("puts Peran Gudang after Cakupan and Level in the one panel Gudang (N5, ui.md)", () => {
+        renderPanel({ choice: { scope: "all", level: "view", slugs: [] } });
+        const panel = screen.getByRole("region", { name: "Gudang" });
+        expect(within(panel).getAllByRole("radiogroup").map((group) => group.getAttribute("aria-labelledby"))).toEqual([
+            "warehouse-access-scope-label",
+            "warehouse-access-level-label",
+            "warehouse-role-label",
+        ]);
+    });
+
+    test("disables Peran Gudang with Tidak ada akses (AC17)", () => {
+        renderPanel({ roleDisabled: true });
+        const group = screen.getByRole("radiogroup", { name: /Peran Gudang/ });
+        for (const radio of within(group).getAllByRole("radio")) expect(radio.hasAttribute("disabled")).toBe(true);
     });
 });
