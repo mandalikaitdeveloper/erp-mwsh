@@ -69,17 +69,17 @@ describe("warehouse supply update cache", () => {
         ]);
     });
 
-    it("invalidates detail after a 404 and uses direction-specific success copy", async () => {
+    it("invalidates detail after a 404 and uses the supply success copy", async () => {
         const { queryClient, store, wrapper } = makeWrapper();
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
         vi.mocked(warehouseService.update).mockResolvedValue({ slug: "warehouse-a" } as never);
         const { result } = renderHook(() => useWarehouseForm(), { wrapper });
         await act(async () => result.current.update.mutateAsync({
             slug: "warehouse-a",
-            body: { supplied_from_warehouse_slugs: ["warehouse-b"] },
-            successMessage: "Gudang pemasok disimpan.",
+            body: { supplies_to_warehouse_slugs: ["warehouse-b"] },
+            successMessage: "Gudang yang dipasok disimpan.",
         }));
-        expect(store.get(notificationAtom).message).toBe("Gudang pemasok disimpan.");
+        expect(store.get(notificationAtom).message).toBe("Gudang yang dipasok disimpan.");
 
         invalidate.mockClear();
         vi.mocked(warehouseService.update).mockRejectedValue(new ApiClientError(404, "Gudang tidak ditemukan", { code: "NOT_FOUND", message: "Gudang tidak ditemukan" }));

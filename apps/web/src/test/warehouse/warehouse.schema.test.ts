@@ -116,9 +116,14 @@ describe("ResponseWarehouseSchema", () => {
 });
 
 describe("WarehouseSupplyFormSchema", () => {
-    it("keeps the shared unique and maximum slug rules for either supply direction", () => {
+    it("keeps only the supplies_to direction; supplied_from is read only (BR7)", () => {
+        const parsed = WarehouseSupplyFormSchema.parse({ supplied_from_warehouse_slugs: ["warehouse-a"], supplies_to_warehouse_slugs: ["warehouse-b"] });
+        expect(parsed).toEqual({ supplies_to_warehouse_slugs: ["warehouse-b"] });
+    });
+
+    it("keeps the shared unique and maximum slug rules for the Gudang yang Dipasok field", () => {
         expect(WarehouseSupplyFormSchema.safeParse({ supplies_to_warehouse_slugs: ["  warehouse-a  "] }).success).toBe(true);
-        expect(WarehouseSupplyFormSchema.safeParse({ supplied_from_warehouse_slugs: ["warehouse-a", "warehouse-a"] }).success).toBe(false);
+        expect(WarehouseSupplyFormSchema.safeParse({ supplies_to_warehouse_slugs: ["warehouse-a", "warehouse-a"] }).success).toBe(false);
         expect(WarehouseSupplyFormSchema.safeParse({ supplies_to_warehouse_slugs: Array.from({ length: 51 }, (_, index) => `warehouse-${index}`) }).success).toBe(false);
     });
 });
