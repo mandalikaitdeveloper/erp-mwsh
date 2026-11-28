@@ -51,11 +51,21 @@ its hand-off.
 | move to main | – | claude:claude-opus-5-5 | `origin/staging` → `origin/main` `756096f66` | `git rebase --onto origin/main <staging base>`; `git branch -m hotfix/realistic-stock-fixture` (flow §2.0.2 item 5) | 0 | The user chose `main (urgent)` at the Plan stop. Only the plan commit moved; harness identical on `main` and `staging`; item 4: same commits 0, same patches 0 |
 | T1 | T1 | claude:claude-opus-5-5 | `9726a87b1` → T1 commit | `bun run --cwd apps/api test src/test/scripts/`; `bun run --cwd apps/api typecheck` | 0 | RED: 2 fail (41-location parents; 4 rows per item-month). GREEN: 165 pass; typecheck 0 errors |
 | T2 | T2 | claude:claude-opus-5-5 | `ce541f8a7` | `bench:large -- --size 1000000 --reset --cases fg-stock-read --out /tmp/realistic-stock-fixture` (BENCH_PGDATA set; VPS-profile instance; Redis 6380 index 7) | 0 | `fg_stocks` 1,000,000 rows; integrity 0 `not ok`; every threshold row `pass`. List page-1 p50 c=1/10/25: 0.9/3.4/8.8 ms (r7 dense: 7.2/72.4/185.8). The `fg_stocks` query reads 80 rows (was 6,800). Expectation not met as written: the four FG stock cases stay BR8 candidates through the ratio trigger, from the `finish_goods` count over the 2,000 fixture items (0.1 ms, fixed size); recorded in ADR 0020 Amendment 1, the BR8 rule unchanged (out of scope) |
+| T3 | T3 | claude:claude-opus-5-5 | `dc16c65e1` | `backend-verify.ts --skip web`; arch without env (L065); web typecheck (L257); flow §2.0.2 item 4; `check-protected-branch`, `check-commit-msg`, `check:plan-gate`, `lessons.ts check` | 0 | bun, prisma, migrate, conventions, arch, typecheck, shared, test 8,313 pass, parity, security PASS (5 files, 0 security scopes); arch without env 74 pass; web typecheck ok; same commits 0, same patches 0; branch ok; 4 subjects ok; plan-gate ok; lessons ok |
+| self-review BE | T3 | claude:claude-opus-5-5 | `dc16c65e1` | plan mini checklist | 0 | T1–T3 done; one Verification clause not met as written (FG stock cases stay ratio candidates through the fixed `finish_goods` count), recorded in T2 and ADR 0020 Amendment 1 |
 
 ## Record
 
-Fast: the verify output goes here.
+```
+Backend verification (final code dc16c65e1):
+- bun ✅  prisma ✅  migrate ✅  conventions ✅  arch ✅  typecheck ✅
+- shared ✅  test ✅ (8,313 pass, 0 fail)  parity ✅
+- web ⏭️ in the gate (no contract change); turbo run typecheck --filter=@erp/web ✅
+- security ✅ security-quality: PASS (5 changed files, 0 security scope(s)) — no production source
+- arch without env files ✅ 74 pass
+- flow §2.0.2 item 4: same commits 0, same patches 0
+```
 
 QA report: n/a — dev tooling, no endpoint, screen, or form change
 
-Lessons: PENDING
+Lessons: none — the dense fixture came from an assumption in ADR 0014 §4 that no lesson rule covers yet; ADR 0020 Amendment 1 records the source rule (measure real density before a fixture shape)
