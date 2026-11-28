@@ -1,0 +1,56 @@
+# Plan: realistic fg_stocks density in the benchmark fixture
+
+Date: 2026-11-28 · Branch: `chore/realistic-stock-fixture` (flow §2.0, from `staging`) · Tier: Fast · Job: chore
+Modules: `-` (dev tooling: `apps/api/scripts/benchmark/`)
+
+## Brief
+
+- Goal: the benchmark fixture puts a `fg_stocks` row in every location and condition for every item (340 rows per item-month), so the report listed the FG stock list as a bottleneck that real data does not have (#517, closed 2026-11-28).
+- Expected result: the fixture matches the measured real density, and the FG stock cases stop being false candidates.
+- Non-goals: no change to the measured flows, the thresholds, or any production code. Earlier reports stay as history.
+
+## Design
+
+Measured on the development database (read-only, 2026-11-28): 2.3–4.0 `fg_stocks` rows per FG per month (max 4) over the last 4 months; 9 active warehouses and 32 active outlets.
+
+1. `resolve()` defaults (`apps/api/scripts/benchmark/fixtures.ts:172-173`): 170 locations / 20 warehouses become 41 / 9.
+2. `fg_stocks` batch SQL (`fixtures.ts:120-131`): the row number decodes into item (fastest) × slot × condition × month, with 2 location slots per item. Slot `k` of item `i` uses location `(i + k × ⌊L / 2⌋) mod L`, so the two slots differ when `L ≥ 2`. Each item-month holds 4 rows (2 locations × 2 conditions); the unique key holds; a partial month still covers every item first. With `L = 1` the fixture uses one slot.
+3. The hot item (`bench-fg-0000`) keeps slot 0 at `bench-loc-000`, so the hot-item balance check reads the same row as before.
+4. ADR 0020 gets an amendment section for the density; the playbook names it. ADR 0014 §4 stays as history.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | BE | script | `apps/api/scripts/benchmark/fixtures.ts`, `apps/api/src/test/scripts/benchmark-fixtures.test.ts` | `backend-testing`, `backend-database` | `bun run --cwd apps/api test src/test/scripts/` fails first: default parents 41 locations (9 warehouses, 32 outlets); every item of a full month has exactly 4 `fg_stocks` rows at 2 distinct locations, GOOD and REJECT each; the unique key holds; the hot item has its GOOD row at `bench-loc-000`. Then every benchmark test passes and `bun run --cwd apps/api typecheck` | – |
+| T2 | be | BE | benchmark | – (numbers in `## Record`; output in `/tmp/realistic-stock-fixture/`) | `backend-database` | `bench:large -- --size 1000000 --reset --cases fg-stock-read --out /tmp/realistic-stock-fixture` (with EXPLAIN, so the candidate list is computed) on the VPS-profile instance: integrity checks `ok`; FG stock cases are not bottleneck candidates; p50 and p95 recorded against run r7 | T1 |
+| T3 | docs | ARC | docs | `docs/architecture/0020-large-data-benchmark-phase-2.md` (amendment), `docs/testing/large-data-benchmark.md` | `module-documentation` | ADR amendment names the density, the source, and #517; playbook states the defaults; `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` PASS; `backend-verify`; hand-off: PR into `staging` | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: none (chore, flow §2.0; no change under root `scripts/`, `.claude/`, `.gemini/`, or `.github/workflows/`)
+- Review cap: –
+- Finish: PENDING
+- Team mode: solo (`bun run team:whoami` reads `origin/main`: solo)
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — dev tooling, no endpoint, screen, or form change
+
+Lessons: PENDING
