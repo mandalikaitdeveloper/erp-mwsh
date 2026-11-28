@@ -78,7 +78,7 @@ feature `warehouse`, so archunit S1 allows the import (`apps/api/src/test/arch/s
 1. Lock the Warehouse row `FOR SHARE`. Check: exists in the actor's scope (else 404), not in the
    trash, type `FINISH_GOODS` (else 400). `FOR SHARE` blocks a soft delete and a type or role change of
    this Warehouse, which take `FOR UPDATE` (`warehouse.service.ts:330`, `:561`). It does not block the
-   `FOR KEY SHARE` that a foreign key insert into `outlet_warehouses` takes, so the Outlet update can
+   `FOR KEY SHARE` that a foreign key insert into `outlet_warehouses` takes, so "Tambah Outlet" (BR23) can
    still write a row that names this Warehouse.
 2. Resolve `outlet_slugs` in one query. A missing or deleted Outlet → 400 naming it.
 3. Compute `added` = next − current and `removed` = current − next of this Warehouse.
@@ -87,14 +87,15 @@ feature `warehouse`, so archunit S1 allows the import (`apps/api/src/test/arch/s
    AB4).
 
 Lock order (D14). Every writer of `outlet_warehouses` takes the locks in this order: Warehouse rows
-with a lock that does not conflict with `FOR KEY SHARE` (`FOR SHARE` here; none in the Outlet update),
+with a lock that does not conflict with `FOR KEY SHARE` (`FOR SHARE` here; none in "Tambah Outlet"),
 then Outlet rows `FOR UPDATE` in sorted id order, then the row writes (whose foreign keys take
 `FOR KEY SHARE` on the Warehouses). No writer holds an Outlet lock and then waits for a Warehouse lock
 that conflicts with `FOR KEY SHARE`. Cases:
 
 | T1 | T2 | Result |
 |---|---|---|
-| Detail Gudang W saves O (`FOR SHARE` W, then waits for O) | Outlet form saves O (holds O, inserts rows naming W → `FOR KEY SHARE` W) | `FOR KEY SHARE` is compatible with `FOR SHARE`; T2 commits, then T1 reads the new rows of O. No deadlock |
+| Detail Gudang W saves O (`FOR SHARE` W, then waits for O) | An Outlet update of O holds the O row (`FOR UPDATE`); it writes no supply row (BR23) | T2 commits, then T1 reads the rows of O. No deadlock |
+| Detail Gudang W saves its Outlets (`FOR SHARE` W) | "Tambah Outlet" creates O9 with W (insert naming W → `FOR KEY SHARE` W) | Compatible locks; O9 is new, so T1 does not lock it unless it names O9 after the commit |
 | Detail Gudang W1 saves O | Detail Gudang W2 saves O | Both take their own Warehouse `FOR SHARE`, then queue on O; the second reads the rows of the first |
 | Detail Gudang W saves O | Soft delete or type change of W (`FOR UPDATE` W) | One waits for the other on W before any Outlet lock; the soft delete then sees the new rows (supply BR5 guard) |
 5. Read the `outlet_warehouses` rows of those Outlets after the lock. Refuse with 400, naming each
@@ -103,8 +104,8 @@ that conflicts with `FOR KEY SHARE`. Cases:
    read: priority, then Warehouse name, then slug (it also orders equal priorities of old rows). The next
    list is the old order without this Warehouse when removed;
    the old order plus this Warehouse at the end when added. Write each touched Outlet with
-   `deleteMany` of its rows and one `createMany` with priority = position + 1 (the Outlet update
-   does the same). Unchanged Outlets are not written.
+   `deleteMany` of its rows and one `createMany` with priority = position + 1. For an Outlet in
+   `primary_outlet_slugs` (BR25), this Warehouse goes first and the other Warehouses keep their old order after it. Unchanged Outlets are not written.
 7. Activity log on the Warehouse; return the detail.
 
 No step reads outside the transaction after the lock. No database constraint backs the 1..n order

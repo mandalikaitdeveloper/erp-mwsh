@@ -16,6 +16,8 @@ the `AppError` envelope. Schemas live in `packages/shared/src/warehouse/` and
 | C6 | Opname list query gains `view` (`my_tasks`, `active`); response `view_counts.my_tasks`; row `next_steps` | additive | 2 | Stock Opname list, tab Stock Opname |
 | C7 | Opname detail gains `next_steps` | additive | 2 | Opname detail card |
 | C8 | New `GET /my-tasks/count` | new endpoint | 2 | Menu badge |
+| C10 | `RequestOutletSchema` (create): `primary_warehouse_slug` (required) replaces `supply_warehouse_slugs`; the Outlet update request has no supplier field | removal + new field; callers: the web Outlet form and tests only (grep 2026-11-28) | 1 | Tambah Outlet, Ubah Outlet |
+| C11 | `RequestWarehouseOutletSupplySchema` gains optional `primary_outlet_slugs` (a subset of `outlet_slugs`) | additive | 1 | Dialog Ubah Outlet yang Disuplai (Jadikan utama) |
 | C9 | `@erp/shared/rbac/warehouse-roles`: `WAREHOUSE_ROLE_PRESETS`, `warehouseRoleOf(keys)`, `warehouseRoleKeys(role)` | new shared module (pure, no endpoint) | 2 | Role editor |
 
 C2: `UpdateWarehouseSchema` is a `z.object`, so an unknown key is stripped. A request that still
@@ -29,6 +31,8 @@ The Postman collection drops the field.
 | GET | `/` | `warehouse:read` or a `warehouse:read:<slug>` key (existing) | `QueryWarehouseSchema` (unchanged; the web sends `sortBy=name&sortOrder=asc`) | rows of `ResponseWarehouseDTO` + `supply_summary` | unchanged | 1 |
 | PUT | `/:slug` | `warehouse:read` + `warehouse:update` (existing) | `UpdateWarehouseSchema` without `supplied_from_warehouse_slugs` | `ResponseWarehouseDTO` | unchanged | 1 |
 | PUT | `/:slug/outlet-supplies` | `warehouse:read` + `warehouse:update` + `outlet:update` | `RequestWarehouseOutletSupplySchema`: `outlet_slugs` (0–500, no duplicate) | `ResponseWarehouseDTO` (detail, with `outlets`) | 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID`, 403, 404, 422 | 1 |
+| POST | `/api/app/outlet` (outlet module) | existing | `primary_warehouse_slug` instead of `supply_warehouse_slugs` (C10) | unchanged | 400 Warehouse not FG, trashed, or missing; 422 | 1 |
+| PUT | `/api/app/outlet/:slug` (outlet module) | existing | no supplier field; a sent `supply_warehouse_slugs` is stripped and changes no row | unchanged | unchanged | 1 |
 | GET | `/transfer` | `warehouse:transfer:read` (existing) | `status_group` may be `my_tasks` | list + `group_counts.my_tasks`; each row `next_steps` | unchanged | 2 |
 | GET | `/transfer/:slug` | any transfer key (existing) | – | detail + `next_steps` | unchanged | 2 |
 | GET | `/stock-opname` | `warehouse:opname:read` (existing) | `view` optional: `my_tasks` or `active` | list + `view_counts.my_tasks`; each row `next_steps` | unchanged | 2 |
@@ -52,7 +56,9 @@ The path `/my-tasks/count` has two segments; it does not match `/:slug`, `/:slug
 `RequestWarehouseOutletSupplySchema` (C3): `outlet_slugs`: array of Outlet slugs, at most 500, no
 duplicate (422 "Outlet tidak boleh duplikat"). The array is the full next set of Outlets of this
 Warehouse. Outlets in the set and not linked now are added (BR9, last priority). Outlets linked now
-and not in the set are removed (BR9, renumber). Outlets in both keep their priority.
+and not in the set are removed (BR9, renumber). Outlets in both keep their priority. `primary_outlet_slugs` (optional, no duplicate, each also in
+`outlet_slugs`, else 422 "Outlet utama harus termasuk outlet yang dipilih"): for each, this Warehouse becomes
+priority 1 of that Outlet and the others keep their order after it (BR25).
 
 `next_steps` (C4–C7): array, one item per open step of the document.
 

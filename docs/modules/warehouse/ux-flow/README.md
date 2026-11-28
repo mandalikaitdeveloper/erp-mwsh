@@ -2,7 +2,7 @@
 
 Status: designed 2026-11-28 (DESIGN review APPROVED r2, `docs/reviews/2026-11-28-warehouse-ux-flow-design-r2.md`); all items planned
 Docs: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md), [data.md](data.md)
-Plans: [slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md) (BR1–BR12); slice 2 (BR13–BR22) pending
+Plans: [slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md) (BR1–BR12, BR23–BR25); slice 2 (BR13–BR22) pending
 Owner modules: frontend `apps/web/src/features/warehouse/` and `apps/web/src/features/rbac/role/`,
 backend `apps/api/src/modules/application/warehouse/` (master, transfer, stock-opname) and
 `apps/api/src/modules/application/outlet/` (supply rows only), contract `packages/shared/src/warehouse/`,
@@ -142,11 +142,14 @@ Out of scope:
 | BR5 | Each piece of Warehouse data has one edit entry. Daftar Gudang has no "Ubah Gudang" row action; its row actions keep "Hapus Gudang" (active) and "Pulihkan" (trash). | user 2026-11-28 R2 ("satu tempat per data") | web | planned |
 | BR6 | In the "Data Gudang" form, a placeholder never looks like stored data. "Tipe Gudang" allows several values and looks like a multi-choice control; "Peran Stok" allows one value and looks like a single-choice control with one line on its effect. | walkthrough 2026-11-28 | web | planned |
 | BR7 | "Dipasok dari" is read only in Detail Gudang. The relation changes only from the supplying Warehouse, in "Gudang yang Dipasok". | user 2026-11-28 (request) | web, API (ASSUMPTION A1) | planned; changes supply BR3 |
-| BR8 | Detail Gudang of a Warehouse with the type `FINISH_GOODS` lets a user add or remove the Outlets it supplies ("Outlet yang Disuplai"). The Outlet form keeps its own edit of `supply_warehouse_slugs`. | user 2026-11-28 R1 (Detail Gudang + Outlet tetap) | API, web | planned |
+| BR8 | Detail Gudang of a Warehouse with the type `FINISH_GOODS` is the only place that adds or removes the Outlets it supplies ("Outlet yang Disuplai"). The Outlet form no longer edits its supplying Warehouses (BR23, BR24). | user 2026-11-28 R1, revised 2026-11-28 R5 ("hapus saja dari outlet") | API, web | planned |
 | BR9 | An Outlet added from Detail Gudang gets this Warehouse as its last priority. A removal renumbers the remaining Warehouses of that Outlet 1..n in their old order. | user 2026-11-28 R2 | API | planned |
 | BR10 | A save from Detail Gudang is refused, with no row change, when it removes the only supplying Warehouse of an Outlet, or adds a twenty-first one. The Warehouse must not be in the trash and must have the type `FINISH_GOODS`. The message names each Outlet. | `outlet.schema.ts:21`; `outlet.service.ts:69-90` | API | planned |
 | BR11 | "Outlet yang Disuplai" changes only with `warehouse:read`, `warehouse:update`, and `outlet:update`. The "Ubah" button shows only to that holder. | user 2026-11-28 R2 | route, web | planned |
-| BR12 | An edit of the Outlet supply from Detail Gudang and from the Outlet form on the same Outlet run one after the other. The priorities of an Outlet stay 1..n without a gap or a duplicate. | D14; BR9 | API | planned |
+| BR12 | Two writers of the Outlet supply on the same Outlet run one after the other: two Detail Gudang saves, or a Detail Gudang save and a transaction that holds the Outlet row (the Outlet update locks it, `outlet.service.ts:180`). The priorities of an Outlet stay 1..n without a gap or a duplicate. | D14; BR9; revised with BR23 (the Outlet update no longer writes the supply) | API | planned |
+| BR23 | "Tambah Outlet" has one required field "Gudang Pemasok Utama": one `FINISH_GOODS` Warehouse that is not in the trash. The new Outlet gets that Warehouse at priority 1. "Ubah Outlet" has no supplier field; an Outlet update never changes `outlet_warehouses`. | user 2026-11-28 R5 | shared, API, web | planned |
+| BR24 | The Outlet detail and the "Ubah Outlet" dialog show the supplying Warehouses with their priority as read only, each name linked to its Detail Gudang for a holder of `warehouse:read`, with one muted line that names where to change them. | user 2026-11-28 R5 | web | planned |
+| BR25 | In the dialog "Ubah Outlet yang Disuplai", "Jadikan utama" on an Outlet makes this Warehouse priority 1 of that Outlet; the other Warehouses of the Outlet keep their order after it. | user 2026-11-28 R5 | API, web | planned |
 | BR13 | The Role editor offers one "Peran Gudang" per Role: "Lihat saja", "Staf Gudang", "Kepala Gudang", or "Kustom". "Lihat saja" = transfer read and opname read. "Staf Gudang" = "Lihat saja" + transfer write, prepare, send, receive + opname write. "Kepala Gudang" = "Staf Gudang" + transfer approve-send, approve-receive, approve-loss + opname approve. `warehouse:opname:tolerance` is in no preset. | user 2026-11-28 R3, R4 | shared preset map, web | planned |
 | BR14 | A preset only selects keys. The keys, the server checks, and the actor rules do not change. A saved key set that equals a preset shows that preset; any other set shows "Kustom". One Role has one Peran Gudang for every Warehouse of its Cakupan. | user 2026-11-28 R1 (Preset per Role) | shared, web | planned |
 | BR15 | With the Cakupan "Tidak ada akses", "Peran Gudang" is disabled and can only be cleared (transfer BR32, BR33; opname BR26). | transfer BR32, BR33 | web | planned |
@@ -182,7 +185,7 @@ Cakupan `gfg-bdg`); Dedi (Staf Gudang, Cakupan `gfg-bdg`). Both approval switche
 | AC11 | BR10 | Given O1 supplied only from `gfg-sby`, when Admin removes O1 from Pusat SBY, then the save is refused, the message names O1, and O1 keeps `gfg-sby` | `/warehouse/gfg-sby` | route test |
 | AC12 | BR10 | Given an Outlet with 20 supplying Warehouses, when Admin adds it from Cibubur, then the save is refused and no row changes. Given Kandangan (RM only), then "Outlet yang Disuplai" has no "Ubah" and a request for it is refused | `/warehouse/gfg-cbb` | route test |
 | AC13 | BR11 | Given a Role with `warehouse:read` and `warehouse:update` and no `outlet:update`, when it saves the Outlet supply of Pusat SBY, then 403 and no row changes; the "Ubah" of "Outlet yang Disuplai" is hidden | `/warehouse/gfg-sby` | route test, UI test |
-| AC14 | BR12 | Given O2 on `gfg-bdg` (1) and `gfg-bali` (2). (a) When Admin adds O2 from Pusat SBY while an Outlet form save that sets O2 to `gfg-bali` only holds the O2 lock, then both commit with no deadlock, and O2 ends as `gfg-bali` 1, `gfg-sby` 2. (b) When Admin adds O2 from Pusat SBY while a save from Cibubur that adds O2 holds the O2 lock, then both commit, and O2 ends as `gfg-bdg` 1, `gfg-bali` 2, `gfg-cbb` 3, `gfg-sby` 4. In both cases the priorities are 1..n with no gap or duplicate | – | service test (held-lock race, both cases) |
+| AC14 | BR12 | Given O2 on `gfg-bdg` (1) and `gfg-bali` (2). (a) When Admin adds O2 from Pusat SBY while an Outlet update of O2 (a new name) holds the O2 lock, then both commit with no deadlock, and O2 ends as `gfg-bdg` 1, `gfg-bali` 2, `gfg-sby` 3. (b) When Admin adds O2 from Pusat SBY while a save from Cibubur that adds O2 holds the O2 lock, then both commit, and O2 ends as `gfg-bdg` 1, `gfg-bali` 2, `gfg-cbb` 3, `gfg-sby` 4. In both cases the priorities are 1..n with no gap or duplicate | – | service test (held-lock race, both cases) |
 | AC15 | BR13, BR14 | Given a new Role with Cakupan `gfg-sby`, when the administrator picks "Kepala Gudang" and saves, then the Role holds `warehouse:read:gfg-sby` and the eleven keys of BR13 "Kepala Gudang", and no `warehouse:opname:tolerance` | Role editor | shared test, UI test |
 | AC16 | BR14 | Given that Role, when the administrator clears `warehouse:transfer:approve-loss`, then "Peran Gudang" shows "Kustom". Given a Role with only `warehouse:transfer:read` and `warehouse:opname:read`, then it shows "Lihat saja" | Role editor | shared test |
 | AC17 | BR15 | Given a Role with Cakupan "Tidak ada akses", then "Peran Gudang" is disabled. Given that Role holds transfer keys from before, then the administrator can clear them | Role editor | UI test |
@@ -198,9 +201,13 @@ Cakupan `gfg-bdg`); Dedi (Staf Gudang, Cakupan `gfg-bdg`). Both approval switche
 | AC27 | BR20 | Given SO-2 at `gfg-sby`, PJ Ani, `PLANNED` with the scheduled date tomorrow, when Ani opens "Perlu Tindakan Saya", then SO-2 is not listed. On the scheduled date, then SO-2 is listed | `/warehouse/stock-opname` | route test |
 | AC28 | BR21 | Given SO-1 (AC26), when Ani opens SO-1, then the card reads that the approval waits for Kepala Gudang of Pusat SBY, with no action button | `/warehouse/stock-opname/<SO-1>` | UI test |
 | AC29 | BR22 | Given Budi on Detail Gudang Pusat SBY with SO-1 active, when Budi opens the tab Stock Opname, then SO-1 shows at the top with its card, and "Rencanakan Opname" shows. Given Kandangan in the trash, then the tab is not shown | `/warehouse/gfg-sby` | UI test |
+| AC30 | BR23 | Given Admin with `outlet:create`, when Admin creates Outlet O9 with "Gudang Pemasok Utama" Pusat SBY, then O9 has `gfg-sby` priority 1 and no other Warehouse. When the request names Kandangan (RM only) or a trashed Warehouse, then 400 and no Outlet is created. When the request has no Warehouse, then 422 | `/outlet` | route test, UI test |
+| AC31 | BR23 | Given O2 on `gfg-bdg` (1) and `gfg-bali` (2), when Admin saves "Ubah Outlet" of O2 with a new name, then O2 keeps `gfg-bdg` 1 and `gfg-bali` 2. A request that still sends `supply_warehouse_slugs` changes no row | `/outlet/o2` | route test |
+| AC32 | BR24 | Given O2, when a reader opens Outlet O2, then it shows Bandung (Prioritas 1) and Bali (Prioritas 2) as text or links, no supplier editor, and the line that supply is set in Detail Gudang | `/outlet/o2` | UI test |
+| AC33 | BR25 | Given O2 on `gfg-bdg` (1), `gfg-bali` (2), and `gfg-cbb` (3), when Admin opens "Ubah Outlet yang Disuplai" of Cibubur and picks "Jadikan utama" on O2, then O2 has `gfg-cbb` 1, `gfg-bdg` 2, `gfg-bali` 3. When the Outlet of "Jadikan utama" is not in `outlet_slugs`, then 422 | `/warehouse/gfg-cbb` | service test, UI test |
 
 QA scope: report needed (screens and endpoints change), one report per slice (Ready stop delivery):
-slice 1 → black box AC1–AC14, white box BR1–BR12 (`docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md`);
+slice 1 → black box AC1–AC14 and AC30–AC33, white box BR1–BR12 and BR23–BR25 (`docs/qa/2026-11-28-warehouse-ux-flow-slice-1.md`);
 slice 2 → black box AC15–AC29, white box BR13–BR22 (its own report with the slice 2 plan).
 
 ## Abuse cases
@@ -273,6 +280,14 @@ slice 2 → black box AC15–AC29, white box BR13–BR22 (its own report with th
 - Q: "Perlu Tindakan Saya" for opname? → A: the same as the transfer. (user)
 - Q: A tab "Stock Opname" in Detail Gudang? → A: yes, like the tab Transfer Stok. (user)
 - Q (Ready stop): one PR or slices? → A: one branch, two slices with a plan and a PR each. (user)
+
+### Session 2026-11-28 (scope change during slice 1 build)
+
+- Q (user, R5): "flow outlet untuk pengiriman gudang kan sudah di Warehouse sekarang ya, jadi hapus saja dari outlet" → A:
+  the Outlet form stops editing its supplying Warehouses; Detail Gudang is the only editor (BR8 revised).
+- Q: How does a new Outlet get its first supplier? → A: "Tambah Outlet" picks one required "Gudang Pemasok Utama" (BR23). (user)
+- Q: Where is the priority order set? → A: read only in the Outlet; "Jadikan utama" in the Detail Gudang dialog (BR24, BR25). (user)
+- Q: Which slice? → A: slice 1, before its PR. (user)
 
 ### Session 2026-11-28 (design)
 

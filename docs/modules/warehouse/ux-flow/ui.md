@@ -189,21 +189,44 @@ Floorplan: dialog with one field (DS-F04). Control: multi-select combobox, becau
 ```wireframe
 Ubah Outlet yang Disuplai
 Outlet: [MANDALIKA DMB x] [MANDALIKA PMS x] | Cari outlet @muted
-Outlet baru memakai gudang ini sebagai prioritas terakhir. Urutan prioritas diatur di form Outlet. @muted
+MANDALIKA DMB DMB · Prioritas 1 | Jadikan utama @muted
+Outlet baru memakai gudang ini sebagai prioritas terakhir. Pilih Jadikan utama agar gudang ini menjadi prioritas 1 outlet itu. @muted
 Batal @muted | Simpan @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Field Outlet | multi-select of Outlet `name` and `code`; options: active Outlets; preselected with `outlets[]` | options → `GET /api/app/outlet?take=500` (existing list) | `outlet:read` | AC10 |
-| Helper text | "Outlet baru memakai gudang ini sebagai prioritas terakhir. Urutan prioritas diatur di form Outlet." | – | – | AC10 |
-| Simpan | – | `PUT /api/app/warehouse/:slug/outlet-supplies` with `outlet_slugs` | `warehouse:update` + `warehouse:read` + `outlet:update` | AC10–AC13 |
+| Helper text | "Outlet baru memakai gudang ini sebagai prioritas terakhir. Pilih Jadikan utama agar gudang ini menjadi prioritas 1 outlet itu." | – | – | AC10, AC33 |
+| Selected Outlet rows | each selected Outlet: `name`, `code`, the priority of this Warehouse (`outlets[].priority`, empty for a new one), and a text button "Jadikan utama" (hidden when the priority is 1); a chosen one shows "Akan jadi utama" | – | – | AC33 |
+| Simpan | – | `PUT /api/app/warehouse/:slug/outlet-supplies` with `outlet_slugs` and `primary_outlet_slugs` (the Outlets marked "Jadikan utama") | `warehouse:update` + `warehouse:read` + `outlet:update` | AC10–AC13, AC33 |
 
 Server errors: 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID` (BR10, names each Outlet) → at the field; 403 →
 error toast; 404 → error toast and the detail reloads. Success toast: "Outlet yang disuplai disimpan."
 
 The option read needs `outlet:read`. A holder of `outlet:update` without `outlet:read` gets the
 prerequisite from the RBAC dependency map (existing).
+
+### Outlet screens (slice 1, BR23, BR24)
+
+Floorplans stay as they are (Daftar Outlet list report, Outlet detail object page, Outlet dialog). Only the
+supplier part changes.
+
+```wireframe
+Tambah Outlet
+Nama Outlet *: [            ] | Tipe *: [Retail v]
+Gudang Pemasok Utama *: [Pilih gudang FG v]
+Gudang lain dan urutan prioritas diatur di Detail Gudang, bagian Outlet yang Disuplai. @muted
+Batal @muted | Tambah @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Field "Gudang Pemasok Utama" (Tambah Outlet only) | select of active `FINISH_GOODS` Warehouses (`name`), required | options → existing Warehouse option read of the Outlet form; save → `POST /api/app/outlet` with `primary_warehouse_slug` | `outlet:create` | AC30 |
+| "Ubah Outlet": supplier part | `supplies[]`: `warehouse_name`, `priority`, read only; the muted line "Gudang pemasok diatur di Detail Gudang, bagian Outlet yang Disuplai." | save → `PUT /api/app/outlet/:slug` without a supplier field | `outlet:update` | AC31, AC32 |
+| Outlet detail "Warehouse Pemasok (FG)" | `supplies[]` sorted by `priority`: name (link to `/warehouse/<slug>` with `warehouse:read`), "Prioritas n"; the same muted line | read → `GET /api/app/outlet/:slug` (existing) | `outlet:read` | AC32 |
+
+The ordered picker `supply-warehouse-picker.tsx` leaves the Outlet form.
 
 ### Detail Gudang — tab "Stock Opname" (slice 2)
 
@@ -341,8 +364,10 @@ except the actor rules.
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | Ubah Data Gudang | `name`, `type`, `stock_role`, `address`, `latitude`, `longitude` of `RequestWarehouseSchema` | 400/422 → the field; 409 `WAREHOUSE_HAS_SUPPLY` → Alert in the dialog; 403 → error toast | planned |
-| Ubah Outlet yang Disuplai | `outlet_slugs` of `RequestWarehouseOutletSupplySchema` | 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID` and 422 → the field; 403 → error toast; 404 → error toast and reload | planned |
+| Ubah Outlet yang Disuplai | `outlet_slugs`, `primary_outlet_slugs` of `RequestWarehouseOutletSupplySchema` | 400 `WAREHOUSE_OUTLET_SUPPLY_INVALID` and 422 → the field; 403 → error toast; 404 → error toast and reload | planned |
 | Ubah Gudang yang Dipasok | `supplies_to_warehouse_slugs` (unchanged) | unchanged | planned (one direction only) |
+| Tambah Outlet | `primary_warehouse_slug` replaces `supply_warehouse_slugs` (`RequestOutletSchema`) | 400 (not FG, trashed, missing) and 422 → the field | planned |
+| Ubah Outlet | no supplier field (`UpdateOutletSchema`) | unchanged | planned |
 
 ## States
 
