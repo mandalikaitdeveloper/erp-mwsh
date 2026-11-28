@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../../lib/period-month.js";
+import { zPaginated } from "../../../lib/paginated.js";
 import { RMStockConditionEnumSchema } from "../../../enums.js";
 import { RMStockBalanceQuantitySchema, RMStockQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
 
@@ -64,13 +65,7 @@ export const ResponseRMStockSchema = z.object({
 export type ResponseRMStockDTO = z.infer<typeof ResponseRMStockSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ──────────
-export const ResponseRMStockListSchema = z.object({
-    items: z.array(ResponseRMStockSchema),
-    total: z.number().int(),
-    page: z.number().int(),
-    take: z.number().int(),
-    query: QueryRMStockSchema,
-});
+export const ResponseRMStockListSchema = zPaginated(ResponseRMStockSchema, QueryRMStockSchema);
 export type ResponseRMStockListDTO = z.infer<typeof ResponseRMStockListSchema>;
 
 // ─── Query: Summary ─────────────────────────────────────────────────────
@@ -100,13 +95,7 @@ export const ResponseRMStockSummarySchema = z.object({
 });
 export type ResponseRMStockSummaryDTO = z.infer<typeof ResponseRMStockSummarySchema>;
 
-export const ResponseRMStockSummaryListSchema = z.object({
-    items: z.array(ResponseRMStockSummarySchema),
-    total: z.number().int(),
-    page: z.number().int(),
-    take: z.number().int(),
-    query: QueryRMStockSummarySchema,
-});
+export const ResponseRMStockSummaryListSchema = zPaginated(ResponseRMStockSummarySchema, QueryRMStockSummarySchema);
 export type ResponseRMStockSummaryListDTO = z.infer<typeof ResponseRMStockSummaryListSchema>;
 
 // ─── Response: Adjust result ───────────────────────────────────────────

@@ -4,7 +4,7 @@ import {
   QueryRmNoteHistorySchema,
   RequestRmNoteSaveSchema,
   ResponseRmNoteHistorySchema,
-  ResponseRmNoteListHistorySchema,
+  ResponseRmNoteHistoryListSchema,
   ResponseRmNoteSchema,
   RM_NOTE_MAX_LENGTH,
 } from "./note.schema.ts";
@@ -106,6 +106,6 @@ describe("RM note responses", () => {
   });
 
   test("history list is paginated", () => {
-    expect(ok(ResponseRmNoteListHistorySchema, { items: [], total: 0, page: 1, take: 20, query: {} })).toBe(true);
+    expect(ok(ResponseRmNoteHistoryListSchema, { items: [], total: 0, page: 1, take: 20, query: {} })).toBe(true);
   });
 });

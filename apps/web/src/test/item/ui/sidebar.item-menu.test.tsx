@@ -12,6 +12,7 @@ vi.mock("@/features/purchase/po/use.po", () => ({
 }));
 vi.mock("@/features/me/sso/use.sso", () => ({ useSsoApps: () => ({ apps: [], isLoading: false, isError: false }), useActionSso: vi.fn() }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: { fg_forecast_active: false } }) }));
+vi.mock("@/features/warehouse/my-tasks/use.my-tasks", () => ({ useMyTasksCount: () => ({ transfer: null, opname: null, status: "pending" }) }));
 vi.mock("@tanstack/react-router", () => ({
     useRouterState: ({ select }: { select: (router: { location: typeof state.location }) => unknown }) => select(state),
     Link: ({ to, search, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; search?: Record<string, unknown> }) => {

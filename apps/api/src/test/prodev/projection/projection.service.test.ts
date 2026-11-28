@@ -4,7 +4,7 @@ import { logger } from "../../../lib/logger.js";
 import * as fgSlugLib from "../../../lib/fg-slug.js";
 import * as projectionService from "../../../modules/application/prodev/projection/projection.service.js";
 import {
-  ResponseListProdevProjectionSchema,
+  ResponseProdevProjectionListSchema,
   ResponseProdevBomSchema,
   ResponseProdevProjectionSchema,
   ResponseProdevSalesSchema,
@@ -1172,7 +1172,7 @@ describe("list and detail", () => {
     const open = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", status: "OPEN" });
     const paged = await projectionService.list({ page: 2, take: 1, sortBy: "launch", sortOrder: "desc", search: "PRDV World" });
 
-    expect(ResponseListProdevProjectionSchema.safeParse(all).success).toBe(true);
+    expect(ResponseProdevProjectionListSchema.safeParse(all).success).toBe(true);
     expect(all.items.map((item) => item.id)).toEqual([second.id, first.id]);
     const firstRow = all.items.find((item) => item.id === first.id)!;
     expect(firstRow).toMatchObject({ member_count: 2, work_order_count: 2, draft_work_order_count: 1, has_forecast: true, group_adopted: true });

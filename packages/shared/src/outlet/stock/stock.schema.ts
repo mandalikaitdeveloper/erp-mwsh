@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { OUTLET_TYPE } from "../../enums.js";
 import { FGStockBalanceQuantitySchema, FGStockSignedBalanceQuantitySchema } from "../../inventory/stock-condition/stock-condition.schema.js";
 
@@ -68,7 +69,17 @@ const OutletStockSummarySchema = z.object({
   last_updated_at: zDate.nullable(),
 });
 
-export const ResponseOutletStockDetailSchema = z.object({
+export const ResponseOutletStockDetailSchema = zPaginated(z.object({
+  fg_slug: z.string(),
+  fg_code: z.string(),
+  fg_name: z.string(),
+  category_name: z.string().nullable(),
+  size: z.number().int().nullable(),
+  unit_name: z.string().nullable(),
+  qty: z.number().int(),
+  ...fgBalances,
+  updated_at: zDate,
+})).extend({
   outlet: z.object({
     slug: z.string(),
     code: z.string(),
@@ -77,19 +88,6 @@ export const ResponseOutletStockDetailSchema = z.object({
   }),
   period_month: PeriodMonthSchema,
   summary: OutletStockSummarySchema,
-  items: z.array(z.object({
-    fg_slug: z.string(),
-    fg_code: z.string(),
-    fg_name: z.string(),
-    category_name: z.string().nullable(),
-    size: z.number().int().nullable(),
-    unit_name: z.string().nullable(),
-    qty: z.number().int(),
-    ...fgBalances,
-    updated_at: zDate,
-  })),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
   take: z.number().int().min(1).max(100),
 });
 export type ResponseOutletStockDetailDTO = z.infer<typeof ResponseOutletStockDetailSchema>;

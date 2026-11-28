@@ -16,11 +16,11 @@ import {
     type QueryProdevReferenceGroupDTO,
     type QueryProdevReferenceMemberDTO,
     type QueryProdevRmOptionDTO,
-    type ResponseListProdevAdoptableGroupDTO,
-    type ResponseListProdevFgOptionDTO,
-    type ResponseListProdevReferenceGroupDTO,
-    type ResponseListProdevReferenceMemberDTO,
-    type ResponseListProdevRmOptionDTO,
+    type ResponseProdevAdoptableGroupListDTO,
+    type ResponseProdevFgOptionListDTO,
+    type ResponseProdevReferenceGroupListDTO,
+    type ResponseProdevReferenceMemberListDTO,
+    type ResponseProdevRmOptionListDTO,
     type ResponseProdevFgOptionRowDTO,
     type ResponseProdevReferenceBomDTO,
 } from "./options.schema.js";
@@ -40,7 +40,7 @@ const assertReferenceGroup = async (groupId: string): Promise<void> => {
 /** Lists groups that have at least one ACTIVE or FAVOURITE member. Two queries per page. */
 export const listReferenceGroups = async (
     query: QueryProdevReferenceGroupDTO,
-): Promise<ResponseListProdevReferenceGroupDTO> => {
+): Promise<ResponseProdevReferenceGroupListDTO> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const where: Prisma.ForecastGroupWhereInput = {
@@ -66,7 +66,7 @@ type AdoptableGroupRow = { id: string; name: string; member_count: number; lowes
 /** Lists the groups that a Projection can adopt (BR25), with the default code abbreviation. Two queries per page. */
 export const listAdoptableGroups = async (
     query: QueryProdevAdoptableGroupDTO,
-): Promise<ResponseListProdevAdoptableGroupDTO> => {
+): Promise<ResponseProdevAdoptableGroupListDTO> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const groups = adoptableGroupsQuery(query.search);
@@ -89,7 +89,7 @@ export const listAdoptableGroups = async (
 export const listReferenceMembers = async (
     groupId: string,
     query: QueryProdevReferenceMemberDTO,
-): Promise<ResponseListProdevReferenceMemberDTO> => {
+): Promise<ResponseProdevReferenceMemberListDTO> => {
     await assertReferenceGroup(groupId);
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
@@ -231,7 +231,7 @@ const buildStepTwoRows = (
 };
 
 /** Lists the step-2 rows (BR1) of a reference group, for a new group or an adopted one. Paged in memory: the rows are few and bounded. */
-export const listFgOptions = async (query: QueryProdevFgOptionDTO): Promise<ResponseListProdevFgOptionDTO> => {
+export const listFgOptions = async (query: QueryProdevFgOptionDTO): Promise<ResponseProdevFgOptionListDTO> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const [references, adopted] = await Promise.all([
@@ -287,7 +287,7 @@ export const referenceBom = async (fgSlug: string): Promise<ResponseProdevRefere
 };
 
 /** Lists RM for the BOM combobox: not deleted, not Others. Two queries per page. */
-export const listRmOptions = async (query: QueryProdevRmOptionDTO): Promise<ResponseListProdevRmOptionDTO> => {
+export const listRmOptions = async (query: QueryProdevRmOptionDTO): Promise<ResponseProdevRmOptionListDTO> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const where: Prisma.RawMaterialWhereInput = {

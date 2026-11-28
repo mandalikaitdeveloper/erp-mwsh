@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withListWindow, zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { RMIssuanceQtySchema } from "../../inventory/issuance/rm/quantity.schema.js";
 
 // Item issuance wire contract (docs/modules/item/issuance/api.md). One shape for FG and RM; only the
@@ -130,12 +131,7 @@ export const ResponseItemIssuanceItemSchema = z.object({
 }).strict();
 export type ResponseItemIssuanceItemDTO = z.infer<typeof ResponseItemIssuanceItemSchema>;
 
-const pageInfo = { total: z.number().int().min(0), page: z.number().int().min(1), take: z.number().int().min(1) };
-
-export const ResponseItemIssuanceSchema = z.object({
-  items: z.array(ResponseItemIssuanceItemSchema),
-  ...pageInfo,
-}).strict();
+export const ResponseItemIssuanceSchema = zPaginated(ResponseItemIssuanceItemSchema).strict();
 export type ResponseItemIssuanceDTO = z.infer<typeof ResponseItemIssuanceSchema>;
 
 // ---- Rekap: tab "Rekap Bulanan" ------------------------------------------------------------
@@ -163,9 +159,7 @@ export const ResponseItemIssuanceRekapItemSchema = z.object({
 }).strict();
 export type ResponseItemIssuanceRekapItemDTO = z.infer<typeof ResponseItemIssuanceRekapItemSchema>;
 
-export const ResponseItemIssuanceRekapSchema = z.object({
-  items: z.array(ResponseItemIssuanceRekapItemSchema),
-  ...pageInfo,
+export const ResponseItemIssuanceRekapSchema = zPaginated(ResponseItemIssuanceRekapItemSchema).extend({
   year,
   month,
 }).strict();

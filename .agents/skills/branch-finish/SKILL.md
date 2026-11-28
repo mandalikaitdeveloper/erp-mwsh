@@ -94,6 +94,7 @@ Then run the three repo checks below on the final commit; CI also runs the first
 
 While CI cannot run, also run the arch gate without env files and `test:migration` before the PR (L065).
 While CI cannot run, run the full typecheck of `apps/api` and `apps/web` locally before you merge to `staging` or `main` (L257).
+While CI cannot run, a back-merge head also runs `test:logic`, `test:ui`, and the API suite before its merge (L352).
 
 Earlier output does not count once the code changed after it (the O7 reuse above is the one
 exception, and only when no code or docs outside those paths changed). A step that cannot run

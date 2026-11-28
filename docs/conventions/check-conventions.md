@@ -20,6 +20,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |
 | R008 | warn  | Exported function return type in `src/modules/**` uses `unknown` — use specific DTO instead |
 | R009 | error | No Zod-import `z.coerce.*` in any production `src/**/*.{ts,tsx}` file — strict contract; tests and generated files are excluded |
+| R014 | error | `packages/shared` only: a paged list response is `zPaginated(...)` or a derivation; a hand-written `z.object` with `items` and `total`, or a local paging helper, fails. `r014-baseline.ts` holds the integration page envelopes (ADR 0022) |
 | R010 | error | Raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, or `LOCALTIMESTAMP` in production string or template literals |
 | R011 | error | Inside a `$transaction` callback, a call passes the callback client to every `TransactionClient` parameter, and never uses the global `prisma` |
 | R012 | error | A `void <call>` in production `src/**` ends in a safe `.catch(h)` chain, or its callee catches its own errors (G06) |
@@ -74,7 +75,7 @@ source text, and its test covers an alias (L075).
 `z.coerce.*` forbidden in every production `src/**/*.{ts,tsx}` file, including
 inline schemas in routes/components/helpers and FE-only `.extend()` schemas) — registered in
 `apps/web/scripts/conventions/`. `@erp/shared` (the contract source) is gated by
-**R009** in `packages/shared/scripts/conventions/`. All three are `error`
+**R005**, **R009**, and **R014** in `packages/shared/scripts/conventions/`. All three are `error`
 severity and run inside their package `gate`.
 
 R009/F007 recognize named/aliased and namespace imports from `zod`, plus both

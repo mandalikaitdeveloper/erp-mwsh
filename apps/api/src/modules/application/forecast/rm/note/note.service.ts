@@ -6,7 +6,7 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type {
     QueryRmNoteHistoryDTO,
     RequestRmNoteSaveDTO,
-    ResponseRmNoteListHistoryDTO,
+    ResponseRmNoteHistoryListDTO,
     ResponseRmNoteSaveDTO,
 } from "./note.schema.js";
 
@@ -79,7 +79,7 @@ export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO, actorEmai
 };
 
 /** Revisions of one RM, newest first; one period or all months (D10). */
-export const history = async (rmSlug: string, query: QueryRmNoteHistoryDTO): Promise<ResponseRmNoteListHistoryDTO> => {
+export const history = async (rmSlug: string, query: QueryRmNoteHistoryDTO): Promise<ResponseRmNoteHistoryListDTO> => {
     const rmId = await findRmId(rmSlug);
     const page = query.page ?? 1;
     const { skip, take } = GetPagination(page, query.take ?? 20);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import { SCOPED_KEY_MAX_LENGTH } from "../scoped-keys.js";
 
 const Guid = (message: string) => z.string({ message }).guid(message);
@@ -49,13 +50,7 @@ export type QueryRoleFieldsDTO = z.infer<typeof QueryRoleFieldsSchema>;
 export const QueryRoleSchema = withListWindow(QueryRoleFieldsSchema);
 export type QueryRoleDTO = z.infer<typeof QueryRoleSchema>;
 
-export const ResponseRoleListSchema = z.object({
-  items: z.array(ResponseRoleSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryRoleFieldsSchema.partial(),
-});
+export const ResponseRoleListSchema = zPaginated(ResponseRoleSchema, QueryRoleFieldsSchema.partial());
 export type ResponseRoleListDTO = z.infer<typeof ResponseRoleListSchema>;
 
 export const ParamRoleSchema = z.object({

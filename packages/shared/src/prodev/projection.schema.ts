@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { zPaginated } from "../lib/paginated.js";
 import { zDate, withListWindow } from "../lib/boundary.js";
 import { GenderEnumSchema, ProdevProjectionStatusEnumSchema } from "../enums.js";
 import {
   MAX_PRODEV_BOM_ITEMS, MAX_PRODEV_MEMBERS, prodevBomItemRequest, prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug,
-  prodevGroupAbbreviation, prodevListShape, prodevPageFields, prodevRole, prodevSalesMonth, prodevSearch, prodevVersion,
+  prodevGroupAbbreviation, prodevPageFields, prodevRole, prodevSalesMonth, prodevSearch, prodevVersion,
 } from "./prodev.fields.js";
 
 export const ParamProdevProjectionSchema = z.object({ id: z.guid("Proyeksi tidak valid") });
@@ -128,8 +129,8 @@ export const ResponseProdevProjectionSchema = z.object({
 export type ResponseProdevProjectionDTO = z.infer<typeof ResponseProdevProjectionSchema>;
 
 // The list endpoint returns PaginatedResponse<ResponseProdevProjectionDTO, QueryProdevProjectionDTO>.
-export const ResponseListProdevProjectionSchema = z.object(prodevListShape(ResponseProdevProjectionSchema, QueryProdevProjectionSchema));
-export type ResponseListProdevProjectionDTO = z.infer<typeof ResponseListProdevProjectionSchema>;
+export const ResponseProdevProjectionListSchema = zPaginated(ResponseProdevProjectionSchema, QueryProdevProjectionSchema);
+export type ResponseProdevProjectionListDTO = z.infer<typeof ResponseProdevProjectionListSchema>;
 
 export const ResponseProdevProjectionDeleteSchema = z.object({ message: z.string() });
 export type ResponseProdevProjectionDeleteDTO = z.infer<typeof ResponseProdevProjectionDeleteSchema>;

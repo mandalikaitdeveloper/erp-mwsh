@@ -28,6 +28,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R007 single update/delete/upsert has try/catch (warn) | conv | E03 |
 | R008 exported function returns `unknown` (warn) | conv | G02 |
 | R009 no `z.coerce.*` (also in `packages/shared`) | conv | H02 |
+| R014 (`packages/shared` only) a paged list response is `zPaginated(...)` or a derivation; a hand-written `z.object` with `items` and `total`, or a local paging helper, fails. `r014-baseline.ts` holds only the integration page envelopes; a stale entry fails (ADR 0022, L348) | conv | H01 |
 | R010 raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP` (#147, `apps/api/docs/DATABASE.md` → Timestamps in raw SQL) | conv | D04 |
 | R011 inside a `$transaction` callback, every `TransactionClient` argument is the callback client, and no call uses the global `prisma` | conv | D03, A05 |
 | L1, L2, L3 layer import direction | arch | A04 |
@@ -125,7 +126,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| H01 | MUST define every wire schema in `packages/shared/src/<path>/<feature>.schema.ts` as base pairs (`Request/Response/Query/Param<F>Schema` + DTO); the BE `<feature>.schema.ts` only re-exports; no mechanical derivative (an export that is only `.partial()`/`.pick()`/`.omit()`/`.required()` of another schema, or a named `Partial<…>` DTO); a `Request<F><Action>Schema` only for a real shape difference (create-only field, required `version`, different default or refine; L155); enum subsets with `.extract()` | conv (R005 in BE and shared schema files; `check-parity` enum-inline) + review of the shape difference |
+| H01 | MUST define every wire schema in `packages/shared/src/<path>/<feature>.schema.ts` as base pairs (`Request/Response/Query/Param<F>Schema` + DTO); the BE `<feature>.schema.ts` only re-exports; no mechanical derivative (an export that is only `.partial()`/`.pick()`/`.omit()`/`.required()` of another schema, or a named `Partial<…>` DTO); a paged list schema is `zPaginated(...)` (R014); a `Request<F><Action>Schema` only for a real shape difference (create-only field, required `version`, different default or refine; L155); enum subsets with `.extract()` | conv (R005 in BE and shared schema files; R014 in shared; `check-parity` enum-inline) + review of the shape difference |
 | H02 | MUST accept JSON bodies only through `validate("json", Schema)` and read them with `getValidated`; never `c.req.json()`; strict types, no `z.coerce.*` | conv (R009) + sec (BSEC002) |
 | H03 | MUST take path and query input only through `validate("param"\|"query", Schema)` with `zQueryNumber`/`zQueryBool`; never read `c.req.param()`/`c.req.query()` raw | review |
 | H04 | MUST return DTOs mapped from rows (`mapResponse`), never a raw Prisma row; no credential or token field in a response schema | sec (BSEC004) + review |
