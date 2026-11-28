@@ -68,4 +68,4 @@ Backend verification (final code dc16c65e1):
 
 QA report: n/a — dev tooling, no endpoint, screen, or form change
 
-Lessons: none — the dense fixture came from an assumption in ADR 0014 §4 that no lesson rule covers yet; ADR 0020 Amendment 1 records the source rule (measure real density before a fixture shape)
+Lessons: L345 (measure the real density before a benchmark fixture shape; numbered above `staging` L344 so the back-merge does not collide)
