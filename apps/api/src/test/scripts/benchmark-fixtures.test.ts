@@ -150,16 +150,16 @@ describe("loadFixtures", () => {
 });
 
 describe("parents", () => {
-    test("loads 2,000 finish goods, 170 locations, 200 accounts, and the benchmark account", async () => {
+    test("loads 2,000 finish goods, 41 locations (9 warehouses, 32 outlets), 200 accounts, and the benchmark account", async () => {
         const result = await loadFixtures(target, { size: 1_000 });
 
-        expect(result.parents).toEqual({ finish_goods: 2_000, warehouses: 20, outlets: 150, accounts: 200 });
+        expect(result.parents).toEqual({ finish_goods: 2_000, warehouses: 9, outlets: 32, accounts: 200 });
         const fg = await one<{ n: string }>("SELECT count(*) AS n FROM finish_goods WHERE slug LIKE 'bench-fg-%'");
         expect(Number(fg.n)).toBe(2_000);
         const locations = await one<{ n: string }>(
             "SELECT (SELECT count(*) FROM warehouses WHERE slug LIKE 'bench-wh-%') + (SELECT count(*) FROM outlets WHERE slug LIKE 'bench-out-%') AS n",
         );
-        expect(Number(locations.n)).toBe(170);
+        expect(Number(locations.n)).toBe(41);
         const accounts = await one<{ n: string }>("SELECT count(*) AS n FROM accounts WHERE email LIKE 'bench-account-%'");
         expect(Number(accounts.n)).toBe(200);
     });
@@ -283,3 +283,42 @@ describe("fg_issuances fixture (phase 2, ADR 0020 §1)", () => {
         expect(Number(channels.n)).toBe(0);
     });
 });
+
+describe("realistic fg_stocks density (#517)", () => {
+    test("each item of a full month has 4 rows: 2 distinct locations, GOOD and REJECT at each", async () => {
+        // 40 items x 2 locations x 2 conditions = 160 rows per month; 1,000 rows fill 6 full months.
+        await loadFixtures(target, { size: 1_000, finishGoods: 40, locations: 12, warehouses: 2 });
+
+        const perItem = (await pool.query(
+            `SELECT fg_id, count(*) AS n, count(DISTINCT location_id) AS locations,
+                    count(*) FILTER (WHERE stock_condition = 'GOOD') AS good, count(*) FILTER (WHERE stock_condition = 'REJECT') AS reject
+               FROM fg_stocks WHERE period_month = (SELECT max(period_month) FROM fg_stocks) GROUP BY fg_id`,
+        )).rows as { n: string; locations: string; good: string; reject: string }[];
+        expect(perItem).toHaveLength(40);
+        expect(perItem.every((row) => Number(row.n) === 4 && Number(row.locations) === 2 && Number(row.good) === 2 && Number(row.reject) === 2)).toBe(true);
+        const distinct = await one<{ n: string }>(
+            "SELECT count(*) AS n FROM (SELECT DISTINCT fg_id, location_id, stock_condition, period_month FROM fg_stocks) d",
+        );
+        expect(Number(distinct.n)).toBe(1_000);
+    });
+
+    test("the hot item keeps its GOOD balance row at the hot location in the current month", async () => {
+        const result = await loadFixtures(target, { size: 1_000, finishGoods: 40, locations: 12, warehouses: 2 });
+
+        const hot = await pool.query(
+            "SELECT count(*) AS n FROM fg_stocks WHERE fg_id = $1 AND location_id = $2 AND stock_condition = 'GOOD' AND period_month = $3",
+            [result.hot.fg_id, result.hot.location_id, `${result.current_month}-01`],
+        );
+        expect(Number(hot.rows[0].n)).toBe(1);
+    });
+
+    test("one location gives one slot per item, and the unique key still holds", async () => {
+        await loadFixtures(target, { size: 200, finishGoods: 40, locations: 1, warehouses: 1 });
+
+        const distinct = await one<{ n: string }>(
+            "SELECT count(*) AS n FROM (SELECT DISTINCT fg_id, location_id, stock_condition, period_month FROM fg_stocks) d",
+        );
+        expect(Number(distinct.n)).toBe(200);
+    });
+});
+
