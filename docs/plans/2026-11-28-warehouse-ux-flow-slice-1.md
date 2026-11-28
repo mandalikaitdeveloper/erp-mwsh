@@ -226,5 +226,7 @@ does not change), no new permission key.
 | merge main | – | claude:claude-opus-5-5 | → 5858d77c2 | `git merge origin/main` | 0 | conflict in `docs/lessons/README.md` only; our lesson renumbered L333 → L346 (main took L333; L280) |
 | final verify | – | claude:claude-opus-5-5 | 5858d77c2 | check:bun; api gate; shared gate (2035); parity --strict; api test (8378 pass); test:migration (428 pass); web gate (4043); web test:ui (2985); verify-greps; check:security (base merge-base) | 0 | all green; security-quality PASS (107 files, 2 scopes); no grep hit |
 | final r2 | – | codex:gpt-6-luna medium | 056009e8b | QA report delta | 0 | APPROVED; `...-final-r2.md` |
+| end stop | – | user | 828f7ba61 | – | – | black box sign-off "ya"; Outlet form placeholders fixed on this branch (user) |
+| fix | – | claude:haiku | 828f7ba61 → 95e0234ec | test:ui outlet 19; web gate; verify-greps | 0 | RED then GREEN; merged 34e08a7b1; CODE delta APPROVED (`...-outlet-placeholders.md`) |
 
 Lessons: L346 (second writer of a shared table: list every writer's locks, foreign key locks included). Ledger rows with a failed command or an accepted review finding without a new lesson: the haiku pipe and skill-read slips (covered by L110 and the spec rule), the Codex medium stops (main's L333), the column default (Q1, one-off: the table id rule is now in ui.md) — no lesson.

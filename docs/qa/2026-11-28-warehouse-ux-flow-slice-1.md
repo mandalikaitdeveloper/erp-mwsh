@@ -3,7 +3,7 @@
 Date: 2026-11-28 · Branch: `feature/warehouse-ui-flow` · Plan: [2026-11-28-warehouse-ux-flow-slice-1](../plans/2026-11-28-warehouse-ux-flow-slice-1.md)
 Modules: [warehouse/ux-flow](../modules/warehouse/ux-flow/README.md)
 Head commit (code under test): `91b698bc8`; this report is a docs-only commit on top of it · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude-opus-5-5)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N (QA), 2026-11-28; black box signed off by the user, 2026-11-28
 
 Scope: slice 1 only (README → Acceptance criteria → QA scope): black box AC1–AC14 and AC30–AC33, white box BR1–BR12 and
 BR23–BR25. BR13–BR22 and AC15–AC29 belong to slice 2 and get their own report.
@@ -80,6 +80,7 @@ the QA fix delta gets its own round.
 | Q3 | low | BB8 | No required mark on Tipe Gudang and Peran Stok | FE | fixed in `696bdeefe` |
 | Q4 | low | BB11 | "Jadikan utama" accessible name lacks the Outlet name | FE | fixed in `696bdeefe` |
 | Q6 | medium | BB12 | Outlet dialog taller than the viewport; field error hidden | FE | fixed in `696bdeefe` (scroll area) |
+| Q8 | low | end stop (user) | Outlet form placeholders looked like stored data (same rule as BR6) | FE | fixed in `95e0234ec` (review APPROVED on 34e08a7b1) |
 | Q7 | medium | BB12 | 400 message pointed to the Outlet form, which no longer edits suppliers | BE | fixed in `accb4dd14` |
 
 ## Sign-off
@@ -88,5 +89,4 @@ the QA fix delta gets its own round.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (QA position, orchestrator session), 2026-11-28. Black box sign-off (solo mode): pending — the user signs it in
-the end stop.
+QA sign-off: Mikael Aditya N (QA position, orchestrator session), 2026-11-28. Black box sign-off (solo mode): the user, 2026-11-28 (end stop: "ya").
