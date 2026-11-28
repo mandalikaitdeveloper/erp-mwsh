@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import type { WarehouseType } from "@prisma/client";
+import type { Prisma, WarehouseType } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { saveOutletSupplies } from "../../../modules/application/warehouse/outlet-supply/outlet-supply.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
@@ -142,6 +142,32 @@ describe("outlet supply: AB4 last supplier race", () => {
     });
 });
 
+describe("outlet supply: held-lock race with a hard delete of a requested Outlet", () => {
+    test("400 naming the Outlet when a trash clean hard-deletes it while the save waits; no row changes", async () => {
+        const bdg = await warehouse("bdg");
+        const sby = await warehouse("sby");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await prisma.outlet.update({ where: { id: o2.id }, data: { deleted_at: new Date() } });
+        // The trash clean: lock the trashed Outlet, then hard-delete it (its links cascade). It commits on release.
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${o2.id} FOR UPDATE`;
+            await tx.outlet.delete({ where: { id: o2.id } });
+        });
+
+        const save = settle(saveOutletSupplies(sby.slug, [o2.slug], ALL));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        const outcome = await save;
+        expect(outcome.ok).toBe(false);
+        if (outcome.ok) throw new Error("the save must be refused");
+        expect(outcome.reason).toMatchObject({ statusCode: 400, code: "WAREHOUSE_OUTLET_SUPPLY_INVALID" });
+        expect(outcome.reason.message).toContain(o2.slug);
+        expect(await prisma.outletWarehouse.count({ where: { warehouse_id: sby.id } })).toBe(0);
+    });
+});
+
 describe("outlet supply: SEC-2 stale lock set retry", () => {
     test("SEC-2: a link to an Outlet outside the first read appears before the lock; the save retries, answers 200, priorities 1..n", async () => {
         const sby = await warehouse("sby");
@@ -165,6 +191,50 @@ describe("outlet supply: SEC-2 stale lock set retry", () => {
         expect(outcome.ok).toBe(true);
         expect(await rowsOf(o1.id)).toEqual([`${PREFIX}sby:1`]);
         expect(await rowsOf(o3.id)).toEqual([`${PREFIX}bali:1`]);
+    });
+});
+
+describe("outlet supply: retry budget of the stale lock set", () => {
+    test("409 when every attempt finds a link outside its lock set; the save writes no row", async () => {
+        const sby = await warehouse("sby");
+        const bdg = await warehouse("bdg");
+        const o1 = await outlet("o1");
+        const late = await outlet("late");
+        await link(o1, bdg, 1);
+
+        // Each attempt: another save links Pusat SBY to Outlet late after the first read and before the row lock.
+        // The link sits in the same transaction, so the attempt sees it after the lock and refuses it (stale).
+        // The rollback removes it, so each attempt starts from the same state.
+        let injected = 0;
+        const real = prisma.$transaction;
+        const injectBeforeLock = (tx: Prisma.TransactionClient): Prisma.TransactionClient =>
+            new Proxy(tx, {
+                get(target, key) {
+                    if (key !== "$queryRaw") return Reflect.get(target, key, target);
+                    return async (strings: TemplateStringsArray, ...values: unknown[]) => {
+                        if (strings.join("").includes("FOR UPDATE")) {
+                            injected += 1;
+                            await target.outletWarehouse.create({ data: { outlet_id: late.id, warehouse_id: sby.id, priority: 1 } });
+                        }
+                        return target.$queryRaw(strings, ...values);
+                    };
+                },
+            });
+        prisma.$transaction = ((fn: (tx: Prisma.TransactionClient) => Promise<unknown>, opts?: object) =>
+            real.call(prisma, (tx: Prisma.TransactionClient) => fn(injectBeforeLock(tx)), opts)) as typeof prisma.$transaction;
+        let outcome: Outcome;
+        try {
+            outcome = await settle(saveOutletSupplies(sby.slug, [o1.slug], ALL));
+        } finally {
+            prisma.$transaction = real;
+        }
+
+        expect(injected).toBe(3);
+        expect(outcome.ok).toBe(false);
+        if (outcome.ok) throw new Error("the save must be refused after the retry budget");
+        expect(outcome.reason).toMatchObject({ statusCode: 409 });
+        expect(await rowsOf(o1.id)).toEqual([`${PREFIX}bdg:1`]);
+        expect(await rowsOf(late.id)).toEqual([]);
     });
 });
 

@@ -82,8 +82,19 @@ const applyOutletSupplies = async (
     const linkedAfter = await activeOutletIdsOf(tx, warehouseId);
     if (linkedAfter.some((id) => !byId.has(id))) throw new OutletLockSetStale();
 
-    const gone = requested.filter((o) => byId.get(o.id)?.deleted_at);
+    // A requested Outlet with no row after the lock (hard-deleted meanwhile) or with deleted_at set is gone.
+    const gone = requested.filter((o) => {
+        const row = byId.get(o.id);
+        return !row || row.deleted_at !== null;
+    });
     if (gone.length > 0) throw invalid(`Outlet tidak ditemukan atau sudah dihapus: ${gone.map((o) => o.slug).join(", ")}`);
+
+    // Every id in linkedAfter is in byId (checked above). The guard keeps the read typed without a non-null assertion.
+    const rowOf = (id: string): OutletRow => {
+        const row = byId.get(id);
+        if (!row) throw new OutletLockSetStale();
+        return row;
+    };
 
     // Step 3: added = next − current, removed = current − next (computed on the locked state).
     const nextIds = new Set(requested.map((o) => o.id));
@@ -92,8 +103,8 @@ const applyOutletSupplies = async (
     const removedIds = [...currentIds].filter((id) => !nextIds.has(id));
     const touched = [...addedIds, ...removedIds];
     const change: OutletSupplyChange = {
-        added:   addedIds.map((id) => byId.get(id)!.slug),
-        removed: removedIds.map((id) => byId.get(id)!.slug),
+        added:   addedIds.map((id) => rowOf(id).slug),
+        removed: removedIds.map((id) => rowOf(id).slug),
     };
     if (touched.length === 0) return change;
 
@@ -106,11 +117,11 @@ const applyOutletSupplies = async (
     const problems: string[] = [];
     for (const id of removedIds) {
         const remaining = oldOrder.get(id)!.filter((wid) => wid !== warehouseId);
-        if (remaining.length === 0) problems.push(`Outlet ${byId.get(id)!.name} hanya disuplai gudang ini. Tambahkan gudang lain di form Outlet dulu.`);
+        if (remaining.length === 0) problems.push(`Outlet ${rowOf(id).name} hanya disuplai gudang ini. Tambahkan gudang lain di form Outlet dulu.`);
     }
     for (const id of addedIds) {
         if (oldOrder.get(id)!.length + 1 > MAX_SUPPLIERS_PER_OUTLET) {
-            problems.push(`Outlet ${byId.get(id)!.name} sudah punya ${MAX_SUPPLIERS_PER_OUTLET} gudang pemasok.`);
+            problems.push(`Outlet ${rowOf(id).name} sudah punya ${MAX_SUPPLIERS_PER_OUTLET} gudang pemasok.`);
         }
     }
     if (problems.length > 0) throw invalid([...new Set(problems)].join("; "));
