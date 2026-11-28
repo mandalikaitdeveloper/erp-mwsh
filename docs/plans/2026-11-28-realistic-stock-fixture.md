@@ -50,6 +50,7 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | move to main | – | claude:claude-opus-5-5 | `origin/staging` → `origin/main` `756096f66` | `git rebase --onto origin/main <staging base>`; `git branch -m hotfix/realistic-stock-fixture` (flow §2.0.2 item 5) | 0 | The user chose `main (urgent)` at the Plan stop. Only the plan commit moved; harness identical on `main` and `staging`; item 4: same commits 0, same patches 0 |
 | T1 | T1 | claude:claude-opus-5-5 | `9726a87b1` → T1 commit | `bun run --cwd apps/api test src/test/scripts/`; `bun run --cwd apps/api typecheck` | 0 | RED: 2 fail (41-location parents; 4 rows per item-month). GREEN: 165 pass; typecheck 0 errors |
+| T2 | T2 | claude:claude-opus-5-5 | `ce541f8a7` | `bench:large -- --size 1000000 --reset --cases fg-stock-read --out /tmp/realistic-stock-fixture` (BENCH_PGDATA set; VPS-profile instance; Redis 6380 index 7) | 0 | `fg_stocks` 1,000,000 rows; integrity 0 `not ok`; every threshold row `pass`. List page-1 p50 c=1/10/25: 0.9/3.4/8.8 ms (r7 dense: 7.2/72.4/185.8). The `fg_stocks` query reads 80 rows (was 6,800). Expectation not met as written: the four FG stock cases stay BR8 candidates through the ratio trigger, from the `finish_goods` count over the 2,000 fixture items (0.1 ms, fixed size); recorded in ADR 0020 Amendment 1, the BR8 rule unchanged (out of scope) |
 
 ## Record
 
