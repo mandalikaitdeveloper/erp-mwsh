@@ -156,12 +156,12 @@
     ],
     "production_reference": "2 vCPU, 8 GB RAM, 80 GB SSD"
   },
-  "load_ms": 75330.50483399999,
+  "load_ms": 74219.80462499999,
   "log_level": "error",
   "run": {
     "size": 1000000,
-    "started_at": "2026-11-28T06:43:39.423Z",
-    "finished_at": "2026-11-28T06:46:36.899Z",
+    "started_at": "2026-11-28T07:06:19.645Z",
+    "finished_at": "2026-11-28T07:09:37.128Z",
     "target": {
       "host": "localhost",
       "port": 5440,
@@ -206,7 +206,7 @@
           "path": "/api/app/activity-logs?take=20&page=1"
         },
         "returned_rows": 20,
-        "cold_ms": 36.802957999985665,
+        "cold_ms": 18.15587499999674,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -219,20 +219,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 0.5970830000005662,
-            "p95_ms": 0.7400419999903534,
-            "p99_ms": 1.1787919999915175,
-            "min_ms": 0.5359579999931157,
-            "max_ms": 4.4864159999997355,
-            "mean_ms": 0.6432960549999552,
+            "p50_ms": 0.6323749999864958,
+            "p95_ms": 1.0367499999993015,
+            "p99_ms": 1.2401669999817386,
+            "min_ms": 0.5510830000275746,
+            "max_ms": 1.4291660000162665,
+            "mean_ms": 0.6868906549988606,
             "lock_waits": {
-              "samples": 2,
+              "samples": 3,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 307.1,
-            "peak_server_rss_mb": 151.1
+            "peak_runner_rss_mb": 309.5,
+            "peak_server_rss_mb": 135.2
           },
           {
             "concurrency": 10,
@@ -242,20 +242,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 1.3157910000008997,
-            "p95_ms": 1.8987920000217855,
-            "p99_ms": 2.1254159999953117,
-            "min_ms": 0.8650000000197906,
-            "max_ms": 2.3795830000017304,
-            "mean_ms": 1.3859006500012765,
+            "p50_ms": 1.4223330000240821,
+            "p95_ms": 2.103957999992417,
+            "p99_ms": 2.46379199999501,
+            "min_ms": 0.9304170000250451,
+            "max_ms": 2.513165999989724,
+            "mean_ms": 1.4987922800012166,
             "lock_waits": {
               "samples": 1,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 284.1,
-            "peak_server_rss_mb": 256
+            "peak_runner_rss_mb": 309.6,
+            "peak_server_rss_mb": 255.8
           },
           {
             "concurrency": 25,
@@ -265,20 +265,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 3.5230420000152662,
-            "p95_ms": 4.619000000006054,
-            "p99_ms": 5.737166999984765,
-            "min_ms": 2.59870800000499,
-            "max_ms": 5.879207999998471,
-            "mean_ms": 3.5956170949994704,
+            "p50_ms": 3.4510000000009313,
+            "p95_ms": 7.298708000016632,
+            "p99_ms": 7.756499999988591,
+            "min_ms": 2.0589160000090487,
+            "max_ms": 7.964540999993915,
+            "mean_ms": 3.915161080001417,
             "lock_waits": {
               "samples": 1,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.1,
-            "peak_server_rss_mb": 256.1
+            "peak_runner_rss_mb": 310,
+            "peak_server_rss_mb": 255.9
           }
         ]
       },
@@ -292,7 +292,7 @@
           "path": "/api/app/activity-logs?take=20&page=500"
         },
         "returned_rows": 20,
-        "cold_ms": 25.452416999993147,
+        "cold_ms": 7.959333000006154,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -305,20 +305,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 1.8324589999974705,
-            "p95_ms": 1.9486669999896549,
-            "p99_ms": 2.10379200000898,
-            "min_ms": 1.7773750000051223,
-            "max_ms": 3.4602499999746215,
-            "mean_ms": 1.857855815000221,
+            "p50_ms": 1.9692079999949783,
+            "p95_ms": 2.1410000000032596,
+            "p99_ms": 3.5646669999987353,
+            "min_ms": 1.8128750000032596,
+            "max_ms": 4.6337080000084825,
+            "mean_ms": 2.0154283150006087,
             "lock_waits": {
-              "samples": 6,
+              "samples": 7,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.2,
-            "peak_server_rss_mb": 152.7
+            "peak_runner_rss_mb": 309.8,
+            "peak_server_rss_mb": 152.1
           },
           {
             "concurrency": 10,
@@ -328,20 +328,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 3.9896659999794792,
-            "p95_ms": 5.4887500000186265,
-            "p99_ms": 6.399417000007816,
-            "min_ms": 2.465041999996174,
-            "max_ms": 7.151749999989988,
-            "mean_ms": 4.033034209999896,
+            "p50_ms": 4.780750000005355,
+            "p95_ms": 6.627792000013869,
+            "p99_ms": 7.364207999984501,
+            "min_ms": 2.4637909999873955,
+            "max_ms": 7.657999999995809,
+            "mean_ms": 4.83054858499876,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.4,
-            "peak_server_rss_mb": 274.6
+            "peak_runner_rss_mb": 309.8,
+            "peak_server_rss_mb": 273.2
           },
           {
             "concurrency": 25,
@@ -351,20 +351,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 9.75470900000073,
-            "p95_ms": 11.762790999986464,
-            "p99_ms": 12.784542000008514,
-            "min_ms": 3.386207999981707,
-            "max_ms": 13.345000000001164,
-            "mean_ms": 9.660198749999836,
+            "p50_ms": 11.50204200000735,
+            "p95_ms": 15.252458000002662,
+            "p99_ms": 15.830417000019224,
+            "min_ms": 3.6314169999968726,
+            "max_ms": 16.340208000008715,
+            "mean_ms": 11.464981674999436,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.5,
-            "peak_server_rss_mb": 274.6
+            "peak_runner_rss_mb": 309.9,
+            "peak_server_rss_mb": 273.1
           }
         ]
       },
@@ -378,7 +378,7 @@
           "path": "/api/app/activity-logs?take=20&page=1&search=invoice"
         },
         "returned_rows": 20,
-        "cold_ms": 105.8789579999866,
+        "cold_ms": 35.07224999999744,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -391,20 +391,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 17.623667000007117,
-            "p95_ms": 19.11358299999847,
-            "p99_ms": 21.043207999988226,
-            "min_ms": 16.454708000004757,
-            "max_ms": 23.419541000010213,
-            "mean_ms": 17.808126475001192,
+            "p50_ms": 18.721749999996973,
+            "p95_ms": 21.352542000007816,
+            "p99_ms": 24.040042000007816,
+            "min_ms": 17.183625000005122,
+            "max_ms": 28.95695799999521,
+            "mean_ms": 19.08501730500051,
             "lock_waits": {
-              "samples": 57,
+              "samples": 60,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.5,
-            "peak_server_rss_mb": 477.6
+            "peak_runner_rss_mb": 309,
+            "peak_server_rss_mb": 467.3
           },
           {
             "concurrency": 10,
@@ -414,20 +414,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 29.053291999996873,
-            "p95_ms": 37.95320899999933,
-            "p99_ms": 41.05858400001307,
-            "min_ms": 20.990333000023384,
-            "max_ms": 47.69087500000023,
-            "mean_ms": 29.789591670000664,
+            "p50_ms": 29.728624999988824,
+            "p95_ms": 36.68604200001573,
+            "p99_ms": 41.69495899998583,
+            "min_ms": 19.39354099999764,
+            "max_ms": 45.7445000000007,
+            "mean_ms": 30.13653267999878,
             "lock_waits": {
               "samples": 9,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.6,
-            "peak_server_rss_mb": 1452.5
+            "peak_runner_rss_mb": 309.1,
+            "peak_server_rss_mb": 1443.8
           },
           {
             "concurrency": 25,
@@ -437,20 +437,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 71.38208400001167,
-            "p95_ms": 82.83233400000609,
-            "p99_ms": 85.92995799999335,
-            "min_ms": 28.84375,
-            "max_ms": 88.69470799999544,
-            "mean_ms": 70.51953002000126,
+            "p50_ms": 80.61120800001663,
+            "p95_ms": 95.91375000000698,
+            "p99_ms": 99.94375000000582,
+            "min_ms": 22.820082999998704,
+            "max_ms": 105.57287499998347,
+            "mean_ms": 77.78383726500091,
             "lock_waits": {
-              "samples": 9,
+              "samples": 10,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.7,
-            "peak_server_rss_mb": 1453.6
+            "peak_runner_rss_mb": 309.1,
+            "peak_server_rss_mb": 1444.9
           }
         ]
       },
@@ -464,7 +464,7 @@
           "path": "/api/app/activity-logs?take=20&page=1&email=account-0010%40"
         },
         "returned_rows": 20,
-        "cold_ms": 92.50762499999837,
+        "cold_ms": 64.89862500000163,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -477,20 +477,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 28.656041999987792,
-            "p95_ms": 29.425958999985596,
-            "p99_ms": 30.352333999995608,
-            "min_ms": 27.711208000022452,
-            "max_ms": 32.75370900001144,
-            "mean_ms": 28.720224185000554,
+            "p50_ms": 29.726124999986496,
+            "p95_ms": 31.668292000016663,
+            "p99_ms": 37.52712499999325,
+            "min_ms": 28.53895799999009,
+            "max_ms": 45.21704200000386,
+            "mean_ms": 30.052313569999825,
             "lock_waits": {
-              "samples": 92,
+              "samples": 94,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.7,
-            "peak_server_rss_mb": 353.5
+            "peak_runner_rss_mb": 309.2,
+            "peak_server_rss_mb": 359.4
           },
           {
             "concurrency": 10,
@@ -500,20 +500,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 41.19312500001979,
-            "p95_ms": 48.23204199998872,
-            "p99_ms": 51.79983299999731,
-            "min_ms": 33.823208000016166,
-            "max_ms": 54.05641600000672,
-            "mean_ms": 41.71950018499978,
+            "p50_ms": 41.70387500000652,
+            "p95_ms": 50.59129199999734,
+            "p99_ms": 60.42258400001447,
+            "min_ms": 34.22820899999351,
+            "max_ms": 75.65862499998184,
+            "mean_ms": 42.440717739999236,
             "lock_waits": {
               "samples": 12,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.3,
-            "peak_server_rss_mb": 980
+            "peak_runner_rss_mb": 309.2,
+            "peak_server_rss_mb": 982.9
           },
           {
             "concurrency": 25,
@@ -523,20 +523,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 106.3260420000006,
-            "p95_ms": 134.89608299999963,
-            "p99_ms": 158.12791700000525,
-            "min_ms": 33.268499999976484,
-            "max_ms": 168.15058300000965,
-            "mean_ms": 106.35090314500077,
+            "p50_ms": 112.47366700001294,
+            "p95_ms": 154.75720799999544,
+            "p99_ms": 172.72291699997731,
+            "min_ms": 41.212916999997105,
+            "max_ms": 207.50379200000316,
+            "mean_ms": 114.5364383000006,
             "lock_waits": {
-              "samples": 12,
+              "samples": 13,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.4,
-            "peak_server_rss_mb": 981.7
+            "peak_runner_rss_mb": 309.2,
+            "peak_server_rss_mb": 985.8
           }
         ]
       },
@@ -554,7 +554,7 @@
             "mode": "IN",
             "qty": 1,
             "reason": "bench hot item",
-            "idempotency_key": "49260464-a295-4ded-aa47-af80c985b89f"
+            "idempotency_key": "467d612f-ed72-4ec1-b27a-5bac76d75d2d"
           }
         },
         "returned_rows": 1,
@@ -571,20 +571,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 1.702208000002429,
-            "p95_ms": 2.5628339999821037,
-            "p99_ms": 3.096625000005588,
-            "min_ms": 1.409458000009181,
-            "max_ms": 6.3842920000024606,
-            "mean_ms": 1.8980814599990845,
+            "p50_ms": 2.198333000007551,
+            "p95_ms": 3.5489999999990687,
+            "p99_ms": 5.632916000002297,
+            "min_ms": 1.4055419999931473,
+            "max_ms": 8.349125000007916,
+            "mean_ms": 2.3101893750000455,
             "lock_waits": {
-              "samples": 7,
+              "samples": 8,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 279.2,
-            "peak_server_rss_mb": 990.3
+            "peak_runner_rss_mb": 309.1,
+            "peak_server_rss_mb": 994.5
           },
           {
             "concurrency": 10,
@@ -594,20 +594,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 9.857250000000931,
-            "p95_ms": 15.626833000016632,
-            "p99_ms": 18.983083000028273,
-            "min_ms": 2.064250000024913,
-            "max_ms": 19.144625000015367,
-            "mean_ms": 10.54443746000048,
+            "p50_ms": 12.194707999995444,
+            "p95_ms": 15.528083999990486,
+            "p99_ms": 18.283874999993714,
+            "min_ms": 2.1762500000186265,
+            "max_ms": 20.161375000025146,
+            "mean_ms": 12.320202909999644,
             "lock_waits": {
               "samples": 4,
               "samples_with_wait": 3,
               "peak_waiting_sessions": 8
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 279.2,
-            "peak_server_rss_mb": 1044.5
+            "peak_runner_rss_mb": 308.7,
+            "peak_server_rss_mb": 1047.7
           },
           {
             "concurrency": 25,
@@ -617,20 +617,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 24.948417000006884,
-            "p95_ms": 36.605959000007715,
-            "p99_ms": 38.29512500000419,
-            "min_ms": 16.70624999998836,
-            "max_ms": 41.47004200000083,
-            "mean_ms": 25.685889634999185,
+            "p50_ms": 46.43924999999581,
+            "p95_ms": 75.31704100000206,
+            "p99_ms": 81.68375000002561,
+            "min_ms": 20.464374999981374,
+            "max_ms": 82.10333300000639,
+            "mean_ms": 47.82689645999897,
             "lock_waits": {
-              "samples": 4,
-              "samples_with_wait": 3,
-              "peak_waiting_sessions": 8
+              "samples": 6,
+              "samples_with_wait": 5,
+              "peak_waiting_sessions": 9
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 279.2,
-            "peak_server_rss_mb": 1053.9
+            "peak_runner_rss_mb": 309,
+            "peak_server_rss_mb": 1058.7
           }
         ]
       },
@@ -648,7 +648,7 @@
             "mode": "IN",
             "qty": 1,
             "reason": "bench distinct items",
-            "idempotency_key": "042ddf10-85c4-4274-9275-e4c9d674aa72"
+            "idempotency_key": "dfdddf7f-2093-4f7a-bbb2-a1de2e27a643"
           }
         },
         "returned_rows": 1,
@@ -665,20 +665,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 1.917749999993248,
-            "p95_ms": 2.5437090000195894,
-            "p99_ms": 3.54525000002468,
-            "min_ms": 1.5430840000044554,
-            "max_ms": 4.052332999999635,
-            "mean_ms": 2.002832739999867,
+            "p50_ms": 3.2805000000225846,
+            "p95_ms": 5.732041000010213,
+            "p99_ms": 8.177250000007916,
+            "min_ms": 2.079457999992883,
+            "max_ms": 8.558917000016663,
+            "mean_ms": 3.5770562600000995,
             "lock_waits": {
-              "samples": 7,
+              "samples": 11,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 279.2,
-            "peak_server_rss_mb": 1069.6
+            "peak_runner_rss_mb": 309.3,
+            "peak_server_rss_mb": 1074.4
           },
           {
             "concurrency": 10,
@@ -688,20 +688,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 7.843124999984866,
-            "p95_ms": 10.799457999994047,
-            "p99_ms": 12.213625000003958,
-            "min_ms": 4.2821249999979045,
-            "max_ms": 13.068207999982405,
-            "mean_ms": 7.891543820000806,
+            "p50_ms": 12.32354199999827,
+            "p95_ms": 22.237332999997307,
+            "p99_ms": 25.00595799999428,
+            "min_ms": 7.347749999986263,
+            "max_ms": 29.575333999993745,
+            "mean_ms": 13.712509995000145,
             "lock_waits": {
-              "samples": 3,
+              "samples": 4,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 279.2,
-            "peak_server_rss_mb": 1102.7
+            "peak_runner_rss_mb": 351.8,
+            "peak_server_rss_mb": 1105.4
           },
           {
             "concurrency": 25,
@@ -711,20 +711,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 17.58179100000416,
-            "p95_ms": 25.221833000017796,
-            "p99_ms": 27.574915999983205,
-            "min_ms": 12.427708000002895,
-            "max_ms": 28.467417000007117,
-            "mean_ms": 17.847064345000398,
+            "p50_ms": 20.86916700002621,
+            "p95_ms": 31.667249999998603,
+            "p99_ms": 33.07241699998849,
+            "min_ms": 9.942291000013938,
+            "max_ms": 33.13399999999092,
+            "mean_ms": 22.00853920999958,
             "lock_waits": {
               "samples": 3,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 279.3,
-            "peak_server_rss_mb": 1127.5
+            "peak_runner_rss_mb": 368.6,
+            "peak_server_rss_mb": 1127.9
           }
         ]
       },
@@ -738,7 +738,7 @@
           "path": "/api/app/inventory/fg/stock?take=20&page=1&period_month=2026-11"
         },
         "returned_rows": 20,
-        "cold_ms": 61.23587500001304,
+        "cold_ms": 35.87316700001247,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -751,20 +751,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 6.44308299999102,
-            "p95_ms": 8.756166000006488,
-            "p99_ms": 9.302125000016531,
-            "min_ms": 5.879249999998137,
-            "max_ms": 9.929583000019193,
-            "mean_ms": 6.741848765000177,
+            "p50_ms": 7.198959000001196,
+            "p95_ms": 13.69154199998593,
+            "p99_ms": 21.970333000004757,
+            "min_ms": 6.001874999987194,
+            "max_ms": 23.467166000016732,
+            "mean_ms": 8.323491110000177,
             "lock_waits": {
-              "samples": 21,
+              "samples": 24,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 281.7,
-            "peak_server_rss_mb": 187.5
+            "peak_runner_rss_mb": 570.7,
+            "peak_server_rss_mb": 186.4
           },
           {
             "concurrency": 10,
@@ -774,20 +774,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 65.42987500000163,
-            "p95_ms": 80.55716599998414,
-            "p99_ms": 84.9191249999858,
-            "min_ms": 29.41008299999521,
-            "max_ms": 86.75174999999581,
-            "mean_ms": 65.64379255000065,
+            "p50_ms": 72.39666699999361,
+            "p95_ms": 95.10008299999754,
+            "p99_ms": 113.47862499998882,
+            "min_ms": 35.029458000004524,
+            "max_ms": 124.19629200000782,
+            "mean_ms": 73.90793667500067,
             "lock_waits": {
               "samples": 14,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 287.9,
-            "peak_server_rss_mb": 316.3
+            "peak_runner_rss_mb": 672.4,
+            "peak_server_rss_mb": 235.1
           },
           {
             "concurrency": 25,
@@ -797,20 +797,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 171.36058399998,
-            "p95_ms": 195.18312500001048,
-            "p99_ms": 202.6451249999809,
-            "min_ms": 121.24637499998789,
-            "max_ms": 207.75974999999744,
-            "mean_ms": 171.43604876499913,
+            "p50_ms": 185.75808300002245,
+            "p95_ms": 209.14829199999804,
+            "p99_ms": 222.3042500000156,
+            "min_ms": 124.86145900000702,
+            "max_ms": 229.6617499999993,
+            "mean_ms": 184.178141895,
             "lock_waits": {
               "samples": 12,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 299.4,
-            "peak_server_rss_mb": 316.4
+            "peak_runner_rss_mb": 515.4,
+            "peak_server_rss_mb": 234.6
           }
         ]
       },
@@ -824,7 +824,7 @@
           "path": "/api/app/inventory/fg/stock?take=20&page=100&period_month=2026-11"
         },
         "returned_rows": 20,
-        "cold_ms": 47.434084000007715,
+        "cold_ms": 57.10508400000981,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -837,20 +837,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 6.5859159999818075,
-            "p95_ms": 9.068000000028405,
-            "p99_ms": 9.730083000002196,
-            "min_ms": 5.877375000010943,
-            "max_ms": 16.487833999999566,
-            "mean_ms": 6.997798114999896,
+            "p50_ms": 6.799125000019558,
+            "p95_ms": 9.059999999997672,
+            "p99_ms": 9.526542000006884,
+            "min_ms": 6.1796249999897555,
+            "max_ms": 15.30970799998613,
+            "mean_ms": 7.1757266999986316,
             "lock_waits": {
               "samples": 22,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 284.8,
-            "peak_server_rss_mb": 170.1
+            "peak_runner_rss_mb": 469.4,
+            "peak_server_rss_mb": 169.9
           },
           {
             "concurrency": 10,
@@ -860,20 +860,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 66.15458400000352,
-            "p95_ms": 80.93566699998337,
-            "p99_ms": 86.54599999997299,
-            "min_ms": 40.8817080000008,
-            "max_ms": 90.28508400000283,
-            "mean_ms": 66.26777100499982,
+            "p50_ms": 63.462916999997105,
+            "p95_ms": 83.9007500000007,
+            "p99_ms": 95.71737500000745,
+            "min_ms": 41.58024999999907,
+            "max_ms": 121.66616699998849,
+            "mean_ms": 65.59634542000043,
             "lock_waits": {
-              "samples": 13,
+              "samples": 12,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 281.3,
-            "peak_server_rss_mb": 301
+            "peak_runner_rss_mb": 665.7,
+            "peak_server_rss_mb": 301.4
           },
           {
             "concurrency": 25,
@@ -883,20 +883,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 170.76900000000023,
-            "p95_ms": 193.7434169999906,
-            "p99_ms": 201.96725000001607,
-            "min_ms": 106.23937500000466,
-            "max_ms": 202.58674999998766,
-            "mean_ms": 168.80540580999906,
+            "p50_ms": 168.4952499999781,
+            "p95_ms": 203.7939999999944,
+            "p99_ms": 218.67574999999488,
+            "min_ms": 130.78141699999105,
+            "max_ms": 231.40937499998836,
+            "mean_ms": 171.87073397999936,
             "lock_waits": {
               "samples": 12,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.2,
-            "peak_server_rss_mb": 300.5
+            "peak_runner_rss_mb": 558.9,
+            "peak_server_rss_mb": 301.5
           }
         ]
       },
@@ -910,7 +910,7 @@
           "path": "/api/app/inventory/fg/stock/summary?take=20&page=1&period_month=2026-11"
         },
         "returned_rows": 20,
-        "cold_ms": 38.059459000010975,
+        "cold_ms": 14.106790999998339,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -923,20 +923,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 2.812666999991052,
-            "p95_ms": 4.327374999993481,
-            "p99_ms": 4.892041999992216,
-            "min_ms": 2.6735829999961425,
-            "max_ms": 5.041417000000365,
-            "mean_ms": 2.947481660000485,
+            "p50_ms": 3.189042000012705,
+            "p95_ms": 4.944749999995111,
+            "p99_ms": 7.021041999978479,
+            "min_ms": 2.9061250000086147,
+            "max_ms": 9.689833999989787,
+            "mean_ms": 3.4559939749995827,
             "lock_waits": {
-              "samples": 10,
+              "samples": 11,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.2,
-            "peak_server_rss_mb": 149.2
+            "peak_runner_rss_mb": 409.4,
+            "peak_server_rss_mb": 151
           },
           {
             "concurrency": 10,
@@ -946,20 +946,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 25.06112500000745,
-            "p95_ms": 35.177209000015864,
-            "p99_ms": 42.373374999995576,
-            "min_ms": 5.4074170000094455,
-            "max_ms": 43.197667000000365,
-            "mean_ms": 25.047816109999985,
+            "p50_ms": 26.771791999985,
+            "p95_ms": 36.03483300001244,
+            "p99_ms": 39.1145410000172,
+            "min_ms": 6.128333000000566,
+            "max_ms": 49.32004099999904,
+            "mean_ms": 26.49060562000057,
             "lock_waits": {
-              "samples": 6,
+              "samples": 7,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.2,
-            "peak_server_rss_mb": 292
+            "peak_runner_rss_mb": 408.7,
+            "peak_server_rss_mb": 293.7
           },
           {
             "concurrency": 25,
@@ -969,20 +969,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 63.00724999999511,
-            "p95_ms": 74.40945899998769,
-            "p99_ms": 78.44325000001118,
-            "min_ms": 7.332041999994544,
-            "max_ms": 79.64383399998769,
-            "mean_ms": 60.72074899499989,
+            "p50_ms": 68.16241599997738,
+            "p95_ms": 79.38954199998989,
+            "p99_ms": 82.29108299998916,
+            "min_ms": 7.607916999986628,
+            "max_ms": 86.14204199999222,
+            "mean_ms": 64.92827207000039,
             "lock_waits": {
               "samples": 6,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 290.6,
-            "peak_server_rss_mb": 293
+            "peak_runner_rss_mb": 402.9,
+            "peak_server_rss_mb": 295.3
           }
         ]
       },
@@ -996,7 +996,7 @@
           "path": "/api/app/inventory/fg/stock/summary?take=20&page=100&period_month=2026-11"
         },
         "returned_rows": 20,
-        "cold_ms": 34.38333300000522,
+        "cold_ms": 34.17149999999674,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -1009,20 +1009,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 2.9935420000110753,
-            "p95_ms": 4.6151670000108425,
-            "p99_ms": 4.9840839999960735,
-            "min_ms": 2.7718750000058208,
-            "max_ms": 9.915833999984898,
-            "mean_ms": 3.179376479999919,
+            "p50_ms": 3.084000000002561,
+            "p95_ms": 4.927916999993613,
+            "p99_ms": 5.571583000011742,
+            "min_ms": 2.7806670000136364,
+            "max_ms": 5.798125000001164,
+            "mean_ms": 3.2799322500002743,
             "lock_waits": {
-              "samples": 10,
+              "samples": 11,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.8,
-            "peak_server_rss_mb": 150
+            "peak_runner_rss_mb": 393.9,
+            "peak_server_rss_mb": 149.5
           },
           {
             "concurrency": 10,
@@ -1032,20 +1032,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 24.821249999979045,
-            "p95_ms": 32.78187499998603,
-            "p99_ms": 36.30412499999511,
-            "min_ms": 6.640833000012208,
-            "max_ms": 37.880082999996375,
-            "mean_ms": 24.984414414999772,
+            "p50_ms": 25.834915999992518,
+            "p95_ms": 34.77179100000649,
+            "p99_ms": 40.8664169999829,
+            "min_ms": 8.720790999999736,
+            "max_ms": 43.60075000001234,
+            "mean_ms": 25.739574644998648,
             "lock_waits": {
               "samples": 7,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.8,
-            "peak_server_rss_mb": 295.2
+            "peak_runner_rss_mb": 380.8,
+            "peak_server_rss_mb": 293.8
           },
           {
             "concurrency": 25,
@@ -1055,20 +1055,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 62.39350000000559,
-            "p95_ms": 77.24145900001167,
-            "p99_ms": 80.81425000002491,
-            "min_ms": 9.533167000015965,
-            "max_ms": 85.78029100000276,
-            "mean_ms": 60.70348671000043,
+            "p50_ms": 67.7065419999999,
+            "p95_ms": 81.46475000001374,
+            "p99_ms": 85.65916700000525,
+            "min_ms": 8.56541699997615,
+            "max_ms": 87.4828329999873,
+            "mean_ms": 65.93913557999971,
             "lock_waits": {
-              "samples": 6,
+              "samples": 5,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.2,
-            "peak_server_rss_mb": 295.7
+            "peak_runner_rss_mb": 406.6,
+            "peak_server_rss_mb": 294.8
           }
         ]
       },
@@ -1086,7 +1086,7 @@
             "mode": "IN",
             "qty": 1,
             "reason": "bench replay",
-            "idempotency_key": "17775ff2-e845-4ed6-90d7-aa585fe8c3b7"
+            "idempotency_key": "19cc6f4d-577f-410d-ad7a-afdff891309c"
           }
         },
         "returned_rows": 1,
@@ -1103,20 +1103,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 0.32770899997558445,
-            "p95_ms": 0.47041699997498654,
-            "p99_ms": 0.5057500000111759,
-            "min_ms": 0.2908340000140015,
-            "max_ms": 0.8210419999959413,
-            "mean_ms": 0.3544461949999095,
+            "p50_ms": 0.31429099998786114,
+            "p95_ms": 0.5012500000011642,
+            "p99_ms": 0.8458339999779128,
+            "min_ms": 0.26637500000651926,
+            "max_ms": 1.0819999999948777,
+            "mean_ms": 0.34872207500069635,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.2,
-            "peak_server_rss_mb": 304.1
+            "peak_runner_rss_mb": 437.2,
+            "peak_server_rss_mb": 303.2
           },
           {
             "concurrency": 10,
@@ -1126,20 +1126,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 1.5587919999961741,
-            "p95_ms": 2.387124999979278,
-            "p99_ms": 4.4684589999960735,
-            "min_ms": 0.7587080000084825,
-            "max_ms": 4.697375000017928,
-            "mean_ms": 1.6967647849988134,
+            "p50_ms": 1.8501669999968726,
+            "p95_ms": 5.545540999999503,
+            "p99_ms": 7.823291999986395,
+            "min_ms": 0.976042000023881,
+            "max_ms": 7.9761250000156,
+            "mean_ms": 2.320392504999036,
             "lock_waits": {
               "samples": 1,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.2,
-            "peak_server_rss_mb": 309.5
+            "peak_runner_rss_mb": 496.5,
+            "peak_server_rss_mb": 309
           },
           {
             "concurrency": 25,
@@ -1149,20 +1149,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 3.7339999999967404,
-            "p95_ms": 6.913291000004392,
-            "p99_ms": 7.131874999991851,
-            "min_ms": 2.6098329999949783,
-            "max_ms": 7.5951659999846015,
-            "mean_ms": 4.056514345000323,
+            "p50_ms": 25.60570899999584,
+            "p95_ms": 111.34929099999135,
+            "p99_ms": 119.53700000001118,
+            "min_ms": 3.3645419999957085,
+            "max_ms": 121.55416700002388,
+            "mean_ms": 43.72098666500155,
             "lock_waits": {
-              "samples": 1,
+              "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.2,
-            "peak_server_rss_mb": 309.7
+            "peak_runner_rss_mb": 650,
+            "peak_server_rss_mb": 253.2
           }
         ]
       },
@@ -1176,7 +1176,7 @@
           "path": "/api/app/inventory/fg/bench-fg-0000"
         },
         "returned_rows": null,
-        "cold_ms": 34.08491700000013,
+        "cold_ms": 27.722749999986263,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -1189,20 +1189,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 0.3992090000247117,
-            "p95_ms": 0.6126670000085142,
-            "p99_ms": 0.7984160000050906,
-            "min_ms": 0.3488330000254791,
-            "max_ms": 1.1346250000060536,
-            "mean_ms": 0.4407621150017076,
+            "p50_ms": 0.6500830000150017,
+            "p95_ms": 1.2581669999926817,
+            "p99_ms": 2.987250000005588,
+            "min_ms": 0.4117499999993015,
+            "max_ms": 5.831541999999899,
+            "mean_ms": 0.781697299999214,
             "lock_waits": {
-              "samples": 2,
+              "samples": 3,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.6,
-            "peak_server_rss_mb": 178.4
+            "peak_runner_rss_mb": 690.8,
+            "peak_server_rss_mb": 178.7
           },
           {
             "concurrency": 10,
@@ -1212,20 +1212,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 1.6197919999831356,
-            "p95_ms": 2.1290420000150334,
-            "p99_ms": 2.536791999998968,
-            "min_ms": 0.8656250000058208,
-            "max_ms": 2.6222920000145677,
-            "mean_ms": 1.6480527699994854,
+            "p50_ms": 2.2759579999838024,
+            "p95_ms": 4.729292000003625,
+            "p99_ms": 5.318584000022383,
+            "min_ms": 1.355249999993248,
+            "max_ms": 5.774124999996275,
+            "mean_ms": 2.546653540000843,
             "lock_waits": {
               "samples": 1,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 280.8,
-            "peak_server_rss_mb": 247
+            "peak_runner_rss_mb": 689.5,
+            "peak_server_rss_mb": 247.4
           },
           {
             "concurrency": 25,
@@ -1235,20 +1235,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 4.110583000001498,
-            "p95_ms": 4.916250000009313,
-            "p99_ms": 5.408999999985099,
-            "min_ms": 2.0971669999998994,
-            "max_ms": 5.737874999991618,
-            "mean_ms": 4.129907729999541,
+            "p50_ms": 5.964208999997936,
+            "p95_ms": 7.411458000016864,
+            "p99_ms": 8.454541999992216,
+            "min_ms": 4.149167000025045,
+            "max_ms": 8.633291000005556,
+            "mean_ms": 6.0141439649992385,
             "lock_waits": {
               "samples": 1,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 281.1,
-            "peak_server_rss_mb": 247.7
+            "peak_runner_rss_mb": 694,
+            "peak_server_rss_mb": 248
           }
         ]
       },
@@ -1262,7 +1262,7 @@
           "path": "/api/app/forecast/sales-analytics?start_year=2025&start_month=10&end_year=2026&end_month=9&take=20&page=1"
         },
         "returned_rows": 20,
-        "cold_ms": 111.34987499998533,
+        "cold_ms": 120.20954099998926,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -1275,20 +1275,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 58.65829200000735,
-            "p95_ms": 59.796999999991385,
-            "p99_ms": 60.69112500001211,
-            "min_ms": 57.42245899999398,
-            "max_ms": 64.22483299998567,
-            "mean_ms": 58.73791910499975,
+            "p50_ms": 59.697084000014,
+            "p95_ms": 72.12733300001128,
+            "p99_ms": 86.35737499999232,
+            "min_ms": 57.28970799999661,
+            "max_ms": 177.358292000019,
+            "mean_ms": 61.746877725000815,
             "lock_waits": {
-              "samples": 186,
+              "samples": 187,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 279,
-            "peak_server_rss_mb": 183.6
+            "peak_runner_rss_mb": 381.9,
+            "peak_server_rss_mb": 184.3
           },
           {
             "concurrency": 10,
@@ -1298,20 +1298,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 92.12541700000293,
-            "p95_ms": 105.02270899998257,
-            "p99_ms": 108.69204200000968,
-            "min_ms": 64.60308299999451,
-            "max_ms": 116.83729200001108,
-            "mean_ms": 92.54592020999873,
+            "p50_ms": 99.3929159999825,
+            "p95_ms": 148.34708300000057,
+            "p99_ms": 195.11879100001534,
+            "min_ms": 64.08412500002305,
+            "max_ms": 256.91266599998926,
+            "mean_ms": 106.90520708999858,
             "lock_waits": {
-              "samples": 25,
+              "samples": 30,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.4,
-            "peak_server_rss_mb": 665.5
+            "peak_runner_rss_mb": 382.1,
+            "peak_server_rss_mb": 620.7
           },
           {
             "concurrency": 25,
@@ -1321,20 +1321,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 228.14100000000326,
-            "p95_ms": 265.5967090000049,
-            "p99_ms": 274.7592080000031,
-            "min_ms": 85.6852090000175,
-            "max_ms": 296.7243749999907,
-            "mean_ms": 223.87833290000083,
+            "p50_ms": 268.2275420000078,
+            "p95_ms": 337.26245799998287,
+            "p99_ms": 357.90629199999967,
+            "min_ms": 82.4969160000037,
+            "max_ms": 393.2971250000119,
+            "mean_ms": 261.4589801400009,
             "lock_waits": {
-              "samples": 26,
+              "samples": 29,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.3,
-            "peak_server_rss_mb": 672
+            "peak_runner_rss_mb": 389.1,
+            "peak_server_rss_mb": 623.1
           }
         ]
       },
@@ -1348,7 +1348,7 @@
           "path": "/api/app/forecast/sales-analytics/summary?start_year=2025&start_month=10&end_year=2026&end_month=9"
         },
         "returned_rows": null,
-        "cold_ms": 65.02924999999232,
+        "cold_ms": 60.02066700000432,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -1361,20 +1361,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 20.617417000001296,
-            "p95_ms": 21.22812499999418,
-            "p99_ms": 21.82600000000093,
-            "min_ms": 20.060834000003524,
-            "max_ms": 21.99920900000143,
-            "mean_ms": 20.654039200000554,
+            "p50_ms": 21.099500000011176,
+            "p95_ms": 27.671665999980178,
+            "p99_ms": 39.24695800000336,
+            "min_ms": 20.365624999976717,
+            "max_ms": 83.50041700000293,
+            "mean_ms": 22.379397089999255,
             "lock_waits": {
-              "samples": 66,
+              "samples": 68,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278,
-            "peak_server_rss_mb": 212.9
+            "peak_runner_rss_mb": 386.7,
+            "peak_server_rss_mb": 213.5
           },
           {
             "concurrency": 10,
@@ -1384,20 +1384,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 62.93566699998337,
-            "p95_ms": 79.27720899999258,
-            "p99_ms": 92.98045800000546,
-            "min_ms": 32.592708000011044,
-            "max_ms": 99.47824999998556,
-            "mean_ms": 60.889697089998954,
+            "p50_ms": 66.64779099999578,
+            "p95_ms": 92.07312500002445,
+            "p99_ms": 102.48841600000742,
+            "min_ms": 30.952625000005355,
+            "max_ms": 107.81099999998696,
+            "mean_ms": 65.40561308500051,
             "lock_waits": {
-              "samples": 18,
+              "samples": 19,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278,
-            "peak_server_rss_mb": 584
+            "peak_runner_rss_mb": 390.8,
+            "peak_server_rss_mb": 585.8
           },
           {
             "concurrency": 25,
@@ -1407,20 +1407,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 147.77837500002352,
-            "p95_ms": 169.6004580000008,
-            "p99_ms": 177.69491600000765,
-            "min_ms": 35.61183300000266,
-            "max_ms": 178.57158400001936,
-            "mean_ms": 142.54724100000007,
+            "p50_ms": 156.27858399998513,
+            "p95_ms": 181.1286250000121,
+            "p99_ms": 201.09224999998696,
+            "min_ms": 35.51995899999747,
+            "max_ms": 222.8279169999878,
+            "mean_ms": 152.21881309000048,
             "lock_waits": {
-              "samples": 17,
+              "samples": 18,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278,
-            "peak_server_rss_mb": 588.1
+            "peak_runner_rss_mb": 392.2,
+            "peak_server_rss_mb": 587.6
           }
         ]
       },
@@ -1434,7 +1434,7 @@
           "path": "/api/app/inventory/issuance/fg/rekap?year=2026&month=9&take=20&page=1"
         },
         "returned_rows": 20,
-        "cold_ms": 45.12241700000595,
+        "cold_ms": 32.446667000011075,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -1447,20 +1447,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 5.792291000019759,
-            "p95_ms": 6.149041999975452,
-            "p99_ms": 7.382458000007318,
-            "min_ms": 5.566625000006752,
-            "max_ms": 7.868375000020023,
-            "mean_ms": 5.843396635001409,
+            "p50_ms": 5.84704199997941,
+            "p95_ms": 6.773165999999037,
+            "p99_ms": 7.951333000004524,
+            "min_ms": 5.505959000001894,
+            "max_ms": 9.127584000001661,
+            "mean_ms": 5.959931880000658,
             "lock_waits": {
               "samples": 19,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.8,
-            "peak_server_rss_mb": 147
+            "peak_runner_rss_mb": 437.5,
+            "peak_server_rss_mb": 146.7
           },
           {
             "concurrency": 10,
@@ -1470,20 +1470,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 11.17733400000725,
-            "p95_ms": 14.497000000003027,
-            "p99_ms": 16.32774999999674,
-            "min_ms": 7.895250000001397,
-            "max_ms": 18.904499999975087,
-            "mean_ms": 11.37813729500267,
+            "p50_ms": 11.0272919999843,
+            "p95_ms": 18.64520800000173,
+            "p99_ms": 21.82545899998513,
+            "min_ms": 8.092165999987628,
+            "max_ms": 25.329582999984268,
+            "mean_ms": 11.801381884999282,
             "lock_waits": {
               "samples": 4,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.4,
-            "peak_server_rss_mb": 314.2
+            "peak_runner_rss_mb": 401.4,
+            "peak_server_rss_mb": 315.8
           },
           {
             "concurrency": 25,
@@ -1493,20 +1493,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 26.957250000006752,
-            "p95_ms": 32.660166999994544,
-            "p99_ms": 39.50158400001237,
-            "min_ms": 15.307042000000365,
-            "max_ms": 40.42616599999019,
-            "mean_ms": 27.105898350000643,
+            "p50_ms": 29.624791999987792,
+            "p95_ms": 37.353667000017595,
+            "p99_ms": 40.20879199999035,
+            "min_ms": 17.466500000009546,
+            "max_ms": 46.88558299999568,
+            "mean_ms": 29.813827940001648,
             "lock_waits": {
               "samples": 4,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.5,
-            "peak_server_rss_mb": 314.9
+            "peak_runner_rss_mb": 401.2,
+            "peak_server_rss_mb": 316.5
           }
         ]
       },
@@ -1520,7 +1520,7 @@
           "path": "/api/app/inventory/issuance/fg/rekap?year=2026&month=9&take=20&page=100"
         },
         "returned_rows": 20,
-        "cold_ms": 38.02637499998673,
+        "cold_ms": 36.42270799999824,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -1533,20 +1533,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 5.875708000006853,
-            "p95_ms": 6.290333999990253,
-            "p99_ms": 7.63695800001733,
-            "min_ms": 5.685624999983702,
-            "max_ms": 7.796040999994148,
-            "mean_ms": 5.943385195001174,
+            "p50_ms": 5.8869160000176635,
+            "p95_ms": 6.384332999994513,
+            "p99_ms": 7.38695800001733,
+            "min_ms": 5.619917000003625,
+            "max_ms": 8.40662500000326,
+            "mean_ms": 5.954799399999611,
             "lock_waits": {
-              "samples": 20,
+              "samples": 19,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.4,
-            "peak_server_rss_mb": 131
+            "peak_runner_rss_mb": 399.9,
+            "peak_server_rss_mb": 130.7
           },
           {
             "concurrency": 10,
@@ -1556,19 +1556,19 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 11.06020800000988,
-            "p95_ms": 14.053041999984998,
-            "p99_ms": 16.367415999993682,
-            "min_ms": 7.978791999979876,
-            "max_ms": 17.348082999989856,
-            "mean_ms": 11.315255394998093,
+            "p50_ms": 12.19945800001733,
+            "p95_ms": 17.04033299998264,
+            "p99_ms": 18.66004200000316,
+            "min_ms": 8.38604199999827,
+            "max_ms": 19.675208000000566,
+            "mean_ms": 12.546343750000815,
             "lock_waits": {
               "samples": 4,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.4,
+            "peak_runner_rss_mb": 474.2,
             "peak_server_rss_mb": 298.4
           },
           {
@@ -1579,20 +1579,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 27.484083000017563,
-            "p95_ms": 32.734957999986364,
-            "p99_ms": 37.943083999998635,
-            "min_ms": 11.515374999988126,
-            "max_ms": 42.082915999984834,
-            "mean_ms": 27.272686919999977,
+            "p50_ms": 36.18337499999325,
+            "p95_ms": 94.8505839999998,
+            "p99_ms": 97.79150000002119,
+            "min_ms": 16.212459000002127,
+            "max_ms": 98.81220899999607,
+            "mean_ms": 42.27578871500023,
             "lock_waits": {
-              "samples": 4,
+              "samples": 5,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 278.4,
-            "peak_server_rss_mb": 299.6
+            "peak_runner_rss_mb": 648.1,
+            "peak_server_rss_mb": 299.5
           }
         ]
       },
@@ -1606,7 +1606,7 @@
           "path": "/api/app/outlet/sales/grid?year=2026&month=11&take=20&page=1"
         },
         "returned_rows": 12,
-        "cold_ms": 92.33112499999697,
+        "cold_ms": 79.18816600000719,
         "cold_note": null,
         "warmup_ok": 60,
         "new_movements": null,
@@ -1619,20 +1619,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 58.80220800000825,
-            "p95_ms": 66.65095899999142,
-            "p99_ms": 68.34641699999338,
-            "min_ms": 53.917791999992914,
-            "max_ms": 70.0802079999994,
-            "mean_ms": 59.3699783399998,
+            "p50_ms": 59.336166000022786,
+            "p95_ms": 69.2392080000136,
+            "p99_ms": 72.98754199998803,
+            "min_ms": 54.044791999971494,
+            "max_ms": 75.10841600000276,
+            "mean_ms": 60.465259589999334,
             "lock_waits": {
               "samples": 101,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 290.9,
-            "peak_server_rss_mb": 139.7
+            "peak_runner_rss_mb": 673.6,
+            "peak_server_rss_mb": 139.1
           },
           {
             "concurrency": 10,
@@ -1642,20 +1642,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 565.3602079999982,
-            "p95_ms": 760.8007499999949,
-            "p99_ms": 836.369000000006,
-            "min_ms": 174.32266700000037,
-            "max_ms": 892.869915999996,
-            "mean_ms": 555.6647201949991,
+            "p50_ms": 574.0420830000076,
+            "p95_ms": 718.7390420000011,
+            "p99_ms": 797.7765410000284,
+            "min_ms": 232.09150000000955,
+            "max_ms": 865.6112499999872,
+            "mean_ms": 569.7001700000012,
             "lock_waits": {
-              "samples": 28,
+              "samples": 31,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 317.3,
-            "peak_server_rss_mb": 274.3
+            "peak_runner_rss_mb": 760.1,
+            "peak_server_rss_mb": 224
           },
           {
             "concurrency": 25,
@@ -1665,20 +1665,20 @@
             "ok": 200,
             "errors": 0,
             "error_rate": 0,
-            "p50_ms": 1378.4703340000124,
-            "p95_ms": 1609.4982920000039,
-            "p99_ms": 1691.822749999992,
-            "min_ms": 680.6247499999881,
-            "max_ms": 1770.0287499999977,
-            "mean_ms": 1333.1290752449995,
+            "p50_ms": 1400.5792090000177,
+            "p95_ms": 1592.3759580000187,
+            "p99_ms": 1665.5104169999831,
+            "min_ms": 452.76095900000655,
+            "max_ms": 1748.1990839999635,
+            "mean_ms": 1369.853291005001,
             "lock_waits": {
-              "samples": 18,
+              "samples": 24,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
             "deadlocks": 0,
-            "peak_runner_rss_mb": 359.1,
-            "peak_server_rss_mb": 275.2
+            "peak_runner_rss_mb": 742.8,
+            "peak_server_rss_mb": 218.2
           }
         ]
       }
@@ -1694,77 +1694,77 @@
           {
             "run": 1,
             "path": "insert",
-            "preview_ms": 93.03274999999849,
-            "enqueue_ms": 38.8682919999992,
-            "worker_ms": 10565.567208000008,
-            "total_ms": 10697.935166999989,
+            "preview_ms": 91.97533400000248,
+            "enqueue_ms": 48.174666000006255,
+            "worker_ms": 10760.873208000005,
+            "total_ms": 10901.714042000007,
             "rows_written": 50000,
             "lock_waits": {
-              "samples": 168,
+              "samples": 169,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 493.4
+            "peak_runner_rss_mb": 501.7
           },
           {
             "run": 2,
             "path": "update",
-            "preview_ms": 65.57879200000025,
-            "enqueue_ms": 41.71637499998906,
-            "worker_ms": 19210.109083000003,
-            "total_ms": 19318.06558299999,
+            "preview_ms": 69.17358400000376,
+            "enqueue_ms": 37.96683299999859,
+            "worker_ms": 19599.111542,
+            "total_ms": 19706.677500000005,
             "rows_written": 50000,
             "lock_waits": {
               "samples": 306,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 422.8
+            "peak_runner_rss_mb": 421.3
           },
           {
             "run": 3,
             "path": "update",
-            "preview_ms": 68.95791599999939,
-            "enqueue_ms": 34.27212500000314,
-            "worker_ms": 19714.72154099999,
-            "total_ms": 19818.211041000002,
+            "preview_ms": 69.27658299999894,
+            "enqueue_ms": 33.70504200000141,
+            "worker_ms": 19982.435417,
+            "total_ms": 20085.80462499999,
             "rows_written": 50000,
             "lock_waits": {
-              "samples": 315,
+              "samples": 313,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 338.5
+            "peak_runner_rss_mb": 458.7
           },
           {
             "run": 4,
             "path": "update",
-            "preview_ms": 74.1575840000005,
-            "enqueue_ms": 33.507832999996026,
-            "worker_ms": 13950.152959,
-            "total_ms": 14058.191333999988,
+            "preview_ms": 75.84283300000243,
+            "enqueue_ms": 33.057583000001614,
+            "worker_ms": 21197.149040999982,
+            "total_ms": 21306.445458000002,
             "rows_written": 50000,
             "lock_waits": {
-              "samples": 224,
+              "samples": 332,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 309.9
+            "peak_runner_rss_mb": 339
           },
           {
             "run": 5,
             "path": "update",
-            "preview_ms": 65.09754200000316,
-            "enqueue_ms": 36.45000000001164,
-            "worker_ms": 4910.29120800001,
-            "total_ms": 5012.223459000001,
+            "preview_ms": 72.61254200001713,
+            "enqueue_ms": 29.454292000009445,
+            "worker_ms": 11199.394500000024,
+            "total_ms": 11301.848459,
             "rows_written": 50000,
             "lock_waits": {
-              "samples": 79,
+              "samples": 175,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 373.7
+            "peak_runner_rss_mb": 341.6
           }
         ]
       },
@@ -1778,77 +1778,77 @@
           {
             "run": 1,
             "path": "insert",
-            "preview_ms": 125.74254199999268,
-            "enqueue_ms": 62.740374999993946,
+            "preview_ms": 130.7744160000002,
+            "enqueue_ms": 66.14487499999814,
             "worker_ms": null,
-            "total_ms": 188.48366699999315,
+            "total_ms": 196.92008300000452,
             "rows_written": 50000,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 322
+            "peak_runner_rss_mb": 390.3
           },
           {
             "run": 2,
             "path": "update",
-            "preview_ms": 123.28416599999764,
-            "enqueue_ms": 67.79533400002401,
+            "preview_ms": 122.82187499999418,
+            "enqueue_ms": 74.9565419999999,
             "worker_ms": null,
-            "total_ms": 191.07970800000476,
+            "total_ms": 197.77874999999767,
             "rows_written": 50000,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 398.9
+            "peak_runner_rss_mb": 462.3
           },
           {
             "run": 3,
             "path": "update",
-            "preview_ms": 113.70512500000768,
-            "enqueue_ms": 61.660207999986596,
+            "preview_ms": 116.55641700001433,
+            "enqueue_ms": 61.681291999993846,
             "worker_ms": null,
-            "total_ms": 175.36550000001444,
+            "total_ms": 178.2380000000121,
             "rows_written": 50000,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 406.6
+            "peak_runner_rss_mb": 423.9
           },
           {
             "run": 4,
             "path": "update",
-            "preview_ms": 129.97499999997672,
-            "enqueue_ms": 64.52075000002515,
+            "preview_ms": 115.09845900000073,
+            "enqueue_ms": 62.6691249999858,
             "worker_ms": null,
-            "total_ms": 194.49599999998463,
+            "total_ms": 177.7678339999984,
             "rows_written": 50000,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 441.4
+            "peak_runner_rss_mb": 405
           },
           {
             "run": 5,
             "path": "update",
-            "preview_ms": 116.01658399999724,
-            "enqueue_ms": 61.62095800001407,
+            "preview_ms": 116.15829200000735,
+            "enqueue_ms": 60.454375000001164,
             "worker_ms": null,
-            "total_ms": 177.63779199999408,
+            "total_ms": 176.61283300002106,
             "rows_written": 50000,
             "lock_waits": {
               "samples": 2,
               "samples_with_wait": 0,
               "peak_waiting_sessions": 0
             },
-            "peak_runner_rss_mb": 386.1
+            "peak_runner_rss_mb": 382.3
           }
         ]
       }
@@ -1910,33 +1910,33 @@
       },
       {
         "id": "AC9-outlet-upload-run-1",
-        "description": "Upload run 1: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "description": "Upload run 1: the stored file holds exactly the source rows; its SHA-256 equals the execute and grid revisions",
         "ok": true,
-        "detail": "stored 50000 of 50000, file 48cf9a76dd4d, execute 48cf9a76dd4d, grid 48cf9a76dd4d"
+        "detail": "stored 50000 of 50000, mismatches 0, file 48cf9a76dd4d, execute 48cf9a76dd4d, grid 48cf9a76dd4d"
       },
       {
         "id": "AC9-outlet-upload-run-2",
-        "description": "Upload run 2: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "description": "Upload run 2: the stored file holds exactly the source rows; its SHA-256 equals the execute and grid revisions",
         "ok": true,
-        "detail": "stored 50000 of 50000, file b33b404e923c, execute b33b404e923c, grid b33b404e923c"
+        "detail": "stored 50000 of 50000, mismatches 0, file b33b404e923c, execute b33b404e923c, grid b33b404e923c"
       },
       {
         "id": "AC9-outlet-upload-run-3",
-        "description": "Upload run 3: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "description": "Upload run 3: the stored file holds exactly the source rows; its SHA-256 equals the execute and grid revisions",
         "ok": true,
-        "detail": "stored 50000 of 50000, file 220f9d2cca9f, execute 220f9d2cca9f, grid 220f9d2cca9f"
+        "detail": "stored 50000 of 50000, mismatches 0, file 220f9d2cca9f, execute 220f9d2cca9f, grid 220f9d2cca9f"
       },
       {
         "id": "AC9-outlet-upload-run-4",
-        "description": "Upload run 4: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "description": "Upload run 4: the stored file holds exactly the source rows; its SHA-256 equals the execute and grid revisions",
         "ok": true,
-        "detail": "stored 50000 of 50000, file 63021d7e68be, execute 63021d7e68be, grid 63021d7e68be"
+        "detail": "stored 50000 of 50000, mismatches 0, file 63021d7e68be, execute 63021d7e68be, grid 63021d7e68be"
       },
       {
         "id": "AC9-outlet-upload-run-5",
-        "description": "Upload run 5: the stored file holds every source row; its SHA-256 equals the execute and grid revisions",
+        "description": "Upload run 5: the stored file holds exactly the source rows; its SHA-256 equals the execute and grid revisions",
         "ok": true,
-        "detail": "stored 50000 of 50000, file fbe08031d560, execute fbe08031d560, grid fbe08031d560"
+        "detail": "stored 50000 of 50000, mismatches 0, file fbe08031d560, execute fbe08031d560, grid fbe08031d560"
       },
       {
         "id": "AC7-hot-balance-case",
@@ -1990,7 +1990,7 @@
       "new_movements": 20
     },
     "server_memory_note": "PostgreSQL processes of the local instance (ps, sum of rss; shared memory counts once per process, so the sum is a ceiling)",
-    "peak_runner_rss_mb": 359.1
+    "peak_runner_rss_mb": 760.1
   },
   "explains": {
     "activity-log:page-1": {
@@ -2005,7 +2005,7 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.195,
+          "planning_ms": 0.223,
           "execution_ms": 0.031,
           "shared_hit": 5,
           "shared_read": 0,
@@ -2035,20 +2035,20 @@
         {
           "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities",
           "actual_rows": 20,
-          "planning_ms": 0.213,
-          "execution_ms": 0.047,
-          "shared_hit": 26,
+          "planning_ms": 0.216,
+          "execution_ms": 0.05,
+          "shared_hit": 30,
           "shared_read": 0,
-          "processed_rows": 21,
+          "processed_rows": 22,
           "scans": [
             {
               "node_type": "Index Scan",
               "relation": "logging_activities",
               "index": "logging_activities_created_at_idx",
-              "actual_rows": 21,
+              "actual_rows": 22,
               "loops": 1,
               "rows_removed": 0,
-              "processed_rows": 21
+              "processed_rows": 22
             }
           ],
           "seq_scans": [],
@@ -2063,7 +2063,7 @@
           "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities\".\"id\" ASC LIMIT $1 OFFSET $2) AS \"sub\"",
           "actual_rows": 1,
           "planning_ms": 0.02,
-          "execution_ms": 0.881,
+          "execution_ms": 0.85,
           "shared_hit": 31,
           "shared_read": 0,
           "processed_rows": 10001,
@@ -2103,7 +2103,7 @@
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
           "planning_ms": 0.012,
-          "execution_ms": 0.01,
+          "execution_ms": 0.013,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -2132,9 +2132,9 @@
         {
           "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities",
           "actual_rows": 20,
-          "planning_ms": 0.014,
-          "execution_ms": 2.206,
-          "shared_hit": 865,
+          "planning_ms": 0.012,
+          "execution_ms": 2.089,
+          "shared_hit": 852,
           "shared_read": 0,
           "processed_rows": 10001,
           "scans": [
@@ -2160,7 +2160,7 @@
           "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE 1=1 ORDER BY \"public\".\"logging_activities\".\"id\" ASC LIMIT $1 OFFSET $2) AS \"sub\"",
           "actual_rows": 1,
           "planning_ms": 0.013,
-          "execution_ms": 0.805,
+          "execution_ms": 0.814,
           "shared_hit": 31,
           "shared_read": 0,
           "processed_rows": 10001,
@@ -2199,8 +2199,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.025,
-          "execution_ms": 0.013,
+          "planning_ms": 0.029,
+          "execution_ms": 0.023,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -2229,9 +2229,9 @@
         {
           "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"descriptio",
           "actual_rows": 20,
-          "planning_ms": 0.546,
-          "execution_ms": 0.612,
-          "shared_hit": 710,
+          "planning_ms": 0.55,
+          "execution_ms": 0.601,
+          "shared_hit": 687,
           "shared_read": 0,
           "processed_rows": 1821,
           "scans": [
@@ -2256,9 +2256,9 @@
         {
           "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"description\" ILIKE ('%' || $1 || '%') OFFSET $2) AS \"sub\"",
           "actual_rows": 1,
-          "planning_ms": 0.053,
-          "execution_ms": 24.133,
-          "shared_hit": 13338,
+          "planning_ms": 0.036,
+          "execution_ms": 26.588,
+          "shared_hit": 13342,
           "shared_read": 0,
           "processed_rows": 49951,
           "scans": [
@@ -2296,8 +2296,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.021,
-          "execution_ms": 0.011,
+          "planning_ms": 0.026,
+          "execution_ms": 0.014,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -2326,9 +2326,9 @@
         {
           "statement": "SELECT \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"logging_activities\".\"description\", \"public\".\"logging_activities\".\"created_at\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"email\" ILI",
           "actual_rows": 20,
-          "planning_ms": 0.061,
-          "execution_ms": 0.744,
-          "shared_hit": 741,
+          "planning_ms": 0.075,
+          "execution_ms": 0.808,
+          "shared_hit": 718,
           "shared_read": 0,
           "processed_rows": 3544,
           "scans": [
@@ -2353,8 +2353,8 @@
         {
           "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"logging_activities\".\"id\" FROM \"public\".\"logging_activities\" WHERE \"public\".\"logging_activities\".\"email\" ILIKE ('%' || $1 || '%') OFFSET $2) AS \"sub\"",
           "actual_rows": 1,
-          "planning_ms": 0.045,
-          "execution_ms": 29.25,
+          "planning_ms": 0.053,
+          "execution_ms": 30.793,
           "shared_hit": 8970,
           "shared_read": 0,
           "processed_rows": 8888,
@@ -2404,8 +2404,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.013,
-          "execution_ms": 0.011,
+          "planning_ms": 0.018,
+          "execution_ms": 0.012,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -2434,8 +2434,8 @@
         {
           "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
           "actual_rows": 0,
-          "planning_ms": 0.034,
-          "execution_ms": 0.007,
+          "planning_ms": 0.042,
+          "execution_ms": 0.008,
           "shared_hit": 4,
           "shared_read": 0,
           "processed_rows": 0,
@@ -2460,8 +2460,8 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
           "actual_rows": 1,
-          "planning_ms": 0.359,
-          "execution_ms": 0.022,
+          "planning_ms": 0.447,
+          "execution_ms": 0.02,
           "shared_hit": 7,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2486,8 +2486,8 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\", \"public\".\"warehouses\".\"type\"::text[], \"public\".\"warehouses\".\"stock_role\"::text, \"public\".\"warehouses\".\"opname_tolerance_pct\", \"public\".\"warehouses\".\"address\", \"public\".\"warehouses\".\"latitude\", \"public\".\"wa",
           "actual_rows": 1,
-          "planning_ms": 0.317,
-          "execution_ms": 0.031,
+          "planning_ms": 0.307,
+          "execution_ms": 0.037,
           "shared_hit": 9,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2512,8 +2512,8 @@
         {
           "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"slug\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\", \"public\".\"outlets\".\"type\"::text, \"public\".\"outlets\".\"phone\", \"public\".\"outlets\".\"address\", \"public\".\"outlets\".\"latitude\", \"public\".\"outlets\".\"longitude\", \"public\".\"outlets\".\"updated_by\", ",
           "actual_rows": 0,
-          "planning_ms": 0.299,
-          "execution_ms": 0.013,
+          "planning_ms": 0.358,
+          "execution_ms": 0.017,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 150,
@@ -2544,7 +2544,7 @@
           "statement": "SELECT stock_role FROM warehouses WHERE id = $1 FOR SHARE",
           "actual_rows": 1,
           "planning_ms": 0.012,
-          "execution_ms": 0.009,
+          "execution_ms": 0.01,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2569,7 +2569,7 @@
         {
           "statement": "SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE",
           "actual_rows": 1,
-          "planning_ms": 0.016,
+          "planning_ms": 0.014,
           "execution_ms": 0.025,
           "shared_hit": 5,
           "shared_read": 0,
@@ -2596,7 +2596,7 @@
           "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
           "actual_rows": 0,
           "planning_ms": 0.016,
-          "execution_ms": 0.005,
+          "execution_ms": 0.006,
           "shared_hit": 4,
           "shared_read": 0,
           "processed_rows": 0,
@@ -2621,8 +2621,8 @@
         {
           "statement": "SELECT so.document_number, w.name AS warehouse_name FROM stock_opnames so JOIN warehouses w ON w.id = so.warehouse_id WHERE so.warehouse_id IN ($1) AND so.status IN ('COUNTING'::\"StockOpnameStatus\", 'COUNTED'::\"StockOpnameStatus\", 'WAITING_APPROVAL'::\"StockOpnameStatus\") ORDER BY so.document_number ",
           "actual_rows": 0,
-          "planning_ms": 0.438,
-          "execution_ms": 0.011,
+          "planning_ms": 0.467,
+          "execution_ms": 0.01,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 0,
@@ -2658,8 +2658,8 @@
         {
           "statement": "SELECT id FROM finish_goods WHERE id IN ($1) ORDER BY id FOR UPDATE",
           "actual_rows": 1,
-          "planning_ms": 0.012,
-          "execution_ms": 0.006,
+          "planning_ms": 0.013,
+          "execution_ms": 0.007,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2684,7 +2684,7 @@
         {
           "statement": "SELECT id, fg_id AS entity_id, location_id, stock_condition, period_month, qty FROM fg_stocks WHERE (fg_id, location_id, stock_condition) IN (($1, $2, $3::\"StockCondition\")) ORDER BY fg_id, location_id, stock_condition, period_month FOR UPDATE",
           "actual_rows": 2,
-          "planning_ms": 0.173,
+          "planning_ms": 0.183,
           "execution_ms": 0.032,
           "shared_hit": 9,
           "shared_read": 0,
@@ -2711,7 +2711,7 @@
           "statement": "UPDATE fg_stocks AS stock SET qty = changed.qty, qty_before = changed.qty_before, updated_by = $1, updated_at = NOW() AT TIME ZONE 'UTC' FROM (VALUES ($2::int, $3::numeric, $4::numeric)) AS changed(id, qty, qty_before) WHERE stock.id = changed.id",
           "actual_rows": 0,
           "planning_ms": 0.022,
-          "execution_ms": 0.065,
+          "execution_ms": 0.058,
           "shared_hit": 38,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2736,8 +2736,8 @@
         {
           "statement": "INSERT INTO \"public\".\"stock_movements\" (\"entity_type\",\"entity_id\",\"location_id\",\"period_month\",\"type\",\"qty\",\"qty_before\",\"qty_after\",\"reason\",\"correction_of_id\",\"stock_condition\",\"posting_group_id\",\"condition_document_id\",\"idempotency_scope\",\"idempotency_key\",\"request_hash\",\"created_by\",\"created_at\"",
           "actual_rows": 1,
-          "planning_ms": 0.02,
-          "execution_ms": 0.099,
+          "planning_ms": 0.019,
+          "execution_ms": 0.101,
           "shared_hit": 51,
           "shared_read": 0,
           "processed_rows": 0,
@@ -2753,7 +2753,7 @@
           "statement": "INSERT INTO \"public\".\"logging_activities\" (\"email\",\"activity\",\"description\",\"created_at\") VALUES ($1,CAST($2::text AS \"public\".\"LogActivities\"),$3,$4) RETURNING \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"loggin",
           "actual_rows": 1,
           "planning_ms": 0.004,
-          "execution_ms": 0.064,
+          "execution_ms": 0.065,
           "shared_hit": 35,
           "shared_read": 0,
           "processed_rows": 0,
@@ -2792,8 +2792,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.011,
-          "execution_ms": 0.01,
+          "planning_ms": 0.016,
+          "execution_ms": 0.011,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -2822,8 +2822,8 @@
         {
           "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
           "actual_rows": 0,
-          "planning_ms": 0.015,
-          "execution_ms": 0.005,
+          "planning_ms": 0.018,
+          "execution_ms": 0.006,
           "shared_hit": 4,
           "shared_read": 0,
           "processed_rows": 0,
@@ -2848,8 +2848,8 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
           "actual_rows": 1,
-          "planning_ms": 0.026,
-          "execution_ms": 0.009,
+          "planning_ms": 0.03,
+          "execution_ms": 0.011,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2874,8 +2874,8 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\", \"public\".\"warehouses\".\"type\"::text[], \"public\".\"warehouses\".\"stock_role\"::text, \"public\".\"warehouses\".\"opname_tolerance_pct\", \"public\".\"warehouses\".\"address\", \"public\".\"warehouses\".\"latitude\", \"public\".\"wa",
           "actual_rows": 1,
-          "planning_ms": 0.023,
-          "execution_ms": 0.007,
+          "planning_ms": 0.027,
+          "execution_ms": 0.008,
           "shared_hit": 2,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2900,8 +2900,8 @@
         {
           "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"slug\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\", \"public\".\"outlets\".\"type\"::text, \"public\".\"outlets\".\"phone\", \"public\".\"outlets\".\"address\", \"public\".\"outlets\".\"latitude\", \"public\".\"outlets\".\"longitude\", \"public\".\"outlets\".\"updated_by\", ",
           "actual_rows": 0,
-          "planning_ms": 0.022,
-          "execution_ms": 0.01,
+          "planning_ms": 0.028,
+          "execution_ms": 0.011,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 150,
@@ -2931,8 +2931,8 @@
         {
           "statement": "SELECT stock_role FROM warehouses WHERE id = $1 FOR SHARE",
           "actual_rows": 1,
-          "planning_ms": 0.01,
-          "execution_ms": 0.005,
+          "planning_ms": 0.012,
+          "execution_ms": 0.008,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2957,8 +2957,8 @@
         {
           "statement": "SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE",
           "actual_rows": 1,
-          "planning_ms": 0.012,
-          "execution_ms": 0.006,
+          "planning_ms": 0.013,
+          "execution_ms": 0.007,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 1,
@@ -2983,8 +2983,8 @@
         {
           "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
           "actual_rows": 0,
-          "planning_ms": 0.013,
-          "execution_ms": 0.004,
+          "planning_ms": 0.016,
+          "execution_ms": 0.006,
           "shared_hit": 4,
           "shared_read": 0,
           "processed_rows": 0,
@@ -3009,8 +3009,8 @@
         {
           "statement": "SELECT so.document_number, w.name AS warehouse_name FROM stock_opnames so JOIN warehouses w ON w.id = so.warehouse_id WHERE so.warehouse_id IN ($1) AND so.status IN ('COUNTING'::\"StockOpnameStatus\", 'COUNTED'::\"StockOpnameStatus\", 'WAITING_APPROVAL'::\"StockOpnameStatus\") ORDER BY so.document_number ",
           "actual_rows": 0,
-          "planning_ms": 0.059,
-          "execution_ms": 0.005,
+          "planning_ms": 0.063,
+          "execution_ms": 0.006,
           "shared_hit": 2,
           "shared_read": 0,
           "processed_rows": 0,
@@ -3046,8 +3046,8 @@
         {
           "statement": "SELECT id FROM finish_goods WHERE id IN ($1) ORDER BY id FOR UPDATE",
           "actual_rows": 1,
-          "planning_ms": 0.011,
-          "execution_ms": 0.005,
+          "planning_ms": 0.014,
+          "execution_ms": 0.006,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 1,
@@ -3072,8 +3072,8 @@
         {
           "statement": "SELECT id, fg_id AS entity_id, location_id, stock_condition, period_month, qty FROM fg_stocks WHERE (fg_id, location_id, stock_condition) IN (($1, $2, $3::\"StockCondition\")) ORDER BY fg_id, location_id, stock_condition, period_month FOR UPDATE",
           "actual_rows": 2,
-          "planning_ms": 0.024,
-          "execution_ms": 0.015,
+          "planning_ms": 0.027,
+          "execution_ms": 0.017,
           "shared_hit": 9,
           "shared_read": 0,
           "processed_rows": 2,
@@ -3098,9 +3098,9 @@
         {
           "statement": "UPDATE fg_stocks AS stock SET qty = changed.qty, qty_before = changed.qty_before, updated_by = $1, updated_at = NOW() AT TIME ZONE 'UTC' FROM (VALUES ($2::int, $3::numeric, $4::numeric)) AS changed(id, qty, qty_before) WHERE stock.id = changed.id",
           "actual_rows": 0,
-          "planning_ms": 0.013,
-          "execution_ms": 0.037,
-          "shared_hit": 29,
+          "planning_ms": 0.015,
+          "execution_ms": 0.042,
+          "shared_hit": 27,
           "shared_read": 0,
           "processed_rows": 1,
           "scans": [
@@ -3124,10 +3124,10 @@
         {
           "statement": "INSERT INTO \"public\".\"stock_movements\" (\"entity_type\",\"entity_id\",\"location_id\",\"period_month\",\"type\",\"qty\",\"qty_before\",\"qty_after\",\"reason\",\"correction_of_id\",\"stock_condition\",\"posting_group_id\",\"condition_document_id\",\"idempotency_scope\",\"idempotency_key\",\"request_hash\",\"created_by\",\"created_at\"",
           "actual_rows": 1,
-          "planning_ms": 0.008,
-          "execution_ms": 0.031,
-          "shared_hit": 24,
-          "shared_read": 0,
+          "planning_ms": 0.01,
+          "execution_ms": 0.277,
+          "shared_hit": 26,
+          "shared_read": 1,
           "processed_rows": 0,
           "scans": [],
           "seq_scans": [],
@@ -3140,9 +3140,9 @@
         {
           "statement": "INSERT INTO \"public\".\"logging_activities\" (\"email\",\"activity\",\"description\",\"created_at\") VALUES ($1,CAST($2::text AS \"public\".\"LogActivities\"),$3,$4) RETURNING \"public\".\"logging_activities\".\"id\", \"public\".\"logging_activities\".\"email\", \"public\".\"logging_activities\".\"activity\"::text, \"public\".\"loggin",
           "actual_rows": 1,
-          "planning_ms": 0.003,
-          "execution_ms": 0.021,
-          "shared_hit": 14,
+          "planning_ms": 0.005,
+          "execution_ms": 0.026,
+          "shared_hit": 12,
           "shared_read": 0,
           "processed_rows": 0,
           "scans": [],
@@ -3173,8 +3173,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.014,
-          "execution_ms": 0.01,
+          "planning_ms": 0.015,
+          "execution_ms": 0.013,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -3203,8 +3203,8 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"updated_at\" DESC",
           "actual_rows": 20,
-          "planning_ms": 0.032,
-          "execution_ms": 0.011,
+          "planning_ms": 0.041,
+          "execution_ms": 0.01,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 20,
@@ -3229,8 +3229,8 @@
         {
           "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
           "actual_rows": 1,
-          "planning_ms": 0.016,
-          "execution_ms": 0.097,
+          "planning_ms": 0.015,
+          "execution_ms": 0.1,
           "shared_hit": 10,
           "shared_read": 0,
           "processed_rows": 2000,
@@ -3255,8 +3255,8 @@
         {
           "statement": "SELECT fg_id, location_id, stock_condition, qty, updated_at FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
           "actual_rows": 6800,
-          "planning_ms": 0.036,
-          "execution_ms": 0.765,
+          "planning_ms": 0.033,
+          "execution_ms": 0.801,
           "shared_hit": 416,
           "shared_read": 0,
           "processed_rows": 6800,
@@ -3281,8 +3281,8 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$3",
           "actual_rows": 20,
-          "planning_ms": 0.041,
-          "execution_ms": 0.012,
+          "planning_ms": 0.043,
+          "execution_ms": 0.01,
           "shared_hit": 2,
           "shared_read": 0,
           "processed_rows": 21,
@@ -3306,8 +3306,8 @@
         {
           "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$",
           "actual_rows": 150,
-          "planning_ms": 0.041,
-          "execution_ms": 0.018,
+          "planning_ms": 0.043,
+          "execution_ms": 0.019,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 150,
@@ -3336,7 +3336,7 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
           "actual_rows": 0,
-          "planning_ms": 0.015,
+          "planning_ms": 0.016,
           "execution_ms": 0.003,
           "shared_hit": 1,
           "shared_read": 0,
@@ -3378,8 +3378,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.02,
-          "execution_ms": 0.013,
+          "planning_ms": 0.016,
+          "execution_ms": 0.011,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -3408,8 +3408,8 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"updated_at\" DESC",
           "actual_rows": 20,
-          "planning_ms": 0.036,
-          "execution_ms": 0.215,
+          "planning_ms": 0.023,
+          "execution_ms": 0.199,
           "shared_hit": 42,
           "shared_read": 0,
           "processed_rows": 2000,
@@ -3434,8 +3434,8 @@
         {
           "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
           "actual_rows": 1,
-          "planning_ms": 0.017,
-          "execution_ms": 0.094,
+          "planning_ms": 0.015,
+          "execution_ms": 0.099,
           "shared_hit": 4,
           "shared_read": 0,
           "processed_rows": 2000,
@@ -3460,8 +3460,8 @@
         {
           "statement": "SELECT fg_id, location_id, stock_condition, qty, updated_at FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
           "actual_rows": 6800,
-          "planning_ms": 0.034,
-          "execution_ms": 0.725,
+          "planning_ms": 0.026,
+          "execution_ms": 0.659,
           "shared_hit": 412,
           "shared_read": 0,
           "processed_rows": 6800,
@@ -3486,8 +3486,8 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\", \"public\".\"warehouses\".\"name\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$3",
           "actual_rows": 20,
-          "planning_ms": 0.042,
-          "execution_ms": 0.009,
+          "planning_ms": 0.033,
+          "execution_ms": 0.007,
           "shared_hit": 2,
           "shared_read": 0,
           "processed_rows": 21,
@@ -3511,7 +3511,7 @@
         {
           "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$",
           "actual_rows": 150,
-          "planning_ms": 0.041,
+          "planning_ms": 0.04,
           "execution_ms": 0.018,
           "shared_hit": 3,
           "shared_read": 0,
@@ -3541,7 +3541,7 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
           "actual_rows": 0,
-          "planning_ms": 0.011,
+          "planning_ms": 0.012,
           "execution_ms": 0.002,
           "shared_hit": 1,
           "shared_read": 0,
@@ -3568,154 +3568,6 @@
       "movements_after": null
     },
     "fg-stock:summary-page-1": {
-      "status": 200,
-      "statement_count": 5,
-      "statements": [
-        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
-        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
-        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
-        "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
-        "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2"
-      ],
-      "plans": [
-        {
-          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
-          "actual_rows": 1,
-          "planning_ms": 0.015,
-          "execution_ms": 0.01,
-          "shared_hit": 5,
-          "shared_read": 0,
-          "processed_rows": 201,
-          "scans": [
-            {
-              "node_type": "Seq Scan",
-              "relation": "accounts",
-              "index": null,
-              "actual_rows": 1,
-              "loops": 1,
-              "rows_removed": 200,
-              "processed_rows": 201
-            }
-          ],
-          "seq_scans": [
-            {
-              "relation": "accounts",
-              "processed_rows": 201
-            }
-          ],
-          "node_types": [
-            "Seq Scan"
-          ],
-          "error": null
-        },
-        {
-          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
-          "actual_rows": 20,
-          "planning_ms": 0.025,
-          "execution_ms": 0.008,
-          "shared_hit": 3,
-          "shared_read": 0,
-          "processed_rows": 20,
-          "scans": [
-            {
-              "node_type": "Index Scan",
-              "relation": "finish_goods",
-              "index": "finish_goods_code_key",
-              "actual_rows": 20,
-              "loops": 1,
-              "rows_removed": 0,
-              "processed_rows": 20
-            }
-          ],
-          "seq_scans": [],
-          "node_types": [
-            "Limit",
-            "Index Scan"
-          ],
-          "error": null
-        },
-        {
-          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
-          "actual_rows": 1,
-          "planning_ms": 0.016,
-          "execution_ms": 0.092,
-          "shared_hit": 4,
-          "shared_read": 0,
-          "processed_rows": 2000,
-          "scans": [
-            {
-              "node_type": "Index Only Scan",
-              "relation": "finish_goods",
-              "index": "finish_goods_is_others_deleted_at_idx",
-              "actual_rows": 2000,
-              "loops": 1,
-              "rows_removed": 0,
-              "processed_rows": 2000
-            }
-          ],
-          "seq_scans": [],
-          "node_types": [
-            "Aggregate",
-            "Index Only Scan"
-          ],
-          "error": null
-        },
-        {
-          "statement": "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
-          "actual_rows": 6800,
-          "planning_ms": 0.024,
-          "execution_ms": 0.574,
-          "shared_hit": 416,
-          "shared_read": 0,
-          "processed_rows": 6800,
-          "scans": [
-            {
-              "node_type": "Bitmap Heap Scan",
-              "relation": "fg_stocks",
-              "index": null,
-              "actual_rows": 6800,
-              "loops": 1,
-              "rows_removed": 0,
-              "processed_rows": 6800
-            }
-          ],
-          "seq_scans": [],
-          "node_types": [
-            "Bitmap Heap Scan",
-            "Bitmap Index Scan"
-          ],
-          "error": null
-        },
-        {
-          "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
-          "actual_rows": 0,
-          "planning_ms": 0.017,
-          "execution_ms": 0.002,
-          "shared_hit": 1,
-          "shared_read": 0,
-          "processed_rows": 0,
-          "scans": [
-            {
-              "node_type": "Index Scan",
-              "relation": "warehouses",
-              "index": "warehouses_stock_role_idx",
-              "actual_rows": 0,
-              "loops": 1,
-              "rows_removed": 0,
-              "processed_rows": 0
-            }
-          ],
-          "seq_scans": [],
-          "node_types": [
-            "Index Scan"
-          ],
-          "error": null
-        }
-      ],
-      "movements_before": null,
-      "movements_after": null
-    },
-    "fg-stock:summary-last": {
       "status": 200,
       "statement_count": 5,
       "statements": [
@@ -3759,8 +3611,156 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
           "actual_rows": 20,
-          "planning_ms": 0.017,
-          "execution_ms": 0.177,
+          "planning_ms": 0.019,
+          "execution_ms": 0.007,
+          "shared_hit": 3,
+          "shared_read": 0,
+          "processed_rows": 20,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_code_key",
+              "actual_rows": 20,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 20
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Limit",
+            "Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+          "actual_rows": 1,
+          "planning_ms": 0.013,
+          "execution_ms": 0.096,
+          "shared_hit": 4,
+          "shared_read": 0,
+          "processed_rows": 2000,
+          "scans": [
+            {
+              "node_type": "Index Only Scan",
+              "relation": "finish_goods",
+              "index": "finish_goods_is_others_deleted_at_idx",
+              "actual_rows": 2000,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 2000
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Aggregate",
+            "Index Only Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+          "actual_rows": 6800,
+          "planning_ms": 0.02,
+          "execution_ms": 0.559,
+          "shared_hit": 416,
+          "shared_read": 0,
+          "processed_rows": 6800,
+          "scans": [
+            {
+              "node_type": "Bitmap Heap Scan",
+              "relation": "fg_stocks",
+              "index": null,
+              "actual_rows": 6800,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 6800
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Bitmap Heap Scan",
+            "Bitmap Index Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
+          "actual_rows": 0,
+          "planning_ms": 0.013,
+          "execution_ms": 0.002,
+          "shared_hit": 1,
+          "shared_read": 0,
+          "processed_rows": 0,
+          "scans": [
+            {
+              "node_type": "Index Scan",
+              "relation": "warehouses",
+              "index": "warehouses_stock_role_idx",
+              "actual_rows": 0,
+              "loops": 1,
+              "rows_removed": 0,
+              "processed_rows": 0
+            }
+          ],
+          "seq_scans": [],
+          "node_types": [
+            "Index Scan"
+          ],
+          "error": null
+        }
+      ],
+      "movements_before": null,
+      "movements_after": null
+    },
+    "fg-stock:summary-last": {
+      "status": 200,
+      "statement_count": 5,
+      "statements": [
+        "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+        "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
+        "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
+        "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+        "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2"
+      ],
+      "plans": [
+        {
+          "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
+          "actual_rows": 1,
+          "planning_ms": 0.009,
+          "execution_ms": 0.008,
+          "shared_hit": 5,
+          "shared_read": 0,
+          "processed_rows": 201,
+          "scans": [
+            {
+              "node_type": "Seq Scan",
+              "relation": "accounts",
+              "index": null,
+              "actual_rows": 1,
+              "loops": 1,
+              "rows_removed": 200,
+              "processed_rows": 201
+            }
+          ],
+          "seq_scans": [
+            {
+              "relation": "accounts",
+              "processed_rows": 201
+            }
+          ],
+          "node_types": [
+            "Seq Scan"
+          ],
+          "error": null
+        },
+        {
+          "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL ORDER BY \"public\".\"finish_goods\".\"code\" ASC LIMIT $1 OFFSET $2",
+          "actual_rows": 20,
+          "planning_ms": 0.016,
+          "execution_ms": 0.186,
           "shared_hit": 40,
           "shared_read": 0,
           "processed_rows": 2000,
@@ -3785,8 +3785,8 @@
         {
           "statement": "SELECT COUNT(*) AS \"_count$_all\" FROM (SELECT \"public\".\"finish_goods\".\"id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"deleted_at\" IS NULL OFFSET $1) AS \"sub\"",
           "actual_rows": 1,
-          "planning_ms": 0.015,
-          "execution_ms": 0.091,
+          "planning_ms": 0.013,
+          "execution_ms": 0.096,
           "shared_hit": 4,
           "shared_read": 0,
           "processed_rows": 2000,
@@ -3812,7 +3812,7 @@
           "statement": "SELECT fg_id, location_id, stock_condition, qty FROM fg_stocks WHERE period_month = $1 AND fg_id IN ($2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
           "actual_rows": 6800,
           "planning_ms": 0.019,
-          "execution_ms": 0.546,
+          "execution_ms": 0.547,
           "shared_hit": 412,
           "shared_read": 0,
           "processed_rows": 6800,
@@ -3837,8 +3837,8 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\" FROM \"public\".\"warehouses\" WHERE \"public\".\"warehouses\".\"stock_role\" = CAST($1::text AS \"public\".\"WarehouseStockRole\") OFFSET $2",
           "actual_rows": 0,
-          "planning_ms": 0.014,
-          "execution_ms": 0.003,
+          "planning_ms": 0.012,
+          "execution_ms": 0.002,
           "shared_hit": 1,
           "shared_read": 0,
           "processed_rows": 0,
@@ -3907,7 +3907,7 @@
         {
           "statement": "SELECT \"public\".\"stock_movements\".\"id\", \"public\".\"stock_movements\".\"entity_type\"::text, \"public\".\"stock_movements\".\"entity_id\", \"public\".\"stock_movements\".\"location_id\", \"public\".\"stock_movements\".\"period_month\", \"public\".\"stock_movements\".\"type\"::text, \"public\".\"stock_movements\".\"qty\", \"public\".\"st",
           "actual_rows": 1,
-          "planning_ms": 0.019,
+          "planning_ms": 0.02,
           "execution_ms": 0.01,
           "shared_hit": 8,
           "shared_read": 0,
@@ -3934,7 +3934,7 @@
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\" FROM \"public\".\"finish_goods\" WHERE (\"public\".\"finish_goods\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
           "actual_rows": 1,
           "planning_ms": 0.013,
-          "execution_ms": 0.005,
+          "execution_ms": 0.006,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 1,
@@ -3959,8 +3959,8 @@
         {
           "statement": "SELECT \"public\".\"warehouses\".\"id\", \"public\".\"warehouses\".\"slug\" FROM \"public\".\"warehouses\" WHERE (\"public\".\"warehouses\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
           "actual_rows": 1,
-          "planning_ms": 0.01,
-          "execution_ms": 0.003,
+          "planning_ms": 0.011,
+          "execution_ms": 0.004,
           "shared_hit": 2,
           "shared_read": 0,
           "processed_rows": 1,
@@ -3985,7 +3985,7 @@
         {
           "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\" FROM \"public\".\"outlets\" WHERE (\"public\".\"outlets\".\"id\" = $1 AND 1=1) LIMIT $2 OFFSET $3",
           "actual_rows": 0,
-          "planning_ms": 0.013,
+          "planning_ms": 0.014,
           "execution_ms": 0.006,
           "shared_hit": 3,
           "shared_read": 0,
@@ -4035,7 +4035,7 @@
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
           "planning_ms": 0.008,
-          "execution_ms": 0.007,
+          "execution_ms": 0.008,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -4064,7 +4064,7 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"gender\"::text, \"public\".\"finish_goods\".\"status\"::text, \"public\".\"finish_goods\".\"category_id\", \"public\".\"finish_goods\".\"size_id\", \"public\".\"fin",
           "actual_rows": 1,
-          "planning_ms": 0.02,
+          "planning_ms": 0.018,
           "execution_ms": 0.008,
           "shared_hit": 3,
           "shared_read": 0,
@@ -4090,7 +4090,7 @@
         {
           "statement": "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1) OFFSET $2",
           "actual_rows": 0,
-          "planning_ms": 0.057,
+          "planning_ms": 0.059,
           "execution_ms": 0.001,
           "shared_hit": 0,
           "shared_read": 0,
@@ -4105,7 +4105,7 @@
         {
           "statement": "SELECT \"public\".\"finish_good_categories\".\"id\", \"public\".\"finish_good_categories\".\"slug\", \"public\".\"finish_good_categories\".\"name\" FROM \"public\".\"finish_good_categories\" WHERE \"public\".\"finish_good_categories\".\"id\" IN ($1) OFFSET $2",
           "actual_rows": 0,
-          "planning_ms": 0.05,
+          "planning_ms": 0.053,
           "execution_ms": 0.001,
           "shared_hit": 0,
           "shared_read": 0,
@@ -4120,7 +4120,7 @@
         {
           "statement": "SELECT \"public\".\"units\".\"id\", \"public\".\"units\".\"slug\", \"public\".\"units\".\"name\" FROM \"public\".\"units\" WHERE \"public\".\"units\".\"id\" IN ($1) OFFSET $2",
           "actual_rows": 0,
-          "planning_ms": 0.087,
+          "planning_ms": 0.092,
           "execution_ms": 0.001,
           "shared_hit": 0,
           "shared_read": 0,
@@ -4135,7 +4135,7 @@
         {
           "statement": "SELECT \"public\".\"finish_good_forecast_params\".\"fg_id\", \"public\".\"finish_good_forecast_params\".\"z_value\", \"public\".\"finish_good_forecast_params\".\"lead_time\", \"public\".\"finish_good_forecast_params\".\"reference_distribution_percentage\", \"public\".\"finish_good_forecast_params\".\"distribution_percentage\", \"",
           "actual_rows": 0,
-          "planning_ms": 0.093,
+          "planning_ms": 0.112,
           "execution_ms": 0.002,
           "shared_hit": 2,
           "shared_read": 0,
@@ -4160,8 +4160,8 @@
         {
           "statement": "SELECT \"public\".\"raw_materials\".\"id\", \"public\".\"raw_materials\".\"slug\", \"public\".\"raw_materials\".\"barcode\", \"public\".\"raw_materials\".\"name\", \"public\".\"raw_materials\".\"deleted_at\", \"public\".\"raw_materials\".\"paired_fg_id\" FROM \"public\".\"raw_materials\" WHERE \"public\".\"raw_materials\".\"paired_fg_id\" IN ($",
           "actual_rows": 0,
-          "planning_ms": 0.269,
-          "execution_ms": 0.001,
+          "planning_ms": 0.275,
+          "execution_ms": 0.002,
           "shared_hit": 2,
           "shared_read": 0,
           "processed_rows": 0,
@@ -4185,7 +4185,7 @@
         {
           "statement": "SELECT \"public\".\"forecast_groups\".\"id\", \"public\".\"forecast_groups\".\"name\", \"public\".\"forecast_groups\".\"name_key\", \"public\".\"forecast_groups\".\"version\", \"public\".\"forecast_groups\".\"created_by\", \"public\".\"forecast_groups\".\"updated_by\", \"public\".\"forecast_groups\".\"created_at\", \"public\".\"forecast_groups",
           "actual_rows": 0,
-          "planning_ms": 0.07,
+          "planning_ms": 0.076,
           "execution_ms": 0.001,
           "shared_hit": 0,
           "shared_read": 0,
@@ -4213,8 +4213,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.028,
-          "execution_ms": 0.017,
+          "planning_ms": 0.033,
+          "execution_ms": 0.015,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -4243,8 +4243,8 @@
         {
           "statement": "SELECT COUNT(*)::int AS n FROM ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id =",
           "actual_rows": 1,
-          "planning_ms": 0.1,
-          "execution_ms": 0.162,
+          "planning_ms": 0.108,
+          "execution_ms": 0.191,
           "shared_hit": 31,
           "shared_read": 0,
           "processed_rows": 2000,
@@ -4274,8 +4274,8 @@
         {
           "statement": "WITH scope AS ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id = fg.unit_id WHERE",
           "actual_rows": 260,
-          "planning_ms": 0.467,
-          "execution_ms": 70.787,
+          "planning_ms": 0.511,
+          "execution_ms": 71.889,
           "shared_hit": 3205,
           "shared_read": 0,
           "processed_rows": 262000,
@@ -4374,8 +4374,8 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.022,
-          "execution_ms": 0.011,
+          "planning_ms": 0.026,
+          "execution_ms": 0.013,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -4404,8 +4404,8 @@
         {
           "statement": "WITH scope AS ( SELECT fg.id, fg.slug, fg.code, fg.name, c.name AS category_name, sz.size AS fg_size, u.name AS unit_name FROM finish_goods fg LEFT JOIN finish_good_categories c ON c.id = fg.category_id LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id LEFT JOIN units u ON u.id = fg.unit_id WHERE",
           "actual_rows": 13,
-          "planning_ms": 0.165,
-          "execution_ms": 25.269,
+          "planning_ms": 0.176,
+          "execution_ms": 25.927,
           "shared_hit": 3255,
           "shared_read": 0,
           "processed_rows": 264000,
@@ -4496,8 +4496,8 @@
         {
           "statement": "WITH filtered AS ( SELECT fg.id, fg.slug, COALESCE(SUM(iss.qty), 0) AS sort_value FROM finish_goods fg INNER JOIN fg_issuances iss ON iss.fg_id = fg.id AND iss.year = $1 AND iss.month = $2 WHERE fg.deleted_at IS NULL AND fg.status <> 'PENDING' GROUP BY fg.id ), page_rows AS ( SELECT id, ROW_NUMBER()",
           "actual_rows": 20,
-          "planning_ms": 0.128,
-          "execution_ms": 5.079,
+          "planning_ms": 0.126,
+          "execution_ms": 5.206,
           "shared_hit": 277,
           "shared_read": 0,
           "processed_rows": 22000,
@@ -4546,8 +4546,8 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\", \"public\".\"finish_goods\".\"size_id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,",
           "actual_rows": 20,
-          "planning_ms": 0.02,
-          "execution_ms": 0.118,
+          "planning_ms": 0.018,
+          "execution_ms": 0.127,
           "shared_hit": 30,
           "shared_read": 0,
           "processed_rows": 20,
@@ -4596,8 +4596,8 @@
         {
           "statement": "SELECT \"public\".\"fg_issuances\".\"id\", \"public\".\"fg_issuances\".\"fg_id\", \"public\".\"fg_issuances\".\"channel_id\", \"public\".\"fg_issuances\".\"year\", \"public\".\"fg_issuances\".\"month\", \"public\".\"fg_issuances\".\"qty\", \"public\".\"fg_issuances\".\"locked_at\", \"public\".\"fg_issuances\".\"locked_by\", \"public\".\"fg_issuances",
           "actual_rows": 200,
-          "planning_ms": 0.165,
-          "execution_ms": 0.229,
+          "planning_ms": 0.159,
+          "execution_ms": 0.246,
           "shared_hit": 226,
           "shared_read": 0,
           "processed_rows": 210,
@@ -4635,7 +4635,7 @@
         {
           "statement": "SELECT \"public\".\"issuance_channels\".\"id\", \"public\".\"issuance_channels\".\"code\", \"public\".\"issuance_channels\".\"name\" FROM \"public\".\"issuance_channels\" WHERE \"public\".\"issuance_channels\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,",
           "actual_rows": 10,
-          "planning_ms": 0.032,
+          "planning_ms": 0.029,
           "execution_ms": 0.005,
           "shared_hit": 1,
           "shared_read": 0,
@@ -4681,7 +4681,7 @@
         {
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
-          "planning_ms": 0.009,
+          "planning_ms": 0.01,
           "execution_ms": 0.008,
           "shared_hit": 5,
           "shared_read": 0,
@@ -4711,8 +4711,8 @@
         {
           "statement": "WITH filtered AS ( SELECT fg.id, fg.slug, COALESCE(SUM(iss.qty), 0) AS sort_value FROM finish_goods fg INNER JOIN fg_issuances iss ON iss.fg_id = fg.id AND iss.year = $1 AND iss.month = $2 WHERE fg.deleted_at IS NULL AND fg.status <> 'PENDING' GROUP BY fg.id ), page_rows AS ( SELECT id, ROW_NUMBER()",
           "actual_rows": 20,
-          "planning_ms": 0.107,
-          "execution_ms": 5.262,
+          "planning_ms": 0.112,
+          "execution_ms": 5.367,
           "shared_hit": 277,
           "shared_read": 0,
           "processed_rows": 22000,
@@ -4761,8 +4761,8 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"slug\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\", \"public\".\"finish_goods\".\"updated_at\", \"public\".\"finish_goods\".\"size_id\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,",
           "actual_rows": 20,
-          "planning_ms": 0.024,
-          "execution_ms": 0.115,
+          "planning_ms": 0.016,
+          "execution_ms": 0.121,
           "shared_hit": 33,
           "shared_read": 0,
           "processed_rows": 20,
@@ -4786,8 +4786,8 @@
         {
           "statement": "SELECT \"public\".\"finish_good_sizes\".\"id\", \"public\".\"finish_good_sizes\".\"size\" FROM \"public\".\"finish_good_sizes\" WHERE \"public\".\"finish_good_sizes\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) OFFSET $21",
           "actual_rows": 0,
-          "planning_ms": 0.009,
-          "execution_ms": 0.002,
+          "planning_ms": 0.008,
+          "execution_ms": 0.001,
           "shared_hit": 0,
           "shared_read": 0,
           "processed_rows": 0,
@@ -4811,8 +4811,8 @@
         {
           "statement": "SELECT \"public\".\"fg_issuances\".\"id\", \"public\".\"fg_issuances\".\"fg_id\", \"public\".\"fg_issuances\".\"channel_id\", \"public\".\"fg_issuances\".\"year\", \"public\".\"fg_issuances\".\"month\", \"public\".\"fg_issuances\".\"qty\", \"public\".\"fg_issuances\".\"locked_at\", \"public\".\"fg_issuances\".\"locked_by\", \"public\".\"fg_issuances",
           "actual_rows": 200,
-          "planning_ms": 0.047,
-          "execution_ms": 0.213,
+          "planning_ms": 0.043,
+          "execution_ms": 0.224,
           "shared_hit": 231,
           "shared_read": 0,
           "processed_rows": 210,
@@ -4850,7 +4850,7 @@
         {
           "statement": "SELECT \"public\".\"issuance_channels\".\"id\", \"public\".\"issuance_channels\".\"code\", \"public\".\"issuance_channels\".\"name\" FROM \"public\".\"issuance_channels\" WHERE \"public\".\"issuance_channels\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,",
           "actual_rows": 10,
-          "planning_ms": 0.025,
+          "planning_ms": 0.026,
           "execution_ms": 0.005,
           "shared_hit": 1,
           "shared_read": 0,
@@ -4894,7 +4894,7 @@
           "statement": "SELECT a.status, (COALESCE($1::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked, ($2::text IS NULL OR EXISTS ( SELECT 1 FROM refresh_tokens r WHERE r.family_id = $3::text AND r.account_id = a.id AND r.revoked_at IS NULL AND r.expires_at > (now() AT TIME ZONE 'UTC') )) AS famil",
           "actual_rows": 1,
           "planning_ms": 0.03,
-          "execution_ms": 0.019,
+          "execution_ms": 0.017,
           "shared_hit": 5,
           "shared_read": 0,
           "processed_rows": 201,
@@ -4923,7 +4923,7 @@
         {
           "statement": "SELECT \"public\".\"outlets\".\"id\", \"public\".\"outlets\".\"code\", \"public\".\"outlets\".\"name\" FROM \"public\".\"outlets\" WHERE \"public\".\"outlets\".\"code\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,",
           "actual_rows": 150,
-          "planning_ms": 0.058,
+          "planning_ms": 0.055,
           "execution_ms": 0.024,
           "shared_hit": 3,
           "shared_read": 0,
@@ -4953,8 +4953,8 @@
         {
           "statement": "SELECT \"public\".\"finish_goods\".\"id\", \"public\".\"finish_goods\".\"code\", \"public\".\"finish_goods\".\"name\" FROM \"public\".\"finish_goods\" WHERE \"public\".\"finish_goods\".\"code\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) OFFSET $13",
           "actual_rows": 12,
-          "planning_ms": 0.047,
-          "execution_ms": 0.021,
+          "planning_ms": 0.043,
+          "execution_ms": 0.019,
           "shared_hit": 3,
           "shared_read": 0,
           "processed_rows": 12,

@@ -161,6 +161,6 @@ still runs, and it is a no-op when the size is already loaded.
 - The import numbers are in-process. A real worker process adds queue time that this run does not
   measure.
 - Bottleneck candidates become separate issues on user approval (Q4); this branch fixes none.
-- First report: `docs/benchmarks/2026-11-28-phase-2/2026-11-28-large-data.md` (run r6). Every threshold
+- First report: `docs/benchmarks/2026-11-28-phase-2/2026-11-28-large-data.md` (run r7, after the CODE review r1 fixes). Every threshold
   row passed at 1,000,000 rows, c=10. The FG stock cost is API CPU: about 6,800 `fg_stocks` rows
   decoded, mapped, and pivoted per page; the `http` transport gave the same latency.

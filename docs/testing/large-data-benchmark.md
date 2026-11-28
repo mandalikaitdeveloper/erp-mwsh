@@ -106,7 +106,7 @@ The default transport runs the load generator and the API in one Bun process. To
 - The integrity table must show every check `ok`. A failed check voids the run.
 - A local run is optimistic against the 2 vCPU / 8 GB VPS. Compare runs on one machine only.
 - With one run per size, treat a difference under about 2× as noise (report → Run-to-run variance).
-- Latest report: [`2026-11-28-phase-2`](../benchmarks/2026-11-28-phase-2/2026-11-28-large-data.md) (run r6).
+- Latest report: [`2026-11-28-phase-2`](../benchmarks/2026-11-28-phase-2/2026-11-28-large-data.md) (run r7).
 
 ## Clean up
 
