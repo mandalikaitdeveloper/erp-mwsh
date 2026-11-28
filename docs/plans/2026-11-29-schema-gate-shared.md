@@ -53,11 +53,11 @@ T3 updates the docs that name the gap: `rules.md` R005 row, `rules/api.md` H01 r
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-29 (Plan stop, flow §5); baseline per issue, fixes go to a follow-up issue in milestone #46
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When an executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- be executor: PENDING
+- be executor: claude:sonnet-5-5 (Orca worker; this session coordinates)
 - Code reviewer: codex:gpt-6-luna medium (user choice for #536, handoff 2026-11-29)
 - Review cap: 3
 - Finish: stop before push
