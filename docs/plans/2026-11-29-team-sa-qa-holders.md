@@ -1,0 +1,61 @@
+# Plan: add SA and QA holders to the team
+
+Date: 2026-11-29 · Branch: `chore/whoami-base-branch` (flow §2.0; same branch by user choice) · Tier: Fast · Job: chore
+Modules: `-`
+
+## Brief
+
+- Goal: `Epheyy` and `ragellistiyono` have write access to the repository but no position in
+  `docs/team.md`. In team mode, CI fails each PR from a login without a position.
+- Expected result: `docs/team.md` lists Epheyy as a second `SA` holder and Ragel Listiyono as a
+  second `QA` holder. Mikael keeps every position as project lead, `ARC`, and fullstack developer.
+- Non-goals: commit signing. A change to the CI `positions` check. A change to the hand-off flow.
+
+## Design
+
+1. Present text: `docs/team.md` §Positions rows `SA` and `QA` hold only Mikael.
+2. Change (T1): add the second holder to each row. Email: the GitHub noreply address, because
+   neither profile shows an email (`GET /users/<login>`, 2026-11-29; user choice):
+   - `SA`: Epheyy, `157876986+Epheyy@users.noreply.github.com`, login `Epheyy`.
+   - `QA`: Ragel Listiyono, `143491291+ragellistiyono@users.noreply.github.com`, login `ragellistiyono`.
+3. Add notes under the table: Mikael is the project lead and holds every position. Each new
+   holder sets `git config user.email` to the registered address. Mikael opens the integration
+   PR into `staging`: CI checks each unsigned commit against the PR author (§Position guard).
+4. Effect: the rows count after this change merges into `staging` (the policy ref of
+   `team:whoami` after T1 of `docs/plans/2026-11-29-whoami-base-branch.md`).
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `docs/team.md` (§Positions rows `SA`, `QA`, and the notes under the table) | – | `parseTeam` on the working file gives `positionsOf` = `SA, ARC, BE, FE, QA` for `mikaeladityan.99@gmail.com`, `SA` for the Epheyy noreply, `QA` for the Ragel noreply, `FE` for `kujanggumelar@gmail.com`; `positionsOfLogin` gives the same for the logins; `bun run check:workflow`; `bun run test:scripts` | – |
+| T2 | docs | ARC | hand-off | plan ledger, `docs/reviews/2026-11-29-team-sa-qa-holders-design-r<n>.md` | none (hand-off) | DESIGN review by the Code reviewer on the final commit is `APPROVED`; `self-review ARC` ledger row; hand-off to the user | T1 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (DESIGN stage, `.agents/prompt-review.md`; `docs/team.md` changes)
+- Review cap: 3
+- Finish: stop before push
+- Team mode: team at `origin/staging`
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — team configuration only; no endpoint, screen, or form changes
+
+Lessons: PENDING
