@@ -90,7 +90,7 @@ describe("TransferList", () => {
   });
 
   it.each([
-    ["first use", "Belum ada transfer stok. Buat transfer dari halaman Detail Gudang atau tombol Buat Transfer Stok."],
+    ["first use", "Buat transfer dari halaman Detail Gudang atau tombol Buat Transfer Stok."],
     ["search", "Tidak ada transfer yang sesuai dengan pencarian."],
     ["filters", "Tidak ada transfer yang sesuai dengan filter."],
     ["status", "Belum ada transfer pada status ini."],
@@ -103,6 +103,35 @@ describe("TransferList", () => {
     });
     renderList(caseName === "first use" ? [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.read] : [PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByText(message)).toBeTruthy();
+  });
+
+  it("shows a headline with each empty description", () => {
+    tableStateMock.mockReturnValue({ ...state, search: "TRF-404", queryParams: { ...state.queryParams, search: "TRF-404" } });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("heading", { name: "Transfer tidak ditemukan" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Atur Ulang" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hapus Kata Kunci" })).toBeTruthy();
+  });
+
+  it("shows the filter placeholders in title case", () => {
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("combobox", { name: "Jenis" }).textContent).toContain("Semua Jenis");
+    expect(screen.getByRole("combobox", { name: "Gudang asal" }).textContent).toContain("Semua Gudang Asal");
+    expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).toContain("Semua Gudang Tujuan");
+  });
+
+  it("keeps the table and its toolbar while a refetch runs, and warns on open differences", () => {
+    const row = {
+      slug: "trf-1", document_number: "TRF-0001", entity_type: "RM", status: "DRAFT", created_at: "2026-11-27T01:00:00.000Z",
+      source_warehouse: { slug: "a", name: "Gudang A" }, destination_warehouse: { slug: "b", name: "Gudang B" }, summary: { total_open: 2 },
+    };
+    listMock.mockReturnValue({ data: { ...emptyData, total: 1, items: [row] }, isLoading: false, isFetching: true, isError: false, refetch: vi.fn() });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("heading", { name: /Transfer Stok\s*\(1\)/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Muat Ulang Transfer" })).toBeTruthy();
+    expect(screen.getByText("TRF-0001")).toBeTruthy();
+    expect(screen.getByText("Ada Selisih")).toBeTruthy();
   });
 
   it("hides create action without transfer-write permission", () => {
