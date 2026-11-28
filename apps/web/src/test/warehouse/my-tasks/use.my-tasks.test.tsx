@@ -8,6 +8,14 @@ vi.mock("@/features/warehouse/my-tasks/my-tasks.service", () => ({
     count: vi.fn(),
 }));
 
+// The route pathname is read through the router; the test sets it per render.
+const route = vi.hoisted(() => ({ pathname: "/warehouse" }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    useRouterState: (options: { select: (state: { location: { pathname: string } }) => string }) =>
+        options.select({ location: { pathname: route.pathname } }),
+}));
+
 import * as myTasksService from "@/features/warehouse/my-tasks/my-tasks.service";
 import { useMyTasksCount } from "@/features/warehouse/my-tasks/use.my-tasks";
 
@@ -90,5 +98,54 @@ describe("useMyTasksCount (AC22, BR17)", () => {
         });
 
         await waitFor(() => expect(myTasksService.count).toHaveBeenCalledTimes(2));
+    });
+
+    it("F2 shows no badge after a failed refetch that follows a success", async () => {
+        vi.mocked(myTasksService.count).mockResolvedValueOnce({ transfer: 1, opname: 2 });
+        const { queryClient, wrapper } = makeWrapper();
+
+        const { result } = renderHook(() => useMyTasksCount(true), { wrapper });
+        await waitFor(() => expect(result.current.transfer).toBe(1));
+
+        vi.mocked(myTasksService.count).mockRejectedValueOnce(new Error("Request gagal (500)"));
+        await act(async () => {
+            await queryClient.invalidateQueries({ queryKey: ["warehouse.my-tasks"] });
+        });
+
+        await waitFor(() => expect(result.current.status).toBe("error"));
+        expect(result.current.transfer).toBeNull();
+        expect(result.current.opname).toBeNull();
+    });
+
+    it("A3 refetches the count when the route pathname changes, without a second request for the same path", async () => {
+        route.pathname = "/warehouse";
+        vi.mocked(myTasksService.count).mockResolvedValue({ transfer: 1 });
+        const { wrapper } = makeWrapper();
+
+        const { result, rerender } = renderHook(() => useMyTasksCount(true), { wrapper });
+        await waitFor(() => expect(result.current.transfer).toBe(1));
+        expect(myTasksService.count).toHaveBeenCalledTimes(1);
+
+        rerender();
+        expect(myTasksService.count).toHaveBeenCalledTimes(1);
+
+        route.pathname = "/warehouse/stock-opname";
+        rerender();
+
+        await waitFor(() => expect(myTasksService.count).toHaveBeenCalledTimes(2));
+        expect(myTasksService.count).toHaveBeenCalledTimes(2);
+        route.pathname = "/warehouse";
+    });
+
+    it("A3 makes no request on a pathname change while the actor lacks a read key", () => {
+        route.pathname = "/warehouse";
+        const { wrapper } = makeWrapper();
+
+        const { rerender } = renderHook(() => useMyTasksCount(false), { wrapper });
+        route.pathname = "/warehouse/stock-opname";
+        rerender();
+
+        expect(myTasksService.count).not.toHaveBeenCalled();
+        route.pathname = "/warehouse";
     });
 });
