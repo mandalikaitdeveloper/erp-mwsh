@@ -60,8 +60,20 @@ export const ISSUANCE_IMPORT_PATH = {
 /** The default list state: a link to a list route sets each key, as the tabs do (an empty `sortBy` would not parse). */
 export const ISSUANCE_LIST_SEARCH = { page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc" } as const;
 
-/** The "Semua Channel" option of a channel select. No channel code can take it: channel codes are user data (BR6, BR7). */
-export const ALL_CHANNELS_VALUE = "__all__";
+/** The option value of "Semua Channel". A real channel option always starts with `channel:`, so no channel code can equal it (BR6, BR7). */
+export const ALL_CHANNELS_OPTION = "all";
+const CHANNEL_OPTION_PREFIX = "channel:";
+
+/** The option value of a channel select: "Semua Channel" for no code, `channel:<code>` for a channel. */
+export const channelOptionValue = (code: string | undefined): string =>
+  code === undefined ? ALL_CHANNELS_OPTION : `${CHANNEL_OPTION_PREFIX}${code}`;
+
+/** The channel code of an option value; undefined for "Semua Channel". */
+export const channelOptionCode = (value: string): string | undefined =>
+  value.startsWith(CHANNEL_OPTION_PREFIX) ? value.slice(CHANNEL_OPTION_PREFIX.length) : undefined;
+
+/** "SHOPEE — Shopee": the label of a real channel option (DS-W01). It differs from the first option "Semua Channel". */
+export const channelOptionLabel = (code: string, name: string) => `${code} — ${name}`;
 
 /** An issuance quantity: whole for FG, up to 2 decimals for RM (BR5). Locale id-ID. */
 export function formatIssuanceQty(type: ItemIssuanceType, value: number): string {

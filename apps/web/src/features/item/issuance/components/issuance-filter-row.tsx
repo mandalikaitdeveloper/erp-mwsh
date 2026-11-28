@@ -7,7 +7,9 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useItemIssuanceActiveChannels } from "../use.issuance";
-import { ALL_CHANNELS_VALUE as ALL, defaultListRange, type IssuancePeriod } from "./issuance-labels";
+import {
+  ALL_CHANNELS_OPTION, channelOptionCode, channelOptionLabel, channelOptionValue, defaultListRange, type IssuancePeriod,
+} from "./issuance-labels";
 import type { useIssuanceListState, useIssuanceRekapState } from "./issuance-list-state";
 
 function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -53,12 +55,14 @@ export function IssuanceListFilterRow({ state }: { state: ReturnType<typeof useI
       <SearchBox value={state.search} onChange={state.setSearch} />
       <MonthPicker value={start} placeholder="Dari Bulan" className="w-full" onChange={({ year, month }) => state.setStart(year, month)} />
       <MonthPicker value={end} placeholder="Sampai Bulan" className="w-full" onChange={({ year, month }) => state.setEnd(year, month)} />
-      <Select value={query.channel_code ?? ALL} onValueChange={(value) => state.setChannel(value === ALL ? undefined : value)}>
+      <Select value={channelOptionValue(query.channel_code)} onValueChange={(value) => state.setChannel(channelOptionCode(value))}>
         <SelectTrigger aria-label="Channel" className="h-9 w-full bg-card"><SelectValue placeholder="Semua Channel" /></SelectTrigger>
         <SelectContent>
-          <SelectItem value={ALL}>Semua Channel</SelectItem>
+          <SelectItem value={ALL_CHANNELS_OPTION}>Semua Channel</SelectItem>
           {channels.options.map((option) => (
-            <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>
+            <SelectItem key={option.value} value={channelOptionValue(String(option.value))}>
+              {channelOptionLabel(String(option.value), option.label)}
+            </SelectItem>
           ))}
         </SelectContent>
       </Select>
