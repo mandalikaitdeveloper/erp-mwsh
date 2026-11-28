@@ -70,7 +70,9 @@ in `packages/shared/src` (tests and `*.frozen.ts` excluded) that has the keys `i
 It also fails an exported object literal or function that returns the keys `items`, `total`, and
 `page` outside `lib/paginated.ts` (a local paging helper such as `prodevListShape`).
 `packages/shared/scripts/conventions/r014-baseline.ts` lists
-the integration page envelopes with a reason. A stale entry fails. A planted hand-written envelope
+every current hand-written envelope and local helper when the gate lands. Each migration
+removes its rows in the same commit; a stale row fails. At the end only the 4 integration page
+envelopes remain, each with a reason. A planted hand-written envelope
 must fail the gate (L348).
 
 H01 changes from "Target (decided 2026-11-29, not built)" to a required rule: a paged list response
