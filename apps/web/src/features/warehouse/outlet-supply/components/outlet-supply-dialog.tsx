@@ -40,12 +40,6 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
         form.reset({ outlet_slugs: (warehouse.outlets ?? []).map((outlet) => outlet.slug), primary_outlet_slugs: [] });
     }, [open, warehouse.slug]);
 
-    // BR25: removing an Outlet from the selection also clears its "Jadikan utama" mark.
-    useEffect(() => {
-        const kept = primarySlugs.filter((slug) => selectedSlugs.includes(slug));
-        if (kept.length !== primarySlugs.length) form.setValue("primary_outlet_slugs", kept);
-    }, [selectedSlugs]);
-
     const options = useMemo(() => (optionsQuery.data?.items ?? []).map((outlet) => ({
         value: outlet.slug,
         label: outlet.name,
@@ -102,6 +96,8 @@ export function OutletSupplyDialog({ open, warehouse, onOpenChange }: Props) {
                             error={form.formState.errors.outlet_slugs}
                             isLoading={optionsQuery.isLoading}
                             canSearching
+                            // BR25: removing an Outlet from the selection also clears its "Jadikan utama" mark.
+                            onChange={(next) => form.setValue("primary_outlet_slugs", primarySlugs.filter((slug) => next.includes(slug)))}
                         />
                         {rows.length > 0 ? (
                             <ul aria-label="Outlet terpilih" className="flex flex-col divide-y rounded-md border">
