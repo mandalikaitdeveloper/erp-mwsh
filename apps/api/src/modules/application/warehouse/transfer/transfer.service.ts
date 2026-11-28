@@ -21,6 +21,7 @@ import type {
 } from "./transfer.schema.js";
 import { ValidationError } from "../../../../lib/errors.js";
 import { ResponseStockTransferSchema } from "./transfer.schema.js";
+import { NEXT_STEP_INCLUDE, myTasksWhere, transferNextSteps } from "./internal/transfer-next-steps.shared.js";
 import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
@@ -30,7 +31,7 @@ import {
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type ItemSums, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
-    type TransferIdempotency, type TransferHeaderRow,
+    type TransferIdempotency,
 } from "./internal/transfer.shared.js";
 
 // Warehouse transfer (docs/modules/warehouse/transfer/). Every write is one transaction: locks, guard,
@@ -50,7 +51,8 @@ async function loadDetail(client: TransferClient | typeof prisma, where: Prisma.
 export const detail = async (slug: string, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const row = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferScopeWhere(scopeOfActor(actor))] }, include: DETAIL_INCLUDE });
     if (!row) throw transferNotFound();
-    return mapDetail(row, await loadActorNames(prisma, detailActorIds(row)));
+    // Every open step of the document (C5), from the rows that the detail already loaded.
+    return { ...mapDetail(row, await loadActorNames(prisma, detailActorIds(row))), next_steps: transferNextSteps(row, actor) };
 };
 
 // The scope condition is its own `AND` member, so no filter of the query can widen it (BR31, AB13).
@@ -76,21 +78,26 @@ const emptyCounts = (): ResponseStockTransferListDTO["group_counts"] =>
 export const list = async (query: QueryStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferListDTO> => {
     const { skip, take } = GetPagination(query.page, query.take);
     const base = listWhere(query, actor);
-    // my_tasks filter lands in T7 (plan slice 2); until then it returns no row.
+    // The Perlu Tindakan Saya filter (BR16): the same conditions as the detail steps, in one `where` (N3).
+    const myTasks = await myTasksWhere(prisma, actor);
     const groupFilter: Prisma.StockTransferWhereInput | undefined =
         query.status_group === undefined ? undefined
-            : query.status_group === "my_tasks" ? { id: { in: [] } }
+            : query.status_group === "my_tasks" ? myTasks
                 : { status: { in: [...STATUS_GROUPS[query.status_group]] } };
     const where: Prisma.StockTransferWhereInput = groupFilter ? { AND: [base, groupFilter] } : base;
 
-    const [rows, total, grouped] = await Promise.all([
+    const [rows, total, grouped, myTasksTotal] = await Promise.all([
         prisma.stockTransfer.findMany({
             where, skip, take,
             orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
-            include: { source_warehouse: { select: { slug: true, name: true } }, destination_warehouse: { select: { slug: true, name: true } } },
+            include: {
+                source_warehouse: { select: { slug: true, name: true } }, destination_warehouse: { select: { slug: true, name: true } },
+                ...NEXT_STEP_INCLUDE,
+            },
         }),
         prisma.stockTransfer.count({ where }),
         prisma.stockTransfer.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
+        prisma.stockTransfer.count({ where: { AND: [base, myTasks] } }),
     ]);
     const ids = rows.map((row) => row.id);
     const [sums, names] = await Promise.all([
@@ -111,9 +118,15 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
     }));
     const group_counts = emptyCounts();
     for (const row of grouped) group_counts[groupOfStatus(row.status)] += row._count._all;
+    // C4: the total of the tab; no status group, so the "Semua" sum leaves it out.
+    group_counts.my_tasks = myTasksTotal;
     const empty: ItemSums = { count: 0, requested: dec(0), prepared: dec(0), sent: dec(0), open: dec(0) };
     return {
-        items: rows.map((row: TransferHeaderRow) => mapHeader(row, byTransfer.get(row.id) ?? empty, names)),
+        // C4: a row carries only the steps the actor can take now.
+        items: rows.map((row) => ({
+            ...mapHeader(row, byTransfer.get(row.id) ?? empty, names),
+            next_steps: transferNextSteps(row, actor).filter((step) => step.can_act),
+        })),
         total, page: query.page, take, query, group_counts,
     };
 };
