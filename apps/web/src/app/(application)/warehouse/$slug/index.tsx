@@ -60,9 +60,10 @@ function WarehouseDetailPage() {
         },
         [go],
     );
+    // A page change pushes a history entry, so Back returns to the previous page (FD04).
     const onOpnamePageChange = useCallback(
         (next: number) => {
-            void go({ search: (prev) => ({ ...prev, opname_page: next }), replace: true });
+            void go({ search: (prev) => ({ ...prev, opname_page: next }) });
         },
         [go],
     );
