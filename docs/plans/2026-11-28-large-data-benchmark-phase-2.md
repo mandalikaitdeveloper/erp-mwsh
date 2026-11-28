@@ -298,3 +298,5 @@ amendment, and the plan in this file).
 |---|---|---|---|---|---|---|
 | self-review SA | T2 | claude:claude-opus-5-5 | `4d7252581` | Definition of Ready checklist | 0 | Every BR has an AC; AB1–AB4; no open question; A1–A3 (`### Ready`) |
 | self-review ARC | T4 | claude:claude-opus-5-5 | `508bb24cc` → plan commit | `feature-plan` checklist | 0 | BR1–BR14 and AC1–AC16, AB1–AB4 map to T6–T13, T16 Verifications; one track, no shared file; no contract lock; QA `n/a` reason recorded; roster copied; mode and executor `PENDING` |
+| review DESIGN+PLAN r1 | – | codex:gpt-6-luna (high, Orca) | `e7dcb65ca` | `.agents/prompt-review.md` stage DESIGN+PLAN | 0 | REVISE, F1 medium (import file cells and 10 MiB limit) → fixed `b44d12506`; `docs/reviews/2026-11-28-large-data-benchmark-phase-2-plan-r1.md` |
+| review DESIGN+PLAN r2 | – | codex:gpt-6-luna (high, Orca) | `295a10013` | delta review | 0 | APPROVED, 0 findings; `docs/reviews/2026-11-28-large-data-benchmark-phase-2-plan-r2.md` |
