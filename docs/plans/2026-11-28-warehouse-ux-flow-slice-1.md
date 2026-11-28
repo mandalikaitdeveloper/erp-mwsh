@@ -190,3 +190,4 @@ does not change), no new permission key.
 | impl | T9 | claude:haiku | c1a8ac21b → 992dda301 | shared gate; api gate (heap); warehouse tests 687; turbo typecheck (heap); parity | 0 | AC9 RED then GREEN (schema, route); moved tests keep their assertions |
 | scope change | – | user (R5) | 992dda301 | – | – | Outlet form stops editing suppliers; BR8 revised, BR23–BR25, AC30–AC33; tasks T23–T28 added |
 | DESIGN+PLAN delta r1 | – | codex:gpt-6-luna high | 6ad55ece4 | Orca worker, docs delta | 0 | REVISE: F1 medium (api.md endpoint row lacks `primary_outlet_slugs`), F2 medium (Ubah Outlet links, AC32 dialog case); both accepted and fixed; `docs/reviews/2026-11-28-warehouse-ux-flow-slice-1-scope-r1.md` |
+| DESIGN+PLAN delta r2 | – | codex:gpt-6-luna high | d439c5512 | delta | 0 | APPROVED; `docs/reviews/2026-11-28-warehouse-ux-flow-slice-1-scope-r2.md` |
