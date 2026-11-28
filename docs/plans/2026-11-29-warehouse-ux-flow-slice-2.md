@@ -190,10 +190,17 @@ route and no route tree change. No new permission key, so `permission-scopes.ts`
 - QA report: `docs/qa/2026-11-29-warehouse-ux-flow-slice-2.md` (README → Acceptance criteria → QA scope, slice 2: black box AC15–AC29, white box BR13–BR22)
 - Urgent path checks (§2.0.2 item 4, 2026-11-29): same commits 0, same patches 0
 - Back-merge: PR `main` → `staging` on the merge day; expected overlap in `sidebar.config.ts`, `permission-scopes.ts` (not touched here), and `docs/product-context.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: cfd9e2d19
+- Fork SHA (track worktrees start here): cfd9e2d19
 - Base commit: 6d555b99d (`origin/main`)
-- Environment per track: `PENDING` (O3)
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | Redis | Command scope |
+  |---|---|---|---|---|---|
+  | contract | `Fix-UI-Flow-Warehouse` (plan branch) | – | – | – | shared tests, typecheck |
+  | be | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/warehouse-ux-flow-s2-be` | `flamboyan_whs2_be` | `flamboyan_whs2_be_test` | 127.0.0.1:6391 (private, no persistence), dev 6, test 5 (both 0 keys at assign) | scoped `bun run --cwd apps/api test src/test/warehouse/...` and `src/test/rbac/` only |
+  | fe | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/warehouse-ux-flow-s2-fe` | – | – | – | Vitest only |
+  | QA live | plan branch worktree | `flamboyan_whs2` (seed before QA) | – | 127.0.0.1:6391 db 0 | `bun run dev` on 3000/3001 |
 
 ## GitHub
 
@@ -211,3 +218,6 @@ route and no route tree change. No new permission key, so `permission-scopes.ts`
 | PLAN r2 | – | codex:gpt-6-luna high | bb23f9544 | Orca worker, delta | 0 | APPROVED; `docs/reviews/2026-11-29-warehouse-ux-flow-slice-2-plan-r2.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | bb23f9544 | `feature-plan` Checklist | – | every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows (fe hand-off T27); QA group has BB, WB, sign-off; AC15–AC29, BR13–BR22, AB2, AB3, AB5 map to Verifications; screen ACs have UI cases; test paths match the Vitest globs; no path owned by two tracks; no fe task before T6; no migration; Execution mode PENDING |
 | start bundle | – | user | 28d3b1a7f | AskUserQuestion | – | docs + plan approved, mode 1, executors contract=claude:sonnet, be=claude:haiku, fe=claude:haiku kept; GitHub milestone #47, issues #538–#542 |
+| O3 probe | – | claude:sonnet, claude:haiku, antigravity:gemini-4-hydrogen-high | – | reused | – | same Orca 1.4.279, Claude 2.1.326, AGY 1.5.18 as the slice 1 probes of 2026-11-28 (all pass); codex gpt-6-luna on orca: PLAN r1 and r2 of this run |
+| contract | T4 | claude:sonnet | 980be936e → (none) | bun test 5 shared files; shared gate; check:parity; turbo typecheck api+web | 1 / 0 / 0 / 0 / 2 | failed as designed: TS7053 `transfer.service.ts:79` (plan gap N2, L348); no commit; ownership extension approved (one file, fail-closed `my_tasks` interim until T7) |
+| contract | T4 | claude:sonnet | 980be936e → cfd9e2d19 | same + api typecheck; `transfer.routes.test.ts` | 0 | RED 5 files fail (missing modules and exports), GREEN 117 pass; orchestrator rerun 117 pass and read `warehouse-roles.ts`, `next-step.schema.ts`, the schema diffs; web files changed: none; issue #538 T4 ticked |
