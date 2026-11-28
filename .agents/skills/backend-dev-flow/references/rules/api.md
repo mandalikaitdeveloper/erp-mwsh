@@ -43,9 +43,11 @@ export * from "@erp/shared/suppliers/supplier.schema";
 - **What the gates see (L348).** R005 in `packages/shared` fails a mechanical derivative: a
   `.partial()`/`.pick()`/`.omit()`/`.required()` chain on a schema name, or a `Partial<…>` type.
   A chain with `.extend()`, `.strict()`, or `.refine()` passes: review checks that shape difference.
-  `packages/shared/scripts/conventions/r005-baseline.ts` lists the known hits. A stale entry fails.
+  `packages/shared/scripts/conventions/r005-baseline.ts` is empty since #550. Do not add an entry:
+  fix the hit. A stale entry fails.
   `bun scripts/check-parity.ts` (`enum-inline`) fails a `z.enum([...])` literal that copies a
-  Prisma enum: use the array of `enums.ts`. `scripts/parity/allowlist.ts` lists the known copies.
+  Prisma enum: use the array of `enums.ts`. `scripts/parity/allowlist.ts` lists only frozen compat
+  copies (`*.frozen.ts`), which must keep their own values.
 - **Per-operation request schema.** Export `Request<F><Action>Schema` + DTO only when its shape
   differs from the base schema (Google AIP-133, AIP-134, AIP-203; L155). A shape difference is one
   of these:

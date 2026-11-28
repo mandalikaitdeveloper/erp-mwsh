@@ -15,7 +15,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R002 | error | mutation handlers (POST/PUT/PATCH/DELETE) must call logActivity |
 | R003 | error | >=2 prisma/tx mutations in one service fn require $transaction |
 | R004 | error | controllers use named `sendSuccess`, not raw c.json |
-| R005 | error | each XSchema has XDTO; a BE schema file declares no wire-named schema and no mechanical derivative, and re-exports wire-named symbols only from `@erp/shared`. The `packages/shared` R005 also fails a mechanical derivative (`.partial()`/`.pick()`/`.omit()`/`.required()` chain, `Partial<…>` type); known hits sit in `r005-baseline.ts`. Review checks the shape difference (H01) |
+| R005 | error | each XSchema has XDTO; a BE schema file declares no wire-named schema and no mechanical derivative, and re-exports wire-named symbols only from `@erp/shared`. The `packages/shared` R005 also fails a mechanical derivative (`.partial()`/`.pick()`/`.omit()`/`.required()` chain, `Partial<…>` type); `r005-baseline.ts` is empty since #550. Review checks the shape difference (H01) |
 | R006 | error | *.route.ts has a default export |
 | R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |
 | R008 | warn  | Exported function return type in `src/modules/**` uses `unknown` — use specific DTO instead |

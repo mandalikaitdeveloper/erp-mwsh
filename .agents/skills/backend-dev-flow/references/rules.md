@@ -23,7 +23,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R002 mutation handler calls `logActivity` | conv | S02 |
 | R003 two or more mutations need `$transaction` | conv | D03 |
 | R004 controller uses `sendSuccess`, not `c.json` | conv | H05 |
-| R005 every `XSchema` has `XDTO`; a BE schema file declares no wire-named schema (`Request|Response|Query|Param<F>Schema`, which includes `RequestCreate*`/`RequestUpdate*`), no mechanical derivative, and no wire-named re-export from a module outside `@erp/shared` (old design label CS1: schema in `@erp/shared` only). The `packages/shared` R005 also fails a mechanical derivative: a `.partial()`/`.pick()`/`.omit()`/`.required()` chain on a schema name, or a `Partial<…>` type. `r005-baseline.ts` lists the known hits; a stale entry fails (L348) | conv | H01 |
+| R005 every `XSchema` has `XDTO`; a BE schema file declares no wire-named schema (`Request|Response|Query|Param<F>Schema`, which includes `RequestCreate*`/`RequestUpdate*`), no mechanical derivative, and no wire-named re-export from a module outside `@erp/shared` (old design label CS1: schema in `@erp/shared` only). The `packages/shared` R005 also fails a mechanical derivative: a `.partial()`/`.pick()`/`.omit()`/`.required()` chain on a schema name, or a `Partial<…>` type. `r005-baseline.ts` is empty since #550 and a stale entry fails (L348) | conv | H01 |
 | R006 route file has a default export | conv | A01 |
 | R007 single update/delete/upsert has try/catch (warn) | conv | E03 |
 | R008 exported function returns `unknown` (warn) | conv | G02 |
