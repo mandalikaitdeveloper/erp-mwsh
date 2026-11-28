@@ -2,9 +2,14 @@ import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test
 import prisma from "../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../lib/errors.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
+import type { UpdateOutletDTO } from "../../modules/application/outlet/outlet.schema.js";
 import * as clientService from "../../modules/application/integration-client/integration-client.service.js";
 
 const ACTOR = "outlet.test@test.local";
+// The Warehouse scope of a global holder (SEC-7). The create takes the scope as its third argument.
+const ALL = { all: true } as const;
+const createOutlet = (data: Parameters<typeof outletService.create>[0], actor: string) =>
+    outletService.create(data, actor, ALL);
 
 let fgSlug: string;      // FINISH_GOODS warehouse
 let fg2Slug: string;     // second FG warehouse
@@ -43,7 +48,7 @@ afterAll(async () => {
 
 describe("outletService.create", () => {
     test("creates with generated slug, auto code from word initials, supplies priority by array order", async () => {
-        const o = await outletService.create(
+        const o = await createOutlet(
             { name: "Pakuwon Mall Surabaya", supply_warehouse_slugs: [fg2Slug, fgSlug] },
             ACTOR,
         );
@@ -58,7 +63,7 @@ describe("outletService.create", () => {
     });
 
     test("single-word name → code from first 3 letters", async () => {
-        const o = await outletService.create(
+        const o = await createOutlet(
             { name: "Tunjungan", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
         );
@@ -66,8 +71,8 @@ describe("outletService.create", () => {
     });
 
     test("auto-code collision gets -2 suffix", async () => {
-        await outletService.create({ name: "Pakuwon Mall Surabaya", supply_warehouse_slugs: [fgSlug] }, ACTOR);
-        const second = await outletService.create(
+        await createOutlet({ name: "Pakuwon Mall Surabaya", supply_warehouse_slugs: [fgSlug] }, ACTOR);
+        const second = await createOutlet(
             { name: "Pakuwon Mall Sidoarjo", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
         );
@@ -75,13 +80,13 @@ describe("outletService.create", () => {
     });
 
     test("manual code used verbatim; duplicate manual code → BadRequestError", async () => {
-        const o = await outletService.create(
+        const o = await createOutlet(
             { name: "Outlet Manual", code: "OUT_MANUAL", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
         );
         expect(o.code).toBe("OUT_MANUAL");
         await expect(
-            outletService.create(
+            createOutlet(
                 { name: "Outlet Manual Dua", code: "OUT_MANUAL", supply_warehouse_slugs: [fgSlug] },
                 ACTOR,
             ),
@@ -90,23 +95,64 @@ describe("outletService.create", () => {
 
     test("unknown supply slug → 400 with slug list; trashed warehouse rejected", async () => {
         await expect(
-            outletService.create({ name: "Outlet X", supply_warehouse_slugs: ["nope-wh"] }, ACTOR),
-        ).rejects.toThrow("tidak ditemukan / sudah dihapus: nope-wh");
+            createOutlet({ name: "Outlet X", supply_warehouse_slugs: ["nope-wh"] }, ACTOR),
+        ).rejects.toThrow("Gudang pemasok tidak ditemukan atau tidak bisa dipilih: nope-wh");
         await expect(
-            outletService.create({ name: "Outlet X", supply_warehouse_slugs: [trashedFgSlug] }, ACTOR),
-        ).rejects.toThrow("tidak ditemukan / sudah dihapus");
+            createOutlet({ name: "Outlet X", supply_warehouse_slugs: [trashedFgSlug] }, ACTOR),
+        ).rejects.toThrow("Gudang pemasok tidak ditemukan atau tidak bisa dipilih");
     });
 
     test("non-FG warehouse → 400 with slug list", async () => {
         await expect(
-            outletService.create({ name: "Outlet X", supply_warehouse_slugs: [rmSlug] }, ACTOR),
+            createOutlet({ name: "Outlet X", supply_warehouse_slugs: [rmSlug] }, ACTOR),
         ).rejects.toThrow(`bukan tipe FINISH_GOODS: ${"outsvc-wh-rm"}`);
+    });
+
+    test("AC30: primary_warehouse_slug gives the Outlet that Warehouse at priority 1 and no other", async () => {
+        const o = await createOutlet(
+            { name: "Outlet Primary", primary_warehouse_slug: fgSlug },
+            ACTOR,
+        );
+        expect(o.supplies).toEqual([
+            { warehouse_slug: fgSlug, name: "OUTSVC WH FG", priority: 1 },
+        ]);
+    });
+
+    test("AC30: primary_warehouse_slug naming an RM Warehouse → BadRequestError and no Outlet", async () => {
+        await expect(
+            createOutlet({ name: "Outlet Primary RM", primary_warehouse_slug: rmSlug }, ACTOR),
+        ).rejects.toThrow(BadRequestError);
+        expect(await prisma.outlet.count({ where: { name: "Outlet Primary RM" } })).toBe(0);
+    });
+
+    test("AC30: primary_warehouse_slug naming a trashed Warehouse → BadRequestError and no Outlet", async () => {
+        await expect(
+            createOutlet({ name: "Outlet Primary Trash", primary_warehouse_slug: trashedFgSlug }, ACTOR),
+        ).rejects.toThrow(BadRequestError);
+        expect(await prisma.outlet.count({ where: { name: "Outlet Primary Trash" } })).toBe(0);
+    });
+
+    test("AC30: primary_warehouse_slug naming a missing Warehouse → BadRequestError and no Outlet", async () => {
+        await expect(
+            createOutlet({ name: "Outlet Primary Missing", primary_warehouse_slug: "nope-wh" }, ACTOR),
+        ).rejects.toThrow(BadRequestError);
+        expect(await prisma.outlet.count({ where: { name: "Outlet Primary Missing" } })).toBe(0);
+    });
+
+    test("priority follows the supply order on create (moved from the Outlet update replace test)", async () => {
+        const created = await createOutlet(
+            { name: "Outlet Supply Order", supply_warehouse_slugs: [fg2Slug] },
+            ACTOR,
+        );
+        expect(created.supplies).toEqual([
+            { warehouse_slug: fg2Slug, name: "OUTSVC WH FG2", priority: 1 },
+        ]);
     });
 
     test("race: 2 parallel creates with same manual code → 1 success + 1 BadRequestError", async () => {
         const results = await Promise.allSettled([
-            outletService.create({ name: "Race One", code: "OUT_RACE", supply_warehouse_slugs: [fgSlug] }, ACTOR),
-            outletService.create({ name: "Race Two", code: "OUT_RACE", supply_warehouse_slugs: [fgSlug] }, ACTOR),
+            createOutlet({ name: "Race One", code: "OUT_RACE", supply_warehouse_slugs: [fgSlug] }, ACTOR),
+            createOutlet({ name: "Race Two", code: "OUT_RACE", supply_warehouse_slugs: [fgSlug] }, ACTOR),
         ]);
         const ok  = results.filter((r) => r.status === "fulfilled");
         const err = results.filter((r) => r.status === "rejected");
@@ -122,7 +168,7 @@ describe("outletService.detail / update", () => {
     });
 
     test("update name keeps slug (write-once); code updatable; phone null round-trip", async () => {
-        const created = await outletService.create(
+        const created = await createOutlet(
             { name: "Outlet Orig", phone: "0811", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
         );
@@ -137,21 +183,23 @@ describe("outletService.detail / update", () => {
         expect(updated.phone).toBeNull();
     });
 
-    test("supply present → full replace with new priorities; absent → junction preserved", async () => {
-        const created = await outletService.create(
+    test("AC31: update keeps the outlet_warehouses rows; a supplier list in the update changes no row", async () => {
+        const created = await createOutlet(
             { name: "Outlet Supply", supply_warehouse_slugs: [fgSlug, fg2Slug] },
             ACTOR,
         );
         const untouched = await outletService.update(created.slug, { name: "Outlet Supply 2" }, ACTOR);
         expect(untouched.supplies.map((s) => s.warehouse_slug)).toEqual([fgSlug, fg2Slug]);
 
-        const replaced = await outletService.update(
+        // AC31 (BR23): an Outlet update never changes outlet_warehouses. A supplier list sent to the service changes no row.
+        const withList = await outletService.update(
             created.slug,
-            { supply_warehouse_slugs: [fg2Slug] },
+            { name: "Outlet Supply 3", supply_warehouse_slugs: [fg2Slug] } as UpdateOutletDTO,
             ACTOR,
         );
-        expect(replaced.supplies).toEqual([
-            { warehouse_slug: fg2Slug, name: "OUTSVC WH FG2", priority: 1 },
+        expect(withList.supplies).toEqual([
+            { warehouse_slug: fgSlug, name: "OUTSVC WH FG", priority: 1 },
+            { warehouse_slug: fg2Slug, name: "OUTSVC WH FG2", priority: 2 },
         ]);
     });
 
@@ -160,7 +208,7 @@ describe("outletService.detail / update", () => {
     });
 
     test("supplies excludes a warehouse that becomes trashed after the junction was created", async () => {
-        const created = await outletService.create(
+        const created = await createOutlet(
             { name: "Outlet Supply Trash", supply_warehouse_slugs: [fgSlug, fg2Slug] },
             ACTOR,
         );
@@ -178,11 +226,11 @@ describe("outletService.detail / update", () => {
 
 describe("outletService.list", () => {
     test("filters type + search on name/code, excludes trash by default, trash toggle works", async () => {
-        const retail = await outletService.create(
+        const retail = await createOutlet(
             { name: "List Retail", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
         );
-        const online = await outletService.create(
+        const online = await createOutlet(
             { name: "List Online", type: "ONLINE", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
         );
@@ -206,7 +254,7 @@ describe("outletService.list", () => {
 
 describe("outletService soft-delete / restore / clean", () => {
     test("soft→restore round-trip preserves supplies; double ops → BadRequestError", async () => {
-        const o = await outletService.create(
+        const o = await createOutlet(
             { name: "Outlet Trash", supply_warehouse_slugs: [fgSlug, fg2Slug] },
             ACTOR,
         );
@@ -222,7 +270,7 @@ describe("outletService soft-delete / restore / clean", () => {
     });
 
     test("clean purges trash + junctions; empty trash → BadRequestError", async () => {
-        const o = await outletService.create(
+        const o = await createOutlet(
             { name: "Outlet Cleanme", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
         );
@@ -251,7 +299,7 @@ describe("outletService — outlets of an integration client (BR6, BR17, AC11, A
         }
         throw new Error("race setup timed out");
     }
-    const outlet = (name: string) => outletService.create({ name, supply_warehouse_slugs: [] }, ACTOR);
+    const outlet = (name: string) => createOutlet({ name, supply_warehouse_slugs: [] }, ACTOR);
 
     beforeAll(async () => {
         await prisma.integrationStockLocation.deleteMany({ where: { client: { code: "it_osd" } } });

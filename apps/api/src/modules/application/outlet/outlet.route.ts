@@ -1,7 +1,11 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
-import { RequestOutletSchema, QueryOutletSchema, ParamOutletSchema } from "./outlet.schema.js";
+import { PayloadTooLargeError } from "../../../lib/errors.js";
+import {
+    RequestOutletCreateSchema, UpdateOutletSchema, QueryOutletSchema, ParamOutletSchema,
+} from "./outlet.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
@@ -13,6 +17,13 @@ import createStockRoute from "./stock/stock.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const outletRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// SEC-9 (S06, API4): the Outlet create and update bodies are small. A larger body is refused before it is parsed.
+const OUTLET_WRITE_MAX_BODY_BYTES = 256 * 1024;
+const outletWriteBodyLimit = bodyLimit({
+    maxSize: OUTLET_WRITE_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 256 KB"); },
+});
 
 // Specific paths — MUST come before /:slug
 outletRoute.delete("/clean",
@@ -43,15 +54,17 @@ outletRoute.get("/",
 
 outletRoute.post("/",
     requirePerm("outlet:create"),
-    validate("json", RequestOutletSchema),
+    outletWriteBodyLimit,
+    validate("json", RequestOutletCreateSchema),
     createHandler,
 );
 
 // Resource routes — /:slug last
 outletRoute.put("/:slug",
     requirePerm("outlet:update"),
+    outletWriteBodyLimit,
     validate("param", ParamOutletSchema),
-    validate("json", RequestOutletSchema.partial()),
+    validate("json", UpdateOutletSchema),
     updateHandler,
 );
 
