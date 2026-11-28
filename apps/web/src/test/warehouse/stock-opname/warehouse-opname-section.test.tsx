@@ -225,4 +225,30 @@ describe("WarehouseOpnameSection (tab Stock Opname, AC29)", () => {
         expect(await screen.findByText("Belum ada stock opname di gudang ini.")).toBeDefined();
         expect(screen.queryByRole("heading", { name: "Opname aktif" })).toBeNull();
     });
+
+    it("F6 shows the generic error and Coba Lagi when the active opname read fails, and keeps the history", async () => {
+        stockOpnameService.list.mockReset().mockImplementation(async (params: { view?: string }) => {
+            if (params.view === "active") throw new Error("Request gagal (500)");
+            return listResponse([HISTORY_ROW]);
+        });
+        renderSection();
+        expect(await screen.findByText("Data stock opname gagal dimuat. Periksa koneksi, lalu coba lagi.")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+        expect(screen.queryByRole("heading", { name: "Opname aktif" })).toBeNull();
+        expect(await screen.findByRole("link", { name: "SO-202610-00003" })).toBeDefined();
+    });
+
+    it("F6 reads the active opname again when Coba Lagi is pressed", async () => {
+        let activeReads = 0;
+        stockOpnameService.list.mockReset().mockImplementation(async (params: { view?: string }) => {
+            if (params.view !== "active") return listResponse([ACTIVE_ROW, HISTORY_ROW]);
+            activeReads += 1;
+            if (activeReads === 1) throw new Error("Request gagal (500)");
+            return listResponse([ACTIVE_ROW]);
+        });
+        renderSection();
+        fireEvent.click(await screen.findByRole("button", { name: "Coba Lagi" }));
+        expect(await screen.findByRole("heading", { name: "Opname aktif" })).toBeDefined();
+        expect(activeReads).toBe(2);
+    });
 });

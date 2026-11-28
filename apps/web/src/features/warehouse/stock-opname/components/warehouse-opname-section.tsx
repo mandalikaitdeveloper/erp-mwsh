@@ -27,6 +27,18 @@ interface WarehouseOpnameSectionProps {
     warehouse: ResponseWarehouseDTO;
 }
 
+// F6: the active read and the history read show the same generic error and retry.
+function OpnameLoadError({ onRetry }: { onRetry: () => void }) {
+    return (
+        <Alert variant="destructive" className="flex flex-col items-start gap-3">
+            <AlertDescription>Data stock opname gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription>
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+                Coba Lagi
+            </Button>
+        </Alert>
+    );
+}
+
 // Tab Stock Opname of Detail Gudang (ui.md → Detail Gudang, tab Stock Opname): the active opname with its card, then the history.
 export function WarehouseOpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
     if (warehouse.stock_role !== "STANDARD" || warehouse.deleted_at) return null;
@@ -50,6 +62,7 @@ function OpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
 
     return (
         <div className="flex flex-col gap-5">
+            {active.isError && <OpnameLoadError onRetry={() => void active.refetch()} />}
             {activeRow && (
                 <section className="flex flex-col gap-3">
                     <h2 className="text-sm font-bold text-foreground">Opname aktif</h2>
@@ -89,12 +102,7 @@ function OpnameSection({ warehouse }: WarehouseOpnameSectionProps) {
                             <Skeleton className="h-8 w-full" />
                         </div>
                     ) : history.isError ? (
-                        <Alert variant="destructive" className="flex flex-col items-start gap-3">
-                            <AlertDescription>Data stock opname gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription>
-                            <Button type="button" variant="outline" size="sm" onClick={() => void history.refetch()}>
-                                Coba Lagi
-                            </Button>
-                        </Alert>
+                        <OpnameLoadError onRetry={() => void history.refetch()} />
                     ) : total === 0 ? (
                         <p className="text-xs text-muted-foreground">Belum ada stock opname di gudang ini.</p>
                     ) : (
