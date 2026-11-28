@@ -13,7 +13,10 @@ sources, and asks. It never decides a business rule alone. The output is the req
 `feature-design` turns into a design, and that QA later tests as black-box cases
 (`docs/team.md` → QA Security).
 
-**Gate:** an active job-type branch and the roster (`start-feature` steps 0–4). Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318).
+**Gate:** an active job-type branch and `start-feature` steps 0–4. Run `start-feature` steps 0–4
+before this skill, also when the user starts here (L318). In team mode on Standard and Full, the
+`SA` holder asks the SA roster at the start of this phase (`docs/team.md` → Roster per position).
+In solo mode, and for a single-holder job, the roster comes from step 4.
 
 **Owner:** in `team` mode, the System Analyst (`SA`) runs this skill and signs the Ready stop.
 In `solo` mode, the session that talks to the user runs it (`docs/team.md`).

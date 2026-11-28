@@ -50,7 +50,9 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 
 **Gate:**
 - Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
-- Run `start-feature` steps 0–4, the roster included, before this skill, also when the user starts here (L318).
+- Run `start-feature` steps 0–4 before this skill, also when the user starts here (L318). In team
+  mode on Standard and Full, the `ARC` holder asks its roster at the phase start (`docs/team.md` →
+  Roster per position). In solo mode, and for a single-holder job, the roster comes from step 4.
 - `feature-discovery` passed the Ready stop, and `feature-design` wrote the module docs: the
   folder on Full, the delta in the touched files on Standard. A platform change has no module
   folder: its input is the ADR in `docs/architecture/` plus the `## Discovery` section of the
