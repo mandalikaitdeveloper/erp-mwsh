@@ -1,0 +1,169 @@
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import type { WarehouseType } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { saveOutletSupplies } from "../../../modules/application/warehouse/outlet-supply/outlet-supply.service.js";
+import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+
+// Outlet supply save of Detail Gudang (ux-flow BR8-BR12, flow.md → Outlet supply save, Lock order):
+// AC10, AC14 (a, b), AB4, and the scope check (404). Warehouse slugs and Outlet slugs use the prefix `ostest-`.
+const ALL: WarehouseScope = { all: true };
+const PREFIX = "ostest-";
+const FG: WarehouseType[] = ["FINISH_GOODS"];
+
+type Fx = { id: string; slug: string };
+
+async function warehouse(key: string, type: WarehouseType[] = FG): Promise<Fx> {
+    return prisma.warehouse.create({
+        data: { slug: `${PREFIX}${key}`, name: `OSTEST ${key.toUpperCase()}`, type },
+        select: { id: true, slug: true },
+    });
+}
+
+async function outlet(key: string): Promise<Fx> {
+    return prisma.outlet.create({
+        data: { slug: `${PREFIX}${key}`, code: `OSTEST-${key.toUpperCase()}`, name: `OSTEST ${key.toUpperCase()}` },
+        select: { id: true, slug: true },
+    });
+}
+
+async function link(o: Fx, w: Fx, priority: number): Promise<void> {
+    await prisma.outletWarehouse.create({ data: { outlet_id: o.id, warehouse_id: w.id, priority } });
+}
+
+// The rows of one Outlet as `warehouse-slug:priority`, ordered by priority.
+async function rowsOf(outletId: string): Promise<string[]> {
+    const rows = await prisma.outletWarehouse.findMany({
+        where: { outlet_id: outletId },
+        orderBy: { priority: "asc" },
+        select: { priority: true, warehouse: { select: { slug: true } } },
+    });
+    return rows.map((r) => `${r.warehouse.slug}:${r.priority}`);
+}
+
+async function cleanup() {
+    await prisma.outlet.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+}
+beforeEach(cleanup);
+afterEach(cleanup);
+
+type Outcome = { ok: true } | { ok: false; reason: { statusCode?: number; code?: string; message?: string } };
+const settle = (p: Promise<unknown>): Promise<Outcome> =>
+    p.then(() => ({ ok: true as const }), (reason: { statusCode?: number; code?: string; message?: string }) => ({ ok: false as const, reason }));
+
+describe("outlet supply: AC10 priorities after add and remove", () => {
+    test("AC10: adding O2 from Pusat SBY makes it the last priority; removing O2 from Bali renumbers 1..n", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        await warehouse("sby");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+
+        await saveOutletSupplies(`${PREFIX}sby`, [o2.slug], ALL);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`, `${PREFIX}sby:3`]);
+
+        await saveOutletSupplies(`${PREFIX}bali`, [], ALL);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}sby:2`]);
+    });
+});
+
+describe("outlet supply: AC14 held-lock races, both cases commit with 1..n priorities", () => {
+    test("AC14 (a): an Outlet save that sets O2 to Bali only holds the O2 lock; Pusat SBY then adds O2, no deadlock", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        const sby = await warehouse("sby");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+        // The Outlet form save: lock O2, then rewrite its supply list to Bali only (priority 1).
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${o2.id} FOR UPDATE`;
+            await tx.outletWarehouse.deleteMany({ where: { outlet_id: o2.id } });
+            await tx.outletWarehouse.create({ data: { outlet_id: o2.id, warehouse_id: bali.id, priority: 1 } });
+        });
+
+        const add = settle(saveOutletSupplies(sby.slug, [o2.slug], ALL));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        expect((await add).ok).toBe(true);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bali:1`, `${PREFIX}sby:2`]);
+    });
+
+    test("AC14 (b): a Cibubur save that adds O2 holds the O2 lock; Pusat SBY then adds O2 after it, no deadlock", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        const cbb = await warehouse("cbb");
+        const sby = await warehouse("sby");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+        // The Cibubur save: lock O2, then append Cibubur at the last priority (3).
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${o2.id} FOR UPDATE`;
+            await tx.outletWarehouse.create({ data: { outlet_id: o2.id, warehouse_id: cbb.id, priority: 3 } });
+        });
+
+        const add = settle(saveOutletSupplies(sby.slug, [o2.slug], ALL));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        expect((await add).ok).toBe(true);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`, `${PREFIX}cbb:3`, `${PREFIX}sby:4`]);
+    });
+});
+
+describe("outlet supply: AB4 last supplier race", () => {
+    test("AB4: two removals of O2 from Bdg and from Bali run in parallel; one commits, one is refused, O2 keeps one supplier", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${o2.id} FOR UPDATE`;
+        });
+
+        const fromBdg = settle(saveOutletSupplies(bdg.slug, [], ALL));
+        const fromBali = settle(saveOutletSupplies(bali.slug, [], ALL));
+        await waitForLockWaiters(2);
+        await held.release();
+        const outcomes = await Promise.all([fromBdg, fromBali]);
+
+        const committed = outcomes.filter((o) => o.ok);
+        const refused = outcomes.filter((o): o is Extract<Outcome, { ok: false }> => !o.ok);
+        expect(committed).toHaveLength(1);
+        expect(refused).toHaveLength(1);
+        expect(refused[0]!.reason).toMatchObject({ statusCode: 400, code: "WAREHOUSE_OUTLET_SUPPLY_INVALID" });
+        expect(refused[0]!.reason.message).toContain("OSTEST O2");
+        expect(await rowsOf(o2.id)).toHaveLength(1);
+    });
+});
+
+describe("outlet supply: scope and writes", () => {
+    test("404: a scope without Pusat SBY answers 404 and changes no row", async () => {
+        const bdg = await warehouse("bdg");
+        await warehouse("sby");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+
+        await expect(saveOutletSupplies(`${PREFIX}sby`, [o2.slug], { all: false, slugs: [`${PREFIX}bdg`] }))
+            .rejects.toMatchObject({ statusCode: 404 });
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`]);
+    });
+
+    test("a save with the same set changes no priority", async () => {
+        const bdg = await warehouse("bdg");
+        const bali = await warehouse("bali");
+        const o2 = await outlet("o2");
+        await link(o2, bdg, 1);
+        await link(o2, bali, 2);
+
+        const saved = await saveOutletSupplies(bdg.slug, [o2.slug], ALL);
+
+        expect(saved.data.outlets?.map((o) => o.slug)).toEqual([o2.slug]);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
+    });
+});
