@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { IncomingLots } from "@/features/qc/incoming/components/incoming-lots";
+import { IncomingLotHistory, IncomingLots } from "@/features/qc/incoming/components/incoming-lots";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 
@@ -20,7 +20,7 @@ const item = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 }) as unknown as Item;
 
-const render1 = (value: Item) => render(<IncomingLots items={[value]} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />);
+const history = (value: Item) => render(<IncomingLotHistory items={[value]} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />);
 
 describe("IncomingLots count history", () => {
     it("labels a no-difference count as sesuai diterima", () => {
@@ -37,7 +37,7 @@ describe("IncomingLots count history", () => {
             decisions: [], corrections: [],
         };
 
-        render1(item({ lots: [lot] }));
+        history(item({ lots: [lot] }));
 
         const countHistory = screen.getAllByRole("listitem").find((row) => row.textContent?.includes("aktual 30 KG"));
         if (!countHistory) throw new Error("count history row not found");
@@ -64,21 +64,26 @@ describe("IncomingLots count history", () => {
             counts: [], decisions: [], corrections,
         };
 
-        render1(item({ lots: [correctedLot] }));
+        history(item({ lots: [correctedLot] }));
 
-        const history = screen.getAllByRole("listitem").map((entry) => entry.textContent).join(" ");
-        expect(history).toContain("Koreksi penerimaan");
-        expect(history).toContain("Koreksi hitung");
-        expect(history).toContain("Koreksi keputusan");
-        expect(history).not.toContain("Koreksi RECEIVE");
-        expect(history).not.toContain("Koreksi COUNT");
-        expect(history).not.toContain("Koreksi DECISION");
+        const events = screen.getAllByRole("listitem").map((entry) => entry.textContent).join(" ");
+        expect(events).toContain("Koreksi penerimaan");
+        expect(events).toContain("Koreksi hitung");
+        expect(events).toContain("Koreksi keputusan");
+        expect(events).not.toContain("Koreksi RECEIVE");
+        expect(events).not.toContain("Koreksi COUNT");
+        expect(events).not.toContain("Koreksi DECISION");
     });
 });
 
+const showBalances = (value: Item) => {
+    render(<IncomingLots items={[value]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Saldo dan transaksi/ }));
+};
+
 describe("IncomingLots PO coverage (AC20, BR15)", () => {
     it("shows Dikirim, Dalam QC, Diterima and Open of the PO item", () => {
-        render1(item({ po_coverage: { shipped_qty: 300, in_qc_qty: 40, received_qty: 250, open_qty: 150 } }));
+        showBalances(item({ po_coverage: { shipped_qty: 300, in_qc_qty: 40, received_qty: 250, open_qty: 150 } }));
         const coverage = within(screen.getByRole("group", { name: "Kuantitas PO Bahan A" }));
         expect(coverage.getByText("Dikirim").nextElementSibling?.textContent).toBe("300 KG");
         expect(coverage.getByText("Dalam QC").nextElementSibling?.textContent).toBe("40 KG");
@@ -87,7 +92,7 @@ describe("IncomingLots PO coverage (AC20, BR15)", () => {
     });
 
     it("shows nothing when the response has no po_coverage", () => {
-        render1(item());
+        showBalances(item());
         expect(screen.queryByRole("group", { name: /Kuantitas PO/ })).toBeNull();
     });
 });

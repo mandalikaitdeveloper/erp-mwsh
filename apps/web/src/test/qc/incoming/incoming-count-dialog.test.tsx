@@ -105,10 +105,10 @@ describe("IncomingCountDialog", () => {
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(dialog.getByRole("radio", { name: "Sesuai SJ" }));
-    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 100 KG")).toBeDefined();
+    expect(dialog.getByText((_, node) => node?.tagName === "SPAN" && node.textContent?.trim() === "Jumlah akhir 100 KG")).toBeDefined();
     expect(dialog.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeDefined();
     fireEvent.click(dialog.getByRole("radio", { name: "Ada Selisih" }));
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "3" } });
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Hasil hitung fisik" }), { target: { value: "103" } });
     expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 103 KG")).toBeDefined();
     expect(dialog.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }).hasAttribute("required")).toBe(true);
   });
@@ -124,7 +124,7 @@ describe("IncomingCountDialog", () => {
 
     fireEvent.click(b1.getByRole("radio", { name: "Sesuai Diterima" }));
     fireEvent.click(b2.getByRole("radio", { name: "Ada Selisih" }));
-    fireEvent.change(b2.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "2" } });
+    fireEvent.change(b2.getByRole("spinbutton", { name: "Hasil hitung fisik" }), { target: { value: "22" } });
     fireEvent.change(b2.getByRole("textbox", { name: "Alasan selisih" }), { target: { value: "Hitung ulang" } });
     fireEvent.change(b2.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }), { target: { value: "Sisa PO disetujui" } });
 
@@ -205,15 +205,30 @@ describe("IncomingCountDialog", () => {
     expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "SJ 100 KG · Diterima 98 KG")).toBeDefined();
   });
 
-  it("shows the final quantity for both Kurang and Lebih values", () => {
+  it("derives signed differences from the physical count above and below the reference", () => {
     const { wrapper } = setupQueryClient();
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(dialog.getByRole("radio", { name: "Ada Selisih" }));
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "Kurang" }), { target: { value: "5" } });
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Hasil hitung fisik" }), { target: { value: "95" } });
     expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 95 KG")).toBeDefined();
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "Kurang" }), { target: { value: "0" } });
-    fireEvent.change(dialog.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "2" } });
-    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 102 KG")).toBeDefined();
+    expect(dialog.getByText("Selisih -5 KG")).toBeDefined();
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Hasil hitung fisik" }), { target: { value: "102" } });
+    expect(dialog.getByText("Selisih +2 KG")).toBeDefined();
   });
+  it("requires a physical count for a discrepancy, while accepting a counted zero", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
+    fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
+    fireEvent.change(screen.getByLabelText("Alasan selisih"), { target: { value: "Barang tidak ditemukan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Hitung" }));
+    expect(await screen.findByText(/Jumlah aktual wajib diisi/)).toBeDefined();
+    expect(countMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Hasil hitung fisik"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Hitung" }));
+    await waitFor(() => expect(countMock).toHaveBeenCalledWith(expect.objectContaining({
+      count_items: [expect.objectContaining({ actual_qty: 0, reason: "Barang tidak ditemukan" })],
+    })));
+  });
+
 });

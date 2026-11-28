@@ -201,7 +201,7 @@ export function buildCountCorrection(
   );
 }
 
-export function countPathMapper<TRow extends CountRow & { correction_reason?: string }>(
+export function countPathMapper<TRow extends Pick<CountRow, "choice">>(
   wireRows: readonly number[],
   rows: readonly TRow[],
   correction = false,
@@ -220,7 +220,10 @@ export function countPathMapper<TRow extends CountRow & { correction_reason?: st
       if (rows[row]?.choice !== "difference") return null;
       return `rows.${row}.reason` as FieldPath<{ rows: TRow[] }>;
     }
-    if (match[2] === "actual_qty") return `rows.${row}.short_qty` as FieldPath<{ rows: TRow[] }>;
+    if (match[2] === "actual_qty") {
+      const field = "actual_qty" in rows[row]! ? "actual_qty" : "short_qty";
+      return `rows.${row}.${field}` as FieldPath<{ rows: TRow[] }>;
+    }
     return null;
   };
 }

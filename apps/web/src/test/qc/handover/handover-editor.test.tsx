@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const editMutate = vi.fn();
 const destinationHook = vi.fn();
+const incomingDetail = vi.hoisted(() => vi.fn());
 const permission = vi.hoisted(() => ({ warehouseRead: true }));
 
 vi.mock("@/features/qc/handover/use.handover", () => ({
@@ -13,7 +14,7 @@ vi.mock("@/features/qc/handover/use.handover", () => ({
     useHandoverDestinationOptions: (input: unknown) => destinationHook(input),
 }));
 vi.mock("@/features/qc/incoming/use.incoming", () => ({
-    useIncomingDetail: () => ({ data: undefined, isLoading: false }),
+    useIncomingDetail: incomingDetail,
     useIncomingList: () => ({ data: { items: [] }, isLoading: false }),
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -26,7 +27,7 @@ vi.mock("@/components/ui/form/select", async () => ({ ...(await import("../../pu
 import { ApiClientError } from "@/lib/api";
 import { ResponseQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
 import { HandoverEditor } from "@/features/qc/handover/components/handover-editor";
-import { wireHandover } from "../qc.fixtures";
+import { wireHandover, wireIncoming } from "../qc.fixtures";
 
 const OPTIONS = [
     { value: "wh-rm", label: "Gudang RM", description: "RM" },
@@ -40,6 +41,7 @@ const view = (value = handover()) => render(<HandoverEditor open onOpenChange={v
 const lastHookInput = () => destinationHook.mock.calls.at(-1)?.[0] as { allowFg: boolean; carried: { slug: string } | null; canReadWarehouse: boolean };
 
 beforeEach(() => {
+    incomingDetail.mockReset().mockReturnValue({ data: undefined, isLoading: false });
     editMutate.mockReset();
     destinationHook.mockReset();
     destinationHook.mockReturnValue({ options: OPTIONS, isLoading: false, emptyMessage: null });
@@ -47,6 +49,17 @@ beforeEach(() => {
 });
 
 describe("HandoverEditor destination (AC12, AC13, Q9)", () => {
+    it("preselects the source Incoming and offers its free GOOD lots", async () => {
+        const source = { ...wireIncoming, items: [{ rm: { name: "Bahan A", uom: "KG" }, lots: [
+            { slug: "lot-free", lot_code: "LOT-BEBAS", free_good_qty: 6 },
+            { slug: "lot-allocated", lot_code: "LOT-ALOKASI", free_good_qty: 0 },
+        ] }] };
+        incomingDetail.mockImplementation((slug) => ({ data: slug === source.slug ? source : undefined, isLoading: false }));
+        render(<HandoverEditor open onOpenChange={vi.fn()} sourceIncoming={source} />);
+        expect(await screen.findByText(/LOT-BEBAS/)).toBeDefined();
+        expect(screen.queryByText(/LOT-ALOKASI/)).toBeNull();
+    });
+
     it("shows the saved destination of the document in Gudang Tujuan", () => {
         view();
         expect((screen.getByLabelText(/Gudang Tujuan/) as HTMLSelectElement).value).toBe("wh-rm");

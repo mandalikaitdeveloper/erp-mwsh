@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, ShieldCheck, Undo2, XCircle } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, Warehouse, FileText, ShieldCheck, Undo2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -11,7 +12,7 @@ import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
-import { QueryQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { QueryQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCancel, useIncomingCorrect, useIncomingDetail } from "../use.incoming";
 import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
 import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
@@ -20,41 +21,27 @@ import {
   QCError,
   QCField,
   QCLoading,
-  QCStat,
+  QCQty,
   QCStatusBadge,
   QCTimeline,
   formatAuditTime,
   formatBusinessDate,
 } from "@/features/qc/components/qc-ui";
-import { IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
+import { IncomingLotHistory, IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
 import { isCountableLot } from "../incoming-forms";
 import { IncomingDecisionDialog } from "./incoming-decision-dialog";
+import { QueryQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
+import { HandoverEditor } from "@/features/qc/handover/components/handover-editor";
+import { AttachmentPreviewDialog } from "@/features/qc/attachment/components/attachment-preview-dialog";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
-type Dialog = "receive" | "count" | "decide" | "cancel" | "attach" | "issue" | null;
+type Dialog = "receive" | "count" | "decide" | "cancel" | "attach" | "issue" | "handover" | "sj" | null;
+const defaultListSearch = QueryQCIncomingSchema.parse({});
 
-function IncomingSummary({ summary }: { summary: ResponseQCIncomingDTO["summary"] }) {
-  // Condition stock, consumption, loans, handover, and supplier coverage stay separate (spec §12).
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      <QCStat label="Qty SJ" value={summary.sj_qty} />
-      <QCStat label="Terverifikasi" value={summary.accepted_qty} hint={`Terima awal ${summary.received_qty} · koreksi hitung ${summary.count_adjustment_qty}`} />
-      <QCStat label="HOLD" value={summary.hold_qty} tone="text-warning" />
-      <QCStat label="GOOD" value={summary.good_qty} tone="text-success" hint={`Teralokasi penyerahan ${summary.allocated_good_qty}`} />
-      <QCStat label="REJECT" value={summary.reject_qty} tone="text-destructive" />
-      <QCStat label="Pemakaian permanen" value={summary.permanent_issue_qty} />
-      <QCStat label="Pinjaman outstanding" value={summary.outstanding_loan_qty} />
-      <QCStat label="Diserahkan ke RM" value={summary.handed_over_qty} />
-      <QCStat label="Sisa supplier PO" value={summary.supplier_open_qty} tone="text-info" />
-      <QCStat label="Lot dihitung" value={summary.counted_lot_count} hint={`dari ${summary.lot_count} lot`} />
-    </div>
-  );
-}
-
-function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
+function IncomingDetailView({ incoming, listSearch }: { incoming: ResponseQCIncomingDTO; listSearch: QueryQCIncomingDTO }) {
   usePageTitle(incoming.incoming_number);
   const { has } = usePermissions();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -62,7 +49,12 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const cancel = useIncomingCancel(incoming.slug);
   const correct = useIncomingCorrect(incoming.slug);
   const status = INCOMING_STATUS[incoming.status];
-  const lots = (incoming.items ?? []).flatMap((item) => item.lots);
+  const items = incoming.items ?? [];
+  const lots = items.flatMap((item) => item.lots);
+  const uncounted = lots.filter(isCountableLot).length;
+  const ready = lots.filter((lot) => lot.hold_qty > 0 && lot.counted_at !== null).length;
+  const freeItems = items.map((item) => ({ item, free: item.lots.reduce((total, lot) => total + lot.free_good_qty, 0) })).filter(({ free }) => free > 0);
+  const [tab, setTab] = useState("inspection");
 
   // QC keys never grant Purchase category access: actions that touch the PO also need the category key (contract §5).
   const category = incoming.po.category;
@@ -71,8 +63,8 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
   const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
-  const canCount = received && lots.some(isCountableLot) && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
-  const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null)
+  const canCount = received && uncounted > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+  const canDecide = received && ready > 0
     && has(PERMISSIONS.qc.incomingDecide) && categoryRead;
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
@@ -91,27 +83,41 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
         : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
+  const sjFiles = attachments.filter((attachment) => attachment.document_type === "SURAT_JALAN");
+  const handoverRead = has(PERMISSIONS.qc.handoverRead);
+  const hasHandover = lots.some((lot) => lot.allocated_good_qty > 0 || lot.handed_over_qty > 0);
+  const canDraft = received && freeItems.length > 0 && handoverRead && has(PERMISSIONS.qc.handoverWrite);
+  let inspectionTitle = status.label;
+  if (canCount) inspectionTitle = "Cocokkan jumlah fisik per lot";
+  else if (canDecide) inspectionTitle = "Tentukan jumlah GOOD dan REJECT";
+  else if (canReceive) inspectionTitle = "Terima barang sesuai surat jalan";
+  else if (received && uncounted > 0) inspectionTitle = "Menunggu penghitungan fisik";
+  else if (received && ready > 0) inspectionTitle = "Menunggu keputusan kualitas";
+
   const close = (open: boolean) => {
     if (!open) setDialog(null);
   };
 
   return (
     <div className="flex w-full flex-col gap-5">
-      <Link to="/qc/incoming" search={QueryQCIncomingSchema.parse({})} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
+      <Link to="/qc/incoming" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden /> Kembali ke daftar Incoming
       </Link>
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle className="font-mono text-lg font-bold">{incoming.incoming_number}</CardTitle>
+            <h1 className="text-2xl font-bold tracking-tight">{incoming.incoming_number}</h1>
             <p className="text-sm font-bold text-foreground">{incoming.supplier.name}</p>
             <p className="text-xs text-muted-foreground">{incoming.supplier.code} · dibuat {incoming.created_by} · {formatAuditTime(incoming.created_at)}</p>
           </div>
           <QCStatusBadge label={status.label} tone={status.tone} />
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <QCField label="Surat Jalan">
+              {incoming.sj_number} · {formatBusinessDate(incoming.sj_date)}
+            </QCField>
             <QCField label="PO">
               {categoryRead ? (
                 <Link to="/purchase/po/$slug" params={{ slug: incoming.po.slug }} className="font-mono text-info hover:underline">
@@ -121,11 +127,9 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
                 <span className="font-mono">{incoming.po.po_number ?? "—"}</span>
               )}
             </QCField>
-            <QCField label="Surat Jalan">
-              {incoming.sj_number} · {formatBusinessDate(incoming.sj_date)}
-            </QCField>
-            <QCField label="Gudang QC → Tujuan RM">
-              {incoming.qc_warehouse.name} → {incoming.destination_warehouse?.name ?? "—"}
+            <QCField label="Gudang QC">
+              {incoming.qc_warehouse.name}
+              {incoming.destination_warehouse && <span className="block text-xs text-muted-foreground">Tujuan {incoming.destination_warehouse.name}</span>}
             </QCField>
             <QCField label="Terima fisik">
               {incoming.received_on ? formatBusinessDate(incoming.received_on) : "Belum diterima"}
@@ -138,72 +142,130 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
               Dibatalkan oleh {incoming.cancelled_by ?? "—"} ({formatAuditTime(incoming.cancelled_at)}): {incoming.cancel_reason}
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-            {canCancel && (
+          {canCancel && (
+            <div>
               <Button type="button" size="sm" variant="outline" onClick={() => setDialog("cancel")}>
                 <XCircle className="mr-1.5 size-3.5" aria-hidden /> Batalkan
               </Button>
-            )}
-            {canReceive && (
-              <Button type="button" size="sm" onClick={() => setDialog("receive")}>
-                <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
-              </Button>
-            )}
-            {canCount && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("count")}>
-                <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden /> Hitung Kuantitas
-              </Button>
-            )}
-            {canIssue && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>
-                <PackageMinus className="mr-1.5 size-3.5" aria-hidden /> Keluarkan Barang
-              </Button>
-            )}
-            {canDecide && (
-              <Button type="button" size="sm" onClick={() => setDialog("decide")}>
-                <ShieldCheck className="mr-1.5 size-3.5" aria-hidden /> Keputusan Kualitas
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <IncomingSummary summary={incoming.summary} />
-
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader>
-          <CardTitle className="text-sm font-bold">Item dan Lot</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <IncomingLots items={incoming.items ?? []} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={setCorrection} />
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
-          <CardTitle className="text-sm font-bold">Lampiran</CardTitle>
-          {attachmentWritable && (
-            <Can allOf={attachmentWriteKeys}>
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
-                <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
-              </Button>
-            </Can>
+            </div>
           )}
-        </CardHeader>
-        <CardContent>
-          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
         </CardContent>
       </Card>
 
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader>
-          <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <QCTimeline events={incoming.timeline ?? []} />
-        </CardContent>
-      </Card>
-
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <TabsList aria-label="Bagian Incoming" className="max-w-full">
+          <TabsTrigger value="inspection">Pemeriksaan</TabsTrigger>
+          <TabsTrigger value="documents">Dokumen ({attachments.length})</TabsTrigger>
+          <TabsTrigger value="history">Riwayat</TabsTrigger>
+        </TabsList>
+        <TabsContent value="inspection" className="space-y-4">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-md border-l-4 border-primary bg-muted/60 px-4 py-3">
+            <div aria-live="polite">
+              <h2 className="font-semibold">{inspectionTitle}</h2>
+              {received && <p className="text-sm text-muted-foreground">
+                {uncounted > 0 && `${uncounted} lot belum dihitung. `}
+                {ready > 0 && `${ready} lot siap dinilai. `}
+                {incoming.summary.outstanding_loan_qty > 0 && "Masih ada pinjaman yang perlu diselesaikan."}
+              </p>}
+              {incoming.status === "AWAITING_RECEIPT" && !canReceive && (
+                <p className="text-sm text-muted-foreground">Menunggu petugas penerimaan mencatat barang yang tiba.</p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {canReceive && (
+                <Button type="button" size="sm" onClick={() => setDialog("receive")}>
+                  <PackageCheck className="mr-1.5 size-3.5" aria-hidden /> Terima Fisik
+                </Button>
+              )}
+              {canCount && (
+                <Button type="button" size="sm" onClick={() => setDialog("count")}>
+                  <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden /> Hitung Kuantitas
+                </Button>
+              )}
+              {canDecide && (
+                <Button type="button" size="sm" variant={canCount ? "outline" : "default"} onClick={() => setDialog("decide")}>
+                  <ShieldCheck className="mr-1.5 size-3.5" aria-hidden /> Keputusan Kualitas
+                </Button>
+              )}
+            </div>
+          </section>
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle>Item dan lot</CardTitle>
+              {sjFiles.length > 0 && categoryRead && <Button size="sm" variant="ghost" onClick={() => sjFiles.length === 1 ? setDialog("sj") : setTab("documents")}>
+                <FileText aria-hidden /> Lihat SJ
+              </Button>}
+            </CardHeader>
+            <CardContent><IncomingLots items={items} /></CardContent>
+          </Card>
+          {received && (freeItems.length > 0 || hasHandover) && (
+            <Card>
+              <CardHeader><CardTitle>Penyerahan ke gudang</CardTitle></CardHeader>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1 text-sm">
+                  {freeItems.length === 0 && <p>Seluruh jumlah GOOD sudah dialokasikan atau diserahkan.</p>}
+                  {freeItems.length > 0 && (
+                    <ul>
+                      {freeItems.map(({ item, free }) => (
+                        <li key={item.slug}>{item.rm.name} · <strong><QCQty value={free} uom={item.rm.uom} /> GOOD bebas</strong></li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                {canDraft ? (
+                  <Can allOf={[PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite]}>
+                    <Button size="sm" variant={canCount || canDecide ? "outline" : "default"} onClick={() => setDialog("handover")}>
+                      <Warehouse aria-hidden /> Buat draft penyerahan
+                    </Button>
+                  </Can>
+                ) : handoverRead && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/qc/handover" search={QueryQCHandoverSchema.parse({})}>Lihat daftar penyerahan</Link>
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          )}
+          {canIssue && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>
+              <PackageMinus className="mr-1.5 size-3.5" aria-hidden /> Keluarkan Barang
+            </Button>
+          )}
+        </TabsContent>
+        <TabsContent value="documents">
+          <Card className="rounded-md border-border shadow-none">
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardTitle className="text-sm font-bold">Dokumen kiriman</CardTitle>
+              {attachmentWritable && (
+                <Can allOf={attachmentWriteKeys}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
+                    <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
+                  </Button>
+                </Can>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {attachments.some((file) => file.document_type === "PACKING_LIST") && (
+                <p className="text-sm text-muted-foreground">Gunakan packing list untuk mencocokkan rincian kemasan. Jumlah dokumen per item berasal dari surat jalan.</p>
+              )}
+              <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="history">
+          <Card className="rounded-md border-border shadow-none">
+            <CardHeader>
+              <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <IncomingLotHistory items={items} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={setCorrection} />
+              <QCTimeline events={incoming.timeline ?? []} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+      {dialog === "sj" && sjFiles[0] && categoryRead && <AttachmentPreviewDialog open onOpenChange={close} attachment={sjFiles[0]} ownerType="INCOMING" ownerSlug={incoming.slug} />}
+      {dialog === "handover" && has(PERMISSIONS.qc.handoverWrite) && handoverRead && <HandoverEditor open onOpenChange={close} sourceIncoming={incoming} />}
       <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
       {correction?.kind === "COUNT" && (
@@ -246,12 +308,12 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   );
 }
 
-export function IncomingDetailPage({ slug }: { slug: string }) {
+export function IncomingDetailPage({ slug, listSearch = defaultListSearch }: { slug: string; listSearch?: QueryQCIncomingDTO }) {
   const { data, isLoading, isError, error, refetch } = useIncomingDetail(slug);
   if (isLoading && !data) return <QCLoading />;
   if (isError || !data) {
     const notFound = error instanceof ApiClientError && error.status === 404;
     return <QCError message={notFound ? "Incoming tidak ditemukan atau tidak dapat diakses." : "Gagal memuat Incoming."} onRetry={notFound ? undefined : () => void refetch()} />;
   }
-  return <IncomingDetailView incoming={data} />;
+  return <IncomingDetailView key={data.slug} incoming={data} listSearch={listSearch} />;
 }
