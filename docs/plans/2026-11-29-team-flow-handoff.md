@@ -1,0 +1,170 @@
+# Plan: team flow hand-off
+
+Date: 2026-11-29 · Branch: `docs/team-flow-handoff` (flow §2.0) · Tier: Standard · Job: docs
+Issue: #545
+
+## Discovery
+
+### Problem and impact
+
+- Problem: team mode is active on `staging` since PR #546. Four people hold positions: Mikael
+  (every position), Epheyy (`SA`), Kujangga (`FE`), Ragel Listiyono (`QA`). Three gaps block
+  parallel work:
+  1. A holder of several positions continues into the next position without a question
+     (`docs/team.md:142`). Mikael cannot stop at a boundary and let another session continue.
+  2. `ARC` writes every plan, the plan mini included (`.agents/skills/feature-plan/SKILL.md:19`).
+     A Fast screen fix by Kujangga waits for Mikael.
+  3. The hand-off is visible only in `docs/prd/README.md` and `bun run team:queue`. Nobody gets
+     a notification, and the SA phase has no GitHub issue.
+- Actors: the holders in `docs/team.md` §Positions and their agent sessions.
+- Outcome: each holder works in their own scope, stops at the boundary, and hands off with a
+  visible GitHub notification. Mikael chooses at each boundary. A path holder runs Fast and Bug
+  work alone.
+- Success signal: on a Full job, Epheyy finishes discovery and pushes. Mikael gets a GitHub
+  notification. Kujangga fixes a screen bug from plan mini to PR without Mikael's plan.
+- Non-goals: a change to the CI `positions` check or to Path ownership. GitHub Projects (the
+  token has no `read:project` scope). Commit signing. Organization isolation (S09).
+- Affected: `docs/team.md`, `docs/ai-development-flow.md`, skills `start-feature`,
+  `feature-discovery`, `feature-design`, `feature-plan`, `feature-execute`, `branch-finish`,
+  `bug-fix`, `github-tracking` (with `scripts/gh.ts` and its test).
+
+### Codebase findings
+
+- Boundary rule: `docs/team.md:142-144` and `docs/ai-development-flow.md:323-324` say a holder
+  of several positions "continues only into the positions it holds". `feature-execute`
+  SKILL.md:50 repeats it. No skill asks the user at the boundary.
+- Hand-off points per skill: SA → ARC `feature-discovery` step 7 and `feature-design` SKILL.md:38;
+  ARC → BE/FE `feature-plan` step 10; BE/FE → ARC `feature-execute` SKILL.md:183-188;
+  ARC records → QA `feature-execute` §6; QA → user `branch-finish`; end of build `feature-execute` §7 (SKILL.md:242-245).
+- Plan author: `feature-plan` SKILL.md:19 (`ARC` writes the plan mini too). Path ownership gives
+  `docs/plans/**` to all positions (`docs/team.md` §Path ownership), so CI allows any holder to
+  commit a plan mini. The rule lives only in the skill.
+- Fast tier forbids a contract, schema, permission, or cross-module change (`AGENTS.md` →
+  Fast path). A Fast change therefore never needs an `ARC` path except `docs/plans/**`.
+- GitHub tracking: `github-tracking` SKILL.md "Moments" creates the milestone and one issue per
+  track only at plan approval. Its gate is the plan approval, so the SA phase has no issue.
+  Bug tier: "no plan and no milestone" (stale: `bug-fix` now writes a plan mini).
+- `gh.ts` commands (`.agents/skills/github-tracking/scripts/gh.ts:192-309`): labels, milestone
+  create/close, issue create/tick/close, pr create/checks/view, branch restore, setting
+  auto-delete. No assign and no comment. `issue create` takes no assignees. Labels are `track:*`
+  and `job:*` only.
+- Stale text: `github-tracking` SKILL.md says origin `mandalikaitdeveloper/erp-flamboyan`; the
+  repo is `erp-mwsh` (`git remote get-url origin`).
+- Collaborators with write access: `mikaeladityan`, `kujangga`, `ragellistiyono`, `Epheyy`,
+  `mandalikaitdeveloper` (admin) (`GET /repos/{repo}/collaborators`, 2026-11-29).
+- Practice: GitHub REST adds assignees with `POST /repos/{owner}/{repo}/issues/{n}/assignees`
+  and comments with `POST /repos/{owner}/{repo}/issues/{n}/comments`
+  (https://docs.github.com/en/rest/issues/assignees, https://docs.github.com/en/rest/issues/comments).
+  [Likely] An assignee must have access to the repository; the four holders are collaborators.
+- Practice: an `@login` in an issue comment notifies that user by their notification settings
+  (https://docs.github.com/en/account-and-profile/managing-subscriptions-and-notifications-on-github).
+- The token has scopes `repo`, `read:org`, `workflow`, `gist`; `projectsV2` is refused without
+  `read:project` (GraphQL error, 2026-11-29).
+
+### Weak points
+
+1. More prompts for Mikael. A question at every boundary adds up to four stops on a Full job
+   that Mikael runs alone. Evidence: the hand-off order has five positions (`docs/team.md:142`).
+2. Two boards can drift. The PRD row and the GitHub issue state can disagree when a step fails
+   after one write. Evidence: `github-tracking` already says the plan stays the source of truth.
+3. A path holder can misjudge the tier. Kujangga could start a Fast fix that needs an API change.
+   CI then fails on `apps/api/**` (`docs/team.md` §Path ownership), late.
+4. Notification depends on each person's GitHub settings. [Guessing] Some members may not read
+   GitHub email.
+
+### Business rules
+
+| ID | Rule | Source |
+|---|---|---|
+| BR1 | In team mode on Standard and Full, when a session finishes the phase of one position and its holder also holds the next position, the agent asks: continue into the next position, or stop. Fast and Bug ask nothing | user, 2026-11-29 (#545, Q1) |
+| BR2 | On "stop", the session commits, pushes the branch, writes the hand-off, and ends | user, 2026-11-29 ("langsung push git") |
+| BR3 | In team mode, when one holder owns every path that a Fast or Bug change touches, that holder writes its plan mini and runs it alone | user, 2026-11-29 (#545) |
+| BR4 | When a Fast or Bug change touches paths of two holders, `ARC` writes the plan mini and gives each task the owner position of its paths | user, 2026-11-29 (Q3) |
+| BR5 | `docs/prd/README.md` and `team:queue` stay the source of truth; GitHub mirrors them | user, 2026-11-29 (#545) |
+| BR6 | A Standard or Full job gets one milestone and one issue per position phase at `start-feature` step 4, each assigned to the phase holder from the `Positions` answer. A Fast or Bug job gets one issue without a milestone only when the user says yes to the tracking question | user, 2026-11-29 (#545, Q4, Q5) |
+| BR7 | A hand-off closes the phase issue and comments on the next phase issue with the next holder's login | user, 2026-11-29 (#545) |
+| BR8 | `gh.ts` adds `issue assign` and `issue comment`; `issue create` takes assignees | Codebase findings (`gh.ts:192-309`) |
+| BR9 | In team mode on Standard and Full, `start-feature` step 4 asks only the holders and GitHub tracking. Each position holder chooses its own roster at the start of its phase: `SA` the discovery executor; `ARC` the contract executor and the DESIGN and PLAN reviewer; `BE` and `FE` the track executor; `QA` the CODE branch reviewer and the QA final reviewer | user, 2026-11-29 (Q5, R2-Q1) |
+| BR11 | Each holder records its roster answers in the plan's `Execution Context` and commits them at the start of its phase. Fields stay `PENDING` until then. `SA` writes its answer in the SA hand-off note; `ARC` copies it into the plan | user, 2026-11-29 (R2-Q2) |
+| BR12 | Each holder chooses the run shape of its own phase (inline, or Orca workers for its own tasks). The cross-track `orchestrator` runs only when one holder holds every track of the job | user, 2026-11-29 (R2-Q3) |
+| BR10 | When one holder holds every position a job needs (Fast, Bug, hotfix, or a Standard job run by Mikael alone), `start-feature` step 4 asks the whole roster at the start, as today | user, 2026-11-29 (Q5) |
+
+### Acceptance criteria
+
+| ID | BR | Given / When / Then |
+|---|---|---|
+| AC1 | BR1 | Given team mode and Mikael holds `SA` and `ARC`, when the Ready stop passes, then the agent asks "Lanjutkan ke scope ARC?" with the options continue and stop |
+| AC2 | BR1 | Given team mode and Epheyy holds only `SA`, when the Ready stop passes, then the agent asks no continue question and ends with the hand-off |
+| AC3 | BR1 | Given solo mode, when a phase ends, then the agent asks nothing and continues (today's flow) |
+| AC4 | BR2 | Given Mikael answers "stop" after the contract lock, when the session ends, then the branch is pushed, the PRD row is `contract-locked` with `Next: BE, FE`, and the hand-off comment exists |
+| AC5 | BR3 | Given team mode and a Fast fix in `apps/web/**` only, when Kujangga starts it, then Kujangga writes and commits the plan mini and runs the Plan stop |
+| AC6 | BR4 | Given a Fast fix that touches `apps/web/**` and `apps/api/**`, when Kujangga starts it, then the agent stops, names `ARC` (Mikael) as the plan mini author, and writes no plan |
+| AC6b | BR4 | Given that plan mini from `ARC`, when it is approved, then T-rows in `apps/api/**` have `Owner: BE` and T-rows in `apps/web/**` have `Owner: FE` |
+| AC7 | BR5 | Given a GitHub step fails after the PRD commit, when the session reports, then it names the failed GitHub step and the PRD row stays as committed |
+| AC8 | BR6 | Given a Full job with roster `SA=Epheyy; ARC=Mikael; BE=Mikael; FE=Kujangga; QA=Ragel`, when step 4 ends, then a milestone and five phase issues exist with those assignees |
+| AC8b | BR6 | Given a Fast job, when the user answers `tidak` to the tracking question, then no issue and no milestone exist; on `ya`, one issue with the holder as assignee and label `job:<type>` exists, and no milestone |
+| AC9 | BR7 | Given the SA hand-off, when Epheyy stops, then the SA issue is closed and the ARC issue has a comment that names `@mikaeladityan` |
+| AC10 | BR8 | Given `gh.ts issue assign --number 9 --login kujangga`, when it runs, then it calls `POST /repos/{repo}/issues/9/assignees` with `["kujangga"]` (unit test with a fake `api`) |
+| AC11 | BR8 | Given `gh.ts issue comment --number 9` without `--body-file`, when it runs, then it fails with a usage error and calls no API |
+| AC12 | BR9 | Given a Full job with Kujangga as `FE` holder, when step 4 ends, then the plan's `fe` executor is `PENDING`, and Kujangga's session asks the `fe` executor at its phase start |
+| AC13 | BR9 | Given a `PENDING` `fe` executor, when an `fe` task would start, then `feature-execute` blocks until the `FE` holder answers (flow §5 → Executor rule) |
+| AC14 | BR10 | Given a Bug job that Mikael runs alone, when step 0 ends, then the agent asks the reviewer and the executor at once, as today |
+| AC15 | BR9 | Given a Full job with `QA=Ragel`, when the ARC records hand-off reaches Ragel, then Ragel's session asks the CODE branch reviewer and the QA final reviewer (`agent:model` + effort) before any review starts |
+| AC16 | BR11 | Given Kujangga answers the `fe` executor, when Kujangga's first `fe` commit lands, then the plan's `Execution Context` holds `fe executor: <agent:model>` in that commit, and no other field changed |
+| AC17 | BR11 | Given Epheyy answers the discovery executor, when the SA hand-off is written, then the note names it, and `ARC` copies it into `Execution Context` when the plan is written |
+| AC18 | BR12 | Given `FE=Kujangga` and `BE=Mikael`, when step 4 runs, then the agent does not ask the cross-track pipeline question, and Kujangga may start Orca workers for `fe` tasks only |
+| AC19 | BR12 | Given Mikael holds every track of a Full job, when step 4 runs, then the agent asks the run shape (pipeline or inline) as today |
+
+### Abuse cases
+
+- A holder edits `docs/team.md` to grant themselves a position: blocked; `team:whoami` reads the
+  policy ref, and CI accepts a `docs/team.md` change only from an `ARC` login (`docs/team.md`
+  §Position guard). This job changes neither.
+- A holder runs a Fast change outside their paths by claiming the Fast tier: CI `positions`
+  fails on the paths (AC6 catches it earlier in the agent).
+
+### Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user, #545 |
+| C2 | Actors, permissions, scope | Clear | `docs/team.md` §Positions, §Path ownership |
+| C3 | Scope and non-goals | Clear | user, #545; findings |
+| C4 | Rules and examples | Clear | user, rounds 1–2 |
+| C5 | Data, lifecycle, delete strategy | N/A | no data model; GitHub issues are closed, never deleted |
+| C6 | States and transitions | Clear | `docs/prd/README.md` → Status values |
+| C7 | UX flow and list mode | N/A | no screen; CLI prompts only |
+| C8 | Edge, failure, and abuse cases | Clear | AC7 (ASSUMPTION), AC6, AC13, Abuse cases |
+| C9 | Integrations and background work | Clear | GitHub REST (findings); AC7 failure path |
+| C10 | Non-functional, privacy, compliance | Clear | no personal data beyond GitHub logins already in `docs/team.md` |
+| C11 | Impact on modules and the contract | Clear | findings; no `@erp/shared` change |
+| C12 | Terminology | Clear | `docs/team.md` terms (position, holder, hand-off, phase) |
+| C13 | Completion signal | Clear | AC1–AC11 |
+
+### Clarifications
+
+#### Session 2026-11-29
+
+- Multi-role boundary → ask each time (user, AskUserQuestion).
+- Plan mini author in team mode → the holder of the touched paths (user).
+- Communication → PRD + GitHub milestone and issues (user).
+- Start → after `chore/whoami-base-branch` merged (PR #546, merged `51990ccdc`).
+- Q1: Where does the boundary question apply? → Standard and Full only (user).
+- Q3: A Fast or Bug change touches paths of two holders? → `ARC` writes the plan mini; tasks split by owner (user).
+- Q4: GitHub issue for Fast and Bug? → optional: one issue without a milestone only on `ya` (user: "Optional saja").
+- Q5: When are the milestone and phase issues created? → all at `start-feature` step 4; but each position holder chooses its own roster (executor, model) at its phase start; a single-holder job (hotfix, Bug, plan mini, urgent) sets the roster at the start (user).
+- R2-Q1: What does each holder choose? → the executor and the reviewers that its position starts (user).
+- R2-Q2: Where are the answers recorded? → the plan's `Execution Context`, `PENDING` until the holder commits; SA via its hand-off note (user).
+- R2-Q3: Who chooses the run shape? → each holder for its own phase; the cross-track orchestrator only when one holder holds every track (user).
+- ASSUMPTION: a failed GitHub step after the PRD commit is reported, and the PRD row stays as committed (AC7; default, not asked).
+
+### Ready
+
+Ready: 2026-11-29, user (Mikael Aditya N) — the Definition of Ready holds (`feature-discovery` step 7).
+
+SA hand-off note (SA → ARC, both Mikael Aditya N):
+- Self-review SA: every BR has at least one AC; BR1, BR4, BR6, BR9, BR12 have a negative or
+  boundary case (AC2, AC3, AC6, AC8b, AC13, AC18); no screen, so no `ui.md`; no organization scope.
+- SA roster: discovery executor `claude:opus-5-5` (this session).
+- Open for ARC: the twin-file list for the boundary rule (`docs/team.md`, flow, `feature-execute`);
+  the stale origin name in `github-tracking`; the size split option (one branch, user preference).
