@@ -20,10 +20,14 @@
 //   help                                                 print this list
 //
 // Every command except `help` needs the origin remote and a token. Track PRs in split mode pass
-// --base <feature branch>; the final PR uses the default base main.
+// --base <feature branch>. Without --base, a PR targets the PR base of its head branch:
+// hotfix/* and staging → main, every other branch → staging (docs/ai-development-flow.md §2.0.1).
 
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+
+import { validatePrBase } from "../../../../scripts/check-protected-branch";
+import { prBase } from "../../../../scripts/base-branch";
 
 const API = "https://api.github.com";
 
@@ -143,6 +147,14 @@ const LABELS: Array<{ name: string; color: string; description: string }> = [
 ];
 
 /** The usage text: the comment block at the top of the file, without later internal comments. */
+/** The base of a new PR from `head`: `base` when given, else the PR base of `head` (flow §2.0.1). */
+export const prCreateBase = (head: string, base?: string): string => {
+    const target = base ?? prBase(head);
+    const errors = validatePrBase(head, target);
+    if (errors.length > 0) throw new Error(errors.join("\n"));
+    return target;
+};
+
 export const headerComment = (source: string): string => {
     const lines: string[] = [];
     for (const line of source.split("\n")) {
@@ -256,9 +268,16 @@ const main = async (): Promise<void> => {
             return;
         }
         case "pr create": {
+            const head = needRef(o, "head");
+            let base: string;
+            try {
+                base = prCreateBase(head, typeof o.base === "string" ? needRef(o, "base") : undefined);
+            } catch (error) {
+                return fail(error instanceof Error ? error.message : String(error));
+            }
             const pr = (await api("POST", `/repos/${r}/pulls`, {
-                head: needRef(o, "head"),
-                base: typeof o.base === "string" ? needRef(o, "base") : "main",
+                head,
+                base,
                 title: need(o, "title"),
                 body: readFileSync(need(o, "body-file"), "utf8"),
                 draft: o.draft === true,

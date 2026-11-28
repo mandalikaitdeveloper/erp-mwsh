@@ -19,6 +19,8 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { INTEGRATION_BRANCH, RELEASE_BRANCH, currentBaseRef } from "../../../../scripts/base-branch";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..", "..", "..");
 const api = join(root, "apps", "api");
@@ -208,18 +210,23 @@ const steps: Step[] = [
         id: "security",
         rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)",
         commands: () => {
-            console.log("\n$ git fetch origin main");
-            const fetch = spawnSync("git", ["fetch", "origin", "main"], {
+            // The diff base is the PR base of this branch (flow §2.0.1): origin/staging or origin/main.
+            console.log(`\n$ git fetch origin ${RELEASE_BRANCH}`);
+            const fetch = spawnSync("git", ["fetch", "origin", RELEASE_BRANCH], {
                 cwd: root,
                 stdio: "inherit",
             });
-            if (fetch.status !== 0) return "could not fetch origin/main";
-            const base = spawnSync("git", ["merge-base", "origin/main", "HEAD"], {
+            if (fetch.status !== 0) return `could not fetch origin/${RELEASE_BRANCH}`;
+            // A remote without staging is allowed: currentBaseRef then falls back to origin/main.
+            console.log(`$ git fetch origin ${INTEGRATION_BRANCH}`);
+            spawnSync("git", ["fetch", "origin", INTEGRATION_BRANCH], { cwd: root, stdio: "inherit" });
+            const baseRef = currentBaseRef(root);
+            const base = spawnSync("git", ["merge-base", baseRef, "HEAD"], {
                 cwd: root,
                 encoding: "utf8",
             });
             if (base.status !== 0 || !base.stdout.trim()) {
-                return "could not calculate the merge base of origin/main and HEAD";
+                return `could not calculate the merge base of ${baseRef} and HEAD`;
             }
             return [{ argv: ["bun", "run", "check:security", "--", "--base", base.stdout.trim(), "--head", "HEAD"] }];
         },

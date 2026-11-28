@@ -72,13 +72,14 @@ change from `solo`). It does not change the phases below. The plan records the h
 `QA report: docs/qa/<file>.md | n/a — <reason>`.
 
 The job type decides the branch prefix, the entry skill, and which phases to skip. This table is
-the single source; other files point here. `start-feature` step 0 detects it.
+the single source; other files point here. `start-feature` step 0 detects it. Every job branch
+starts from `staging` and opens its PR into `staging`, except `hotfix/` (§2.0.1).
 
 | Job | Detect when the request or the repo shows | Branch | Entry | Tier | Skips | Code reviewer default |
 |---|---|---|---|---|---|---|
 | `feature` | New module, endpoint, screen, field, filter, or flow ("tambah", "bikin fitur", "kita butuh") | `feature/` | `start-feature` → `feature-discovery` (Standard, Full) or `feature-plan` plan mini (Fast) | Fast, Standard, or Full | Roster except `Main executor` (§5), doc review, Ready stop, and start bundle on Fast | Roster (`start-feature` step 4) |
 | `bugfix` | Wrong behavior, an error, a failing test or CI job ("bug", "gagal", "kenapa 500", "data salah") | `bugfix/` | `bug-fix` (its plan mini holds the bug report) | Bug | Module docs, roster except `Main executor` (§5), doc review | Other model family, asked in the step 0 line |
-| `hotfix` | Production is broken now and cannot wait ("urgent", "prod down", "stok tidak bisa disimpan") | `hotfix/`, always from `main` | `bug-fix`, smallest fix only | Bug | Module docs, roster except `Main executor` (§5), doc review, refactors | Other model family, review cap 2 (`bug-fix` §7) |
+| `hotfix` | Production is broken now and cannot wait ("urgent", "prod down", "stok tidak bisa disimpan") | `hotfix/`, always from `main`; PR into `main`, then a back-merge into `staging` (§2.0.1) | `bug-fix`, smallest fix only | Bug | Module docs, roster except `Main executor` (§5), doc review, refactors | Other model family, review cap 2 (`bug-fix` §7) |
 | `refactor` | Same behavior, new structure or speed ("rapikan", "refactor", "pecah file", "lambat") | `refactor/` | The layer skill; the existing tests pass before and after | Fast; Standard when it touches the contract or more than one module; Full when it crosses modules with a contract change | As its tier | Roster (`start-feature` step 4) on Standard and Full |
 | `chore` | Dependency, toolchain, config, CI, or script change | `chore/` | Plan mini, Plan stop (§5), then `backend-verify` / `frontend-verify`, plus `bun run check:audit` | Fast | Module docs, roster except `Main executor` (§5), doc review | `none` unless the user asks |
 | `docs` | Docs, skills, or agent config only | `docs/` | Plan mini, Plan stop (§5), then edit | Fast | Build, app tests, roster except `Main executor` (§5) | Other model family when the change touches `.agents/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/ai-development-flow.md`, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (these steer every later job); `none` otherwise |
@@ -94,11 +95,41 @@ Detection rules:
    trigger changes its tier, not its branch. Before the next edit, run `start-feature` step 4
    (roster), then `feature-discovery`, `feature-design`, and `feature-plan`. Its plan mini
    becomes the discovery input.
-5. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name>`. It
-   refuses `main`, a branch without a prefix from this table, and a name that is not
-   kebab-case. The repo uses no Git hooks (§8.2).
+5. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`.
+   It refuses `main` and `staging`, a branch without a prefix from this table, a name that is
+   not kebab-case, and a wrong PR base (§2.0.1). The repo uses no Git hooks (§8.2).
 6. A `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/` gets a
    reviewer from another model family, as a `docs` job does. These files enforce the workflow.
+
+### 2.0.1 Branch model
+
+Two long-lived branches exist. They change only through a pull request.
+
+| Branch | Holds | Deploy target |
+|---|---|---|
+| `staging` | Merged work that waits for QA on the staging server | Staging server |
+| `main` | Released work | Production |
+
+1. Start every job branch from `staging`, except `hotfix/`. Open its PR into `staging`.
+2. Release: after QA on the staging server, open one PR from `staging` into `main`. Merge it
+   with a merge commit, never squash, so the history of `staging` stays an ancestor of `main`.
+3. Start a `hotfix/` branch from `main` and open its PR into `main`. After the merge, open a
+   back-merge PR from `main` into `staging`.
+4. To remove work from `main` that `staging` still needs, revert it on `main`. Then absorb the
+   revert into `staging`:
+   1. On a `chore/` branch from `staging`, run `git merge -s ours <revert sha>`.
+   2. Open the PR of that branch into `staging`.
+   Without this step, the next back-merge removes the work from `staging`.
+5. `bun scripts/base-branch.ts` prints the PR base of the current branch (`origin/staging` or
+   `origin/main`). Use it as the diff base: `git merge-base "$(bun scripts/base-branch.ts)" HEAD`.
+   The repo scripts use it as their default base.
+6. Team policy (`docs/team.md`) and the released state come from `origin/main`. A change to
+   `docs/team.md` takes effect after its release PR.
+7. Check: `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`
+   (`branch-finish` §1, and the CI `positions` job on every PR). Only `staging` and `hotfix/*`
+   may target `main`. A `hotfix/*` never targets `staging`.
+8. GitHub Free has no branch protection (`POLICY.md` → Enforcement layers). The GitHub default
+   branch is `staging`, so a new PR targets `staging`. The manual merge rule is the binding control.
 
 ### Tier
 
@@ -452,7 +483,7 @@ reply does not mean that a worker failed: check its status before you launch it 
 
 - Commit messages use Conventional Commits: `<type>(<scope>): <summary>`. Types: `feat`, `fix`,
   `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
-  (`branch-finish` §1 runs `bun scripts/check-commit-msg.ts --range origin/main..HEAD`). The scope is the module or the area
+  (`branch-finish` §1 runs `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD`). The scope is the module or the area
   (`api`, `web`, `shared`, `workflow`). A plan task adds its ID: `feat(purchase): T4 add cancel service`.
 - A claim needs fresh output from this session. A subagent report is not proof; check its
   commit and rerun its `Verification` when in doubt.
@@ -507,8 +538,8 @@ step). Do not add, install, or require a hook. Each check runs as an explicit st
 
 | Check | Where it runs |
 |---|---|
-| Branch name and job-type prefix | `branch-finish` §1: `bun scripts/check-protected-branch.ts --branch <name>` |
-| Conventional Commits | `branch-finish` §1: `bun scripts/check-commit-msg.ts --range origin/main..HEAD` |
+| Branch name, job-type prefix, and PR base | `branch-finish` §1: `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`; CI `positions` job |
+| Conventional Commits | `branch-finish` §1: `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD` |
 | Plan approved before work commits (flow §5 → Plan gate) | `branch-finish` §1: `bun run check:plan-gate` (`scripts/check-plan-gate.ts`, ADR 0018) |
 | Golden fixture changes approved (rule T13) | `branch-finish` §1: `bun run check:golden` (`scripts/check-golden-fixtures.ts`, ADR 0019); CI `positions` job with the label `golden-fixture-approved` |
 | Local Bun matches the `packageManager` pin | `branch-finish` §2: `bun run check:bun` (`scripts/check-bun-version.ts`); `backend-verify` step 1 also runs it |

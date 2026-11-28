@@ -1,4 +1,4 @@
-# L329 — Run Orca CODE review slices in parallel
+# L330 — Run Orca CODE review slices in parallel
 
 Date: 2026-11-27 · Area: review · Source: execution · Status: active
 Keywords: review, slice, parallel, orca, codex, worktree, detached, CODE review, waiter
@@ -17,7 +17,7 @@ Start each review slice as its own Orca worker in parallel, one detached review 
 
 ## Guard
 
-`.agents/skills/orchestrator/references/review-loop.md` → Procedure step 2 (L329); `.agents/skills/orchestrator/references/transports.md` §3 → reviewer start (L329). The waiter counts `worker_done` messages until it has one per slice (L330).
+`.agents/skills/orchestrator/references/review-loop.md` → Procedure step 2 (L330); `.agents/skills/orchestrator/references/transports.md` §3 → reviewer start (L330). The waiter counts `worker_done` messages until it has one per slice (L331).
 
 ## Evidence
 

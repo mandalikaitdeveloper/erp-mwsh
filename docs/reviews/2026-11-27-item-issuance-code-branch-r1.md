@@ -9,7 +9,7 @@
 
 - w1 F1 (medium, S01): a user with only `:write` (Catat) or only `:import` (import page) gets 403 on the channel lookup. `PERMISSION_PREREQUISITES` is used only by the role editor (`apps/api/src/modules/application/rbac/permission/permission.service.ts:94`, `apps/web/src/features/rbac/role/permission-selection.ts`), so such a role can exist. **Accepted:** the channel lookup also takes the item issuance write and import keys (be fix dispatch ctx_28387af8ae76).
 - w2 F1 (medium): the new review-loop line ("one detached review worktree per reviewed SHA") read as a conflict with the L274 line ("a separate detached review worktree"). **Accepted:** both files now say the slices of one SHA share one review worktree, a second SHA gets its own, and the L274 line means apart from every build worktree (commit 4be649932).
-- w2 F2 (low, writing standard): an L329 sentence over 25 words. **Accepted:** split; L330 sentences over 25 words split too (commit 4be649932).
+- w2 F2 (low, writing standard): an L330 sentence over 25 words. **Accepted:** split; L331 sentences over 25 words split too (commit 4be649932).
 
 ## Replies (verbatim)
 
@@ -36,11 +36,11 @@ Findings:
 - id: F2
   severity: low
   rule: AGENTS.md writing standard
-  path: docs/lessons/L329-orca-parallel-review-slices.md:8
+  path: docs/lessons/L330-orca-parallel-review-slices.md:8
   evidence: Kalimat deskriptif ini melebihi batas 25 kata: “The fe track diff ... practice ...”. Batas juga berlaku pada lesson baru.
   fix: Pecah kalimat menjadi beberapa kalimat deskriptif yang masing-masing maksimal 25 kata.
 
-Coverage: Membaca AGENTS.md, rencana dan ledger T20, seluruh dokumen modul issuance serta delta modul item, table-reports.md, PRD, review-loop.md, transports.md, L329, L330, indeks lessons, aturan backend dan checklist review/security/auth, serta testing policy. Membandingkan error import, batas report, jawaban execute, izin, alur dan status docs dengan route, service, import, tes yang disebut ledger, serta tiga kelas integritas: pengiriman execute berulang → respons 202/job yang sama; save paralel → upsert terkunci/409; preview import → query batch, bukan query per baris. Tidak menjalankan tes atau gate sesuai instruksi.
+Coverage: Membaca AGENTS.md, rencana dan ledger T20, seluruh dokumen modul issuance serta delta modul item, table-reports.md, PRD, review-loop.md, transports.md, L330, L331, indeks lessons, aturan backend dan checklist review/security/auth, serta testing policy. Membandingkan error import, batas report, jawaban execute, izin, alur dan status docs dengan route, service, import, tes yang disebut ledger, serta tiga kelas integritas: pengiriman execute berulang → respons 202/job yang sama; save paralel → upsert terkunci/409; preview import → query batch, bukan query per baris. Tidak menjalankan tes atau gate sesuai instruksi.
 Limitations: Tidak menjalankan tes/gate. Peninjauan kode difokuskan pada klaim dokumentasi dan skenario integritas dalam scope; bukti eksekusi diambil dari ledger T20.
 ## worker_done msg_7514c12aa2a7 ctx_7129041d7d2e CODE review: revise channel lookup authorization
 Verdict: REVISE
@@ -70,6 +70,6 @@ Summary: [Certain] Delta memperbaiki seluruh finding yang diterima pada round 1.
 Findings:
 - none
 
-Coverage: Delta cb3cfa874..ed4509ae8; seluruh disposisi round 1; route dan tes channel; api.md, ui.md, ledger plan; review record; review-loop.md, transports.md, lessons L329/L330; rule S01 dan T02 serta writing standard.
+Coverage: Delta cb3cfa874..ed4509ae8; seluruh disposisi round 1; route dan tes channel; api.md, ui.md, ledger plan; review record; review-loop.md, transports.md, lessons L330/L331; rule S01 dan T02 serta writing standard.
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi; check:security PASS dan 147 files dilaporkan dalam task.
 

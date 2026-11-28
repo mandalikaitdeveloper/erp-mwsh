@@ -206,7 +206,7 @@ membaca dan tidak mengubah file apa pun sampai posisi Anda terdaftar.
 reads the checkout. A change cannot grant itself a position and pass in the same change. A
 base without `docs/team.md` fails closed. A missing, repeated, or unknown `Mode:` line fails
 closed. Paths are read with `git -z`, so quoting cannot move a path to another owner. Only
-paths of the PR diff (`base...head`) count: a merge from `main` brings paths that the base
+paths of the PR diff (`base...head`) count: a merge from the PR base brings paths that the base
 already has.
 
 **Pusher.** The pusher is the login that pushed the head SHA to the PR branch. CI reads it from
@@ -223,7 +223,7 @@ base mode is `solo`, the change passes once with a note. In `team` mode a base w
 | Run | Identity | Rule |
 |---|---|---|
 | CI: `--pr-author <login> --head-ref <branch>` | The authenticated PR author login (`github.event.pull_request.user.login`) and the pusher of the head SHA (GitHub activity API) | Every changed path belongs to a position that both logins hold. An unknown login fails. This is the authority |
-| CI, integration PR | The PR author holds `QA`. Each commit gets a login through the GitHub API | The final PR from `<branch>` to `main` holds the work of several positions. Each commit is checked on its own. A merged track PR into `<branch>` gives the login of that PR author. Otherwise a verified signature gives the signer, for example an `ARC` contract commit. Otherwise the PR author and the pusher must own each path of the commit. A merge commit counts only the paths where it differs from the automatic merge of its parents. A clean merge from `main` adds no path. An evil merge adds its extra paths. A changed path that no commit changed fails. An API error fails closed |
+| CI, integration PR | The PR author holds `QA`. Each commit gets a login through the GitHub API | The final PR from `<branch>` to `staging` holds the work of several positions. Each commit is checked on its own. A merged track PR into `<branch>` gives the login of that PR author. Otherwise a verified signature gives the signer, for example an `ARC` contract commit. Otherwise the PR author and the pusher must own each path of the commit. A merge commit counts only the paths where it differs from the automatic merge of its parents. A clean merge from the PR base adds no path. An evil merge adds its extra paths. A changed path that no commit changed fails. An API error fails closed |
 | Local: no `--pr-author` | Each non-merge commit's author email | Advisory. `git commit --author` can set any email, so this run only warns the developer early. `branch-finish` §1 runs it in team mode |
 
 **CI:** the `positions` job of `.github/workflows/sop-gate.yml` runs on every non-draft PR. It
@@ -293,7 +293,7 @@ and `apps/api/src/test/setup.ts` are contract and backend data files
 | `BE`, `FE` | `ARC` (records) | Affected tests, type check, and security gate green; on Full also the track peer CODE review `APPROVED`. `ARC` merges the track PR into `<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets the row to `built` in the same commit |
 | `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
 | `QA` | User | QA sign-off in the end stop |
-| User | `main` | The user merges (`POLICY.md` → Manual merge rule) |
+| User | `staging`, and the release PR into `main` | The user merges (`POLICY.md` → Manual merge rule; flow §2.0.1) |
 
 Every hand-off sets the next status and the `Next` position of the module row in
 `docs/prd/README.md` in the same commit (§Work queue). One position writes a row at a time.
@@ -336,7 +336,7 @@ tracks build against the same types.
 | Plan | One author | `ARC`. Every task row names its owner position |
 | Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the hand-off SHA. A contract change can break callers in BE- or FE-owned paths. `ARC` lists each one with its type error in the hand-off. The track baseline accepts only those errors, and the first task of the owning track fixes them (flow §6.2 step 4, `feature-execute` §2) |
 | Worktrees | One per agent track | `SA` and `ARC` work on `<branch>`. `BE` uses `<branch>-be` and `FE` uses `<branch>-fe`. Both start from the hand-off SHA. That is the contract SHA, or the Fork SHA (the approved plan commit) without a contract lock (§6.2, `orchestrator` O5). `QA` reads the integrated `<branch>` and writes only `docs/qa/`, its review records in `docs/reviews/`, and its rows in the plan ledger |
-| Pull requests | One PR per feature | One PR per track into `<branch>`, reviewed by the peer developer; then one PR from `<branch>` to `main` |
+| Pull requests | One PR per feature | One PR per track into `<branch>`, reviewed by the peer developer; then one PR from `<branch>` to `staging` |
 | Code review gate | Another model family | Peer developer, with an agent reviewer of another model family under them. QA final review last |
 | QA report | Required on Standard and Full when an endpoint, screen, or form changes. The agent fills white box; the user signs black box | Required on Standard and Full. `QA` fills both parts and signs off |
 | Contract change after the lock | Backend executor edits, frontend pauses | `ARC` edits. `FE` rebases on the new SHA, runs the type check, and says so in the track PR |
