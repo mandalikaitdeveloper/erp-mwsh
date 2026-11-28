@@ -1,7 +1,7 @@
 # Warehouse UX and flow revision — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/warehouse/` and
-`apps/web/src/features/rbac/role/`. Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items (BR13–BR22) stay `planned` ([plan slice 2](../../../plans/2026-11-29-warehouse-ux-flow-slice-2.md)).
+`apps/web/src/features/rbac/role/`. Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items (BR13–BR22) are `implemented` ([plan slice 2](../../../plans/2026-11-29-warehouse-ux-flow-slice-2.md)).
 Slice 1 = BR1–BR12 (Daftar Gudang, Detail Gudang, supply). Slice 2 = BR13–BR22 (Peran Gudang,
 "Perlu Tindakan Saya", stepper, card "Menunggu", tab "Stock Opname").
 
@@ -45,12 +45,12 @@ Jabatan → Hak Akses (unchanged).
 | Route | Purpose | Read permission | Actions (permission) | Slice | Status |
 |---|---|---|---|---|---|
 | `/warehouse` | List report of the Warehouses | `warehouse:read` or `warehouse:read:<slug>` | Tambah Gudang (`warehouse:create` + `warehouse:read`), Hapus Gudang (`warehouse:delete` + `warehouse:read`), Pulihkan (`warehouse:restore` + `warehouse:read`) | 1 | implemented |
-| `/warehouse/$slug` | Object page of one Warehouse | as above | see Elements | 1, 2 | planned |
-| `/warehouse/transfer` | Transfer list with "Perlu Tindakan Saya" | `warehouse:transfer:read` | unchanged | 2 | planned |
-| `/warehouse/transfer/$slug` | Transfer detail with stepper and card | any transfer key | unchanged keys (transfer `ui.md`) | 2 | planned |
-| `/warehouse/stock-opname` | Opname list with "Perlu Tindakan Saya" | `warehouse:opname:read` | unchanged | 2 | planned |
-| `/warehouse/stock-opname/$slug` | Opname detail with stepper and card | `warehouse:opname:read` | unchanged keys (stock-opname `ui.md`) | 2 | planned |
-| Role editor, panel "Gudang" | Cakupan, Level, Peran Gudang | `system:role:manage` | Simpan (unchanged endpoint) | 2 | planned |
+| `/warehouse/$slug` | Object page of one Warehouse | as above | see Elements | 1, 2 | implemented |
+| `/warehouse/transfer` | Transfer list with "Perlu Tindakan Saya" | `warehouse:transfer:read` | unchanged | 2 | implemented |
+| `/warehouse/transfer/$slug` | Transfer detail with stepper and card | any transfer key | unchanged keys (transfer `ui.md`) | 2 | implemented |
+| `/warehouse/stock-opname` | Opname list with "Perlu Tindakan Saya" | `warehouse:opname:read` | unchanged | 2 | implemented |
+| `/warehouse/stock-opname/$slug` | Opname detail with stepper and card | `warehouse:opname:read` | unchanged keys (stock-opname `ui.md`) | 2 | implemented |
+| Role editor, panel "Gudang" | Cakupan, Level, Peran Gudang | `system:role:manage` | Simpan (unchanged endpoint) | 2 | implemented |
 
 ## Elements
 
@@ -282,7 +282,7 @@ Setujui @primary | Tolak @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Stepper | `status`, `send_approval_required` (A4: "dilewati" when false), `timeline[]` dates | read → `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC23 |
+| Stepper | `status`, `send_approval_required` (A4: "dilewati" when false), the step of a cancel from `timeline[]` (no dates; fe security F5) | read → `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC23 |
 | Card Menunggu, one line per open step | `next_steps[]`: `label`, `peran` ("Staf Gudang" or "Kepala Gudang", A6), `warehouse.name`, `can_act`, `reason` | same read | same | AC23, AC24 |
 | Step buttons | shown when `can_act` is true; same endpoints as today | existing `POST /api/app/warehouse/transfer/:slug/<action>` | the key of the step | AC24 |
 | Reason line | shown when `can_act` is false: "Anda tidak punya izin <langkah>.", "Gudang <nama> di luar akses Anda.", or "Anda ikut menyiapkan transfer ini. Persetujuan kirim dilakukan oleh pengguna lain." | – | – | AC23 |
@@ -340,6 +340,8 @@ Toleransi SO hanya lewat Kustom. @muted
 | Preset line | the actions of the chosen preset in words | – | – | AC15 |
 | Kustom | expands the twelve key checkboxes, grouped "Transfer Stok" and "Stock Opname" | – | – | AC16 |
 | Disabled state | with Cakupan "Tidak ada akses": the radio is disabled; a held key can be cleared | – | – | AC17 |
+| Warning (transfer AC51) | with Cakupan "Tidak ada akses" and held keys: "Izin berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: <daftar>. Pilih Akses Gudang lebih dulu."; with no held key: "Akses Gudang belum diatur. Peran Gudang hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu." | – | – | AC17; transfer AC51 |
+| Preset with a key the actor cannot delegate | that preset radio is disabled with "Tidak bisa didelegasikan" | – | – | AC15 |
 | Simpan | the Role keys | existing Role update endpoint | `system:role:manage` | AC15 |
 
 ## Permission matrix
@@ -382,6 +384,11 @@ except the actor rules.
 - Perlu Tindakan Saya, empty: "Tidak ada transfer yang menunggu tindakan Anda." (opname: "Tidak ada
   stock opname yang menunggu tindakan Anda.")
 - Card Menunggu, final status: `COMPLETED` → "Transfer selesai."; `CANCELLED` → "Transfer dibatalkan:
-  <alasan>."; `POSTED` → "Stock opname diposting."
+  <alasan>." (opname: "Stock opname dibatalkan: <alasan>."); `POSTED` → "Stock opname diposting."
+- Card Menunggu line: "Menunggu: <frasa langkah> oleh <Peran Gudang> · <gudang>" with a noun phrase per step code, for example
+  "Persetujuan kirim", "Approval" (slice 2 build). Receipt, loss, and return decisions keep their buttons in their sections; the
+  card line links to the section (plan N8).
+- Tab Stock Opname: an error of the active opname read or its detail shows the generic Alert and "Coba Lagi"; the history page
+  is in the URL (`opname_page`).
 - Tab Stock Opname, no opname: "Belum ada stock opname di gudang ini."
 - Badge count failed or loading: no badge (PO badge pattern).

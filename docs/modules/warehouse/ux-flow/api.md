@@ -1,6 +1,6 @@
 # Warehouse UX and flow revision — API
 
-Base path: `/api/app/warehouse`. Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items stay `planned` ([plan slice 2](../../../plans/2026-11-29-warehouse-ux-flow-slice-2.md)). Responses use `sendSuccess`; errors use
+Base path: `/api/app/warehouse`. Slice 1 items (BR1–BR12, BR23–BR25) are `implemented` ([plan slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md)); slice 2 items (BR13–BR22) are `implemented` ([plan slice 2](../../../plans/2026-11-29-warehouse-ux-flow-slice-2.md)). Responses use `sendSuccess`; errors use
 the `AppError` envelope. Schemas live in `packages/shared/src/warehouse/` and
 `packages/shared/src/rbac/`; the names below are the planned export names.
 
@@ -37,7 +37,7 @@ The Postman collection drops the field.
 | GET | `/transfer/:slug` | any transfer key (existing) | – | detail + `next_steps` | unchanged | 2 |
 | GET | `/stock-opname` | `warehouse:opname:read` (existing) | `view` optional: `my_tasks` or `active` | list + `view_counts.my_tasks`; each row `next_steps` | unchanged | 2 |
 | GET | `/stock-opname/:slug` | `warehouse:opname:read` (existing) | – | detail + `next_steps` | unchanged | 2 |
-| GET | `/my-tasks/count` | `warehouse:transfer:read` or `warehouse:opname:read` (`requireAnyPerm`) | – | `{ transfer?: number, opname?: number }` | 401, 403 | 2 |
+| GET | `/my-tasks/count` | `warehouse:transfer:read` or `warehouse:opname:read` (`requireAnyPerm`) | – | `{ transfer?: number, opname?: number }` | 401, 403, 429 (30 per 60 s, namespace `warehouse-my-tasks`) | 2 |
 
 The path `/my-tasks/count` has two segments; it does not match `/:slug`, `/:slug/stock`, or
 `/:slug/opname-tolerance`. Register it before the `/:slug` routes anyway.

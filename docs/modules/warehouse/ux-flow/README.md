@@ -1,6 +1,6 @@
 # Warehouse UX and flow revision
 
-Status: slice 1 implemented (BR1–BR12, BR23–BR25; plan slice 1, branch `feature/warehouse-ui-flow`, QA pending); slice 2 planned (BR13–BR22; plan slice 2, branch `hotfix/warehouse-ux-flow-slice-2`)
+Status: slice 1 implemented (BR1–BR12, BR23–BR25; plan slice 1, PR #532); slice 2 implemented (BR13–BR22; plan slice 2, branch `hotfix/warehouse-ux-flow-slice-2`, QA pending)
 Docs: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md), [data.md](data.md)
 Plans: [slice 1](../../../plans/2026-11-28-warehouse-ux-flow-slice-1.md) (BR1–BR12, BR23–BR25); [slice 2](../../../plans/2026-11-29-warehouse-ux-flow-slice-2.md) (BR13–BR22)
 Owner modules: frontend `apps/web/src/features/warehouse/` and `apps/web/src/features/rbac/role/`,
@@ -150,16 +150,16 @@ Out of scope:
 | BR23 | "Tambah Outlet" has one required field "Gudang Pemasok Utama": one `FINISH_GOODS` Warehouse that is not in the trash. The new Outlet gets that Warehouse at priority 1. "Ubah Outlet" has no supplier field; an Outlet update never changes `outlet_warehouses`. | user 2026-11-28 R5 | shared, API, web | implemented (slice 1) |
 | BR24 | The Outlet detail and the "Ubah Outlet" dialog show the supplying Warehouses with their priority as read only, each name linked to its Detail Gudang for a holder of `warehouse:read`, with one muted line that names where to change them. | user 2026-11-28 R5 | web | implemented (slice 1) |
 | BR25 | In the dialog "Ubah Outlet yang Disuplai", "Jadikan utama" on an Outlet makes this Warehouse priority 1 of that Outlet; the other Warehouses of the Outlet keep their order after it. | user 2026-11-28 R5 | API, web | implemented (slice 1) |
-| BR13 | The Role editor offers one "Peran Gudang" per Role: "Lihat saja", "Staf Gudang", "Kepala Gudang", or "Kustom". "Lihat saja" = transfer read and opname read. "Staf Gudang" = "Lihat saja" + transfer write, prepare, send, receive + opname write. "Kepala Gudang" = "Staf Gudang" + transfer approve-send, approve-receive, approve-loss + opname approve. `warehouse:opname:tolerance` is in no preset. | user 2026-11-28 R3, R4 | shared preset map, web | planned |
-| BR14 | A preset only selects keys. The keys, the server checks, and the actor rules do not change. A saved key set that equals a preset shows that preset; any other set shows "Kustom". One Role has one Peran Gudang for every Warehouse of its Cakupan. | user 2026-11-28 R1 (Preset per Role) | shared, web | planned |
-| BR15 | With the Cakupan "Tidak ada akses", "Peran Gudang" is disabled and can only be cleared (transfer BR32, BR33; opname BR26). | transfer BR32, BR33 | web | planned |
-| BR16 | Transfer Stok has a first tab "Perlu Tindakan Saya". It lists each transfer whose next step the user can take now: the user holds the key of the step, the side of the step is in the user's scope, and no actor rule bars the user. The steps are in `flow.md` (design). | user 2026-11-28 R3; transfer BR6, BR13, BR17, BR28–BR31 | list API | planned |
-| BR17 | The menu items "Transfer Stok" and "Stock Opname" show the count of "Perlu Tindakan Saya" as a badge. Count 0 shows no badge. | user 2026-11-28 R3, R4 | API, web | planned |
-| BR18 | The transfer detail shows a stepper of the lifecycle and a card "Menunggu". The card names the next step, the Peran Gudang that takes it, and its Warehouse. It shows the action button when the user can act, else the reason. | user 2026-11-28 R3 | web | planned |
-| BR19 | The transfer and opname server flows do not change: statuses, transitions, keys, actor rules, approval switches, and postings stay as in transfer BR1–BR35 and opname BR1–BR27. | user 2026-11-28 R1 | – | planned |
-| BR20 | Stock Opname has a first tab "Perlu Tindakan Saya". It lists each opname whose next step the user can take now: the PJ for "Mulai hitung" (on or after the scheduled date), counting, and posting of a `COUNTED` opname; an approver (key, scope, not the PJ) for `WAITING_APPROVAL`. | user 2026-11-28 R4; opname BR7, BR17, BR18 | list API | planned |
-| BR21 | The opname detail shows a stepper and a card "Menunggu" with the same parts as BR18. The PJ step names the PJ. | user 2026-11-28 R4 | web | planned |
-| BR22 | Detail Gudang of a `STANDARD` Warehouse that is not in the trash has a tab "Stock Opname" for a holder of `warehouse:opname:read`. It shows the active opname with its "Menunggu" card, the history of that Warehouse, and "Rencanakan Opname" for a holder of `warehouse:opname:write`. | user 2026-11-28 R4 | web | planned |
+| BR13 | The Role editor offers one "Peran Gudang" per Role: "Lihat saja", "Staf Gudang", "Kepala Gudang", or "Kustom". "Lihat saja" = transfer read and opname read. "Staf Gudang" = "Lihat saja" + transfer write, prepare, send, receive + opname write. "Kepala Gudang" = "Staf Gudang" + transfer approve-send, approve-receive, approve-loss + opname approve. `warehouse:opname:tolerance` is in no preset. | user 2026-11-28 R3, R4 | shared preset map, web | implemented (slice 2) |
+| BR14 | A preset only selects keys. The keys, the server checks, and the actor rules do not change. A saved key set that equals a preset shows that preset; any other set shows "Kustom". One Role has one Peran Gudang for every Warehouse of its Cakupan. | user 2026-11-28 R1 (Preset per Role) | shared, web | implemented (slice 2) |
+| BR15 | With the Cakupan "Tidak ada akses", "Peran Gudang" is disabled and can only be cleared (transfer BR32, BR33; opname BR26). | transfer BR32, BR33 | web | implemented (slice 2) |
+| BR16 | Transfer Stok has a first tab "Perlu Tindakan Saya". It lists each transfer whose next step the user can take now: the user holds the key of the step, the side of the step is in the user's scope, and no actor rule bars the user. The steps are in `flow.md` (design). | user 2026-11-28 R3; transfer BR6, BR13, BR17, BR28–BR31 | list API | implemented (slice 2) |
+| BR17 | The menu items "Transfer Stok" and "Stock Opname" show the count of "Perlu Tindakan Saya" as a badge. Count 0 shows no badge. | user 2026-11-28 R3, R4 | API, web | implemented (slice 2) |
+| BR18 | The transfer detail shows a stepper of the lifecycle and a card "Menunggu". The card names the next step, the Peran Gudang that takes it, and its Warehouse. It shows the action button when the user can act, else the reason. | user 2026-11-28 R3 | web | implemented (slice 2) |
+| BR19 | The transfer and opname server flows do not change: statuses, transitions, keys, actor rules, approval switches, and postings stay as in transfer BR1–BR35 and opname BR1–BR27. | user 2026-11-28 R1 | – | implemented (slice 2) |
+| BR20 | Stock Opname has a first tab "Perlu Tindakan Saya". It lists each opname whose next step the user can take now: the PJ for "Mulai hitung" (on or after the scheduled date), counting, and posting of a `COUNTED` opname; an approver (key, scope, not the PJ) for `WAITING_APPROVAL`. | user 2026-11-28 R4; opname BR7, BR17, BR18 | list API | implemented (slice 2) |
+| BR21 | The opname detail shows a stepper and a card "Menunggu" with the same parts as BR18. The PJ step names the PJ. | user 2026-11-28 R4 | web | implemented (slice 2) |
+| BR22 | Detail Gudang of a `STANDARD` Warehouse that is not in the trash has a tab "Stock Opname" for a holder of `warehouse:opname:read`. It shows the active opname with its "Menunggu" card, the history of that Warehouse, and "Rencanakan Opname" for a holder of `warehouse:opname:write`. | user 2026-11-28 R4 | web | implemented (slice 2) |
 
 ## Acceptance criteria
 
@@ -215,10 +215,10 @@ slice 2 → black box AC15–AC29, white box BR13–BR22 (its own report with th
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Scoped Outlet supply write | A Role with `warehouse:read:gfg-sby`, `warehouse:update`, and `outlet:update` saves the Outlet supply of Pusat SBY | 403; no row changes (access-scope BR6, BR17) | BR11 | route test | implemented (slice 1) |
-| AB2 | Task list leak | Citra (Cakupan `gfg-bdg`) asks the transfer list with the "Perlu Tindakan Saya" filter and `source_warehouse=gfg-cbb` | Only transfers in Citra's scope; never a row of `gfg-cbb` → `gfg-sby` | BR16; transfer BR31 | route test | planned |
-| AB3 | Badge count leak | A user reads the badge counts | Each count uses the same filter as BR16 and BR20; no count of another scope | BR17 | route test | planned |
+| AB2 | Task list leak | Citra (Cakupan `gfg-bdg`) asks the transfer list with the "Perlu Tindakan Saya" filter and `source_warehouse=gfg-cbb` | Only transfers in Citra's scope; never a row of `gfg-cbb` → `gfg-sby` | BR16; transfer BR31 | route test | implemented (slice 2) |
+| AB3 | Badge count leak | A user reads the badge counts | Each count uses the same filter as BR16 and BR20; no count of another scope | BR17 | route test | implemented (slice 2) |
 | AB4 | Last supplier race | Admin removes O2 from `gfg-bdg` and, in parallel, from `gfg-bali` | One save commits; the other waits on the O2 lock, reads one remaining row, and is refused by BR10; O2 keeps one supplier; no deadlock (`flow.md` → Lock order) | BR10, BR12; D14 | service test (held-lock race) | implemented (slice 1) |
-| AB5 | Preset bypass | A client posts a Role with a key set that no preset matches, or master keys with a specific Cakupan | The Role save rules stay as before (access-scope BR17); the editor shows "Kustom" | BR14 | existing shared and route tests | planned |
+| AB5 | Preset bypass | A client posts a Role with a key set that no preset matches, or master keys with a specific Cakupan | The Role save rules stay as before (access-scope BR17); the editor shows "Kustom" | BR14 | existing shared and route tests | implemented (slice 2) |
 
 ## SOP decisions
 
