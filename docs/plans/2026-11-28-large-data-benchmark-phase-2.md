@@ -1,0 +1,181 @@
+# Large-data benchmark harness, phase 2 (#433)
+
+## Discovery
+
+### Problem and impact
+
+- **Problem.** Phase 1 (#463, ADR 0014) measured four flows and stated no pass or fail. Issue #433
+  still has open scope: the detail, report, and import flows are not measured, and the outlet JSON
+  storage is not measured. No threshold exists (#433 AC4). The FG stock list cost at concurrency
+  25 has no known cause. The skills do not point to the harness.
+- **Who has it.** The developers and the architect who decide indexes, pagination, query shape,
+  and capacity of the shared 2 vCPU / 8 GB VPS. Every deployment depends on the result.
+- **Outcome.** The same harness measures four more flows at 1,000,000 and 5,000,000 rows. It runs
+  the API in a separate process when asked. The report states `pass` or `fail` against agreed
+  thresholds. Each bottleneck becomes a separate scoped issue, and #433 closes.
+- **Success signal.** Run r6 at both sizes: every AC row of #433 has evidence; every threshold row
+  says `pass` or `fail`; integrity checks are all `ok`; the FG stock c=25 cause is named with
+  evidence.
+- **Non-goals.** No fix of a measured bottleneck on this branch (Q4). No index, pagination, count,
+  or query change. No CI job. No production or development target. No frontend. No change to
+  `@erp/shared`, to an endpoint, or to a permission key.
+- **Affected data.** Benchmark database only: `fg_issuances` (new fixture table),
+  `issuance_channels` (bench rows), the existing three fixture tables, and an outlet JSON storage
+  directory that the harness owns.
+
+### Codebase findings
+
+- Exists: the phase 1 harness in `apps/api/scripts/benchmark/` (guard, fixtures, flows, runner,
+  explain, report; ADR 0014). A flow is a `FlowCase` in `buildCases`
+  (`apps/api/scripts/benchmark/flows.ts:56`). The runner sends each case through `app.request`
+  in the same Bun process (`runner.ts:199-217`) and records `load_generator`
+  (`runner.ts:420`).
+- Exists: the guard refuses a database name without `_test` or `bench`, a remote host, the
+  development target, and a shared Redis index (`guard.ts`, `docs/testing/large-data-benchmark.md`).
+- Measured (phase 1 report r4, `docs/benchmarks/2026-11-25-large-data.md:211-240,423-437`):
+  FG stock list page 1 at 1M: p50 6.6 ms at c=1, 64.9 ms at c=10, 168.5 ms at c=25; its SQL is
+  about 1 ms per statement (0.9 ms, 7 statements). Latency grows about linearly with concurrency
+  while the database time stays small. This points to CPU queueing in the one Bun process
+  `[Likely]`.
+- Exists: FG issuance import, multi-channel mode. Limits: `IMPORT_MAX_ROWS = 5000`
+  (`apps/api/src/modules/application/inventory/issuance/fg/import/import.service.ts:22`; 413 at
+  `:54`), `IMPORT_MAX_ENTRIES = 50_000` (`:24`), 10 MB file (`:25`).
+  The preview parses in the request; the worker `processFGIssuanceImportJob`
+  (`queue/issuance-import.worker.ts`) writes through `applyFGIssuanceImport`
+  (`bulk/bulk.upsert.ts:28`): per chunk one `findMany` and one batched `INSERT … ON CONFLICT`. No
+  stock posting. The worker runs in a test without a separate process
+  (`apps/api/src/test/inventory/issuance/fg/import/import.worker.test.ts:44,104`).
+- Exists: other imports (RM, FG master, suppliers, fragrance, recipe) write master or recipe
+  tables with 10,000 or 50,000 row caps. None writes a high-cardinality table. Only the FG
+  issuance import writes `fg_issuances`.
+- Exists: `fg_issuances` unique `(fg_id, channel_id, year, month)`, indexes `(year, month)`,
+  `(fg_id, year, month)`, `(channel_id)` (`apps/api/prisma/schema.prisma:2416-2437`).
+- Measured (development database `flamboyan`, 2026-11-28, read-only): `issuance_channels` 9,
+  `fg_issuances` 10,376 rows over 10 months for 251 of 374 finish goods, `outlets` 33. One real
+  SALES period file is 491,241 bytes; one BARDAT file is 121,052 bytes. Production volume is not known.
+- Exists: report reads over `fg_issuances`: sales analytics list and summary
+  (`apps/api/src/modules/application/forecast/sales-analytics/sales-analytics.service.ts:211-264`,
+  `GROUP BY` per item and month inside a period window, `forecast:read`) and the FG issuance rekap
+  (`apps/api/src/modules/application/inventory/issuance/fg/issuance.route.ts:64`, `GROUP BY fg.id`,
+  `LIMIT/OFFSET`).
+- Exists: outlet JSON storage, one file per kind and period
+  (`apps/api/src/lib/outlet-json-storage.ts:28-31`), at most 50,000 rows
+  (`packages/shared/src/outlet/upload/upload.schema.ts:11`) and 64 MiB
+  (`outlet-json-storage.ts:35`). `GET /grid` reads the whole file, runs `JSON.parse`, validates
+  every row with Zod, and checks duplicate keys on every request
+  (`apps/api/src/modules/application/outlet/view/view.service.ts:9-27`, `outlet-json-storage.ts:39-52`).
+  Upload: `POST /preview` (10 MB body), `GET /preview/:upload_id`, `POST /execute`
+  (`apps/api/src/modules/application/outlet/upload/upload.route.ts:33-56`). The storage root must
+  be absolute and outside the app directories (`outlet-json-storage.ts:14-25`).
+- Not found: a detail endpoint whose cost grows with a large table. `GET /inventory/fg/:slug`
+  loads only master relations (`apps/api/src/modules/application/inventory/fg/fg.service.ts:51-57,242-249`).
+- Exists: the rate limiter skips every request under `NODE_ENV=test` (L190), so the outlet grid
+  limiter does not affect the run.
+- Practice: no public standard gives a pass or fail latency for one million rows (#433 research,
+  2026-11-25). Thresholds come from the user (Q2).
+- Practice: run the load generator apart from the system under test, so that the generator does
+  not compete for the same CPU `[Guessing]` (general load-test practice; no source read in this
+  session). Q3 records the user choice.
+
+### Weak points
+
+1. One million `fg_issuances` rows is far above today's volume. With 2,000 items and 10 channels,
+   1M rows is 50 months and 5M rows is 250 months. The numbers show the cost curve, not an
+   expected size (same reading as ADR 0014 for the activity log).
+2. The import cap is 50,000 entries. With 2,000 fixture items, one multi-channel file needs 25
+   channel columns to reach the cap. Today's data has 9 channels, so the file is a ceiling case.
+3. The detail flow has no size-dependent endpoint. It is a control case only (Q1).
+4. The outlet JSON grid is bounded by the 50,000-row cap, not by a table size. Its cost is per
+   file, so "1M rows" does not apply. The report says so.
+5. Thresholds are a proposal from one baseline, labeled `[Guessing]` when asked. They hold for
+   `local-vps-profile` only; the VPS is slower (BR13 of phase 1).
+6. The HTTP transport adds network and serialization cost that `app.request` skips. The two modes
+   are compared, never mixed in one table.
+
+### Business rules
+
+| ID | Rule | Source | Applies to | Status |
+| --- | --- | --- | --- | --- |
+| BR1 | Every phase 1 guard rule stays (phase 1 BR1, AB1–AB4). The harness also refuses to start the outlet flows unless it uses its own new, empty storage directory under the OS temp directory; it never reads or writes the `OUTLET_JSON_STORAGE_DIR` of the environment | #433 AC1; Q1 | harness start | planned |
+| BR2 | The fixture loader writes deterministic, skewed `fg_issuances` rows from seed 433 at the same size steps (1,000,000, then 5,000,000), unique on `(fg_id, channel_id, year, month)`, over bench channels | #433 scope 1; Q1 | fixture loader | planned |
+| BR3 | The report flow measures the sales analytics list (page 1), the sales analytics summary, and the FG issuance rekap (page 1 and the last page inside the list window), each over a 12-month window, at concurrency 1, 10, 25 | Q1 | runner | planned |
+| BR4 | The detail control flow measures `GET /api/app/inventory/fg/:slug` of the hot item at concurrency 1, 10, 25 | Q1 | runner | planned |
+| BR5 | The import flow sends one FG issuance multi-channel file of 50,000 entries (2,000 SKU rows × 25 channel columns) through preview, execute, and the worker processor in-process, for one target month, five times per size. It records preview ms, worker ms, total ms, peak RSS, lock waits, and rows written | Q1; `import.service.ts:24` | runner | planned |
+| BR6 | After each import, the target month in `fg_issuances` holds exactly the file quantities, and no other month changed | #433 AC; S10 | runner integrity check | planned |
+| BR7 | The outlet JSON flow uploads one SALES period file of 50,000 rows through preview and execute (five times), then measures `GET /grid` for that period at concurrency 1, 10, 25 | Q1; `upload.schema.ts:11` | runner | planned |
+| BR8 | The grid response of BR7 returns 50,000 source rows and the revision equals the SHA-256 of the stored file | `outlet-json-storage.ts:39-52` | runner integrity check | planned |
+| BR9 | The report marks each row at `local-vps-profile`, 1,000,000 rows, concurrency 10 as `pass` or `fail`: list and detail p95 ≤ 300 ms; report p95 ≤ 1,500 ms; stock write and replay p95 ≤ 150 ms; import total ≤ 60 s per file; error rate 0%; integrity 100%. Every other row says `info` | Q2; #433 AC4 | report | planned |
+| BR10 | The outlet grid counts as a report for BR9, and the outlet upload counts as an import | Q2 | report | planned |
+| BR11 | The runner has a transport option: `in-process` (default, phase 1 behavior) or `http`. In `http` mode the API runs in a child process bound to 127.0.0.1 on a free port, and the runner sends `fetch` requests. The report names the transport of every table | Q3 | runner | planned |
+| BR12 | The FG stock investigation runs the FG stock flow in both transports at concurrency 1, 10, 25, and records one CPU profile of one FG stock list request. The report names the cause with this evidence | Q3 | runner + report | planned |
+| BR13 | A bottleneck candidate (phase 1 BR8, revised) becomes one GitHub issue per candidate that the user approves. This branch fixes no bottleneck | Q4 | report + orchestrator | planned |
+| BR14 | `docs/testing/large-data-benchmark.md`, `backend-testing`, `backend-database/references/performance.md`, and the T09 row point to the harness and say how to read the report | #433 "Skills and docs to update" | docs + skills | planned |
+
+### Acceptance criteria
+
+| ID | Rule | Example (Given / When / Then) | Negative | Verification |
+| --- | --- | --- | --- | --- |
+| AC1 | BR1 | Given `OUTLET_JSON_STORAGE_DIR=/srv/outlet` in the environment, when the harness starts the outlet flow, then it uses a new directory under the OS temp directory, and `/srv/outlet` is never opened | - | guard or runner test |
+| AC2 | BR1 | Given the harness storage directory is not empty at the start, when the outlet flow starts, then the run stops before any write | yes | guard or runner test |
+| AC3 | BR2 | Given seed 433 and size 1,000, when the loader runs twice on empty databases, then both give the same `fg_issuances` row count and the same top-10 `(fg_id, channel_id)` frequencies, with no duplicate unique key | - | loader test |
+| AC4 | BR2 | Given the 1,000,000 step, when the loader grows to 5,000,000, then `fg_issuances` holds exactly 5,000,000 rows | - | run log + report review |
+| AC5 | BR3 | Given the 1M fixture, when the runner measures the FG issuance rekap last page inside the window, then the request returns 200 with rows, and the next page beyond the window returns 400 (`issuance.route.ts:66`, `withListWindow`) | yes | runner test at small size |
+| AC6 | BR4 | Given the hot item slug, when the detail flow runs, then each request returns 200, and the report shows p50 at 1M and 5M within the 2× noise rule | - | report review |
+| AC7 | BR5, BR6 | Given a file of 2,000 SKU rows × 25 channels with known quantities, when the import runs, then the target month holds 50,000 rows whose quantities equal the file, and the row count of every other month is unchanged | yes | runner integrity check |
+| AC8 | BR5 | Given an import of 5,001 SKU rows, when the preview runs, then it returns 413 with the import row limit (`import.service.ts:54`), and no job starts | yes | runner test at small size |
+| AC9 | BR7, BR8 | Given a 50,000-row SALES file for 2026-01, when the upload executes and the grid is read, then the grid holds 50,000 source rows and its revision equals the SHA-256 of the stored file | - | runner integrity check |
+| AC10 | BR9 | Given a list row at 1M, c=10 with p95 280 ms and 0 errors, when the report is written, then its status is `pass`; with p95 320 ms it is `fail`; the same case at c=25 is `info` | yes | `benchmark-report.test.ts` |
+| AC11 | BR9 | Given an import with total 61 s, when the report is written, then its status is `fail` | yes | `benchmark-report.test.ts` |
+| AC12 | BR10 | Given the outlet grid row at 1M, c=10 with p95 1,400 ms, when the report is written, then its status is `pass` under the report threshold | - | `benchmark-report.test.ts` |
+| AC13 | BR11 | Given `--transport http`, when the runner starts, then the API child listens on 127.0.0.1 only, the report shows `http` as the transport, and the child stops in `finally`, also after a failed run | yes | runner test |
+| AC14 | BR12 | Given run r6, when the report is written, then the FG stock section has both transports at c=1, 10, 25 and a cause statement with the CPU profile summary | - | report review |
+| AC15 | BR13 | Given a candidate in the report, when the user does not approve it, then no issue exists for it | yes | end stop |
+| AC16 | BR14 | Given the merged branch, when an agent loads `backend-testing`, then it finds the playbook link and the T09 note | - | grep check |
+
+### Abuse cases
+
+| ID | Abuse | Attempt | Expected | Rule | Verification | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| AB1 | Real outlet files overwritten | The developer's `.env` sets `OUTLET_JSON_STORAGE_DIR` to the real storage | The harness ignores it and writes only to its own temp directory | BR1 | AC1 | planned |
+| AB2 | Import into a shared queue | The test Redis index holds another app's keys | The guard stops before any write (phase 1 guard, Redis index check) | BR1 | phase 1 guard test | planned |
+| AB3 | Benchmark API reachable from the network | `http` mode binds to every interface | The child binds 127.0.0.1 only | BR11 | AC13 | planned |
+| AB4 | Orphan API process | The run fails while the child runs | The child stops in `finally` | BR11 | AC13 | planned |
+
+### Coverage
+
+| # | Category | Status | Source |
+| --- | --- | --- | --- |
+| C1 | Problem and outcome | Clear | #433; Problem and impact |
+| C2 | Actors, permissions, scope | N/A | Dev tooling; no endpoint or permission change. Requests use a minted fixture token with the read and write keys of the measured flows |
+| C3 | Scope and non-goals | Clear | Q1, Q4; Non-goals |
+| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC16 |
+| C5 | Data, lifecycle, delete strategy | Clear | Benchmark database and a temp directory only; phase 1 ASSUMPTION A2 (the user creates and drops the databases) |
+| C6 | States and transitions | N/A | No status in the harness |
+| C7 | UX flow and list mode | N/A | No screen |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB4; AC2, AC5, AC8, AC13 |
+| C9 | Integrations and background work | Clear | Import worker processor runs in-process (`import.worker.test.ts:44`); Redis isolation by the phase 1 guard |
+| C10 | Non-functional, privacy, compliance | Clear | Q2 thresholds; synthetic data only (phase 1 ASSUMPTION A3) |
+| C11 | Impact on modules and the contract | Clear | No contract change; the harness calls module routes and the import worker processor |
+| C12 | Terminology | Clear | Issuance, issuance channel, rekap, outlet sales (`docs/product-context.md`) |
+| C13 | Completion signal | Clear | AC1–AC16; #433 AC rows closed with evidence |
+
+### Clarifications
+
+### Session 2026-11-28
+
+- Q0 Delivery → the user asked for a direct push to `main`. Refused: `POLICY.md` → Contribution forbids it. The work goes through a PR into `main` on `feature/large-data-benchmark-phase-2`.
+- Q1 New flows → all four: report over `fg_issuances`, FG issuance import of 50,000 entries, outlet JSON of 50,000 rows (upload and grid), FG detail as a control.
+- Q2 Thresholds → the proposal: at `local-vps-profile`, 1M rows, c=10: list and detail p95 ≤ 300 ms; report p95 ≤ 1,500 ms; stock write p95 ≤ 150 ms; import ≤ 60 s per file; error 0%; integrity 100%. c=25 and 5M are information only.
+- Q3 FG stock c=25 investigation → an `http` transport with the API in a child process, compared with `in-process`, plus one CPU profile.
+- Q4 Bottlenecks → measure only on this branch; one scoped issue per candidate that the user approves.
+- ASSUMPTION A1: bench channels are 25 `issuance_channels` rows named `BENCH-CH-01` … `BENCH-CH-25`; the `fg_issuances` fixture uses the first 10, and the import file uses all 25.
+- ASSUMPTION A2: the outlet SALES file uses the existing 170 bench locations as outlets and the 2,000 bench items as products, with unique `(outlet_code, product_code, date)` inside one month.
+- ASSUMPTION A3: the run uses the existing benchmark instance (`~/pg-bench.noindex`, port 5440) and a free test Redis index checked with `dbsize` = 0.
+
+### Ready
+
+Ready: 2026-11-28, user (solo).
+
+SA hand-off (no screens): self-review against the Definition of Ready passed; every BR has an
+AC; AB1–AB4 exist; no open question; three ASSUMPTION rows. Next: ARC (design as an ADR 0014
+amendment, and the plan in this file).
