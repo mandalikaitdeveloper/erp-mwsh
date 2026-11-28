@@ -272,3 +272,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | self-review SA | T2 | claude:opus-5-5 | bb8ce8bbf | `feature-discovery` Definition of Ready | – | copied from the SA hand-off note: every BR has an AC; negative or boundary cases AC2, AC3, AC6, AC6c, AC6g, AC8b, AC13, AC18; no screen; no organization scope |
 | self-review ARC | T9 | claude:opus-5-5 | (this commit) | `feature-plan` Checklist | – | every task has Owner, REQUIRED SKILL, Verification; groups SA → ARC → QA end with self-review and hand-off rows; QA group has BB, WB, sign-off; N2 maps BR1–BR13 to tasks; one track, no shared path; Execution mode PENDING |
+| review | – | codex:gpt-6-luna high | 87b01809f | DESIGN+PLAN r1 | 0 | `REVISE`: F1 medium (second-track twins) accepted, fixed in `b0f0708a0`; `docs/reviews/2026-11-29-team-flow-handoff-plan-r1.md` |
+| review | – | codex:gpt-6-luna high | b0f0708a0 | DESIGN+PLAN r2 (delta) | 0 | `APPROVED`, no findings; `docs/reviews/2026-11-29-team-flow-handoff-plan-r2.md` |
