@@ -33,14 +33,17 @@ export function MonthPicker({
         "Juli", "Agustus", "September", "Oktober", "November", "Desember"
     ];
 
+    const [open, setOpen] = React.useState(false);
+
     const handleMonthClick = (monthIndex: number) => {
         onChange({ month: monthIndex + 1, year: viewYear });
+        setOpen(false);
     };
 
     const selectedDate = value ? setYear(setMonth(new Date(), value.month - 1), value.year) : null;
 
     return (
-        <Popover>
+        <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <Button
                     variant={"outline"}
