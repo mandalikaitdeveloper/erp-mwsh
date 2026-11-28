@@ -9,8 +9,9 @@ No fix before the cause is known. A guess that makes the symptom go away usually
 
 ## 1. Branch
 
-On `main`: run `start-feature` steps 0–3. They create `bugfix/<short-name>`, or `hotfix/<short-name>`
-from `main` for a production emergency, before the first commit. Inside `feature-execute`, stay on the
+On `main` or `staging`: run `start-feature` steps 0–3. They create `bugfix/<short-name>` from
+`staging`, or `hotfix/<short-name>` from `main` for a production emergency, before the first
+commit. A merged hotfix needs a back-merge PR from `main` into `staging` (flow §2.0.1). Inside `feature-execute`, stay on the
 plan's branch and run §2–§6 only. Skip §7–§8: the task's `Verification` and the track gates cover
 the fix, and the ledger row holds the root cause (flow §8). The plan is approved there, so §3
 writes the failing test on the branch.
@@ -144,8 +145,8 @@ this order:
    No finding is a valid result; say what was checked. A fix that changes production source
    under `apps/api/src/` or `apps/web/src/` also needs the security evidence file that
    `bun run check:security` reads (`feature-execute` §4 step 1 gives the path and the
-   required lines). Commit source and evidence before scanning (L158). Fetch `origin/main`,
-   then run `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
+   required lines). Commit source and evidence before scanning (L158). Run `git fetch origin main staging`,
+   then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
    Record its output in the evidence file and, in a `bug-fix` job (bugfix or hotfix), the bug report's `Security:` line.
    Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.
    If it fails or prints a different line, fix the cause, commit, and repeat from the scan.

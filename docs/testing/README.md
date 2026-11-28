@@ -41,8 +41,8 @@ pg_isready && redis-cli ping
 bun run check:bun
 bun run check:workflow
 bun run check:parity
-git fetch origin main
-bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
+git fetch origin main staging
+bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
 bun run test:scripts
 bunx turbo run gate                            # conventions + arch + typecheck per package (+ web logic, shared tests)
 

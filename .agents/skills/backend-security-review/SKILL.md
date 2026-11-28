@@ -31,12 +31,12 @@ grep -nE '\.(get|post|put|patch|delete)\(' apps/api/src/modules/application/<mod
 grep -n '\.route(' apps/api/src/modules/application/<module>/**/*.route.ts
 ```
 
-For inline work, fetch `origin/main` and run
-`bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
+For inline work, run `git fetch origin main staging`, then
+`bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
 Under the `orchestrator`, skip that scan in the worker; O7 runs it and checks the evidence.
 
-`check:security` sees committed changes only. Fetch `origin/main` before calculating the merge
-base when main may have advanced. On uncommitted work, read the BSEC rules below by hand.
+`check:security` sees committed changes only. Fetch `origin/main` and `origin/staging` before calculating
+the merge base when the PR base may have advanced. On uncommitted work, read the BSEC rules below by hand.
 
 ## Checklist
 
@@ -251,7 +251,7 @@ Status: PASS
 ```
 
 Commit source and evidence before scanning (L158). For inline work, scan the merge base of
-`origin/main` and `HEAD`. Put the output in `Re-review:` and, in a `bug-fix` job (bugfix or
+the PR base (`bun scripts/base-branch.ts`) and `HEAD`. Put the output in `Re-review:` and, in a `bug-fix` job (bugfix or
 hotfix), in the bug report's `Security:` line. Commit the evidence update and rerun the scan.
 Stop when it prints the same PASS line. If it fails or differs, fix, commit, and repeat. Under
 the `orchestrator`, the worker commits source and evidence; O7 runs the scan and records its

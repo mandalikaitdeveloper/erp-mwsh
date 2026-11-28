@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, normalize, relative } from "node:path";
 
+import { defaultDiffBase } from "./base-branch";
+
 export type SecurityScope = "backend" | "frontend";
 
 export type SecurityFinding = {
@@ -308,9 +310,10 @@ function argument(args: readonly string[], name: string): string | undefined {
 }
 
 export async function runSecurityQuality(root: string, args: readonly string[] = process.argv.slice(2)): Promise<number> {
-    const configuredBase = argument(args, "--base") ?? process.env.GITHUB_BASE_SHA ?? "main";
-    const base = /^0+$/.test(configuredBase) ? "HEAD^" : configuredBase;
     const head = argument(args, "--head") ?? process.env.GITHUB_SHA ?? "HEAD";
+    // Local default: the merge base with the PR base of this branch (flow §2.0.1).
+    const configuredBase = argument(args, "--base") ?? process.env.GITHUB_BASE_SHA ?? defaultDiffBase(head, root) ?? "main";
+    const base = /^0+$/.test(configuredBase) ? "HEAD^" : configuredBase;
     let files: string[];
     try {
         files = changedFiles(root, base, head);

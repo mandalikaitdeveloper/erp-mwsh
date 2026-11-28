@@ -9,9 +9,9 @@ description: Use when starting any job in this repo — new feature, bug fix, ho
 (`docs/ai-development-flow.md` §2.0): `feature/`, `bugfix/`, `hotfix/`, `refactor/`, `chore/`,
 or `docs/`.
 
-Module docs or a plan committed on `main` get tangled with the PR later. Create the branch first,
-then design. The branch model is trunk-based: `main` only. If the task names a different base
-(for example a future `dev` branch), follow that instruction and say so.
+Module docs or a plan committed on `main` or `staging` get tangled with the PR later. Create the
+branch first, then design. Branch model (flow §2.0.1): every job branch starts from `staging`,
+except `hotfix/`, which starts from `main`. `bun scripts/base-branch.ts --branch <name>` prints the base.
 
 ## Flowchart
 
@@ -21,7 +21,7 @@ digraph start_feature {
     "Branch has a §2.0 prefix?" [shape=diamond];
     "Another agent in this checkout?" [shape=diamond];
     "Create a worktree" [shape=box];
-    "Update main, create branch" [shape=box];
+    "Update base, create branch" [shape=box];
     "Job?" [shape=diamond];
     "Step 4: run shape + roster" [shape=box];
     "feature-discovery, Ready stop" [shape=box];
@@ -33,9 +33,9 @@ digraph start_feature {
     "Branch has a §2.0 prefix?" -> "Job?" [label="yes"];
     "Branch has a §2.0 prefix?" -> "Another agent in this checkout?" [label="no"];
     "Another agent in this checkout?" -> "Create a worktree" [label="yes"];
-    "Another agent in this checkout?" -> "Update main, create branch" [label="no"];
+    "Another agent in this checkout?" -> "Update base, create branch" [label="no"];
     "Create a worktree" -> "Job?";
-    "Update main, create branch" -> "Job?";
+    "Update base, create branch" -> "Job?";
     "Job?" -> "Step 4: run shape + roster" [label="any job on Standard or Full"];
     "Job?" -> "bug-fix" [label="bugfix, hotfix"];
     "Job?" -> "Plan mini, Plan stop, edit, verify" [label="Fast feature, Fast refactor, chore, docs"];
@@ -108,20 +108,22 @@ git status --short
 **Step 2A — Already on a branch with a §2.0 prefix:** go to step 4 (or the entry of step 0).
 Do not create a new branch.
 
-**Step 2B — On `main` or on another branch:** stop and create the branch first.
+**Step 2B — On `main`, `staging`, or another branch:** stop and create the branch first.
+`<base>` is `staging`, or `main` for a `hotfix/` branch (flow §2.0.1).
 
 - If another agent session works in this checkout, do not switch its branch. Create a separate
   worktree (`docs/ai-development-flow.md` §6.1 and §6.4), then run the worktree setup below:
 
   ```bash
-  git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> main
+  git fetch origin <base>
+  git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> origin/<base>
   ```
 
-- Otherwise, update `main` and branch from it:
+- Otherwise, update `<base>` and branch from it:
 
   ```bash
-  git switch main
-  git pull origin main
+  git switch <base>
+  git pull origin <base>
   git switch -c <prefix>/<short-name>    # prefix from step 0
   ```
 

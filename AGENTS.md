@@ -171,8 +171,9 @@ section is the short form. The repo does not use the `superpowers` plugin for it
 Before any edit, detect the job type and say it in one line (`start-feature` step 0). The table
 in `docs/ai-development-flow.md` §2.0 is the single source: branch prefix (`feature/`,
 `bugfix/`, `hotfix/` from `main`, `refactor/`, `chore/`, `docs/`), entry skill, tier, and
-reviewer. The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard trigger
-escalates its tier, not its branch. A `docs` or `chore` change to skills, agent docs, agent
+reviewer. Every job branch except `hotfix/` starts from `staging` and targets `staging`
+(flow §2.0.1). The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard
+trigger escalates its tier, not its branch. A `docs` or `chore` change to skills, agent docs, agent
 settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/` needs a reviewer of another model family.
 
 ### Team mode
@@ -204,7 +205,7 @@ Standard: one track and one module. Full: anything bigger (flow §2). Before pro
 read `docs/product-context.md`. Before UI work, read `docs/DESIGN.md`.
 
 1. **Branch and roster.** `start-feature`: job type, branch, run shape, roster, executor per
-   track, positions. Never commit to `main`. Parallel agents use separate worktrees.
+   track, positions. Never commit to `main` or `staging`. Parallel agents use separate worktrees.
 2. **Discovery.** `feature-discovery`: sourced research, BR and AC rows, question rounds, then
    the **Ready** stop.
 3. **Design.** `feature-design` writes `docs/modules/<module>/` (`ui.md` first with screens;
@@ -218,7 +219,8 @@ read `docs/product-context.md`. Before UI work, read `docs/DESIGN.md`.
 7. **Gates.** Security review in the building session, CODE review by another model family. The
    gates fix and loop; they stop only for a blocker of flow §5. Team mode adds the QA final review.
 8. **Verify** with `backend-verify` / `frontend-verify` once on the final commit, then `branch-finish`.
-9. **Merge** (the user, the end stop). Check `POLICY.md` → Manual merge rule first.
+9. **Merge** into `staging` (the user, the end stop). Check `POLICY.md` → Manual merge rule first.
+   A release PR from `staging` into `main` follows QA on the staging server (flow §2.0.1).
 
 Explicit user instructions to skip the module docs or the plan take precedence. Do not recreate
 those phases. `feature-execute` and `feature-context-load` need a plan.
@@ -335,8 +337,8 @@ bun run --cwd packages/shared gate                  # when the contract changed
 bun run --cwd apps/api test                         # parallel workers (ADR 0011); needs .env.test and test Redis 6380
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
 bun scripts/check-parity.ts --strict                # Prisma enums ↔ @erp/shared, BE ↔ FE modules (as CI)
-git fetch origin main
-bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD  # security scan + evidence file
+git fetch origin main staging
+bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD  # security scan + evidence file
 bun run check:audit                                 # when dependencies changed (bun audit + recorded ignores)
 ```
 
@@ -351,8 +353,8 @@ All green, with output seen in this session (details in `frontend-verify`):
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate   # conventions + arch + typecheck + logic tests (L067)
 bun run --cwd apps/web test:ui     # component tests (CI job frontend-ui)
 bun run --cwd apps/web build       # when routes, config, or dependencies changed
-git fetch origin main
-bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
+git fetch origin main staging
+bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
 bun run check:audit                # when dependencies changed (bun audit + recorded ignores)
 ```
 
@@ -448,6 +450,7 @@ keeps no local wire mirror (`docs/architecture/0001-stack.md`).
 Decided: background jobs use **Redis + BullMQ** in a separate worker process
 (`docs/architecture/0003-jobs.md`).
 
-Decided: trunk-based branching, `main` only. `dev` and `staging` branches do not exist. If one
-is added later, extend `docs/ai-development-flow.md` §2.0 and `scripts/check-protected-branch.ts`
-first.
+Decided: two long-lived branches, `staging` (staging server) and `main` (production). Job
+branches target `staging`; only the release PR and `hotfix/*` target `main`
+(`docs/ai-development-flow.md` §2.0.1, `scripts/base-branch.ts`, `scripts/check-protected-branch.ts`).
+A `dev` branch does not exist.
