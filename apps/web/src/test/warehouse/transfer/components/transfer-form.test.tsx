@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -13,7 +14,7 @@ const requestSend = vi.fn();
 const prepare = vi.fn();
 const navigate = vi.fn();
 const state = vi.hoisted(() => ({ preparePending: false, requestPending: false, rejected: false, approvedAfterReject: false, detailError: false, status: "PACKING_LIST" }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => state.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: { slug: "trf-a", document_number: "TRF-001", version: 4, entity_type: "FG", status: state.status, source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 3 }], timeline: state.rejected ? [{ action: "REJECT_SEND", reason: "Jumlah perlu diperbaiki", actor: { name: "Supervisor" }, created_at: "2026-01-01T00:00:00Z" }, ...(state.approvedAfterReject ? [{ action: "APPROVE_SEND", reason: null, actor: { name: "Manager" }, created_at: "2026-01-02T00:00:00Z" }] : [])] : [] }, isPending: false, isError: false }),
