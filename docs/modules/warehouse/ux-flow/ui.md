@@ -222,7 +222,7 @@ Batal @muted | Tambah @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Field "Gudang Pemasok Utama" (Tambah Outlet only) | select of active `FINISH_GOODS` Warehouses (`name`), required | options → existing Warehouse option read of the Outlet form; save → `POST /api/app/outlet` with `primary_warehouse_slug` | `outlet:create` | AC30 |
+| Field "Gudang Pemasok Utama" (Tambah Outlet only) | select of active `FINISH_GOODS` Warehouses in the actor's Warehouse scope (`name`), required | options → existing Warehouse option read of the Outlet form; save → `POST /api/app/outlet` with `primary_warehouse_slug`; a Warehouse outside the scope answers 400 like a missing one (be security SEC-7) | `outlet:create` + a Warehouse read key (`warehouse:read` or a `warehouse:read:<slug>`; fe security F4) | AC30 |
 | "Ubah Outlet": supplier part | `supplies[]` sorted by `priority`: `warehouse_name` (link to `/warehouse/<slug>` for a holder of `warehouse:read`, else text), "Prioritas n", read only; the muted line "Gudang pemasok diatur di Detail Gudang, bagian Outlet yang Disuplai." | save → `PUT /api/app/outlet/:slug` without a supplier field | `outlet:update` | AC31, AC32 |
 | Outlet detail "Warehouse Pemasok (FG)" | `supplies[]` sorted by `priority`: name (link to `/warehouse/<slug>` with `warehouse:read`), "Prioritas n"; the same muted line | read → `GET /api/app/outlet/:slug` (existing) | `outlet:read` | AC32 |
 
