@@ -23,11 +23,11 @@ the agent docs, the flow, or `scripts/` changes, so the job needs no reviewer (f
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-28 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:opus-5-5
 - Code reviewer: none (docs job outside the reviewer paths of flow §2.0)
 - Review cap: 0
 - Finish: push + PR into `staging`; the user merges (user, 2026-11-28)
@@ -41,6 +41,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5-5 | `9f22e5cf4` → `90be32183` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | `lessons: ok (330 lessons: 10 active)` |
+| self-review ARC | T1 | claude:opus-5-5 | `90be32183` | branch-finish §1 checks | 0 | see PR body |
 
 ## Record
 
