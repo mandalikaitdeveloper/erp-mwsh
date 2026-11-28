@@ -63,13 +63,16 @@ export * from "@erp/shared/suppliers/supplier.schema";
   prodev projection, stock opname) stay as they are. New schemas use `Request<F><Action>Schema`.
 - DTO helpers: `z.input<>` for JSON Request DTOs; `z.infer<>` for Query, Param, and Response DTOs.
 - Read-only modules export only Query + Response. Do not export dead Request or Param schemas.
-- A paginated list returns `PaginatedResponse<Response<F>DTO, Query<F>DTO>` from `@erp/shared`.
-  No `ResponseList<F>Schema`.
-  - Target (decided 2026-11-29, not built): one `zPaginated(item, query)` helper in
-    `packages/shared/src/lib/` gives the runtime list schema (Google AIP-132 names one list
-    response per resource). Until the helper exists, the rule above holds.
-  - About 22 shared files hold a hand-written `Response<F>ListSchema` with `{ items, total, page }`.
-    They are known debt. Do not copy them into a new module.
+- A paged list response has one runtime schema, built by `zPaginated` from
+  `packages/shared/src/lib/paginated.ts` (ADR 0022, Google AIP-132):
+  `export const Response<F>ListSchema = zPaginated(Response<F>Schema, Query<F>Schema);` and
+  `export type Response<F>ListDTO = z.infer<typeof Response<F>ListSchema>;`.
+  - `zPaginated(item)` without a query gives `{ items, total, page, take }`; with a query it adds `query`.
+  - Extra fields use `.extend({ ... })`; a strict list adds `.strict()`; a take cap overrides `take`.
+  - Never write `{ items, total, page }` by hand, and never add a local paging helper. R014 fails
+    both. Its baseline holds only the four integration page envelopes (external contract, ADR 0022 §3).
+  - The name is `Response<F>ListSchema`, never `ResponseList<F>Schema`.
+  - A list without a runtime schema is typed `PaginatedResponse<Response<F>DTO, Query<F>DTO>`.
 - A non-paginated option or lookup returns an array of one shared item DTO. A projection gets its
   own `Response<F>OptionSchema` + DTO. No `{ items }` wrapper, no `…OptionListSchema`.
 - Param DTOs are used by the route only. Services take plain `string`/`number` ids.

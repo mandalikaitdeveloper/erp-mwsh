@@ -114,7 +114,7 @@ chose an autonomous run, so this session continues at each boundary and records 
 | T10 | fe | FE | rename | `apps/web/src/features/forecast/rm/note/rm-note.service.ts`, `apps/web/src/features/prodev/option.service.ts`, and any other `apps/web/src` hit of the AC6 grep (tests included) | `frontend-api-client`, `frontend-testing` | FA02 | `git grep -n "ResponseList[A-Z]\|ResponseRmNoteListHistory" -- apps/web` = 0; `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web test:logic` for the touched features | T7 (after T8, N3) |
 | T11 | fe | FE | self-review | `docs/reviews/2026-11-29-zpaginated-list-fe-security.md` | `frontend-security-review` | – | Security evidence file; ledger row `self-review FE` | T10 |
 | T12 | contract | ARC | alias removal | the shared files of T5–T6 with aliases and their shared schema tests (5 files of F4) | `backend-dev-flow` | H01 | AC6, AC9 greps = 0; shared gate; API build; both app typechecks | T9, T11 |
-| T13 | docs | ARC | records | `.agents/skills/backend-dev-flow/references/rules/api.md` (H01 list rule), `.agents/skills/backend-dev-flow/references/rules.md` (R014 row), `.agents/skills/frontend-api-client/SKILL.md` (list line), `docs/architecture/0022-…` → Accepted, `docs/architecture/README.md` | `module-documentation` | – | AC10; `git grep -n "not built" .agents/skills/backend-dev-flow` = 0 | T12 |
+| T13 | docs | ARC | records | `.agents/skills/backend-dev-flow/references/rules/api.md` (H01 list rule), `.agents/skills/backend-dev-flow/references/rules.md` (R014 row, H01 row), twins by grep (L350): `docs/conventions/check-conventions.md` (R014 row, shared gate line), `.agents/skills/backend-code-review/SKILL.md` (H01 row), `.agents/skills/frontend-api-client/SKILL.md` (list line), `docs/architecture/0022-…` → Accepted, `docs/architecture/README.md` | `module-documentation` | – | AC10; `git grep -n "not built" .agents/skills/backend-dev-flow` = 0 | T12 |
 | T14 | qa | QA | review | `docs/reviews/2026-11-29-zpaginated-list-code-*.md`, `docs/qa/2026-11-29-zpaginated-list.md` | `backend-code-review`, `frontend-code-review` | – | CODE review per track `APPROVED` (codex gpt-6-luna medium, slices ≤5 files); QA report: BB per AC (gate and test runs), WB per BR with `path:line` | T13 |
 | T15 | qa | QA | hand-off | – | none (hand-off) | – | `branch-finish`: full verify on the final commit, push, PR → `staging` (merge #550 first) | T14 |
 
@@ -145,8 +145,8 @@ chose an autonomous run, so this session continues at each boundary and records 
 - Team mode: team (`docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-29-zpaginated-list.md`
-- Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
+- Contract SHA: `e5c0292ce` (T7; aliases removed in `e75b97141`)
+- Fork SHA: n/a (be and fe ran in sequence in the main checkout, N3)
 - Base commit: `a224f7f69` (merge of `refactor/schema-baselines` `dc0940d17`, PR #553)
 - Environment per track: main checkout `.env` and `.env.test` (`flamboyan_test`); no other agent uses them during this run
 
@@ -165,3 +165,14 @@ chose an autonomous run, so this session continues at each boundary and records 
 | doc review | – | codex:gpt-6-luna medium | `d2a8acb8e` | PLAN r2 (delta) | APPROVED | `docs/reviews/2026-11-29-zpaginated-list-plan-r2.md` |
 | self-review ARC | T2 | claude:opus-5-5 | `d2a8acb8e` | plan checklist | – | Every task has an owner, skill, and a Verification that fails first; contract lock keeps both apps typechecking (N2); no file has two writers (N3); no endpoint without a consumer (no endpoint changes) |
 | start bundle | – | user | `a224f7f69` | autonomous approval 2026-11-29 | – | mode 1; executors: contract sonnet, be opencode deepseek high, fe haiku high |
+| build | T3 | claude:sonnet-5-5 (Orca `ctx_74b40810c1ae`) | `95d9cdbd7` → `a67939dcf` | `paginated.test.ts` fails first (missing module), then passes; shared gate | 0 | AC3, AC4 |
+| build | T4 | claude:sonnet-5-5 | `a67939dcf` → `60254063f` | R014 tests fail first; conventions tests; shared gate; real plant → `check:conventions` exit 1, reverted | 0 | baseline 43 rows (35 lists, 4 helpers, 4 integration). Deviation: `z.object(helper(...))` also flagged, so the 7 prodev lists have their own rows |
+| build | T5 | claude:sonnet-5-5 | `60254063f` → `ebb6d8d5d` | rows removed → gate exit 1; migrate; shared tests; shared gate | 0 | activity-log, forecast ×7, inventory ×4; aliases kept |
+| build | T6 | claude:sonnet-5-5 | `ebb6d8d5d` → `0cb6d21e5` | same pattern | 0 | item ×2, outlet ×2, prodev ×7, purchase ×3; 4 local helpers deleted |
+| build | T7 | claude:sonnet-5-5 | `0cb6d21e5` → `e5c0292ce` | same pattern; API build; turbo typecheck api+web; parity; `test:scripts` | 0 | baseline = 4 integration rows. T7 amended once before any push (fixture names for the AC9 grep). Contract lock |
+| build | T8 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca `ctx_581a72ab498b`; effort flag not supported by Orca for OpenCode) | `e5c0292ce` → `fc857d4d6` | AC6 grep (apps/api); API typecheck; API conventions; `apps/api test src/test/prodev src/test/forecast/rm` | 0 | 16 files, names only (checked by the orchestrator with a rename-normalized diff); 946 pass |
+| self-review BE | T9 | opencode:deepseek | `fc857d4d6` → `c60793c4a` | security evidence | PASS | `docs/reviews/2026-11-29-zpaginated-list-be-security.md` |
+| build | T10 | claude:haiku (Orca `ctx_6d74ea0b1fa8`; Orca refused effort `high` for haiku, default effort) | `c60793c4a` → `d3ace22dd` | AC6 grep (apps/web); web typecheck; `test:logic src/test/prodev src/test/forecast` | 0 | 2 services, type names only (read by the orchestrator); 956 pass |
+| self-review FE | T11 | claude:haiku | `d3ace22dd` → `9904b3e79` | security evidence | PASS | `docs/reviews/2026-11-29-zpaginated-list-fe-security.md` |
+| build | T12 | claude:sonnet-5-5 (Orca `ctx_e78ac670b913`, follow-up) | `9904b3e79` → `e75b97141` | AC6 and AC9 greps; shared gate (2227 pass); API build; turbo typecheck api+web | 0 | 18 alias lines removed |
+| records | T13 | claude:opus-5-5 | `e75b97141` → records commit | twin grep (L350): `not built`, `ResponseList<F>`, `PaginatedResponse`, H01 rows | 0 | H01 list rule required; R014 rows; code-review H01 row; FE api-client list line; ADR 0022 Accepted |

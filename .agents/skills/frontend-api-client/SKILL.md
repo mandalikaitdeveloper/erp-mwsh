@@ -32,7 +32,8 @@ Full source patterns of every file above: `references/client.md`.
 3. Shared schema missing or wrong → stop. The backend owner changes the contract first
    (`backend-endpoint`, `backend-module`, flow §6.2 contract lock).
 4. Import the DTO types you need: `ResponseXDTO`, `RequestXDTO`, `QueryXDTO`, and
-   `PaginatedResponse` from `@erp/shared`.
+   `PaginatedResponse` from `@erp/shared`. A list with a runtime schema exports
+   `Response<F>ListSchema` + `Response<F>ListDTO` (built by `zPaginated`); use that DTO.
 
 Never write an interface or `z.object` that copies a wire shape (FT02, F005). Never re-export a
 shared schema from a local file. `src/lib/api-client.ts` exports a typed Hono client
@@ -71,7 +72,8 @@ export const detail = (id: number): Promise<ResponseChargeCategoryDTO> => apiFet
 
 Rules:
 - One function per endpoint. One line each. No try/catch: errors bubble to the hook (FD03).
-- Explicit return type on every function (FT09, FD02). A list returns `PaginatedResponse`.
+- Explicit return type on every function (FT09, FD02). A list returns its `Response<F>ListDTO`, or
+  `PaginatedResponse` when the list has no runtime schema.
   A non-paged option list returns the shared `ResponseXOptionDTO[]`.
 - Ids are raw `string` / `number`. Never import `ParamXSchema` / `ParamXDTO` (FD01).
 - Derivative types stay inline: `body: Partial<Omit<RequestXDTO, "status">>`. Never
