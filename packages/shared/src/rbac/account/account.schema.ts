@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 
 // Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
 export const QueryRbacAccountFieldsSchema = z.object({
@@ -31,11 +32,5 @@ export const ResponseRbacAccountSchema = z.object({
 });
 export type ResponseRbacAccountDTO = z.infer<typeof ResponseRbacAccountSchema>;
 
-export const ResponseRbacAccountListSchema = z.object({
-  items: z.array(ResponseRbacAccountSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryRbacAccountFieldsSchema.partial(),
-});
+export const ResponseRbacAccountListSchema = zPaginated(ResponseRbacAccountSchema, QueryRbacAccountFieldsSchema.partial());
 export type ResponseRbacAccountListDTO = z.infer<typeof ResponseRbacAccountListSchema>;

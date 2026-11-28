@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import {
   QCIssueCorrectionKindEnumSchema,
   QCIssuePurposeEnumSchema,
@@ -218,13 +219,7 @@ export type QueryQCIssueDTO = z.infer<typeof QueryQCIssueSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────
 // The list endpoint returns PaginatedResponse<ResponseQCIssueDTO, QueryQCIssueDTO>.
-export const ResponseQCIssueListSchema = z.object({
-  items: z.array(ResponseQCIssueSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryQCIssueSchema,
-});
+export const ResponseQCIssueListSchema = zPaginated(ResponseQCIssueSchema, QueryQCIssueSchema);
 export type ResponseQCIssueListDTO = z.infer<typeof ResponseQCIssueListSchema>;
 
 // event_slug: return or settlement slug on the event reverse routes.

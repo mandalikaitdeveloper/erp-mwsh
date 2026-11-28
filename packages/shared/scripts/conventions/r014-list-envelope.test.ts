@@ -81,20 +81,20 @@ test("R014 flags an exported function that returns an object literal with the en
 test("R014 flags a spread helper next to items, on the list and on the helper", () => {
   const messages = check({
     [SCHEMA]: `
-      const pageInfo = { total: z.number(), page: z.number(), take: z.number() };
-      export const ResponseAListSchema = z.object({ items: z.array(A), ...pageInfo }).strict();`,
+      const pagingFields = { total: z.number(), page: z.number(), take: z.number() };
+      export const ResponseAListSchema = z.object({ items: z.array(A), ...pagingFields }).strict();`,
   });
   expect(messages).toHaveLength(2);
   expect(messages.some((message) => message.includes("ResponseAListSchema"))).toBe(true);
-  expect(messages.some((message) => message.includes("'pageInfo' is a local paging helper"))).toBe(true);
+  expect(messages.some((message) => message.includes("'pagingFields' is a local paging helper"))).toBe(true);
 });
 
 test("R014 flags a spread helper that holds the echoed query too", () => {
   const messages = check({
     [SCHEMA]: `
-      const recipePaginationFields = { total: z.number(), page: z.number(), take: z.number(), query: Q };
-      export const ResponseAListSchema = z.object({ ...recipePaginationFields, items: z.array(A) });
-      export const ResponseBListSchema = z.object({ ...recipePaginationFields, items: z.array(B) });`,
+      const pagingWithQuery = { total: z.number(), page: z.number(), take: z.number(), query: Q };
+      export const ResponseAListSchema = z.object({ ...pagingWithQuery, items: z.array(A) });
+      export const ResponseBListSchema = z.object({ ...pagingWithQuery, items: z.array(B) });`,
   });
   expect(messages).toHaveLength(3);
 });
@@ -180,10 +180,11 @@ test("R014 flags a baseline entry that no longer matches a hit (stale entry)", (
   expect(messages[0]).toContain("r014-baseline.ts");
 });
 
-test("R014 baseline rows carry a reason, and only integration rows are permanent exceptions", () => {
+test("R014 baseline holds only the 4 integration page envelopes, each with a reason (AC1, AC8)", () => {
+  expect(R014_BASELINE).toHaveLength(4);
   for (const entry of R014_BASELINE) {
-    expect(entry.reason.length).toBeGreaterThan(10);
-    expect(entry.file.startsWith("packages/shared/src/")).toBe(true);
+    expect(entry.file.startsWith("packages/shared/src/integration/")).toBe(true);
+    expect(entry.reason).toContain("Permanent exception");
   }
 });
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { zPaginated } from "../../lib/paginated.js";
 import {
   QCApprovalDecisionEnumSchema,
   QCApprovalStageEnumSchema,
@@ -193,13 +194,7 @@ export type QueryQCHandoverDTO = z.infer<typeof QueryQCHandoverSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────
 // The list endpoint returns PaginatedResponse<ResponseQCHandoverDTO, QueryQCHandoverDTO>.
-export const ResponseQCHandoverListSchema = z.object({
-  items: z.array(ResponseQCHandoverSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-  query: QueryQCHandoverSchema,
-});
+export const ResponseQCHandoverListSchema = zPaginated(ResponseQCHandoverSchema, QueryQCHandoverSchema);
 export type ResponseQCHandoverListDTO = z.infer<typeof ResponseQCHandoverListSchema>;
 
 export const ParamQCHandoverSchema = z.object({
