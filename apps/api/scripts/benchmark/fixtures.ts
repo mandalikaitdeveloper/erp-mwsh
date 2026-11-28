@@ -18,8 +18,12 @@ export const BATCH_SIZE = 250_000;
 /** Ids from this value up belong to rows that flows write, not to the fixture. */
 export const FIXTURE_ID_LIMIT = 1_000_000_000;
 export const BENCH_ACCOUNT_EMAIL = "bench-runner@test.local";
-/** The keys of the four flows (BR9): activity log list, FG stock list and summary, adjust. */
-export const BENCH_PERMISSIONS = ["activity_log:read", "inventory:fg-stock:read", "inventory:fg-stock:write"] as const;
+/** The keys of the measured flows: phase 1 (BR9) and phase 2 (ADR 0020 §2, §3). */
+export const BENCH_PERMISSIONS = [
+    "activity_log:read", "inventory:fg-stock:read", "inventory:fg-stock:write",
+    "inventory:fg:read", "forecast:read", "inventory:fg-issuance:read", "inventory:fg-issuance:import",
+    "outlet:sales:read", "outlet:sales:upload",
+] as const;
 export const ROW_STEP_SECONDS = 6;
 const ROLE_PREFIX = "bench";
 const SKEW_POWER = 7;

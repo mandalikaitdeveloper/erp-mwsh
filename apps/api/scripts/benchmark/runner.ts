@@ -10,7 +10,10 @@ import { Client, Pool } from "pg";
 import {
     BENCH_PERMISSIONS, countFixtureRows, FIXTURE_ID_LIMIT, type FixtureCounts, type LoadResult,
 } from "./fixtures.js";
-import { buildCases, DEEPEST_ACTIVITY_PAGE, TAKE, type FlowCase, type FlowId, type PlannedRequest } from "./flows.js";
+import {
+    buildCases, caseContext, DEEPEST_ACTIVITY_PAGE, LIST_WINDOW_ROWS, TAKE, type FlowCase, type FlowId, type PlannedRequest,
+} from "./flows.js";
+import { requireOwnedOutletStorage } from "./outlet-storage.js";
 import { requireGuardedTarget, type BenchTarget } from "./guard.js";
 import { summarizeLatencies } from "./stats.js";
 import type { Transport } from "./transport.js";
@@ -372,14 +375,26 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
     };
 
     try {
-        const allCases = options.cases ?? buildCases({ fg_count: fixtures.fg_count, hot: fixtures.hot, current_month: fixtures.current_month });
+        const allCases = options.cases ?? buildCases(caseContext(fixtures));
         const cases = selectCases(allCases, options.only);
+        // BR1: an outlet case runs only on the storage that this run owns.
+        if (cases.some((flowCase) => flowCase.flow.startsWith("outlet-"))) requireOwnedOutletStorage();
         const stored = await countFixtureRows(pool);
 
         const deepest = await send({ method: "GET", path: `/api/app/activity-logs?take=${TAKE}&page=${DEEPEST_ACTIVITY_PAGE}` });
         const beyond = await send({ method: "GET", path: `/api/app/activity-logs?take=${TAKE}&page=${DEEPEST_ACTIVITY_PAGE + 1}` });
         addCheck("AC6-window", `Page ${DEEPEST_ACTIVITY_PAGE} at take=${TAKE} returns 200 and page ${DEEPEST_ACTIVITY_PAGE + 1} returns 422`,
             deepest.status === 200 && beyond.status === 422, `page ${DEEPEST_ACTIVITY_PAGE}: ${deepest.status}, page ${DEEPEST_ACTIVITY_PAGE + 1}: ${beyond.status}`);
+
+        const rekapLast = cases.find((c) => c.id === "issuance-report:rekap-last");
+        if (rekapLast) {
+            // AC5: the page after the list window is refused with the route's validation status (400).
+            const beyondPage = LIST_WINDOW_ROWS / TAKE + 1;
+            const beyondPath = rekapLast.request(0).path.replace(/page=\d+/, `page=${beyondPage}`);
+            const beyondRekap = await send({ method: "GET", path: beyondPath });
+            addCheck("AC5-rekap-window", `Rekap page ${beyondPage} at take=${TAKE} (beyond the list window) returns 400`,
+                beyondRekap.status === 400, `page ${beyondPage}: ${beyondRekap.status}`);
+        }
 
         // AC7: parallel postings on the hot item, each with its own key.
         // The integrity run always posts on the hot item, also when --cases leaves the write flow out.

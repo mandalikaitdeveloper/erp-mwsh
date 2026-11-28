@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 const PREFIX = "bench-outlet-";
+/** Directories that this process created and has not restored yet. */
+const owned = new Set<string>();
 
 export type OwnedOutletStorage = { dir: string; restore: () => Promise<void> };
 
@@ -18,15 +20,25 @@ export async function assertEmptyOwnedDirectory(dir: string): Promise<void> {
     if (entries.length > 0) throw new Error(`The benchmark outlet storage ${dir} is not empty; stop before any write`);
 }
 
+/** Throws unless `OUTLET_JSON_STORAGE_DIR` points at a directory this run owns (BR1). Outlet flows call it before any request. */
+export function requireOwnedOutletStorage(): void {
+    const current = process.env.OUTLET_JSON_STORAGE_DIR;
+    if (!current || !owned.has(current)) {
+        throw new Error("The outlet flows need the owned outlet storage of this run (createOwnedOutletStorage, ADR 0020 §4)");
+    }
+}
+
 export async function createOwnedOutletStorage(): Promise<OwnedOutletStorage> {
     const root = resolve(tmpdir());
     const dir = await mkdtemp(join(root, PREFIX));
     await assertEmptyOwnedDirectory(dir);
     const previous = process.env.OUTLET_JSON_STORAGE_DIR;
     process.env.OUTLET_JSON_STORAGE_DIR = dir;
+    owned.add(dir);
     return {
         dir,
         restore: async () => {
+            owned.delete(dir);
             if (previous === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
             else process.env.OUTLET_JSON_STORAGE_DIR = previous;
             // Remove only the directory this run created.

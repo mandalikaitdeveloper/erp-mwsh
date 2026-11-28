@@ -53,20 +53,27 @@ export const VPS_PROFILE_VALUES: Record<string, string> = {
     shared_buffers: "1GB", effective_cache_size: "4GB", work_mem: "8MB", maintenance_work_mem: "256MB",
     max_worker_processes: "2", max_parallel_workers: "2", max_parallel_workers_per_gather: "1", log_lock_waits: "on",
 };
-const BENCH_TABLES = ["logging_activities", "stock_movements", "fg_stocks"] as const;
+const BENCH_TABLES = ["logging_activities", "stock_movements", "fg_stocks", "fg_issuances"] as const;
 
 const FLOW_TITLES: Record<FlowId, string> = {
     "activity-log": "Activity log list",
     "stock-write": "Parallel stock posting",
     "fg-stock-read": "FG stock list and summary",
     "idempotency-replay": "Idempotency replay lookup",
+    "fg-detail": "FG detail (control)",
+    "issuance-report": "FG issuance reports",
+    "outlet-grid": "Outlet SALES grid",
 };
-const FLOW_ORDER: FlowId[] = ["activity-log", "stock-write", "fg-stock-read", "idempotency-replay"];
+const FLOW_ORDER: FlowId[] = ["activity-log", "stock-write", "fg-stock-read", "idempotency-replay", "fg-detail", "issuance-report", "outlet-grid"];
 const FLOW_TABLES: Record<FlowId, string[]> = {
     "activity-log": ["logging_activities"],
     "stock-write": ["stock_movements", "fg_stocks"],
     "fg-stock-read": ["fg_stocks"],
     "idempotency-replay": ["stock_movements"],
+    // The detail control and the outlet grid read no fixture table that grows with the size step.
+    "fg-detail": [],
+    "issuance-report": ["fg_issuances"],
+    "outlet-grid": [],
 };
 
 const num = (value: number): string => value.toLocaleString("en-US");
@@ -225,7 +232,8 @@ function levelRow(flowCase: CaseResult, level: LevelResult): string[] {
 function renderFlowSize(record: RunRecord, flow: FlowId): string {
     const { run } = record;
     const cases = run.cases.filter((flowCase) => flowCase.flow === flow);
-    const stored = FLOW_TABLES[flow].map((name) => `${name}: ${num((run.stored as Record<string, number | undefined>)[name] ?? 0)}`).join("; ");
+    const stored = FLOW_TABLES[flow].map((name) => `${name}: ${num((run.stored as Record<string, number | undefined>)[name] ?? 0)}`).join("; ")
+        || na("the flow reads no fixture table that grows with the size step");
     const facts = cases.map((flowCase) => {
         const numbers = numbersOf(record, flowCase.case);
         const cold = flowCase.cold_ms !== null ? fixed(flowCase.cold_ms) : na(flowCase.cold_note ?? "write flow, no cold run");

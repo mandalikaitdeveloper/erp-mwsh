@@ -292,14 +292,14 @@ describe("collectEnvironment", () => {
     });
     afterAll(async () => { await pool.end(); });
 
-    test("reads the version, the settings, and the indexes of the three tables from the server", async () => {
+    test("reads the version, the settings, and the indexes of the four fixture tables from the server", async () => {
         const info = await collectEnvironment(pool);
 
         expect(info.postgres_version).toContain("PostgreSQL");
         for (const name of ["shared_buffers", "work_mem", "max_parallel_workers", "effective_cache_size"]) expect(info.settings[name]).toBeDefined();
         expect(info.hardware.cpu_cores).toBeGreaterThan(0);
         const tables = new Set(info.indexes.map((index) => index.table));
-        expect(tables).toEqual(new Set(["logging_activities", "stock_movements", "fg_stocks"]));
+        expect(tables).toEqual(new Set(["logging_activities", "stock_movements", "fg_stocks", "fg_issuances"]));
     });
 });
 
