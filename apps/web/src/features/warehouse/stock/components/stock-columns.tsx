@@ -97,10 +97,10 @@ export function getWarehouseStockColumns(props: {
         qtyColumn({ id: "total_qty", label: "TOTAL", sortKey: "total_qty", read: (r) => r.total_qty, strong: true, ...sort }),
         {
             id: "updated_at",
-            meta: { label: "UPDATE TERAKHIR" },
+            meta: { label: "DIPERBARUI" },
             header: () => (
                 <SortableHeader
-                    label="UPDATE TERAKHIR"
+                    label="DIPERBARUI"
                     sortKey="updated_at"
                     activeSortBy={props.sortBy}
                     activeSortOrder={props.sortOrder}

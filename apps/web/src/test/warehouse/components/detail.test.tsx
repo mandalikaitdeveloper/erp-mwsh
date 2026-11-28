@@ -64,6 +64,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
+import type { WarehouseDetailTab } from "@/features/warehouse/warehouse-detail-tabs";
 
 const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     slug: "gudang-pusat",
@@ -83,7 +84,9 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
 
 const STOCK_QUERY: QueryWarehouseStockDTO = { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" };
 
-function renderDetail(warehouse: ResponseWarehouseDTO) {
+const onTabChange = vi.fn();
+
+function renderDetail(warehouse: ResponseWarehouseDTO, tab?: WarehouseDetailTab) {
     vi.mocked(warehouseService.detail).mockResolvedValue(warehouse);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const Wrapper = ({ children }: { children: ReactNode }) => (
@@ -91,7 +94,7 @@ function renderDetail(warehouse: ResponseWarehouseDTO) {
     );
     return render(
         <Wrapper>
-            <WarehouseDetail slug={warehouse.slug} query={STOCK_QUERY} navigate={vi.fn()} />
+            <WarehouseDetail slug={warehouse.slug} query={STOCK_QUERY} navigate={vi.fn()} tab={tab} onTabChange={onTabChange} />
         </Wrapper>,
     );
 }
@@ -100,6 +103,7 @@ beforeEach(() => {
     vi.mocked(warehouseService.detail).mockReset();
     perms.held = null;
     sectionProps.last = null;
+    onTabChange.mockReset();
     transferList.mockReset().mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {}, group_counts: { draft: 0, preparing: 0, pending_approval: 0, ready_to_send: 0, in_transit: 0, completed: 0, cancelled: 0 } });
 });
 
@@ -110,17 +114,50 @@ afterEach(() => {
 describe("WarehouseDetail", () => {
     it("sets the breadcrumb title to the Warehouse name (QA Q9)", async () => {
         renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
         expect(pageTitle.last).toBe("Detail Gudang — Gudang Pusat");
     });
 
-    it("renders warehouse fields and empty outlets state", async () => {
-        renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+    it("renders the header key facts and one tab per section, Stok first", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2 });
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
         expect(screen.getByText("gudang-pusat")).toBeDefined();
-        expect(screen.getByText(/belum menyuplai outlet manapun/i)).toBeDefined();
-        expect(screen.getByText("Transfer Stok")).toBeDefined();
-        expect(screen.getByRole("link", { name: "Buat Transfer Stok" })).toBeDefined();
+        expect(screen.getByText("Aktif")).toBeDefined();
+        expect(screen.getByText("Peran Stok")).toBeDefined();
+        expect(screen.getByText("Standard")).toBeDefined();
+        expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Stok", "Transfer Stok", "Jaringan Pasokan", "Informasi"]);
+        expect(screen.getByRole("tab", { name: "Stok" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByTestId("stock-section")).toBeDefined();
+    });
+
+    it("asks the route to change the tab when the user selects one", async () => {
+        renderDetail(BASE_WAREHOUSE);
+        const tab = await screen.findByRole("tab", { name: "Informasi" });
+        fireEvent.mouseDown(tab);
+        expect(onTabChange).toHaveBeenCalledWith("info");
+    });
+
+    it("falls back to the first visible tab when the URL tab is hidden", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" }, "transfer");
+        expect(await screen.findByTestId("stock-section")).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Transfer Stok" })).toBeNull();
+    });
+
+    it("shows location and record history on the Informasi tab", async () => {
+        renderDetail(BASE_WAREHOUSE, "info");
+        expect(await screen.findByText("Jl. Industri No. 1")).toBeDefined();
+        expect(screen.getByText("-6.2088, 106.8456")).toBeDefined();
+        expect(screen.getByText("admin@erp.local")).toBeDefined();
+    });
+
+    it("shows the empty outlet group on the Jaringan Pasokan tab", async () => {
+        renderDetail(BASE_WAREHOUSE, "network");
+        expect(await screen.findByText("Gudang ini belum menyuplai outlet.")).toBeDefined();
+    });
+
+    it("links Buat Transfer Stok with the Warehouse as the source", async () => {
+        renderDetail(BASE_WAREHOUSE, "transfer");
+        expect(await screen.findByRole("link", { name: "Buat Transfer Stok" })).toBeDefined();
         expect(screen.getByRole("link", { name: "Buat Transfer Stok" }).getAttribute("href")).toBe("/warehouse/transfer/new");
         expect(screen.getByRole("link", { name: "Buat Transfer Stok" }).getAttribute("data-search")).toBe('{"source":"gudang-pusat"}');
     });
@@ -138,28 +175,26 @@ describe("WarehouseDetail", () => {
                     deleted_at: null,
                 },
             ],
-        });
+        }, "network");
         expect(await screen.findByText("Outlet Menteng")).toBeDefined();
         expect(screen.getByText("Prioritas 1")).toBeDefined();
     });
 
-    it("shows the Warehouse supply card after Outlet Yang Disuplai and before Stok", async () => {
+    it("orders the Jaringan Pasokan tab upstream to downstream: suppliers, this Warehouse, then Warehouses and outlets", async () => {
         renderDetail({
             ...BASE_WAREHOUSE,
             supplied_from: [{ slug: "warehouse-source", name: "Gudang Sumber", type: ["FINISH_GOODS"] }],
             supplies_to: [{ slug: "warehouse-destination", name: "Gudang Tujuan", type: ["FINISH_GOODS"] }],
-        });
+        }, "network");
 
-        expect(await screen.findByRole("heading", { name: /Jaringan Pasokan Gudang/ })).toBeDefined();
-        expect(screen.getByRole("heading", { name: "Dipasok dari (1)" })).toBeDefined();
+        const upstream = await screen.findByRole("heading", { name: "Dipasok dari (1)" });
         expect(screen.getByText("Gudang Sumber")).toBeDefined();
-        expect(screen.getByRole("heading", { name: "Gudang yang Dipasok (1)" })).toBeDefined();
         expect(screen.getByText("Gudang Tujuan")).toBeDefined();
-        const outlet = screen.getByRole("heading", { name: /Outlet Yang Disuplai/ });
-        const supply = screen.getByRole("heading", { name: /Jaringan Pasokan Gudang/ });
-        const stock = screen.getByTestId("stock-section");
-        expect(outlet.compareDocumentPosition(supply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(supply.compareDocumentPosition(stock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const downstream = screen.getByRole("heading", { name: "Gudang yang Dipasok (1)" });
+        const outlets = screen.getByRole("heading", { name: "Outlet yang Disuplai (0)" });
+        expect(upstream.compareDocumentPosition(downstream) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(downstream.compareDocumentPosition(outlets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByTestId("stock-section")).toBeNull();
     });
 
     it("shows the Stok section with the Warehouse types when the user holds warehouse:stock:read (AC10)", async () => {
@@ -171,7 +206,7 @@ describe("WarehouseDetail", () => {
     it("hides the Stok section without warehouse:stock:read (AC11)", async () => {
         perms.held = new Set(["warehouse:read"]);
         renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
         expect(screen.queryByTestId("stock-section")).toBeNull();
     });
 
@@ -181,36 +216,37 @@ describe("WarehouseDetail", () => {
         expect(screen.queryByTestId("stock-section")).toBeNull();
     });
 
-    it("shows Restore instead of Edit/Hapus when trashed", async () => {
+    it("shows Pulihkan instead of Ubah and Hapus when trashed", async () => {
         renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
         expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
-        expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^ubah$/i })).toBeNull();
+        expect(screen.getByText("Di Sampah")).toBeDefined();
         expect(screen.queryByText("Transfer Stok")).toBeNull();
         expect(transferList).not.toHaveBeenCalled();
     });
 
     it("hides transfer section for QC_INCOMING warehouse", async () => {
         renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" });
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
         expect(screen.queryByText("Transfer Stok")).toBeNull();
         expect(transferList).not.toHaveBeenCalled();
     });
 
-    it("hides supply network for QC_INCOMING and trashed Warehouses", async () => {
-        const { unmount } = renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" });
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
-        expect(screen.queryByText("Jaringan Pasokan Gudang")).toBeNull();
+    it("keeps only the outlet group on Jaringan Pasokan for QC_INCOMING and trashed Warehouses", async () => {
+        const { unmount } = renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" }, "network");
+        expect(await screen.findByRole("heading", { name: "Outlet yang Disuplai (0)" })).toBeDefined();
+        expect(screen.queryByRole("heading", { name: /Dipasok dari/ })).toBeNull();
         unmount();
 
-        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
-        expect(screen.queryByText("Jaringan Pasokan Gudang")).toBeNull();
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") }, "network");
+        expect(await screen.findByRole("heading", { name: "Outlet yang Disuplai (0)" })).toBeDefined();
+        expect(screen.queryByRole("heading", { name: /Gudang yang Dipasok/ })).toBeNull();
     });
 
     it("does not show or fetch transfers for warehouse readers without transfer permission", async () => {
         perms.held = new Set([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.restore]);
         renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
         expect(screen.queryByText("Transfer Stok")).toBeNull();
         expect(transferList).not.toHaveBeenCalled();
     });
@@ -232,33 +268,33 @@ describe("WarehouseDetail", () => {
             total: query.source_warehouse ? 1 : 0,
             page: 1, take: 10, query: {}, group_counts: { draft: 0, preparing: 0, pending_approval: 0, ready_to_send: 0, in_transit: 0, completed: 0, cancelled: 0 },
         }));
-        renderDetail(BASE_WAREHOUSE);
+        renderDetail(BASE_WAREHOUSE, "transfer");
         expect(await screen.findByRole("link", { name: "TRF-2026-001" })).toBeDefined();
         expect(screen.getByText("Gudang Tujuan")).toBeDefined();
         expect(screen.getByText("Dalam Perjalanan")).toBeDefined();
-        fireEvent.click(screen.getByRole("tab", { name: /Masuk/ }));
+        fireEvent.mouseDown(screen.getByRole("tab", { name: /Masuk/ }));
         expect(await screen.findByText("Belum ada transfer masuk ke gudang ini.")).toBeDefined();
     });
 
-    it("hides Edit and Hapus with only Warehouse keys and every master key (AC7, AC9)", async () => {
+    it("hides Ubah and Hapus with only Warehouse keys and every master key (AC7, AC9)", async () => {
         perms.held = new Set(["warehouse:read:gudang-pusat", "warehouse:stock:read", ...MASTER_KEYS]);
         renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: /^ubah$/i })).toBeNull();
         expect(screen.queryByRole("button", { name: /hapus/i })).toBeNull();
     });
 
     it("hides Pulihkan of a trashed Warehouse with only Warehouse keys and every master key (AC8)", async () => {
         perms.held = new Set(["warehouse:read:gudang-pusat", ...MASTER_KEYS]);
         renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
         expect(screen.queryByRole("button", { name: /pulihkan/i })).toBeNull();
     });
 
-    it("shows Edit and Hapus with warehouse:read and the keys (AC6)", async () => {
+    it("shows Ubah and Hapus with warehouse:read and the keys (AC6)", async () => {
         perms.held = new Set(["warehouse:read", ...MASTER_KEYS]);
         renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByRole("button", { name: /^edit$/i })).toBeDefined();
+        expect(await screen.findByRole("button", { name: /^ubah$/i })).toBeDefined();
         expect(screen.getByRole("button", { name: /hapus/i })).toBeDefined();
     });
 
@@ -268,27 +304,28 @@ describe("WarehouseDetail", () => {
         expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
     });
 
-    it("hides Edit without warehouse:read even with warehouse:update", async () => {
+    it("hides Ubah without warehouse:read even with warehouse:update", async () => {
         perms.held = new Set(["warehouse:update", "warehouse:delete"]);
         renderDetail(BASE_WAREHOUSE);
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: /^ubah$/i })).toBeNull();
     });
 
     it("shows Toleransi SO line for STANDARD Warehouse with default 0 % and hides it for QC_INCOMING (AC34)", async () => {
         renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 0 });
-        expect(await screen.findByText(/Toleransi SO:\s*0\s*%/i)).toBeDefined();
+        expect(await screen.findByText("Toleransi SO")).toBeDefined();
+        expect(screen.getByText(/^0\s*%$/)).toBeDefined();
 
         cleanup();
         renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING", type: ["RAW_MATERIAL"], opname_tolerance_pct: 0 });
-        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
-        expect(screen.queryByText(/Toleransi SO:/i)).toBeNull();
+        expect(await screen.findByRole("heading", { level: 1, name: "Gudang Pusat" })).toBeDefined();
+        expect(screen.queryByText("Toleransi SO")).toBeNull();
     });
 
     it("hides Ubah toleransi without warehouse:opname:tolerance even with warehouse:opname:approve (AC33)", async () => {
         perms.held = new Set(["warehouse:read", "warehouse:opname:read", "warehouse:opname:approve"]);
         renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2 });
-        expect(await screen.findByText(/Toleransi SO:\s*2\s*%/i)).toBeDefined();
+        expect(await screen.findByText(/^2\s*%$/)).toBeDefined();
         expect(screen.queryByRole("button", { name: /ubah toleransi/i })).toBeNull();
     });
 

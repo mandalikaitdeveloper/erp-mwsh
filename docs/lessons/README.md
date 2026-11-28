@@ -351,3 +351,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L321 | 2026-11-26 | database | Take an advisory lock on the checked key inside a guard trigger before it reads other rows. | trigger, guard, race, advisory, D13, lookup, check | active |
 | L322 | 2026-11-26 | process | Before a design sets a format rule on a stored column, query its value shapes in a dev database clone. | format, legacy, data, distribution, schema, discovery, live-qa, regex | active |
 | L331 | 2026-11-26 | tooling | Run bun run check:bun before bun install and the baseline; an older Bun cannot read bun.lock. | bun, pin, check:bun, bun.lock, lockfile, baseline, worktree, install, jose | active |
+| L332 | 2026-11-27 | frontend | When a CardHeader uses flex-col, add items-stretch; its base items-start keeps children content-wide. | cardheader, card, items-start, items-stretch, flex-col, py-5, padding, filter | active |
