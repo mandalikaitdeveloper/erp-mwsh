@@ -121,6 +121,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    window.localStorage.clear();
 });
 
 describe("WarehouseList layout (list report)", () => {
@@ -157,6 +158,16 @@ describe("WarehouseList columns and rows (BR1, BR2, AC1–AC3)", () => {
         expect(screen.getByRole("columnheader", { name: "TIPE" })).toBeDefined();
         expect(screen.getByRole("columnheader", { name: "DIPASOK DARI" })).toBeDefined();
         expect(screen.getByRole("columnheader", { name: "MEMASOK" })).toBeDefined();
+        expect(screen.queryByRole("columnheader", { name: "ALAMAT" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "DIBUAT" })).toBeNull();
+        expect(screen.queryByRole("columnheader", { name: "DIPERBARUI" })).toBeNull();
+    });
+
+    it("AC1: a user with an empty saved column choice still gets the new default (Q1)", () => {
+        // Users who opened the list before stored {} under the old table id.
+        window.localStorage.setItem("warehouse-table-visibility", "{}");
+        hooks.rows = SIX_WAREHOUSES;
+        render(<WarehouseList />);
         expect(screen.queryByRole("columnheader", { name: "ALAMAT" })).toBeNull();
         expect(screen.queryByRole("columnheader", { name: "DIBUAT" })).toBeNull();
         expect(screen.queryByRole("columnheader", { name: "DIPERBARUI" })).toBeNull();

@@ -90,10 +90,10 @@ test("AC33: Jadikan utama on O2 sends O2 in primary_outlet_slugs and marks it Ak
     renderDialog(mutateAsync, vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
 
     const rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
-    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama" }));
+    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama Outlet Dua" }));
 
     expect(rows.getByText("Akan jadi utama")).toBeDefined();
-    expect(rows.queryByRole("button", { name: "Jadikan utama" })).toBeNull();
+    expect(rows.queryByRole("button", { name: "Jadikan utama Outlet Dua" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-2"], primary_outlet_slugs: ["outlet-2"] }));
 });
@@ -103,7 +103,34 @@ test("AC33: Jadikan utama is hidden for an Outlet already at priority 1", async 
 
     const rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
     expect(rows.getByText("Prioritas 1")).toBeDefined();
-    expect(rows.queryByRole("button", { name: "Jadikan utama" })).toBeNull();
+    expect(rows.queryByRole("button", { name: /Jadikan utama/ })).toBeNull();
+});
+
+test("Q4: the Jadikan utama button names its Outlet for assistive technology", async () => {
+    renderDialog(vi.fn(), vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
+
+    const rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
+    expect(rows.getByRole("button", { name: "Jadikan utama Outlet Dua" })).toBeDefined();
+});
+
+test("Q6: the Outlet list scrolls in its own container and the field error stays above it", async () => {
+    const message = "Outlet Satu hanya disuplai gudang ini. Tambahkan gudang lain di form Outlet dulu.";
+    const mutateAsync = vi.fn().mockRejectedValue(new ApiClientError(400, message, { code: "WAREHOUSE_OUTLET_SUPPLY_INVALID", message }));
+    // 20 Outlets selected: the list must not grow past the viewport.
+    const manyOutlets = Array.from({ length: 20 }, (_, index) => outletOption(`outlet-${index + 1}`, `Outlet ${index + 1}`));
+    const manyWarehouse = {
+        ...warehouse,
+        outlets: manyOutlets.map((outlet, index) => ({ slug: outlet.slug, name: outlet.name, code: outlet.code, type: "RETAIL", priority: index + 1 })),
+    } as unknown as ResponseWarehouseDTO; // reason: mock plumbing; only the fields the dialog reads
+    renderDialog(mutateAsync, vi.fn(), { items: manyOutlets, isPending: false, isError: false }, manyWarehouse);
+
+    const list = await screen.findByRole("list", { name: "Outlet terpilih" });
+    expect(list.className).toContain("overflow-y-auto");
+    expect(list.className).toContain("max-h-");
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    const error = await screen.findByText(message);
+    expect(error.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("AC33: a second click on Akan jadi utama clears the mark, and Simpan sends an empty primary set", async () => {
@@ -111,11 +138,11 @@ test("AC33: a second click on Akan jadi utama clears the mark, and Simpan sends 
     renderDialog(mutateAsync, vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
 
     const rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
-    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama" }));
+    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama Outlet Dua" }));
     fireEvent.click(rows.getByRole("button", { name: "Batalkan Jadikan utama Outlet Dua" }));
 
     expect(rows.queryByRole("button", { name: "Batalkan Jadikan utama Outlet Dua" })).toBeNull();
-    expect(rows.getByRole("button", { name: "Jadikan utama" })).toBeDefined();
+    expect(rows.getByRole("button", { name: "Jadikan utama Outlet Dua" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-2"], primary_outlet_slugs: [] }));
 });
@@ -125,7 +152,7 @@ test("AC33: removing O2 from the selection clears its mark, so a new selection s
     renderDialog(mutateAsync, vi.fn(), { items: options, isPending: false, isError: false }, cibubur);
 
     let rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
-    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama" }));
+    fireEvent.click(rows.getByRole("button", { name: "Jadikan utama Outlet Dua" }));
     expect(rows.getByText("Akan jadi utama")).toBeDefined();
 
     // Deselect O2, then select it again: the mark must not come back.
@@ -136,7 +163,7 @@ test("AC33: removing O2 from the selection clears its mark, so a new selection s
 
     rows = within(await screen.findByRole("list", { name: "Outlet terpilih" }));
     expect(rows.queryByText("Akan jadi utama")).toBeNull();
-    expect(rows.getByRole("button", { name: "Jadikan utama" })).toBeDefined();
+    expect(rows.getByRole("button", { name: "Jadikan utama Outlet Dua" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ outlet_slugs: ["outlet-2"], primary_outlet_slugs: [] }));
 });

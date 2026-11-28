@@ -188,7 +188,7 @@ export function WarehouseList() {
                     ) : data.length > 0 ? (
                         <DataTable
                             renderToolbar={renderToolbar}
-                            tableId={table.isTrashMode ? "warehouse-trash-table" : "warehouse-table"}
+                            tableId={table.isTrashMode ? "warehouse-trash-table" : "warehouse-list"}
                             defaultPinning={WAREHOUSE_DEFAULT_PINNING}
                             state={{ columnVisibility: WAREHOUSE_DEFAULT_COLUMN_VISIBILITY }}
                             columns={columns}
