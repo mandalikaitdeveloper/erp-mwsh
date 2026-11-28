@@ -52,6 +52,12 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5-5 | `39ab58dd1` → `c114e4ec6` | `bun run check:workflow`; `bun run test:scripts`; check probe on a real hotfix (0) and on staging (18) | 0 | 281 pass; 0 error |
+| review | r1 | codex:gpt-6-luna high | `c114e4ec6` | Orca `ctx_8db3ca1c05c4` | REVISE | F1 low, F2 medium; fixed in `261027096` |
+| review | r2 | codex:gpt-6-luna high | `d5d3af3b2` | delta | REVISE | R2-F3 medium; fixed in `e2317d91d`..`2eb83d01f` |
+| review | r3 | codex:gpt-6-luna high | `2eb83d01f` | delta | REVISE | R2-F3 reopened; rejected with reflog evidence |
+| review | r4 | codex:gpt-6-luna high | `6f55a0724` | evidence check (cap extended by the user) | APPROVED | no open finding |
+| self-review ARC | T1 | claude:opus-5-5 | `6f55a0724` | branch-finish §1 checks | 0 | see PR body |
 
 ## Record
 
