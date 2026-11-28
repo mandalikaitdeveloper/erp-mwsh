@@ -2,10 +2,12 @@ import type { Control } from "react-hook-form";
 import { StatusPill } from "@/components/ui/status-pill";
 import { InputForm } from "@/components/ui/form/input";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatNumber } from "@/lib/utils";
+import { formatIssuanceQty } from "../components/issuance-labels";
+import type { ItemIssuanceType } from "../issuance.service";
 import { isCatatChannelEditable, type CatatEntryChannel, type CatatFormValues } from "./catat.schema";
 
 interface CatatChannelTableProps {
+  type: ItemIssuanceType;
   channels: readonly CatatEntryChannel[];
   control: Control<CatatFormValues>;
   total: number;
@@ -20,7 +22,7 @@ function ChannelNote({ channel }: { channel: CatatEntryChannel }) {
 }
 
 /** One row per channel: active channels take input; an inactive channel and a locked record show their value read-only (BR6, BR7). */
-export function CatatChannelTable({ channels, control, total, frozen }: CatatChannelTableProps) {
+export function CatatChannelTable({ type, channels, control, total, frozen }: CatatChannelTableProps) {
   return (
     <Table>
       <TableHeader className="bg-muted">
@@ -55,7 +57,7 @@ export function CatatChannelTable({ channels, control, total, frozen }: CatatCha
       <TableFooter>
         <TableRow>
           <TableCell className="font-bold">Total</TableCell>
-          <TableCell className="text-right font-bold tabular-nums">{formatNumber(total)}</TableCell>
+          <TableCell className="text-right font-bold tabular-nums">{formatIssuanceQty(type, total)}</TableCell>
         </TableRow>
       </TableFooter>
     </Table>

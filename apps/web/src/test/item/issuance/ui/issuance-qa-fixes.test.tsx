@@ -118,3 +118,33 @@ describe("QF1: the sentinel of 'Semua Channel' never equals a channel code", () 
     expect(clear({ channel_code: "SHOPEE" })).toMatchObject({ channel_code: undefined, page: 1 });
   });
 });
+
+describe("QF3: quantities follow the BR5 format of the type", () => {
+  it("RM: shows 1,25 in a period column and in the total", () => {
+    vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([
+      periodRow({ size: null, period_qtys: [{ year: 2026, month: 10, qty: 1.25 }], total_qty: 1.25 }),
+    ]) as never);
+    render(<IssuanceListPage type="rm" />);
+
+    expect(within(rowOf("GOR-30")).getAllByText("1,25")).toHaveLength(2);
+  });
+
+  it("RM: shows 1,25 in a channel column of the rekap", () => {
+    env.search = { year: 2026, month: 10 };
+    vi.mocked(useItemIssuanceRekap).mockReturnValue(rekapResult([rekapRow("GOR-30", {
+      channels: [{ channel_code: "SHOPEE", channel_name: "Shopee", qty: 1.25 }], total_qty: 1.25,
+    })]) as never);
+    render(<IssuanceRekapPage type="rm" />);
+
+    expect(within(rowOf("GOR-30")).getAllByText("1,25")).toHaveLength(2);
+  });
+
+  it("FG: shows 1.200 for 1200", () => {
+    vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([
+      periodRow({ period_qtys: [{ year: 2026, month: 10, qty: 1200 }], total_qty: 1200 }),
+    ]) as never);
+    render(<IssuanceListPage type="fg" />);
+
+    expect(within(rowOf("GOR-30")).getAllByText("1.200")).toHaveLength(2);
+  });
+});
