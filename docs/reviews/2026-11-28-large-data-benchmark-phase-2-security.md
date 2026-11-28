@@ -5,7 +5,7 @@ Skill: backend-security-review
 Reviewed range: `fad69605d..23ebbdd27` (T6–T10)
 Findings: none (no 🔴, no 🟡)
 Remediation: none needed. One gap was found and fixed inside T7 before its commit: the EXPLAIN pass ran after the owned outlet storage was restored, so a later outlet case would read the environment's directory; the owned storage now wraps the run, the EXPLAIN pass, and the report (`index.ts`), and `requireOwnedOutletStorage` refuses an outlet case or upload before any request (BR1, test `owned outlet storage guard (BR1)`).
-Re-review: the T7–T10 diffs re-read after the fix; `bun run --cwd apps/api test src/test/scripts/` 158 pass, 0 fail; `bun run --cwd apps/api typecheck` 0 errors; `rg -n -e bench -e benchmark .github/workflows apps/api/scripts/test-parallel.ts` no match (AC14); `bun run check:security` result below.
+Re-review: the T7–T10 diffs re-read after the fix; `bun run --cwd apps/api test src/test/scripts/` 158 pass, 0 fail; `bun run --cwd apps/api typecheck` 0 errors; `rg -n -e bench -e benchmark .github/workflows apps/api/scripts/test-parallel.ts` no match (AC14); `bun run check:security` PASS (20 changed files, 0 security scope(s)), see below.
 Status: PASS
 
 ## Security Review — benchmark harness phase 2
@@ -54,4 +54,4 @@ None.
 
 ## check:security
 
-Pending: recorded after the commit of this file.
+`bun run check:security -- --base 78446c4c7 --head HEAD` (HEAD = the evidence commit): `security-quality: PASS (20 changed files, 0 security scope(s))`. The scan sees no security scope, because the change touches no production source under `apps/api/src/` outside `src/test/`.
