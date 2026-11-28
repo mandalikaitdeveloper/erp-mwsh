@@ -125,3 +125,31 @@ Findings:
 Coverage: Memeriksa seluruh delta T27, konteks review s5 r1, FU01, FT08, FU04, FU09, aturan DS terkait kontrol native dan tabel, import-pipeline frontend dan anti-pattern, testing policy, serta BR10/BR23/BR24 dan AC12/AC25/AC26. Memeriksa bahwa unduh template, batas CSV, teks label/mode/hasil, tampilan error preview, dan pemetaan baris tetap ada; tes menguji primitive Input, isi DataTable, identitas DOM untuk baris stabil, dan alignment nomor baris.
 Limitations: Tidak menjalankan tes, gate, atau pemeriksaan browser sesuai instruksi; mengandalkan bukti worker yang diberikan untuk test:ui dan web gate.
 
+
+## QA fixes QF1, QF3 (round 1)
+
+- Reviewed SHA: c59f25b23 (delta `git diff a29e211f1..c59f25b23`)
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_5bf77221f868`; review worktree clean before and after
+- Verdict: **REVISE** (2 medium, both accepted; fix dispatch ctx_80c99b7adcac with live QA QF1b)
+
+## worker_done msg_8afa9698edc8 ctx_5bf77221f868 CODE review REVISE: item issuance QA fixes
+Verdict: REVISE
+Summary: [Certain] QF3 memperbaiki format kuantitas di daftar, rekap, dan total Catat, serta mempertahankan format FG. [Certain] QF1 memperbaiki benturan untuk kode ALL yang diuji, tetapi sentinel baru masih dapat berbenturan dengan kode channel valid; tes juga belum membuktikan total Catat.
+
+Findings:
+- id: F1
+  severity: medium
+  rule: BR6, BR7
+  path: apps/web/src/features/item/issuance/components/issuance-labels.ts:64
+  evidence: ALL_CHANNELS_VALUE adalah "__all__", sementara issuance.schema.ts:27 menerima kode channel string apa pun hingga 40 karakter. Channel berkode "__all__" akan tetap berbenturan dengan opsi Semua Channel di issuance-lock-panel.tsx:105 dan filter-row.tsx:56-61; tes hanya mencakup kode ALL di issuance-qa-fixes.test.tsx:84-118.
+  fix: Gunakan representasi opsi semua yang tidak bisa sama dengan channel code, misalnya encode seluruh kode channel dengan prefix terpisah dari sentinel, lalu uji kode "__all__" pada lock dan filter.
+- id: F2
+  severity: medium
+  rule: BR5, FQ02
+  path: apps/web/src/test/item/issuance/ui/issuance-qa-fixes.test.tsx:122
+  evidence: Tes QF3 hanya memeriksa daftar periode RM, rekap RM, dan jumlah bulat FG (baris 123-149). Perubahan total Catat di catat-channel-table.tsx:60 tidak diuji; tes catat.schema.test.ts:97-103 hanya menguji penjumlahan, bukan tampilan 1,25.
+  fix: Tambahkan tes UI Catat RM yang merender total 1,25 dan tes FG total tetap bulat.
+
+Coverage: Memeriksa seluruh delta FE QF1/QF3, pencarian referensi sentinel dan formatter di features/item/issuance, aturan channelCode, BR5-BR7, tes baru, serta konteks review sebelumnya; memastikan apps/web/src/lib/utils.ts tidak berubah.
+Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Tidak memeriksa behavior browser langsung; bukti UI berasal dari kode dan tes yang ditambahkan.
+
