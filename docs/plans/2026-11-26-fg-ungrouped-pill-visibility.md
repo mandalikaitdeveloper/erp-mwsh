@@ -55,13 +55,13 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| baseline | – | claude:claude-opus-5-5 | 70353dbc1 | `bun run --cwd apps/api build`, `bun run --cwd apps/web gate` | 2 then 0 | First run: `TS2307 jose` (host Bun 1.3.14, pin 1.4.5). After Bun 1.4.5 (user approved) and `bun install --frozen-lockfile`: gate green, 449 files, 4010 tests. Lesson L321 |
+| baseline | – | claude:claude-opus-5-5 | 70353dbc1 | `bun run --cwd apps/api build`, `bun run --cwd apps/web gate` | 2 then 0 | First run: `TS2307 jose` (host Bun 1.3.14, pin 1.4.5). After Bun 1.4.5 (user approved) and `bun install --frozen-lockfile`: gate green, 449 files, 4010 tests. Lesson L331 |
 | build | T1 | claude:claude-opus-5-5 | 70353dbc1 → 4819a3db8 | `bun run --cwd apps/web test:logic src/test/inventory/fg/use.fg-ungrouped-label.test.tsx` | 1 then 0 | RED: import not resolved; GREEN: 6 passed. Skills: `frontend-api-client`, `frontend-testing` |
 | build | T2 | claude:claude-opus-5-5 | 4819a3db8 → T2 commit | `bun run --cwd apps/web test:ui src/test/inventory/fg` | 1 then 0 | RED: label shown with the prop false; then 22 `fg-bulk-permissions` failures (N1); GREEN: 24 files, 178 tests. `test:logic src/test/inventory`: 50 files, 358 tests. Skills: `frontend-ui`, `frontend-testing`; no lesson (N1 predicted by L074) |
 | security | T2 | claude:claude-opus-5-5 | 6754a31ff → e8451ffa3 | `bun run check:security -- --base a3e15cb8f --head HEAD` | 0 | Fast security check: no finding; [evidence](../reviews/2026-11-26-fg-ungrouped-pill-visibility-fe-security.md); `security-quality: PASS (11 changed files, 1 security scope(s))` twice |
 | verify | – | claude:claude-opus-5-5 | 6754a31ff | `frontend-verify` steps 1, 3, 5, 6 | 0 | See Record |
 | browser | – | claude:claude-opus-5-5 | 6754a31ff | built-in browser, B1 and B2 | 0 | See Record → Browser verification. First `/me` load failed 500 (missing S3 keys in the new worktree `.env`); fixed with dummy keys, as L058 says; no new lesson |
-| merge | – | claude:claude-opus-5-5 | 423769922 → c33e61eb5 | `git merge origin/main` (49 commits) | 1 then 0 | Lesson id collision: main added L318–L320, so this branch's lesson became L321 (e19d5e52a, L280). Conflict only in `docs/lessons/README.md` (index rows); resolved by main's rows plus L321 |
+| merge | – | claude:claude-opus-5-5 | 423769922 → c33e61eb5 | `git merge origin/main` (49 commits) | 1 then 0 | Lesson id collision: main added L318–L320, so this branch's lesson became L331 (e19d5e52a, L280). Conflict only in `docs/lessons/README.md` (index rows); resolved by main's rows plus L331 |
 | verify | – | claude:claude-opus-5-5 | c33e61eb5 | API build, `frontend-verify` steps 1, 3, 5, 6, 7; `check:parity --strict`; `check:bun` | 0 | Final commit; see Record |
 
 ## Record
@@ -102,4 +102,4 @@ Console errors seen, none from this change: 401 on `/api/auth/refresh` before si
 
 QA report: n/a — Fast tier, presentation-only rule on one existing column
 
-Lessons: L321 (lessons.ts check ✅; 1 active lesson after the merge of main).
+Lessons: L331 (lessons.ts check ✅; 1 active lesson after the merge of main).

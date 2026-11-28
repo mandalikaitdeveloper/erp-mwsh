@@ -1,4 +1,4 @@
-# L321 — Run check:bun before the baseline in a worktree
+# L331 — Run check:bun before the baseline in a worktree
 
 Date: 2026-11-26 · Area: tooling · Source: execution · Status: active
 Keywords: bun, pin, check:bun, bun.lock, lockfile, baseline, worktree, install, jose
