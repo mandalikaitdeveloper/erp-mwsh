@@ -19,7 +19,8 @@ const MAX_ATTEMPTS = 3;
 const SAVE_BUDGET_MS = 45_000;
 const CONNECTION_WAIT_MS = 10_000;
 
-export type OutletSupplyChange = { added: string[]; removed: string[] };
+// primaried: the Outlets where this Warehouse became priority 1 by "Jadikan utama" (BR25). An Outlet already at priority 1 is not listed.
+export type OutletSupplyChange = { added: string[]; removed: string[]; primaried: string[] };
 export type OutletSupplySaved = { data: ResponseWarehouseDTO; change: OutletSupplyChange };
 
 const invalid = (message: string): BadRequestError => new BadRequestError(message, "WAREHOUSE_OUTLET_SUPPLY_INVALID");
@@ -103,8 +104,9 @@ const applyOutletSupplies = async (
     const addedIds = [...nextIds].filter((id) => !currentIds.has(id));
     const removedIds = [...currentIds].filter((id) => !nextIds.has(id));
     const change: OutletSupplyChange = {
-        added:   addedIds.map((id) => rowOf(id).slug),
-        removed: removedIds.map((id) => rowOf(id).slug),
+        added:     addedIds.map((id) => rowOf(id).slug),
+        removed:   removedIds.map((id) => rowOf(id).slug),
+        primaried: [],
     };
     // BR25: the primary Outlets. Each one is in `requested`, so each one is in the lock set.
     const primaryIds = new Set(requested.filter((o) => primarySlugs.includes(o.slug)).map((o) => o.id));
@@ -119,6 +121,7 @@ const applyOutletSupplies = async (
 
     // BR25: a primary Outlet that already has this Warehouse at priority 1 is a no-op (not touched).
     const reorderedIds = [...primaryIds].filter((id) => !addedIds.includes(id) && oldOrder.get(id)![0] !== warehouseId);
+    change.primaried = reorderedIds.map((id) => rowOf(id).slug);
     const touched = [...addedIds, ...removedIds, ...reorderedIds];
     if (touched.length === 0) return change;
 
@@ -167,7 +170,7 @@ export const saveOutletSupplies = async (
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
 
     const startedAt = Date.now();
-    let change: OutletSupplyChange = { added: [], removed: [] };
+    let change: OutletSupplyChange = { added: [], removed: [], primaried: [] };
     for (let attempt = 1; ; attempt += 1) {
         const remainingMs = SAVE_BUDGET_MS - (Date.now() - startedAt);
         if (remainingMs <= 0) throw new ConflictError("Relasi outlet sedang berubah, coba lagi");

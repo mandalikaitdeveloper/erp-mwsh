@@ -280,3 +280,50 @@ describe("PUT /warehouse/:slug/outlet-supplies: success and activity log", () =>
         expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`]);
     });
 });
+
+// Jadikan utama (BR25, AC33): O2 has gfg-bdg 1, gfg-bali 2, gfg-cbb 3 before the save.
+async function seedPrimaryNetwork() {
+    const bdg = await warehouse("bdg", "OSTEST Bdg");
+    const bali = await warehouse("bali", "OSTEST Bali");
+    const cbb = await warehouse("cbb", "OSTEST Cibubur");
+    const o2 = await outlet("o2", "OSTEST O2");
+    await link(o2, bdg, 1);
+    await link(o2, bali, 2);
+    await link(o2, cbb, 3);
+    return { bdg, bali, cbb, o2 };
+}
+
+describe("PUT /warehouse/:slug/outlet-supplies: Jadikan utama (AC33, BR25)", () => {
+    test("AC33: primary_outlet_slugs makes Cibubur priority 1 of O2; the others keep their order after it", async () => {
+        const { cbb, o2 } = await seedPrimaryNetwork();
+
+        const res = await put(tokenWith(EXACT), cbb.slug, { outlet_slugs: [o2.slug], primary_outlet_slugs: [o2.slug] });
+
+        expect(res.status).toBe(200);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}cbb:1`, `${PREFIX}bdg:2`, `${PREFIX}bali:3`]);
+    });
+
+    test("AC33: 422 when a primary Outlet is not in outlet_slugs, no row changes", async () => {
+        const { cbb, o2 } = await seedPrimaryNetwork();
+        const o1 = await outlet("o1", "OSTEST O1");
+        await link(o1, cbb, 1);
+
+        const res = await put(tokenWith(EXACT), cbb.slug, { outlet_slugs: [o2.slug], primary_outlet_slugs: [o1.slug] });
+
+        expect(res.status).toBe(422);
+        expect(await rowsOf(o2.id)).toEqual([`${PREFIX}bdg:1`, `${PREFIX}bali:2`, `${PREFIX}cbb:3`]);
+        expect(await rowsOf(o1.id)).toEqual([`${PREFIX}cbb:1`]);
+    });
+
+    test("AC33: a save that only makes an Outlet primary logs the Outlet slug, not tanpa perubahan", async () => {
+        const { cbb, o2 } = await seedPrimaryNetwork();
+
+        await put(tokenWith(EXACT), cbb.slug, { outlet_slugs: [o2.slug], primary_outlet_slugs: [o2.slug] });
+
+        const logs = await prisma.loggingActivity.findMany({
+            where: { email: STAFF_EMAIL, description: { startsWith: `Warehouse #${cbb.slug}` } },
+            select: { description: true },
+        });
+        expect(logs.map((l) => l.description)).toEqual([`Warehouse #${cbb.slug}: outlet dijadikan utama ${o2.slug}`]);
+    });
+});
