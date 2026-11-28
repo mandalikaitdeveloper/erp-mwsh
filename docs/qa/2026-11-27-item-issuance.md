@@ -95,7 +95,7 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Track fe r2 APP
 | QF1 | medium | BB10 (live) | The "Semua Channel" option used the value "ALL", the code of a real channel; duplicate option text, React duplicate keys, channel ALL not lockable or filterable alone | FE | fixed in 4a597633a, 0ff29b9be (prefixed option values); live re-check PASS |
 | QF1b | low | live re-check | Two options labeled "Semua Channel" (the option and the real channel named "Semua Channel") | FE | fixed in 0ff29b9be (labels "<code> — <name>"); live re-check PASS |
 | QF3 | medium | code read during BB7 | RM quantities rendered with 0 fraction digits (1.25 → "1") in list, rekap, Catat total | FE | fixed in c59f25b23, test e21897468 |
-| QF2 | low | BB16 (live) | The month picker popover stays open after a pick | FE | user decision 2026-11-28: fix on this branch (plan T28) |
+| QF2 | low | BB16 (live) | The month picker popover stays open after a pick | FE | fixed in fa66a937d (plan T28; CODE review APPROVED) |
 | QF4 | info | BB31 (live) | The file input shows "No file chosen" after the preview loads | FE | accepted: the preview shows the file result; no data effect |
 | QF5 | info | AC16 (live) | The item rekap shows 18 SKUs, the current rekap 24: six SKUs hold only zeros and have no item record | – | as designed (a 0 over no record is unchanged, api.md); values equal |
 

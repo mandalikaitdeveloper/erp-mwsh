@@ -170,3 +170,20 @@ Findings:
 Coverage: Checked the exact delta from c59f25b23 to e21897468, both prior review records, prefixed option value encode/decode behavior in the lock panel and filter row, code/name labels with “Semua Channel” first, and Catat RM/FG total UI tests.
 Limitations: Did not run tests, gates, or browser checks, as instructed; relied on the supplied worker evidence for test:ui and web gate.
 
+
+## T28 (QA QF2, shared month picker)
+
+- Reviewed SHA: fa66a937d (delta `git diff 74bec46be..fa66a937d`, 2 files)
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_6100a76879bf`; review worktree clean before and after
+- Verdict: **APPROVED** (0 open)
+
+## worker_done msg_4bb43c085d51 ctx_6100a76879bf CODE review approved: month picker close behavior
+Verdict: APPROVED
+Summary: [Certain] API publik MonthPicker tidak berubah; pilihan bulan valid menutup popover, sedangkan navigasi tahun dan bulan disabled tetap mempertahankan perilakunya. Tidak ada temuan terbuka.
+
+Findings:
+- None
+
+Coverage: [Certain] SHA fa66a937d; diff 74bec46be..fa66a937d; aturan FU01/FU04 dan DS-O02; implementasi dan tes MonthPicker; seluruh pemanggil hasil pencarian tidak memiliki ketergantungan pada popover tetap terbuka.
+Limitations: Tes dan gate tidak dijalankan sesuai instruksi; saya mengandalkan bukti worker yang disediakan untuk 7/7 tes picker, 1043 tes caller, web gate hijau, serta grep tanpa hit.
+
