@@ -1,9 +1,10 @@
 /**
- * Reporter of the large-data benchmark (ADR 0014 §7, BR3, BR6, BR7, BR8, BR13).
+ * Reporter of the large-data benchmark (ADR 0014 §7, ADR 0020 §5; BR3, BR6, BR8, BR13).
  *
- * The report is a pure render of recorded results. Phase 1 states no pass or fail: every status cell
- * says `baseline` (BR7). Bottleneck candidates follow the two triggers of BR8 (the ratio applies to read cases without auth statements). A field without a value
- * says `n/a` and the reason (AC8).
+ * The report is a pure render of recorded results. A row is `pass` or `fail` only at the agreed
+ * point (local-vps-profile, 1,000,000 rows, concurrency 10, in-process; ADR 0020 §5, phase 2 BR9);
+ * every other row is `info`. Bottleneck candidates follow the two triggers of BR8 (the ratio applies
+ * to read cases without auth statements). A field without a value says `n/a` and the reason (AC8).
  */
 import os from "node:os";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -12,6 +13,7 @@ import type { Pool } from "pg";
 import type { ExplainRecord } from "./explain-types.js";
 import type { PlanSummary } from "./explain.js";
 import type { CaseResult, LevelResult, RunResult } from "./runner.js";
+import type { ImportCaseResult, ImportFlowId, ImportRunResult } from "./imports.js";
 import type { FlowId } from "./flows.js";
 
 export type { ExplainRecord } from "./explain-types.js";
@@ -38,6 +40,47 @@ export type RunRecord = {
 };
 
 export type Candidate = { case: string; title: string; reasons: string[] };
+export type Status = "pass" | "fail" | "info";
+type ThresholdClass = "list/detail" | "report" | "write";
+
+/** ADR 0020 §5 (user, Q2 2026-11-28): p95 limits in ms per class, and the import limit per file. */
+export const P95_LIMIT_MS: Record<ThresholdClass, number> = { "list/detail": 300, report: 1_500, write: 150 };
+export const IMPORT_LIMIT_MS = 60_000;
+export const THRESHOLD_SIZE = 1_000_000;
+export const THRESHOLD_CONCURRENCY = 10;
+const FLOW_CLASS: Record<FlowId, ThresholdClass> = {
+    "activity-log": "list/detail", "fg-stock-read": "list/detail", "fg-detail": "list/detail",
+    "issuance-report": "report", "outlet-grid": "report",
+    "stock-write": "write", "idempotency-replay": "write",
+};
+const IMPORT_TITLES: Record<ImportFlowId, string> = { "issuance-import": "FG issuance import", "outlet-upload": "Outlet SALES upload" };
+const IMPORT_ORDER: ImportFlowId[] = ["issuance-import", "outlet-upload"];
+
+const transportOf = (record: RunRecord): string => record.run.transport ?? "in-process";
+const importsOf = (record: RunRecord): ImportCaseResult[] => record.run.imports ?? [];
+/** The one point that gets pass or fail (ADR 0020 §5). */
+const atThresholdPoint = (record: RunRecord): boolean =>
+    record.profile === "local-vps-profile" && record.run.size === THRESHOLD_SIZE && transportOf(record) === "in-process";
+/** A failed integrity check voids the run: every status of the run is `fail`. */
+const runFailed = (record: RunRecord): boolean => record.run.checks.some((check) => !check.ok);
+
+export function levelStatus(record: RunRecord, flowCase: CaseResult, level: LevelResult): Status {
+    if (runFailed(record)) return "fail";
+    if (!atThresholdPoint(record) || level.concurrency !== THRESHOLD_CONCURRENCY) return "info";
+    return level.error_rate === 0 && level.p95_ms <= P95_LIMIT_MS[FLOW_CLASS[flowCase.flow]] ? "pass" : "fail";
+}
+
+export function importStatus(record: RunRecord, entry: ImportCaseResult, run: ImportRunResult): Status {
+    if (runFailed(record)) return "fail";
+    if (!atThresholdPoint(record)) return "info";
+    return run.total_ms <= IMPORT_LIMIT_MS && run.rows_written === entry.entries ? "pass" : "fail";
+}
+
+/** The status of a case for its facts row: the status of its threshold level, else `info`. */
+function caseStatus(record: RunRecord, flowCase: CaseResult): Status {
+    const level = flowCase.levels.find((entry) => entry.concurrency === THRESHOLD_CONCURRENCY);
+    return level ? levelStatus(record, flowCase, level) : runFailed(record) ? "fail" : "info";
+}
 
 export const PRODUCTION_REFERENCE = "2 vCPU, 8 GB RAM, 80 GB SSD";
 /** BR8: a Seq Scan on a table of this many rows or more is a candidate. */
@@ -53,20 +96,27 @@ export const VPS_PROFILE_VALUES: Record<string, string> = {
     shared_buffers: "1GB", effective_cache_size: "4GB", work_mem: "8MB", maintenance_work_mem: "256MB",
     max_worker_processes: "2", max_parallel_workers: "2", max_parallel_workers_per_gather: "1", log_lock_waits: "on",
 };
-const BENCH_TABLES = ["logging_activities", "stock_movements", "fg_stocks"] as const;
+const BENCH_TABLES = ["logging_activities", "stock_movements", "fg_stocks", "fg_issuances"] as const;
 
 const FLOW_TITLES: Record<FlowId, string> = {
     "activity-log": "Activity log list",
     "stock-write": "Parallel stock posting",
     "fg-stock-read": "FG stock list and summary",
     "idempotency-replay": "Idempotency replay lookup",
+    "fg-detail": "FG detail (control)",
+    "issuance-report": "FG issuance reports",
+    "outlet-grid": "Outlet SALES grid",
 };
-const FLOW_ORDER: FlowId[] = ["activity-log", "stock-write", "fg-stock-read", "idempotency-replay"];
+const FLOW_ORDER: FlowId[] = ["activity-log", "stock-write", "fg-stock-read", "idempotency-replay", "fg-detail", "issuance-report", "outlet-grid"];
 const FLOW_TABLES: Record<FlowId, string[]> = {
     "activity-log": ["logging_activities"],
     "stock-write": ["stock_movements", "fg_stocks"],
     "fg-stock-read": ["fg_stocks"],
     "idempotency-replay": ["stock_movements"],
+    // The detail control and the outlet grid read no fixture table that grows with the size step.
+    "fg-detail": [],
+    "issuance-report": ["fg_issuances"],
+    "outlet-grid": [],
 };
 
 const num = (value: number): string => value.toLocaleString("en-US");
@@ -189,7 +239,7 @@ function renderRunFacts(record: RunRecord): string {
         return `${name}: ${names.length > 0 ? names.join(", ") : na("no index recorded")}`;
     }).join("; ");
     return [
-        `### Run facts, size ${num(run.size)} rows`,
+        `### Run facts, size ${num(run.size)} rows, ${transportOf(record)}`,
         "",
         table(["Field", "Value"], [
             ["Hardware", `${env.hardware.cpu_model}, ${env.hardware.cpu_cores} cores, ${env.hardware.memory_gb} GB, ${env.hardware.platform}, Bun ${env.hardware.bun}`],
@@ -200,6 +250,7 @@ function renderRunFacts(record: RunRecord): string {
             ["Parents", `${num(run.parents.finish_goods)} finish goods, ${num(run.parents.warehouses)} warehouses, ${num(run.parents.outlets)} outlets, ${num(run.parents.accounts)} accounts`],
             ["Concurrency levels", run.levels.join(", ")],
             ["Requests per level", `${run.warmup} warm-up, ${run.measured} measured`],
+            ["Transport", transportOf(record)],
             ["Load generator", run.load_generator],
             ["Request logging", `Request logging: ${record.log_level}`],
             ["Fixture load time", record.load_ms === null ? na("fixtures were loaded by an earlier run") : `${fixed(record.load_ms / 1000)} s`],
@@ -214,18 +265,20 @@ function renderRunFacts(record: RunRecord): string {
     ].join("\n");
 }
 
-function levelRow(flowCase: CaseResult, level: LevelResult): string[] {
+function levelRow(record: RunRecord, flowCase: CaseResult, level: LevelResult): string[] {
     return [
         flowCase.case, String(level.concurrency), String(level.measured), String(level.errors), fixed(level.p50_ms), fixed(level.p95_ms), fixed(level.p99_ms),
         percent(level.error_rate), `${level.lock_waits.samples_with_wait}/${level.lock_waits.samples} samples, peak ${level.lock_waits.peak_waiting_sessions}`,
-        String(level.deadlocks), fixed(level.peak_runner_rss_mb), level.peak_server_rss_mb === null ? "n/a — PostgreSQL pid unknown" : fixed(level.peak_server_rss_mb), "baseline",
+        String(level.deadlocks), fixed(level.peak_runner_rss_mb), level.peak_server_rss_mb === null ? "n/a — PostgreSQL pid unknown" : fixed(level.peak_server_rss_mb),
+        levelStatus(record, flowCase, level),
     ];
 }
 
 function renderFlowSize(record: RunRecord, flow: FlowId): string {
     const { run } = record;
     const cases = run.cases.filter((flowCase) => flowCase.flow === flow);
-    const stored = FLOW_TABLES[flow].map((name) => `${name}: ${num((run.stored as Record<string, number | undefined>)[name] ?? 0)}`).join("; ");
+    const stored = FLOW_TABLES[flow].map((name) => `${name}: ${num((run.stored as Record<string, number | undefined>)[name] ?? 0)}`).join("; ")
+        || na("the flow reads no fixture table that grows with the size step");
     const facts = cases.map((flowCase) => {
         const numbers = numbersOf(record, flowCase.case);
         const cold = flowCase.cold_ms !== null ? fixed(flowCase.cold_ms) : na(flowCase.cold_note ?? "write flow, no cold run");
@@ -233,7 +286,7 @@ function renderFlowSize(record: RunRecord, flow: FlowId): string {
             flowCase.case, stored, flowCase.returned_rows === null ? na("the response has no item list") : num(flowCase.returned_rows),
             numbers.processed === null ? na(numbers.error ?? "no plan") : num(numbers.processed),
             numbers.hit === null ? na("no plan") : num(numbers.hit), numbers.read === null ? na("no plan") : num(numbers.read),
-            numbers.statements === null ? na("no plan") : String(numbers.statements), cold, "baseline",
+            numbers.statements === null ? na("no plan") : String(numbers.statements), cold, caseStatus(record, flowCase),
         ];
     });
     const plans = cases.map((flowCase) => {
@@ -245,16 +298,55 @@ function renderFlowSize(record: RunRecord, flow: FlowId): string {
         return [`- \`${flowCase.case}\`: ${explain.statement_count} statements`, ...top].join("\n");
     });
     return [
-        `### Size ${num(run.size)} rows`,
+        `### Size ${num(run.size)} rows, ${transportOf(record)}`,
         "",
         table(["Case", "Concurrency", "Measured", "Errors", "p50 ms", "p95 ms", "p99 ms", "Error rate", "Lock waits", "Deadlocks", "Runner RSS MB", "PostgreSQL RSS MB", "Status"],
-            cases.flatMap((flowCase) => flowCase.levels.map((level) => levelRow(flowCase, level)))),
+            cases.flatMap((flowCase) => flowCase.levels.map((level) => levelRow(record, flowCase, level)))),
         "",
         table(["Case", "Rows stored", "Rows returned", "Rows processed", "Buffers hit", "Buffers read", "Statements", "Cold ms", "Status"], facts),
         "",
         "#### Query plans",
         "",
         ...plans,
+        "",
+    ].join("\n");
+}
+
+function renderThresholds(): string {
+    return [
+        "## Thresholds",
+        "",
+        `A row is \`pass\` or \`fail\` only at profile \`local-vps-profile\`, ${num(THRESHOLD_SIZE)} rows, concurrency ${THRESHOLD_CONCURRENCY}, transport \`in-process\` (imports: one file at a time). Every other row is \`info\`. A failed integrity check turns every status of its run into \`fail\` (ADR 0020 §5).`,
+        "",
+        table(["Class", "Flows", "Pass when"], [
+            ["list/detail", "activity log, FG stock list and summary, FG detail", `p95 ≤ ${num(P95_LIMIT_MS["list/detail"])} ms and 0% errors`],
+            ["report", "FG issuance reports, outlet SALES grid", `p95 ≤ ${num(P95_LIMIT_MS.report)} ms and 0% errors`],
+            ["write", "stock posting, idempotency replay", `p95 ≤ ${num(P95_LIMIT_MS.write)} ms and 0% errors`],
+            ["import", "FG issuance import, outlet SALES upload", `total ≤ ${num(IMPORT_LIMIT_MS / 1000)} s per file and every entry written`],
+        ]),
+        "",
+    ].join("\n");
+}
+
+function renderImportSize(record: RunRecord, flow: ImportFlowId): string {
+    const entries = importsOf(record).filter((entry) => entry.flow === flow);
+    const rows = entries.flatMap((entry) => entry.runs.map((run) => [
+        entry.case, String(run.run), run.path, fixed(run.preview_ms), fixed(run.enqueue_ms),
+        run.worker_ms === null ? na("no worker step") : fixed(run.worker_ms), fixed(run.total_ms), num(run.rows_written), num(entry.entries),
+        run.lock_waits === null ? na("no sample recorded") : `${run.lock_waits.samples_with_wait}/${run.lock_waits.samples} samples, peak ${run.lock_waits.peak_waiting_sessions}`,
+        fixed(run.peak_runner_rss_mb), importStatus(record, entry, run),
+    ]));
+    const summary = entries.map((entry) => {
+        const totals = entry.runs.map((run) => run.total_ms).sort((a, b) => a - b);
+        const median = totals[Math.ceil(totals.length / 2) - 1] ?? 0;
+        return `- \`${entry.case}\`: file ${num(Math.round(entry.file_bytes / 1024))} KB, ${num(entry.entries)} entries; total p50 ${fixed(median)} ms, max ${fixed(totals.at(-1) ?? 0)} ms over ${entry.runs.length} runs`;
+    });
+    return [
+        `### Size ${num(record.run.size)} rows, ${transportOf(record)}`,
+        "",
+        table(["Case", "Run", "Path", "Preview ms", "Execute ms", "Worker ms", "Total ms", "Rows written", "Entries", "Lock waits", "Runner RSS MB", "Status"], rows),
+        "",
+        ...summary,
         "",
     ].join("\n");
 }
@@ -268,7 +360,7 @@ function renderCandidates(records: RunRecord[]): string {
     ];
     for (const record of records) {
         const found = bottleneckCandidates(record);
-        lines.push(`### Candidates at ${num(record.run.size)} rows`, "");
+        lines.push(`### Candidates at ${num(record.run.size)} rows, ${transportOf(record)}`, "");
         if (found.length === 0) lines.push("No candidate at this size.", "");
         else lines.push(...found.map((candidate) => `- \`${candidate.case}\` (${candidate.title}): ${candidate.reasons.join("; ")}`), "");
     }
@@ -276,26 +368,35 @@ function renderCandidates(records: RunRecord[]): string {
 }
 
 function renderChecks(records: RunRecord[]): string {
-    const rows = records.flatMap((record) => record.run.checks.map((check) => [num(record.run.size), check.id, check.description, check.ok ? "ok" : "not ok", check.detail]));
+    const rows = records.flatMap((record) => record.run.checks.map((check) => [`${num(record.run.size)}, ${transportOf(record)}`, check.id, check.description, check.ok ? "ok" : "not ok", check.detail]));
     return ["## Integrity and boundary checks", "", table(["Size", "Check", "What it proves", "Result", "Detail"], rows), ""].join("\n");
 }
 
 /** Renders every run of the same date into one report. Runs sort by size. */
 export function renderReport(records: RunRecord[]): string {
-    const sorted = [...records].sort((a, b) => a.run.size - b.run.size);
+    // Sort by size, then in-process before http, so each size reads in the same order.
+    const sorted = [...records].sort((a, b) => a.run.size - b.run.size || transportOf(a).localeCompare(transportOf(b)) * -1);
     const first = sorted[0];
     if (!first) throw new Error("renderReport needs at least one run");
-    const flows = FLOW_ORDER.filter((flow) => sorted.some((record) => record.run.cases.some((flowCase) => flowCase.flow === flow)));
+    const hasFlow = (record: RunRecord, flow: FlowId): boolean => record.run.cases.some((flowCase) => flowCase.flow === flow);
+    const hasImport = (record: RunRecord, flow: ImportFlowId): boolean => importsOf(record).some((entry) => entry.flow === flow);
+    const flows = FLOW_ORDER.filter((flow) => sorted.some((record) => hasFlow(record, flow)));
+    const importFlows = IMPORT_ORDER.filter((flow) => sorted.some((record) => hasImport(record, flow)));
     return [
-        `# Large-data benchmark: baseline (${first.date})`,
+        `# Large-data benchmark (${first.date})`,
         "",
-        "Phase 1 states no pass or fail. Every status cell says `baseline`. Thresholds follow after the baseline is read (BR7).",
+        "Statuses follow the agreed thresholds (see Thresholds). `info` rows are measured but not judged.",
         "",
         renderProfile(first),
+        renderThresholds(),
         ...sorted.map(renderRunFacts),
         ...flows.flatMap((flow) => [
             `## Flow: ${FLOW_TITLES[flow]}`, "",
-            ...sorted.map((record) => renderFlowSize(record, flow)),
+            ...sorted.filter((record) => hasFlow(record, flow)).map((record) => renderFlowSize(record, flow)),
+        ]),
+        ...importFlows.flatMap((flow) => [
+            `## Flow: ${IMPORT_TITLES[flow]}`, "",
+            ...sorted.filter((record) => hasImport(record, flow)).map((record) => renderImportSize(record, flow)),
         ]),
         renderChecks(sorted),
         renderCandidates(sorted),
@@ -306,7 +407,9 @@ export function renderReport(records: RunRecord[]): string {
 export async function writeReport(outDirectory: string, record: RunRecord): Promise<{ reportPath: string; rawPath: string }> {
     const rawDirectory = join(outDirectory, "raw");
     await mkdir(rawDirectory, { recursive: true });
-    const rawPath = join(rawDirectory, `${record.date}-${record.run.size}.json`);
+    // One raw file per size and transport, so an http run never overwrites the in-process run of the same size.
+    const suffix = transportOf(record) === "in-process" ? "" : `-${transportOf(record)}`;
+    const rawPath = join(rawDirectory, `${record.date}-${record.run.size}${suffix}.json`);
     await writeFile(rawPath, `${JSON.stringify(record, null, 2)}\n`);
     const prefix = `${record.date}-`;
     const files = (await readdir(rawDirectory)).filter((file) => file.startsWith(prefix) && file.endsWith(".json"));

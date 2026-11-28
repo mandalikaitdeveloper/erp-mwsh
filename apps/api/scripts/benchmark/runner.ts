@@ -10,9 +10,14 @@ import { Client, Pool } from "pg";
 import {
     BENCH_PERMISSIONS, countFixtureRows, FIXTURE_ID_LIMIT, type FixtureCounts, type LoadResult,
 } from "./fixtures.js";
-import { buildCases, DEEPEST_ACTIVITY_PAGE, TAKE, type FlowCase, type FlowId, type PlannedRequest } from "./flows.js";
+import {
+    buildCases, caseContext, DEEPEST_ACTIVITY_PAGE, LIST_WINDOW_ROWS, TAKE, type FlowCase, type FlowId, type PlannedRequest,
+} from "./flows.js";
+import { requireOwnedOutletStorage } from "./outlet-storage.js";
+import { IMPORT_CASES, runIssuanceImport, runOutletUpload, type ImportCaseResult, type ImportFlowId } from "./imports.js";
 import { requireGuardedTarget, type BenchTarget } from "./guard.js";
 import { summarizeLatencies } from "./stats.js";
+import type { Transport } from "./transport.js";
 
 export const DEFAULT_LEVELS = [1, 10, 25];
 export const DEFAULT_WARMUP = 20;
@@ -78,6 +83,7 @@ export type RunResult = {
     started_at: string;
     finished_at: string;
     target: { host: string; port: number; database: string };
+    transport: Transport;
     load_generator: string;
     stored: FixtureCounts;
     parents: LoadResult["parents"];
@@ -87,6 +93,8 @@ export type RunResult = {
     warmup: number;
     measured: number;
     cases: CaseResult[];
+    /** The import flows (ADR 0020 §3); they run before the cases, so the outlet grid reads the uploaded file. */
+    imports: ImportCaseResult[];
     checks: CheckResult[];
     integrity: IntegrityResult;
     server_memory_note: string;
@@ -105,7 +113,37 @@ export type RunOptions = {
     serverMemory?: () => Promise<number | null>;
     /** Replaces the four flows. Used by tests that need a failing request. */
     cases?: FlowCase[];
+    /** Flow or case ids to keep (`--cases`). Undefined keeps every case. */
+    only?: string[];
+    /** Base URL of the API child (`--transport http`). Undefined sends through `app.request` in this process. */
+    baseUrl?: string;
+    /** Runs per import flow (default 5) and rows of the outlet file (default 50,000). Tests use small values. */
+    importRuns?: number;
+    outletRows?: number;
 };
+
+const IMPORT_FLOWS = Object.keys(IMPORT_CASES) as ImportFlowId[];
+
+/**
+ * The import flows that `--cases` names by flow or case id; every import flow without a filter. The
+ * outlet grid needs the uploaded file, so naming it also selects the outlet upload (review r1 A2 F1).
+ */
+export function selectImports(only: string[] | undefined): ImportFlowId[] {
+    if (!only) return IMPORT_FLOWS;
+    const gridNamed = only.some((id) => id === "outlet-grid" || id.startsWith("outlet-grid:"));
+    return IMPORT_FLOWS.filter((flow) => only.includes(flow) || only.includes(IMPORT_CASES[flow].id) || (flow === "outlet-upload" && gridNamed));
+}
+
+export const isImportId = (id: string): boolean => IMPORT_FLOWS.some((flow) => id === flow || id === IMPORT_CASES[flow].id);
+
+/** Keeps the cases whose flow or case id is named, in their order. An unknown id throws (ADR 0020 §7). */
+export function selectCases(cases: FlowCase[], only: string[] | undefined): FlowCase[] {
+    if (!only) return cases;
+    const known = new Set(cases.flatMap((flowCase) => [flowCase.flow, flowCase.id]));
+    const unknown = only.filter((id) => !known.has(id));
+    if (unknown.length > 0) throw new Error(`Unknown --cases id: ${unknown.join(", ")}`);
+    return cases.filter((flowCase) => only.includes(flowCase.flow) || only.includes(flowCase.id));
+}
 
 /**
  * Runs `total` tasks with at most `limit` in flight (C05). A task gets its index 0..total-1.
@@ -196,19 +234,30 @@ export class LockSampler {
 export type Sent = { status: number; ms: number; text: string };
 type AppLike = { request: (path: string, init: RequestInit) => Response | Promise<Response> };
 
-/** Sends a planned request through `app.request` with the token of the benchmark account. */
-export async function createSender(fixtures: LoadResult): Promise<(planned: PlannedRequest) => Promise<Sent>> {
-    const { default: app } = (await import("../../src/app.js")) as { default: AppLike };
+/**
+ * Sends a planned request with the token of the benchmark account: through `app.request` in this
+ * process, or with `fetch` to the API child when `baseUrl` is set (ADR 0020 §6).
+ */
+export async function createSender(fixtures: LoadResult, baseUrl?: string): Promise<(planned: PlannedRequest) => Promise<Sent>> {
     const { encryptAccess } = await import("../../src/lib/paseto.js");
     const token = await encryptAccess({
         sub: fixtures.account_id, role: "bench-reader", perms: [...BENCH_PERMISSIONS], is_system: false, email: fixtures.account_email,
     });
+    const request: AppLike["request"] = baseUrl
+        ? (path, init) => fetch(`${baseUrl}${path}`, init)
+        : ((await import("../../src/app.js")) as { default: AppLike }).default.request;
     return async (planned) => {
+        let form: FormData | null = null;
+        if (planned.form) {
+            form = new FormData();
+            form.append(planned.form.field, new File([planned.form.text], planned.form.name, { type: planned.form.type }));
+        }
         const started = performance.now();
-        const response = await app.request(planned.path, {
+        const response = await request(planned.path, {
             method: planned.method,
             headers: { Authorization: `Bearer ${token}`, ...(planned.body ? { "content-type": "application/json" } : {}) },
             ...(planned.body ? { body: JSON.stringify(planned.body) } : {}),
+            ...(form ? { body: form } : {}),
         });
         const text = await response.text();
         return { status: response.status, ms: performance.now() - started, text };
@@ -234,7 +283,7 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
     const levels = options.levels ?? DEFAULT_LEVELS;
     const warmup = options.warmup ?? DEFAULT_WARMUP;
     const measured = options.measured ?? DEFAULT_MEASURED;
-    const send = await createSender(fixtures);
+    const send = await createSender(fixtures, options.baseUrl);
     const pool = new Pool({ connectionString: target.databaseUrl, max: 2 });
     const checks: CheckResult[] = [];
     const startedAt = new Date();
@@ -305,7 +354,9 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
             sample = await send(flowCase.request(0));
             if (!isSuccess(sample.status)) throw new Error(`Sample of ${flowCase.id} returned ${sample.status}: ${sample.text.slice(0, 200)}`);
             if (options.coldStart) coldMs = sample.ms;
-            const items = parseData(sample)?.items;
+            // A list returns `items`; the outlet grid returns `rows`.
+            const data = parseData(sample);
+            const items = data?.items ?? data?.rows;
             returned = Array.isArray(items) ? items.length : null;
         } else {
             returned = 1;
@@ -352,7 +403,12 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
     };
 
     try {
-        const cases = options.cases ?? buildCases({ fg_count: fixtures.fg_count, hot: fixtures.hot, current_month: fixtures.current_month });
+        const allCases = options.cases ?? buildCases(caseContext(fixtures));
+        const caseIds = options.only?.filter((id) => !isImportId(id));
+        const cases = selectCases(allCases, options.only === undefined ? undefined : caseIds);
+        const imports = options.cases && !options.only ? [] : selectImports(options.only);
+        // BR1: an outlet case or upload runs only on the storage that this run owns.
+        if (cases.some((flowCase) => flowCase.flow.startsWith("outlet-")) || imports.includes("outlet-upload")) requireOwnedOutletStorage();
         const stored = await countFixtureRows(pool);
 
         const deepest = await send({ method: "GET", path: `/api/app/activity-logs?take=${TAKE}&page=${DEEPEST_ACTIVITY_PAGE}` });
@@ -360,13 +416,24 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
         addCheck("AC6-window", `Page ${DEEPEST_ACTIVITY_PAGE} at take=${TAKE} returns 200 and page ${DEEPEST_ACTIVITY_PAGE + 1} returns 422`,
             deepest.status === 200 && beyond.status === 422, `page ${DEEPEST_ACTIVITY_PAGE}: ${deepest.status}, page ${DEEPEST_ACTIVITY_PAGE + 1}: ${beyond.status}`);
 
+        const rekapLast = cases.find((c) => c.id === "issuance-report:rekap-last");
+        if (rekapLast) {
+            // AC5: the page after the list window is refused with the route's validation status (400).
+            const beyondPage = LIST_WINDOW_ROWS / TAKE + 1;
+            const beyondPath = rekapLast.request(0).path.replace(/page=\d+/, `page=${beyondPage}`);
+            const beyondRekap = await send({ method: "GET", path: beyondPath });
+            addCheck("AC5-rekap-window", `Rekap page ${beyondPage} at take=${TAKE} (beyond the list window) returns 400`,
+                beyondRekap.status === 400, `page ${beyondPage}: ${beyondRekap.status}`);
+        }
+
         // AC7: parallel postings on the hot item, each with its own key.
-        const hotRequest = cases.find((c) => c.id === "stock-write:hot-item");
+        // The integrity run always posts on the hot item, also when --cases leaves the write flow out.
+        const hotRequest = allCases.find((c) => c.id === "stock-write:hot-item");
         const postings = options.integrityPostings ?? 20;
         const integrityBefore = { balance: await balance(), movements: await movements() };
         let integrityOk = 0;
         await runBoundedPool(postings, postings, async (index) => {
-            const sent = await send((hotRequest ?? cases[0] as FlowCase).request(index));
+            const sent = await send((hotRequest ?? allCases[0] as FlowCase).request(index));
             if (isSuccess(sent.status)) integrityOk += 1;
         });
         const integrity: IntegrityResult = {
@@ -380,6 +447,16 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
         addCheck("AC7b-unique-keys", "Parallel postings with their own keys create one movement each", integrity.new_movements === integrity.ok,
             `postings ${integrity.ok}, new movements ${integrity.new_movements}`);
 
+        const importResults: ImportCaseResult[] = [];
+        const importContext = { target, fixtures, send, pool, sampler: () => new LockSampler(target, SAMPLE_INTERVAL_MS, options.serverMemory) };
+        for (const flow of imports) {
+            const outcome = flow === "issuance-import"
+                ? await runIssuanceImport(importContext, { runs: options.importRuns })
+                : await runOutletUpload(importContext, { runs: options.importRuns, rows: options.outletRows });
+            importResults.push(outcome.result);
+            checks.push(...outcome.checks);
+        }
+
         const caseResults: CaseResult[] = [];
         for (const flowCase of cases) caseResults.push(await runCase(flowCase));
 
@@ -392,9 +469,12 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
         return {
             size: Math.max(...sizes), started_at: startedAt.toISOString(), finished_at: new Date().toISOString(),
             target: { host: target.host, port: target.port, database: target.database },
-            load_generator: "same Bun process as the API (app.request)",
+            transport: options.baseUrl ? "http" : "in-process",
+            load_generator: options.baseUrl
+                ? "separate Bun process; the API runs in a child process on 127.0.0.1 (fetch)"
+                : "same Bun process as the API (app.request)",
             stored, parents: fixtures.parents, hot: fixtures.hot, current_month: fixtures.current_month,
-            levels, warmup, measured, cases: caseResults, checks, integrity,
+            levels, warmup, measured, cases: caseResults, imports: importResults, checks, integrity,
             server_memory_note: options.serverMemory ? "PostgreSQL processes of the local instance (ps, sum of rss)" : "n/a: BENCH_PGDATA is not set, so the PostgreSQL pid is unknown",
             peak_runner_rss_mb: Math.max(peakRunnerRss, mb(process.memoryUsage.rss())),
         };
