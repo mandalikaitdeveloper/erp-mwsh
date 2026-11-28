@@ -1,25 +1,24 @@
 import { useRef, useState } from "react";
-import { Ellipsis, History, Pencil, Trash2 } from "lucide-react";
+import { Ellipsis, History, Trash2 } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import {
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export interface WarehouseRowActionsProps {
     warehouse: Pick<ResponseWarehouseDTO, "slug" | "name">;
     isTrashMode: boolean;
-    /** Each callback is present only when the user holds its keys; a missing one hides the action. */
-    onEdit?: (slug: string) => void;
+    /** Present only when the user holds its keys; a missing one hides the action. Edit lives in Detail Gudang (BR5). */
     onDelete?: (slug: string) => Promise<unknown>;
     onRestore?: (slug: string) => void;
     isRestoring?: boolean;
 }
 
 /** Row actions of Daftar Gudang (list-and-table.md → Row actions; DS-G04). */
-export function WarehouseRowActions({ warehouse, isTrashMode, onEdit, onDelete, onRestore, isRestoring }: WarehouseRowActionsProps) {
+export function WarehouseRowActions({ warehouse, isTrashMode, onDelete, onRestore, isRestoring }: WarehouseRowActionsProps) {
     const [confirmOpen, setConfirmOpen] = useState(false);
     const openConfirmAfterClose = useRef(false);
     const trigger = useRef<HTMLButtonElement>(null);
@@ -34,7 +33,7 @@ export function WarehouseRowActions({ warehouse, isTrashMode, onEdit, onDelete, 
             </Button>
         );
     }
-    if (!onEdit && !onDelete) return null;
+    if (!onDelete) return null;
 
     return (
         <>
@@ -59,19 +58,9 @@ export function WarehouseRowActions({ warehouse, isTrashMode, onEdit, onDelete, 
                         setConfirmOpen(true);
                     }}
                 >
-                    {onEdit && (
-                        <DropdownMenuItem onSelect={() => onEdit(slug)}>
-                            <Pencil aria-hidden="true" /> Ubah Gudang
-                        </DropdownMenuItem>
-                    )}
-                    {onDelete && (
-                        <>
-                            {onEdit && <DropdownMenuSeparator />}
-                            <DropdownMenuItem variant="destructive" onSelect={() => { openConfirmAfterClose.current = true; }}>
-                                <Trash2 aria-hidden="true" /> Hapus Gudang
-                            </DropdownMenuItem>
-                        </>
-                    )}
+                    <DropdownMenuItem variant="destructive" onSelect={() => { openConfirmAfterClose.current = true; }}>
+                        <Trash2 aria-hidden="true" /> Hapus Gudang
+                    </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
             {onDelete && (
