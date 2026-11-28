@@ -379,3 +379,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L349 | 2026-11-29 | process | Read a policy file locally at the same revision that the CI check of the same PR reads. | whoami, team, team.md, positions, policy, base-branch, staging, main, CI, solo | active |
 | L350 | 2026-11-29 | process | When a step changes what it produces, grep every file that names that step, not only the old rule text. | twin, grep, gate, roster, start-feature, step 4, skill, workflow docs | active |
 | L351 | 2026-11-29 | backend | Before widening an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and Record indexes. | contract lock, union, enum, widen, Record index, TS7053, apps/api, status_group, L115 | active |
+| L352 | 2026-11-28 | process | While CI cannot run, run both web suites and the API suite on a back-merge head before merging it. | back-merge, staging, main, CI, billing, test:ui, vi.mock, QueryClient, sidebar | active |
