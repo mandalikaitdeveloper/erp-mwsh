@@ -355,3 +355,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L333 | 2026-11-28 | review | When an Orca CODE reviewer stops twice unread, rerun the slice on the cli reviewer row with a saved diff. | orca, codex, luna, medium, reviewer, BLOCKED, cli, diff, code review | active |
 | L345 | 2026-11-28 | database | Before a benchmark fixture fixes rows per key, measure that density on real data and cite it. | benchmark, fixture, density, fg_stocks, skew, real data, false candidate | active |
 | L346 | 2026-11-28 | backend | Before a design adds a writer of a shared table, list each existing writer's locks, foreign key locks included. | lock order, deadlock, for key share, for share, for update, foreign key, outlet_warehouses, link table, second writer | active |
+| L347 | 2026-11-28 | process | Commit the approved plan mini alone before the first commit that changes code. | plan-gate, approved, plan-mini, commit, order, bug-fix | active |
