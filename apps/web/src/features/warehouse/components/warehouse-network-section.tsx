@@ -28,7 +28,8 @@ export function WarehouseNetworkSection({ warehouse }: Props) {
     const canRead = permissions.has(PERMISSIONS.warehouse.read);
     // BR7 / BR11: "Gudang yang Dipasok" and "Outlet yang Disuplai" each have their own key set.
     const canEditSupplies = permissions.hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]);
-    const canEditOutlets = permissions.hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update, PERMISSIONS.outlet.update]);
+    // The Outlet option read (GET /outlet) needs outlet:read, so the dialog needs it too.
+    const canEditOutlets = permissions.hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update, PERMISSIONS.outlet.update, PERMISSIONS.outlet.read]);
     const canReadOutlet = permissions.has(PERMISSIONS.outlet.read);
     const [supplyOpen, setSupplyOpen] = useState(false);
     const [outletOpen, setOutletOpen] = useState(false);

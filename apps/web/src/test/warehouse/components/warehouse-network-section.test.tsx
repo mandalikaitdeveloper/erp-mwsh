@@ -13,7 +13,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: (key: string) => access.permissions.has(key), hasAny: () => false, hasAll: (keys: string[]) => keys.every((key) => access.permissions.has(key)) }),
 }));
 
-const FULL_ACCESS = ["warehouse:read", "warehouse:update", "outlet:update"];
+const FULL_ACCESS = ["warehouse:read", "warehouse:update", "outlet:update", "outlet:read"];
 const MUTED_LINE = "Pemasok diatur di Detail Gudang pemasok, bagian Gudang yang Dipasok.";
 
 const warehouse: ResponseWarehouseDTO = {
@@ -77,6 +77,12 @@ test("AC13: Ubah of Outlet yang Disuplai is hidden without outlet:update and ope
     rerender(<WarehouseNetworkSection warehouse={warehouse} />);
     fireEvent.click(screen.getByRole("button", { name: "Ubah Outlet yang Disuplai" }));
     expect(screen.getByRole("dialog", { name: "Ubah Outlet yang Disuplai" })).toBeDefined();
+});
+
+test("AC13: Ubah of Outlet yang Disuplai is hidden without outlet:read", () => {
+    access.permissions = new Set(["warehouse:read", "warehouse:update", "outlet:update"]);
+    render(<WarehouseNetworkSection warehouse={warehouse} />);
+    expect(screen.queryByRole("button", { name: "Ubah Outlet yang Disuplai" })).toBeNull();
 });
 
 test("the Outlet name links to its Outlet only with outlet:read", () => {
