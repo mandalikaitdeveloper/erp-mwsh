@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
 import { createStore } from "jotai";
 import { createElement } from "react";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { Route } from "@/app/(application)/warehouse/$slug/index";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -49,7 +49,12 @@ function validateSearch(raw: Record<string, unknown>): Record<string, unknown> {
     return validate(raw as Record<string, unknown> & SearchSchemaInput) as Record<string, unknown>;
 }
 
-async function renderDetailAt(entry: string) {
+// Props of an earlier test must never reach this test: a callback from another router changes that router only.
+beforeEach(() => {
+    captured.props = null;
+});
+
+async function renderDetailAt(entry: string, expectedOpnamePage: number) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const store = createStore();
     store.set(currentUserAtom, systemUser());
@@ -59,8 +64,10 @@ async function renderDetailAt(entry: string) {
         context: { queryClient, store },
     } as never);
     await router.load();
+    captured.props = null;
     render(createElement(QueryClientProvider, { client: queryClient }, createElement(RouterProvider, { router })));
-    await waitFor(() => expect(captured.props).not.toBeNull());
+    // Wait for the props of this render: their opnamePage comes from the URL of this router.
+    await waitFor(() => expect(captured.props?.opnamePage).toBe(expectedOpnamePage));
     return router;
 }
 
@@ -83,7 +90,7 @@ describe("warehouse detail route search (F2, opname_page)", () => {
 
 describe("warehouse detail opname history page (F2, FD04)", () => {
     test("a change of the opname page writes opname_page into the URL and keeps the stock params", async () => {
-        const router = await renderDetailAt("/warehouse/wh-a?tab=opname&page=2");
+        const router = await renderDetailAt("/warehouse/wh-a?tab=opname&page=2", 1);
 
         act(() => captured.props?.onOpnamePageChange(2));
 
@@ -91,9 +98,10 @@ describe("warehouse detail opname history page (F2, FD04)", () => {
     });
 
     test("history back from the changed opname page returns to the URL without opname_page 2", async () => {
-        const router = await renderDetailAt("/warehouse/wh-a?tab=opname&page=2");
+        const router = await renderDetailAt("/warehouse/wh-a?tab=opname&page=2", 1);
 
         act(() => captured.props?.onOpnamePageChange(2));
+        // The callback came from this render, so the local router must hold opname_page 2 now.
         await waitFor(() => expect(router.state.location.search.opname_page).toBe(2));
 
         act(() => router.history.back());
