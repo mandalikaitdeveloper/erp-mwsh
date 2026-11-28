@@ -76,15 +76,14 @@ const resolveSupplyWarehouses = async (
     slugs: string[],
     scope: WarehouseScopeOfKeys,
 ): Promise<string[]> => {
-    if (slugs.length > 0) {
-        await tx.$queryRaw`SELECT id FROM warehouses WHERE slug IN (${Prisma.join(slugs)}) ORDER BY id FOR SHARE`;
-    }
-    const scopeWhere = scope.all ? {} : { slug: { in: scope.slugs } };
-    const warehouses = await tx.warehouse.findMany({
-        where: { AND: [{ slug: { in: slugs } }, { deleted_at: null }, scopeWhere] },
-        select: { id: true, slug: true, type: true },
-    });
-    const bySlug = new Map(warehouses.map((w) => [w.slug, w]));
+    if (slugs.length === 0) return [];
+    // One locked read: the rows are locked and read in the same statement. type::text[] keeps the enum array as strings.
+    const rows = await tx.$queryRaw<Array<{ id: string; slug: string; type: string[]; deleted_at: Date | null }>>`
+        SELECT id, slug, type::text[] AS type, deleted_at FROM warehouses WHERE slug IN (${Prisma.join(slugs)}) ORDER BY id FOR SHARE`;
+    const inScope = (slug: string): boolean => scope.all || scope.slugs.includes(slug);
+    const bySlug = new Map(
+        rows.filter((w) => w.deleted_at === null && inScope(w.slug)).map((w) => [w.slug, w]),
+    );
     const refused = slugs.filter((s) => !bySlug.has(s));
     if (refused.length > 0) {
         throw new BadRequestError(
