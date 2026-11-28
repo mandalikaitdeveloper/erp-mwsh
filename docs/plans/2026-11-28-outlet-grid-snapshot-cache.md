@@ -1,6 +1,8 @@
 # Plan: outlet snapshot cache per revision (#518)
 
-Date: 2026-11-28 · Branch: `refactor/outlet-grid-snapshot-cache` (flow §2.0, from `staging`) · Tier: Fast · Job: refactor
+Date: 2026-11-28 · Branch: `hotfix/outlet-grid-snapshot-cache` (flow §2.0.2 urgent change, from `main`) · Tier: Fast · Job: refactor
+
+Urgent: the user wants the outlet grid CPU fix in production before the next `staging` release (user, 2026-11-28).
 Modules: `-` (shared helper `apps/api/src/lib/outlet-json-storage.ts`; callers: outlet grid, outlet safety stock, forecast outlet safety stock)
 
 ## Brief
@@ -21,7 +23,7 @@ Probe on a 50,000-row SALES file (`/tmp/outlet-grid-probe/probe.ts`, 2026-11-28)
 |---|---|---|---|---|---|---|---|
 | T1 | be | BE | lib | `apps/api/src/lib/outlet-json-storage.ts`, `apps/api/src/test/outlet/view/view.snapshot.test.ts` | `backend-testing` | `bun run --cwd apps/api test src/test/outlet/` fails first: the same bytes return the same snapshot object; other bytes, or the same bytes for another period, parse again; invalid bytes throw on every call and are not cached; the ninth distinct entry evicts the least recently used one; the cached rows and each row are frozen. Then the outlet view, safety stock, and forecast outlet tests stay green, and `bun run --cwd apps/api typecheck` | – |
 | T2 | be | BE | benchmark | – (numbers in `## Record`; raw output in `/tmp/outlet-grid-cache/`) | `backend-database` | `bun run --cwd apps/api bench:large -- --size 5000000 --cases outlet-grid --levels 1,10,25 --no-explain --out /tmp/outlet-grid-cache/<before or after>` on the VPS-profile instance, before T1 and after T1, same fixture; grid p95 at c=10 and c=25 recorded; integrity checks `ok` | T1 |
-| T3 | be | BE | self-review | `docs/reviews/2026-11-28-outlet-grid-snapshot-cache-be-security.md` | `backend-security-review` | Fast security check on the diff (memory bound, shared mutable state, stale data, error caching); `bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` PASS; `backend-verify`; hand-off: PR into `staging` | T2 |
+| T3 | be | BE | self-review | `docs/reviews/2026-11-28-outlet-grid-snapshot-cache-be-security.md` | `backend-security-review` | Fast security check on the diff (memory bound, shared mutable state, stale data, error caching); `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` PASS; `backend-verify`; flow §2.0.2 item 4 checks print 0; hand-off: PR into `main`, then the back-merge PR into `staging` the same day | T2 |
 
 ## Execution Context
 
@@ -32,7 +34,7 @@ Probe on a 50,000-row SALES file (`/tmp/outlet-grid-probe/probe.ts`, 2026-11-28)
 - Main executor: claude:claude-opus-5-5 (this session; user, 2026-11-28)
 - Code reviewer: none (Fast refactor, flow §2.0)
 - Review cap: –
-- Finish: push + PR into `staging` (user, 2026-11-28); the user merges
+- Finish: push + PR into `main` (user: "langsung masukan main", 2026-11-28), then the back-merge PR from `main` into `staging` (flow §2.0.2 item 7); the user merges both
 - Team mode: solo (`bun run team:whoami` reads `origin/main`: solo)
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
 
@@ -43,6 +45,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| move to main | – | claude:claude-opus-5-5 | `bd1e3215d` (staging) → `origin/main` `d0e15518c` | `git rebase --onto origin/main bd1e3215d`; `git branch -m hotfix/outlet-grid-snapshot-cache` (flow §2.0.2 item 5) | 0 | The user changed the target to `main` during T2. Only the two plan commits moved. Item 4 checks: same commits 0, same patches 0. The outlet code is identical on `main` and `staging` (`git diff origin/main origin/staging -- apps/api/src/lib/outlet-json-storage.ts apps/api/src/modules/application/outlet …` empty), so the T2 before run stays valid |
+| T2 before | T2 | claude:claude-opus-5-5 | `1537178a7` (staging base, outlet code = main) | `bench:large -- --size 5000000 --cases outlet-grid --levels 1,10,25 --no-explain --out /tmp/outlet-grid-cache/before` (VPS-profile instance, Redis 6380 index 7) | 0 | Grid p50/p95: c=1 56.7/62.8 ms, c=10 551.5/663.4 ms, c=25 1,333.6/1,534.6 ms; 0% errors; integrity 0 `not ok` |
 
 ## Record
 
