@@ -125,3 +125,25 @@ Findings:
 Coverage: Checked every sentence in L335–L342 against the AGENTS.md limits; verified the F2 local gitignored QA folder wording and F3 timeout wording; compared lesson meaning with the prior versions; reviewed the full requested delta.
 Limitations: Did not run tests or gates, as instructed; did not verify live QA evidence independently.
 
+
+## Lesson renumbering after the second staging merge
+
+- Reviewed SHA: 1e1ed4d79 (merge of origin/staging; this branch's lessons L330–L339 → L333–L342)
+- Reviewer: Codex (Orca worker), `gpt-6-luna`, effort `medium`; dispatch `ctx_89e103d3f60c`; review worktree clean before and after
+- Verdict: **APPROVED** (1 low, accepted: the historical text of the first merge row is restored and the new move has its own ledger row)
+
+## worker_done msg_84cd6b0a1395 ctx_89e103d3f60c APPROVED: lesson renumbering review
+Verdict: APPROVED
+Summary: [Certain] L330–L332 match origin/staging, and the branch lessons are present once as L333–L342 with matching titles and index entries. The requested citations use the updated branch IDs, and index rows are ordered without duplicates. One low historical ledger inaccuracy remains; no high or medium findings are open.
+
+Findings:
+- id: F1
+  severity: low
+  rule: -
+  path: docs/plans/2026-11-27-item-issuance.md:174
+  evidence: The historical merge row now says branch lessons were renumbered L329 → L333 and L333 → L334. Its parent version recorded the then-current transition L329 → L330 and L330 → L331, so the edited row misstates what happened at that merge.
+  fix: Restore the historical transition as it was at that point, or append a separate note for the later L330–L339 → L333–L342 renumbering.
+
+Coverage: Confirmed HEAD is 1e1ed4d79; compared the L330–L332 files to origin/staging (empty diff); checked lesson renames and ID-only edits, requested citation sites, index ordering, and whole-branch stats against the origin/staging merge-base stats. The branch diff contains the staging changes plus the expected renumbering edits in lesson-related files.
+Limitations: Did not run tests, as instructed; relied on the provided author verification for code and gate evidence.
+
