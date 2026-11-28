@@ -9,6 +9,8 @@ import { R005_BASELINE, type R005BaselineEntry } from "./r005-baseline.js";
 // Known hits sit in `r005-baseline.ts`. A baseline entry without a hit is an error.
 
 const DERIVATIVE_CALLS = new Set(["partial", "pick", "omit", "required"]);
+// `.describe()` and `.meta()` change neither the shape nor the validation, so a chain skips them.
+const TRANSPARENT_CALLS = new Set(["describe", "meta"]);
 
 const schemaFiles = (project: Project): SourceFile[] =>
   project.getSourceFiles().filter((file) => file.getFilePath().endsWith(".schema.ts"));
@@ -23,15 +25,20 @@ const violation = (file: SourceFile, line: number, message: string): Violation =
   message,
 });
 
-/** `Base.partial().omit({…})` → `{ base: "Base", calls: ["partial", "omit"] }`. Any other call gives `null`. */
+/** `Base.partial().omit({…})` → `{ base: "Base", calls: ["partial", "omit"] }`. `.describe()` and `.meta()` are skipped; any other call gives `null`. */
 const mechanicalChain = (initializer: Node | undefined): { base: string; calls: string[] } | null => {
   const calls: string[] = [];
   let current = initializer;
   while (current && Node.isCallExpression(current)) {
     const callee = current.getExpression();
     if (!Node.isPropertyAccessExpression(callee)) return null;
-    if (!DERIVATIVE_CALLS.has(callee.getName())) return null;
-    calls.unshift(callee.getName());
+    const callName = callee.getName();
+    if (TRANSPARENT_CALLS.has(callName)) {
+      current = callee.getExpression();
+      continue;
+    }
+    if (!DERIVATIVE_CALLS.has(callName)) return null;
+    calls.unshift(callName);
     current = callee.getExpression();
   }
   if (calls.length === 0 || !current || !Node.isIdentifier(current)) return null;

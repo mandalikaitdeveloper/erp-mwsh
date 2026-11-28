@@ -141,3 +141,30 @@ test("R005: does not read files that are not *.schema.ts", () => {
     );
     expect(r005.check(p)).toEqual([]);
 });
+
+test("R005: sees through .describe() and .meta() in a local derivative", () => {
+    const p = schema(
+        `export const ARowSchema = RowSchema.partial().describe("x");
+         export type ARowDTO = z.input<typeof ARowSchema>;
+         export const BRowSchema = RowSchema.meta({}).pick({ a: true });
+         export type BRowDTO = z.input<typeof BRowSchema>;`,
+    );
+    const v = r005.check(p);
+    expect(v).toHaveLength(2);
+    expect(v[0]!.message).toContain("RowSchema.partial()");
+    expect(v[0]!.message).not.toContain("describe");
+    expect(v[1]!.message).toContain("RowSchema.pick()");
+    expect(v[1]!.message).not.toContain("meta");
+});
+
+test("R005: passes .describe() or .meta() alone, and a chain that still has .strict()", () => {
+    const p = schema(
+        `export const ARowSchema = RowSchema.describe("x");
+         export type ARowDTO = z.input<typeof ARowSchema>;
+         export const BRowSchema = RowSchema.meta({}).describe("x");
+         export type BRowDTO = z.input<typeof BRowSchema>;
+         export const CRowSchema = RowSchema.partial().strict();
+         export type CRowDTO = z.input<typeof CRowSchema>;`,
+    );
+    expect(r005.check(p)).toEqual([]);
+});

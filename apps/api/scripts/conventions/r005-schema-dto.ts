@@ -15,11 +15,13 @@ import {
 
 const WIRE_SCHEMA_NAME = /^(Request|Response|Query|Param)[A-Z]\w*Schema$/;
 const DERIVATIVE_CALLS = new Set(["partial", "pick", "omit", "required"]);
+// `.describe()` and `.meta()` change neither the shape nor the validation, so a chain skips them.
+const TRANSPARENT_CALLS = new Set(["describe", "meta"]);
 
 const isSharedSpecifier = (specifier: string): boolean =>
     specifier === "@erp/shared" || specifier.startsWith("@erp/shared/");
 
-/** `Base.partial().omit({…})` → `{ base: "Base", calls: ["partial", "omit"] }`. Any other call gives `null`. */
+/** `Base.partial().omit({…})` → `{ base: "Base", calls: ["partial", "omit"] }`. `.describe()` and `.meta()` are skipped; any other call gives `null`. */
 const mechanicalChain = (
     initializer: Node | undefined,
 ): { base: string; calls: string[] } | null => {
@@ -28,8 +30,13 @@ const mechanicalChain = (
     while (current && Node.isCallExpression(current)) {
         const callee = current.getExpression();
         if (!Node.isPropertyAccessExpression(callee)) return null;
-        if (!DERIVATIVE_CALLS.has(callee.getName())) return null;
-        calls.unshift(callee.getName());
+        const callName = callee.getName();
+        if (TRANSPARENT_CALLS.has(callName)) {
+            current = callee.getExpression();
+            continue;
+        }
+        if (!DERIVATIVE_CALLS.has(callName)) return null;
+        calls.unshift(callName);
         current = callee.getExpression();
     }
     if (calls.length === 0 || !current || !Node.isIdentifier(current)) return null;

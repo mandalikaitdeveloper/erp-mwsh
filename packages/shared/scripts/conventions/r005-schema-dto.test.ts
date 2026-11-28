@@ -183,3 +183,34 @@ test("R005 exports the rule with the default baseline", () => {
   expect(r005.id).toBe("R005");
   expect(r005.severity).toBe("error");
 });
+
+test("R005 sees through .describe() and .meta(): they change neither shape nor validation", () => {
+  const messages = check({
+    [SCHEMA]: `
+      export const A1Schema = RequestASchema.partial().describe("x");
+      export type A1DTO = unknown;
+      export const A2Schema = RequestASchema.meta({}).pick({ a: true });
+      export type A2DTO = unknown;`,
+  });
+  expect(messages).toHaveLength(2);
+  expect(messages[0]).toContain("RequestASchema.partial()");
+  expect(messages[0]).not.toContain("describe");
+  expect(messages[1]).toContain("RequestASchema.pick()");
+  expect(messages[1]).not.toContain("meta");
+});
+
+test("R005 passes .describe() or .meta() alone, and a chain that still has .strict()", () => {
+  expect(
+    check({
+      [SCHEMA]: `
+        export const A1Schema = RequestASchema.describe("x");
+        export type A1DTO = unknown;
+        export const A2Schema = RequestASchema.meta({}).describe("x");
+        export type A2DTO = unknown;
+        export const A3Schema = RequestASchema.partial().strict();
+        export type A3DTO = unknown;
+        export const A4Schema = RequestASchema.partial().describe("x").extend({ b: z.string() });
+        export type A4DTO = unknown;`,
+    }),
+  ).toEqual([]);
+});
