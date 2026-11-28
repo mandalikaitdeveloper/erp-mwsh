@@ -1,4 +1,4 @@
-# L333 — Orca gpt-6-luna medium CODE reviewer stops before reading
+# L343 — Orca gpt-6-luna medium CODE reviewer stops before reading
 
 Date: 2026-11-28 · Area: review · Source: review · Status: active
 Keywords: orca, codex, luna, medium, reviewer, BLOCKED, cli, diff, code review

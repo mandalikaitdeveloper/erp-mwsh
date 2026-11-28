@@ -359,7 +359,6 @@ Historical menu search review replies and ledger rows retain their original iden
 | L329 | 2026-11-28 | process | Job PRs target staging; only the staging release PR and hotfix/* target main. | staging, main, release, PR base, revert, hotfix | active |
 | L330 | 2026-11-28 | tooling | After a PR create, read its base; a branch on an old base runs the old repo scripts. | gh.ts, pr create, PR base, staging, worktree, stale | active |
 | L331 | 2026-11-18 | process | Give a UI or asset task a visual or browser check in its Verification, not only a test command. | Verification, visual, browser, screenshot, presentation, favicon, plan | active |
-| L331 | 2026-11-26 | tooling | Run bun run check:bun before bun install and the baseline; an older Bun cannot read bun.lock. | bun, pin, check:bun, bun.lock, lockfile, baseline, worktree, install, jose | active |
 | L332 | 2026-11-27 | frontend | When a CardHeader uses flex-col, add items-stretch; its base items-start keeps children content-wide. | cardheader, card, items-start, items-stretch, flex-col, py-5, padding, filter | active |
 | L333 | 2026-11-27 | review | Start each review slice as its own Orca worker in parallel, one detached review worktree per reviewed SHA. | review, slice, parallel, orca, codex, worktree, detached, CODE review, waiter | active |
 | L334 | 2026-11-27 | tooling | Count worker_done messages and extract each body by regex; orca check JSON breaks json.loads on raw newlines. | orca, check, json, worker_done, parse, body, newline, waiter | active |
@@ -371,4 +370,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L340 | 2026-11-28 | frontend | Format a decimal quantity with formatQuantity; formatNumber drops every fraction digit. | formatNumber, formatQuantity, decimal, RM, quantity, display, rounding | active |
 | L341 | 2026-11-28 | security | Start the evidence line with Re-review:; check:security matches only that line start. | check:security, evidence, Re-review, regex, EVIDENCE, security-quality | active |
 | L342 | 2026-11-28 | tooling | When an Orca browser click changes nothing, focus the button and press Enter; an overlay may cover it. | orca, browser, click, overlay, focus, keypress, Enter, side panel, footer | active |
-| L333 | 2026-11-28 | review | When an Orca CODE reviewer stops twice unread, rerun the slice on the cli reviewer row with a saved diff. | orca, codex, luna, medium, reviewer, BLOCKED, cli, diff, code review | active |
+| L343 | 2026-11-28 | review | When an Orca CODE reviewer stops twice unread, rerun the slice on the cli reviewer row with a saved diff. | orca, codex, luna, medium, reviewer, BLOCKED, cli, diff, code review | active |
+| L344 | 2026-11-26 | tooling | Run bun run check:bun before bun install and the baseline; an older Bun cannot read bun.lock. | bun, pin, check:bun, bun.lock, lockfile, baseline, worktree, install, jose | active |
