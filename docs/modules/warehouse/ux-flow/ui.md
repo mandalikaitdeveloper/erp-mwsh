@@ -176,7 +176,7 @@ MANDALIKA DMB DMB · Retail · Prioritas 1 @muted
 | Gudang yang Dipasok (count) | `supplies_to[]`: `name`, `type` | read | same | AC8 |
 | Ubah (Gudang yang Dipasok) | – | → Dialog Ubah Gudang yang Dipasok (existing, one direction) | `warehouse:update` + `warehouse:read` | AC8 |
 | Outlet yang Disuplai (count) | `outlets[]`: `name`, `code`, `type`, `priority` (the priority of this Warehouse at that Outlet); `name` links to `/outlet/<slug>` with `outlet:read` | read | same | AC10 |
-| Ubah (Outlet yang Disuplai) | shown for a `FINISH_GOODS` Warehouse not in the trash | → Dialog Ubah Outlet yang Disuplai | `warehouse:update` + `warehouse:read` + `outlet:update` | AC10–AC13 |
+| Ubah (Outlet yang Disuplai) | shown for a `FINISH_GOODS` Warehouse not in the trash | → Dialog Ubah Outlet yang Disuplai | `warehouse:update` + `warehouse:read` + `outlet:update` + `outlet:read` (the dialog reads the Outlet options; fe security F2) | AC10–AC13 |
 
 The two Warehouse groups show only for a `STANDARD` Warehouse not in the trash (supply ui.md,
 unchanged).
