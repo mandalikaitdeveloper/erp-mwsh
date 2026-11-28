@@ -85,6 +85,7 @@ its hand-off.
 | review r1 | T1–T3 | codex:gpt-6-luna medium | `5e98d0aa9` | `.agents/prompt-review.md` DESIGN, slices A/B/C | – | A REVISE (A1 accepted in part), B REVISE (B1, B2 accepted), C APPROVED; `docs/reviews/2026-11-29-schema-gate-shared-design-r1.md` |
 | review r2 | fix r1 | codex:gpt-6-luna medium | `8e0d1a710` | delta review, slices A/B | – | A APPROVED, B APPROVED; `docs/reviews/2026-11-29-schema-gate-shared-design-r2.md` |
 | verify | final | claude:opus-5-5 | `83e75190d` | `backend-verify.ts --skip migrate,test,web`; `bun run test:scripts`; BE `r005.test.ts`; `check:workflow`; `lessons.ts check` | 0 | conventions 0 error (api, shared), arch 76 pass, typecheck, shared 2153 pass, parity (`enum-inline: 0 error`), security-quality PASS (19 files, 0 scopes); test:scripts 322 pass; BE R005 18 pass; workflow 0 error; lessons ok. Skips as in the first verify row |
+| verify | merge `origin/staging` (`38cb0f1c1`, PR #551) | claude:opus-5-5 | `a21e438a8` | `backend-verify.ts --skip migrate,test,web`; `bun run test:scripts`; BE `r005.test.ts`; `check:workflow`; `lessons.ts check`; `check:bun`; `bunx turbo run typecheck --filter=@erp/web` (CI blocked, L257) | 0 | Clean merge, no file overlap. conventions 0 error (api, shared), arch 76 pass, typecheck, shared 2197 pass, parity (`enum-inline: 0 error`: the new warehouse schemas pass), security-quality PASS; test:scripts 322 pass; BE R005 18 pass; workflow 0 error; lessons ok; web typecheck 2/2 tasks. The merge keeps the r2 approval (`prompt-review.md` rule 4) |
 
 ## Record
 
