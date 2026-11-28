@@ -37,8 +37,10 @@ parts.
 
 **SA hand-off (team mode).** After part A passes, `SA` writes the hand-off note in the README
 `## Ready` section (self-review result, open questions for `ARC`). In the same commit, `SA`
-sets the PRD row to `Next: ARC` (status stays `ready`). Then `SA` stops. `ARC` finds the module
-with `bun run team:queue --position ARC`.
+sets the PRD row to `Next: ARC` (status stays `ready`). The note also holds the SA roster
+(`SA executor`). Then `SA` asks the boundary question when it also holds `ARC`
+(`docs/team.md` → Position boundary). `ARC` finds the module with
+`bun run team:queue --position ARC`.
 
 ## Steps
 

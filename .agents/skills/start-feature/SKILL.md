@@ -68,6 +68,9 @@ and the holders at the PR base of the branch, never from the working tree. In te
   and `FE` tasks later. The holder stops at its hand-off.
 - The requested phase or task belongs to a position this email does not hold → refuse with
   the wording of `docs/team.md` → Position guard. Do not create the branch.
+- A holder of several positions gets the boundary question at the end of each phase on Standard
+  and Full. Fast and Bug ask the plan mini author and the holder choice at the Plan stop. Both
+  rules are in `docs/team.md` → Position boundary.
 
 `Team` comes from the `Mode:` line and the Positions table of `docs/team.md` at the PR base. In `team` mode
 the line names the holder of each position; `-` in `docs/team.md` shows as `PENDING` until
@@ -172,7 +175,14 @@ Next: <entry skill from step 0>
 ```
 
 **Step 4 — Ask the run shape and the roster (every job on Standard or Full).** Do this before any
-design or plan. It is the only place where the run shape is decided. Never pick it silently.
+design or plan. Never pick the run shape silently.
+
+Team mode on Standard and Full: ask only item 5 (`Positions`) and item 6 (`GitHub tracking`) now.
+Each holder asks the rest of the roster (items 2–4) at the start of its phase. The holder records
+it in the plan's `Execution Context` (`docs/team.md` → Position boundary → Roster per position).
+Those fields stay `PENDING` until then. When one holder holds every position the job needs, ask the
+whole roster now, as the items below say. Each holder chooses the run shape of its own phase.
+The cross-track `orchestrator` (item 3) runs only when one holder holds every track of the job.
 
 1. Detect the agents (`orchestrator/references/roster.md` §1):
 
@@ -223,13 +233,15 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    Perlu buat issue dan milestone di GitHub, lalu update otomatis saat task selesai? ya / tidak
    ```
 
-   `ya` → `github-tracking` runs at the moments its table lists, starting after the plan is
-   approved. `tidak` → nothing on GitHub beyond the PR. Record the answer as `GitHub tracking`
-   in the plan's `Execution Context`.
+   `ya` → `github-tracking` creates the milestone and the phase issues now. Each issue gets
+   the assignee from item 5. Then it runs at the moments its table lists. `tidak` → nothing on
+   GitHub beyond the PR. Record the answer as `GitHub tracking` in the plan's `Execution
+   Context`.
 7. Keep the answers in the session. `feature-plan` writes them into `## Execution Context`.
    Inline records `Transport: inline`, `Orchestrator: none`, `Doc author: <this session's
    agent:model>`, `Team mode` from `docs/team.md`, `Positions` (solo: this developer in every
-   position; team: the answers to item 5), and the answers to item 4. Copy each track executor
+   position; team: the answers to item 5), and the answers to item 4. Team mode on Standard and
+   Full records only the answers it asked; the fields of other holders stay `PENDING`. Copy each track executor
    only as the user chose it; a track without an explicit answer stays `PENDING` (Executor
    rule). `Base commit` and `Environment per track` stay `PENDING`; `feature-execute` §2 fills
    them.
@@ -239,7 +251,8 @@ Then go to the next phase of the tier in `docs/ai-development-flow.md` §3. Stan
 folder; Standard: the delta in the touched files); then `feature-plan`; then the doc review
 (Standard: one combined DESIGN+PLAN review); then the start bundle. In `team` mode `SA` runs
 discovery and writes the README and the `ui.md` requirements (Screen flow, Elements); `ARC`
-writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan.
+writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan. At the end of each phase, a holder
+of the next position gets the boundary question (`docs/team.md` → Position boundary).
 
 Plan gate (flow §5): until the plan is approved, change only planning paths: `docs/plans/`,
 `docs/modules/`, `docs/architecture/` (ADR drafts), `docs/reviews/`, `docs/lessons/`, the `docs/prd/README.md`
