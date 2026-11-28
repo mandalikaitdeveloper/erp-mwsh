@@ -57,6 +57,7 @@ Modules: `-` (app shell, `apps/web/src/app/__root.tsx`)
 | GREEN | T1 | claude:opus-5-5 | – → T1 commit | same test; `test:logic src/test/layout`; `tsc --noEmit` | 0 | 3/3; 219/219; tsc clean |
 | review | T1 | codex:gpt-6-luna medium | 3acf06877 → 9a02f5461 | `codex exec -s read-only`, r1 then r2 | 0 | r1 REVISE (F1 accepted), r2 APPROVED |
 | reorder | T1 | claude:opus-5-5 | a4ca63fae → dd5cf86e0 | `check:plan-gate` exit 1, then local reorder (branch not pushed): approved plan alone in `6b4a11199` | 0 | tree identical; SHA map f00d84dc9→c49aa3d17, 3acf06877→cd747960d, 9a02f5461→25573947a (r2 approved tree, `git diff` empty), a4ca63fae→dd5cf86e0; L347 |
+| merge | T1 | claude:opus-5-5 | 2ea6a3081 → 3087f9d7b | PR #533 dirty: `docs/lessons/README.md` conflict (main took L346); renumbered ours to L347 (L118), merged `origin/main`; web gate, test:ui, build, check:security, plan-gate, parity, golden rerun | 0 | gate 456 files / 4046 tests; ui 305 / 2986; `security-quality: PASS (8 changed files, 1 security scope(s))`; `apps/` PR diff identical to the approved `25573947a` |
 | live | T1 | claude:opus-5-5 | T1 commit | vite dev :3011, `/inventory/fg`, tab Discontinue | 0 | `lang=id`, `translate=no`, meta `notranslate`, no page error; no lesson |
 
 ## Record
