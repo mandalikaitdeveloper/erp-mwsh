@@ -4,8 +4,10 @@ Skill: frontend-security-review (checkpoint after T12–T15, `docs/plans/2026-11
 Scope: apps/web/src/features/item, apps/web/src/features/suppliers, apps/web/src/features/inventory/rm, apps/web/src/test/item, apps/web/src/test/inventory/rm
 Findings:
 1. low — `apps/web/src/features/item/item-search.ts:20` (`supplier_slug` in the URL), FS11. The supplier slug comes from the supplier name (`apps/api/src/lib/get-or-create.ts:14`, `normalizeSlug(name)`). A supplier that is a person would show that name in the URL.
+   Disposition: rejected (orchestrator, 2026-11-29). `supplier_slug` is the business code of a supplier company, not personal data. The old RM list uses the same query param (`apps/api/src/modules/application/inventory/rm/rm.service.ts:91`).
 2. low — `apps/web/src/features/item/components/item-filter-row.tsx:51` (search text in the URL), FS11. The search placeholder now names supplier. A typed supplier name goes into the `search` URL parameter, as SKU and item name already do (FU06).
-Remediation: Not fixed in this launch (`Outcome: checkpoint`). Finding 1: accepted as Low pending the user's decision. Proposed fix: send the supplier id instead of the slug in the URL. This needs a contract change in `packages/shared/src/item/item.schema.ts:140` and the backend filter. Finding 2: accepted as Low. The same URL state already holds SKU and name search. No code change is proposed.
+   Disposition: accepted risk (orchestrator, 2026-11-29). Search text in the URL is the existing list pattern (SKU and name search, slice 1).
+Remediation: No code change. Finding 1: rejected, see its disposition. Finding 2: accepted risk, see its disposition. No open High or Medium finding.
 Re-review: Checks run on the unchanged tree (no fix applied):
    (a) `git diff --name-only 658f2c572..HEAD -- apps/web/package.json bun.lock apps/web/.env.example` → empty. `bun audit` not run: no dependency changed.
    (b) `git diff 658f2c572..HEAD -- apps/web | grep '^+' | grep -E` for `console.`, `as any`, `: any`, `Record<string, any>`, `eval(`, `new Function`, `innerHTML`, `dangerously`, `localStorage`, `sessionStorage`, `import.meta`, `window.location`, `fetch(`, `Authorization`, `token`, `password` → no hit in production code. Test mocks only (`vi.mock("@tanstack/react-router")`).
@@ -13,6 +15,11 @@ Re-review: Checks run on the unchanged tree (no fix applied):
    (d) Route guards, sidebar entries, and `app/` route files: unchanged in this diff. No new route.
    (e) Backend routes are not on this branch yet. Verify after merge: `PATCH /api/app/item/fg/plan-purchase` uses `requirePerm(PERMISSIONS.item.fgWrite)` on `feature/item-fg-purchase-be` (`apps/api/src/modules/application/item/fg/fg.route.ts`, planned). The list `supplier_slug` filter and search use the readable supplier kinds only (`feature/item-fg-purchase-be`, `item.shared.ts:149,161`). The list response drops unreadable rows (`item-supplier.shared.ts:60`).
    (f) `bun run check:security` runs after this commit. Its output is in the closing report.
+   (g) Continuation at head 863a66f75 (before the dispositions commit), exit codes:
+       `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → 0 (conventions 0 error, 2 warn; arch 10 passed; tsc clean; logic 493 files, 4469 tests passed).
+       `bun run --cwd apps/web test:ui src/test/item` → 0 (18 files, 291 tests passed).
+       `bun run --cwd apps/web test:ui src/test/inventory/rm` → 0 (5 files, 42 tests passed).
+       `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` → 0 (no hit, 2395 added lines).
 Status: PASS
 
 Section result: 1 Authorization — PASS. The bulk action "Rencanakan Pembelian" sits inside `selectedActions={canWrite && !isTrash && …}` (`item-list-screen.tsx:221,225`). The backend route check is verify after merge (Re-review e).
@@ -34,10 +41,26 @@ Entry points reviewed: 6 (FG list bulk action → `useActionFgPlanPurchase` → 
 None.
 
 ### 🟡 Should fix
-None open at High or Medium. Findings 1 and 2 are Low and accepted (see Findings).
+None open at High or Medium. Finding 1 is rejected and finding 2 is an accepted risk (see Findings).
 
 ### Coverage (owasp.md)
-Not filled in this launch. See the closing report.
+- Idempotency: n/a. The item contract has no `idempotency_key` (`packages/shared/src/item`), so FS10 and FS12 have no key to send. Checked: each save and the bulk panel use `useSingleFlight`; an uncertain save keeps the form read-only. Server-side key and replay tests: verify after merge (backend track).
+- Race conditions: n/a for the web diff. The bulk change and the save are server-side (D12–D14); verify after merge on `feature/item-fg-purchase-be`.
+- N+1: not found. Checked: the list cell and the supplier cards make no API call per row. Each card reads the shared exchange-rate query key (`apps/web/src/features/master/exchange-rate/use.exchange-rate.ts:10-11`). The supplier lists are read once per filter or form (`use-item-supplier-options.ts`). The logic suite passes (493 files, 4469 tests).
+- A01 Access control / API1 / API5 / API7: not found. Checked: the bulk action sits inside `canWrite`; route guards and sidebar are unchanged; no user-supplied URL is fetched. Backend `requirePerm` on `PATCH …/fg/plan-purchase`: verify after merge (`feature/item-fg-purchase-be`).
+- A02 Misconfiguration / API8: not found. No `secureHeaders`, CORS, or CSP change in the diff. The existing gap (no CSP in `apps/web`, FS08) is unchanged.
+- A03 Supply chain: n/a. `package.json` and `bun.lock` are unchanged, so `bun run check:audit` was not run.
+- A04 Cryptography: n/a. The web diff adds no secret, key, or crypto. Token handling was checked under FS02: not found.
+- A05 Injection: not found. Checked: no `dangerouslySetInnerHTML`; supplier text renders as React text; the print builder escapes every cell (`renderCanonicalPrintHtml`). The report keys (`packages/shared/src/item/item.schema.ts:13-18`) have no supplier column, so supplier names do not reach the CSV.
+- A06 Insecure design / API6: not found in the web diff. The row limits (one preferred row, five rows, no duplicate supplier) are UX checks; the backend is the authority (BR4, verify after merge). The bulk change has the same client cap as bulk status (`item-mass-edit-sheet.tsx:120`).
+- A07 Authentication / API2: n/a. No login, refresh, or session code changed.
+- A08 Data integrity: not found in the web diff. The activity log and history tables are backend; verify after merge.
+- A09 Logging and alerting: not found. No `console.` call in the production diff.
+- A10 Exceptional conditions: not found. Errors show server text only through the shared mapper, or a generic message. No stack is rendered. The refused SKU list is read through `itemHasSuppliersSkus` (`item-messages.ts`).
+- API3 Object properties: not found. Request bodies carry user input and fixed values. A read-only section omits `suppliers` (`item-supplier-form.ts`, `toItemSupplierFields`). No owner, total, or status is sent as authority.
+- API4 Resource consumption: not found in the web diff. The bulk change is capped client-side (`item-mass-edit-sheet.tsx:120`); the body limit (512 KiB) is on the backend route, verify after merge. The supplier filter reads the readable supplier lists with the existing `take` default.
+- API9 Inventory: n/a. No route, public path, or integration endpoint changed.
+- API10 Third-party APIs: n/a. The exchange-rate hint reads the existing query; no new third-party response is consumed.
 
 ### ✅ Checked, no issue
 - Authorization: bulk action inside `canWrite` (`item:fg:write`); edit controls only when `onEdit` is passed; the backend route check is verify after merge.
