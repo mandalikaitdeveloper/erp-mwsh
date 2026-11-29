@@ -70,11 +70,25 @@ rmRoute.post(
 
 rmRoute.get("/", requirePerm(PERMISSIONS.item.rmRead), validate("query", QueryRmItemSchema), listRMItemsHandler);
 rmRoute.get("/:id", requirePerm(PERMISSIONS.item.rmRead), validate("param", ParamItemSchema), detailRMItemHandler);
-rmRoute.post("/", requirePerm(PERMISSIONS.item.rmWrite), validate("json", RequestCreateRmItemSchema), createRMItemHandler);
+// S06: the body limit comes before `validate`, so an oversized body answers 413 first (F5).
+rmRoute.post(
+    "/",
+    requirePerm(PERMISSIONS.item.rmWrite),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan tambah item melebihi 512 KiB."); },
+    }),
+    validate("json", RequestCreateRmItemSchema),
+    createRMItemHandler,
+);
 rmRoute.put(
     "/:id",
     requirePerm(PERMISSIONS.item.rmWrite),
     validate("param", ParamItemSchema),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan ubah item melebihi 512 KiB."); },
+    }),
     validate("json", RequestUpdateRmItemSchema),
     updateRMItemHandler,
 );

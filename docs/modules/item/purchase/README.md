@@ -1,6 +1,6 @@
 # Item purchase data
 
-Status: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md), approved 2026-11-29), slice S2 of the item master, branch `feature/item-fg-purchase` (from `origin/staging` cbafcb160)
+Status: implemented on `feature/item-fg-purchase` ([plan](../../../plans/2026-11-29-item-purchase-data.md)); QA next, slice S2 of the item master, branch `feature/item-fg-purchase` (from `origin/staging` cbafcb160)
 Owner modules: backend `apps/api/src/modules/application/item/` (extends slice 1); contract `packages/shared/src/item/`; frontend `apps/web/src/features/item/`
 Parent: [item module README](../README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../slices-todo.md) → S2 and S2B (rewritten by this discovery, see Clarifications)
 Design: [ui.md](ui.md) (SA), [api.md](api.md), [data.md](data.md), [flow.md](flow.md) (ARC), 2026-11-29
@@ -47,11 +47,11 @@ Discovery on `origin/staging` cbafcb160, 2026-11-29.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Master data editor | See the supplier rows and the setting of FG items | `item:fg:read` (exists) + `supplier:read` / `supplier:fragrance:read` per row | global master data | planned (2026-11-29-item-purchase-data) |
-| Master data editor | Change the setting, bulk set it, and change the supplier rows of FG items | `item:fg:write` (exists) | global master data | planned (2026-11-29-item-purchase-data) |
-| Master data editor | See the supplier rows of RM items | `item:rm:read` (exists) + `supplier:read` / `supplier:fragrance:read` per row | global master data | planned (2026-11-29-item-purchase-data) |
-| Master data editor | Change the supplier rows of RM items | `item:rm:write` (exists) | global master data | planned (2026-11-29-item-purchase-data) |
-| Master data editor | Add or edit a fragrance supplier row, or edit an item that has one | the write key above + `supplier:fragrance:read` | global master data | planned (2026-11-29-item-purchase-data) |
+| Master data editor | See the supplier rows and the setting of FG items | `item:fg:read` (exists) + `supplier:read` / `supplier:fragrance:read` per row | global master data | implemented |
+| Master data editor | Change the setting, bulk set it, and change the supplier rows of FG items | `item:fg:write` (exists) | global master data | implemented |
+| Master data editor | See the supplier rows of RM items | `item:rm:read` (exists) + `supplier:read` / `supplier:fragrance:read` per row | global master data | implemented |
+| Master data editor | Change the supplier rows of RM items | `item:rm:write` (exists) | global master data | implemented |
+| Master data editor | Add or edit a fragrance supplier row, or edit an item that has one | the write key above + `supplier:fragrance:read` | global master data | implemented |
 
 No new permission key (D10, user 2026-11-29). A system position passes every permission check.
 
@@ -75,23 +75,23 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Every FG item has the setting "Rencanakan Pembelian", off by default. An RM item never has it; a request that sends it for an RM item is refused. | user, 2026-11-29 (T2, label); parent BR6 pattern | contract + DB CHECK | planned (2026-11-29-item-purchase-data) |
-| BR2 | An RM item can have supplier rows. An FG item can have supplier rows only while "Rencanakan Pembelian" is on. | user, 2026-11-29 (Q1, Q3) | contract + service | planned (2026-11-29-item-purchase-data) |
-| BR3 | A supplier row holds: supplier, unit price, currency, MOQ (optional), lead time in days (optional), and preferred. | user, 2026-11-29 (Q2); `rm.schema.ts:26-34` | contract + DB | planned (2026-11-29-item-purchase-data) |
-| BR4 | An item has at most 5 supplier rows and at most one preferred row. A supplier appears at most once per item. | `rm.schema.ts:41-48`; user, 2026-11-29 (Q2); "at most once" refusal: ASSUMPTION A2 | contract + DB unique | planned (2026-11-29-item-purchase-data) |
-| BR5 | The unit price is 0 to 1,000,000,000 with at most 4 decimals. The currency is required. The MOQ is 0 or more with at most 2 decimals. The lead time is a whole number of days, 1 or more. | `unit-price.ts:8`; `rm.schema.ts:29-34`; `schema.prisma:1767-1774` | contract + DB | planned (2026-11-29-item-purchase-data) |
-| BR6 | An edit that turns "Rencanakan Pembelian" off is refused while the FG item keeps supplier rows. The same edit may remove every row and turn the setting off together. A create or edit that sends supplier rows with the setting off is refused. | user, 2026-11-29 (Q3) | contract + service | planned (2026-11-29-item-purchase-data) |
-| BR7 | A supplier row picks a live supplier from the supplier master, or creates a new supplier inline (name, country, source, currency). A supplier in Trash is refused with "Supplier sudah dihapus, restore dulu via halaman Supplier". | user, 2026-11-29; `rm-write.shared.ts:42-45,69-80` | service | planned (2026-11-29-item-purchase-data) |
-| BR8 | An actor sees a supplier row only with `supplier:read` for a general supplier or `supplier:fragrance:read` for a fragrance supplier. Without `supplier:fragrance:read`, an edit that adds a fragrance supplier, or that changes the supplier rows of an item with a fragrance row, is refused with 403. | `rm.controller.ts:13`; `rm.service.ts:42-49,61-62` | service + controller | planned (2026-11-29-item-purchase-data) |
-| BR9 | The setting and the supplier rows of an FG item change with `item:fg:write`; the supplier rows of an RM item change with `item:rm:write`. They are visible with `item:fg:read` / `item:rm:read`, under BR8. | user, 2026-11-29 (D10) | route | planned (2026-11-29-item-purchase-data) |
-| BR10 | Bulk "Rencanakan Pembelian" sets the setting on or off for 1 to 500 selected FG items, all or nothing. Bulk off refuses the whole batch when a selected item has supplier rows, and the reply lists their SKUs. | user, 2026-11-29; bulk Others (`item-others.shared.ts:20-45`, parent BR22) | service | planned (2026-11-29-item-purchase-data) |
-| BR11 | The FG item list shows the column "Rencanakan Pembelian" (Ya / Tidak) and a filter for it. | user, 2026-11-29 | API + UI | planned (2026-11-29-item-purchase-data) |
-| BR12 | The FG item list and the RM item list filter by one supplier, and the list search also matches the supplier name. Both obey BR8: a supplier the actor cannot see never matches. | user, 2026-11-29; `rm.service.ts:91,98` | API + UI | planned (2026-11-29-item-purchase-data) |
-| BR13 | The FG Builder shows a purchase step while "Rencanakan Pembelian" is on. The RM side panel form has a supplier section. A supplier edit sends the item `version`; a stale one is refused with 409 `STALE_VERSION`. | parent Clarifications 2026-11-27 (builder steps per slice); parent D12 | UI + service | planned (2026-11-29-item-purchase-data) |
-| BR14 | Trash keeps the supplier rows and restore brings them back. A permanent delete of the item (Hapus Permanen, Clean Trash, retention) deletes its supplier rows. A supplier with item supplier rows cannot be deleted permanently from the supplier Trash. | `schema.prisma:1777-1778` (Cascade item side, Restrict supplier side), parent BR9 | DB FK | planned (2026-11-29-item-purchase-data) |
-| BR15 | Every change of the setting or the supplier rows writes the activity log with the values before and after. | parent BR17; AGENTS.md → Backend rules | controller | planned (2026-11-29-item-purchase-data) |
-| BR16 | Import CSV, export CSV, and print keep the slice 1 columns in S2. Slice S2B adds the purchase columns and the setting to all three together. | user, 2026-11-29; parent BR11 | contract | planned (2026-11-29-item-purchase-data) |
-| BR17 | No other module reads the setting or the item supplier rows in S2. RM Recommendation, PO, QC, recipe materials, Prodev, and the old FG, RM, and supplier screens keep their behavior. | parent BR18; slices S3, S4 | tests of those modules | planned (2026-11-29-item-purchase-data) |
+| BR1 | Every FG item has the setting "Rencanakan Pembelian", off by default. An RM item never has it; a request that sends it for an RM item is refused. | user, 2026-11-29 (T2, label); parent BR6 pattern | contract + DB CHECK | implemented |
+| BR2 | An RM item can have supplier rows. An FG item can have supplier rows only while "Rencanakan Pembelian" is on. | user, 2026-11-29 (Q1, Q3) | contract + service | implemented |
+| BR3 | A supplier row holds: supplier, unit price, currency, MOQ (optional), lead time in days (optional), and preferred. | user, 2026-11-29 (Q2); `rm.schema.ts:26-34` | contract + DB | implemented |
+| BR4 | An item has at most 5 supplier rows and at most one preferred row. A supplier appears at most once per item. | `rm.schema.ts:41-48`; user, 2026-11-29 (Q2); "at most once" refusal: ASSUMPTION A2 | contract + DB unique | implemented |
+| BR5 | The unit price is 0 to 1,000,000,000 with at most 4 decimals. The currency is required. The MOQ is 0 or more with at most 2 decimals. The lead time is a whole number of days, 1 or more. | `unit-price.ts:8`; `rm.schema.ts:29-34`; `schema.prisma:1767-1774` | contract + DB | implemented |
+| BR6 | An edit that turns "Rencanakan Pembelian" off is refused while the FG item keeps supplier rows. The same edit may remove every row and turn the setting off together. A create or edit that sends supplier rows with the setting off is refused. | user, 2026-11-29 (Q3) | contract + service | implemented |
+| BR7 | A supplier row picks a live supplier from the supplier master, or creates a new supplier inline (name, country, source, currency). A supplier in Trash is refused with "Supplier sudah dihapus, restore dulu via halaman Supplier". | user, 2026-11-29; `rm-write.shared.ts:42-45,69-80` | service | implemented |
+| BR8 | An actor sees a supplier row only with `supplier:read` for a general supplier or `supplier:fragrance:read` for a fragrance supplier. Without `supplier:fragrance:read`, an edit that adds a fragrance supplier, or that changes the supplier rows of an item with a fragrance row, is refused with 403. | `rm.controller.ts:13`; `rm.service.ts:42-49,61-62` | service + controller | implemented |
+| BR9 | The setting and the supplier rows of an FG item change with `item:fg:write`; the supplier rows of an RM item change with `item:rm:write`. They are visible with `item:fg:read` / `item:rm:read`, under BR8. | user, 2026-11-29 (D10) | route | implemented |
+| BR10 | Bulk "Rencanakan Pembelian" sets the setting on or off for 1 to 500 selected FG items, all or nothing. Bulk off refuses the whole batch when a selected item has supplier rows, and the reply lists their SKUs. | user, 2026-11-29; bulk Others (`item-others.shared.ts:20-45`, parent BR22) | service | implemented |
+| BR11 | The FG item list shows the column "Rencanakan Pembelian" (Ya / Tidak) and a filter for it. | user, 2026-11-29 | API + UI | implemented |
+| BR12 | The FG item list and the RM item list filter by one supplier, and the list search also matches the supplier name. Both obey BR8: a supplier the actor cannot see never matches. | user, 2026-11-29; `rm.service.ts:91,98` | API + UI | implemented |
+| BR13 | The FG Builder shows a purchase step while "Rencanakan Pembelian" is on. The RM side panel form has a supplier section. A supplier edit sends the item `version`; a stale one is refused with 409 `STALE_VERSION`. | parent Clarifications 2026-11-27 (builder steps per slice); parent D12 | UI + service | implemented |
+| BR14 | Trash keeps the supplier rows and restore brings them back. A permanent delete of the item (Hapus Permanen, Clean Trash, retention) deletes its supplier rows. A supplier with item supplier rows cannot be deleted permanently from the supplier Trash. | `schema.prisma:1777-1778` (Cascade item side, Restrict supplier side), parent BR9 | DB FK | implemented |
+| BR15 | Every change of the setting or the supplier rows writes the activity log with the values before and after. | parent BR17; AGENTS.md → Backend rules | controller | implemented |
+| BR16 | Import CSV, export CSV, and print keep the slice 1 columns in S2. Slice S2B adds the purchase columns and the setting to all three together. | user, 2026-11-29; parent BR11 | contract | implemented |
+| BR17 | No other module reads the setting or the item supplier rows in S2. RM Recommendation, PO, QC, recipe materials, Prodev, and the old FG, RM, and supplier screens keep their behavior. | parent BR18; slices S3, S4 | tests of those modules | implemented |
 
 ## Acceptance criteria
 
@@ -137,12 +137,12 @@ The slice touches prices (money) and permissions.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Hidden fragrance supplier | An actor without `supplier:fragrance:read` sends the slug of a fragrance supplier, or edits an item with a fragrance row through the API | 403; no row changes (AC15, AC16) | S10, BR8 | route test | planned (2026-11-29-item-purchase-data) |
-| AB2 | Concurrent supplier edits | Two saves of the same item in parallel | One succeeds; the other gets 409 `STALE_VERSION`; never two preferred rows (DB partial unique) | D12, D14, BR4, BR13 | route test (parallel) | planned (2026-11-29-item-purchase-data) |
-| AB3 | Setting off against a new row | Bulk off and an edit that adds a supplier row run in parallel on `GOR-30` | Never an FG item with the setting off and supplier rows; one of the two is refused | D14, BR6, BR10 | route test (held-lock race) | planned (2026-11-29-item-purchase-data) |
-| AB4 | Cross-type id | An RM item id is sent to an FG item route (detail, edit, bulk), or the reverse | 404 or the bulk refusal of BR10; the item of the other type does not change | S09 (type scope), parent BR14 | route test | planned (2026-11-29-item-purchase-data) |
+| AB1 | Hidden fragrance supplier | An actor without `supplier:fragrance:read` sends the slug of a fragrance supplier, or edits an item with a fragrance row through the API | 403; no row changes (AC15, AC16) | S10, BR8 | route test | implemented |
+| AB2 | Concurrent supplier edits | Two saves of the same item in parallel | One succeeds; the other gets 409 `STALE_VERSION`; never two preferred rows (DB partial unique) | D12, D14, BR4, BR13 | route test (parallel) | implemented |
+| AB3 | Setting off against a new row | Bulk off and an edit that adds a supplier row run in parallel on `GOR-30` | Never an FG item with the setting off and supplier rows; one of the two is refused | D14, BR6, BR10 | route test (held-lock race) | implemented |
+| AB4 | Cross-type id | An RM item id is sent to an FG item route (detail, edit, bulk), or the reverse | 404 or the bulk refusal of BR10; the item of the other type does not change | S09 (type scope), parent BR14 | route test | implemented |
 | AB5 | Formula in a supplier name | An inline new supplier name starts with `=`, `+`, `-`, or `@` | Stored as typed: the supplier name has no formula guard today (`rm.schema.ts:17`). S2 has no CSV output. S2B neutralizes the cell in the export (`export-csv`) | S06 | S2B export test | proposed (S2B) |
-| AB6 | Tampered setting on an RM item | A request sends the setting, or an FG-only field, for an RM item | Refused (AC2) | BR1, parent BR6 | route test | planned (2026-11-29-item-purchase-data) |
+| AB6 | Tampered setting on an RM item | A request sends the setting, or an FG-only field, for an RM item | Refused (AC2) | BR1, parent BR6 | route test | implemented |
 
 ## SOP decisions
 
@@ -196,7 +196,7 @@ The slice touches prices (money) and permissions.
 - Q: Where do the setting and the supplier rows go in the FG Builder? → A: A new step "Pembelian" between Detail and Tinjau (user). Applied: ui.md.
 - Q: Supplier row editor in the side panel? → A: One card per supplier row (user). Applied: ui.md.
 - Q: Turning the setting off with rows in the form? → A: A confirm dialog, then the rows are cleared in the form and removed on save (user). Applied: ui.md, BR6 unchanged.
-- Applied without a question (old RM screens, L327): list column "Supplier" with hover card (`inventory/rm/components/table/columns.tsx:107-128`), the "≈ Rp" hint for a foreign currency (`rm-supplier-table.tsx:141,207`), and the read-only state for an item with an unreadable supplier row (`inventory/rm/components/form/edit.tsx:98`).
+- Applied without a question (old RM screens, L327): list column "Supplier" with hover card (`inventory/rm/components/table/columns.tsx:107-128`), the "≈ Rp" hint for a foreign currency (`rm-supplier-table.tsx:141,207`; removed by CODE review r1 F1a-2: FA10), and the read-only state for an item with an unreadable supplier row (`inventory/rm/components/form/edit.tsx:98`).
 
 ## Ready
 

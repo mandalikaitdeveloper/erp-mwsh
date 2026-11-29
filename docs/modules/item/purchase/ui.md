@@ -1,6 +1,6 @@
 # Item purchase data — UI
 
-Delta on the item screens of slice 1 ([../ui.md](../ui.md)). S2 adds the supplier rows and the FG setting "Rencanakan Pembelian" to the FG item list, the FG Builder, the RM item list, and the RM side panel form. Every other element of slice 1 stays. Import, export, and print stay unchanged until S2B (README BR16). Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
+Delta on the item screens of slice 1 ([../ui.md](../ui.md)). S2 adds the supplier rows and the FG setting "Rencanakan Pembelian" to the FG item list, the FG Builder, the RM item list, and the RM side panel form. Every other element of slice 1 stays. Import, export, and print stay unchanged until S2B (README BR16). Status of every row: implemented ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
 
 ## Screen flow
 
@@ -31,7 +31,7 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns and the slice 1 deci
 | RM form | The RM side panel gets a section "Supplier" under the item fields. The type fixes it: no setting on RM items (README BR1) | DS-F04 |
 | Supplier section (both) | One card per supplier row, stacked (user, 2026-11-29): the table of the old RM dialog does not fit a side panel. Card: Supplier (picker), "Utama" toggle, "Hapus Supplier" icon button with a Tooltip; Harga and Mata Uang; MOQ and Lead Time (hari) in a 2-column grid. Heading "Supplier (<n>/5)", helper "Harga, mata uang, MOQ, lead time, dan supplier utama.", action "Tambah Supplier" (outline), disabled at 5 rows with the reason "Maksimal 5 supplier per item." | DS-F04, O02, O03, B01 |
 | Supplier section (both) | Supplier picker: a searchable combobox of the suppliers the actor can read (general with `supplier:read`, fragrance with `supplier:fragrance:read`), as the old RM picker. The last option "Buat supplier baru" opens inline fields under the picker: Nama, Negara, Sumber (Lokal, Impor), Mata Uang (README BR7). A supplier already on another card of the form is not offered again (README BR4) | DS-O02; `inventory/rm/components/supplier-picker.tsx` |
-| Supplier section (both) | Mata Uang defaults to the currency of the chosen supplier; the editor may change it. A price in a currency other than IDR shows "≈ Rp <amount>" under the field from the exchange rate lookup, as the old RM form (`rm-supplier-table.tsx:141,207`). Without a rate, no hint shows | DS-W02 |
+| Supplier section (both) | Mata Uang defaults to the currency of the chosen supplier; the editor may change it. No converted "≈ Rp" hint: FA10 forbids computing a price on the client (CODE review r1 F1a-2, 2026-11-29; the old RM form keeps its hint) | DS-W02, FA10 |
 | Supplier section (both) | "Utama" marks one row only: turning it on for one card turns it off on the others (README BR4) | DS-O02 |
 | Supplier section (both) | An item with a fragrance supplier row and an actor without `supplier:fragrance:read` (`can_edit_suppliers` = false): the supplier section is read-only, shows only the readable rows, and shows the Alert "Anda tidak punya akses ke semua supplier item ini, jadi supplier tidak bisa diubah." Every other field of the form stays editable. The save omits `suppliers`, so the stored rows stay (README BR8, [api.md](api.md) → PUT) | DS-M02, G06 |
 | Lists | FG and RM item lists get the column "Supplier" (hideable): the name of the "Utama" supplier and the count, for example "PT Kaca Jaya (2)", or "2 supplier" without a "Utama" row, or "—". A hover card lists every readable row with price, currency, MOQ, and lead time. Source: old RM list column (`inventory/rm/components/table/columns.tsx:107-128`) | DS-G02, G03 |
@@ -87,7 +87,6 @@ Batal @muted | Simpan @success
 | Supplier picker | readable suppliers: `slug`, `name`, `currency`, `country` | lookup → the readable supplier list of the supplier module (the old RM picker source) | `supplier:read` / `supplier:fragrance:read` | AC3, AC14, AC16 |
 | "Buat supplier baru" fields | Nama, Negara, Sumber, Mata Uang | sent as the inline `supplier` object on save | the item write key | AC12 |
 | Harga, Mata Uang | `unit_price`, `currency` | – | the item write key | AC3, AC9 |
-| "≈ Rp" hint | converted price | exchange rate lookup (global lookup, `master/exchange-rate`) | – | – |
 | MOQ, Lead Time | `min_buy`, `lead_time` | – | the item write key | AC3, AC9 |
 | Utama toggle | `is_preferred` | – | the item write key | AC3, AC7 |
 | Hapus Supplier | – | removes the card from the form | the item write key | AC11 |
