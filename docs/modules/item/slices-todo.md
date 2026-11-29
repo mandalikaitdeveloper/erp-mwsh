@@ -1,13 +1,14 @@
 # Items (FG + RM) — module impact and TODO order
 
 Status: draft 2026-11-27, rev 2 (full sweep), for discussion. Not approved. It is not a `feature-plan` plan.
+Update 2026-11-29: the user chose a new `item` module (2026-11-27), not the expand approach. S1 (PR #494, on `staging`) and S1b (PR #510) are done. S2 is rewritten and S2B added below. Every later slice still uses the expand text: rewrite it at its own discovery.
 Base: `origin/main` 93903b7bb (latest migration `20261126111219_po_number_six_digits`).
 Requirements: [item module README](README.md) (BR1–BR19, Target T1–T5).
 Slice list: [impact map](impact-map-v2.md) → "Update 2026-11-27".
 
 ## 1. Rules for the order
 
-1. Each slice is one branch and one PR to `main` (user, 2026-11-27).
+1. Each slice is one branch and one PR to `staging` (user, 2026-11-28; was `main` on 2026-11-27).
 2. Each slice follows expand → migrate → contract (Martin Fowler, "Parallel Change",
    <https://www.martinfowler.com/bliki/ParallelChange.html>).
 3. A writer moves before its readers. A reader of `item_id` needs every writer to fill it.
@@ -135,7 +136,9 @@ These break without a compile error.
 - [ ] **S0.3 FG status helper.** Replace `status <> 'PENDING'` and the other inline status filters
   (for example `forecast/sales-analytics/sales-analytics.service.ts:116`) with one helper per rule.
 
-### S1 — Item identity and SKU (expand) · `feature/items-fg-rm` · in progress
+### S1 — Item identity and SKU (expand) · `feature/items-fg-rm` · done as a new module
+
+**Superseded 2026-11-27.** Built as the new `item` module without a link to FG or RM: [README.md](README.md) (PR #494, on `staging`). The expand text below is history.
 
 Writers only. Every other module keeps its tables and behavior (BR19).
 
@@ -187,15 +190,23 @@ TODO:
 - [ ] Web `inventory/issuance`: the label "SKU" is already in S1 (BR16); nothing else unless D9 merges the tables.
 - [ ] Tests: 17 files in `apps/api/src/test/inventory/issuance`, and `migration/unified-issuance.test.ts`.
 
-### S2 — FG purchase data and the flag (expand)
+### S2 — Item purchase data and "Rencanakan Pembelian" · `feature/item-fg-purchase`
 
-- [ ] Prisma: on FG items the flag "Bisa hitung rekomendasi", MOQ, lead time, price (T2, T3).
-- [ ] `SupplierMaterial`: supplier prices per item, not per RM (`purchase/po/suppliers/suppliers.service.ts`,
-  `inventory/rm/*`, `inventory/shared/rm-write.shared.ts`, `forecast/recipe/materials/materials.service.ts`).
-- [ ] Backfill: every paired FG gets the flag, and MOQ, price, and suppliers of its paired RM.
-  Relation to `count_fg_stock_in_rm_planning` (F1–F3): keep, merge into the flag, or drop (D14).
-- [ ] Decide D10: the permission key for FG purchase data (`inventory:fg:write` or `inventory:rm:write`).
-- [ ] `@erp/shared` `inventory/fg`; API `inventory/fg`; web `inventory/fg` (form fields).
+**Rewritten 2026-11-29.** Requirements: [purchase/README.md](purchase/README.md).
+
+- [ ] Supplier rows (supplier, unit price, currency, MOQ, lead time, preferred; at most 5) on RM items and on FG items.
+- [ ] The FG item setting "Rencanakan Pembelian" (the old name "Bisa hitung rekomendasi"): form, FG Builder step, list column, filter, bulk set.
+- [ ] Supplier filter and supplier name search on both item lists.
+- [ ] D10 decided: `item:fg:write` / `item:rm:write`, no new key.
+- [ ] No backfill; no reader changes. D8 and D14 move to S3.
+
+### S2B — Purchase columns in import, export, and print
+
+Needs S2. Split from S2 by the user, 2026-11-29.
+
+- [ ] Item import CSV: purchase columns (as RM import `MOQ`, `LEAD TIME`, `SUPPLIER`, `PRICE`, plus currency) and the FG setting column.
+- [ ] Item export CSV and print: the same columns, so an export file imports again (parent BR11).
+- [ ] Neutralize formula cells in the supplier name (purchase README AB5).
 
 ### S3 — RM Recommendation reads items (migrate)
 
@@ -300,7 +311,7 @@ Needs S2, S3, S4 on `main`.
 ## 7. Dependencies
 
 ```
-S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3 ─┐
+S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3 ─┐   (S2 ─► S2B)
             │      │     └► S4 ──┼─► S5 ─► S12
             ├► S6 ─┼─────────────┤
 S0.2 ───────┼► S7 ─┼─────────────┤
