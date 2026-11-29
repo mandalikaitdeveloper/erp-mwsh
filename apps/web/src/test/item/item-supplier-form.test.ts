@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
+import { ITEM_PREFERRED_REQUIRED_MESSAGE, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import {
+  EMPTY_ITEM_SUPPLIER_ROW,
+  emptySupplierRow,
   itemSupplierFallbackOptions,
   pickableSupplierOptions,
   pickSupplierForRow,
+  removeSupplierRow,
   setPreferredRow,
   startNewSupplierRow,
   toItemSupplierFields,
@@ -78,7 +81,7 @@ describe("toItemSupplierRequests", () => {
       unit_price: "1500",
       min_buy: "",
       lead_time: "",
-      is_preferred: false,
+      is_preferred: true,
     };
 
     expect(toItemSupplierRequests([row])).toStrictEqual({
@@ -90,7 +93,7 @@ describe("toItemSupplierRequests", () => {
           unit_price: 1500,
           min_buy: null,
           lead_time: null,
-          is_preferred: false,
+          is_preferred: true,
         },
       ],
     });
@@ -155,7 +158,7 @@ describe("toItemSupplierRequests", () => {
   });
 
   it("refuses a sixth row with the item limit message (AC6)", () => {
-    const rows = Array.from({ length: 6 }, (_, index) => ({ ...aromaRow, supplier_slug: `supplier-${index}` }));
+    const rows = Array.from({ length: 6 }, (_, index) => ({ ...aromaRow, supplier_slug: `supplier-${index}`, is_preferred: index === 0 }));
 
     expect(toItemSupplierRequests(rows)).toStrictEqual({
       ok: false,
@@ -167,6 +170,17 @@ describe("toItemSupplierRequests", () => {
     expect(toItemSupplierRequests([kacaRow, { ...aromaRow, is_preferred: true }])).toStrictEqual({
       ok: false,
       issues: [{ path: "suppliers", message: "Hanya satu supplier yang boleh preferred" }],
+    });
+  });
+
+  it("refuses one row and two rows without a Utama row with the server message (AC16)", () => {
+    expect(toItemSupplierRequests([{ ...aromaRow, is_preferred: false }])).toStrictEqual({
+      ok: false,
+      issues: [{ path: "suppliers", message: ITEM_PREFERRED_REQUIRED_MESSAGE }],
+    });
+    expect(toItemSupplierRequests([{ ...kacaRow, is_preferred: false }, aromaRow])).toStrictEqual({
+      ok: false,
+      issues: [{ path: "suppliers", message: ITEM_PREFERRED_REQUIRED_MESSAGE }],
     });
   });
 
@@ -271,10 +285,36 @@ describe("setPreferredRow", () => {
     expect(setPreferredRow(rows, 1, true).map((row) => row.is_preferred)).toStrictEqual([false, true, false]);
   });
 
-  it("turns Utama off for one row and keeps the other rows as they are", () => {
-    const rows = [{ ...aromaRow, is_preferred: false }, kacaRow];
+  it("ignores Utama off on the Utama row, so one row stays preferred (BR9, N12)", () => {
+    const rows = [kacaRow, aromaRow];
 
-    expect(setPreferredRow(rows, 0, false).map((row) => row.is_preferred)).toStrictEqual([false, true]);
+    expect(setPreferredRow(rows, 0, false).map((row) => row.is_preferred)).toStrictEqual([true, false]);
+  });
+});
+
+describe("emptySupplierRow", () => {
+  it("marks the first added row as Utama (AC17, BR9)", () => {
+    expect(emptySupplierRow(0)).toStrictEqual({ ...EMPTY_ITEM_SUPPLIER_ROW, is_preferred: true });
+  });
+
+  it("adds a later row with Utama off (AC17)", () => {
+    expect(emptySupplierRow(1)).toStrictEqual(EMPTY_ITEM_SUPPLIER_ROW);
+  });
+});
+
+describe("removeSupplierRow", () => {
+  it("marks the first remaining row as Utama when the Utama row is removed (AC17, BR9)", () => {
+    const third = { ...aromaRow, supplier_slug: "third", is_preferred: false };
+    const rows = [{ ...aromaRow, is_preferred: false }, kacaRow, third];
+
+    expect(removeSupplierRow(rows, 1).map((row) => [row.supplier_slug, row.is_preferred])).toStrictEqual([
+      ["aroma-prima", true],
+      ["third", false],
+    ]);
+  });
+
+  it("keeps the Utama row when another row is removed (AC17)", () => {
+    expect(removeSupplierRow([kacaRow, aromaRow], 1).map((row) => row.is_preferred)).toStrictEqual([true]);
   });
 });
 

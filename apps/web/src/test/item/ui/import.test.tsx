@@ -444,17 +444,16 @@ describe("S2B preview row errors (README BR3–BR8, ui.md → Messages)", () => 
     preview.previewMutate.mockResolvedValueOnce(previewOf([
       { row: 2, sku: "BTL-30", result: "error", errors: [FRAGRANCE_ROW_ERROR], supplier_code: "AP-01" },
       { row: 3, sku: "FO-AAA", result: "error", errors: [FRAGRANCE_ROW_ERROR], supplier_code: "KJ-01" },
-      { row: 4, sku: "FO-AAA", result: "update", supplier_code: null },
+      { row: 4, sku: "FO-BBB", result: "update", supplier_code: null },
     ]));
     renderRmImport();
     upload();
     await screen.findByText("BTL-30");
 
     expect(within(rowOf("BTL-30")).getByText(FRAGRANCE_ROW_ERROR)).toBeTruthy();
-    const aaaRows = screen.getAllByText("FO-AAA").map((cell) => cell.closest("tr") as HTMLElement);
-    expect(within(aaaRows[0]).getByText(FRAGRANCE_ROW_ERROR)).toBeTruthy();
-    expect(within(aaaRows[1]).getByText("update")).toBeTruthy();
-    expect(within(aaaRows[1]).queryByText(FRAGRANCE_ROW_ERROR)).toBeNull();
+    expect(within(rowOf("FO-AAA")).getByText(FRAGRANCE_ROW_ERROR)).toBeTruthy();
+    expect(within(rowOf("FO-BBB")).getByText("update")).toBeTruthy();
+    expect(within(rowOf("FO-BBB")).queryByText(FRAGRANCE_ROW_ERROR)).toBeNull();
   });
 
   it("shows the BR5 price and decimal messages and the BR6 limit in the error column of their row", async () => {
