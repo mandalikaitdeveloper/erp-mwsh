@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import { ResponseItemSchema, type ResponseItemDTO } from "@erp/shared/item/item.schema";
+import { ResponseItemSupplierSchema, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import type { PaginatedResponse } from "@erp/shared/types";
 
 export const GOR_ID = "5f3c1a2e-9b7d-4c1e-8a2b-0d9e8f7a6b51";
@@ -54,3 +55,26 @@ export const CATEGORIES = [
   { id: 1, slug: "parfum", name: "Parfum" },
   { id: 2, slug: "botol", name: "Botol" },
 ];
+
+/** A stored supplier row of an item, parsed through the shared response schema (BR12). */
+export function supplierLink(overrides: Partial<ResponseItemSupplierDTO> = {}): ResponseItemSupplierDTO {
+  return ResponseItemSupplierSchema.parse({
+    supplier_slug: "pt-kaca-jaya",
+    supplier_name: "PT Kaca Jaya",
+    supplier_country: "Indonesia",
+    supplier_source: "LOCAL",
+    supplier_currency: "IDR",
+    currency: "IDR",
+    unit_price: 85000,
+    min_buy: 1000,
+    lead_time: 14,
+    is_preferred: true,
+    ...overrides,
+  });
+}
+
+/** The readable supplier list of the picker and filter (`useReadableSupplierOptions`). */
+export const READABLE_SUPPLIERS = [
+  { slug: "pt-kaca-jaya", name: "PT Kaca Jaya", currency: "IDR", country: "Indonesia" },
+  { slug: "aroma-prima", name: "Aroma Prima", currency: "IDR", country: "Indonesia" },
+] as const;

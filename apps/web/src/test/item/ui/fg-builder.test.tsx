@@ -14,6 +14,8 @@ import {
 } from "@/features/item/rm/use.rm";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
@@ -42,6 +44,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
   }),
 }));
 vi.mock("@/features/item/fg/use.fg", () => ({
+  useActionFgPlanPurchase: () => ({ bulkPlanPurchase: { mutateAsync: vi.fn(), isPending: false } }),
   useFgItems: vi.fn(),
   useFgItem: vi.fn(),
   useFormFgItem: vi.fn(),
@@ -65,6 +68,9 @@ vi.mock("@/features/master/unit/use.unit-picker", () => ({
 vi.mock("@/features/master/size/use.size-picker", () => ({
   useSizeSelector: vi.fn(),
 }));
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: vi.fn(),
+}));
 
 const ALL_KEYS = [
   PERMISSIONS.item.fgRead, PERMISSIONS.item.fgWrite, PERMISSIONS.item.fgDelete,
@@ -72,6 +78,19 @@ const ALL_KEYS = [
 ];
 const UNITS = [{ id: 1, slug: "pcs", name: "PCS" }, { id: 2, slug: "box", name: "BOX" }];
 const SIZE_OPTIONS = [{ value: "30", label: "30 ml" }, { value: "50", label: "50 ml" }];
+const SUPPLIERS = [{ id: "sup-1", slug: "pt-kaca-jaya", name: "PT Kaca Jaya", currency: "IDR", country: "Indonesia" }];
+const KACA_LINK: ResponseItemSupplierDTO = {
+  supplier_slug: "pt-kaca-jaya",
+  supplier_name: "PT Kaca Jaya",
+  supplier_country: "Indonesia",
+  supplier_source: "LOCAL",
+  supplier_currency: "IDR",
+  currency: "IDR",
+  unit_price: 85000,
+  min_buy: null,
+  lead_time: 14,
+  is_preferred: true,
+};
 const SKU_LABEL = "SKU";
 const STALE_MESSAGE = "Data sudah diubah pengguna lain. Muat ulang lalu coba lagi.";
 
@@ -132,6 +151,9 @@ beforeEach(() => {
   vi.mocked(useSizeSelector).mockReturnValue(
     { ...queryStub(null), options: SIZE_OPTIONS } as unknown as ReturnType<typeof useSizeSelector>,
   );
+  vi.mocked(useReadableSupplierOptions).mockReturnValue({
+    suppliers: SUPPLIERS, isLoading: false, isError: false, refetch: vi.fn(),
+  } as unknown as ReturnType<typeof useReadableSupplierOptions>);
 });
 
 afterEach(cleanup);
@@ -155,6 +177,13 @@ function renderCreate() {
 
 function renderEdit() {
   mockItem({ version: 3 });
+  state.search = { panel: "edit", id: GOR_ID };
+  return render(<FgBuilderPanelHost onSavedRefreshFailed={vi.fn()} />);
+}
+
+/** The edit panel of an item with the given purchase data (S2). */
+function renderEditItem(overrides: Parameters<typeof itemRow>[0]) {
+  mockItem({ version: 3, ...overrides });
   state.search = { panel: "edit", id: GOR_ID };
   return render(<FgBuilderPanelHost onSavedRefreshFailed={vi.fn()} />);
 }
@@ -199,8 +228,9 @@ async function goNext(stepName: string) {
   await waitFor(() => expect(currentStep()).toBe(stepName));
 }
 
-// Clicks Tinjau on the Detail step and waits for the read-only summary.
+// Clicks Tinjau on the Pembelian step and waits for the read-only summary. A Detail step goes through Lanjut first.
 async function goTinjau() {
+  if (currentStep() === "Detail") await goNext("Pembelian");
   fireEvent.click(screen.getByRole("button", { name: "Tinjau" }));
   await screen.findByRole("region", { name: "Tinjau" });
 }
@@ -234,14 +264,15 @@ describe("AC21a Tambah opens the FG Builder side panel (BR19)", () => {
     expect(next).toMatchObject({ view: "ALL", page: 2, panel: "create" });
   });
 
-  it("shows the title Produk Baru and the three steps Identitas, Detail, and Tinjau", () => {
+  it("shows the title Produk Baru and the four steps Identitas, Detail, Pembelian, and Tinjau", () => {
     renderCreate();
 
     expect(screen.getByRole("dialog", { name: "Produk Baru" })).toBeTruthy();
     const steps = screen.getByRole("list", { name: "Langkah pembuatan produk" });
-    expect(within(steps).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(4);
     expect(within(steps).getByText("Identitas")).toBeTruthy();
     expect(within(steps).getByText("Detail")).toBeTruthy();
+    expect(within(steps).getByText("Pembelian")).toBeTruthy();
     expect(within(steps).getByText("Tinjau")).toBeTruthy();
   });
 
@@ -466,6 +497,8 @@ describe("AC3 and AC22 edit loads the item (BR1, BR20)", () => {
         size: 30,
         gender: "WOMEN",
         is_others: false,
+        plan_purchase: false,
+        suppliers: [],
         version: 3,
       },
     }]]);
@@ -510,6 +543,123 @@ describe("edit version (D12, F-1)", () => {
   });
 });
 
+/** Opens the Pembelian step of an edit (Identitas and Detail are valid for a loaded item). */
+async function goToPembelian() {
+  await screen.findByText("GOR-30");
+  await goNext("Detail");
+  await goNext("Pembelian");
+}
+
+function planCheckbox() {
+  return screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }) as HTMLButtonElement;
+}
+
+describe("S2 step Pembelian (DS-F05, DS-O06, BR2, BR6, BR8)", () => {
+  it("shows the helper text and hides the supplier section while the setting is off", async () => {
+    renderCreate();
+
+    fillIdentitas();
+    await goNext("Detail");
+    await fillDetail();
+    await goNext("Pembelian");
+
+    expect(screen.getByText("Produk ini dibeli dari supplier dan masuk perencanaan Rekomendasi RM.")).toBeTruthy();
+    expect(screen.queryByText("Supplier (0/5)")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rencanakan Pembelian" }));
+    expect(await screen.findByText("Supplier (0/5)")).toBeTruthy();
+  });
+
+  it("asks Matikan Rencanakan Pembelian? with the row count when the setting goes off with rows", async () => {
+    renderEditItem({ plan_purchase: true, suppliers: [KACA_LINK] });
+    await goToPembelian();
+
+    fireEvent.click(planCheckbox());
+
+    const dialog = await screen.findByRole("dialog", { name: "Matikan Rencanakan Pembelian?" });
+    expect(within(dialog).getByText("1 supplier dihapus dari produk ini saat disimpan.")).toBeTruthy();
+  });
+
+  it("keeps the setting and the rows on Batal in the question", async () => {
+    renderEditItem({ plan_purchase: true, suppliers: [KACA_LINK] });
+    await goToPembelian();
+
+    fireEvent.click(planCheckbox());
+    const dialog = await screen.findByRole("dialog", { name: "Matikan Rencanakan Pembelian?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Matikan Rencanakan Pembelian?" })).toBeNull());
+    expect(planCheckbox().getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("Supplier (1/5)")).toBeTruthy();
+  });
+
+  it("clears the rows on Matikan and saves the setting off with an empty list (BR6, AC11)", async () => {
+    renderEditItem({ plan_purchase: true, suppliers: [KACA_LINK] });
+    await goToPembelian();
+
+    fireEvent.click(planCheckbox());
+    const dialog = await screen.findByRole("dialog", { name: "Matikan Rencanakan Pembelian?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Matikan" }));
+
+    await waitFor(() => expect(planCheckbox().getAttribute("aria-checked")).toBe("false"));
+    expect(screen.queryByText(/^Supplier \(/)).toBeNull();
+    await goTinjau();
+    save();
+
+    await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
+    expect(state.update.mock.calls[0]?.[0]).toMatchObject({
+      id: GOR_ID,
+      body: { plan_purchase: false, suppliers: [], version: 3 },
+    });
+  });
+
+  it("shows the Pembelian section on Tinjau with the setting and one line per supplier", async () => {
+    renderEditItem({ plan_purchase: true, suppliers: [KACA_LINK] });
+    await goToPembelian();
+    await goTinjau();
+
+    const summary = screen.getByRole("region", { name: "Tinjau" });
+    expect(within(summary).getByText("Pembelian")).toBeTruthy();
+    expect(within(summary).getByText("Rencanakan Pembelian")).toBeTruthy();
+    expect(within(summary).getByText(/PT Kaca Jaya · Utama/)).toBeTruthy();
+  });
+
+  it("shows the read-only Alert and no editable supplier control when can_edit_suppliers is false (BR8)", async () => {
+    renderEditItem({ plan_purchase: true, suppliers: [KACA_LINK], can_edit_suppliers: false });
+    await goToPembelian();
+
+    expect(screen.getByText("Anda tidak punya akses ke semua supplier item ini, jadi supplier tidak bisa diubah.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tambah Supplier" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus Supplier" })).toBeNull();
+    expect((screen.getByRole("combobox", { name: "Supplier 1" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(planCheckbox().disabled).toBe(true);
+  });
+
+  it("saves the other fields without suppliers when the section is read-only (BR8)", async () => {
+    renderEditItem({ plan_purchase: true, suppliers: [KACA_LINK], can_edit_suppliers: false });
+    await goToPembelian();
+    await goTinjau();
+    save();
+
+    await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
+    const body = (state.update.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+    expect(body).not.toHaveProperty("suppliers");
+    expect(body).toMatchObject({ plan_purchase: true, version: 3 });
+  });
+
+  it("shows the typed new supplier name on the picker trigger, not Pilih supplier (ui.md)", async () => {
+    renderEditItem({ plan_purchase: true });
+    await goToPembelian();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Supplier" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Supplier 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "Buat supplier baru" }));
+    typeInto("Nama", "PT Baru Kemasan");
+
+    expect(screen.queryByText("Pilih supplier...")).toBeNull();
+    expect(screen.getByRole("button", { name: "Supplier 1" }).textContent).toContain("PT Baru Kemasan");
+  });
+});
+
 describe("double Tambah (F-1)", () => {
   it("sends one create while the first save is still pending", async () => {
     state.create.mockImplementation(() => new Promise(() => undefined));
@@ -526,5 +676,16 @@ describe("double Tambah (F-1)", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     expect(state.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("locks every field of the builder while the save is pending (F2-2)", () => {
+    vi.mocked(useFormFgItem).mockReturnValue({
+      create: { mutateAsync: state.create, isPending: true },
+      update: mutationStub(state.update),
+      refreshAfterSave: vi.fn(async () => true),
+    } as unknown as ReturnType<typeof useFormFgItem>);
+    renderCreate();
+
+    expect(screen.getByLabelText("Nama", { exact: false }).closest("fieldset")?.disabled).toBe(true);
   });
 });

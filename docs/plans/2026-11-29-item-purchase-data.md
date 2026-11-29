@@ -92,7 +92,7 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-29-item-purchase-data.md` (black box AC1–AC29, white box BR1–BR17)
 - Contract SHA: `caae197cf` (T4 4564021e8, fix f6a7b3531 plain FG objects, fix caae197cf report `supplier_slug`)
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `658f2c572`
 - Base commit: `PENDING`
 - Environment per track: contract = `flamboyan_itemfgp_contract` / `flamboyan_itemfgp_contract_test`, Redis 6380 index 11 (.env) / 12 (.env.test); be = `flamboyan_itemfgp_be` / `flamboyan_itemfgp_be_test`, Redis 6380 index 13 / 15; fe = Vitest only, no database. Redis 6379 had no empty index (L105); 6380 indexes 11–15 stay outside the parallel suite's worker indexes. No API or Vite dev server runs in the tracks
 
@@ -127,4 +127,15 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 | be | T9 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca ctx_f71b1e84982c) | dc20fb40d → e466cee1e | plan-purchase + fg/rm routes RED 9 → GREEN 44; src/test/item 483; api gate; api build; web typecheck | 0 | orchestrator rerun item-plan-purchase.test.ts 8 pass (AC17–AC20, AB3 bulk vs edit, AB4, RM route 404) |
 | fe | T14 | claude:haiku (Orca ctx_684af8a4658e) | 5944837e8 → 0566e03eb | test:logic item 333 (RED 12); test:ui builder + rm sheet 58; test:ui item 269; typecheck | 0 | orchestrator read 23 new test names (step Pembelian, Matikan confirm, Tinjau, read-only BR8, 5-row limit); browser visual check waits for user yes |
 | be | T10 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca ctx_d775b057e7c3) | e466cee1e → 71564cb90 | retention + lifecycle RED 1 → GREEN 16; src/test/item + src/test/suppliers 790; api gate | 0 | orchestrator rerun 16 pass. Finding: supplier Clean Trash with an item row answers 500 (P2003, generic handler), nothing deleted; pre-existing with supplier_materials; out of S2 scope (BR17) → user decision at the end stop |
+| fe | T15 | claude:haiku (Orca ctx_760067f3bdd5) | 0566e03eb → e753442fb | test:logic item 347; test:ui item/ui 172; typecheck; web gate; check-parity --strict; verify-greps | 0 | orchestrator checked the 409 `details.skus` shape against be T9 (`item-plan-purchase.shared.ts:29-30`, `error.handler.ts:16`) |
+| contract | T4 fix 3 | claude:sonnet high (ctx_5394e71b7daa) | → 1330c1681 | security be F2, F3: supplier row bounds; shared RED 6 → GREEN 196; shared gate; turbo typecheck; fixture grep 0 hits | 0 | worker report |
+| security | be | opencode:9inf/deepseek-v4.1-flash-1017 (ctx_be00fe412c89 → ctx_441d35291712) | 71564cb90 → 48b524eed | backend-security-review; F1 high and F5 low fixed d3a482844; F2, F3 fixed by ARC 1330c1681; F4 open (pre-existing, supplier module) | PASS | [be security](../reviews/2026-11-29-item-purchase-be-security.md) |
+| security | fe | claude:haiku (ctx_11f7b6bd8dd3 → ctx_a4c058649979) | e753442fb → 121b435bc | frontend-security-review; F1 low rejected (business slug), F2 low accepted; OWASP block; check:security PASS | PASS | [fe security](../reviews/2026-11-29-item-purchase-fe-security.md) |
+| review-CODE be | r1 | codex:gpt-6-luna medium (Orca B1b/B3a/B3b; cli B1a/B2a/B2b after two Orca read failures, L343) | 48b524eed | prompt-review CODE, 6 slices | REVISE (B1a-2 accepted, B1a-1 rejected) | [code be r1](../reviews/2026-11-29-item-purchase-code-be-r1.md) |
+| review-CODE fe | r1 | codex:gpt-6-luna medium (cli, 7 slices) | 121b435bc | prompt-review CODE | REVISE (2 high, 3 medium, 1 low accepted) | [code fe r1](../reviews/2026-11-29-item-purchase-code-fe-r1.md) |
+| fix | be CODE r1 | opencode:9inf/deepseek-v4.1-flash-1017 (ctx_3679639d29bd) | 48b524eed → c1b90427a | B1a-2 ON CONFLICT insert + held-lock race test; src/test/item + suppliers 799; api gate | 0 | b881630ca, evidence c1b90427a |
+| fix | fe CODE r1 | claude:haiku (ctx_d3a750eac278) | 121b435bc → 23e2fa11f | F1a-1..F4-1; test:logic item 349; test:ui item 295; rm 42; web gate; verify-greps; check:security PASS | 0 | 08d49100e, evidence 23e2fa11f |
+| review-CODE be | r2 | codex:gpt-6-luna medium (cli) | c1b90427a | delta | APPROVED, 0 open | [code be r2](../reviews/2026-11-29-item-purchase-code-be-r2.md) |
+| review-CODE fe | r2 | codex:gpt-6-luna medium (cli) | 23e2fa11f | delta | APPROVED (1 low accepted) | [code fe r2](../reviews/2026-11-29-item-purchase-code-fe-r2.md) |
+| merge | – | orchestrator | 73af4389c → fc1080ada | `git merge --no-ff` be, then fe | 0 | no conflict |
 

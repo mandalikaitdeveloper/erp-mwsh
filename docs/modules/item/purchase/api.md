@@ -1,6 +1,6 @@
 # Item purchase data — API
 
-Delta on the item API of slice 1 ([../api.md](../api.md)). `{type}` is `fg` or `rm`. Every change is additive: a slice 1 client keeps working (H06). Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
+Delta on the item API of slice 1 ([../api.md](../api.md)). `{type}` is `fg` or `rm`. Every change is additive: a slice 1 client keeps working (H06). Status of every row: implemented ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
 
 H06 check: the new response fields go into `ResponseItemSchema`, a plain `z.object` without `.strict()` (`packages/shared/src/item/item.schema.ts:72`), so a parser of the old shape strips them. H06 forbids a new key only in a `.strict()` response schema. The request bodies stay `.strict()` and get only optional fields. The web track updates `apps/web` in the same branch (DESIGN r1 B1).
 
@@ -8,15 +8,15 @@ H06 check: the new response fields go into `ResponseItemSchema`, a plain `z.obje
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/item/{type}` | Rows add `plan_purchase` and the readable `suppliers[]`. New query params `supplier_slug` (both types) and `plan_purchase` (FG only). `search` also matches the name of a readable supplier (BR12) | `item:{type}:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/item/{type}/:id` | Adds `plan_purchase`, the readable `suppliers[]`, and `can_edit_suppliers` | `item:{type}:read` | 200 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/item/{type}` | Body adds `suppliers` (optional, default none) and, for FG, `plan_purchase` (optional, default false) | `item:{type}:write` | 201 | 400, 401, 403, 404, 409, 422 | planned |
-| PUT | `/api/app/item/{type}/:id` | Body adds `suppliers` and, for FG, `plan_purchase`. Both are optional: an omitted field keeps its stored value; `suppliers: []` removes every row | `item:{type}:write` | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| PATCH | `/api/app/item/fg/plan-purchase` | New. Bulk "Rencanakan Pembelian" on or off for 1–500 FG items (BR10). Body `{ ids, plan_purchase }`; response `{ count }`, as bulk Others | `item:fg:write` | 200 | 401, 403, 409, 413, 422 | planned |
+| GET | `/api/app/item/{type}` | Rows add `plan_purchase` and the readable `suppliers[]`. New query params `supplier_slug` (both types) and `plan_purchase` (FG only). `search` also matches the name of a readable supplier (BR12) | `item:{type}:read` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/item/{type}/:id` | Adds `plan_purchase`, the readable `suppliers[]`, and `can_edit_suppliers` | `item:{type}:read` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/item/{type}` | Body adds `suppliers` (optional, default none) and, for FG, `plan_purchase` (optional, default false) | `item:{type}:write` | 201 | 400, 401, 403, 404, 409, 422 | implemented |
+| PUT | `/api/app/item/{type}/:id` | Body adds `suppliers` and, for FG, `plan_purchase`. Both are optional: an omitted field keeps its stored value; `suppliers: []` removes every row | `item:{type}:write` | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| PATCH | `/api/app/item/fg/plan-purchase` | New. Bulk "Rencanakan Pembelian" on or off for 1–500 FG items (BR10). Body `{ ids, plan_purchase }`; response `{ count }`, as bulk Others | `item:fg:write` | 200 | 401, 403, 409, 413, 422 | implemented |
 
 No RM route for the setting: `PATCH /api/app/item/rm/plan-purchase` does not exist (404), and the RM bodies refuse `plan_purchase` with `.strict()` (BR1, AB6).
 
-The supplier picker reads the existing supplier lists: `GET /api/app/suppliers` (`supplier:read`) and the fragrance supplier list (`supplier:fragrance:read`), through `useReadableSupplierOptions` (`apps/web/src/features/suppliers/use.supplier-options.ts:18`). The "≈ Rp" hint reads the existing exchange rate lookup (`features/master/exchange-rate/use.exchange-rate`). No new lookup endpoint.
+The supplier picker reads the existing supplier lists: `GET /api/app/suppliers` (`supplier:read`) and the fragrance supplier list (`supplier:fragrance:read`), through `useReadableSupplierOptions` (`apps/web/src/features/suppliers/use.supplier-options.ts:18`). No new lookup endpoint.
 
 ## Request fields
 
@@ -70,7 +70,7 @@ The list column "Supplier" derives the "Utama" name and the count from `supplier
 
 ## Activity log
 
-Each create, edit, and bulk change writes `logActivity` in the controller (A04). An edit logs the item fields that changed, plus `plan_purchase` and the supplier rows before and after as JSON tuples (supplier slug, unit price, currency, MOQ, lead time, preferred) (BR15, AC27). Bulk "Rencanakan Pembelian" logs the SKUs and the new value, as bulk Others.
+Each create, edit, and bulk change writes `logActivity` in the controller (A04). An edit logs the item fields that changed, then only the supplier rows that changed: `+slug` added, `-slug` removed, `~slug field before→after` for each changed field (BR15, AC27). The platform logger caps the text at 255 characters (`apps/api/src/lib/activity-logger.ts:38`); when the changes do not fit, the text keeps what fits and ends with the count of the other supplier changes (whole-branch CODE review W-B1a-1). Bulk "Rencanakan Pembelian" logs the SKUs and the new value, as bulk Others.
 
 ## CSV, print, and Integration API
 

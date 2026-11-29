@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import { formatNumber } from "@/lib/utils";
 import { useItemPanelGuard } from "../use-item-panel-guard";
 import { ItemPanelGuardDialogs } from "./item-panel-guard-dialogs";
 import { ITEM_STATUS_OPTIONS } from "./item-labels";
+import { itemHasSuppliersSkus } from "../item-messages";
 
 /** The value that keeps every row as it is. It is the first option and the preselected value of mixed rows. */
 const KEEP = "KEEP";
@@ -21,6 +23,24 @@ const OTHERS_OPTIONS = [
   { value: "ACTIVE", label: "Aktif" },
   { value: "INACTIVE", label: "Nonaktif" },
 ];
+const PLAN_PURCHASE_OPTIONS = [
+  { value: KEEP, label: "Pertahankan Nilai" },
+  { value: "ON", label: "Ya" },
+  { value: "OFF", label: "Tidak" },
+];
+
+/** The title, the field label, and the options of each panel kind. */
+const PANEL_OF = {
+  status: { title: "Ubah Status", fieldLabel: "Status baru", options: STATUS_OPTIONS },
+  others: { title: "Ubah Others", fieldLabel: "Others", options: OTHERS_OPTIONS },
+  plan: { title: "Rencanakan Pembelian", fieldLabel: "Rencanakan Pembelian", options: PLAN_PURCHASE_OPTIONS },
+} as const;
+
+/** The panel text of a refused batch. The reply lists the SKUs that still have supplier rows (BR10, AC19). */
+function refusalText(skus: readonly string[]): string {
+  const list = skus.length > 0 ? `: ${skus.join(", ")}` : "";
+  return `Rencanakan Pembelian tidak bisa dimatikan. Produk ini masih punya supplier${list}. Hapus suppliernya dulu.`;
+}
 
 /** The select's field name. SelectForm uses it as the element id, so it must be unique on the list page. */
 const FIELD = "massEditValue";
@@ -29,12 +49,14 @@ const MassEditFormSchema = z.object({ massEditValue: z.string() });
 /** The one shared mass-edit target. `current` is the value every selected row shares, or "mixed". */
 export type MassEditTarget =
   | { kind: "status"; ids: string[]; current: ResponseItemDTO["status"] | "mixed" }
-  | { kind: "others"; ids: string[]; current: boolean | "mixed" };
+  | { kind: "others"; ids: string[]; current: boolean | "mixed" }
+  | { kind: "plan"; ids: string[]; current: boolean | "mixed" };
 
 /** One change the panel sends. A kept value sends nothing. */
 export type MassEditChange =
   | { kind: "status"; ids: string[]; status: ResponseItemDTO["status"] }
-  | { kind: "others"; ids: string[]; isOthers: boolean };
+  | { kind: "others"; ids: string[]; isOthers: boolean }
+  | { kind: "plan"; ids: string[]; planPurchase: boolean };
 
 interface ItemMassEditSheetProps {
   /** The rows to change, or null when the panel is closed. */
@@ -69,6 +91,7 @@ export function sharedItemValue<T>(
 function initialValueOf(target: MassEditTarget): string {
   if (target.kind === "status") return target.current === "mixed" ? KEEP : target.current;
   if (target.current === "mixed") return KEEP;
+  if (target.kind === "plan") return target.current ? "ON" : "OFF";
   return target.current ? "ACTIVE" : "INACTIVE";
 }
 
@@ -77,6 +100,9 @@ function changeOf(target: MassEditTarget, chosen: string): MassEditChange | null
   if (target.kind === "status") {
     const status = ITEM_STATUS_OPTIONS.find((option) => option.value === chosen)?.value;
     return status ? { kind: "status", ids: target.ids, status } : null;
+  }
+  if (target.kind === "plan") {
+    return chosen === "ON" || chosen === "OFF" ? { kind: "plan", ids: target.ids, planPurchase: chosen === "ON" } : null;
   }
   if (chosen === "ACTIVE" || chosen === "INACTIVE") return { kind: "others", ids: target.ids, isOthers: chosen === "ACTIVE" };
   return null;
@@ -96,19 +122,21 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
   const canSave = dirty && change !== null && !overLimit && !busy;
   const guard = useItemPanelGuard({ dirty, onClose });
 
-  const isStatus = target.kind === "status";
-  const title = isStatus ? "Ubah Status" : "Ubah Others";
-  const fieldLabel = isStatus ? "Status baru" : "Others";
+  const { title, fieldLabel, options } = PANEL_OF[target.kind];
+  // The SKUs of a refused Rencanakan Pembelian batch. Null means no refusal is shown (BR10, AC19).
+  const [refusedSkus, setRefusedSkus] = useState<string[] | null>(null);
 
   // F-1: a double click sends one change. The isPending prop updates too late to block a second click.
   const apply = useSingleFlight(async (chosen: string) => {
     const next = changeOf(target, chosen);
     if (!next || overLimit) return;
+    setRefusedSkus(null);
     try {
       await onApply(next);
       onClose();
-    } catch {
-      // The action hook shows the error; the panel stays open so the user can retry.
+    } catch (error) {
+      // A refused batch keeps the panel open and lists its SKUs. Other errors: the action hook shows them.
+      setRefusedSkus(itemHasSuppliersSkus(error) ?? null);
     }
   });
 
@@ -130,10 +158,15 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
                   </AlertDescription>
                 </Alert>
               )}
+              {target.kind === "plan" && refusedSkus !== null && (
+                <Alert variant="destructive" className="rounded-md">
+                  <AlertDescription>{refusalText(refusedSkus)}</AlertDescription>
+                </Alert>
+              )}
               <SelectForm
                 name={FIELD}
                 label={fieldLabel}
-                options={isStatus ? STATUS_OPTIONS : OTHERS_OPTIONS}
+                options={options}
                 error={form.formState.errors.massEditValue}
                 disabled={busy}
               />

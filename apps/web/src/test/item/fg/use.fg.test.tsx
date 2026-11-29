@@ -6,7 +6,7 @@ import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemReport } from "@/features/item/fg/use.fg";
+import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase } from "@/features/item/fg/use.fg";
 import { itemFgQueries, ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
 import * as fgService from "@/features/item/fg/fg.service";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
@@ -23,6 +23,7 @@ vi.mock("@/features/item/fg/fg.service", () => ({
     cleanTrash: vi.fn(),
     bulkStatus: vi.fn(),
     bulkOthers: vi.fn(),
+    bulkPlanPurchase: vi.fn(),
     permanentDelete: vi.fn(),
     reportCsv: vi.fn(),
     report: vi.fn(),
@@ -294,6 +295,45 @@ describe("useActionFgItem", () => {
 
         expect(store.get(errorAtom)).toMatchObject({ message: "Produk belum dipulihkan. Coba lagi." });
         expect(invalidate).not.toHaveBeenCalled();
+    });
+});
+
+describe("useActionFgPlanPurchase (BR10 bulk Rencanakan Pembelian)", () => {
+    it("sends one body with every id, toasts the changed count, and invalidates FG keys", async () => {
+        vi.mocked(fgService.bulkPlanPurchase).mockResolvedValueOnce({ count: 2 });
+        const { result, store, invalidate } = setup(() => useActionFgPlanPurchase());
+        const body = { ids: [ITEM_ID, OTHER_ID], plan_purchase: true };
+
+        await act(async () => { await result.current.bulkPlanPurchase.mutateAsync(body); });
+
+        expect(vi.mocked(fgService.bulkPlanPurchase).mock.calls).toEqual([[body]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Rencanakan Pembelian", message: "2 produk diubah" });
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("a refused batch (409) raises no toast, because the panel Alert lists its SKUs, and invalidates nothing", async () => {
+        const error = new ApiClientError(409, "Item punya supplier", { code: "ITEM_HAS_SUPPLIERS" });
+        vi.mocked(fgService.bulkPlanPurchase).mockRejectedValueOnce(error);
+        const { result, store, invalidate } = setup(() => useActionFgPlanPurchase());
+
+        await act(async () => {
+            await expect(result.current.bulkPlanPurchase.mutateAsync({ ids: [ITEM_ID], plan_purchase: false })).rejects.toBe(error);
+        });
+
+        expect(store.get(errorAtom).message).toBe("");
+        expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("a failed bulk change that is not a refusal shows the retry message", async () => {
+        const error = new ApiClientError(500, "Server error", { code: "INTERNAL" });
+        vi.mocked(fgService.bulkPlanPurchase).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionFgPlanPurchase());
+
+        await act(async () => {
+            await expect(result.current.bulkPlanPurchase.mutateAsync({ ids: [ITEM_ID], plan_purchase: true })).rejects.toBe(error);
+        });
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Rencanakan Pembelian belum diubah. Coba lagi." });
     });
 });
 

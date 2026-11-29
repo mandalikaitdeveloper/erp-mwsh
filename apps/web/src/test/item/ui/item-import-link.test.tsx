@@ -33,7 +33,11 @@ vi.mock("@/features/auth/use.permissions", () => ({
     hasAll: (keys: string[]) => keys.every((key) => state.permissions.includes(key)),
   }),
 }));
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: () => ({ suppliers: [], isLoading: false, isError: false }),
+}));
 vi.mock("@/features/item/fg/use.fg", () => ({
+  useActionFgPlanPurchase: () => ({ bulkPlanPurchase: { mutateAsync: vi.fn(), isPending: false } }),
   useFgItems: vi.fn(),
   useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
