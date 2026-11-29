@@ -4,7 +4,7 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { openCreatePanel, openEditPanel } from "@/features/item/fg/builder/builder-search";
 import { FgBuilderPanelHost } from "@/features/item/fg/builder/components/fg-builder-panel-host";
-import { useActionFgItem, useActionFgItemReport, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
+import { useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { useItemRefreshNotice } from "@/features/item/item-refresh-notice";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ItemListScreen, type ItemListReport } from "./item-list-screen";
@@ -20,6 +20,7 @@ export function FgItemList({ state }: { state: ItemListState }) {
   // The whole Trash count is read only while a filter narrows Sampah (DS-B06).
   const trashCount = useFgTrashTotal(state.view === "trash" && state.hasFilters);
   const actions = useActionFgItem();
+  const planPurchase = useActionFgPlanPurchase();
   const report = useActionFgItemReport();
   // The shared screen sends one request shape; the FG schema checks it for the FG columns.
   const fgReport: ItemListReport = {
@@ -43,6 +44,7 @@ export function FgItemList({ state }: { state: ItemListState }) {
         onRefresh={() => void list.refetch()}
         refreshNotice={refresh.notice}
         actions={actions}
+        bulkPlanPurchase={planPurchase.bulkPlanPurchase}
         report={fgReport}
         headerAction={(
           <Can perm={PERMISSIONS.item.fgWrite}>

@@ -1,8 +1,39 @@
 import { describe, expect, it } from "vitest";
 import {
-  RmItemFormSchema, toRmItemFormValues, toRmItemRequest, type RmItemFormValues,
+  RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
 } from "@/features/item/rm/rm-item-form.schema";
 import { itemRow } from "../fixtures";
+import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
+
+const kacaRow: ItemSupplierFormRow = {
+  supplier_slug: "pt-kaca-jaya",
+  new_supplier: null,
+  currency: "IDR",
+  unit_price: "2500.5",
+  min_buy: "1000",
+  lead_time: "14",
+  is_preferred: true,
+};
+
+describe("RmItemFormSchema supplier rows", () => {
+  it("accepts one row of an existing supplier (AC3)", () => {
+    expect(issueOf({ suppliers: [kacaRow] })).toBeNull();
+  });
+
+  it("refuses a row without currency with a field error on that row (AC9)", () => {
+    expect(issueOf({ suppliers: [{ ...kacaRow, currency: "" }] })).toEqual([
+      { path: ["suppliers", 0, "currency"], message: "Mata uang wajib diisi" },
+    ]);
+  });
+
+  it("refuses a sixth row with the item limit message (AC6)", () => {
+    const rows = Array.from({ length: 6 }, (_, index) => ({ ...kacaRow, supplier_slug: `supplier-${index}`, is_preferred: false }));
+
+    expect(issueOf({ suppliers: rows })).toEqual([
+      { path: ["suppliers"], message: "Maksimal 5 supplier per item" },
+    ]);
+  });
+});
 
 const validForm: RmItemFormValues = {
   sku: "A10M-GOR",
@@ -13,6 +44,7 @@ const validForm: RmItemFormValues = {
   description: "",
   min_stock: "",
   is_others: false,
+  suppliers: [],
 };
 
 function issueOf(values: Partial<RmItemFormValues>) {
@@ -56,7 +88,7 @@ describe("RmItemFormSchema", () => {
 
 describe("toRmItemRequest", () => {
   it("sends an empty min stock as null and keeps the Others flag", () => {
-    expect(toRmItemRequest(validForm)).toEqual({
+    expect(toRmItemRequest(validForm, true)).toStrictEqual({
       sku: "A10M-GOR",
       name: "Alkohol 96",
       category: "Botol",
@@ -65,16 +97,51 @@ describe("toRmItemRequest", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      suppliers: [],
     });
   });
 
   it("reads a decimal comma in min stock as a number", () => {
-    expect(toRmItemRequest({ ...validForm, min_stock: "12,5", is_others: true }).min_stock).toBe(12.5);
+    expect(toRmItemRequest({ ...validForm, min_stock: "12,5", is_others: true }, true).min_stock).toBe(12.5);
+  });
+
+  it("sends the supplier rows as request rows (AC3)", () => {
+    expect(toRmItemRequest({ ...validForm, suppliers: [kacaRow] }, true).suppliers).toStrictEqual([{
+      supplier_slug: "pt-kaca-jaya",
+      currency: "IDR",
+      unit_price: 2500.5,
+      min_buy: 1000,
+      lead_time: 14,
+      is_preferred: true,
+    }]);
+  });
+});
+
+describe("toRmItemUpdateRequest supplier rows (BR8, AC3)", () => {
+  it("sends the version and an empty row list after the last row is removed", () => {
+    expect(toRmItemUpdateRequest({ ...validForm, suppliers: [] }, 3, true)).toStrictEqual({
+      name: "Alkohol 96",
+      category: "Botol",
+      unit: "Botol",
+      status: "ACTIVE",
+      description: "",
+      min_stock: null,
+      is_others: false,
+      suppliers: [],
+      version: 3,
+    });
+  });
+
+  it("omits suppliers on a read-only section, so the stored rows stay (BR8)", () => {
+    const body = toRmItemUpdateRequest({ ...validForm, suppliers: [kacaRow] }, 3, false);
+
+    expect(body).not.toHaveProperty("suppliers");
+    expect(body.version).toBe(3);
   });
 });
 
 describe("toRmItemFormValues", () => {
-  it("starts a new RM item with blank text and the default status", () => {
+  it("starts a new RM item with blank text, the default status, and no rows", () => {
     expect(toRmItemFormValues(null)).toEqual({
       sku: "",
       name: "",
@@ -84,7 +151,28 @@ describe("toRmItemFormValues", () => {
       description: "",
       min_stock: "",
       is_others: false,
+      suppliers: [],
     });
+  });
+
+  it("loads the stored supplier rows as form rows", () => {
+    const item = itemRow({
+      type: "RM",
+      suppliers: [{
+        supplier_slug: "pt-kaca-jaya",
+        supplier_name: "PT Kaca Jaya",
+        supplier_country: "Indonesia",
+        supplier_source: "LOCAL",
+        supplier_currency: "IDR",
+        currency: "IDR",
+        unit_price: 2500.5,
+        min_buy: 1000,
+        lead_time: 14,
+        is_preferred: true,
+      }],
+    });
+
+    expect(toRmItemFormValues(item).suppliers).toStrictEqual([kacaRow]);
   });
 
   it("reads an existing RM item into text fields", () => {
@@ -109,6 +197,7 @@ describe("toRmItemFormValues", () => {
       description: "",
       min_stock: "12.5",
       is_others: true,
+      suppliers: [],
     });
   });
 });

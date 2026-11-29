@@ -9,7 +9,7 @@ import { optionalNumber, type RMFormValues } from "../../rm.schema";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
-import type { SupplierOption } from "../supplier-picker";
+import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 

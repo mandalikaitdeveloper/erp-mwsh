@@ -30,6 +30,8 @@ import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
 } from "../rm-item-form.schema";
 import { useFormRmItem } from "../use.rm";
+import { ItemSupplierSection } from "@/features/item/components/item-supplier-section";
+import { canEditItemSuppliers } from "@/features/item/item-supplier-form";
 
 const DISCARD_DESCRIPTION = "Perubahan pada bahan baku belum disimpan.";
 const IDLE: ItemSaveOutcome = { status: "idle" };
@@ -72,6 +74,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
   const guard = useItemPanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
 
   const pending = create.isPending || update.isPending;
+  const canEditSuppliers = canEditItemSuppliers(loadedItem);
   const title = loadedItem ? `Ubah Bahan Baku ${loadedItem.sku}` : "Tambah Bahan Baku";
   const saveLabel = loadedItem ? "Simpan" : "Tambah";
   const categoryOptions = (categories.data ?? []).map((category) => ({ value: category.name, label: category.name }));
@@ -116,9 +119,12 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
     setFormMessage(null);
     try {
       if (loadedItem) {
-        await update.mutateAsync({ id: loadedItem.id, body: toRmItemUpdateRequest(input, loadedItem.version) });
+        await update.mutateAsync({
+          id: loadedItem.id,
+          body: toRmItemUpdateRequest(input, loadedItem.version, canEditSuppliers),
+        });
       } else {
-        await create.mutateAsync(toRmItemRequest(input));
+        await create.mutateAsync(toRmItemRequest(input, canEditSuppliers));
       }
       // The save is confirmed. A failed list refetch goes to the list as a notice, never as an error toast (DS-M07).
       const refreshed = await refreshAfterSave();
@@ -178,7 +184,8 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                   <Button type="button" variant="outline" size="sm" onClick={() => void reloadItem()}>Muat Ulang</Button>
                 </div>
               )}
-              <fieldset disabled={uncertain} className="contents">
+              {/* F2-2: no edit while a save is pending, so the saved payload is what the editor shows. */}
+              <fieldset disabled={pending || uncertain} className="contents">
                 {loadedItem ? (
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-sm font-medium text-foreground">SKU</span>
@@ -214,6 +221,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                 <TextareaForm name="description" control={form.control} label="Deskripsi" />
                 <InputForm name="min_stock" control={form.control} label="Min Stock" inputMode="decimal" />
                 <CheckboxForm name="is_others" control={form.control} label="Others" />
+                <ItemSupplierSection canEditSuppliers={canEditSuppliers} loadedSuppliers={loadedItem?.suppliers} />
               </fieldset>
               {formMessage && <p role="alert" className="text-sm text-destructive">{formMessage}</p>}
             </div>

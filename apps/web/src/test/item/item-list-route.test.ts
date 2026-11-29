@@ -115,3 +115,32 @@ describe("RM list route search (A16, AC29, BR27)", () => {
         expect(lastRequestParams().unit_id).toBeUndefined();
     });
 });
+
+describe("FG list request supplier and plan purchase (BR11, BR12)", () => {
+    it("sends supplier_slug and plan_purchase from the URL to the FG list service", async () => {
+        const { leaf } = await loadRoute("/item/fg?supplier_slug=kaca-jaya&plan_purchase=true");
+
+        await fgService.list(toItemQuery(leaf!.search as never, "fg"));
+
+        expect(lastRequestParams()).toMatchObject({ supplier_slug: "kaca-jaya", plan_purchase: true });
+    });
+
+    it("drops an invalid plan_purchase so the FG list sends no plan_purchase filter", async () => {
+        const { leaf } = await loadRoute("/item/fg?plan_purchase=abc");
+
+        await fgService.list(toItemQuery(leaf!.search as never, "fg"));
+
+        expect(lastRequestParams().plan_purchase).toBeUndefined();
+    });
+});
+
+describe("RM list request supplier filter (BR12)", () => {
+    it("sends supplier_slug but never plan_purchase to the RM list service", async () => {
+        const { leaf } = await loadRoute("/item/rm?supplier_slug=kaca-jaya&plan_purchase=true");
+
+        await rmService.list(toItemQuery(leaf!.search as never, "rm"));
+
+        expect(lastRequestParams()).toMatchObject({ supplier_slug: "kaca-jaya" });
+        expect(lastRequestParams().plan_purchase).toBeUndefined();
+    });
+});

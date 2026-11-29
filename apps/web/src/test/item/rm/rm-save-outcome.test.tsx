@@ -49,6 +49,10 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
     refetch: vi.fn(),
   }),
 }));
+// The supplier section reads the readable supplier list; these tests add no supplier rows.
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: () => ({ suppliers: [], isLoading: false, isError: false, refetch: vi.fn() }),
+}));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
   useUnitSelector: () => ({
     data: { items: [{ name: "Botol", slug: "botol" }] },
