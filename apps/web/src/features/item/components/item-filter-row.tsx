@@ -116,10 +116,10 @@ export function ItemFilterRow({ state, type }: { state: ItemListState; type: Ite
         <Select value={state.planPurchase === undefined ? ALL : String(state.planPurchase)}
           onValueChange={(value) => state.setPlanPurchase(value === ALL ? undefined : value === "true")}>
           <SelectTrigger aria-label="Rencanakan Pembelian" className="h-9 w-full bg-card">
-            <SelectValue placeholder="Semua" />
+            <SelectValue placeholder="Semua Rencanakan Pembelian" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Semua</SelectItem>
+            <SelectItem value={ALL}>Semua Rencanakan Pembelian</SelectItem>
             <SelectItem value="true">Ya</SelectItem>
             <SelectItem value="false">Tidak</SelectItem>
           </SelectContent>
