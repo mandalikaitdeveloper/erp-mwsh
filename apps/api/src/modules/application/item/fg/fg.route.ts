@@ -7,6 +7,7 @@ import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import {
     bulkOthersFGItemHandler,
+    bulkPlanPurchaseFGItemHandler,
     bulkStatusFGItemHandler,
     cleanFGItemTrashHandler,
     createFGItemHandler,
@@ -19,7 +20,7 @@ import {
     trashFGItemHandler,
     updateFGItemHandler,
 } from "./fg.controller.js";
-import { BulkOthersItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryFgItemSchema, RequestReportFgItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema } from "./fg.schema.js";
+import { BulkOthersItemSchema, BulkPlanPurchaseItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryFgItemSchema, RequestReportFgItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema } from "./fg.schema.js";
 
 const fgRoute = new Hono();
 
@@ -44,6 +45,17 @@ fgRoute.patch(
     }),
     validate("json", BulkOthersItemSchema),
     bulkOthersFGItemHandler,
+);
+// BR10: bulk "Rencanakan Pembelian" on or off; static path, so it stays before `/:id`.
+fgRoute.patch(
+    "/plan-purchase",
+    requirePerm(PERMISSIONS.item.fgWrite),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan ubah Rencanakan Pembelian melebihi 512 KiB."); },
+    }),
+    validate("json", BulkPlanPurchaseItemSchema),
+    bulkPlanPurchaseFGItemHandler,
 );
 
 fgRoute.post(

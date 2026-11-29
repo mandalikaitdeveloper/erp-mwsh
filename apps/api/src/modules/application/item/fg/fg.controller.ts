@@ -5,6 +5,7 @@ import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
     describeBulkOthers,
+    describeBulkPlanPurchase,
     describeBulkStatus,
     describeCleanTrash,
     describeItemCreate,
@@ -16,10 +17,11 @@ import {
 } from "../shared/item-log.shared.js";
 import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item-report.shared.js";
 import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
+import { bulkChangeItemPlanPurchase } from "../shared/item-plan-purchase.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
 import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
 import * as itemService from "../shared/item.shared.js";
-import type { BulkOthersItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryFgItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
+import type { BulkOthersItemDTO, BulkPlanPurchaseItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryFgItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
 import { supplierAccess } from "../shared/item-supplier.shared.js";
 
 export const listFGItemsHandler = async (c: Context) => {
@@ -101,6 +103,15 @@ export const bulkOthersFGItemHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const { count, skus } = await bulkChangeItemOthers("FG", data, actorEmail);
     await logActivity(c, "UPDATE", describeBulkOthers("FG", data.is_others, skus));
+    return sendSuccess(c, { count }, 200);
+};
+
+// BR10: bulk on or off for the selected FG items; the log names the SKUs and the new value (A04).
+export const bulkPlanPurchaseFGItemHandler = async (c: Context) => {
+    const data = getValidated<BulkPlanPurchaseItemDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { count, skus } = await bulkChangeItemPlanPurchase("FG", data, actorEmail);
+    await logActivity(c, "UPDATE", describeBulkPlanPurchase("FG", data.plan_purchase, skus));
     return sendSuccess(c, { count }, 200);
 };
 
