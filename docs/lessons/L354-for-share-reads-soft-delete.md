@@ -5,7 +5,7 @@ Keywords: FOR KEY SHARE, FOR SHARE, soft delete, deleted_at, race, supplier, loc
 
 ## Symptom
 
-PLAN review r1 F3 of S2B (2026-11-29): the import design locked suppliers `FOR KEY SHARE` and read `deleted_at` before the lock. A supplier moved to Trash by `UPDATE … SET deleted_at` (`apps/api/src/modules/application/suppliers/supplier.service.ts:193-195`) would not wait, so a row could link a trashed supplier. The S2 form writer `resolveItemSuppliers` had the same race.
+PLAN review r1 F3 of S2B found it on 2026-11-29. The import design locked suppliers `FOR KEY SHARE`. It read `deleted_at` before the lock. A soft delete is `UPDATE … SET deleted_at` (`apps/api/src/modules/application/suppliers/supplier.service.ts:193-195`). That update did not wait, so a row could link a trashed supplier. The S2 form writer `resolveItemSuppliers` had the same race.
 
 ## Cause
 
@@ -17,7 +17,7 @@ Lock a referenced row FOR SHARE and re-read deleted_at when a check depends on t
 
 ## Guard
 
-`.agents/skills/backend-database/references/queries.md` → row locks line (L354). Held-lock race tests: `apps/api/src/test/item/purchase/item-supplier.write.test.ts` ("purchase BR7 … supplier trashed meanwhile") and `apps/api/src/test/item/import/import.purchase-worker.test.ts` ("N9: a supplier trashed while the batch waits").
+The rule line is in `.agents/skills/backend-database/references/queries.md` (row locks, L354). A held-lock race test is in `apps/api/src/test/item/purchase/item-supplier.write.test.ts` ("purchase BR7 … supplier trashed meanwhile"). A second one is in `apps/api/src/test/item/import/import.purchase-worker.test.ts` ("N9: a supplier trashed while the batch waits").
 
 ## Evidence
 
