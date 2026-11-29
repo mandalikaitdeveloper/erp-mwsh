@@ -20,29 +20,118 @@ const TRACKED_FIELDS = [
 const valueOf = (item: ResponseItemDTO, field: (typeof TRACKED_FIELDS)[number]): string =>
     JSON.stringify(field === "category" ? item.category.name : item[field]);
 
-// BR15: the supplier rows before and after as JSON tuples (slug, unit price, currency, MOQ,
-// lead time, preferred), preferred first as the response returns them.
-const supplierValue = (item: ResponseItemDTO): string =>
-    JSON.stringify((item.suppliers ?? []).map((row) => [
-        row.supplier_slug,
-        row.unit_price,
-        row.currency,
-        row.min_buy,
-        row.lead_time,
-        row.is_preferred,
-    ]));
+// BR15: the supplier row fields that the activity log tracks (data.md → "Supplier rows").
+const SUPPLIER_FIELDS = ["unit_price", "currency", "min_buy", "lead_time", "is_preferred"] as const;
+
+// S02: the activity description column holds 255 characters and the logger cuts the rest.
+export const ACTIVITY_DESCRIPTION_MAX = 255;
+
+// BR12, W2-1: the logger prepends "[act-as <target email>] " before its own 255 cap, so a
+// description must budget what remains of the column. The prefix mirrors
+// `lib/activity-logger.ts` → `describeFor`; that file owns the cap, this one keeps the room.
+export const activityDescriptionBudget = (actAsTargetEmail?: string): number =>
+    ACTIVITY_DESCRIPTION_MAX - (actAsTargetEmail === undefined ? 0 : `[act-as ${actAsTargetEmail}] `.length);
+
+type SupplierRow = NonNullable<ResponseItemDTO["suppliers"]>[number];
+
+const supplierFieldChanges = (before: SupplierRow, after: SupplierRow): string =>
+    SUPPLIER_FIELDS.filter((field) => before[field] !== after[field])
+        .map((field) => `${field} ${JSON.stringify(before[field])} -> ${JSON.stringify(after[field])}`)
+        .join(", ");
+
+// BR15, W-B1a-1: only a changed row enters the description, so one change among the five rows is
+// never cut by the 255-character column. The order follows the response: preferred first, then the
+// supplier name, then the id.
+const supplierDeltas = (before: ResponseItemDTO, after: ResponseItemDTO): string[] => {
+    const afterBySlug = new Map((after.suppliers ?? []).map((row) => [row.supplier_slug, row]));
+    const deltas: string[] = [];
+    for (const row of before.suppliers ?? []) {
+        const next = afterBySlug.get(row.supplier_slug);
+        if (!next) {
+            deltas.push(`-${row.supplier_slug}`);
+            continue;
+        }
+        afterBySlug.delete(row.supplier_slug);
+        const fields = supplierFieldChanges(row, next);
+        if (fields.length > 0) deltas.push(`~${row.supplier_slug} ${fields}`);
+    }
+    for (const slug of afterBySlug.keys()) deltas.push(`+${slug}`);
+    return deltas;
+};
+
+const OMITTED_SUPPLIERS = (hidden: number): string => `dan ${hidden} perubahan supplier lainnya`;
+const OMITTED_FIELDS = (hidden: number): string => `dan ${hidden} field lainnya`;
+// Characters held back from the item fields for one supplier delta beside its omitted count.
+const SUPPLIER_ROOM = 40;
+
+// Keeps as many entries as fit in `budget` and names the rest, so a count is never cut in half.
+const listWithin = (
+    entries: readonly string[],
+    budget: number,
+    omitted: (hidden: number) => string,
+    separator = ", ",
+): string => {
+    let text = "";
+    let shown = 0;
+    for (const entry of entries) {
+        const hidden = entries.length - shown - 1;
+        const tail = hidden > 0 ? `${separator}${omitted(hidden)}` : "";
+        const candidate = text === "" ? `${entry}${tail}` : `${text}${separator}${entry}${tail}`;
+        if (candidate.length > budget) break;
+        text = text === "" ? entry : `${text}${separator}${entry}`;
+        shown += 1;
+    }
+    if (shown === entries.length) return text;
+    const hidden = entries.length - shown;
+    const summary = text === "" ? omitted(hidden) : `${text}${separator}${omitted(hidden)}`;
+    return summary.length > budget ? text : summary;
+};
+
+// The item fields come first, then the supplier deltas. W2-1: the supplier rows carry the audit
+// need of BR15, so their block reserves room for the omitted count; when the column is tight the
+// item fields shorten in front of it and the supplier count stays whole.
+const withSupplierDeltas = (
+    head: string,
+    changes: readonly string[],
+    deltas: readonly string[],
+    budget: number,
+): string => {
+    const prefix = `${head}: `;
+    if (deltas.length === 0) {
+        if (changes.length === 0) return `${prefix}no field changed`;
+        const text = listWithin(changes, budget - prefix.length, OMITTED_FIELDS);
+        return text === "" ? head : `${prefix}${text}`;
+    }
+    const supplierLead = "suppliers ";
+    const itemSupplierLead = ", suppliers ";
+    const tail = (hidden: number): string => (hidden > 0 ? `; ${OMITTED_SUPPLIERS(hidden)}` : "");
+    // The supplier block keeps room for one delta next to its count, so the item fields give way
+    // first. The reserve is a character count, not money: no rounding primitive applies (R013).
+    const itemBudget = Math.max(
+        0,
+        budget - prefix.length - supplierLead.length - tail(deltas.length).length - SUPPLIER_ROOM,
+    );
+    const itemText = changes.length > 0 && itemBudget > 0 ? listWithin(changes, itemBudget, OMITTED_FIELDS) : "";
+    const lead = itemText === "" ? supplierLead : itemSupplierLead;
+    const supplierBudget = budget - prefix.length - itemText.length - lead.length;
+    const supplierText = listWithin(deltas, supplierBudget, OMITTED_SUPPLIERS, "; ");
+    if (supplierText === "") return itemText === "" ? head : `${prefix}${itemText}`;
+    return `${prefix}${itemText}${lead}${supplierText}`;
+};
 
 export const describeItemCreate = (item: ResponseItemDTO): string =>
     `Created ${item.type} item ${JSON.stringify(item.sku)}`;
 
-export const describeItemUpdate = (before: ResponseItemDTO, after: ResponseItemDTO): string => {
+export const describeItemUpdate = (
+    before: ResponseItemDTO,
+    after: ResponseItemDTO,
+    maxLength = ACTIVITY_DESCRIPTION_MAX,
+): string => {
     const changes = TRACKED_FIELDS.filter((field) => valueOf(before, field) !== valueOf(after, field)).map(
         (field) => `${field} ${valueOf(before, field)} -> ${valueOf(after, field)}`,
     );
-    const suppliersBefore = supplierValue(before);
-    if (suppliersBefore !== supplierValue(after)) changes.push(`suppliers ${suppliersBefore} -> ${supplierValue(after)}`);
     const head = `Updated ${after.type} item ${JSON.stringify(before.sku)}`;
-    return changes.length > 0 ? `${head}: ${changes.join(", ")}` : `${head}: no field changed`;
+    return withSupplierDeltas(head, changes, supplierDeltas(before, after), maxLength);
 };
 
 export const describeItemTrash = (item: ResponseItemDTO): string =>
@@ -57,8 +146,6 @@ export const describePermanentDelete = (type: ResponseItemDTO["type"], sku: stri
 // S02: the activity description column holds 255 characters and the logger cuts the rest. A bulk
 // action writes the count, as many quoted SKUs as fit, and "dan N lainnya" for the rest, so the
 // count is never cut.
-export const ACTIVITY_DESCRIPTION_MAX = 255;
-
 const withSkus = (head: string, skus: readonly string[]): string => {
     const quoted = skus.map((sku) => JSON.stringify(sku));
     const rest = (shown: number): string => (shown < quoted.length ? ` dan ${quoted.length - shown} lainnya` : "");

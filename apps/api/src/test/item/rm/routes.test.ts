@@ -107,7 +107,7 @@ describe("RM item routes: 401 and 403", () => {
         expect(await prisma.item.count({ where: { sku: `${PREFIX}NOPE` } })).toBe(0);
     });
 
-    test("AB3 answers 403 when item:fg:write calls the RM update with an RM id, and the row stays", async () => {
+    test("answers 403 when only item:fg:write is held and the RM update is called, and the row stays", async () => {
         const rm = await seedRm(`${PREFIX}BTL-1`);
 
         const response = await app.request(`${URL}/${rm.id}`, {

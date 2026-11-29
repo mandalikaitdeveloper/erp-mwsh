@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { logActivity } from "../../../../lib/activity-logger.js";
+import { auditIdentityOf, logActivity } from "../../../../lib/activity-logger.js";
 import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -14,6 +14,7 @@ import {
     describeItemTrash,
     describeItemUpdate,
     describePermanentDelete,
+    activityDescriptionBudget,
 } from "../shared/item-log.shared.js";
 import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item-report.shared.js";
 import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
@@ -50,7 +51,11 @@ export const updateFGItemHandler = async (c: Context) => {
     // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
     const before = await itemService.getItem("FG", id, supplierAccess(c));
     const updated = await itemService.updateItem({ type: "FG", id, data }, actorEmail, supplierAccess(c));
-    await logActivity(c, "UPDATE", describeItemUpdate(before, updated));
+    // W2-1: the act-as prefix counts against the 255-character description, so the composer
+    // keeps the supplier count whole inside what remains.
+    const user = c.get("user") as RequestUser | undefined;
+    const actAsTargetEmail = user === undefined ? undefined : auditIdentityOf(user).actAsTargetEmail;
+    await logActivity(c, "UPDATE", describeItemUpdate(before, updated, activityDescriptionBudget(actAsTargetEmail)));
     return sendSuccess(c, updated, 200);
 };
 
