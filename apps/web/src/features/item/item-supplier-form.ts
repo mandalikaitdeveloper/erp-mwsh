@@ -10,6 +10,7 @@ import {
   type RequestItemSupplierDTO,
   type ResponseItemSupplierDTO,
 } from "@erp/shared/item/item-supplier.schema";
+import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
 
 // Purchase data of an item in a form (BR3–BR5, FF02). The form keeps text for numbers (FF04);
@@ -176,6 +177,22 @@ export function toItemSupplierFields(
   if (!canEditSuppliers || values.suppliers === undefined) return { ok: true, body: fields };
   const rows = toItemSupplierRequests(values.suppliers);
   return rows.ok ? { ok: true, body: { ...fields, suppliers: rows.body } } : rows;
+}
+
+// The purchase part of an item body, for the converters. The form schema checks the rows before a
+// converter runs (FF06), so a failed conversion here is a programming error, not user input.
+export function itemSupplierBody(
+  values: { plan_purchase?: boolean; suppliers?: readonly ItemSupplierFormRow[] },
+  canEditSuppliers: boolean,
+): ItemSupplierFields {
+  const result = toItemSupplierFields(values, canEditSuppliers);
+  if (!result.ok) throw new Error(result.issues[0]?.message ?? SUPPLIER_REQUIRED_MESSAGE);
+  return result.body;
+}
+
+// An item without the flag is editable (shared item schema). A create has no stored rows.
+export function canEditItemSuppliers(item: ResponseItemDTO | null): boolean {
+  return item?.can_edit_suppliers ?? true;
 }
 
 // Stored links → form rows. Price and numbers become text, an empty MOQ or lead time becomes "".

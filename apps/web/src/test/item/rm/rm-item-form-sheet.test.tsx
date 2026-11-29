@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { act } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
 import { ApiClientError } from "@/lib/api";
 import { itemRow } from "../fixtures";
@@ -38,6 +39,18 @@ vi.mock("@/features/master/unit/use.unit-picker", () => ({
     isError: false,
     refetch: vi.fn(),
   }),
+}));
+// The supplier section reads the readable supplier list; the exchange rate hint is off (no rate).
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: () => ({
+    suppliers: [{ id: "sup-1", slug: "pt-kaca-jaya", name: "PT Kaca Jaya", currency: "IDR", country: "Indonesia" }],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock("@/features/master/exchange-rate/use.exchange-rate", () => ({
+  useConvertToIdr: () => ({ idr: null }),
 }));
 
 const RM_ID = "9c4e2b1a-7d3f-4a5b-8e6c-2f1a0b9d8c7e";
@@ -180,6 +193,7 @@ describe("RM create side panel", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      suppliers: [],
     }]]);
   });
 
@@ -205,6 +219,7 @@ describe("RM create side panel", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      suppliers: [],
     }]]);
   });
 
@@ -352,6 +367,7 @@ describe("RM edit side panel", () => {
         description: "",
         min_stock: 12.5,
         is_others: true,
+        suppliers: [],
         version: 3,
       },
     }]]);
@@ -390,6 +406,88 @@ describe("RM edit side panel", () => {
     expect(await screen.findByText("Data sudah diubah pengguna lain. Muat ulang lalu coba lagi.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Ubah Bahan Baku A10M-GOR" })).toBeTruthy();
     expect(onClose.mock.calls).toEqual([]);
+  });
+});
+
+const KACA_LINK: ResponseItemSupplierDTO = {
+  supplier_slug: "pt-kaca-jaya",
+  supplier_name: "PT Kaca Jaya",
+  supplier_country: "Indonesia",
+  supplier_source: "LOCAL",
+  supplier_currency: "IDR",
+  currency: "IDR",
+  unit_price: 85000,
+  min_buy: null,
+  lead_time: 14,
+  is_preferred: true,
+};
+
+/** The edit panel of an RM item with the given supplier data (S2). */
+function renderEditItem(extra: Parameters<typeof itemRow>[0]) {
+  render(<RmItemFormSheet item={{ ...editRow(3), ...extra }} onClose={vi.fn()} onSavedRefreshFailed={vi.fn()} />);
+}
+
+describe("RM Supplier section (S2, DS-F04, BR4, BR8)", () => {
+  it("shows the supplier heading and helper text on create, with no rows", () => {
+    renderCreate();
+
+    expect(screen.getByRole("heading", { name: "Supplier (0/5)" })).toBeTruthy();
+    expect(screen.getByText("Harga, mata uang, MOQ, lead time, dan supplier utama.")).toBeTruthy();
+  });
+
+  it("counts the loaded rows in the heading (ui.md)", () => {
+    renderEditItem({ suppliers: [KACA_LINK] });
+
+    expect(screen.getByRole("heading", { name: "Supplier (1/5)" })).toBeTruthy();
+  });
+
+  it("disables Tambah Supplier at 5 rows and gives the reason (AC6)", () => {
+    const suppliers = Array.from({ length: 5 }, (_, index) => ({
+      ...KACA_LINK,
+      supplier_slug: `supplier-${index}`,
+      supplier_name: `Supplier Kelima ${index}`,
+      is_preferred: index === 0,
+    }));
+    renderEditItem({ suppliers });
+
+    expect((screen.getByRole("button", { name: "Tambah Supplier" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Maksimal 5 supplier per item.")).toBeTruthy();
+  });
+
+  it("shows the read-only Alert and no editable supplier control when can_edit_suppliers is false (BR8)", () => {
+    renderEditItem({ suppliers: [KACA_LINK], can_edit_suppliers: false });
+
+    expect(screen.getByText("Anda tidak punya akses ke semua supplier item ini, jadi supplier tidak bisa diubah.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tambah Supplier" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus Supplier" })).toBeNull();
+    expect((screen.getByRole("combobox", { name: "Supplier 1" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("sends the supplier rows on Simpan (AC3)", async () => {
+    renderEditItem({ suppliers: [KACA_LINK] });
+
+    submitEdit();
+
+    await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
+    const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
+    expect(body.suppliers).toStrictEqual([{
+      supplier_slug: "pt-kaca-jaya",
+      currency: "IDR",
+      unit_price: 85000,
+      min_buy: null,
+      lead_time: 14,
+      is_preferred: true,
+    }]);
+  });
+
+  it("omits suppliers on Simpan when the section is read-only, so the stored rows stay (BR8)", async () => {
+    renderEditItem({ suppliers: [KACA_LINK], can_edit_suppliers: false });
+
+    submitEdit();
+
+    await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
+    const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
+    expect(body).not.toHaveProperty("suppliers");
   });
 });
 

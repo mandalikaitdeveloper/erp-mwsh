@@ -58,19 +58,33 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 space-y-1.5">
           <Label>Supplier</Label>
-          <SupplierPicker
-            aria-label={`Supplier ${index + 1}`}
-            aria-invalid={rowErrors?.supplier_slug ? true : undefined}
-            value={row.supplier_slug ?? null}
-            suppliers={pickable}
-            disabled={readOnly}
-            createLabel="Buat supplier baru"
-            onChange={(slug) => {
-              const option = options.find((item) => item.slug === slug);
-              if (option) updateRow(pickSupplierForRow(row, option));
-            }}
-            onInlineCreate={() => updateRow(startNewSupplierRow(row))}
-          />
+          {row.new_supplier ? (
+            // Inline mode: the trigger shows the typed name. A click returns to the picker of existing suppliers.
+            <Button
+              type="button"
+              variant="outline"
+              aria-label={`Supplier ${index + 1}`}
+              disabled={readOnly}
+              className="h-8 w-full justify-start text-xs"
+              onClick={() => updateRow({ ...row, new_supplier: null })}
+            >
+              <span className="truncate">{row.new_supplier.name || "Supplier baru"}</span>
+            </Button>
+          ) : (
+            <SupplierPicker
+              aria-label={`Supplier ${index + 1}`}
+              aria-invalid={rowErrors?.supplier_slug ? true : undefined}
+              value={row.supplier_slug ?? null}
+              suppliers={pickable}
+              disabled={readOnly}
+              createLabel="Buat supplier baru"
+              onChange={(slug) => {
+                const option = options.find((item) => item.slug === slug);
+                if (option) updateRow(pickSupplierForRow(row, option));
+              }}
+              onInlineCreate={() => updateRow(startNewSupplierRow(row))}
+            />
+          )}
           {rowErrors?.supplier_slug?.message && <p role="alert" className="text-[10px] text-destructive">{rowErrors.supplier_slug.message}</p>}
         </div>
         <div className="flex flex-col items-center gap-1 pt-6">

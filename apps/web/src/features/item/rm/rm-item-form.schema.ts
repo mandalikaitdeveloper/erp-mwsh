@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   RequestCreateRmItemSchema, type RequestCreateRmItemDTO, type RequestUpdateRmItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
-import { ItemSuppliersFormSchema } from "../item-supplier-form";
+import { ItemSuppliersFormSchema, itemSupplierBody, toItemSupplierFormRows } from "../item-supplier-form";
 
 const MIN_STOCK_MESSAGE = "Stok minimum harus angka 0 atau lebih";
 
@@ -21,7 +21,8 @@ export const RmItemFormSchema = RequestCreateRmItemSchema.extend({
 });
 export type RmItemFormValues = z.input<typeof RmItemFormSchema>;
 
-export function toRmItemRequest(values: RmItemFormValues): RequestCreateRmItemDTO {
+// `canEditSuppliers` false omits the rows of a read-only section, so the stored rows stay (BR8).
+export function toRmItemRequest(values: RmItemFormValues, canEditSuppliers: boolean): RequestCreateRmItemDTO {
   return {
     sku: values.sku,
     name: values.name,
@@ -31,12 +32,13 @@ export function toRmItemRequest(values: RmItemFormValues): RequestCreateRmItemDT
     description: values.description,
     min_stock: values.min_stock === "" ? null : Number(values.min_stock.replace(",", ".")),
     is_others: values.is_others,
+    ...itemSupplierBody(values, canEditSuppliers),
   };
 }
 
 // BR20: the edit body has no SKU. The backend refuses a SKU on update.
-export function toRmItemUpdateRequest(values: RmItemFormValues, version: number): RequestUpdateRmItemDTO {
-  const { sku: _sku, ...body } = toRmItemRequest(values);
+export function toRmItemUpdateRequest(values: RmItemFormValues, version: number, canEditSuppliers: boolean): RequestUpdateRmItemDTO {
+  const { sku: _sku, ...body } = toRmItemRequest(values, canEditSuppliers);
   return { ...body, version };
 }
 
@@ -51,6 +53,7 @@ export function toRmItemFormValues(item: ResponseItemDTO | null): RmItemFormValu
       description: "",
       min_stock: "",
       is_others: false,
+      suppliers: [],
     };
   }
   return {
@@ -62,5 +65,6 @@ export function toRmItemFormValues(item: ResponseItemDTO | null): RmItemFormValu
     description: item.description ?? "",
     min_stock: item.min_stock === null ? "" : String(item.min_stock),
     is_others: item.is_others ?? false,
+    suppliers: toItemSupplierFormRows(item.suppliers),
   };
 }

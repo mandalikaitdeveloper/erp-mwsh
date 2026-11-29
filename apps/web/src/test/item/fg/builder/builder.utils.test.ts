@@ -20,9 +20,28 @@ const createForm: FgBuilderFormValues = {
 
 const savedItem: ResponseItemDTO = itemRow({ id: GOR_ID, size: 30, gender: "WOMEN", version: 3 });
 
+const purchaseRow = {
+  supplier_slug: "pt-kaca-jaya",
+  new_supplier: null,
+  currency: "IDR" as const,
+  unit_price: "85000",
+  min_buy: "",
+  lead_time: "14",
+  is_preferred: true,
+};
+
+const purchaseBody = {
+  supplier_slug: "pt-kaca-jaya",
+  currency: "IDR",
+  unit_price: 85000,
+  min_buy: null,
+  lead_time: 14,
+  is_preferred: true,
+};
+
 describe("toFgBuilderRequest (create)", () => {
   it("converts the form strings to the create body with a numeric size (AC1)", () => {
-    expect(toFgBuilderRequest(createForm)).toEqual({
+    expect(toFgBuilderRequest(createForm, true)).toEqual({
       sku: "GOR-30",
       name: "GORGEOUS TUBEROSE 30ML",
       category: "Parfum",
@@ -36,13 +55,29 @@ describe("toFgBuilderRequest (create)", () => {
   });
 
   it("keeps the Others flag as chosen (AC2a)", () => {
-    expect(toFgBuilderRequest({ ...createForm, is_others: true }).is_others).toBe(true);
+    expect(toFgBuilderRequest({ ...createForm, is_others: true }, true).is_others).toBe(true);
+  });
+
+  it("sends the setting and the supplier rows of the step Pembelian (AC5)", () => {
+    expect(toFgBuilderRequest({ ...createForm, plan_purchase: true, suppliers: [purchaseRow] }, true)).toStrictEqual({
+      sku: "GOR-30",
+      name: "GORGEOUS TUBEROSE 30ML",
+      category: "Parfum",
+      unit: "PCS",
+      status: "ACTIVE",
+      description: "",
+      size: 30,
+      gender: "WOMEN",
+      is_others: false,
+      plan_purchase: true,
+      suppliers: [purchaseBody],
+    });
   });
 });
 
 describe("toFgBuilderUpdateRequest (edit)", () => {
   it("sends the version and no SKU (BR20, AC22)", () => {
-    const body = toFgBuilderUpdateRequest(createForm, 3);
+    const body = toFgBuilderUpdateRequest(createForm, 3, true);
 
     expect(body).not.toHaveProperty("sku");
     expect(body).toEqual({
@@ -130,6 +165,39 @@ describe("toFgBuilderFormValues", () => {
   });
 });
 
+describe("toFgBuilderUpdateRequest purchase data (BR6, BR8)", () => {
+  it("sends the setting off with an empty list after Matikan (BR6, AC11)", () => {
+    expect(toFgBuilderUpdateRequest({ ...createForm, plan_purchase: false, suppliers: [] }, 3, true)).toStrictEqual({
+      name: "GORGEOUS TUBEROSE 30ML",
+      category: "Parfum",
+      unit: "PCS",
+      status: "ACTIVE",
+      description: "",
+      size: 30,
+      gender: "WOMEN",
+      is_others: false,
+      plan_purchase: false,
+      suppliers: [],
+      version: 3,
+    });
+  });
+
+  it("omits suppliers on a read-only section and keeps the setting (BR8)", () => {
+    expect(toFgBuilderUpdateRequest({ ...createForm, plan_purchase: true, suppliers: [purchaseRow] }, 3, false)).toStrictEqual({
+      name: "GORGEOUS TUBEROSE 30ML",
+      category: "Parfum",
+      unit: "PCS",
+      status: "ACTIVE",
+      description: "",
+      size: 30,
+      gender: "WOMEN",
+      is_others: false,
+      plan_purchase: true,
+      version: 3,
+    });
+  });
+});
+
 describe("stepForError", () => {
   it.each([
     ["sku", "identitas"],
@@ -141,6 +209,9 @@ describe("stepForError", () => {
     ["is_others", "detail"],
     ["status", "detail"],
     ["description", "detail"],
+    ["plan_purchase", "pembelian"],
+    ["suppliers", "pembelian"],
+    ["suppliers.0.unit_price", "pembelian"],
     ["unexpected", "identitas"],
   ])("routes a %s error to step %s", (path, step) => {
     expect(stepForError(path)).toBe(step);

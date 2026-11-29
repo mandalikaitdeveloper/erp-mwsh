@@ -1,16 +1,11 @@
-import { useId, useMemo } from "react";
+import { useId } from "react";
 import { useFieldArray, useFormContext } from "react-hook-form";
 import { Plus } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ITEM_MAX_SUPPLIERS, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
-import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
-import { mergeSupplierOptions, type SupplierOption } from "@/features/suppliers/components/supplier-picker";
-import {
-  EMPTY_ITEM_SUPPLIER_ROW,
-  itemSupplierFallbackOptions,
-  type ItemSupplierFormHost,
-} from "../item-supplier-form";
+import { EMPTY_ITEM_SUPPLIER_ROW, type ItemSupplierFormHost } from "../item-supplier-form";
+import { useItemSupplierOptions } from "../use-item-supplier-options";
 import { ItemSupplierCard } from "./item-supplier-card";
 
 interface ItemSupplierSectionProps {
@@ -22,19 +17,10 @@ interface ItemSupplierSectionProps {
 
 // The supplier section of an item form: one card per row, stacked (ui.md → Supplier card).
 // The form owns the rows (`suppliers`); this component only edits them.
-export function ItemSupplierSection({ canEditSuppliers, loadedSuppliers = [] }: ItemSupplierSectionProps) {
+export function ItemSupplierSection({ canEditSuppliers, loadedSuppliers }: ItemSupplierSectionProps) {
   const form = useFormContext<ItemSupplierFormHost>();
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "suppliers" });
-  const { suppliers: readable } = useReadableSupplierOptions();
-  const options = useMemo<SupplierOption[]>(() => mergeSupplierOptions(
-    readable.map((supplier) => ({
-      slug: supplier.slug,
-      name: supplier.name,
-      currency: supplier.currency,
-      country: supplier.country,
-    })),
-    itemSupplierFallbackOptions(loadedSuppliers),
-  ), [readable, loadedSuppliers]);
+  const options = useItemSupplierOptions(loadedSuppliers);
 
   const headingId = useId();
   const atLimit = fields.length >= ITEM_MAX_SUPPLIERS;
