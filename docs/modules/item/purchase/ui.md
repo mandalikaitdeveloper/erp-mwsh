@@ -38,7 +38,7 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns and the slice 1 deci
 | Lists | Filter "Supplier" (searchable select of readable suppliers) on both lists; the search placeholder becomes "Cari SKU, nama, satuan, kategori, atau supplier" (README BR12) | DS-B02 |
 | FG list | Column "Rencanakan Pembelian" ("Ya" / "Tidak", hideable) and filter "Rencanakan Pembelian" ("Semua", "Ya", "Tidak") (README BR11) | DS-G02, B02 |
 | FG list | Selection action "Rencanakan Pembelian" beside "Ubah Others" opens the mass-edit side panel of slice 1: select "Rencanakan Pembelian" with "Pertahankan Nilai", "Ya", "Tidak". A refused batch shows the Alert "Rencanakan Pembelian tidak bisa dimatikan. Produk ini masih punya supplier: <SKU, …>. Hapus suppliernya dulu." and keeps the panel open (README BR10) | DS-F04, B02, M02 |
-| Messages | Field errors use the server messages through the shared error mapper (DS-W03): "Maksimal 5 supplier per item", "Hanya satu supplier yang boleh utama", "Supplier sudah dipilih di baris lain", "Supplier sudah dihapus, restore dulu via halaman Supplier". Save toast: "Produk GOR-30 disimpan" (no "berhasil") | DS-M01, W03 |
+| Messages | Field errors use the server messages through the shared error mapper (DS-W03): "Maksimal 5 supplier per item", "Hanya satu supplier yang boleh preferred", "Supplier sudah dipilih di baris lain", "Supplier sudah dihapus, restore dulu via halaman Supplier". Save toast: "Produk GOR-30 disimpan" (no "berhasil") | DS-M01, W03 |
 | Wording | One term per meaning: "Supplier", "Utama" (the preferred row), "MOQ", "Lead Time" with the unit "hari", "Rencanakan Pembelian" | DS-W01, W02 |
 
 ## Elements

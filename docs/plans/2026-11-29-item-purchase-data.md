@@ -84,17 +84,17 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 - Main executor: n/a (team mode: contract and be are separate fields)
 - Parallel executors: `be = opencode:9inf/deepseek-v4.1-flash-1017 (no effort flag); fe = claude:haiku effort high` (user, 2026-11-29; the orchestrator reads every test file the fe worker writes, `roster.md` §2)
 - Per-position fields: `SA executor = orchestrator (claude:opus-5-5); Contract executor = claude:sonnet effort high; be run shape = worker per task (one large backend task per launch, L215); fe run shape = worker per task; Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = codex:gpt-6-luna effort medium`
-- Code reviewer: `codex:gpt-6-luna` effort medium; fallback `antigravity:gemini-4-hydrogen-high` (smoke test in O3)
+- Code reviewer: `codex:gpt-6-luna` effort medium; fallback: none (O3 probe of `antigravity:gemini-4-hydrogen-high` failed: individual quota reached, resets in 145 h; no other google-family CLI). Two failed rounds of one stage → stop and report (`review-loop.md` step 3)
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR + CI check (CI is blocked by GitHub billing)
 - GitHub tracking: yes
 - Team mode: team (`docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-29-item-purchase-data.md` (black box AC1–AC29, white box BR1–BR17)
-- Contract SHA: `PENDING`
+- Contract SHA: `f6a7b3531` (T4 4564021e8 + fix f6a7b3531)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Environment per track: contract = `flamboyan_itemfgp_contract` / `flamboyan_itemfgp_contract_test`, Redis 6380 index 11 (.env) / 12 (.env.test); be = `flamboyan_itemfgp_be` / `flamboyan_itemfgp_be_test`, Redis 6380 index 13 / 15; fe = Vitest only, no database. Redis 6379 had no empty index (L105); 6380 indexes 11–15 stay outside the parallel suite's worker indexes. No API or Vite dev server runs in the tracks
 
 ## GitHub
 
@@ -114,3 +114,6 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 | review-PLAN | r1 | codex:gpt-6-luna high | ede32ac0e | prompt-review PLAN, slices P and Q | REVISE (2 high rejected, 1 medium accepted) | [r1](../reviews/2026-11-29-item-purchase-plan-r1.md) |
 | review-PLAN | r2 | codex:gpt-6-luna high | 78ffa18b6 | prompt-review PLAN delta | REVISE (1 medium accepted) | [r2](../reviews/2026-11-29-item-purchase-plan-r2.md) |
 | review-PLAN | r3 | codex:gpt-6-luna high | 302d8317f | prompt-review PLAN delta | APPROVED, 0 open | [r3](../reviews/2026-11-29-item-purchase-plan-r3.md) |
+| O3 probe | – | antigravity:gemini-4-hydrogen-high (Orca) | – | read-only probe, review worktree | fail (quota reached, 145 h) | fallback reviewer = none |
+| contract | T4 | claude:sonnet high (Orca, ctx_f09112ee6254 / ctx_d1d22bf886c1) | 20d47f28f → 4564021e8 | phase A schema; orchestrator `migrate diff`; phase B: 3 foreign DROP INDEX removed, 4 CHECKs, migrate deploy dev+test, test:migration, shared RED→GREEN, shared gate, check:parity, api build, turbo typecheck, api gate | 0 | worker report; checksum file = `_prisma_migrations` on both DBs (orchestrator) |
+| contract | T4 fix | claude:sonnet high (ctx_1230b8922c10) | 4564021e8 → f6a7b3531 | plain FG request objects + Body schemas (L212); shared test src/item, shared gate, web test:logic builder, turbo typecheck | 0 | orchestrator rerun: `bun test src/item src/suppliers src/inventory/rm` 189 pass |
