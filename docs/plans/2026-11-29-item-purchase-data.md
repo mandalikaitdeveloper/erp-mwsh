@@ -91,7 +91,7 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 - Team mode: team (`docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-29-item-purchase-data.md` (black box AC1–AC29, white box BR1–BR17)
-- Contract SHA: `f6a7b3531` (T4 4564021e8 + fix f6a7b3531)
+- Contract SHA: `caae197cf` (T4 4564021e8, fix f6a7b3531 plain FG objects, fix caae197cf report `supplier_slug`)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
 - Environment per track: contract = `flamboyan_itemfgp_contract` / `flamboyan_itemfgp_contract_test`, Redis 6380 index 11 (.env) / 12 (.env.test); be = `flamboyan_itemfgp_be` / `flamboyan_itemfgp_be_test`, Redis 6380 index 13 / 15; fe = Vitest only, no database. Redis 6379 had no empty index (L105); 6380 indexes 11–15 stay outside the parallel suite's worker indexes. No API or Vite dev server runs in the tracks
@@ -117,3 +117,8 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 | O3 probe | – | antigravity:gemini-4-hydrogen-high (Orca) | – | read-only probe, review worktree | fail (quota reached, 145 h) | fallback reviewer = none |
 | contract | T4 | claude:sonnet high (Orca, ctx_f09112ee6254 / ctx_d1d22bf886c1) | 20d47f28f → 4564021e8 | phase A schema; orchestrator `migrate diff`; phase B: 3 foreign DROP INDEX removed, 4 CHECKs, migrate deploy dev+test, test:migration, shared RED→GREEN, shared gate, check:parity, api build, turbo typecheck, api gate | 0 | worker report; checksum file = `_prisma_migrations` on both DBs (orchestrator) |
 | contract | T4 fix | claude:sonnet high (ctx_1230b8922c10) | 4564021e8 → f6a7b3531 | plain FG request objects + Body schemas (L212); shared test src/item, shared gate, web test:logic builder, turbo typecheck | 0 | orchestrator rerun: `bun test src/item src/suppliers src/inventory/rm` 189 pass |
+| contract | T4 fix 2 | claude:sonnet high (ctx_5e7f7b3a69df) | a2c7c4d53-line → caae197cf | `supplier_slug` in the report query (parent BR25: the export follows the list filters; gap found by the fe T12 worker); shared test src/item, shared gate, turbo typecheck | 0 | worker report |
+| fe | T12 | claude:haiku (Orca ctx_970ab99abaf5; `--effort high` refused by Orca for haiku, ran without) | 658f2c572 → 1a22e68ef | test:logic src/test/item RED 7 → GREEN 291; test:ui src/test/item 255; typecheck | 0 | orchestrator read the 3 test diffs (exact call lists, URL fallback); rerun test:logic src/test/item 291 pass |
+| be | T7 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca ctx_99ea48f9052e) | 658f2c572 → 8265f446a | item-supplier.write.test.ts RED → 17 pass; src/test/item 459 pass; setup.reset 8 pass; api gate | 0 | orchestrator read the test names against AC1–AC5, AC10–AC13, AC15, AC16, AC24, AC27, AB1–AB3, AB6; rerun 17 pass |
+| merge | – | orchestrator | feature branch → be f00480980 | `git merge --no-ff` (contract fix 2 into the be track) | 0 | – |
+
