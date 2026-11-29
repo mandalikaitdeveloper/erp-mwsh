@@ -1,6 +1,6 @@
 # Item purchase columns in CSV and print — Data
 
-Delta on [../purchase/data.md](../purchase/data.md). Status: planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)).
+Delta on [../purchase/data.md](../purchase/data.md). Status: implemented ([plan](../../../plans/2026-11-29-item-purchase-csv.md)).
 
 ## Model
 

@@ -42,8 +42,10 @@ One column set per type for the import template, the import, and the export (BR1
 
 | Type | Columns |
 |---|---|
-| FG | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `SIZE`, `GENDER`, `OTHERS`, `DESCRIPTION` |
-| RM | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `MIN STOCK`, `OTHERS`, `DESCRIPTION` |
+| FG | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `SIZE`, `GENDER`, `OTHERS`, `DESCRIPTION`, `PLAN PURCHASE`, `SUPPLIER`, `SUPPLIER NAME`, `PRICE`, `CURRENCY`, `MOQ`, `LEAD TIME` |
+| RM | `SKU`, `NAME`, `CATEGORY`, `UNIT`, `STATUS`, `MIN STOCK`, `OTHERS`, `DESCRIPTION`, `SUPPLIER`, `SUPPLIER NAME`, `PRICE`, `CURRENCY`, `MOQ`, `LEAD TIME` |
+
+The purchase columns come from slice S2B; their cell rules are in [purchase-csv/api.md](purchase-csv/api.md#import-cell-rules).
 
 ## Response bodies of the state actions
 

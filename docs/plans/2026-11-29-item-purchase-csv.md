@@ -148,3 +148,5 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 | self-review FE | – | orchestrator (FE = Mikael) | c07dc5b16 | frontend-security-review checklist (worker evidence) + orchestrator test reads | pass | security evidence PASS; affected tests and web typecheck green; CODE track APPROVED |
 | self-review BE | – | orchestrator (BE = Mikael) | c4314733c | backend-security-review checklist (worker evidence, re-review PASS) + orchestrator test reads | pass | affected tests and API typecheck green; CODE track APPROVED |
 | merge be | – | orchestrator | → merge commit | `git merge --no-ff --no-edit feature/item-purchase-csv-be` | 0 | no conflict |
+| docs | T16 | orchestrator (ARC = Mikael) | 79a13609d → records commit | module docs `implemented`; purchase README BR4/BR16 notes; item api.md CSV columns; slices-todo S2B ticked; README Clarifications (upper-case codes, full-width); PRD `qa`, Next QA; Postman descriptions and report columns | 0 | links resolve; `git diff --check`; `postman:validate` JSON valid |
+| hand-off ARC | T17 | orchestrator (ARC = Mikael) | records commit | records done | – | ARC issue #567 closes; next QA (Mikael) |
