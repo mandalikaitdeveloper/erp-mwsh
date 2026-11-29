@@ -98,11 +98,10 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 
 ## GitHub
 
-Filled by `github-tracking` after the approval.
-
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #49
+- Phase issues: SA #555 (closed at the SA hand-off), ARC #556, BE #557, FE #558, QA #559
+- Issues: contract #560, be #561, fe #562, docs #563
+- Branch cleanup: ask after merge (repo auto-delete is off; memory note, `POLICY.md` not yet updated)
 
 ## Ledger
 
