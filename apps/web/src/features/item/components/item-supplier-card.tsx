@@ -8,8 +8,6 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SupplierPicker, type SupplierOption } from "@/features/suppliers/components/supplier-picker";
 import { SupplierCurrencySelect } from "@/features/suppliers/components/supplier-currency-select";
-import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
-import { formatUnitPrice } from "@/lib/utils";
 import {
   EMPTY_ITEM_SUPPLIER_ROW,
   pickableSupplierOptions,
@@ -33,7 +31,7 @@ interface ItemSupplierCardProps {
 }
 
 // One supplier row as a card (ui.md → Supplier card). The picker, the inline new supplier,
-// the price with its "≈ Rp" hint, Utama, MOQ, and Lead Time (hari).
+// the price in its own currency, Utama, MOQ, and Lead Time (hari). The card shows no converted price (FA10).
 export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSupplierCardProps) {
   const form = useFormContext<ItemSupplierFormHost>();
   const row = useWatch({ control: form.control, name: `suppliers.${index}` }) ?? EMPTY_ITEM_SUPPLIER_ROW;
@@ -47,11 +45,6 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
   const setPreferred = (on: boolean) => {
     form.setValue("suppliers", setPreferredRow(form.getValues("suppliers") ?? [], index, on), { shouldDirty: true });
   };
-
-  // "≈ Rp" hint for a price in a foreign currency (ui.md, DS-W02). No rate, no hint.
-  const price = Number(row.unit_price);
-  const { idr } = useConvertToIdr(Number.isFinite(price) ? price : 0, row.currency || null);
-  const hint = row.currency !== "" && row.currency !== "IDR" && price > 0 && idr != null ? formatUnitPrice(idr, "IDR") : null;
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -168,7 +161,6 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
             disabled={readOnly}
             error={rowErrors?.unit_price}
           />
-          {hint && <p className="text-[10px] font-mono text-muted-foreground">≈ {hint}</p>}
         </div>
         <Controller
           control={form.control}

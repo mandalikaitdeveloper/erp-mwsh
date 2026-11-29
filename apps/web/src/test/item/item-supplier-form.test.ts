@@ -218,8 +218,27 @@ describe("startNewSupplierRow", () => {
     expect(startNewSupplierRow({ ...kacaRow, currency: "" })).toStrictEqual({
       ...kacaRow,
       supplier_slug: undefined,
-      currency: "",
+      currency: "IDR",
       new_supplier: { name: "", country: "", source: "LOCAL", currency: "IDR" },
+    });
+  });
+
+  it("replaces a picked USD supplier and sets the row currency to the inline default IDR (BR11, ui.md)", () => {
+    expect(startNewSupplierRow(aromaRow)).toStrictEqual({
+      ...aromaRow,
+      supplier_slug: undefined,
+      currency: "IDR",
+      new_supplier: { name: "", country: "", source: "LOCAL", currency: "IDR" },
+    });
+  });
+
+  it("keeps the inline supplier and its currency when the row opens it again", () => {
+    const inline = { name: "CV Baru", country: "Indonesia", source: "LOCAL" as const, currency: "EUR" as const };
+    expect(startNewSupplierRow({ ...aromaRow, supplier_slug: undefined, new_supplier: inline, currency: "EUR" })).toStrictEqual({
+      ...aromaRow,
+      supplier_slug: undefined,
+      currency: "EUR",
+      new_supplier: inline,
     });
   });
 });

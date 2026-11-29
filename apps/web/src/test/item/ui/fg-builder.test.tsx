@@ -71,10 +71,6 @@ vi.mock("@/features/master/size/use.size-picker", () => ({
 vi.mock("@/features/suppliers/use.supplier-options", () => ({
   useReadableSupplierOptions: vi.fn(),
 }));
-// The "≈ Rp" hint of a supplier card reads the exchange rate; these tests check no rate, so no hint shows.
-vi.mock("@/features/master/exchange-rate/use.exchange-rate", () => ({
-  useConvertToIdr: () => ({ idr: null }),
-}));
 
 const ALL_KEYS = [
   PERMISSIONS.item.fgRead, PERMISSIONS.item.fgWrite, PERMISSIONS.item.fgDelete,
@@ -680,5 +676,16 @@ describe("double Tambah (F-1)", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
     expect(state.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("locks every field of the builder while the save is pending (F2-2)", () => {
+    vi.mocked(useFormFgItem).mockReturnValue({
+      create: { mutateAsync: state.create, isPending: true },
+      update: mutationStub(state.update),
+      refreshAfterSave: vi.fn(async () => true),
+    } as unknown as ReturnType<typeof useFormFgItem>);
+    renderCreate();
+
+    expect(screen.getByLabelText("Nama", { exact: false }).closest("fieldset")?.disabled).toBe(true);
   });
 });

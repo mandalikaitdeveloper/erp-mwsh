@@ -34,7 +34,8 @@ export function ItemSupplierFilter({ value, onChange }: ItemSupplierFilterProps)
         </Button>
       </PopoverTrigger>
       <PopoverContent className="p-0" style={{ width: "var(--radix-popover-trigger-width)" }}>
-        <Command>
+        {/* cmdk names the search box by its label (aria-labelledby wins over aria-label, FU05). */}
+        <Command label="Cari Supplier">
           <CommandInput placeholder="Cari supplier..." className="h-9" />
           <CommandList>
             <CommandEmpty>Tidak ditemukan.</CommandEmpty>

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SupplierCurrency, SupplierSource } from "@erp/shared/enums";
+import { SupplierCurrency } from "@erp/shared/enums";
 import { hasMaxDecimals } from "@erp/shared/lib/decimal";
 import { UnitPriceSchema } from "@erp/shared/lib/unit-price";
 import {
@@ -10,7 +10,8 @@ import {
   type RequestItemSupplierDTO,
   type ResponseItemSupplierDTO,
 } from "@erp/shared/item/item-supplier.schema";
-import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
+import type { RequestUpdateFgItemDTO, ResponseItemDTO } from "@erp/shared/item/item.schema";
+import { SupplierRefSchema } from "@erp/shared/suppliers/supplier-link.schema";
 import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
 
 // Purchase data of an item in a form (BR3–BR5, FF02). The form keeps text for numbers (FF04);
@@ -25,13 +26,8 @@ const MAX_UNIT_PRICE = 1_000_000_000;
 const DECIMAL_TEXT = /^\d+(\.\d+)?$/;
 const WHOLE_TEXT = /^\d+$/;
 
-// The inline supplier of a new row (BR7). Defaults match the shared SupplierRefSchema.
-const NewSupplierFormSchema = z.object({
-  name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
-  country: z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
-  source: z.enum(SupplierSource),
-  currency: z.enum(SupplierCurrency),
-});
+// The inline supplier of a new row (BR7). The shared SupplierRefSchema holds the rules and defaults (FT02).
+const NewSupplierFormSchema = SupplierRefSchema.pick({ name: true, country: true, source: true, currency: true });
 export type NewSupplierFormValues = z.input<typeof NewSupplierFormSchema>;
 
 function priceMessage(text: string): string | null {
@@ -121,10 +117,8 @@ export interface ItemSupplierFormIssue {
 export type ItemSupplierConversion<T> = { ok: true; body: T } | { ok: false; issues: ItemSupplierFormIssue[] };
 
 // The request fields of an item edit or create that hold the purchase data (api.md → PUT).
-export interface ItemSupplierFields {
-  plan_purchase?: boolean;
-  suppliers?: RequestItemSupplierDTO[];
-}
+// Typed from the shared request DTO, so a contract change reaches this type (FT02).
+export type ItemSupplierFields = Partial<Pick<RequestUpdateFgItemDTO, "plan_purchase" | "suppliers">>;
 
 function optionalNumberText(text: string): number | null {
   return text === "" ? null : Number(text);
@@ -224,13 +218,11 @@ export function pickSupplierForRow(row: ItemSupplierFormRow, option: Pick<Suppli
   return { ...row, supplier_slug: option.slug, new_supplier: null, currency: option.currency };
 }
 
-// "Buat supplier baru" opens the inline fields with the shared defaults (LOCAL, IDR).
+// "Buat supplier baru" opens the inline fields with the shared defaults (LOCAL, IDR). The row takes the
+// currency of the inline supplier, so a picked USD supplier does not keep USD (BR11, ui.md).
 export function startNewSupplierRow(row: ItemSupplierFormRow): ItemSupplierFormRow {
-  return {
-    ...row,
-    supplier_slug: undefined,
-    new_supplier: row.new_supplier ?? { name: "", country: "", source: "LOCAL", currency: "IDR" },
-  };
+  const newSupplier: NewSupplierFormValues = row.new_supplier ?? { name: "", country: "", source: "LOCAL", currency: "IDR" };
+  return { ...row, supplier_slug: undefined, new_supplier: newSupplier, currency: newSupplier.currency ?? "IDR" };
 }
 
 // "Utama" marks one row only (BR4). Turning it on clears the other rows; turning it off changes one row.

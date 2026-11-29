@@ -10,6 +10,7 @@ import { itemRow } from "../fixtures";
 const state = vi.hoisted(() => ({
   createAsync: vi.fn(),
   updateAsync: vi.fn(),
+  pending: false,
 }));
 
 // The guard reads the router blocker. These tests keep it idle; the close question is tested with changed data.
@@ -19,8 +20,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/features/item/rm/use.rm", () => ({
   useFormRmItem: () => ({
-    create: { mutateAsync: (body: unknown) => state.createAsync(body), isPending: false },
-    update: { mutateAsync: (input: unknown) => state.updateAsync(input), isPending: false },
+    create: { mutateAsync: (body: unknown) => state.createAsync(body), isPending: state.pending },
+    update: { mutateAsync: (input: unknown) => state.updateAsync(input), isPending: state.pending },
     refreshAfterSave: async () => true,
   }),
 }));
@@ -40,7 +41,7 @@ vi.mock("@/features/master/unit/use.unit-picker", () => ({
     refetch: vi.fn(),
   }),
 }));
-// The supplier section reads the readable supplier list; the exchange rate hint is off (no rate).
+// The supplier section reads the readable supplier list.
 vi.mock("@/features/suppliers/use.supplier-options", () => ({
   useReadableSupplierOptions: () => ({
     suppliers: [{ id: "sup-1", slug: "pt-kaca-jaya", name: "PT Kaca Jaya", currency: "IDR", country: "Indonesia" }],
@@ -48,9 +49,6 @@ vi.mock("@/features/suppliers/use.supplier-options", () => ({
     isError: false,
     refetch: vi.fn(),
   }),
-}));
-vi.mock("@/features/master/exchange-rate/use.exchange-rate", () => ({
-  useConvertToIdr: () => ({ idr: null }),
 }));
 
 const RM_ID = "9c4e2b1a-7d3f-4a5b-8e6c-2f1a0b9d8c7e";
@@ -73,6 +71,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.pending = false;
   state.createAsync.mockResolvedValue(itemRow({ type: "RM" }));
   state.updateAsync.mockResolvedValue(itemRow({ type: "RM" }));
 });
@@ -488,6 +487,15 @@ describe("RM Supplier section (S2, DS-F04, BR4, BR8)", () => {
     await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
     const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
     expect(body).not.toHaveProperty("suppliers");
+  });
+});
+
+describe("RM side panel editor while a save is pending (F2-2)", () => {
+  it("locks every field of the editor while the save is pending", () => {
+    state.pending = true;
+    renderCreate();
+
+    expect(screen.getByLabelText("Nama", { exact: false }).closest("fieldset")?.disabled).toBe(true);
   });
 });
 

@@ -66,8 +66,10 @@ function SupplierLines({ rows, options }: SupplierLinesProps) {
       {rows.map((row, index) => {
         const name = row.new_supplier?.name || options.find((option) => option.slug === row.supplier_slug)?.name || "—";
         const price = row.currency === "" || row.unit_price === "" ? "—" : formatUnitPrice(Number(row.unit_price), row.currency);
+        // The key is the supplier identity (the slug, or the inline name). The index only tells apart blank inline rows.
+        const key = row.supplier_slug ? `slug:${row.supplier_slug}` : row.new_supplier?.name ? `new:${row.new_supplier.name}` : `row:${index}`;
         return (
-          <li key={index} className="break-words">
+          <li key={key} className="break-words">
             {name}{row.is_preferred ? " · Utama" : ""} · {price}
           </li>
         );

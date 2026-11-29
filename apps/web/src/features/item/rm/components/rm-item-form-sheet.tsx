@@ -184,7 +184,8 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                   <Button type="button" variant="outline" size="sm" onClick={() => void reloadItem()}>Muat Ulang</Button>
                 </div>
               )}
-              <fieldset disabled={uncertain} className="contents">
+              {/* F2-2: no edit while a save is pending, so the saved payload is what the editor shows. */}
+              <fieldset disabled={pending || uncertain} className="contents">
                 {loadedItem ? (
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-sm font-medium text-foreground">SKU</span>

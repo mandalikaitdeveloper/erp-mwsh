@@ -208,7 +208,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
               aria-label="Langkah pembuatan produk"
               className="gap-2"
             />
-            <fieldset disabled={uncertain} className="contents">
+            {/* F2-2: no edit while a save is pending, so the saved payload is what the editor shows. */}
+            <fieldset disabled={pending || uncertain} className="contents">
               {step === "identitas" && (
                 <FgBuilderStepIdentitas control={form.control} savedSku={loadedItem?.sku} />
               )}
