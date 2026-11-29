@@ -208,6 +208,8 @@ const itemReportQueryFields = {
   status: queryItemFields.status,
   unit_id: queryItemFields.unit_id,
   is_others: queryItemFields.is_others,
+  // BR25, BR12: an export of "all results of the filter" holds what the list shows, supplier filter included.
+  supplier_slug: queryItemSupplierFields.supplier_slug,
   sortBy: queryItemFields.sortBy,
   sortOrder: queryItemFields.sortOrder,
 };
