@@ -16,7 +16,7 @@ H06 check: the new response fields go into `ResponseItemSchema`, a plain `z.obje
 
 No RM route for the setting: `PATCH /api/app/item/rm/plan-purchase` does not exist (404), and the RM bodies refuse `plan_purchase` with `.strict()` (BR1, AB6).
 
-The supplier picker reads the existing supplier lists: `GET /api/app/suppliers` (`supplier:read`) and the fragrance supplier list (`supplier:fragrance:read`), through `useReadableSupplierOptions` (`apps/web/src/features/suppliers/use.supplier-options.ts:18`). The "≈ Rp" hint reads the existing exchange rate lookup (`features/master/exchange-rate/use.exchange-rate`). No new lookup endpoint.
+The supplier picker reads the existing supplier lists: `GET /api/app/suppliers` (`supplier:read`) and the fragrance supplier list (`supplier:fragrance:read`), through `useReadableSupplierOptions` (`apps/web/src/features/suppliers/use.supplier-options.ts:18`). No new lookup endpoint.
 
 ## Request fields
 

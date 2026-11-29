@@ -196,7 +196,7 @@ The slice touches prices (money) and permissions.
 - Q: Where do the setting and the supplier rows go in the FG Builder? → A: A new step "Pembelian" between Detail and Tinjau (user). Applied: ui.md.
 - Q: Supplier row editor in the side panel? → A: One card per supplier row (user). Applied: ui.md.
 - Q: Turning the setting off with rows in the form? → A: A confirm dialog, then the rows are cleared in the form and removed on save (user). Applied: ui.md, BR6 unchanged.
-- Applied without a question (old RM screens, L327): list column "Supplier" with hover card (`inventory/rm/components/table/columns.tsx:107-128`), the "≈ Rp" hint for a foreign currency (`rm-supplier-table.tsx:141,207`), and the read-only state for an item with an unreadable supplier row (`inventory/rm/components/form/edit.tsx:98`).
+- Applied without a question (old RM screens, L327): list column "Supplier" with hover card (`inventory/rm/components/table/columns.tsx:107-128`), the "≈ Rp" hint for a foreign currency (`rm-supplier-table.tsx:141,207`; removed by CODE review r1 F1a-2: FA10), and the read-only state for an item with an unreadable supplier row (`inventory/rm/components/form/edit.tsx:98`).
 
 ## Ready
 
