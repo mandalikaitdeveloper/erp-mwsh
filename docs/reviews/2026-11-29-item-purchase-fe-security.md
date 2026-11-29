@@ -8,7 +8,7 @@ Findings:
 2. low — `apps/web/src/features/item/components/item-filter-row.tsx:51` (search text in the URL), FS11. The search placeholder now names supplier. A typed supplier name goes into the `search` URL parameter, as SKU and item name already do (FU06).
    Disposition: accepted risk (orchestrator, 2026-11-29). Search text in the URL is the existing list pattern (SKU and name search, slice 1).
 Remediation: No code change. Finding 1: rejected, see its disposition. Finding 2: accepted risk, see its disposition. No open High or Medium finding.
-Re-review: Head a37b2fdf2 (bug fix: a supplier pick no longer validates the empty price row, `item-supplier-card.tsx`). Checks (a)–(f), (h), (i), (j), (k), and (l) run at this head; (g) is history at 863a66f75. Earlier checks, on the unchanged tree (no fix applied):
+Re-review: Head 5cf8a55c0 (live QA: the Rencanakan Pembelian filter label, `item-filter-row.tsx`; the bug fix a37b2fdf2 keeps the row update without validation). Checks (a)–(f), (h), (i), (j), (k), (l), and (m) run at this head; (g) is history at 863a66f75. Earlier checks, on the unchanged tree (no fix applied):
    (a) `git diff --name-only 658f2c572..HEAD -- apps/web/package.json bun.lock apps/web/.env.example` → empty. `bun audit` not run: no dependency changed.
    (b) `git diff 658f2c572..HEAD -- apps/web | grep '^+' | grep -E` for `console.`, `as any`, `: any`, `Record<string, any>`, `eval(`, `new Function`, `innerHTML`, `dangerously`, `localStorage`, `sessionStorage`, `import.meta`, `window.location`, `fetch(`, `Authorization`, `token`, `password` → no hit in production code. Test mocks only (`vi.mock("@tanstack/react-router")`).
    (c) `git grep` for `supplier:write`-style keys in the item module → none. Inline supplier create follows the documented RM rule (`docs/modules/item/purchase/README.md:32`).
@@ -25,6 +25,7 @@ Re-review: Head a37b2fdf2 (bug fix: a supplier pick no longer validates the empt
    (j) Whole-branch fix `e837361ec..e52a6e417` (W-F1a-1, two files): the form runs the shared field schemas `RequestSupplierLinkSchema.shape.min_buy` and `.shape.lead_time`. No bound is copied. The check only refuses more input, and it adds no fetch, Web Storage, env value, redirect, or authority field.
    (k) Fix R2-1 `8655242f4..933626f25` (three files): the Tinjau list keys its rows by the `useFieldArray` field id, read only in the builder form. The fix adds no fetch, Web Storage, env value, redirect, or authority field. The field ids are client keys and never enter a request body.
    (l) Bug fix `03d9eedc3..a37b2fdf2` (`item-supplier-card.tsx`, one line changed, plus tests): the row update no longer runs validation. It adds no fetch, Web Storage, env value, redirect, or authority field. Form errors now come only from the submit, as before.
+   (m) Live QA fix `fb6d4458c..5cf8a55c0` (`item-filter-row.tsx`, one label; plus one test): only the text of the empty option and the placeholder changes. It adds no fetch, Web Storage, env value, redirect, or authority field. The filter value and the URL state are unchanged.
 Status: PASS
 
 Section result: 1 Authorization — PASS. The bulk action "Rencanakan Pembelian" sits inside `selectedActions={canWrite && !isTrash && …}` (`item-list-screen.tsx:221,225`). The backend route check is verify after merge (Re-review e).

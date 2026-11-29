@@ -552,6 +552,17 @@ describe("Rencanakan Pembelian column and filter (BR11, AC21)", () => {
     expect(call.search({ view: "main", page: 4 })).toEqual({ view: "main", page: 1, plan_purchase: true });
   });
 
+  it("labels the empty option Semua Rencanakan Pembelian, as the other filters do (DS-W01)", () => {
+    renderFg();
+
+    const trigger = screen.getByRole("combobox", { name: "Rencanakan Pembelian" });
+    expect(trigger.textContent).toBe("Semua Rencanakan Pembelian");
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: "Semua Rencanakan Pembelian" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Ya" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Tidak" })).toBeTruthy();
+  });
+
   it("sends the Rencanakan Pembelian filter from the URL to the list (AC21)", () => {
     state.search = { plan_purchase: "true" };
     renderFg();
