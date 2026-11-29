@@ -3,7 +3,9 @@ import { ParseCSV } from "../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../lib/errors.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
+import type { SupplierReadAccess } from "../shared/item-supplier.shared.js";
 import { classifyImportRow, type ExistingImportItem } from "./import-classify.shared.js";
+import { purchaseRowError, type PurchaseItem } from "./import-purchase.shared.js";
 import {
     createItemImportStatus,
     ITEM_IMPORT_PREVIEW_PREFIX,
@@ -77,6 +79,28 @@ const issueMessages = (issues: Array<{ path: PropertyKey[]; message: string }>):
 // BR6: an empty OTHERS cell is not a value. A new row stores false and an update keeps the stored value.
 const othersOf = (cells: Record<string, string>, parsed: boolean): boolean | null => (cells.OTHERS!.trim() === "" ? null : parsed);
 
+type SupplierCurrencyValue = NonNullable<NonNullable<ItemImportRecord["purchase"]>["currency"]>;
+type PurchaseCells = {
+    SUPPLIER?: string | undefined;
+    PRICE?: number | undefined;
+    CURRENCY?: SupplierCurrencyValue | undefined;
+    MOQ?: number | undefined;
+    "LEAD TIME"?: number | undefined;
+};
+
+// S2B: the supplier cells of a valid row. The shared row rule makes PRICE present when SUPPLIER is filled (BR5).
+const purchaseOf = (data: PurchaseCells): ItemImportRecord["purchase"] => {
+    if (data.SUPPLIER === undefined || data.PRICE === undefined) return null;
+    return {
+        // The supplier master stores codes in upper case (supplier.service.ts:118), so the match uses upper case too.
+        supplier_code: data.SUPPLIER.toUpperCase(),
+        unit_price: data.PRICE,
+        currency: data.CURRENCY ?? null,
+        min_buy: data.MOQ ?? null,
+        lead_time: data["LEAD TIME"] ?? null,
+    };
+};
+
 const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow => {
     if (type === "FG") {
         const parsed = ItemImportFgRowSchema.safeParse(cells);
@@ -86,6 +110,7 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
             record: {
                 sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
                 description: data.DESCRIPTION ?? null, size: data.SIZE, gender: data.GENDER, min_stock: null, is_others: othersOf(cells, data.OTHERS),
+                plan_purchase: data["PLAN PURCHASE"] ?? null, purchase: purchaseOf(data),
             },
         };
     }
@@ -96,8 +121,16 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
         record: {
             sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
             description: data.DESCRIPTION ?? null, size: null, gender: null, min_stock: data["MIN STOCK"], is_others: othersOf(cells, data.OTHERS),
+            purchase: purchaseOf(data),
         },
     };
+};
+
+// S2B: the SUPPLIER cell as typed, marker removed and trimmed; null when blank. The preview column shows it.
+// L2: a cell that breaks the shared code rule gives null, so the preview echoes no long cell. The row keeps its error.
+const supplierCellOf = (cells: Record<string, string>): string | null => {
+    const parsed = ItemImportRmRowSchema.shape.SUPPLIER.safeParse(cells.SUPPLIER ?? "");
+    return parsed.success && parsed.data !== undefined ? parsed.data : null;
 };
 
 const toResponse = (cache: ItemImportCache): ItemImportPreviewResponseDTO =>
@@ -108,13 +141,14 @@ const toResponse = (cache: ItemImportCache): ItemImportPreviewResponseDTO =>
         update: cache.update,
         restore: cache.restore,
         invalid: cache.invalid,
-        rows: cache.rows.map(({ row, sku, result, errors }) => ({ row, sku, result, errors })),
+        rows: cache.rows.map(({ row, sku, supplier_code, result, errors }) => ({ row, sku, supplier_code: supplier_code ?? null, result, errors })),
     });
 
 export const preview = async (
     type: ItemTypeValue,
     buffer: Buffer,
     ownerEmail: string,
+    access: SupplierReadAccess,
 ): Promise<ItemImportPreviewResponseDTO> => {
     if (buffer.length > ITEM_IMPORT_MAX_BYTES) throw new PayloadTooLargeError("File import melebihi 5 MiB");
     const { cells, sourceRows } = parseCsv(buffer);
@@ -133,16 +167,30 @@ export const preview = async (
     const parsed = dataRows.map(({ cells: values, row }) => {
         const byHeader: Record<string, string> = Object.fromEntries(ITEM_CSV_COLUMNS[type].map((column) => [column, ""]));
         headers.forEach((header, index) => { byHeader[header] = values[index] ?? ""; });
-        return { row, sku: byHeader.SKU!.trim(), parsed: parseRow(type, byHeader) };
+        return { row, sku: byHeader.SKU!.trim(), supplier_code: supplierCellOf(byHeader), parsed: parseRow(type, byHeader) };
     });
 
-    // One query for all SKUs (D09).
+    // One query for all SKUs (D09), with the stored setting and supplier rows (N7).
     const skus = [...new Set(parsed.flatMap((entry) => (entry.parsed.record ? [entry.parsed.record.sku] : [])))];
     const found = skus.length === 0 ? [] : await prisma.item.findMany({
         where: { sku: { in: skus } },
-        select: { sku: true, type: true, deleted_at: true },
+        select: {
+            sku: true,
+            type: true,
+            deleted_at: true,
+            plan_purchase: true,
+            suppliers: { select: { supplier_id: true, supplier: { select: { is_fragrance: true } } } },
+        },
     });
-    const existing = new Map<string, ExistingImportItem>(found.map((item) => [item.sku, item]));
+    const existing = new Map<string, ExistingImportItem & PurchaseItem>(found.map((item) => [item.sku, item]));
+
+    // One query for the supplier codes of the file (N7). A code that matches no supplier is not in the map.
+    const codes = [...new Set(parsed.flatMap((entry) => (entry.parsed.record?.purchase ? [entry.parsed.record.purchase.supplier_code] : [])))];
+    const suppliers = codes.length === 0 ? [] : await prisma.supplier.findMany({
+        where: { code: { in: codes } },
+        select: { id: true, code: true, deleted_at: true, is_fragrance: true },
+    });
+    const supplierByCode = new Map(suppliers.map((supplier) => [supplier.code, supplier]));
 
     // BR24: a SKU on two or more rows makes every one of those rows a row error. A row that is invalid for
     // another reason keeps its own errors.
@@ -150,15 +198,25 @@ export const preview = async (
     for (const { row, sku } of parsed) {
         if (sku !== "") rowsOfSku.set(sku, [...(rowsOfSku.get(sku) ?? []), row]);
     }
-    const rows: ItemImportCachedRow[] = parsed.map(({ row, sku, parsed: result }) => {
-        if (!result.record) return { row, sku, result: "error", errors: result.errors, record: null };
+    const rows: ItemImportCachedRow[] = parsed.map(({ row, sku, supplier_code: supplierCode, parsed: result }) => {
+        if (!result.record) return { row, sku, supplier_code: supplierCode, result: "error", errors: result.errors, record: null };
         const sameSku = rowsOfSku.get(result.record.sku) ?? [];
         if (sameSku.length > 1) {
-            return { row, sku, result: "error", errors: [`SKU duplikat di file (baris ${sameSku.join(", ")})`], record: null };
+            return { row, sku, supplier_code: supplierCode, result: "error", errors: [`SKU duplikat di file (baris ${sameSku.join(", ")})`], record: null };
         }
-        const classified = classifyImportRow(type, existing.get(result.record.sku));
-        if (classified.result === "error") return { row, sku, result: "error", errors: [classified.message], record: null };
-        return { row, sku, result: classified.result, errors: [], record: result.record };
+        const item = existing.get(result.record.sku);
+        const classified = classifyImportRow(type, item);
+        if (classified.result === "error") return { row, sku, supplier_code: supplierCode, result: "error", errors: [classified.message], record: null };
+        // S2B: BR3, BR8, BR7, BR6 on the purchase cells, with the access of this request.
+        const purchaseError = purchaseRowError({
+            type,
+            record: result.record,
+            supplier: result.record.purchase ? supplierByCode.get(result.record.purchase.supplier_code) : undefined,
+            item,
+            access,
+        });
+        if (purchaseError !== null) return { row, sku, supplier_code: supplierCode, result: "error", errors: [purchaseError], record: null };
+        return { row, sku, supplier_code: supplierCode, result: classified.result, errors: [], record: result.record };
     });
 
     const count = (result: ItemImportCachedRow["result"]) => rows.filter((row) => row.result === result).length;
@@ -194,11 +252,13 @@ const modeMismatch = () =>
 // AB5: the first execute creates the status with `SET NX` and queues the job. A repeat, while the job
 // runs or after it ended, finds the status and answers it. `jobId` = `import_id` is the second guard (J03).
 // The first execute binds the mode (BR23, S11): a repeat with the other mode is 409 and starts nothing.
+// N8: the first execute stores the supplier read access with the status; a repeat keeps the stored access.
 export const execute = async (
     type: ItemTypeValue,
     importId: string,
     actorEmail: string,
-    mode: ItemImportMode = "update",
+    mode: ItemImportMode,
+    access: SupplierReadAccess,
 ): Promise<ItemImportStatusDTO> => {
     const payload = { import_id: importId, type, mode, actorEmail };
     const stored = await readItemImportStatus(importId, actorEmail);
@@ -225,7 +285,7 @@ export const execute = async (
         errors: [],
         failed_reason: null,
     };
-    if (!(await createItemImportStatus(importId, actorEmail, { type, mode, status }))) {
+    if (!(await createItemImportStatus(importId, actorEmail, { type, mode, status, supplier_access: access }))) {
         const winner = await readItemImportStatus(importId, actorEmail);
         if (!winner) throw previewExpired();
         if (winner.mode !== mode) throw modeMismatch();

@@ -11,7 +11,7 @@ import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
 import { buildOrderBy, buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
-import { unrestrictedSupplierAccess, type SupplierReadAccess } from "./item-supplier.shared.js";
+import { canReadSupplier, unrestrictedSupplierAccess, type SupplierReadAccess } from "./item-supplier.shared.js";
 
 // CSV export of FG and RM items (BR11, S18). The columns are the import columns of the type, so an
 // export file imports again. The controller owns the activity log (A04).
@@ -34,7 +34,32 @@ const headerOf = (type: ItemTypeValue, key: string): string => {
     return ITEM_CSV_COLUMNS[type][keys.indexOf(key)] ?? key;
 };
 
-const cellOf = (item: ResponseItemDTO, key: string): ReportCellDTO => {
+// Security review L3: the export reads only the preferred supplier row, with the fields its cells use (S22, API4).
+const REPORT_SUPPLIER_SELECT = {
+    supplier_id: true,
+    unit_price: true,
+    currency: true,
+    min_buy: true,
+    lead_time: true,
+    supplier: { select: { id: true, code: true, name: true, is_fragrance: true } },
+} satisfies Prisma.ItemSupplierSelect;
+const REPORT_ITEM_INCLUDE = {
+    ...ITEM_INCLUDE,
+    suppliers: { where: { is_preferred: true }, select: REPORT_SUPPLIER_SELECT },
+} satisfies Prisma.ItemInclude;
+
+type ItemDetailRow = Prisma.ItemGetPayload<{ include: typeof REPORT_ITEM_INCLUDE }>;
+type ReportSupplier = Prisma.ItemSupplierGetPayload<{ select: typeof REPORT_SUPPLIER_SELECT }>;
+
+// One export row: the item and its preferred supplier row, only when the actor can read that supplier (BR10).
+type ReportRow = { item: ResponseItemDTO; preferred: ReportSupplier | undefined };
+
+const toReportRow = (row: ItemDetailRow, access: SupplierReadAccess): ReportRow => ({
+    item: mapItem(row),
+    preferred: row.suppliers.find((link) => canReadSupplier(link.supplier.is_fragrance, access)),
+});
+
+const cellOf = ({ item, preferred }: ReportRow, key: string): ReportCellDTO => {
     switch (key) {
         case "category": return encodeItemCsvText(item.category.name);
         case "description": return encodeItemCsvText(item.description ?? "");
@@ -42,10 +67,17 @@ const cellOf = (item: ResponseItemDTO, key: string): ReportCellDTO => {
         case "gender": return item.gender;
         case "min_stock": return item.min_stock;
         case "is_others": return item.is_others;
+        case "plan_purchase": return item.plan_purchase ?? null;
         case "sku": return item.sku;
         case "name": return encodeItemCsvText(item.name);
         case "unit": return item.unit;
         case "status": return item.status;
+        case "supplier_code": return preferred ? encodeItemCsvText(preferred.supplier.code) : null;
+        case "supplier_name": return preferred ? encodeItemCsvText(preferred.supplier.name) : null;
+        case "unit_price": return preferred ? Number(preferred.unit_price) : null;
+        case "currency": return preferred?.currency ?? null;
+        case "min_buy": return preferred && preferred.min_buy !== null ? Number(preferred.min_buy) : null;
+        case "lead_time": return preferred?.lead_time ?? null;
         default: return null;
     }
 };
@@ -62,12 +94,12 @@ const chunk = <T>(values: readonly T[], size: number): T[][] => {
 type SortKey = "sku" | "name" | "category" | "status" | "updated_at" | "created_at";
 
 // A selected set sorts in memory; `category` compares by the category name, as the list order does (D05).
-const compareItems = (sortBy: SortKey, sortOrder: "asc" | "desc") => (left: ResponseItemDTO, right: ResponseItemDTO): number => {
-    const a = sortBy === "category" ? left.category.name : left[sortBy];
-    const b = sortBy === "category" ? right.category.name : right[sortBy];
+const compareItems = (sortBy: SortKey, sortOrder: "asc" | "desc") => (left: ReportRow, right: ReportRow): number => {
+    const a = sortBy === "category" ? left.item.category.name : left.item[sortBy];
+    const b = sortBy === "category" ? right.item.category.name : right.item[sortBy];
     const first = a instanceof Date && b instanceof Date ? a.getTime() - b.getTime() : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
     const ordered = sortOrder === "desc" ? -first : first;
-    return ordered !== 0 ? ordered : left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+    return ordered !== 0 ? ordered : left.item.id < right.item.id ? -1 : left.item.id > right.item.id ? 1 : 0;
 };
 
 // One read-only snapshot: the count and the rows share a RepeatableRead transaction (C05, D09).
@@ -87,7 +119,7 @@ export const reportItemRows = async (
             const sortBy = request.query?.sortBy ?? "updated_at";
             const sortOrder = request.query?.sortOrder ?? "desc";
 
-            let items: ResponseItemDTO[];
+            let items: ReportRow[];
             if (request.scope === "SELECTED") {
                 const batches = chunk(request.selected_ids, ID_BATCH);
                 const counts = await Promise.all(batches.map((ids) => tx.item.count({ where: { AND: [filter, { id: { in: ids } }] } })));
@@ -96,25 +128,25 @@ export const reportItemRows = async (
                 if (total !== request.selected_ids.length) throw staleSelection();
                 const rows = (
                     await Promise.all(
-                        batches.map((ids) => tx.item.findMany({ where: { AND: [filter, { id: { in: ids } }] }, include: ITEM_INCLUDE })),
+                        batches.map((ids) => tx.item.findMany({ where: { AND: [filter, { id: { in: ids } }] }, include: REPORT_ITEM_INCLUDE })),
                     )
                 ).flat();
-                items = rows.map(mapItem).sort(compareItems(sortBy, sortOrder));
+                items = rows.map((row) => toReportRow(row, access)).sort(compareItems(sortBy, sortOrder));
             } else {
                 const total = await tx.item.count({ where: filter });
                 if (total > REPORT_MAX_ROWS) throw tooLarge();
                 const rows = await tx.item.findMany({
                     where: filter,
-                    include: ITEM_INCLUDE,
+                    include: REPORT_ITEM_INCLUDE,
                     orderBy: buildOrderBy(sortBy, sortOrder),
                 });
-                items = rows.map(mapItem);
+                items = rows.map((row) => toReportRow(row, access));
             }
 
             return {
                 title: `Item ${type}`,
                 columns: keys.map((key) => ({ key, label: headerOf(type, key) })),
-                rows: items.map((item) => Object.fromEntries(keys.map((key) => [key, cellOf(item, key)]))),
+                rows: items.map((entry) => Object.fromEntries(keys.map((key) => [key, cellOf(entry, key)]))),
                 total: items.length,
             };
         },
@@ -132,12 +164,13 @@ export const describeItemPrint = (
 ): string => `Report ${type.toLowerCase()} item: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`;
 
 // Name, category, and description carry the reversible marker (BR11, `encodeItemCsvText`). Any other
-// text cell that starts with a formula character gets a `'` prefix (S18, AB4). A number is not escaped.
+// text cell that starts with a formula character, a full-width formula character, or a leading LF gets a `'` prefix
+// (S18, AB4, BR12; security review L4). A number is not escaped.
 export const escapeCell = (value: ReportCellDTO): string => {
     if (value === null) return "";
     if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
     const text = String(value);
-    const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    const safe = typeof value === "string" && /^[=+\-@＝＋－＠\t\r\n]/.test(text) ? `'${text}` : text;
     return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 

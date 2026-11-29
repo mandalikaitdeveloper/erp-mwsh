@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
-import type {
-    RequestItemSupplierDTO,
-    RequestItemSuppliersDTO,
-    ResponseItemSupplierDTO,
+import {
+    type RequestItemSupplierDTO,
+    type RequestItemSuppliersDTO,
+    type ResponseItemSupplierDTO,
 } from "@erp/shared/item/item-supplier.schema";
 import type { Context } from "hono";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
@@ -16,7 +16,9 @@ import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 
 export type SupplierReadAccess = { general: boolean; fragrance: boolean };
 export const unrestrictedSupplierAccess: SupplierReadAccess = { general: true, fragrance: true };
-const canReadSupplier = (isFragrance: boolean, access: SupplierReadAccess): boolean =>
+// Fail closed: an import without a stored access refuses every supplier cell (BR8).
+export const noSupplierAccess: SupplierReadAccess = { general: false, fragrance: false };
+export const canReadSupplier = (isFragrance: boolean, access: SupplierReadAccess): boolean =>
     isFragrance ? access.fragrance : access.general;
 
 // BR8: the actor reads a supplier row only with the read key of its kind (as `inventory/rm`).
@@ -33,6 +35,7 @@ export type ItemSupplierRow = Prisma.ItemSupplierGetPayload<{ include: { supplie
 
 const toResponseRow = (row: ItemSupplierRow): ResponseItemSupplierDTO => ({
     supplier_slug: row.supplier.slug,
+    supplier_code: row.supplier.code,
     supplier_name: row.supplier.name,
     supplier_country: row.supplier.country,
     supplier_source: row.supplier.source,
@@ -187,7 +190,8 @@ export type ResolvedItemSuppliers = {
 };
 
 // Step 1 of the flow: resolve the slugs, create the inline suppliers, then lock the existing
-// supplier rows FOR KEY SHARE ORDER BY id. Call it before the item row lock (D14).
+// supplier rows FOR SHARE ORDER BY id and read their state in that statement (N13). Call it before
+// the item row lock (D14).
 export const resolveItemSuppliers = async (
     tx: Prisma.TransactionClient,
     suppliers: RequestItemSuppliersDTO,
@@ -198,7 +202,6 @@ export const resolveItemSuppliers = async (
     );
     const rows = new Map<number, RequestItemSupplierDTO>();
     const createdSupplierIds = new Set<number>();
-    const incomingFragranceIds: number[] = [];
     // Inline creation stays one call per new supplier: it is rare and needs a unique code
     // (`rm-write.shared.ts:69`).
     for (const entry of suppliers) {
@@ -207,30 +210,40 @@ export const resolveItemSuppliers = async (
             const found = bySlug.get(entry.supplier_slug);
             if (!found) throw new NotFoundError("Supplier tidak ditemukan");
             supplierId = found.id;
-            if (found.is_fragrance) incomingFragranceIds.push(found.id);
         } else {
             if (!entry.supplier) throw new BadRequestError("Tiap baris butuh supplier");
             const resolved = await getOrCreateSupplier(tx, entry.supplier);
             supplierId = resolved.id;
             if (resolved.created) createdSupplierIds.add(resolved.id);
-            // F1: an inline name that resolves to an existing fragrance supplier is a fragrance
-            // link, so BR8 refuses it exactly as it refuses the same supplier by slug.
-            else if (resolved.is_fragrance) incomingFragranceIds.push(resolved.id);
         }
         rows.set(supplierId, entry);
     }
 
     const existingIds = [...rows.keys()].filter((id) => !createdSupplierIds.has(id)).sort((a, b) => a - b);
+    let incomingFragranceIds: number[] = [];
     if (existingIds.length > 0) {
-        await tx.$queryRaw(Prisma.sql`
-            SELECT id FROM "suppliers"
+        // N13: FOR SHARE waits for a soft delete (`UPDATE … SET deleted_at`), and this read sees its
+        // result. The pre-lock read above cannot see a Trash that commits after it (PLAN r1 F3).
+        const locked = await tx.$queryRaw<Array<{ id: number; deleted_at: Date | null; is_fragrance: boolean }>>(Prisma.sql`
+            SELECT id, deleted_at, is_fragrance FROM "suppliers"
             WHERE id IN (${Prisma.join(existingIds)})
             ORDER BY id
-            FOR KEY SHARE
+            FOR SHARE
         `);
+        if (locked.some((row) => row.deleted_at !== null)) {
+            throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
+        }
+        // BR8: the fragrance kind is read under the lock, so a kind change that committed first counts.
+        // F1: an inline name that resolves to an existing fragrance supplier is a fragrance link too.
+        const fragranceNow = new Set(locked.filter((row) => row.is_fragrance).map((row) => row.id));
+        incomingFragranceIds = [...rows.keys()].filter((id) => fragranceNow.has(id));
     }
     return { rows, createdSupplierIds, incomingFragranceIds };
 };
+
+// N5: the deferred trigger that requires one preferred row. The services map its violation in their
+// catch blocks (`item.shared.ts`), through `isPrismaCheckViolationOn` (`lib/prisma-errors.ts`).
+export const PREFERRED_CONSTRAINT = "item_suppliers_one_preferred_check";
 
 // BR8, flow step 3: run it after the item row lock, so a fragrance row that commits between the
 // first read and the lock is seen (as `rm.service.ts:213`).

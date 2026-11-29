@@ -3,6 +3,7 @@ import { ITEM_CSV_COLUMNS } from "@erp/shared/item/import/import.schema";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
 import * as importService from "../../../modules/application/item/import/import.service.js";
+import { unrestrictedSupplierAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
 
@@ -14,7 +15,8 @@ const NEW_SIZE = 9951;
 const ACTOR = "item-import-size@test.local";
 
 const fgRow = (sku: string): string =>
-    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", ""].join(",");
+    // The header has 16 FG columns (S2B); the 7 purchase cells after DESCRIPTION are blank.
+    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", "", "", "", "", "", "", "", ""].join(",");
 
 async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
@@ -35,8 +37,8 @@ test("WB21: two FG rows with the same new size create one finish_good_sizes row 
     expect(await prisma.finishGoodSize.count({ where: { size: NEW_SIZE } })).toBe(0);
     const content = [ITEM_CSV_COLUMNS.FG.join(","), fgRow(`${PREFIX}A`), fgRow(`${PREFIX}B`)].join("\n");
 
-    const preview = await importService.preview("FG", Buffer.from(content), ACTOR);
-    await importService.execute("FG", preview.import_id, ACTOR, "update");
+    const preview = await importService.preview("FG", Buffer.from(content), ACTOR, unrestrictedSupplierAccess);
+    await importService.execute("FG", preview.import_id, ACTOR, "update", unrestrictedSupplierAccess);
     await processItemImportJob((await itemImportQueue.getJob(preview.import_id))!);
     const status = await importService.getStatus("FG", preview.import_id, ACTOR);
 
