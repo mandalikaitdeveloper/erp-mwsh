@@ -164,6 +164,7 @@ const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
 
 - `FOR UPDATE` for a row you will change; `FOR SHARE` for a row whose state you rely on but do not
   change (writers lock the warehouse row `FOR SHARE` to read `stock_role`).
+- A check on a non-key column (`deleted_at`, a status) needs `FOR SHARE` and a re-read in the locked statement. `FOR KEY SHARE` does not wait for a soft delete `UPDATE` (L354).
 - Lock order for stock postings: domain and document locks → warehouse (`FOR SHARE`) → item parent
   (`FOR UPDATE`) → balance rows sorted by entity, location, condition, period.
 - `FOR UPDATE SKIP LOCKED` lets several workers take different rows of a queue table.

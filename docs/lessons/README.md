@@ -381,3 +381,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L351 | 2026-11-29 | backend | Before widening an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and Record indexes. | contract lock, union, enum, widen, Record index, TS7053, apps/api, status_group, L115 | active |
 | L352 | 2026-11-29 | process | While CI cannot run, run both web suites and the API suite on a back-merge head before merging it. | back-merge, staging, main, CI, billing, test:ui, vi.mock, QueryClient, sidebar | active |
 | L353 | 2026-11-29 | process | Check each copied old screen behavior against the rule catalogs; a violation becomes a non-goal or a fix. | design, copy, old behavior, L327, FA10, client compute | active |
+| L354 | 2026-11-29 | database | Lock a referenced row FOR SHARE and re-read deleted_at when a check depends on that column. | FOR KEY SHARE, FOR SHARE, soft delete, deleted_at, race, supplier, lock | active |
