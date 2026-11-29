@@ -4,11 +4,12 @@ Skill: backend-security-review
 Scope: apps/api (modules/application/item/{fg,rm,shared,retention}, test/setup.ts and test/item/purchase), diff 658f2c572..d3a482844 on `feature/item-fg-purchase-be`. The contract (`packages/shared/src/item/`, `packages/shared/src/suppliers/`) at 1330c1681 holds the F2 and F3 bounds.
 Findings: one high (F1), one medium (F2), three low (F3, F4, F5). Each finding records its remediation below.
 Remediation: F1 fixed in `d3a482844` (inline supplier kind reaches the BR8 check, four route tests). F2 and F3 fixed by ARC in `1330c1681` (`packages/shared/src/suppliers/supplier-link.schema.ts:29`, `:30`, `:23`, `:14`; five contract tests). F5 fixed in `d3a482844` (512 KiB `bodyLimit` before `validate` on four routes, four route tests). F4 stays open and out of scope: it is a supplier module behavior (BR17) with its own owner; the orchestrator reports it to the user.
-Re-review: on head `d3a482844`, from the repo root. Every command exited 0. The rerun after the re-review edit is the same: this file is documentation only.
-- `bun run --cwd apps/api test src/test/item src/test/suppliers` → 798 pass, 0 fail
+Re-review: on head `b881630ca` (CODE review r1, finding B1a-2), from the repo root. Every command exited 0.
+- `bun run --cwd apps/api test src/test/item/purchase/item-supplier.write.test.ts` → 22 pass, 0 fail
+- `bun run --cwd apps/api test src/test/item src/test/suppliers` → 799 pass, 0 fail
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → 0 error, 0 warn; arch 76 pass; `tsc --noEmit` clean
-- `bun run --cwd packages/shared test` → 2281 pass, 0 fail
-- `bun run check:parity` → 0 error, 0 warn
+The contract and parity checks of the earlier review stand: `packages/shared` did not change since `1330c1681`.
+CODE r1 B1a-2 (E03, D13): fixed in `b881630ca`. `getOrCreateSupplier` inserts with `INSERT ... ON CONFLICT DO NOTHING RETURNING id` (tagged raw, `item-supplier.shared.ts:138-162`), so a parallel writer on the unique `slug` aborts no statement; the loser reads the winner's row by slug and continues, and a `code` conflict rebuilds the code (three attempts, then 409 `SUPPLIER_INSERT_RACE`). Test: `item-supplier.write.test.ts` → "D13: the inline supplier create under a parallel edit": a held item lock makes the race deterministic, both edits answer 200, one supplier row exists, and both items link it. B1a-1 (D09, one call per NEW inline supplier) is rejected: the approved flow keeps it (`flow.md` → Edit with supplier rows step 1), bounded by the 5-row contract.
 Not run by the worker: `bun run check:security`. The orchestrator step O7 runs it on this file.
 
 Routes reviewed: 25 (13 under `/api/app/item/fg`, 12 under `/api/app/item/rm`; the only new route is `PATCH /api/app/item/fg/plan-purchase`).
