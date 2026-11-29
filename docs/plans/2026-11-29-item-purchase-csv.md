@@ -116,3 +116,6 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 | review-DESIGN | r2 | codex:gpt-6-luna high | 03133c599 | prompt-review DESIGN delta | APPROVED, 0 open | [r2](../reviews/2026-11-29-item-purchase-csv-design-r2.md) |
 | docs | – | claude:opus-5-5 (orchestrator, ARC) | b1202e13e → 79f6c080c | api.md: comma rule local, `isAmbiguousNumberText` does not fit | – | the PLAN review covers this delta |
 | self-review ARC | – | claude:opus-5-5 (orchestrator, ARC = Mikael) | 79f6c080c → plan commit | feature-plan checklist | pass | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order; AC1–AC28 and BR1–BR16 map to T4, T7–T10, T12–T14, T18–T19 Verifications (AC28: T11 + branch-finish); no fe task before T6; no path in two tracks; no §6.3 file touched; executors as the user chose |
+| review-PLAN | r1 | codex:gpt-6-luna high (cli, `-s read-only`) | 1d9497982 | prompt-review PLAN | REVISE (5 medium accepted) | [r1](../reviews/2026-11-29-item-purchase-csv-plan-r1.md) |
+| review-PLAN | r2 | codex:gpt-6-luna high | 5f0c04ea6 | prompt-review PLAN delta | REVISE (1 medium accepted) | [r2](../reviews/2026-11-29-item-purchase-csv-plan-r2.md) |
+| review-PLAN | r3 | codex:gpt-6-luna high | 09a796cc1 | prompt-review PLAN delta | APPROVED, 0 open | [r3](../reviews/2026-11-29-item-purchase-csv-plan-r3.md) |
