@@ -138,4 +138,12 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 | review-CODE be | r2 | codex:gpt-6-luna medium (cli) | c1b90427a | delta | APPROVED, 0 open | [code be r2](../reviews/2026-11-29-item-purchase-code-be-r2.md) |
 | review-CODE fe | r2 | codex:gpt-6-luna medium (cli) | 23e2fa11f | delta | APPROVED (1 low accepted) | [code fe r2](../reviews/2026-11-29-item-purchase-code-fe-r2.md) |
 | merge | – | orchestrator | 73af4389c → fc1080ada | `git merge --no-ff` be, then fe | 0 | no conflict |
+| records | T17 | claude:opus-5-5 (orchestrator, ARC) | fc1080ada → 98f33182a | module docs implemented, PRD row qa (Next QA), Postman bulk entry + supplier fields; `postman:validate` | 0 | JSON valid |
+| baseline | O7 | claude:opus-5-5 (orchestrator, QA) | 98f33182a | check:bun; api gate; shared gate; migrate status; api test (full parallel); test:migration; check-parity --strict; web gate; web test:ui; check:security | 0 (all) | /tmp/item-fg-purchase/verify.log; check:security PASS |
+| review-CODE branch | r1 | codex:gpt-6-luna medium (cli, 14 slices; user asked for codex again after the Orca read failures) | 98f33182a | prompt-review CODE whole branch | REVISE (4 accepted incl. 2 low, 1 rejected) | [code branch r1](../reviews/2026-11-29-item-purchase-code-branch-r1.md) |
+| fix | branch r1 | sonnet (ARC 40856db75), deepseek (be 36e90fa79), haiku (fe 9c33f62ed, e52a6e417) | 98f33182a → 6eee0a817 | CHECK upper bounds migration + test:migration; log changed rows; shared query DTO; form maximums; scoped tests + gates | 0 | worker reports |
+| review-CODE branch | r2 | codex:gpt-6-luna medium (cli) | 6eee0a817 | delta | REVISE (W2-1 accepted) | [code branch r2](../reviews/2026-11-29-item-purchase-code-branch-r2.md) |
+| fix | branch r2 | opencode:9inf/deepseek-v4.1-flash-1017 (ctx_d9260540616f) | 6eee0a817 → c8a101868 | act-as prefix budget; src/test/item 498; api gate | 0 | worker report |
+| review-CODE branch | r3 | codex:gpt-6-luna medium (cli) | c8a101868 | delta | APPROVED, 0 open | [code branch r3](../reviews/2026-11-29-item-purchase-code-branch-r3.md) |
+| lesson | – | claude:opus-5-5 | – | lessons.ts check | 0 | L353 (copied old behavior vs rule catalog, fe CODE r1 F1a-2) |
 
