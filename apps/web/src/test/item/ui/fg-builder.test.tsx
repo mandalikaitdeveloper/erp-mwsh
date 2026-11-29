@@ -44,6 +44,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
   }),
 }));
 vi.mock("@/features/item/fg/use.fg", () => ({
+  useActionFgPlanPurchase: () => ({ bulkPlanPurchase: { mutateAsync: vi.fn(), isPending: false } }),
   useFgItems: vi.fn(),
   useFgItem: vi.fn(),
   useFormFgItem: vi.fn(),

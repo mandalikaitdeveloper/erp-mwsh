@@ -7,14 +7,16 @@ import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { ITEM_GENDER_OPTIONS, ITEM_STATUS_OPTIONS, type ItemListType } from "./item-labels";
 import type { ItemListState } from "./item-list-state";
+import { ItemSupplierFilter } from "./item-supplier-filter";
 import { useItemCategories } from "../category/use-item-categories";
 
 const ALL = "ALL";
 
-// Six filter columns for FG (category, status, unit, Others, size, gender); four for RM (no size, no gender).
+// Eight filter columns for FG (category, status, unit, Others, Supplier, Rencanakan Pembelian, size, gender);
+// five for RM (no Rencanakan Pembelian, no size, no gender).
 const FILTER_GRID: Record<ItemListType, string> = {
-  fg: "xl:grid-cols-[minmax(12rem,2fr)_repeat(6,minmax(8rem,1fr))_auto]",
-  rm: "xl:grid-cols-[minmax(12rem,2fr)_repeat(4,minmax(8rem,1fr))_auto]",
+  fg: "xl:grid-cols-[minmax(12rem,2fr)_repeat(8,minmax(8rem,1fr))_auto]",
+  rm: "xl:grid-cols-[minmax(12rem,2fr)_repeat(5,minmax(8rem,1fr))_auto]",
 };
 
 /** The FG Ukuran filter. It sends a size value (BR27), fed by the size lookup of the FG form. */
@@ -46,7 +48,8 @@ export function ItemFilterRow({ state, type }: { state: ItemListState; type: Ite
       className={`grid grid-cols-2 items-start gap-2 border-b border-border p-3 sm:p-4 ${FILTER_GRID[type]}`}>
       <InputGroup className="col-span-2 min-w-0 rounded-md bg-card shadow-none xl:col-span-1">
         <InputGroupAddon><Search aria-hidden="true" className="size-4 text-muted-foreground" /></InputGroupAddon>
-        <InputGroupInput placeholder="Cari SKU atau nama" aria-label="Cari SKU atau nama"
+        <InputGroupInput placeholder="Cari SKU, nama, satuan, kategori, atau supplier"
+          aria-label="Cari SKU, nama, satuan, kategori, atau supplier"
           value={state.search} className="h-9 text-sm" onChange={(event) => state.setSearch(event.target.value)} />
         {state.search && (
           <InputGroupAddon align="inline-end">
@@ -108,6 +111,20 @@ export function ItemFilterRow({ state, type }: { state: ItemListState; type: Ite
           <SelectItem value="false">Tidak</SelectItem>
         </SelectContent>
       </Select>
+      <ItemSupplierFilter value={state.supplierSlug} onChange={state.setSupplierSlug} />
+      {type === "fg" && (
+        <Select value={state.planPurchase === undefined ? ALL : String(state.planPurchase)}
+          onValueChange={(value) => state.setPlanPurchase(value === ALL ? undefined : value === "true")}>
+          <SelectTrigger aria-label="Rencanakan Pembelian" className="h-9 w-full bg-card">
+            <SelectValue placeholder="Semua" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Semua</SelectItem>
+            <SelectItem value="true">Ya</SelectItem>
+            <SelectItem value="false">Tidak</SelectItem>
+          </SelectContent>
+        </Select>
+      )}
       {type === "fg" && <SizeFilter state={state} />}
       {type === "fg" && (
         <Select value={state.gender ?? ALL}

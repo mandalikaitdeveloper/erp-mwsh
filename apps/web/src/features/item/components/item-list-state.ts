@@ -8,7 +8,8 @@ import type { ItemGender, ItemListType, ItemStatus, ItemView } from "./item-labe
 /** The fields the Excel-style CSV report accepts. Paging fields are not part of it. */
 export type ItemReportQuery = Pick<
   ItemListSearch,
-  "view" | "search" | "category_id" | "status" | "unit_id" | "is_others" | "size" | "gender" | "sortBy" | "sortOrder"
+  | "view" | "search" | "category_id" | "status" | "unit_id" | "is_others" | "supplier_slug"
+  | "size" | "gender" | "plan_purchase" | "sortBy" | "sortOrder"
 >;
 
 /** The route id of each list. The search is validated by the route (`validateSearch`). */
@@ -41,6 +42,7 @@ export function toItemQuery(state: ItemListSearch, type: ItemListType): QueryFgI
     : query;
 }
 
+// The export follows the list filters (BR25): the supplier filter on both lists, the setting on FG only (BR11, BR12).
 export function toItemReportQuery(state: ItemListSearch, type: ItemListType): ItemReportQuery {
   const query = {
     view: state.view,
@@ -49,10 +51,13 @@ export function toItemReportQuery(state: ItemListSearch, type: ItemListType): It
     status: state.status,
     unit_id: state.unit_id,
     is_others: state.is_others,
+    supplier_slug: state.supplier_slug,
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
   };
-  return type === "fg" ? { ...query, size: state.size, gender: state.gender } : query;
+  return type === "fg"
+    ? { ...query, size: state.size, gender: state.gender, plan_purchase: state.plan_purchase }
+    : query;
 }
 
 /** Filter, view, and page state of the list. The URL holds it and the API applies it (FU06). */

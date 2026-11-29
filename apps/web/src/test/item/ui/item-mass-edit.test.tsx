@@ -7,10 +7,12 @@ import { ItemMassEditSheet } from "@/features/item/components/item-mass-edit-she
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
-import { useActionFgItem, useActionFgItemReport, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
+import { useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
+import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
-import { CATEGORIES, GOR_ID, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
+import { CATEGORIES, GOR_ID, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
 
 // T14 (plan 1a, N10): one mass-edit side panel serves Ubah Status and Ubah Others (DS-F04, DS-O02, DS-O05).
 const SECOND_ID = "00000000-0000-4000-8000-000000000202";
@@ -40,6 +42,7 @@ vi.mock("@/features/item/fg/use.fg", () => ({
   useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
+  useActionFgPlanPurchase: vi.fn(),
 }));
 vi.mock("@/features/item/category/use-item-categories", () => ({
   useItemCategories: vi.fn(),
@@ -49,6 +52,9 @@ vi.mock("@/features/master/unit/use.unit-picker", () => ({
 }));
 vi.mock("@/features/master/size/use.size-picker", () => ({
   useSizeSelector: vi.fn(),
+}));
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: vi.fn(),
 }));
 
 const actions = {
@@ -60,6 +66,9 @@ const actions = {
   permanentDelete: mutationStub(vi.fn(async (_id: string) => ({ count: 1 }))),
 };
 const report = { exportCsv: vi.fn(async (_body: unknown) => undefined), printPdf: vi.fn(), isPending: false };
+const planPurchase = {
+  bulkPlanPurchase: mutationStub(vi.fn(async (_body: { ids: string[]; plan_purchase: boolean }) => ({ count: 2 }))),
+};
 
 const ROW_ACTIVE = itemRow({ id: GOR_ID, sku: "GOR-30", status: "ACTIVE", is_others: false });
 const ROW_DISCONTINUE = itemRow({
@@ -116,6 +125,12 @@ beforeEach(() => {
   vi.mocked(useSizeSelector).mockReturnValue(
     { ...queryStub(null), options: [] } as unknown as ReturnType<typeof useSizeSelector>,
   );
+  vi.mocked(useActionFgPlanPurchase).mockReturnValue(planPurchase as unknown as ReturnType<typeof useActionFgPlanPurchase>);
+  vi.mocked(useReadableSupplierOptions).mockReturnValue({
+    suppliers: READABLE_SUPPLIERS,
+    isLoading: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useReadableSupplierOptions>);
 });
 
 afterEach(cleanup);
@@ -306,5 +321,75 @@ describe("DS-O03 max 500 items per change", () => {
     expect(within(dialog).getByRole("alert").textContent).toContain("Maksimal 500 item per perubahan");
     expect(simpanOf(dialog).disabled).toBe(true);
     expect(onApply).not.toHaveBeenCalled();
+  });
+});
+
+const REFUSED_TEXT = "Rencanakan Pembelian tidak bisa dimatikan. Produk ini masih punya supplier: GOR-30, GOR-50. Hapus suppliernya dulu.";
+
+describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
+  it("offers the Rencanakan Pembelian action beside Ubah Others for an editor of FG items", () => {
+    render(<ItemListPage type="fg" />);
+    selectRows(1);
+
+    expect(screen.getByRole("button", { name: "Ubah Others" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rencanakan Pembelian" })).toBeTruthy();
+  });
+
+  it("hides the Rencanakan Pembelian action without item:fg:write", () => {
+    state.permissions = [PERMISSIONS.item.fgRead];
+    render(<ItemListPage type="fg" />);
+    selectRows(1);
+
+    expect(screen.queryByRole("button", { name: "Rencanakan Pembelian" })).toBeNull();
+  });
+
+  it("opens the panel with Pertahankan Nilai first and preselected for mixed values", async () => {
+    setRows([ROW_ACTIVE, { ...ROW_DISCONTINUE, plan_purchase: true }]);
+    render(<ItemListPage type="fg" />);
+    selectRows(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rencanakan Pembelian" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rencanakan Pembelian" });
+    expect(within(dialog).getByRole("combobox", { name: "Rencanakan Pembelian" }).textContent).toContain("Pertahankan Nilai");
+
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Rencanakan Pembelian" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["Pertahankan Nilai", "Ya", "Tidak"]);
+  });
+
+  it("sends the chosen setting for the selected ids in one bulk request", async () => {
+    render(<ItemListPage type="fg" />);
+    selectRows(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rencanakan Pembelian" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rencanakan Pembelian" });
+    await chooseOption(dialog, "Rencanakan Pembelian", "Ya");
+    fireEvent.click(simpanOf(dialog));
+
+    await waitFor(() => expect(planPurchase.bulkPlanPurchase.mutateAsync).toHaveBeenCalledWith({
+      ids: expect.arrayContaining([GOR_ID, SECOND_ID]),
+      plan_purchase: true,
+    }));
+  });
+
+  it("keeps the panel open and lists the SKUs of a refused batch (BR10, AC19)", async () => {
+    // Both rows are on, so the choice Tidak is a change that the batch refuses.
+    setRows([{ ...ROW_ACTIVE, plan_purchase: true }, { ...ROW_DISCONTINUE, plan_purchase: true }]);
+    vi.mocked(planPurchase.bulkPlanPurchase.mutateAsync).mockRejectedValueOnce(new ApiClientError(409, "Conflict", {
+      success: false,
+      code: "ITEM_HAS_SUPPLIERS",
+      message: "Hapus supplier dulu.",
+      details: { skus: ["GOR-30", "GOR-50"] },
+    }));
+    render(<ItemListPage type="fg" />);
+    selectRows(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rencanakan Pembelian" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rencanakan Pembelian" });
+    await chooseOption(dialog, "Rencanakan Pembelian", "Tidak");
+    fireEvent.click(simpanOf(dialog));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(REFUSED_TEXT);
+    expect(screen.getByRole("dialog", { name: "Rencanakan Pembelian" })).toBeTruthy();
   });
 });

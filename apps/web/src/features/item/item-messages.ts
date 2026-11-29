@@ -1,5 +1,5 @@
 // Messages shared by the item create and edit forms (FG Builder and RM side panel).
-import { apiErrorCode } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 
 /** Shown on 409 STALE_VERSION: another user saved the item after this editor loaded it (BR5, AC20a). */
@@ -40,6 +40,19 @@ export function cleanTrashResultMessage(result: { count: number; skipped?: numbe
 /** Shown when Hapus Permanen answers 409 ITEM_HAS_ISSUANCE (BR13, AC19). */
 export function itemHasIssuanceMessage(noun: string, sku: string): string {
   return `${upperFirst(noun)} ${sku} punya data issuance, jadi tidak bisa dihapus permanen.`;
+}
+
+/**
+ * The SKUs of a refused Rencanakan Pembelian batch (409 ITEM_HAS_SUPPLIERS, BR10, AC19). The reply lists them in
+ * `details.skus`. Undefined means the error is not this refusal.
+ */
+export function itemHasSuppliersSkus(error: unknown): string[] | undefined {
+  if (!(error instanceof ApiClientError) || apiErrorCode(error) !== "ITEM_HAS_SUPPLIERS") return undefined;
+  const body = error.body;
+  if (typeof body !== "object" || body === null || !("details" in body)) return [];
+  const details = body.details;
+  if (typeof details !== "object" || details === null || !("skus" in details) || !Array.isArray(details.skus)) return [];
+  return details.skus.filter((sku): sku is string => typeof sku === "string");
 }
 
 /** The warning of a save whose answer was lost (DS-M07, `docs/DESIGN.md`). */

@@ -4,7 +4,7 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { renderItemReport } from "@/features/item/item-print";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
-import { cleanTrashResultMessage, itemHasIssuanceMessage } from "../item-messages";
+import { cleanTrashResultMessage, itemHasIssuanceMessage, itemHasSuppliersSkus } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
   BulkOthersItemDTO,
@@ -176,7 +176,10 @@ export function useActionFgPlanPurchase() {
       setNotif({ title: "Rencanakan Pembelian", message: `${result.count} produk diubah` });
       invalidate();
     },
-    onError: () => setError({ message: "Rencanakan Pembelian belum diubah. Coba lagi." }),
+    // A refused batch shows its SKUs in the panel Alert, so it raises no toast (DS-M01).
+    onError: (error) => {
+      if (itemHasSuppliersSkus(error) === undefined) setError({ message: "Rencanakan Pembelian belum diubah. Coba lagi." });
+    },
   });
 
   return { bulkPlanPurchase };

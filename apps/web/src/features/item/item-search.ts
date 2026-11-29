@@ -13,8 +13,12 @@ const UNSET_FILTERS = Object.fromEntries(
  * An invalid or missing filter is undefined, never the raw value (A16).
  */
 export function validateItemListSearch(raw: Record<string, unknown>) {
-  const search = typeof raw.search === "number" ? String(raw.search) : raw.search;
-  return { ...UNSET_FILTERS, ...parseFieldByField({ ...raw, search }) };
+  // Text fields that may hold digits only: a number-like value comes back as a number from the URL.
+  const asText = (value: unknown) => (typeof value === "number" ? String(value) : value);
+  return {
+    ...UNSET_FILTERS,
+    ...parseFieldByField({ ...raw, search: asText(raw.search), supplier_slug: asText(raw.supplier_slug) }),
+  };
 }
 
 // QueryFgItemSchema holds every list filter. The RM list leaves the FG-only fields out of its request (item-list-state).

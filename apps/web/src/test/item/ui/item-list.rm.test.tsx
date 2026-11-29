@@ -7,8 +7,9 @@ import { useItemCategories } from "@/features/item/category/use-item-categories"
 import { useActionRmItem, useActionRmItemReport, useRmItems, useRmTrashTotal } from "@/features/item/rm/use.rm";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { PERMISSIONS } from "@/shared/permissions";
-import { CATEGORIES, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
+import { CATEGORIES, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink } from "../fixtures";
 
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -42,6 +43,9 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
 }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
   useUnitSelector: vi.fn(),
+}));
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: vi.fn(),
 }));
 
 const RM_ID = "9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a";
@@ -117,6 +121,11 @@ beforeEach(() => {
   vi.mocked(useUnitSelector).mockReturnValue(
     queryStub({ items: UNITS, total: UNITS.length, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
   );
+  vi.mocked(useReadableSupplierOptions).mockReturnValue({
+    suppliers: READABLE_SUPPLIERS,
+    isLoading: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useReadableSupplierOptions>);
 });
 
 afterEach(cleanup);
@@ -311,5 +320,65 @@ describe("T13 RM list screen (DS-G03, DS-G04, DS-W04)", () => {
     const dialog = await screen.findByRole("dialog");
 
     expect(within(dialog).getByRole("heading", { name: "Hapus bahan baku BTL-30?" })).toBeTruthy();
+  });
+});
+
+/** The cell of one row under a column header, read by the header's position. */
+function cellUnder(sku: string, header: string): HTMLElement {
+  const headers = screen.getAllByRole("columnheader");
+  const index = headers.findIndex((cell) => cell.textContent?.trim() === header);
+  return within(screen.getByText(sku).closest("tr") as HTMLElement).getAllByRole("cell")[index] as HTMLElement;
+}
+
+describe("Supplier column, filter, and search of the RM list (BR12, AC22, AC23)", () => {
+  it("shows the Utama supplier and the row count in the Supplier column", () => {
+    vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([
+      itemRow({
+        id: RM_ID,
+        sku: "BTL-30",
+        type: "RM",
+        name: BOTOL,
+        category: { id: 2, slug: "botol", name: "Botol" },
+        size: null,
+        gender: null,
+        min_stock: 12,
+        suppliers: [supplierLink(), supplierLink({ supplier_slug: "aroma-prima", supplier_name: "Aroma Prima", is_preferred: false })],
+      }),
+    ])) as unknown as ReturnType<typeof useRmItems>);
+    renderRm();
+
+    expect(cellUnder("BTL-30", "Supplier").textContent).toBe("PT Kaca Jaya (2)");
+  });
+
+  it("has no Rencanakan Pembelian column or filter, because the setting is FG only (BR11)", () => {
+    renderRm();
+
+    expect(screen.queryByRole("columnheader", { name: "Rencanakan Pembelian" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Rencanakan Pembelian" })).toBeNull();
+  });
+
+  it("writes the supplier filter to the URL when a supplier is picked", async () => {
+    renderRm();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Supplier" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Aroma Prima/ }));
+
+    const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({ view: "main", page: 2 })).toEqual({ view: "main", page: 1, supplier_slug: "aroma-prima" });
+  });
+
+  it("sends the supplier filter from the URL to the RM list without the FG-only plan filter", () => {
+    state.search = { supplier_slug: "pt-kaca-jaya" };
+    renderRm();
+
+    const query = vi.mocked(useRmItems).mock.calls[0]?.[0];
+    expect(query).toMatchObject({ supplier_slug: "pt-kaca-jaya", page: 1 });
+    expect(query).not.toHaveProperty("plan_purchase");
+  });
+
+  it("names the search field with the supplier in its wording (BR12)", () => {
+    renderRm();
+
+    expect(screen.getByRole("textbox", { name: "Cari SKU, nama, satuan, kategori, atau supplier" })).toBeTruthy();
   });
 });

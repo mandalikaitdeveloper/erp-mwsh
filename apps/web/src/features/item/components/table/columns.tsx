@@ -7,6 +7,7 @@ import {
   ITEM_EDIT_LABEL, ITEM_GENDER_LABEL, ITEM_STATUS_LABEL, type ItemListType, type ItemStatus,
 } from "../item-labels";
 import { ItemRowActions, type ItemRowActionsProps } from "./row-actions";
+import { ItemSupplierCell } from "./item-supplier-cell";
 
 interface ItemColumnsProps extends Omit<ItemRowActionsProps, "row" | "editLabel"> {
   type: ItemListType;
@@ -51,6 +52,20 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
       const { is_others: isOthers } = row.original;
       return <span>{isOthers === null ? "—" : isOthers ? "Ya" : "Tidak"}</span>;
     },
+  };
+  // BR12: the Utama supplier and the count, with the readable rows on hover. An absent list counts as no rows.
+  const supplierColumn: ColumnDef<ResponseItemDTO> = {
+    id: "supplier",
+    meta: { label: "Supplier" },
+    header: headerText("Supplier"),
+    cell: ({ row }) => <ItemSupplierCell links={row.original.suppliers ?? []} />,
+  };
+  // BR11: the FG setting. An absent value counts as Tidak (ui.md, ResponseItemSchema N3).
+  const planColumn: ColumnDef<ResponseItemDTO> = {
+    id: "plan_purchase",
+    meta: { label: "Rencanakan Pembelian" },
+    header: headerText("Rencanakan Pembelian"),
+    cell: ({ row }) => <span>{row.original.plan_purchase ? "Ya" : "Tidak"}</span>,
   };
   const typeColumns: ColumnDef<ResponseItemDTO>[] = type === "fg"
     ? [
@@ -106,6 +121,8 @@ export function ItemColumns({ type, sortBy, sortOrder, onSort, ...actions }: Ite
       cell: ({ row }) => <span>{row.original.unit}</span>,
     },
     ...typeColumns,
+    supplierColumn,
+    ...(type === "fg" ? [planColumn] : []),
     {
       id: "status",
       meta: { label: "Status" },
