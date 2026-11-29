@@ -4,6 +4,7 @@ import {
   ResponseBulkOthersItemSchema, ResponsePrintFgItemSchema, ResponsePrintRmItemSchema,
   BulkStatusItemSchema, QueryItemSchema, ResponseCleanTrashItemSchema, ResponseBulkStatusItemSchema, RequestCreateFgItemSchema, RequestCreateRmItemSchema,
   RequestReportFgItemSchema, RequestReportRmItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema, ResponseReportFgItemSchema, ResponseReportRmItemSchema,
+  BulkPlanPurchaseItemSchema, ResponseBulkPlanPurchaseItemSchema,
 } from "./item.schema.ts";
 
 const fg = { sku: "A10M-GOR", name: "Gorgeous", category: "Perfume", unit: "Pcs", size: 30, gender: "UNISEX" };
@@ -227,5 +228,118 @@ describe("state action response bodies (plan 1 N7)", () => {
     expect(ResponseCleanTrashItemSchema.safeParse({ count: -1 }).success).toBe(false);
     expect(ResponseBulkStatusItemSchema.safeParse({ count: 1.5 }).success).toBe(false);
     expect(ResponseBulkStatusItemSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("item purchase data (S2: BR1, BR2, BR4, BR6, BR10)", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const supplier = (slug: string) => ({ supplier_slug: slug, unit_price: 10, currency: "IDR" });
+
+  test("BR1: FG create defaults plan_purchase to false and takes no suppliers by default", () => {
+    const parsed = RequestCreateFgItemSchema.parse(fg);
+    expect(parsed.plan_purchase).toBe(false);
+    expect(parsed.suppliers).toBeUndefined();
+  });
+  test("FG create accepts plan_purchase true with supplier rows", () => {
+    const parsed = RequestCreateFgItemSchema.parse({ ...fg, plan_purchase: true, suppliers: [supplier("kaca-jaya")] });
+    expect(parsed.plan_purchase).toBe(true);
+    expect(parsed.suppliers).toHaveLength(1);
+  });
+  test("BR6: FG create with rows and plan_purchase off is refused on the suppliers path", () => {
+    for (const body of [{ ...fg, suppliers: [supplier("a")] }, { ...fg, plan_purchase: false, suppliers: [supplier("a")] }]) {
+      const result = RequestCreateFgItemSchema.safeParse(body);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.path).toEqual(["suppliers"]);
+    }
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, plan_purchase: false, suppliers: [] }).success).toBe(true);
+  });
+  test("FG create refuses a non-boolean plan_purchase and 6 rows", () => {
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, plan_purchase: "yes" }).success).toBe(false);
+    const six = Array.from({ length: 6 }, (_, index) => supplier(`s-${index}`));
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, plan_purchase: true, suppliers: six }).success).toBe(false);
+  });
+  test("FG update: plan_purchase has no default, so an omitted field stays omitted", () => {
+    const parsed = RequestUpdateFgItemSchema.parse({ ...fgBody, version: 1 });
+    expect("plan_purchase" in parsed).toBe(false);
+    expect("suppliers" in parsed).toBe(false);
+    expect(RequestUpdateFgItemSchema.parse({ ...fgBody, version: 1, plan_purchase: false }).plan_purchase).toBe(false);
+  });
+  test("BR6: FG update that sends rows and plan_purchase false is refused on the suppliers path", () => {
+    const result = RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, plan_purchase: false, suppliers: [supplier("a")] });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["suppliers"]);
+  });
+  test("BR6: FG update that sends rows alone, or plan_purchase off with no rows, passes the contract", () => {
+    expect(RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, suppliers: [supplier("a")] }).success).toBe(true);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, plan_purchase: false, suppliers: [] }).success).toBe(true);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, plan_purchase: true, suppliers: [supplier("a")] }).success).toBe(true);
+  });
+  test("AC2, BR1: RM create and update refuse plan_purchase; they accept suppliers", () => {
+    for (const result of [
+      RequestCreateRmItemSchema.safeParse({ ...rm, plan_purchase: true }),
+      RequestCreateRmItemSchema.safeParse({ ...rm, plan_purchase: false }),
+      RequestUpdateRmItemSchema.safeParse({ ...rmBody, version: 1, plan_purchase: true }),
+    ]) {
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.code).toBe("unrecognized_keys");
+    }
+    expect(RequestCreateRmItemSchema.safeParse({ ...rm, suppliers: [supplier("a")] }).success).toBe(true);
+    expect(RequestUpdateRmItemSchema.safeParse({ ...rmBody, version: 1, suppliers: [supplier("a")] }).success).toBe(true);
+  });
+  test("AC6, AC7, AC8: RM edit applies the supplier row rules", () => {
+    const six = Array.from({ length: 6 }, (_, index) => supplier(`s-${index}`));
+    const limit = RequestUpdateRmItemSchema.safeParse({ ...rmBody, version: 1, suppliers: six });
+    expect(limit.error?.issues.map((issue) => issue.message)).toContain("Maksimal 5 supplier per item");
+    const preferred = RequestUpdateRmItemSchema.safeParse({
+      ...rmBody, version: 1, suppliers: [{ ...supplier("a"), is_preferred: true }, { ...supplier("b"), is_preferred: true }],
+    });
+    expect(preferred.error?.issues.map((issue) => issue.message)).toContain("Hanya satu supplier yang boleh preferred");
+    const twice = RequestUpdateRmItemSchema.safeParse({ ...rmBody, version: 1, suppliers: [supplier("kaca-jaya"), supplier("kaca-jaya")] });
+    expect(twice.error?.issues.find((issue) => issue.message === "Supplier sudah dipilih di baris lain")?.path).toEqual(["suppliers", 1, "supplier_slug"]);
+  });
+  test("N3: the response holds plan_purchase, suppliers, and can_edit_suppliers as optional fields", () => {
+    const base = {
+      id, sku: "GOR-30", type: "FG", name: "N", category: { id: 1, slug: "perfume", name: "Perfume" }, unit: "Pcs",
+      status: "ACTIVE", description: null, size: 30, gender: "UNISEX", min_stock: null, is_others: false, version: 1,
+      updated_by: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null,
+    };
+    const old = ResponseItemSchema.parse(base);
+    expect(old.plan_purchase).toBeUndefined();
+    expect(old.suppliers).toBeUndefined();
+    expect(old.can_edit_suppliers).toBeUndefined();
+    const parsed = ResponseItemSchema.parse({
+      ...base, plan_purchase: true, can_edit_suppliers: false,
+      suppliers: [{
+        supplier_slug: "kaca-jaya", supplier_name: "PT Kaca Jaya", supplier_country: "Indonesia", supplier_source: "LOCAL",
+        supplier_currency: "IDR", currency: "IDR", unit_price: 10, min_buy: null, lead_time: null, is_preferred: true,
+      }],
+    });
+    expect(parsed.plan_purchase).toBe(true);
+    expect(parsed.suppliers).toHaveLength(1);
+    expect(parsed.can_edit_suppliers).toBe(false);
+    expect(ResponseItemSchema.safeParse({ ...base, plan_purchase: "yes" }).success).toBe(false);
+  });
+  test("BR11, BR12: the FG list query takes supplier_slug and plan_purchase", () => {
+    expect(QueryFgItemSchema.parse({ supplier_slug: " kaca-jaya ", plan_purchase: "true" })).toMatchObject({ supplier_slug: "kaca-jaya", plan_purchase: true });
+    expect(QueryFgItemSchema.parse({ plan_purchase: "false" }).plan_purchase).toBe(false);
+    expect(QueryFgItemSchema.safeParse({ plan_purchase: "maybe" }).success).toBe(false);
+    expect(QueryFgItemSchema.safeParse({ supplier_slug: "a".repeat(256) }).success).toBe(false);
+    expect(QueryFgItemSchema.safeParse({ supplier_slug: "a".repeat(255) }).success).toBe(true);
+  });
+  test("BR12, AC2: the RM list query takes supplier_slug and refuses plan_purchase", () => {
+    expect(QueryRmItemSchema.parse({ supplier_slug: "kaca-jaya" }).supplier_slug).toBe("kaca-jaya");
+    expect(QueryRmItemSchema.safeParse({ plan_purchase: "true" }).success).toBe(false);
+  });
+  test("BR10, AC20: bulk plan purchase takes 1 to 500 unique ids and a boolean", () => {
+    expect(BulkPlanPurchaseItemSchema.parse({ ids: [id], plan_purchase: true })).toEqual({ ids: [id], plan_purchase: true });
+    expect(BulkPlanPurchaseItemSchema.safeParse({ ids: [id] }).success).toBe(false);
+    expect(BulkPlanPurchaseItemSchema.safeParse({ ids: [], plan_purchase: true }).success).toBe(false);
+    expect(BulkPlanPurchaseItemSchema.safeParse({ ids: [id, id], plan_purchase: true }).success).toBe(false);
+    expect(BulkPlanPurchaseItemSchema.safeParse({ ids: [id], plan_purchase: true, is_others: true }).success).toBe(false);
+    const ids = (count: number) => Array.from({ length: count }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`);
+    expect(BulkPlanPurchaseItemSchema.safeParse({ ids: ids(500), plan_purchase: false }).success).toBe(true);
+    expect(BulkPlanPurchaseItemSchema.safeParse({ ids: ids(501), plan_purchase: false }).success).toBe(false);
+    expect(ResponseBulkPlanPurchaseItemSchema.parse({ count: 2 })).toEqual({ count: 2 });
+    expect(ResponseBulkPlanPurchaseItemSchema.safeParse({ count: -1 }).success).toBe(false);
   });
 });
