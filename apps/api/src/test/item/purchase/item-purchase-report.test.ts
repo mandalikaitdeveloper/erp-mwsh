@@ -6,6 +6,7 @@ import { ResponseTableReportSchema } from "@erp/shared/report/report.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
+import { countingTx } from "../../fixtures/counting-tx.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
@@ -103,17 +104,8 @@ const rowFor = (rows: string[][], sku: string): Record<string, string> => {
 };
 const supplierCells = (row: Record<string, string>) => Object.fromEntries(SUPPLIER_CELLS.map((name) => [name, row[name]]));
 
-// Counts the calls that one export makes on its read transaction (N+1 guard, D09, T09). Same counter as the
-// import worker test. The export opens its own transaction, so `$transaction` is replaced for this call only.
-const countingTx = <T extends object>(target: T, onCall: () => void): T =>
-    new Proxy(target, {
-        get(obj, key) {
-            const value: unknown = Reflect.get(obj, key, obj);
-            if (typeof value === "function") return (...args: unknown[]) => { onCall(); return Reflect.apply(value, obj, args); };
-            return typeof value === "object" && value !== null ? countingTx(value, onCall) : value;
-        },
-    });
-
+// Counts the calls that one export makes on its read transaction (N+1 guard, D09, T09). The export opens
+// its own transaction, so `$transaction` is replaced for this call only.
 const countExportCalls = async (body: unknown, token: string): Promise<{ calls: number; rows: string[][] }> => {
     let calls = 0;
     const real = prisma.$transaction;

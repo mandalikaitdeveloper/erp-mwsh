@@ -14,6 +14,7 @@ import { itemImportQueue } from "../../../modules/application/item/import/queue/
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
 import { createItem, updateItem } from "../../../modules/application/item/shared/item.shared.js";
 import type { SupplierReadAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
+import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
@@ -152,16 +153,6 @@ const run = async (type: Type, content: string, access: SupplierReadAccess = FRA
 // Writes one batch in one transaction, as the worker does, without the preview (the worker's own checks).
 const batchOf = (type: Type, rows: ItemImportBatchRow[], access: SupplierReadAccess = FRAGRANCE, mode: "update" | "skip" = "update") =>
     prisma.$transaction((tx) => bulkUpsertItemBatch(tx, type, rows, ACTOR, mode, access), { timeout: 60_000, maxWait: 10_000 });
-
-// Counts the calls that one batch makes on its transaction client (N+1 guard: the count must not depend on the rows).
-const countingTx = <T extends object>(target: T, onCall: () => void): T =>
-    new Proxy(target, {
-        get(obj, key) {
-            const value: unknown = Reflect.get(obj, key, obj);
-            if (typeof value === "function") return (...args: unknown[]) => { onCall(); return Reflect.apply(value, obj, args); };
-            return typeof value === "object" && value !== null ? countingTx(value, onCall) : value;
-        },
-    });
 
 const countStatements = async (run: (tx: Prisma.TransactionClient) => Promise<unknown>): Promise<number> => {
     let calls = 0;
