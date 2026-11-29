@@ -20,7 +20,7 @@ export type SupplierReadAccess = { general: boolean; fragrance: boolean };
 export const unrestrictedSupplierAccess: SupplierReadAccess = { general: true, fragrance: true };
 // Fail closed: an import without a stored access refuses every supplier cell (BR8).
 export const noSupplierAccess: SupplierReadAccess = { general: false, fragrance: false };
-const canReadSupplier = (isFragrance: boolean, access: SupplierReadAccess): boolean =>
+export const canReadSupplier = (isFragrance: boolean, access: SupplierReadAccess): boolean =>
     isFragrance ? access.fragrance : access.general;
 
 // BR8: the actor reads a supplier row only with the read key of its kind (as `inventory/rm`).

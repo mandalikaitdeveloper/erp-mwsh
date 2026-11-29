@@ -122,10 +122,11 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
             const parsed = schema.safeParse(Object.fromEntries(columns.map((column, index) => [column, row[index]!])));
             expect(parsed.error?.issues ?? []).toEqual([]);
         }
+        // S2B: the purchase cells are blank for an item without supplier rows; FG adds PLAN PURCHASE (FALSE here).
         expect(data[0]).toEqual(
             type === "FG"
-                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", ""]
-                : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", ""],
+                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "", "FALSE", "", "", "", "", "", ""]
+                : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", "", "", "", "", "", "", ""],
         );
         expect(rows.some((row) => row[0] === `${PREFIX}OTHER`)).toBe(false);
     });
