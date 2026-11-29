@@ -534,3 +534,38 @@ describe("DS-O05 unsaved changes in the RM side panel", () => {
     expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
   });
 });
+
+describe("RM create with a typed supplier price (bug: stale price error)", () => {
+  it("clears the price error after a valid price and saves the row (AC3)", async () => {
+    renderCreate();
+    fillCreateForm("BTL-30");
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Supplier" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Supplier 1" }));
+    fireEvent.click(await screen.findByRole("option", { name: /PT Kaca Jaya/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "Utama supplier 1" }));
+    typeInto("Harga", "2500.5");
+    typeInto("MOQ", "1000");
+    typeInto("Lead Time", "14");
+
+    expect(screen.queryByText(/Masukkan harga dari/)).toBeNull();
+    submitCreate();
+
+    await waitFor(() => expect(state.createAsync.mock.calls).toHaveLength(1));
+  });
+});
+
+describe("RM supplier row: picking a supplier does not flag the empty price (bug)", () => {
+  it("shows no price error after a supplier is picked and a valid price is typed", async () => {
+    renderCreate();
+    fillCreateForm("BTL-30");
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Supplier" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Supplier 1" }));
+    fireEvent.click(await screen.findByRole("option", { name: /PT Kaca Jaya/ }));
+    // The row check of the pick runs after the click, as in the browser. Let it finish before the price is typed.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    typeInto("Harga", "2500.5");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(screen.queryByText(/Masukkan harga dari/)).toBeNull();
+  });
+});

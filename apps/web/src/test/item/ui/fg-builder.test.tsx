@@ -689,3 +689,16 @@ describe("double Tambah (F-1)", () => {
     expect(screen.getByLabelText("Nama", { exact: false }).closest("fieldset")?.disabled).toBe(true);
   });
 });
+
+describe("Lanjut from Identitas (live QA: step does not advance)", () => {
+  it("opens Detail after a new category is typed", async () => {
+    renderCreate();
+    typeInto(SKU_LABEL, "GOR-30");
+    typeInto("Nama", "GORGEOUS TUBEROSE 30ML");
+    createNew("Kategori", "Kemasan");
+    pickOption("Satuan", "PCS");
+
+    await goNext("Detail");
+  });
+});
+

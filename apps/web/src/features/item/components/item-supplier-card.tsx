@@ -39,8 +39,10 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
   const rowErrors = form.formState.errors.suppliers?.[index];
   const pickable = pickableSupplierOptions(options, rows, index);
 
+  // No shouldValidate: a pick or an inline start is not a finished row. Its empty price would raise an error
+  // that the form never clears before Tambah or Simpan (the form validates on submit, F-1).
   const updateRow = (next: ItemSupplierFormRow) => {
-    form.setValue(`suppliers.${index}`, next, { shouldDirty: true, shouldValidate: true });
+    form.setValue(`suppliers.${index}`, next, { shouldDirty: true });
   };
   const setPreferred = (on: boolean) => {
     form.setValue("suppliers", setPreferredRow(form.getValues("suppliers") ?? [], index, on), { shouldDirty: true });
