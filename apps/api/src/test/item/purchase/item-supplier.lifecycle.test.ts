@@ -112,16 +112,21 @@ describe("item supplier rows follow their item (AC25, BR14)", () => {
 });
 
 describe("supplier Clean Trash with item supplier rows (AC26, BR14)", () => {
-    test("AC26: the supplier and its item row stay; the Restrict FK answers the generic server error", async () => {
+    test("AC26: the supplier and its item row stay; the Restrict FK answers 409 CONFLICT", async () => {
         const item = await seedRm(`${PREFIX}BTL-99`, [row(BOTOL_SLUG)]);
         expect((await supplierRequest("DELETE", `/${BOTOL_SLUG}`, tokens.supplierDelete)).status).toBe(200);
         expect((await prisma.supplier.findUniqueOrThrow({ where: { slug: BOTOL_SLUG } })).deleted_at).not.toBeNull();
 
         const clean = await supplierRequest("DELETE", "/trash/clean", tokens.supplierDelete);
 
-        // BR17: the supplier module is unchanged. Its deleteMany hits the Restrict FK of item_suppliers
-        // and the error handler answers the generic 500; nothing is deleted.
-        expect(clean.status).toBe(500);
+        // Security F4: the Restrict FK of item_suppliers answers 409 CONFLICT; the transaction rolls
+        // back, so the supplier stays in the Trash with its item row.
+        expect(clean.status).toBe(409);
+        const body = (await clean.json()) as { code: string; message: string };
+        expect(body.code).toBe("CONFLICT");
+        expect(body.message).toBe(
+            "Sebagian supplier di Sampah masih dipakai item atau bahan baku. Hapus tautan supplier itu dulu.",
+        );
         expect((await prisma.supplier.findUniqueOrThrow({ where: { slug: BOTOL_SLUG } })).deleted_at).not.toBeNull();
         expect(await supplierRows(item.id)).toBe(1);
     });
