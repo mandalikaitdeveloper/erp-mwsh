@@ -516,7 +516,45 @@ describe("BR15: activity log", () => {
         expect(log.description).toContain("suppliers");
         expect(log.description).toContain("85000");
         expect(log.description).toContain("87500");
-        expect(log.description.split(GENERAL_SLUG)).toHaveLength(3);
+        // W-B1a-1: only the changed row is serialized, so the slug appears once (was the JSON
+        // tuple of every row before and after).
+        expect(log.description.split(GENERAL_SLUG)).toHaveLength(2);
+    });
+
+    // W-B1a-1 (BR15, S02): the description is capped at 255 characters, so the old JSON of every
+    // row before and after lost the changed value. Only the changed rows enter the description.
+    test("W-B1a-1: an edit that changes one price over five rows logs that row only and fits 255", async () => {
+        const extra = await Promise.all(
+            ["a", "b", "c", "d"].map((suffix, index) =>
+                prisma.supplier.create({
+                    data: {
+                        code: `${PREFIX}SUP-5${index}`,
+                        name: `${PREFIX}CV Lima ${suffix.toUpperCase()}`,
+                        slug: `${PREFIX}lima-${suffix}`.toLowerCase(),
+                        country: "Indonesia",
+                    },
+                }),
+            ),
+        );
+        const slugs = [GENERAL_SLUG, ...extra.map((entry) => entry.slug)];
+        const suppliers = slugs.map((slug, index) => row({ supplier_slug: slug, unit_price: 1000 + index, currency: "IDR" }));
+        const fg = await seedFg(`${PREFIX}GOR-51`, { plan_purchase: true, suppliers });
+        const changedSlug = slugs[2] as string;
+        const edited = suppliers.map((entry, index) =>
+            index === 2 ? row({ supplier_slug: changedSlug, unit_price: 9999, currency: "IDR" }) : entry,
+        );
+
+        const response = await send(`fg/${fg.id}`, "PUT", tokens.fgWriter, editBody(fg.version, { suppliers: edited }));
+
+        expect(response.status).toBe(200);
+        const log = await prisma.loggingActivity.findFirstOrThrow({ where: { email: WRITER_EMAIL } });
+        expect(log.description.length).toBeLessThanOrEqual(255);
+        expect(log.description).toContain(changedSlug);
+        expect(log.description).toContain("1002");
+        expect(log.description).toContain("9999");
+        // The four rows that did not change stay out of the description.
+        expect(log.description).not.toContain(slugs[3] as string);
+        expect(log.description).not.toContain(slugs[4] as string);
     });
 });
 
