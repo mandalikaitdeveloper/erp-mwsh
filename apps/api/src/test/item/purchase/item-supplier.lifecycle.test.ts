@@ -47,7 +47,8 @@ const itemRequest = (type: Type, method: string, path: string, token: string) =>
 const supplierRequest = (method: string, path: string, token: string) =>
     app.request(`/api/app/suppliers${path}`, { method, headers: auth(token) });
 
-const row = (supplier_slug: string, unit_price = 85_000): RowInput => ({ supplier_slug, unit_price, currency: "IDR" });
+// N6: a fixture list holds one preferred row; a row defaults to preferred.
+const row = (supplier_slug: string, unit_price = 85_000): RowInput => ({ supplier_slug, unit_price, currency: "IDR", is_preferred: true });
 
 const seedFg = (sku: string, suppliers: RowInput[]) =>
     createItem(
@@ -94,7 +95,7 @@ afterAll(cleanup);
 
 describe("item supplier rows follow their item (AC25, BR14)", () => {
     test("AC25: Trash and restore keep the 2 supplier rows; a permanent delete removes them", async () => {
-        const item = await seedRm(`${PREFIX}BTL-30`, [row(KACA_SLUG), row(BOTOL_SLUG, 91_000)]);
+        const item = await seedRm(`${PREFIX}BTL-30`, [row(KACA_SLUG), { ...row(BOTOL_SLUG, 91_000), is_preferred: false }]);
         expect(await supplierRows(item.id)).toBe(2);
 
         expect((await itemRequest("RM", "DELETE", `/${item.id}`, tokens.rmDelete)).status).toBe(200);

@@ -175,7 +175,7 @@ describe("AC19: bulk off with supplier rows", () => {
     test("AC19 refuses the batch, lists GOR-30, and keeps the setting on for all 3", async () => {
         const withRow = await seedFg(`${PREFIX}GOR-30`, {
             plan_purchase: true,
-            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR" }],
+            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR", is_preferred: true }],
         });
         const others = await Promise.all([
             seedFg(`${PREFIX}GOR-31`, { plan_purchase: true }),
@@ -254,7 +254,7 @@ describe("AB3, D14: bulk off races an edit that adds a supplier row", () => {
 
         // Both writers block on the item row lock the held transaction owns.
         const editCall = outcome(edit(tokens.fgWriter, fg.id, editBody(fg.version, {
-            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR" }],
+            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR", is_preferred: true }],
         })));
         const bulkCall = outcome(bulk(tokens.fgWriter, { ids: [fg.id], plan_purchase: false }));
         await waitForLockWaiters(2);

@@ -21,6 +21,7 @@ import {
     countItemSuppliers,
     ITEM_SUPPLIER_INCLUDE,
     mapItemSuppliers,
+    mapPreferredViolation,
     mapReadableSuppliers,
     readableSupplierKinds,
     replaceItemSuppliers,
@@ -282,7 +283,7 @@ export const createItem = async (
         }));
         return mapItemDetail(row, access);
     } catch (error) {
-        return rethrowSkuTaken(error);
+        return rethrowSkuTaken(mapPreferredViolation(error));
     }
 };
 
@@ -341,6 +342,6 @@ export const updateItem = async (
         });
         return mapItemDetail(row, access);
     } catch (error) {
-        return rethrowSkuTaken(error);
+        return rethrowSkuTaken(mapPreferredViolation(error));
     }
 };

@@ -127,12 +127,27 @@ beforeEach(async () => {
 });
 afterAll(cleanup);
 
+describe("BR10: the detail row carries the supplier code", () => {
+    test("BR10: a detail row of an item carries the code of its supplier", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`, {
+            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true }],
+        });
+
+        const shown = await detail("rm", rm.id, tokens.rmReader);
+
+        expect(shown.status).toBe(200);
+        expect(shown.data?.suppliers).toEqual([
+            expect.objectContaining({ supplier_slug: GENERAL_SLUG, supplier_code: `${PREFIX}SUP-G`, is_preferred: true }),
+        ]);
+    });
+});
+
 describe("AC14: the detail shows the readable supplier rows only (BR8)", () => {
     test("AC14: an actor without supplier:fragrance:read sees only the general row and cannot edit the rows", async () => {
         const rm = await seedRm(`${PREFIX}BTL-30`, {
             suppliers: [
                 { supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR" },
-                { supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR" },
+                { supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR", is_preferred: true },
             ],
         });
 
@@ -150,12 +165,12 @@ describe("AC14: the detail shows the readable supplier rows only (BR8)", () => {
         await seedRm(`${PREFIX}BTL-30`, {
             suppliers: [
                 { supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR" },
-                { supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR" },
+                { supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR", is_preferred: true },
             ],
         });
         await seedFg(`${PREFIX}GOR-30`, {
             plan_purchase: true,
-            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR" }],
+            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR", is_preferred: true }],
         });
 
         const rmHidden = await list("rm", `search=${PREFIX}`, tokens.rmReader);
@@ -191,7 +206,7 @@ describe("AC21: the Rencanakan Pembelian filter (BR11)", () => {
 describe("AC22: the supplier filter and the supplier name search (BR12)", () => {
     test("AC22: an RM item with PT Kaca Jaya shows on its supplier filter and on the 'kaca' search", async () => {
         await seedRm(`${PREFIX}BTL-30`, {
-            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR" }],
+            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true }],
         });
 
         const bySlug = await list("rm", `supplier_slug=${GENERAL_SLUG}`, tokens.rmReader);
@@ -228,7 +243,7 @@ describe("AC22: the supplier filter and the supplier name search (BR12)", () => 
 describe("AC23: a supplier the actor cannot read never matches (BR8, BR12)", () => {
     test("AC23: an item with Aroma Prima only does not match 'aroma' for an actor without supplier:fragrance:read", async () => {
         await seedRm(`${PREFIX}BTL-30`, {
-            suppliers: [{ supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR" }],
+            suppliers: [{ supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR", is_preferred: true }],
         });
 
         const hiddenSearch = await list("rm", "search=aroma", tokens.rmReader);
@@ -245,7 +260,7 @@ describe("AC23: a supplier the actor cannot read never matches (BR8, BR12)", () 
     test("an actor without supplier:read matches no supplier name and no supplier slug", async () => {
         await seedFg(`${PREFIX}GOR-30`, {
             plan_purchase: true,
-            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR" }],
+            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 85000, currency: "IDR", is_preferred: true }],
         });
 
         const bySearch = await list("fg", "search=kaca", tokens.fgReaderNoSupplier);
@@ -277,7 +292,7 @@ describe("BR8, BR12: the report obeys the supplier access", () => {
         await seedRm(`${PREFIX}BTL-30`, {
             suppliers: [
                 { supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR" },
-                { supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR" },
+                { supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR", is_preferred: true },
             ],
         });
 
@@ -290,7 +305,7 @@ describe("BR8, BR12: the report obeys the supplier access", () => {
 
     test("the report search matches a readable supplier name only", async () => {
         await seedRm(`${PREFIX}BTL-30`, {
-            suppliers: [{ supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR" }],
+            suppliers: [{ supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR", is_preferred: true }],
         });
 
         const hidden = await report("rm", { search: "aroma" }, tokens.rmReader);
@@ -312,12 +327,12 @@ describe("D09, N5: the list stays one query plus the count", () => {
 
     test("the supplier filter and search send the same number of statements for 1 and 10 items", async () => {
         await seedRm(`${PREFIX}BTL-0`, {
-            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR" }],
+            suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true }],
         });
         const small = await countStatements({ supplier_slug: GENERAL_SLUG, take: 100 }, GENERAL_ACCESS);
         for (let index = 1; index < 10; index += 1) {
             await seedRm(`${PREFIX}BTL-${index}`, {
-                suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR" }],
+                suppliers: [{ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true }],
             });
         }
 

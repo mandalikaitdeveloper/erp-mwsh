@@ -26,8 +26,12 @@ const LOWER = { FG: "fg", RM: "rm" } as const;
 const OTHER: Record<Type, Type> = { FG: "RM", RM: "FG" };
 
 const cell = (value: string) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
-const csv = (type: Type, rows: string[][]): string =>
-    [ITEM_CSV_COLUMNS[type].join(","), ...rows.map((row) => row.map(cell).join(","))].join("\n");
+// The rows hold the slice 1 cells. The S2B purchase columns follow them as blank cells, which change nothing.
+const csv = (type: Type, rows: string[][]): string => {
+    const width = ITEM_CSV_COLUMNS[type].length;
+    const padded = (row: string[]): string[] => [...row, ...Array<string>(width - row.length).fill("")];
+    return [ITEM_CSV_COLUMNS[type].join(","), ...rows.map((row) => padded(row).map(cell).join(","))].join("\n");
+};
 const row = (type: Type, sku: string, name = `${PREFIX}Item`, category = `${PREFIX}Cat`): string[] =>
     type === "FG"
         ? [sku, name, category, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", ""]
