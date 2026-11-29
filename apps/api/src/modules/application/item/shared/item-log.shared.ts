@@ -20,17 +20,59 @@ const TRACKED_FIELDS = [
 const valueOf = (item: ResponseItemDTO, field: (typeof TRACKED_FIELDS)[number]): string =>
     JSON.stringify(field === "category" ? item.category.name : item[field]);
 
-// BR15: the supplier rows before and after as JSON tuples (slug, unit price, currency, MOQ,
-// lead time, preferred), preferred first as the response returns them.
-const supplierValue = (item: ResponseItemDTO): string =>
-    JSON.stringify((item.suppliers ?? []).map((row) => [
-        row.supplier_slug,
-        row.unit_price,
-        row.currency,
-        row.min_buy,
-        row.lead_time,
-        row.is_preferred,
-    ]));
+// BR15: the supplier row fields that the activity log tracks (data.md → "Supplier rows").
+const SUPPLIER_FIELDS = ["unit_price", "currency", "min_buy", "lead_time", "is_preferred"] as const;
+
+// S02: the activity description column holds 255 characters and the logger cuts the rest.
+export const ACTIVITY_DESCRIPTION_MAX = 255;
+
+type SupplierRow = NonNullable<ResponseItemDTO["suppliers"]>[number];
+
+const supplierFieldChanges = (before: SupplierRow, after: SupplierRow): string =>
+    SUPPLIER_FIELDS.filter((field) => before[field] !== after[field])
+        .map((field) => `${field} ${JSON.stringify(before[field])} -> ${JSON.stringify(after[field])}`)
+        .join(", ");
+
+// BR15, W-B1a-1: only a changed row enters the description, so one change among the five rows is
+// never cut by the 255-character column. The order follows the response: preferred first, then the
+// supplier name, then the id.
+const supplierDeltas = (before: ResponseItemDTO, after: ResponseItemDTO): string[] => {
+    const afterBySlug = new Map((after.suppliers ?? []).map((row) => [row.supplier_slug, row]));
+    const deltas: string[] = [];
+    for (const row of before.suppliers ?? []) {
+        const next = afterBySlug.get(row.supplier_slug);
+        if (!next) {
+            deltas.push(`-${row.supplier_slug}`);
+            continue;
+        }
+        afterBySlug.delete(row.supplier_slug);
+        const fields = supplierFieldChanges(row, next);
+        if (fields.length > 0) deltas.push(`~${row.supplier_slug} ${fields}`);
+    }
+    for (const slug of afterBySlug.keys()) deltas.push(`+${slug}`);
+    return deltas;
+};
+
+// The item fields come first, then the supplier deltas. When the deltas alone would pass the
+// column limit, the log keeps as many as fit and names the rest, so no value is silently cut.
+const withSupplierDeltas = (head: string, changes: readonly string[], deltas: readonly string[]): string => {
+    if (deltas.length === 0) return changes.length > 0 ? `${head}: ${changes.join(", ")}` : `${head}: no field changed`;
+    let description = changes.length > 0 ? `${head}: ${changes.join(", ")}` : head;
+    const firstLead = changes.length > 0 ? ", suppliers " : ": suppliers ";
+    let listed = 0;
+    for (const delta of deltas) {
+        const hidden = deltas.length - listed - 1;
+        const tail = hidden > 0 ? `; dan ${hidden} perubahan supplier lainnya` : "";
+        const lead = listed === 0 ? firstLead : "; ";
+        if (`${description}${lead}${delta}${tail}`.length > ACTIVITY_DESCRIPTION_MAX) break;
+        description = `${description}${lead}${delta}`;
+        listed += 1;
+    }
+    const hidden = deltas.length - listed;
+    if (hidden === 0) return description;
+    const lead = listed === 0 ? firstLead : "; ";
+    return `${description}${lead}dan ${hidden} perubahan supplier lainnya`;
+};
 
 export const describeItemCreate = (item: ResponseItemDTO): string =>
     `Created ${item.type} item ${JSON.stringify(item.sku)}`;
@@ -39,10 +81,8 @@ export const describeItemUpdate = (before: ResponseItemDTO, after: ResponseItemD
     const changes = TRACKED_FIELDS.filter((field) => valueOf(before, field) !== valueOf(after, field)).map(
         (field) => `${field} ${valueOf(before, field)} -> ${valueOf(after, field)}`,
     );
-    const suppliersBefore = supplierValue(before);
-    if (suppliersBefore !== supplierValue(after)) changes.push(`suppliers ${suppliersBefore} -> ${supplierValue(after)}`);
     const head = `Updated ${after.type} item ${JSON.stringify(before.sku)}`;
-    return changes.length > 0 ? `${head}: ${changes.join(", ")}` : `${head}: no field changed`;
+    return withSupplierDeltas(head, changes, supplierDeltas(before, after));
 };
 
 export const describeItemTrash = (item: ResponseItemDTO): string =>
@@ -57,8 +97,6 @@ export const describePermanentDelete = (type: ResponseItemDTO["type"], sku: stri
 // S02: the activity description column holds 255 characters and the logger cuts the rest. A bulk
 // action writes the count, as many quoted SKUs as fit, and "dan N lainnya" for the rest, so the
 // count is never cut.
-export const ACTIVITY_DESCRIPTION_MAX = 255;
-
 const withSkus = (head: string, skus: readonly string[]): string => {
     const quoted = skus.map((sku) => JSON.stringify(sku));
     const rest = (shown: number): string => (shown < quoted.length ? ` dan ${quoted.length - shown} lainnya` : "");
