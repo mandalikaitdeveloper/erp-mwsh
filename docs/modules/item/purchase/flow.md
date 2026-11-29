@@ -1,6 +1,6 @@
 # Item purchase data — Flows
 
-Delta on the item flows of slice 1 ([../flow.md](../flow.md)). No job, queue, or cross-module call is added (C9 N/A). Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
+Delta on the item flows of slice 1 ([../flow.md](../flow.md)). No job, queue, or cross-module call is added (C9 N/A). Status of every row: implemented ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
 
 ## Setting "Rencanakan Pembelian" (FG items)
 
@@ -15,9 +15,9 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| Off → On (edit) | `item:fg:write` | item live, FG, `version` matches | `version` + 1; activity log | planned |
-| On → Off (edit) | `item:fg:write` | item live, FG, `version` matches; after the edit the item has 0 rows (the same body may send `suppliers: []`) | rows deleted when sent empty; `version` + 1; activity log | planned |
-| Off ↔ On (bulk) | `item:fg:write` | every id live, FG; for off: every item has 0 rows, under the row lock | `version` + 1 per item; activity log with SKUs | planned |
+| Off → On (edit) | `item:fg:write` | item live, FG, `version` matches | `version` + 1; activity log | implemented |
+| On → Off (edit) | `item:fg:write` | item live, FG, `version` matches; after the edit the item has 0 rows (the same body may send `suppliers: []`) | rows deleted when sent empty; `version` + 1; activity log | implemented |
+| Off ↔ On (bulk) | `item:fg:write` | every id live, FG; for off: every item has 0 rows, under the row lock | `version` + 1 per item; activity log with SKUs | implemented |
 
 RM items have no setting. Their supplier rows change with any edit (0–5).
 

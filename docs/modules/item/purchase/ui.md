@@ -1,6 +1,6 @@
 # Item purchase data — UI
 
-Delta on the item screens of slice 1 ([../ui.md](../ui.md)). S2 adds the supplier rows and the FG setting "Rencanakan Pembelian" to the FG item list, the FG Builder, the RM item list, and the RM side panel form. Every other element of slice 1 stays. Import, export, and print stay unchanged until S2B (README BR16). Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
+Delta on the item screens of slice 1 ([../ui.md](../ui.md)). S2 adds the supplier rows and the FG setting "Rencanakan Pembelian" to the FG item list, the FG Builder, the RM item list, and the RM side panel form. Every other element of slice 1 stays. Import, export, and print stay unchanged until S2B (README BR16). Status of every row: implemented ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
 
 ## Screen flow
 
