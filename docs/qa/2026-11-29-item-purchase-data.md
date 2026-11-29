@@ -2,7 +2,7 @@
 
 Date: 2026-11-29 · Branch: `feature/item-fg-purchase` · Plan: [2026-11-29-item-purchase-data](../plans/2026-11-29-item-purchase-data.md)
 Modules: [item → purchase](../modules/item/purchase/README.md)
-Head commit: `ff528cca8` (code) · Team mode: team · QA holder: Mikael
+Head commit: `ff528cca8` (the last code commit; the QA tests ran on it). The report commit `7f6540955` and later commits change only `docs/qa/`, `docs/reviews/`, and the plan ledger (`git diff --stat ff528cca8..HEAD -- apps packages` is empty) · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: Mikael (QA, agent-run under the QA position), 2026-11-29 — the user signs at the end stop
 
 ## Environment
