@@ -198,6 +198,15 @@ describe("S2B purchase columns of the item import preview", () => {
         ]);
     });
 
+    test("L2: a SUPPLIER cell of 200 characters previews with supplier_code null and a row error", async () => {
+        const content = fileOf("RM", [{ ...base("RM", `${PREFIX}L2`), SUPPLIER: "A".repeat(200), PRICE: "100" }]);
+
+        const preview = await previewOf("RM", content, RM_READ);
+
+        expect(preview.rows).toMatchObject([{ sku: `${PREFIX}L2`, supplier_code: null, result: "error" }]);
+        expect(preview.rows[0]!.errors).toContain("SUPPLIER tidak valid");
+    });
+
     test("AC8: five rows with bad purchase cells are five row errors, and the decimal-comma row names the rule", async () => {
         const content = fileOf("RM", [
             { ...base("RM", `${PREFIX}P1`), SUPPLIER: KJ },

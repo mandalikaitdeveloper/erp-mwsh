@@ -15,7 +15,6 @@ import {
     removeItemImportStatus,
 } from "./import-status.shared.js";
 import {
-    decodeItemCsvText,
     ITEM_CSV_COLUMNS,
     ITEM_IMPORT_MAX_BYTES,
     ITEM_IMPORT_MAX_ROWS,
@@ -128,9 +127,10 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
 };
 
 // S2B: the SUPPLIER cell as typed, marker removed and trimmed; null when blank. The preview column shows it.
+// L2: a cell that breaks the shared code rule gives null, so the preview echoes no long cell. The row keeps its error.
 const supplierCellOf = (cells: Record<string, string>): string | null => {
-    const text = decodeItemCsvText(cells.SUPPLIER ?? "").trim();
-    return text === "" ? null : text;
+    const parsed = ItemImportRmRowSchema.shape.SUPPLIER.safeParse(cells.SUPPLIER ?? "");
+    return parsed.success && parsed.data !== undefined ? parsed.data : null;
 };
 
 const toResponse = (cache: ItemImportCache): ItemImportPreviewResponseDTO =>

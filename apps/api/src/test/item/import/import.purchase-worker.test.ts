@@ -8,6 +8,7 @@ import { redisClient } from "../../../config/redis.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { bulkUpsertItemBatch, type ItemImportBatchRow } from "../../../modules/application/item/import/bulk/bulk.upsert.js";
 import type { ItemImportRecord } from "../../../modules/application/item/import/import.schema.js";
+import { readItemImportStatus } from "../../../modules/application/item/import/import-status.shared.js";
 import * as importService from "../../../modules/application/item/import/import.service.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
@@ -346,6 +347,33 @@ describe("RM import writes the supplier row of a filled SUPPLIER cell", () => {
         expect(status).toMatchObject({ updated: 0, failed: 1 });
         expect(status.errors).toEqual([{ row: 2, sku, message: FRAGRANCE_MESSAGE }]);
         expect(await linksOf(sku)).toEqual([{ code: AP, unit_price: 1500, currency: "IDR", is_preferred: true }]);
+    });
+
+    test("L5: a stored supplier access with string booleans reads as no access, and the worker refuses a fragrance row", async () => {
+        const sku = `${PREFIX}L5-01`;
+        await rmSeed(sku);
+        const preview = await importService.preview(
+            "RM",
+            Buffer.from(fileOf("RM", [{ ...base("RM", sku), SUPPLIER: AP, PRICE: "1500" }])),
+            ACTOR,
+            FRAGRANCE,
+        );
+        expect(preview).toMatchObject({ invalid: 0, update: 1 });
+        await importService.execute("RM", preview.import_id, ACTOR, "update", FRAGRANCE);
+
+        // A damaged status value: the booleans are strings, as a bad write to Redis would leave them.
+        const key = `item-import:status:${preview.import_id}`;
+        const envelope = JSON.parse((await redisClient.get(key)) ?? "{}") as { owner: string; data: Record<string, unknown> };
+        envelope.data.supplier_access = { general: "false", fragrance: "true" };
+        await redisClient.set(key, JSON.stringify(envelope), "KEEPTTL");
+
+        expect((await readItemImportStatus(preview.import_id, ACTOR))?.supplier_access).toEqual({ general: false, fragrance: false });
+        await processItemImportJob((await itemImportQueue.getJob(preview.import_id))!);
+        const status = await importService.getStatus("RM", preview.import_id, ACTOR);
+
+        expect(status).toMatchObject({ updated: 0, failed: 1 });
+        expect(status.errors).toEqual([{ row: 2, sku, message: FRAGRANCE_MESSAGE }]);
+        expect(await linksOf(sku)).toEqual([]);
     });
 });
 

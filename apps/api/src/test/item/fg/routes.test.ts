@@ -250,6 +250,26 @@ describe("FG item routes: create", () => {
 });
 
 describe("FG item routes: update", () => {
+    test("L6: a create with plan_purchase true, 2 supplier rows, and no preferred row answers 422 on suppliers, and stores no item", async () => {
+        const sku = `${PREFIX}NOPREF`;
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgBody(sku, {
+                plan_purchase: true,
+                suppliers: [
+                    { supplier_slug: "ifr-kj-01", unit_price: 2500, currency: "IDR", is_preferred: false },
+                    { supplier_slug: "ifr-ap-01", unit_price: 900, currency: "IDR", is_preferred: false },
+                ],
+            })),
+        });
+
+        expect(response.status).toBe(422);
+        const body = (await response.json()) as { details: Array<{ path: string[]; message: string }> };
+        expect(body.details).toContainEqual(expect.objectContaining({ path: ["suppliers"], message: "Pilih satu supplier utama" }));
+        expect(await prisma.item.count({ where: { sku } })).toBe(0);
+    });
+
     test("AC20 updates an FG item and writes one UPDATE row with the old and new values", async () => {
         const fg = await seedFg(`${PREFIX}GOR-30`);
 

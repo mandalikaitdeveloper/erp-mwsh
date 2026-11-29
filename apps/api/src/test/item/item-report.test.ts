@@ -5,6 +5,7 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { createItem } from "../../modules/application/item/shared/item.shared.js";
+import { escapeCell } from "../../modules/application/item/shared/item-report.shared.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // T10: POST /report/csv of FG and RM items (BR6, BR11, BR14, AC14 export half, AB4, S18).
@@ -70,6 +71,7 @@ const readCsv = async (response: Response) => {
 
 async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
     await prisma.finishGoodSize.deleteMany({ where: { size: SIZE } });
@@ -389,5 +391,42 @@ describe("CSV order by category", () => {
         const { rows } = await readCsv(await post("FG", { scope: "ALL", query: { search: PREFIX, sortBy: "category", sortOrder: "asc" }, columns: ["sku"] }));
 
         expect(rows.slice(1).map((row) => row[0])).toEqual([`${PREFIX}Q-2`, `${PREFIX}Q-1`]);
+    });
+});
+
+describe("L4: full-width formula characters in the export", () => {
+    test.each(["＝", "＋", "－", "＠"])("a text cell that starts with %s gets the ' prefix from escapeCell", (lead) => {
+        expect(escapeCell(`${lead}SUM(A1)`)).toBe(`'${lead}SUM(A1)`);
+    });
+
+    test("a supplier name that starts with ＝ exports with the text marker, and the RM import row schema reads it back", async () => {
+        const token = await mint(["item:rm:read", "supplier:read"], ACTOR);
+        await prisma.supplier.create({
+            data: { code: `${PREFIX}SUP`, name: "＝PT Kaca", slug: "irp-sup", country: "Indonesia", source: "LOCAL", currency: "IDR" },
+        });
+        await createItem(
+            {
+                type: "RM",
+                data: {
+                    sku: `${PREFIX}SN`,
+                    name: `${PREFIX}Botol`,
+                    category: `${PREFIX}Botol`,
+                    unit: UNIT,
+                    min_stock: 2.5,
+                    is_others: true,
+                    suppliers: [{ supplier_slug: "irp-sup", unit_price: 100, currency: "IDR", is_preferred: true }],
+                },
+            },
+            "seed@test.local",
+        );
+
+        const { rows } = await readCsv(await post("RM", { scope: "ALL", query: { search: `${PREFIX}SN` } }, token));
+
+        const columns = ITEM_CSV_COLUMNS.RM;
+        expect(rows).toHaveLength(2);
+        expect(rows[1]![columns.indexOf("SUPPLIER NAME")]).toBe(`${ITEM_CSV_TEXT_MARKER}＝PT Kaca`);
+        const parsed = ItemImportRmRowSchema.safeParse(Object.fromEntries(columns.map((column, index) => [column, rows[1]![index]!])));
+        expect(parsed.error?.issues ?? []).toEqual([]);
+        expect(parsed.data?.["SUPPLIER NAME"]).toBe("＝PT Kaca");
     });
 });

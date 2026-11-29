@@ -40,7 +40,7 @@ export const ItemImportCachedRowSchema = z.object({
     row: z.number().int().min(1),
     sku: z.string(),
     // S2B: the SUPPLIER cell as typed, shown in the preview column "Kode Supplier" (H06).
-    supplier_code: z.string().nullable().optional(),
+    supplier_code: z.string().max(15).nullable().optional(),
     result: z.enum(ITEM_IMPORT_ROW_RESULT),
     errors: z.array(z.string()),
     record: ItemImportRecordSchema.nullable(),

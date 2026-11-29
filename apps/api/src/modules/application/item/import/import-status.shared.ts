@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
@@ -33,8 +34,15 @@ export const readItemImportPreview = async (importId: string, ownerEmail: string
     return parsed.success ? parsed.data : null;
 };
 
-export const readItemImportStatus =(importId: string, ownerEmail: string): Promise<StoredItemImportStatus | null> =>
-    ImportCacheService.get<StoredItemImportStatus>(ITEM_IMPORT_STATUS_PREFIX, importId, ownerEmail);
+// L5: the stored access is parsed like the preview. A value that fails the schema reads as no access (fail closed).
+const StoredSupplierAccessSchema = z.object({ general: z.boolean(), fragrance: z.boolean() });
+
+export const readItemImportStatus = async (importId: string, ownerEmail: string): Promise<StoredItemImportStatus | null> => {
+    const stored = await ImportCacheService.get<StoredItemImportStatus>(ITEM_IMPORT_STATUS_PREFIX, importId, ownerEmail);
+    if (!stored) return null;
+    const access = StoredSupplierAccessSchema.safeParse(stored.supplier_access);
+    return { ...stored, supplier_access: access.success ? access.data : noSupplierAccess };
+};
 
 export const writeItemImportStatus = async (
     importId: string,
