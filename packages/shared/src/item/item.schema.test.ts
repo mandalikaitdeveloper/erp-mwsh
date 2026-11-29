@@ -177,6 +177,18 @@ describe("bulk status and report", () => {
     expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", query: { unit_id: 2, is_others: true } }).success).toBe(true);
     expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", query: { size: 3 } }).success).toBe(false);
   });
+  test("BR25, BR12: both report queries take supplier_slug; FG also takes plan_purchase, RM refuses it", () => {
+    const fgQuery = RequestReportFgItemSchema.safeParse({ scope: "ALL", query: { supplier_slug: " kaca-jaya ", plan_purchase: true } });
+    expect(fgQuery.success).toBe(true);
+    expect(fgQuery.data?.query?.supplier_slug).toBe("kaca-jaya");
+    const rmQuery = RequestReportRmItemSchema.safeParse({ scope: "ALL", query: { supplier_slug: "kaca-jaya" } });
+    expect(rmQuery.success).toBe(true);
+    expect(rmQuery.data?.query?.supplier_slug).toBe("kaca-jaya");
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", query: { plan_purchase: true } }).success).toBe(false);
+    for (const schema of [RequestReportFgItemSchema, RequestReportRmItemSchema]) {
+      expect(schema.safeParse({ scope: "ALL", query: { supplier_slug: "a".repeat(256) } }).success).toBe(false);
+    }
+  });
   test("report: scope ALL or SELECTED", () => {
     for (const schema of [RequestReportFgItemSchema, RequestReportRmItemSchema]) {
       expect(schema.safeParse({ scope: "ALL" }).success).toBe(true);
