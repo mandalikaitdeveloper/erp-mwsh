@@ -133,6 +133,27 @@ describe("toItemSupplierRequests", () => {
     });
   });
 
+  it("refuses an MOQ above the shared maximum with the shared message (BR5, contract fix 3)", () => {
+    expect(toItemSupplierRequests([{ ...kacaRow, min_buy: "1000000001" }])).toStrictEqual({
+      ok: false,
+      issues: [{ path: "suppliers.0.min_buy", message: "MOQ maksimal 1.000.000.000" }],
+    });
+  });
+
+  it("refuses a lead time above the shared maximum with the shared message (BR5, contract fix 3)", () => {
+    expect(toItemSupplierRequests([{ ...kacaRow, lead_time: "36501" }])).toStrictEqual({
+      ok: false,
+      issues: [{ path: "suppliers.0.lead_time", message: "Lead time maksimal 36.500 hari" }],
+    });
+  });
+
+  it("accepts an MOQ and a lead time at the shared maximums", () => {
+    expect(toItemSupplierRequests([{ ...kacaRow, min_buy: "1000000000", lead_time: "36500" }])).toStrictEqual({
+      ok: true,
+      body: [expect.objectContaining({ min_buy: 1000000000, lead_time: 36500 })],
+    });
+  });
+
   it("refuses a sixth row with the item limit message (AC6)", () => {
     const rows = Array.from({ length: 6 }, (_, index) => ({ ...aromaRow, supplier_slug: `supplier-${index}` }));
 

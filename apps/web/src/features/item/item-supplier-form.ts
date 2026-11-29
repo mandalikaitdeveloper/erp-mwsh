@@ -11,7 +11,7 @@ import {
   type ResponseItemSupplierDTO,
 } from "@erp/shared/item/item-supplier.schema";
 import type { RequestUpdateFgItemDTO, ResponseItemDTO } from "@erp/shared/item/item.schema";
-import { SupplierRefSchema } from "@erp/shared/suppliers/supplier-link.schema";
+import { RequestSupplierLinkSchema, SupplierRefSchema } from "@erp/shared/suppliers/supplier-link.schema";
 import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
 
 // Purchase data of an item in a form (BR3–BR5, FF02). The form keeps text for numbers (FF04);
@@ -36,15 +36,29 @@ function priceMessage(text: string): string | null {
   return checked.success ? null : (checked.error.issues[0]?.message ?? PRICE_RANGE_MESSAGE);
 }
 
+// The shared field rules of a supplier row: the MOQ and lead time maximums and their messages (contract fix 3).
+// The form runs the field schema itself, so no bound is copied here (FT02).
+const SharedMinBuySchema = RequestSupplierLinkSchema.shape.min_buy;
+const SharedLeadTimeSchema = RequestSupplierLinkSchema.shape.lead_time;
+
+function sharedFieldMessage(
+  result: { success: true } | { success: false; error: { issues: readonly { message: string }[] } },
+  fallback: string,
+): string | null {
+  return result.success ? null : (result.error.issues[0]?.message ?? fallback);
+}
+
 function moqMessage(text: string): string | null {
   if (text === "") return null;
   if (!DECIMAL_TEXT.test(text)) return MOQ_MESSAGE;
-  return hasMaxDecimals(2)(Number(text)) ? null : MOQ_DECIMALS_MESSAGE;
+  if (!hasMaxDecimals(2)(Number(text))) return MOQ_DECIMALS_MESSAGE;
+  return sharedFieldMessage(SharedMinBuySchema.safeParse(Number(text)), MOQ_MESSAGE);
 }
 
 function leadTimeMessage(text: string): string | null {
   if (text === "") return null;
-  return WHOLE_TEXT.test(text) && Number(text) >= 1 ? null : LEAD_TIME_MESSAGE;
+  if (!(WHOLE_TEXT.test(text) && Number(text) >= 1)) return LEAD_TIME_MESSAGE;
+  return sharedFieldMessage(SharedLeadTimeSchema.safeParse(Number(text)), LEAD_TIME_MESSAGE);
 }
 
 // One supplier row. A row holds an existing supplier (`supplier_slug`) or a new one (`new_supplier`).
