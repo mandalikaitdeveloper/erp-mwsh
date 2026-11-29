@@ -75,11 +75,32 @@ describe("FG item routes: 401 and 403", () => {
             app.request(`${URL}/00000000-0000-4000-8000-000000000000`),
             app.request(URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }),
             app.request(`${URL}/00000000-0000-4000-8000-000000000000`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" }),
+            app.request(`${URL}/plan-purchase`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}" }),
         ];
 
         const statuses = (await Promise.all(calls)).map((response) => response.status);
 
-        expect(statuses).toEqual([401, 401, 401, 401]);
+        expect(statuses).toEqual([401, 401, 401, 401, 401]);
+    });
+
+    test("AC17 answers 403 for item:fg:read only on the bulk plan-purchase route and on the setting field", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+        const ids = [fg.id];
+
+        const onBulk = await app.request(`${URL}/plan-purchase`, {
+            method: "PATCH",
+            headers: json(tokens.fgRead),
+            body: JSON.stringify({ ids, plan_purchase: true }),
+        });
+        const onEdit = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgRead),
+            body: JSON.stringify(fgUpdate({ plan_purchase: true, version: fg.version })),
+        });
+
+        expect([onBulk.status, onEdit.status]).toEqual([403, 403]);
+        const stored = await prisma.item.findUniqueOrThrow({ where: { id: fg.id } });
+        expect(stored).toMatchObject({ plan_purchase: false, version: 1 });
     });
 
     test("AC15 answers 403 on the FG list for a token with item:rm:read only", async () => {
@@ -300,5 +321,36 @@ describe("FG item routes: update", () => {
         expect(response.status).toBe(409);
         expect(((await response.json()) as { code: string }).code).toBe("STALE_VERSION");
         expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
+    });
+});
+
+// F5 (security checkpoint, S06): the body limit runs before `validate`, so an oversized body
+// answers 413 and writes nothing.
+describe("S06: the body limit of the item writes", () => {
+    const OVERSIZED = "x".repeat(600 * 1024);
+
+    test("F5 answers 413 for an oversized create body and stores no item", async () => {
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgBody(`${PREFIX}BIG-1`, { description: OVERSIZED })),
+        });
+
+        expect(response.status).toBe(413);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}BIG-1` } })).toBe(0);
+    });
+
+    test("F5 answers 413 for an oversized update body and keeps the row", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgUpdate({ version: fg.version, description: OVERSIZED })),
+        });
+
+        expect(response.status).toBe(413);
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: fg.id } });
+        expect(row).toMatchObject({ version: 1 });
     });
 });

@@ -99,6 +99,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.forecastGroup.deleteMany();
   await prisma.rMNeedOverride.deleteMany();
   await prisma.supplierMaterial.deleteMany();
+  // Item supplier rows restrict their supplier (BR14): the reset must drop them before the
+  // suppliers, or the Restrict FK fails the reset (L290).
+  await prisma.itemSupplier.deleteMany();
   await prisma.rMIssuance.deleteMany();
   // Forecast/stock/recipe residue must be cleared before their rawMaterial /
   // finishGood parents — they are never cleared per-file, and a mid-run abort

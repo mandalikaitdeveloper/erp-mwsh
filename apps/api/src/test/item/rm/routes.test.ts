@@ -272,3 +272,61 @@ describe("RM item routes: update", () => {
         expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
     });
 });
+
+describe("RM item routes: no Rencanakan Pembelian", () => {
+    test("AB6 answers 404 for PATCH /rm/plan-purchase and 422 for plan_purchase on RM create and update", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-1`);
+
+        const bulk = await app.request(`${URL}/plan-purchase`, {
+            method: "PATCH",
+            headers: json(tokens.rmWrite),
+            body: JSON.stringify({ ids: [rm.id], plan_purchase: true }),
+        });
+        const create = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.rmWrite),
+            body: JSON.stringify(rmBody(`${PREFIX}SET`, { plan_purchase: true })),
+        });
+        const update = await app.request(`${URL}/${rm.id}`, {
+            method: "PUT",
+            headers: json(tokens.rmWrite),
+            body: JSON.stringify(rmUpdate({ plan_purchase: true, version: rm.version })),
+        });
+
+        expect([bulk.status, create.status, update.status]).toEqual([404, 422, 422]);
+        const stored = await prisma.item.findUniqueOrThrow({ where: { id: rm.id } });
+        expect(stored).toMatchObject({ plan_purchase: false, version: 1 });
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}SET` } })).toBe(0);
+    });
+});
+
+// F5 (security checkpoint, S06): the body limit runs before `validate`, so an oversized body
+// answers 413 and writes nothing.
+describe("S06: the body limit of the item writes", () => {
+    const OVERSIZED = "x".repeat(600 * 1024);
+
+    test("F5 answers 413 for an oversized create body and stores no item", async () => {
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.rmWrite),
+            body: JSON.stringify(rmBody(`${PREFIX}BIG-1`, { description: OVERSIZED })),
+        });
+
+        expect(response.status).toBe(413);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}BIG-1` } })).toBe(0);
+    });
+
+    test("F5 answers 413 for an oversized update body and keeps the row", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-1`);
+
+        const response = await app.request(`${URL}/${rm.id}`, {
+            method: "PUT",
+            headers: json(tokens.rmWrite),
+            body: JSON.stringify(rmUpdate({ version: rm.version, description: OVERSIZED })),
+        });
+
+        expect(response.status).toBe(413);
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: rm.id } });
+        expect(row).toMatchObject({ version: 1 });
+    });
+});

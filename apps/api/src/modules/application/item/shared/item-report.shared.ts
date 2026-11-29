@@ -11,6 +11,7 @@ import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
 import { buildOrderBy, buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
+import { unrestrictedSupplierAccess, type SupplierReadAccess } from "./item-supplier.shared.js";
 
 // CSV export of FG and RM items (BR11, S18). The columns are the import columns of the type, so an
 // export file imports again. The controller owns the activity log (A04).
@@ -71,13 +72,18 @@ const compareItems = (sortBy: SortKey, sortOrder: "asc" | "desc") => (left: Resp
 
 // One read-only snapshot: the count and the rows share a RepeatableRead transaction (C05, D09).
 // The count runs first, so an over-cap filter is refused before any row is read (S18).
-export const reportItemRows = async (type: ItemTypeValue, request: ItemReportRequest): Promise<ResponseTableReportDTO> =>
+// BR8, BR12: the filter takes the supplier read access, so a row the actor cannot read never matches.
+export const reportItemRows = async (
+    type: ItemTypeValue,
+    request: ItemReportRequest,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Promise<ResponseTableReportDTO> =>
     prisma.$transaction(
         async (tx) => {
             await tx.$executeRaw`SET TRANSACTION READ ONLY`;
             const requested: readonly string[] | undefined = request.columns;
             const keys: readonly string[] = requested ?? COLUMN_KEYS[type];
-            const filter = buildWhere(type, request.query ?? {});
+            const filter = buildWhere(type, request.query ?? {}, access);
             const sortBy = request.query?.sortBy ?? "updated_at";
             const sortOrder = request.query?.sortOrder ?? "desc";
 
@@ -135,8 +141,12 @@ export const escapeCell = (value: ReportCellDTO): string => {
     return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
-export const reportItemCsv = async (type: ItemTypeValue, request: ItemReportRequest): Promise<Buffer> => {
-    const report = await reportItemRows(type, request);
+export const reportItemCsv = async (
+    type: ItemTypeValue,
+    request: ItemReportRequest,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Promise<Buffer> => {
+    const report = await reportItemRows(type, request, access);
     const lines = [
         report.columns.map((column) => escapeCell(column.label)).join(","),
         ...report.rows.map((row) => report.columns.map((column) => escapeCell(row[column.key] ?? null)).join(",")),

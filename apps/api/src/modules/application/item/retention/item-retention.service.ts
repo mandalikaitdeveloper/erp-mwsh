@@ -34,11 +34,11 @@ export async function archiveItemBatch(tx: Tx, now: Date, limit: number): Promis
     await tx.$executeRaw`
         INSERT INTO items_archive (
             id, sku, type, name, category_id, unit_id, status, description, size_id, gender,
-            min_stock, is_others, version, updated_by, created_at, updated_at, deleted_at, archived_at
+            min_stock, is_others, plan_purchase, version, updated_by, created_at, updated_at, deleted_at, archived_at
         )
         SELECT
             id, sku, type, name, category_id, unit_id, status, description, size_id, gender,
-            min_stock, is_others, version, updated_by, created_at, updated_at, deleted_at, ${now}
+            min_stock, is_others, plan_purchase, version, updated_by, created_at, updated_at, deleted_at, ${now}
         FROM items
         WHERE id = ANY(${ids}::text[]) AND deleted_at < ${cutoff}
         ON CONFLICT (id) DO NOTHING`;

@@ -15,6 +15,20 @@ import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.
 import { isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { findOrCreateItemCategory } from "../category/category.service.js";
+import {
+    assertFragranceSupplierChange,
+    assertPlanPurchaseAllowsRows,
+    countItemSuppliers,
+    ITEM_SUPPLIER_INCLUDE,
+    mapItemSuppliers,
+    mapReadableSuppliers,
+    readableSupplierKinds,
+    replaceItemSuppliers,
+    resolveItemSuppliers,
+    unrestrictedSupplierAccess,
+    type ResolvedItemSuppliers,
+    type SupplierReadAccess,
+} from "./item-supplier.shared.js";
 
 // One service for FG and RM items. The caller passes the type from the route path (BR1);
 // no body field ever sets or changes it. Controllers (T8) own the activity log (A04).
@@ -47,7 +61,11 @@ export const ITEM_INCLUDE = {
     size: { select: { size: true } },
 } satisfies Prisma.ItemInclude;
 
+// The create, edit, and detail response also reads the supplier rows (BR8 filters them out).
+export const ITEM_DETAIL_INCLUDE = { ...ITEM_INCLUDE, ...ITEM_SUPPLIER_INCLUDE } satisfies Prisma.ItemInclude;
+
 type ItemRow = Prisma.ItemGetPayload<{ include: typeof ITEM_INCLUDE }>;
+type ItemDetailRow = Prisma.ItemGetPayload<{ include: typeof ITEM_DETAIL_INCLUDE }>;
 
 export const mapItem = (row: ItemRow): ResponseItemDTO => ({
     id: row.id,
@@ -62,6 +80,7 @@ export const mapItem = (row: ItemRow): ResponseItemDTO => ({
     gender: row.gender,
     min_stock: row.min_stock === null ? null : Number(row.min_stock),
     is_others: row.is_others,
+    plan_purchase: row.plan_purchase,
     version: row.version,
     updated_by: row.updated_by,
     created_at: row.created_at,
@@ -69,7 +88,22 @@ export const mapItem = (row: ItemRow): ResponseItemDTO => ({
     deleted_at: row.deleted_at,
 });
 
+// Purchase data (S2): the readable supplier rows and the BR8 edit flag.
+export const mapItemDetail = (row: ItemDetailRow, access: SupplierReadAccess): ResponseItemDTO => ({
+    ...mapItem(row),
+    ...mapItemSuppliers(row.suppliers, access),
+});
+
 export const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "NOT_FOUND");
+
+// The row the edit locks before it checks the version and the setting (D14).
+type LockedItemRow = {
+    id: string;
+    type: ItemTypeValue;
+    deleted_at: Date | null;
+    version: number;
+    plan_purchase: boolean;
+};
 
 const staleVersion = () =>
     new ConflictError("Item sudah berubah. Muat ulang lalu coba lagi.", "STALE_VERSION");
@@ -86,7 +120,11 @@ const rethrowSkuTaken = (error: unknown): never => {
     throw error;
 };
 
-export const buildWhere = (type: ItemTypeValue, query: ItemListQuery): Prisma.ItemWhereInput => {
+export const buildWhere = (
+    type: ItemTypeValue,
+    query: ItemListQuery,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Prisma.ItemWhereInput => {
     const view = query.view ?? "main";
     const and: Prisma.ItemWhereInput[] = [{ type }];
     if (view === "trash") and.push({ deleted_at: { not: null } });
@@ -102,11 +140,26 @@ export const buildWhere = (type: ItemTypeValue, query: ItemListQuery): Prisma.It
     // The route schema of the type decides who may send these two (the RM query refuses them).
     if (query.size !== undefined) and.push({ size: { size: Number(query.size) } });
     if (query.gender) and.push({ gender: query.gender });
-    // BR27: one statement; the unit and category names join into the same query (D09).
+    // BR11: FG only. The RM query refuses the field, so it never reaches here.
+    if (query.plan_purchase !== undefined) {
+        and.push({ plan_purchase: query.plan_purchase === true || query.plan_purchase === "true" });
+    }
+    // BR8, BR12: one supplier filter, and only the supplier kinds the actor can read match.
+    if (query.supplier_slug) {
+        and.push({ suppliers: { some: { supplier: { slug: query.supplier_slug, OR: readableSupplierKinds(access) } } } });
+    }
+    // BR27, BR12: one statement; the unit, category, and readable supplier names join into the
+    // same query (D09).
     if (query.search) {
         const contains = { contains: query.search, mode: "insensitive" } as const;
         and.push({
-            OR: [{ sku: contains }, { name: contains }, { unit: { name: contains } }, { category: { name: contains } }],
+            OR: [
+                { sku: contains },
+                { name: contains },
+                { unit: { name: contains } },
+                { category: { name: contains } },
+                { suppliers: { some: { supplier: { name: contains, OR: readableSupplierKinds(access) } } } },
+            ],
         });
     }
     return { AND: and };
@@ -121,34 +174,47 @@ export const buildOrderBy = (
     { id: "asc" },
 ];
 
+// N5: one list query with the supplier rows of the page, plus the count. A row has at most 5
+// suppliers, so the list stays one query (D09); the mapping drops the rows the actor cannot read (S10).
 export const listItems = async (
     type: ItemTypeValue,
     query: ItemListQuery,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
 ): Promise<PaginatedResponse<ResponseItemDTO, ItemListQuery>> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? DEFAULT_TAKE));
-    const where = buildWhere(type, query);
+    const where = buildWhere(type, query, access);
 
     const [rows, total] = await Promise.all([
         prisma.item.findMany({
             where,
-            include: ITEM_INCLUDE,
+            include: ITEM_DETAIL_INCLUDE,
             orderBy: buildOrderBy(query.sortBy, query.sortOrder),
             skip,
             take,
         }),
         prisma.item.count({ where }),
     ]);
-    return { items: rows.map(mapItem), total, page, take, query };
+    return {
+        items: rows.map((row) => ({ ...mapItem(row), suppliers: mapReadableSuppliers(row.suppliers, access) })),
+        total,
+        page,
+        take,
+        query,
+    };
 };
 
-export const getItem = async (type: ItemTypeValue, id: string): Promise<ResponseItemDTO> => {
+export const getItem = async (
+    type: ItemTypeValue,
+    id: string,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Promise<ResponseItemDTO> => {
     const row = await prisma.item.findFirst({
         where: { id, type, deleted_at: null },
-        include: ITEM_INCLUDE,
+        include: ITEM_DETAIL_INCLUDE,
     });
     if (!row) throw itemNotFound();
-    return mapItem(row);
+    return mapItemDetail(row, access);
 };
 
 // Unit and size follow the FG and RM services: a name or number that is not in the master
@@ -175,14 +241,28 @@ const retryOnMasterSlugRace = async <T>(run: () => Promise<T>): Promise<T> => {
     }
 };
 
-export const createItem = async (input: CreateItemInput, actorEmail: string): Promise<ResponseItemDTO> => {
+export const createItem = async (
+    input: CreateItemInput,
+    actorEmail: string,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Promise<ResponseItemDTO> => {
     const { data } = input;
     try {
-        return await retryOnMasterSlugRace(() => prisma.$transaction(async (tx) => {
+        const row = await retryOnMasterSlugRace(() => prisma.$transaction(async (tx) => {
+            // Flow steps 1, 3, 4: resolve and lock the suppliers, BR8 on the incoming rows, and
+            // BR6 on the state the create writes (plan_purchase defaults to false).
+            const resolved = data.suppliers?.length
+                ? await resolveItemSuppliers(tx, data.suppliers)
+                : undefined;
+            if (resolved) await assertFragranceSupplierChange(tx, access, resolved.incomingFragranceIds);
+            const planPurchase = input.type === "FG" ? (input.data.plan_purchase ?? false) : false;
+            // BR6 is an FG rule: an RM item holds rows with no setting at all (BR2).
+            if (input.type === "FG") assertPlanPurchaseAllowsRows(planPurchase, resolved?.rows.size ?? 0);
+
             const category = await findOrCreateItemCategory(tx, data.category);
             const unit = await getOrCreateUnit(tx, data.unit.trim());
             const columns = await typeColumns(tx, input);
-            const row = await tx.item.create({
+            const created = await tx.item.create({
                 data: {
                     sku: data.sku,
                     type: input.type,
@@ -191,50 +271,75 @@ export const createItem = async (input: CreateItemInput, actorEmail: string): Pr
                     unit_id: unit.id,
                     status: data.status ?? "ACTIVE",
                     description: data.description ?? null,
+                    plan_purchase: planPurchase,
                     ...columns,
                     updated_by: actorEmail,
                 },
-                include: ITEM_INCLUDE,
+                select: { id: true },
             });
-            return mapItem(row);
+            if (resolved) await replaceItemSuppliers(tx, created.id, resolved);
+            return tx.item.findUniqueOrThrow({ where: { id: created.id }, include: ITEM_DETAIL_INCLUDE });
         }));
+        return mapItemDetail(row, access);
     } catch (error) {
         return rethrowSkuTaken(error);
     }
 };
 
-// D12: one conditional write on (id, type, live, version). `type` is never written (BR1).
-export const updateItem = async (input: UpdateItemInput, actorEmail: string): Promise<ResponseItemDTO> => {
+// D12, D14, N4: with purchase data the edit is one locked check-then-act in the lock order of
+// `docs/modules/item/purchase/flow.md` → "Edit with supplier rows". `type` is never written (BR1).
+export const updateItem = async (
+    input: UpdateItemInput,
+    actorEmail: string,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Promise<ResponseItemDTO> => {
     const { id, data } = input;
     try {
-        return await prisma.$transaction(async (tx) => {
+        const row = await prisma.$transaction(async (tx) => {
+            const suppliersInput = data.suppliers;
+            // Step 1: the supplier rows and the supplier locks come before the item row (D14).
+            const resolved: ResolvedItemSuppliers | undefined = suppliersInput === undefined
+                ? undefined
+                : suppliersInput.length > 0
+                    ? await resolveItemSuppliers(tx, suppliersInput)
+                    : { rows: new Map(), createdSupplierIds: new Set(), incomingFragranceIds: [] };
+            // Step 2: lock the item row, then check live, the path type, and the version.
+            const [locked] = await tx.$queryRaw<LockedItemRow[]>`
+                SELECT id, type, deleted_at, version, plan_purchase FROM items WHERE id = ${id} FOR UPDATE`;
+            if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();
+            if (locked.version !== data.version) throw staleVersion();
+            // Step 3: BR8 after the lock, so a fragrance row that just committed is seen.
+            if (resolved) await assertFragranceSupplierChange(tx, access, resolved.incomingFragranceIds, id);
+            // Step 4: BR6 on the final state: the sent value, or the stored one when omitted.
+            // It is an FG rule: an RM item holds rows with no setting at all (BR2).
+            const planPurchase = input.type === "FG" ? (input.data.plan_purchase ?? locked.plan_purchase) : false;
+            if (input.type === "FG") {
+                const rowCount = resolved ? resolved.rows.size : await countItemSuppliers(tx, id);
+                assertPlanPurchaseAllowsRows(planPurchase, rowCount);
+            }
+
             const category = await findOrCreateItemCategory(tx, data.category);
             const unit = await getOrCreateUnit(tx, data.unit.trim());
             const columns = await typeColumns(tx, input);
-            const { count } = await tx.item.updateMany({
-                where: { id, type: input.type, deleted_at: null, version: data.version },
+            await tx.item.update({
+                where: { id },
                 data: {
                     name: data.name,
                     category_id: category.id,
                     unit_id: unit.id,
                     status: data.status,
                     description: data.description ?? null,
+                    plan_purchase: planPurchase,
                     ...columns,
                     version: { increment: 1 },
                     updated_by: actorEmail,
                 },
             });
-            if (count === 0) {
-                const current = await tx.item.findUnique({
-                    where: { id },
-                    select: { type: true, deleted_at: true },
-                });
-                if (!current || current.type !== input.type || current.deleted_at !== null) throw itemNotFound();
-                throw staleVersion();
-            }
-            const row = await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_INCLUDE });
-            return mapItem(row);
+            // Step 5: rows stay when the body omits `suppliers`; otherwise the set is replaced.
+            if (resolved) await replaceItemSuppliers(tx, id, resolved);
+            return tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_DETAIL_INCLUDE });
         });
+        return mapItemDetail(row, access);
     } catch (error) {
         return rethrowSkuTaken(error);
     }
