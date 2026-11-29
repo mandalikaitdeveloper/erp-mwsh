@@ -2,7 +2,7 @@
 
 Status: ready (slice S2B of the item master, branch `feature/item-purchase-csv`, from `origin/staging` ac21ce24f)
 Owner modules: backend `apps/api/src/modules/application/item/` (import, report); contract `packages/shared/src/item/`; frontend `apps/web/src/features/item/`
-Design: [ui.md](ui.md) (SA), 2026-11-29
+Design: [ui.md](ui.md) (SA), [api.md](api.md), [data.md](data.md), [flow.md](flow.md) (ARC), 2026-11-29
 Parent: [item module README](../README.md) (BR10, BR11, BR23–BR25). Purchase data: [purchase README](../purchase/README.md) (BR1–BR17, AB5). Slice list: [slices-todo.md](../slices-todo.md) → S2B
 
 ## Purpose
@@ -151,7 +151,10 @@ The slice touches prices (money), permissions, and CSV output.
 |---|---|---|
 | H06 | The import contract adds optional columns; the export adds columns; BR9 tightens the S2 supplier list contract (a list with rows needs one preferred) | User Q6b. Only the ERP web app sends the supplier list; the data migration fixes stored rows first |
 | D14 | The import worker locks suppliers, then items, then their supplier rows, as the S2 writer | purchase D14 |
-| D09 | The import reads suppliers and existing supplier rows with a fixed number of queries per batch | parent D09 |
+| D09 | The import reads suppliers and existing supplier rows with a fixed number of queries per batch; the export reads supplier rows in the same snapshot | parent D09 |
+| J04 | The job payload adds two booleans of supplier read access, taken at execute; no rows | [flow.md](flow.md) → Import execute |
+| BR9 | "Exactly one preferred" holds by the contract refine, the worker, and the data migration; no DB trigger | [data.md](data.md) → Invariants |
+| S06 | Supplier code and name go through the reversible marker; `escapeCell` adds LF | OWASP CSV Injection; BR12 |
 
 ## Coverage
 
