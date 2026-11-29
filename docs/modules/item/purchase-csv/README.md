@@ -2,6 +2,7 @@
 
 Status: ready (slice S2B of the item master, branch `feature/item-purchase-csv`, from `origin/staging` ac21ce24f)
 Owner modules: backend `apps/api/src/modules/application/item/` (import, report); contract `packages/shared/src/item/`; frontend `apps/web/src/features/item/`
+Design: [ui.md](ui.md) (SA), 2026-11-29
 Parent: [item module README](../README.md) (BR10, BR11, BR23–BR25). Purchase data: [purchase README](../purchase/README.md) (BR1–BR17, AB5). Slice list: [slices-todo.md](../slices-todo.md) → S2B
 
 ## Purpose
@@ -120,7 +121,7 @@ Examples use RM items `BTL-30` "Botol 30ML", `LBL-01` "Label", `FO-AAA` "Fragran
 | AC19 | BR10 | Given `BTL-30` with preferred `KJ-01` (2500.5 IDR, MOQ 1000, lead time 14) and `LBL-01` without rows, when an editor with `supplier:read` exports the RM CSV, then `BTL-30` has `KJ-01`, "PT Kaca Jaya", 2500.5, IDR, 1000, 14 and `LBL-01` has blank supplier cells | RM item list | route test |
 | AC20 | BR10 | Given `FO-AAA` with preferred `AP-01`, when an actor without `supplier:fragrance:read` exports and imports the file, then the `FO-AAA` supplier cells are blank and the `AP-01` row is unchanged after the import | RM item list | route + import test |
 | AC21 | BR10 | Given 3 RM items and 2 FG items with supplier rows and the setting, when an editor exports each type and imports each file in Update mode, then the preview has no row error, and after execute the supplier rows, prices, currencies, MOQ, lead times, preferred marks, and settings are equal to the state before | FG and RM item lists | route + import test |
-| AC22 | BR11 | Given the FG item list, when the editor opens the column picker, then it lists "Rencanakan Pembelian", "Supplier", "Nama Supplier", "Harga", "Mata Uang", "MOQ", and "Lead Time"; a print with only "Supplier" and "Harga" holds those 2 columns | FG item list | route + UI test |
+| AC22 | BR11 | Given the FG item list, when the editor opens the column picker, then it lists "Rencanakan Pembelian", "Kode Supplier", "Nama Supplier", "Harga", "Mata Uang", "MOQ", and "Lead Time"; a print with only "Kode Supplier" and "Harga" holds those 2 columns, and "Others" shows "Ya" or "Tidak" | FG item list | route + UI test |
 | AC23 | BR12 | Given a supplier name "=HYPERLINK(\"x\")" and a supplier code "-AB1" on preferred rows, when the RM CSV is exported, then no cell starts with `=` or `-`, and an import of the file links the item to "-AB1" | RM item list | route + import test |
 | AC24 | BR12 | Given an item description that starts with LF, when the CSV is exported, then the cell does not start with LF unescaped, and the import reads the description back unchanged | RM item list | route + import test |
 | AC25 | BR13 | Given `BTL-30` live, when a Skip mode row `BTL-30` has `SUPPLIER` = `CBB-01` and a row `BTL-60` (new) has `SUPPLIER` = `KJ-01`, then `BTL-30` is "dilewati" with its rows unchanged and `BTL-60` gets `KJ-01` preferred | `/item/rm/import` | import test |
@@ -190,9 +191,19 @@ The slice touches prices (money), permissions, and CSV output.
 - Applied without a question (S2 and parent rules, L327): 5-row limit BR6 (purchase BR4), Skip mode BR13 (parent BR23), hidden supplier cells in the export BR10 (purchase BR8), version raise BR15 (`bulk.upsert.ts:141`), no `supplier:read` needed for a general supplier on import (S2 form, `item-supplier.shared.ts:19-25`).
 - Applied without a question (security, OWASP): leading LF in an export text cell is neutralized (BR12). The current `escapeCell` misses it (`item-report.shared.ts:140`).
 
+### Session 2026-11-29 (design, SA)
+
+- D1: A preview column for the file supplier? → A: Yes, "Kode Supplier" after SKU (user). Applied: ui.md.
+- D2: Picker labels of `SUPPLIER` and `SUPPLIER NAME`? → A: "Kode Supplier" and "Nama Supplier" (user). Applied: ui.md, AC22. The preview column uses "Kode Supplier" too (DS-W01).
+- D3: Booleans in the item print? → A: "Ya" / "Tidak" for "Others" and "Rencanakan Pembelian"; the CSV keeps `TRUE` / `FALSE` (user). Applied: ui.md, AC22.
+- D4: Helper text on the upload step? → A: Yes, one text with the supplier, blank-cell, and decimal rules (user). Applied: ui.md.
+- Applied without a question (BR9, user Q6c): the "Utama" toggle of the "Utama" card is disabled with a Tooltip; "Utama" moves when another card turns it on.
+
 ## Ready
 
 Ready: 2026-11-29, user (SA = Mikael). No ASSUMPTION rows. Next: SA (`ui.md` requirements in `feature-design` step 6 part A).
+
+SA hand-off (2026-11-29, Mikael): `ui.md` written. Self-review part A: pass. Every user answer (Q1–Q10, D1–D4) is in the docs; no invented rule; no ASSUMPTION row; every AC is a route, contract, import, worker, migration, or UI test or a QA case; every changed screen has a flow entry and an Elements table; the permission matrix has no empty cell; the Screen design decisions table comes before the Elements tables. SA executor: orchestrator (claude:opus-5-5). Open questions for ARC: where the worker gets the actor's fragrance access (BR8); the exact CSV column order; the server wording of the new row errors (ui.md → Messages); the data migration for BR9 and its check on staging data; whether BR9 also needs a DB constraint or stays a service check (purchase data.md → Invariants). Next: ARC.
 
 ## Open questions
 
