@@ -444,7 +444,7 @@
     },
     {
       "name": "RBAC",
-      "description": "Manajemen RBAC: Division \u2192 Position \u2192 Role \u2192 Account \u2192 Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
+      "description": "Manajemen RBAC: Division → Position → Role → Account → Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
       "item": [
         {
           "name": "Division",
@@ -644,7 +644,7 @@
             },
             {
               "name": "Update Division - Change Parent",
-              "description": "Contoh pindah induk. Ganti nilai parent_id dengan id Divisi induk. Induk = diri sendiri atau sub-divisi \u2192 409 DIVISION_CYCLE; induk tersembunyi \u2192 404.",
+              "description": "Contoh pindah induk. Ganti nilai parent_id dengan id Divisi induk. Induk = diri sendiri atau sub-divisi → 409 DIVISION_CYCLE; induk tersembunyi → 404.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -962,7 +962,7 @@
         },
         {
           "name": "Role",
-          "description": "Jabatan (Division \u00d7 Position) dan permission-nya. Base: /api/app/rbac/roles. Docs: docs/application/rbac/role/README.md",
+          "description": "Jabatan (Division × Position) dan permission-nya. Base: /api/app/rbac/roles. Docs: docs/application/rbac/role/README.md",
           "item": [
             {
               "name": "List Roles",
@@ -1076,7 +1076,7 @@
             },
             {
               "name": "Update Role Permissions",
-              "description": "Ganti seluruh daftar key. Role system \u2192 422. Key yang tidak dimiliki aktor \u2192 403 (aturan delegasi).",
+              "description": "Ganti seluruh daftar key. Role system → 422. Key yang tidak dimiliki aktor → 403 (aturan delegasi).",
               "request": {
                 "method": "PUT",
                 "header": [
@@ -1236,7 +1236,7 @@
             },
             {
               "name": "Assign Role to Account",
-              "description": "Aturan proteksi dan delegasi berlaku. Divisi tersembunyi \u2192 409 ROLE_DIVISION_HIDDEN. Refresh token target dicabut.",
+              "description": "Aturan proteksi dan delegasi berlaku. Divisi tersembunyi → 409 ROLE_DIVISION_HIDDEN. Refresh token target dicabut.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -2127,7 +2127,7 @@
                 }
               ]
             },
-            "description": "Download suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows \u2014 use filters to reduce."
+            "description": "Download suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows — use filters to reduce."
           },
           "response": []
         },
@@ -2298,7 +2298,7 @@
                     "{{supplier_slug}}"
                   ]
                 },
-                "description": "Enqueue manual resync satu supplier non-fragrance ke Google Sheet. Requires `supplier:update`. Trash \u2192 delete row; aktif \u2192 upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / fragrance; 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_SHEET_ID, GOOGLE_SUPPLIER_TAB_NAME"
+                "description": "Enqueue manual resync satu supplier non-fragrance ke Google Sheet. Requires `supplier:update`. Trash → delete row; aktif → upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / fragrance; 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_SHEET_ID, GOOGLE_SUPPLIER_TAB_NAME"
               }
             },
             {
@@ -2652,7 +2652,7 @@
                     }
                   ]
                 },
-                "description": "Download fragrance suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows \u2014 use filters to reduce."
+                "description": "Download fragrance suppliers CSV. Response is binary (text/csv), not JSON. Max 50,000 rows — use filters to reduce."
               },
               "response": []
             },
@@ -2828,7 +2828,7 @@
                         "{{supplier_slug}}"
                       ]
                     },
-                    "description": "Enqueue manual resync satu supplier fragrance ke Google Sheet. Requires `supplier:fragrance:update`. Trash \u2192 delete row; aktif \u2192 upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / non-fragrance (guard polarity); 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID, GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME"
+                    "description": "Enqueue manual resync satu supplier fragrance ke Google Sheet. Requires `supplier:fragrance:update`. Trash → delete row; aktif → upsert. Returns 202 { slug, jobId, state:\"queued\" }. 404 bila slug tidak ada / non-fragrance (guard polarity); 503 bila sync nonaktif.\n\n**Env vars diperlukan:** SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED=true, GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID, GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME"
                   }
                 },
                 {
@@ -5680,7 +5680,7 @@
           "description": "Upload JSON bulanan Sales/BARDAT ke file lokal VPS. Permission: outlet:sales:upload / outlet:bardat:upload. Detail: apps/api/docs/application/outlet/upload/README.md.",
           "item": [
             {
-              "name": "Sales Upload \u2014 Preview",
+              "name": "Sales Upload — Preview",
               "request": {
                 "method": "POST",
                 "header": [],
@@ -5708,7 +5708,7 @@
               }
             },
             {
-              "name": "Sales Upload \u2014 Get Preview",
+              "name": "Sales Upload — Get Preview",
               "request": {
                 "method": "GET",
                 "header": [],
@@ -5726,7 +5726,7 @@
               }
             },
             {
-              "name": "Sales Upload \u2014 Execute",
+              "name": "Sales Upload — Execute",
               "request": {
                 "method": "POST",
                 "header": [
@@ -5759,7 +5759,7 @@
               }
             },
             {
-              "name": "BARDAT Upload \u2014 Preview",
+              "name": "BARDAT Upload — Preview",
               "request": {
                 "method": "POST",
                 "header": [],
@@ -5787,7 +5787,7 @@
               }
             },
             {
-              "name": "BARDAT Upload \u2014 Get Preview",
+              "name": "BARDAT Upload — Get Preview",
               "request": {
                 "method": "GET",
                 "header": [],
@@ -5805,7 +5805,7 @@
               }
             },
             {
-              "name": "BARDAT Upload \u2014 Execute",
+              "name": "BARDAT Upload — Execute",
               "request": {
                 "method": "POST",
                 "header": [
@@ -6233,7 +6233,7 @@
             },
             {
               "name": "Update Profile",
-              "description": "Partial PATCH \u2014 kirim hanya field yang berubah. Absent = tidak diubah, null = clear.",
+              "description": "Partial PATCH — kirim hanya field yang berubah. Absent = tidak diubah, null = clear.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6333,7 +6333,7 @@
             },
             {
               "name": "Change Password",
-              "description": "Sukses \u2192 semua refresh token di-revoke. FE wajib redirect ke login.",
+              "description": "Sukses → semua refresh token di-revoke. FE wajib redirect ke login.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -6471,7 +6471,7 @@
             },
             {
               "name": "Update Address",
-              "description": "Partial PATCH \u2014 kirim hanya field yang berubah.",
+              "description": "Partial PATCH — kirim hanya field yang berubah.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -7260,7 +7260,7 @@
                 }
               ]
             },
-            "description": "user:update and a system account. Replaces the Division set (1\u2013100 ids). 409 ACT_AS_GRANTEE_SYSTEM, 409 DIVISION_HIDDEN.",
+            "description": "user:update and a system account. Replaces the Division set (1–100 ids). 409 ACT_AS_GRANTEE_SYSTEM, 409 DIVISION_HIDDEN.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"division_ids\": [\"{{division_id}}\"]\n}"
@@ -10287,7 +10287,7 @@
                         "revoke"
                       ]
                     },
-                    "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
                   }
                 }
               ]
@@ -10964,7 +10964,7 @@
                         "revoke"
                       ]
                     },
-                    "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
                   }
                 }
               ]
@@ -11039,7 +11039,7 @@
                     }
                   ]
                 },
-                "description": "Permission forecast:read. Paged FG rows with month qty, MoM, total; periods of the window (BR1\u2013BR11). 422 on range > 24 months, end after the latest closed period, unknown channel code."
+                "description": "Permission forecast:read. Paged FG rows with month qty, MoM, total; periods of the window (BR1–BR11). 422 on range > 24 months, end after the latest closed period, unknown channel code."
               }
             },
             {
@@ -11438,7 +11438,7 @@
                         "status"
                       ]
                     },
-                    "description": "Progress job resync-all untuk polling FE (interval \u00b12s). Requires `inventory:fg:read`. Returns 200 { jobId, state, synced, total, percent }; stop poll saat state completed/failed. 404 bila job belum pernah jalan atau sudah expired (>1 jam setelah selesai)."
+                    "description": "Progress job resync-all untuk polling FE (interval ±2s). Requires `inventory:fg:read`. Returns 200 { jobId, state, synced, total, percent }; stop poll saat state completed/failed. 404 bila job belum pernah jalan atau sudah expired (>1 jam setelah selesai)."
                   }
                 }
               ]
@@ -11542,7 +11542,7 @@
               }
             },
             {
-              "name": "List FG \u2014 Search",
+              "name": "List FG — Search",
               "request": {
                 "method": "GET",
                 "header": [
@@ -11566,7 +11566,7 @@
               }
             },
             {
-              "name": "List FG \u2014 Filter Gender",
+              "name": "List FG — Filter Gender",
               "request": {
                 "method": "GET",
                 "header": [
@@ -11590,7 +11590,7 @@
               }
             },
             {
-              "name": "List FG \u2014 Trash",
+              "name": "List FG — Trash",
               "request": {
                 "method": "GET",
                 "header": [
@@ -11675,11 +11675,11 @@
                     }
                   }
                 },
-                "description": "POST / \u2014 201 on success. code duplikat \u2192 400.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "POST / — 201 on success. code duplikat → 400.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
-              "name": "Create FG \u2014 With Paired RM",
+              "name": "Create FG — With Paired RM",
               "request": {
                 "method": "POST",
                 "header": [
@@ -11713,7 +11713,7 @@
                     }
                   }
                 },
-                "description": "POST / with paired_rm \u2014 201. The FG and its paired RM save in one transaction (README PC1\u2013PC3). paired_rm: { mode: \"NEW\" } creates the RM from the FG (name, unit, code as barcode); { mode: \"EXISTING\", rm_slug } links an unpaired live RM with the same unit. The RM goes into the recipe with quantity 1. Response: ResponseFGDTO with paired_rm. Errors: 403 without inventory:rm:write or forecast:recipe:write (and inventory:rm:read for EXISTING); 404 RM not found; 409 RM_ALREADY_PAIRED / RM_BARCODE_TAKEN; 422 PAIR_UNIT_MISMATCH. A refused pair creates no FG."
+                "description": "POST / with paired_rm — 201. The FG and its paired RM save in one transaction (README PC1–PC3). paired_rm: { mode: \"NEW\" } creates the RM from the FG (name, unit, code as barcode); { mode: \"EXISTING\", rm_slug } links an unpaired live RM with the same unit. The RM goes into the recipe with quantity 1. Response: ResponseFGDTO with paired_rm. Errors: 403 without inventory:rm:write or forecast:recipe:write (and inventory:rm:read for EXISTING); 404 RM not found; 409 RM_ALREADY_PAIRED / RM_BARCODE_TAKEN; 422 PAIR_UNIT_MISMATCH. A refused pair creates no FG."
               }
             },
             {
@@ -11752,7 +11752,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -11846,11 +11846,11 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Query trash_paired_rm (boolean, default true). Response juga membawa released_rm (null di sini). Permission: inventory:fg:delete."
+                "description": "DELETE /:slug — soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Query trash_paired_rm (boolean, default true). Response juga membawa released_rm (null di sini). Permission: inventory:fg:delete."
               }
             },
             {
-              "name": "Soft Delete FG \u2014 Keep Paired RM",
+              "name": "Soft Delete FG — Keep Paired RM",
               "request": {
                 "method": "DELETE",
                 "header": [
@@ -11878,7 +11878,7 @@
                     }
                   ]
                 },
-                "description": "DELETE /:slug?trash_paired_rm=false \u2014 only the FG goes to trash (README TD1\u2013TD4). The paired RM keeps its deleted_at, loses paired_fg_id, and leaves its anchor group. No FG_PAIRED_RM_IN_USE check. Response: { slug, paired_rm: null, released_rm: { slug, barcode, name } | null }. A non-boolean value \u2192 422. Permission: inventory:fg:delete."
+                "description": "DELETE /:slug?trash_paired_rm=false — only the FG goes to trash (README TD1–TD4). The paired RM keeps its deleted_at, loses paired_fg_id, and leaves its anchor group. No FG_PAIRED_RM_IN_USE check. Response: { slug, paired_rm: null, released_rm: { slug, barcode, name } | null }. A non-boolean value → 422. Permission: inventory:fg:delete."
               }
             },
             {
@@ -11905,11 +11905,11 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "PATCH /restore/:slug \u2014 restore dari trash. RM pasangan yang ada di trash ikut dipulihkan dalam transaksi yang sama. Response: ResponseFGDTO dengan paired_rm. Permission: inventory:fg:write."
+                "description": "PATCH /restore/:slug — restore dari trash. RM pasangan yang ada di trash ikut dipulihkan dalam transaksi yang sama. Response: ResponseFGDTO dengan paired_rm. Permission: inventory:fg:write."
               }
             },
             {
-              "name": "Pair RM \u2014 Link Existing RM",
+              "name": "Pair RM — Link Existing RM",
               "request": {
                 "method": "POST",
                 "header": [
@@ -11945,11 +11945,11 @@
                     "paired-rm"
                   ]
                 },
-                "description": "POST /:slug/paired-rm mode EXISTING \u2014 hubungkan RM yang belum berpasangan, live, bukan Others, dan unitnya sama dengan unit FG (422 PAIR_UNIT_MISMATCH bila beda). Butuh juga inventory:rm:read. Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+                "description": "POST /:slug/paired-rm mode EXISTING — hubungkan RM yang belum berpasangan, live, bukan Others, dan unitnya sama dengan unit FG (422 PAIR_UNIT_MISMATCH bila beda). Butuh juga inventory:rm:read. Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
               }
             },
             {
-              "name": "Pair RM \u2014 Create RM from FG",
+              "name": "Pair RM — Create RM from FG",
               "request": {
                 "method": "POST",
                 "header": [
@@ -11985,7 +11985,7 @@
                     "paired-rm"
                   ]
                 },
-                "description": "POST /:slug/paired-rm mode NEW \u2014 buat RM dari FG (nama, unit, barcode = kode FG). 422 bila FG tanpa unit atau kode > 50 karakter. 409 RM_BARCODE_TAKEN bila barcode sudah dipakai RM lain (details rm_slug, rm_name, is_deleted hanya untuk pemilik inventory:rm:read). Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+                "description": "POST /:slug/paired-rm mode NEW — buat RM dari FG (nama, unit, barcode = kode FG). 422 bila FG tanpa unit atau kode > 50 karakter. 409 RM_BARCODE_TAKEN bila barcode sudah dipakai RM lain (details rm_slug, rm_name, is_deleted hanya untuk pemilik inventory:rm:read). Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
               }
             },
             {
@@ -12011,7 +12011,7 @@
                     "clean"
                   ]
                 },
-                "description": "DELETE /clean \u2014 hapus permanen semua record di trash."
+                "description": "DELETE /clean — hapus permanen semua record di trash."
               }
             },
             {
@@ -12041,7 +12041,7 @@
                         "stock?page=1&take=25"
                       ]
                     },
-                    "description": "List stok pivot FG per lokasi (paginated). Requires `inventory:fg:read`. Query: search, location_id, page, take, sortBy (code|name|updated_at \u2014 'total' TIDAK sortable, computed pivot value), sortOrder."
+                    "description": "List stok pivot FG per lokasi (paginated). Requires `inventory:fg:read`. Query: search, location_id, page, take, sortBy (code|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
                   }
                 },
                 {
@@ -12580,7 +12580,7 @@
               }
             },
             {
-              "name": "Edit FG \u2014 Attach group",
+              "name": "Edit FG — Attach group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -12615,7 +12615,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -12631,7 +12631,7 @@
               ]
             },
             {
-              "name": "Edit FG \u2014 Change role/source",
+              "name": "Edit FG — Change role/source",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -12666,7 +12666,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -12682,7 +12682,7 @@
               ]
             },
             {
-              "name": "Edit FG \u2014 Move group",
+              "name": "Edit FG — Move group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -12717,7 +12717,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -12733,7 +12733,7 @@
               ]
             },
             {
-              "name": "Edit FG \u2014 Detach group",
+              "name": "Edit FG — Detach group",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -12768,7 +12768,7 @@
                     }
                   }
                 },
-                "description": "PATCH /:slug \u2014 partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "PATCH /:slug — partial update; code/slug immutable. Omit forecast_group_change to preserve membership. Present change requires forecast:read + forecast:settings; current and next explicit object/null. Create-only forecast_group rejected422. Product/grouping atomic; stale version/current409, invalid source/eligibility400, malformed422. Example IDs/versions/slugs must be replaced with current GET FG/group detail values. Mirror source must be another destination member; dependent sources/cycles rejected.\n\nForecast parameter authorization: Explicit z_value, lead_time, distribution_percentage or safety_percentage (including zero/null) additionally requires inventory:fg-forecast:write plus inventory:fg:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               },
               "event": [
                 {
@@ -12870,7 +12870,7 @@
               "response": []
             },
             {
-              "name": "Create FG \u2014 Paired FG stock setting",
+              "name": "Create FG — Paired FG stock setting",
               "request": {
                 "method": "POST",
                 "header": [
@@ -12909,7 +12909,7 @@
               "response": []
             },
             {
-              "name": "Create Complete FG \u2014 Paired FG stock setting",
+              "name": "Create Complete FG — Paired FG stock setting",
               "request": {
                 "method": "POST",
                 "header": [
@@ -12949,7 +12949,7 @@
               "response": []
             },
             {
-              "name": "Edit FG \u2014 Paired FG stock setting",
+              "name": "Edit FG — Paired FG stock setting",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -13001,13 +13001,13 @@
               "response": []
             }
           ],
-          "description": "Inventory Finish Goods \u2014 CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."
+          "description": "Inventory Finish Goods — CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."
         },
         {
           "name": "FG Master",
           "item": [
             {
-              "name": "Master \u2014 Sizes",
+              "name": "Master — Sizes",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13032,7 +13032,7 @@
               }
             },
             {
-              "name": "Master \u2014 FG Categories",
+              "name": "Master — FG Categories",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13057,7 +13057,7 @@
               }
             },
             {
-              "name": "Master \u2014 Units",
+              "name": "Master — Units",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13251,7 +13251,7 @@
                         "{{rm_slug}}"
                       ]
                     },
-                    "description": "Enqueue manual resync satu RM ke Google Sheet. Requires `inventory:rm:write`. Returns 202 queued.\n\n**Env vars diperlukan:** RM_SHEET_SYNC_ENABLED=true, GOOGLE_RM_SHEET_ID, GOOGLE_RM_TAB_NAME\n\nAction ditentukan dari `deleted_at`: null \u2192 upsert, not-null \u2192 delete."
+                    "description": "Enqueue manual resync satu RM ke Google Sheet. Requires `inventory:rm:write`. Returns 202 queued.\n\n**Env vars diperlukan:** RM_SHEET_SYNC_ENABLED=true, GOOGLE_RM_SHEET_ID, GOOGLE_RM_TAB_NAME\n\nAction ditentukan dari `deleted_at`: null → upsert, not-null → delete."
                   }
                 },
                 {
@@ -13471,7 +13471,7 @@
               }
             },
             {
-              "name": "List RM \u2014 Search",
+              "name": "List RM — Search",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13510,7 +13510,7 @@
               }
             },
             {
-              "name": "List RM \u2014 Filter Category / Unit / Supplier",
+              "name": "List RM — Filter Category / Unit / Supplier",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13559,7 +13559,7 @@
               }
             },
             {
-              "name": "List RM \u2014 Trash",
+              "name": "List RM — Trash",
               "request": {
                 "method": "GET",
                 "header": [
@@ -13640,11 +13640,11 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string \u2014 BE auto getOrCreate.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation. Limit (rm-supplier-limit BR1, BR7): at most 5 supplier rows, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
+                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string — BE auto getOrCreate.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation. Limit (rm-supplier-limit BR1, BR7): at most 5 supplier rows, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
               }
             },
             {
-              "name": "Create RM \u2014 Inline Supplier",
+              "name": "Create RM — Inline Supplier",
               "request": {
                 "method": "POST",
                 "header": [
@@ -13678,7 +13678,7 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug \u2014 idempoten jika nama sama dipanggil ulang.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "Create RM dengan inline-create supplier baru (via objek supplier). unit dan raw_mat_category juga auto-create jika belum ada. BE upsert supplier by slug — idempoten jika nama sama dipanggil ulang.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
               }
             },
             {
@@ -13879,7 +13879,7 @@
                         "stock?page=1&take=25"
                       ]
                     },
-                    "description": "List stok pivot RM per lokasi (paginated). Requires `inventory:rm:read`. Query: search, location_id, page, take, sortBy (barcode|name|updated_at \u2014 'total' TIDAK sortable, computed pivot value), sortOrder."
+                    "description": "List stok pivot RM per lokasi (paginated). Requires `inventory:rm:read`. Query: search, location_id, page, take, sortBy (barcode|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
                   }
                 },
                 {
@@ -14054,7 +14054,7 @@
           "description": "Master thin-selectors (read-only) untuk field di form RM. unit shared dengan FG, rm-category baru. Inline-create terjadi di RM service bukan endpoint ini.",
           "item": [
             {
-              "name": "Master \u2014 Units",
+              "name": "Master — Units",
               "request": {
                 "method": "GET",
                 "header": [
@@ -14095,7 +14095,7 @@
               }
             },
             {
-              "name": "Master \u2014 RM Categories",
+              "name": "Master — RM Categories",
               "request": {
                 "method": "GET",
                 "header": [
@@ -14796,7 +14796,7 @@
           ]
         }
       ],
-      "description": "Modul Inventory \u2014 Finish Goods (CRUD + master selectors)"
+      "description": "Modul Inventory — Finish Goods (CRUD + master selectors)"
     },
     {
       "name": "Purchase",
@@ -16433,12 +16433,12 @@
                     }
                   }
                 },
-                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1\u2013500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
+                "description": "Batalkan status PAID pada payment term secara transaksional. Requires purchase:po:{category}:pay. Body strict; reason 1–500 karakter. Returns 200, 400, 403, 404, 409, or 422 (DRAFT domain rule)."
               },
               "response": []
             },
             {
-              "name": "Candidates \u2014 Legacy Combined",
+              "name": "Candidates — Legacy Combined",
               "event": [
                 {
                   "listen": "test",
@@ -16492,7 +16492,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Fragrance",
+              "name": "Candidates — Fragrance",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16531,7 +16531,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 General Local",
+              "name": "Candidates — General Local",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16571,7 +16571,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 General Import",
+              "name": "Candidates — General Import",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16611,7 +16611,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Legacy Supplier Compare",
+              "name": "Candidates — Legacy Supplier Compare",
               "event": [
                 {
                   "listen": "test",
@@ -16657,7 +16657,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Fragrance Supplier Compare (Scoped)",
+              "name": "Candidates — Fragrance Supplier Compare (Scoped)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -16688,7 +16688,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Add Fragrance to Draft (Scoped)",
+              "name": "Candidates — Add Fragrance to Draft (Scoped)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -16739,7 +16739,7 @@
               ]
             },
             {
-              "name": "Candidates \u2014 Approve Work Order (Scoped)",
+              "name": "Candidates — Approve Work Order (Scoped)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -16791,7 +16791,7 @@
               ]
             },
             {
-              "name": "Candidates \u2014 Bulk Approve Work Orders (Fragrance)",
+              "name": "Candidates — Bulk Approve Work Orders (Fragrance)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -16822,7 +16822,7 @@
                     "approve-bulk"
                   ]
                 },
-                "description": "Requires purchase:po:fragrance:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "description": "Requires purchase:po:fragrance:candidate-approve. 1–100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
@@ -16836,7 +16836,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Bulk Approve Work Orders (General Local)",
+              "name": "Candidates — Bulk Approve Work Orders (General Local)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -16868,7 +16868,7 @@
                     "approve-bulk"
                   ]
                 },
-                "description": "Requires purchase:po:local:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "description": "Requires purchase:po:local:candidate-approve. 1–100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
@@ -16882,7 +16882,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Bulk Approve Work Orders (General Import)",
+              "name": "Candidates — Bulk Approve Work Orders (General Import)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -16914,7 +16914,7 @@
                     "approve-bulk"
                   ]
                 },
-                "description": "Requires purchase:po:import:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "description": "Requires purchase:po:import:candidate-approve. 1–100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
@@ -16928,7 +16928,7 @@
               "response": []
             },
             {
-              "name": "Candidates \u2014 Save Correction (Scoped)",
+              "name": "Candidates — Save Correction (Scoped)",
               "request": {
                 "method": "PUT",
                 "header": [
@@ -16979,7 +16979,7 @@
               ]
             },
             {
-              "name": "Candidates \u2014 Approvers (General Import)",
+              "name": "Candidates — Approvers (General Import)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -17018,7 +17018,7 @@
               }
             },
             {
-              "name": "Candidates \u2014 Approvers (General Local)",
+              "name": "Candidates — Approvers (General Local)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -17057,7 +17057,7 @@
               }
             },
             {
-              "name": "Candidates \u2014 Approvers (Fragrance)",
+              "name": "Candidates — Approvers (Fragrance)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -18607,7 +18607,7 @@
                     }
                   ]
                 },
-                "description": "Approver revoke (DIRILIS \u2192 DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
               }
             }
           ]
@@ -21160,7 +21160,7 @@
                 "token"
               ]
             },
-            "description": "Called by the satellite server only. Basic auth = base64(client code:SSO secret). Returns id_token (ES256) and an opaque access_token that no ERP route accepts (RFC 6749 \u00a75.1). OAuth errors: invalid_client 401, invalid_grant 400, unsupported_grant_type 400, temporarily_unavailable 503. Cache-Control: no-store."
+            "description": "Called by the satellite server only. Basic auth = base64(client code:SSO secret). Returns id_token (ES256) and an opaque access_token that no ERP route accepts (RFC 6749 §5.1). OAuth errors: invalid_client 401, invalid_grant 400, unsupported_grant_type 400, temporarily_unavailable 503. Cache-Control: no-store."
           }
         }
       ]
@@ -21585,7 +21585,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\"\n  ]\n}",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"supplier_code\",\n    \"unit_price\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -21626,7 +21626,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\"\n  ]\n}",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"supplier_code\",\n    \"unit_price\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -21669,7 +21669,8 @@
                       "src": ""
                     }
                   ]
-                }
+                },
+                "description": "CSV columns (FG, S2B): SKU, NAME, CATEGORY, UNIT, STATUS, SIZE, GENDER, OTHERS, DESCRIPTION, PLAN PURCHASE, SUPPLIER, SUPPLIER NAME, PRICE, CURRENCY, MOQ, LEAD TIME. Purchase columns are optional. SUPPLIER is the supplier code of the preferred row; SUPPLIER NAME is information only. Blank supplier cells keep the supplier rows. PRICE and MOQ use '.' as the decimal point, no ','. Spec: docs/modules/item/purchase-csv/api.md."
               }
             },
             {
@@ -22148,7 +22149,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\"\n  ]\n}",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"supplier_code\",\n    \"unit_price\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -22189,7 +22190,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\"\n  ]\n}",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {},\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"supplier_code\",\n    \"unit_price\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -22232,7 +22233,8 @@
                       "src": ""
                     }
                   ]
-                }
+                },
+                "description": "CSV columns (RM, S2B): SKU, NAME, CATEGORY, UNIT, STATUS, MIN STOCK, OTHERS, DESCRIPTION, SUPPLIER, SUPPLIER NAME, PRICE, CURRENCY, MOQ, LEAD TIME. Purchase columns are optional. SUPPLIER is the supplier code of the preferred row; SUPPLIER NAME is information only. Blank supplier cells keep the supplier rows. PRICE and MOQ use '.' as the decimal point, no ','. Spec: docs/modules/item/purchase-csv/api.md."
               }
             },
             {

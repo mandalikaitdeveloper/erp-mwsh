@@ -2,11 +2,22 @@ import type { Prisma } from "@prisma/client";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 import { findOrCreateItemCategories } from "../../category/category.service.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
+import { noSupplierAccess, type SupplierReadAccess } from "../../shared/item-supplier.shared.js";
 import { classifyImportRow, SKU_TAKEN_MESSAGE } from "../import-classify.shared.js";
+import { purchaseRowError } from "../import-purchase.shared.js";
 import type { ItemImportMode, ItemImportRecord } from "../import.schema.js";
+import {
+    lockBatchSuppliers,
+    readStoredPurchases,
+    writeSupplierLinks,
+    type LockedSupplier,
+    type StoredItemPurchase,
+    type SupplierLink,
+} from "./bulk.purchase.shared.js";
 
 // One batch of at most 500 rows = one transaction with a fixed number of statements (D09, D14).
-// The caller owns the transaction. Lock, classify, find-or-create the masters, insert, update.
+// The caller owns the transaction. Lock the suppliers and the items, check the purchase rules with the locked
+// state (S2B, N9), find-or-create the masters, insert, update, and write the supplier rows.
 
 export const IMPORT_BATCH_SIZE = 500;
 
@@ -39,12 +50,38 @@ const findOrCreateSizes = async (tx: Prisma.TransactionClient, sizes: number[]):
     return new Map(rows.map((row) => [row.size, row.id]));
 };
 
+// S2B: the supplier code of a row, in upper case: the supplier master stores its codes so (supplier.service.ts:118).
+const supplierCodeOf = (record: ItemImportRecord): string | undefined => record.purchase?.supplier_code.toUpperCase();
+
+// S2B step 6: the supplier row of each written SKU with SUPPLIER. A blank file currency keeps the stored currency
+// of an existing row, and gives a new row the supplier currency (BR5).
+const supplierLinksOf = (
+    written: Prepared[],
+    suppliers: Map<string, LockedSupplier>,
+    stored: Map<string, StoredItemPurchase>,
+): SupplierLink[] =>
+    written.flatMap((item) => {
+        const code = supplierCodeOf(item.record);
+        const supplier = code === undefined ? undefined : suppliers.get(code);
+        if (!item.record.purchase || supplier === undefined) return [];
+        const current = stored.get(item.id)?.suppliers.find((entry) => entry.supplier_id === supplier.id);
+        return [{
+            item_id: item.id,
+            supplier_id: supplier.id,
+            unit_price: item.record.purchase.unit_price,
+            currency: item.record.purchase.currency ?? current?.currency ?? supplier.currency,
+            min_buy: item.record.purchase.min_buy,
+            lead_time: item.record.purchase.lead_time,
+        }];
+    });
+
 export const bulkUpsertItemBatch = async (
     tx: Prisma.TransactionClient,
     type: ItemTypeValue,
     rows: ItemImportBatchRow[],
     actorEmail: string,
     mode: ItemImportMode = "update",
+    access: SupplierReadAccess = noSupplierAccess,
 ): Promise<ItemImportBatchOutcome> => {
     const errors: ItemImportRowError[] = [];
     const seen = new Set<string>();
@@ -59,13 +96,27 @@ export const bulkUpsertItemBatch = async (
     }
     if (unique.length === 0) return { created: 0, updated: 0, restored: 0, skipped: 0, errors };
 
+    // S2B step 1 (N9): the suppliers of the batch are locked before the items (the order of the supplier writers).
+    const codes = unique.flatMap((item) => {
+        const code = supplierCodeOf(item.record);
+        return code === undefined ? [] : [code];
+    });
+    const suppliers = await lockBatchSuppliers(tx, [...new Set(codes)]);
+
     // 1. Lock the existing items of the batch in id order, so two runs never wait on each other in a cycle.
     const locked = await tx.$queryRaw<LockedItem[]>`
         SELECT id, sku, type::text AS type, deleted_at FROM items
         WHERE sku = ANY(${unique.map((item) => item.record.sku)}::text[]) ORDER BY id FOR UPDATE`;
     const lockedBySku = new Map(locked.map((item) => [item.sku, item]));
 
-    // 2. Classify again: the state can differ from the preview.
+    // S2B step 3: the setting and the supplier rows of the locked items. Read only when a row needs them (a SUPPLIER
+    // cell, or PLAN PURCHASE `FALSE`), so a file without purchase cells keeps its statement count (D09, N4).
+    const needsStored = unique.some((item) => item.record.purchase || item.record.plan_purchase === false);
+    const stored = needsStored
+        ? await readStoredPurchases(tx, locked.map((item) => item.id))
+        : new Map<string, StoredItemPurchase>();
+
+    // 2. Classify again: the state can differ from the preview. S2B step 4: BR3, BR8, BR7, BR6 with the locked state.
     const toCreate: Prepared[] = [];
     const toUpdate: Prepared[] = [];
     let restored = 0;
@@ -75,8 +126,22 @@ export const bulkUpsertItemBatch = async (
         const classified = classifyImportRow(type, existing);
         if (classified.result === "error") {
             errors.push({ row: item.row, sku: item.record.sku, message: classified.message });
-        } else if (mode === "skip" && classified.result !== "create") {
+            continue;
+        }
+        if (mode === "skip" && classified.result !== "create") {
             skipped += 1;
+            continue;
+        }
+        const code = supplierCodeOf(item.record);
+        const purchaseError = purchaseRowError({
+            type,
+            record: item.record,
+            supplier: code === undefined ? undefined : suppliers.get(code),
+            item: existing ? stored.get(existing.id) : undefined,
+            access,
+        });
+        if (purchaseError !== null) {
+            errors.push({ row: item.row, sku: item.record.sku, message: purchaseError });
         } else if (classified.result === "create") {
             toCreate.push({ ...item, id: crypto.randomUUID() });
         } else {
@@ -106,30 +171,35 @@ export const bulkUpsertItemBatch = async (
         genders: list.map((item) => item.record.gender),
         minStocks: list.map((item) => item.record.min_stock),
         others: list.map((item) => item.record.is_others),
+        planPurchases: list.map((item) => item.record.plan_purchase ?? null),
     });
 
     // 4. One insert. A SKU that a parallel writer took after the lock is not returned: a row error, not a lost write.
     let created = 0;
+    const written: Prepared[] = [...toUpdate];
     if (toCreate.length > 0) {
         const c = columns(toCreate);
         const inserted = await tx.$queryRaw<Array<{ sku: string }>>`
-            INSERT INTO items (id, sku, type, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, version, updated_by, created_at, updated_at)
-            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.description, t.size_id, t.gender::"GENDER", t.min_stock, COALESCE(t.is_others, false), 1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
-            FROM unnest(${c.ids}::text[], ${c.skus}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[])
-                AS t(id, sku, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others)
+            INSERT INTO items (id, sku, type, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, plan_purchase, version, updated_by, created_at, updated_at)
+            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.description, t.size_id, t.gender::"GENDER", t.min_stock, COALESCE(t.is_others, false), COALESCE(t.plan_purchase, false), 1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+            FROM unnest(${c.ids}::text[], ${c.skus}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
+                AS t(id, sku, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, plan_purchase)
             ON CONFLICT (sku) DO NOTHING
             RETURNING sku`;
         const insertedSkus = new Set(inserted.map((row) => row.sku));
         created = insertedSkus.size;
         for (const item of toCreate) {
-            if (insertedSkus.has(item.record.sku)) continue;
+            if (insertedSkus.has(item.record.sku)) {
+                written.push(item);
+                continue;
+            }
             // The SKU appeared after the lock. Skip mode leaves it alone; update mode reports it.
             if (mode === "skip") skipped += 1;
             else errors.push({ row: item.row, sku: item.record.sku, message: SKU_TAKEN_MESSAGE });
         }
     }
 
-    // 5. One update for the update and the restore rows. `type` and `sku` never change (BR1).
+    // 5. One update for the update and the restore rows. `type` and `sku` never change (BR1). A blank setting keeps the stored one (BR7).
     let updated = 0;
     if (toUpdate.length > 0) {
         const c = columns(toUpdate);
@@ -138,12 +208,16 @@ export const bulkUpsertItemBatch = async (
                 name = t.name, category_id = t.category_id, unit_id = t.unit_id, status = t.status::"ItemStatus",
                 description = t.description, size_id = t.size_id, gender = t.gender::"GENDER",
                 min_stock = t.min_stock, is_others = COALESCE(t.is_others, i.is_others),
+                plan_purchase = COALESCE(t.plan_purchase, i.plan_purchase),
                 deleted_at = NULL, version = i.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM unnest(${c.ids}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[])
-                AS t(id, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others)
+            FROM unnest(${c.ids}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
+                AS t(id, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, plan_purchase)
             WHERE i.id = t.id`;
         updated = toUpdate.length - restored;
     }
+
+    // 6. The supplier rows of the written SKUs (S2B step 6).
+    await writeSupplierLinks(tx, supplierLinksOf(written, suppliers, stored));
 
     errors.sort((a, b) => a.row - b.row);
     return { created, updated, restored, skipped, errors };

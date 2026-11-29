@@ -30,9 +30,10 @@ type RowInput = {
     is_preferred?: boolean;
 };
 
-const tokens: Record<"rmDelete" | "fgRead" | "supplierDelete", string> = {
+const tokens: Record<"rmDelete" | "fgRead" | "fgSupplierRead" | "supplierDelete", string> = {
     rmDelete: "",
     fgRead: "",
+    fgSupplierRead: "",
     supplierDelete: "",
 };
 
@@ -47,7 +48,8 @@ const itemRequest = (type: Type, method: string, path: string, token: string) =>
 const supplierRequest = (method: string, path: string, token: string) =>
     app.request(`/api/app/suppliers${path}`, { method, headers: auth(token) });
 
-const row = (supplier_slug: string, unit_price = 85_000): RowInput => ({ supplier_slug, unit_price, currency: "IDR" });
+// N6: a fixture list holds one preferred row; a row defaults to preferred.
+const row = (supplier_slug: string, unit_price = 85_000): RowInput => ({ supplier_slug, unit_price, currency: "IDR", is_preferred: true });
 
 const seedFg = (sku: string, suppliers: RowInput[]) =>
     createItem(
@@ -83,6 +85,7 @@ async function cleanup(): Promise<void> {
 beforeAll(async () => {
     tokens.rmDelete = await mint(["item:rm:read", "item:rm:delete"], ACTOR);
     tokens.fgRead = await mint(["item:fg:read"], ACTOR);
+    tokens.fgSupplierRead = await mint(["item:fg:read", "supplier:read"], ACTOR);
     tokens.supplierDelete = await mint(["supplier:delete"], ACTOR);
 });
 
@@ -94,7 +97,7 @@ afterAll(cleanup);
 
 describe("item supplier rows follow their item (AC25, BR14)", () => {
     test("AC25: Trash and restore keep the 2 supplier rows; a permanent delete removes them", async () => {
-        const item = await seedRm(`${PREFIX}BTL-30`, [row(KACA_SLUG), row(BOTOL_SLUG, 91_000)]);
+        const item = await seedRm(`${PREFIX}BTL-30`, [row(KACA_SLUG), { ...row(BOTOL_SLUG, 91_000), is_preferred: false }]);
         expect(await supplierRows(item.id)).toBe(2);
 
         expect((await itemRequest("RM", "DELETE", `/${item.id}`, tokens.rmDelete)).status).toBe(200);
@@ -132,26 +135,36 @@ describe("supplier Clean Trash with item supplier rows (AC26, BR14)", () => {
     });
 });
 
-describe("FG item export with supplier rows (AC28, BR16)", () => {
-    test("AC28: the columns are the slice 1 columns and the file imports again without a row error", async () => {
+describe("FG item export with supplier rows (AC28 S2B, BR16)", () => {
+    test("AC28: the export holds the S2B columns with the preferred supplier cells, and the file imports again without a row error", async () => {
         await seedFg(`${PREFIX}GOR-30`, [row(KACA_SLUG)]);
         await seedFg(`${PREFIX}GOR-50`, [row(BOTOL_SLUG, 92_000)]);
 
         const exported = await app.request(itemUrl("FG", "/report/csv"), {
             method: "POST",
-            headers: json(tokens.fgRead),
+            headers: json(tokens.fgSupplierRead),
             body: JSON.stringify({ scope: "ALL", query: { search: PREFIX, sortBy: "sku", sortOrder: "asc" } }),
         });
 
         expect(exported.status).toBe(200);
         const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await exported.arrayBuffer());
-        expect(text.replace(/^\uFEFF/, "").split("\r\n")[0]!.split(",")).toEqual([...ITEM_CSV_COLUMNS.FG]);
+        const lines = text.replace(/^\uFEFF/, "").split("\r\n");
+        expect(lines[0]!.split(",")).toEqual([...ITEM_CSV_COLUMNS.FG]);
+        expect(lines[1]!.split(",").slice(9)).toEqual([
+            "TRUE",
+            `${PREFIX}SUP-1`,
+            `${PREFIX}PT Kaca Jaya`,
+            "85000",
+            "IDR",
+            "",
+            "",
+        ]);
 
         const form = new FormData();
         form.append("file", new File([text], "fg-items.csv", { type: "text/csv" }));
         const preview = await app.request(itemUrl("FG", "/import/preview"), {
             method: "POST",
-            headers: auth(tokens.fgRead),
+            headers: auth(tokens.fgSupplierRead),
             body: form,
         });
 

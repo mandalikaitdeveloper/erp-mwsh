@@ -26,7 +26,7 @@ const list = async (type: "fg" | "rm", query: string, token = tokens[type]) => {
 };
 const skus = (items: Array<{ sku: string }>) => items.map((item) => item.sku).sort();
 
-type Row = { supplier_slug: string; unit_price: number; currency: "IDR" };
+type Row = { supplier_slug: string; unit_price: number; currency: "IDR"; is_preferred?: boolean };
 type Fg = {
     sku: string; unit: string; category: string; size?: number; gender?: "WOMEN" | "MEN" | "UNISEX"; is_others?: boolean;
     plan_purchase?: boolean; suppliers?: Row[];
@@ -118,7 +118,7 @@ describe("AC29 FG list filters and search (BR27)", () => {
         });
         await seedFg({
             sku: `${PREFIX}S`, unit: PCS, category: `${PREFIX}Parfum`,
-            plan_purchase: true, suppliers: [{ supplier_slug: SUPPLIER_SLUG, unit_price: 1000, currency: "IDR" }],
+            plan_purchase: true, suppliers: [{ supplier_slug: SUPPLIER_SLUG, unit_price: 1000, currency: "IDR", is_preferred: true }],
         });
 
         const withoutSupplierRead = await list("fg", "search=kaca");

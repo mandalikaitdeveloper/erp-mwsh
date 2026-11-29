@@ -7,12 +7,16 @@ import {
 } from "@/features/item/import/import-view";
 
 describe("buildItemImportTemplateCsv (AC14)", () => {
-  it("writes the FG header row in the import column order", () => {
-    expect(buildItemImportTemplateCsv("fg")).toBe("SKU,NAME,CATEGORY,UNIT,STATUS,SIZE,GENDER,OTHERS,DESCRIPTION\n");
+  it("writes the FG header row with the purchase columns after DESCRIPTION (BR1)", () => {
+    expect(buildItemImportTemplateCsv("fg")).toBe(
+      "SKU,NAME,CATEGORY,UNIT,STATUS,SIZE,GENDER,OTHERS,DESCRIPTION,PLAN PURCHASE,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME\n",
+    );
   });
 
-  it("writes the RM header row with MIN STOCK and no SIZE or GENDER", () => {
-    expect(buildItemImportTemplateCsv("rm")).toBe("SKU,NAME,CATEGORY,UNIT,STATUS,MIN STOCK,OTHERS,DESCRIPTION\n");
+  it("writes the RM header row with MIN STOCK, no SIZE or GENDER, and the purchase columns without PLAN PURCHASE (BR1)", () => {
+    expect(buildItemImportTemplateCsv("rm")).toBe(
+      "SKU,NAME,CATEGORY,UNIT,STATUS,MIN STOCK,OTHERS,DESCRIPTION,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME\n",
+    );
   });
 });
 

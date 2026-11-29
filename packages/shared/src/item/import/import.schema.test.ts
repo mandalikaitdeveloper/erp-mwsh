@@ -1,13 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import {
-  ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, decodeItemCsvText, encodeItemCsvText, ItemImportFgRowSchema, ItemImportPreviewResponseSchema, ItemImportRmRowSchema,
-  ItemImportStatusSchema, RequestExecuteItemImportSchema,
+  ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, decodeItemCsvText, encodeItemCsvText, ItemImportFgRowSchema, ItemImportPreviewResponseSchema,
+  ItemImportPreviewRowSchema, ItemImportRmRowSchema, ItemImportStatusSchema, RequestExecuteItemImportSchema,
 } from "./import.schema.ts";
 
-describe("item CSV columns (BR11)", () => {
-  test("one column set per type", () => {
-    expect(ITEM_CSV_COLUMNS.FG).toEqual(["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION"]);
-    expect(ITEM_CSV_COLUMNS.RM).toEqual(["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION"]);
+describe("item CSV columns (BR11, S2B BR1)", () => {
+  test("one column set per type; the purchase columns come after the slice 1 columns", () => {
+    expect(ITEM_CSV_COLUMNS.FG).toEqual([
+      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION",
+      "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+    ]);
+    expect(ITEM_CSV_COLUMNS.RM).toEqual([
+      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION",
+      "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+    ]);
   });
 });
 
@@ -36,8 +42,132 @@ describe("item import rows", () => {
   });
 });
 
+describe("item import purchase columns (S2B BR1, BR3, BR5, BR7)", () => {
+  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "", DESCRIPTION: "" };
+  const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "", DESCRIPTION: "" };
+  const withSupplier = (extra: Record<string, unknown>) => ({ ...rm, SUPPLIER: "KJ-01", ...extra });
+  const messagesOf = (input: Record<string, unknown>): string[] => {
+    const result = ItemImportRmRowSchema.safeParse(input);
+    return result.success ? [] : result.error.issues.map((issue) => issue.message);
+  };
+
+  test("BR1: every purchase column is optional, so a slice 1 file imports as before", () => {
+    expect(ItemImportFgRowSchema.safeParse(fg).success).toBe(true);
+    expect(ItemImportRmRowSchema.safeParse(rm).success).toBe(true);
+  });
+  test("BR1: blank purchase cells parse to no value", () => {
+    const blank = { SUPPLIER: "", "SUPPLIER NAME": "", PRICE: "", CURRENCY: "", MOQ: "", "LEAD TIME": "" };
+    const parsed = ItemImportRmRowSchema.parse({ ...rm, ...blank });
+    expect(parsed.SUPPLIER).toBeUndefined();
+    expect(parsed.PRICE).toBeUndefined();
+    expect(parsed.CURRENCY).toBeUndefined();
+    expect(parsed.MOQ).toBeUndefined();
+    expect(parsed["LEAD TIME"]).toBeUndefined();
+    expect(ItemImportFgRowSchema.parse({ ...fg, ...blank, "PLAN PURCHASE": "" })["PLAN PURCHASE"]).toBeUndefined();
+  });
+  test("BR3, BR5: a full supplier row parses; CURRENCY is upper-cased; SUPPLIER NAME is ignored but bounded", () => {
+    const parsed = ItemImportRmRowSchema.parse(withSupplier({
+      "SUPPLIER NAME": "PT Kaca Jaya", PRICE: "2500.5", CURRENCY: "usd", MOQ: "12.25", "LEAD TIME": "7",
+    }));
+    expect(parsed).toMatchObject({ SUPPLIER: "KJ-01", PRICE: 2500.5, CURRENCY: "USD", MOQ: 12.25, "LEAD TIME": 7 });
+    expect(messagesOf(withSupplier({ PRICE: "1", "SUPPLIER NAME": "x".repeat(101) }))).toContain("SUPPLIER NAME tidak boleh lebih dari 100 karakter");
+  });
+  test("AC8: five rows with SUPPLIER KJ-01 (the fifth with SUPPLIER blank) are each a row error", () => {
+    const rows: Array<{ input: Record<string, unknown>; message?: string }> = [
+      { input: withSupplier({ PRICE: "" }), message: "PRICE wajib diisi" },
+      { input: withSupplier({ PRICE: "12.34567" }), message: "Maksimal 4 angka desimal" },
+      { input: withSupplier({ PRICE: "100", "LEAD TIME": "0" }) },
+      { input: withSupplier({ PRICE: "2.500,5" }), message: "Gunakan titik untuk desimal, tanpa pemisah ribuan" },
+      { input: { ...rm, SUPPLIER: "", PRICE: "100" }, message: "Kolom pembelian butuh SUPPLIER" },
+    ];
+    expect(rows).toHaveLength(5);
+    for (const { input, message } of rows) {
+      const messages = messagesOf(input);
+      expect(messages.length).toBeGreaterThan(0);
+      if (message) expect(messages).toContain(message);
+    }
+  });
+  test("BR5, user Q10: PRICE and MOQ refuse a comma, also the thousands comma that sanitizeNumber would drop", () => {
+    const message = "Gunakan titik untuk desimal, tanpa pemisah ribuan";
+    expect(messagesOf(withSupplier({ PRICE: "1,580" }))).toContain(message);
+    expect(messagesOf(withSupplier({ PRICE: "1,5" }))).toContain(message);
+    expect(messagesOf(withSupplier({ PRICE: "1", MOQ: "1.000,5" }))).toContain(message);
+    expect(messagesOf(withSupplier({ PRICE: "1", MOQ: "1,5" }))).toContain(message);
+  });
+  test("BR5: the export writes a 4 decimal price and a 2 decimal MOQ; both import again", () => {
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "2.125", MOQ: "0.5" })).success).toBe(true);
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "0.0035", MOQ: "0" })).success).toBe(true);
+    expect(messagesOf(withSupplier({ PRICE: "1", MOQ: "1.255" }))).toContain("Maksimal 2 angka desimal");
+    expect(messagesOf(withSupplier({ PRICE: "1", MOQ: "1000000001" }))).toContain("MOQ maksimal 1.000.000.000");
+  });
+  test("BR5: a text that is not a number is a row error", () => {
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "abc" })).success).toBe(false);
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "1", MOQ: "x" })).success).toBe(false);
+  });
+  test("BR5: LEAD TIME is a whole number from 1 to 36,500", () => {
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "1", "LEAD TIME": "36500" })).success).toBe(true);
+    expect(messagesOf(withSupplier({ PRICE: "1", "LEAD TIME": "36501" }))).toContain("Lead time maksimal 36.500 hari");
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "1", "LEAD TIME": "0" })).success).toBe(false);
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "1", "LEAD TIME": "1.5" })).success).toBe(false);
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "1", "LEAD TIME": "1,5" })).success).toBe(false);
+  });
+  test("BR5: CURRENCY must be a known currency", () => {
+    expect(messagesOf(withSupplier({ PRICE: "1", CURRENCY: "XYZ" }))).toContain("CURRENCY tidak dikenal");
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ PRICE: "1", CURRENCY: " eur " })).success).toBe(true);
+  });
+  test("BR5: PRICE, CURRENCY, MOQ, or LEAD TIME with SUPPLIER blank is a row error", () => {
+    for (const column of ["PRICE", "CURRENCY", "MOQ", "LEAD TIME"] as const) {
+      const value = column === "CURRENCY" ? "USD" : "5";
+      expect(messagesOf({ ...rm, SUPPLIER: "", [column]: value })).toContain("Kolom pembelian butuh SUPPLIER");
+    }
+    expect(ItemImportRmRowSchema.safeParse({ ...rm, SUPPLIER: "", "SUPPLIER NAME": "PT X" }).success).toBe(true);
+  });
+  test("BR3: a SUPPLIER code is at most 15 characters of letters, digits, and a hyphen", () => {
+    expect(messagesOf(withSupplier({ SUPPLIER: "a".repeat(16), PRICE: "1" }))).toContain("SUPPLIER tidak valid");
+    expect(messagesOf(withSupplier({ SUPPLIER: "KJ 01", PRICE: "1" }))).toContain("SUPPLIER tidak valid");
+    expect(ItemImportRmRowSchema.safeParse(withSupplier({ SUPPLIER: "a".repeat(15), PRICE: "1" })).success).toBe(true);
+  });
+  test("BR12, AC23: SUPPLIER and SUPPLIER NAME decode the reversible marker; a code can start with a hyphen", () => {
+    const parsed = ItemImportRmRowSchema.parse(withSupplier({
+      SUPPLIER: encodeItemCsvText("-AB1"), "SUPPLIER NAME": encodeItemCsvText('=HYPERLINK("x")'), PRICE: "1",
+    }));
+    expect(parsed.SUPPLIER).toBe("-AB1");
+    expect(parsed["SUPPLIER NAME"]).toBe('=HYPERLINK("x")');
+  });
+  test("BR7: PLAN PURCHASE takes TRUE or FALSE without case; blank means no value (keep the stored setting)", () => {
+    expect(ItemImportFgRowSchema.parse({ ...fg, "PLAN PURCHASE": "true" })["PLAN PURCHASE"]).toBe(true);
+    expect(ItemImportFgRowSchema.parse({ ...fg, "PLAN PURCHASE": " False " })["PLAN PURCHASE"]).toBe(false);
+    expect(ItemImportFgRowSchema.parse({ ...fg, "PLAN PURCHASE": "" })["PLAN PURCHASE"]).toBeUndefined();
+    const refused = ItemImportFgRowSchema.safeParse({ ...fg, "PLAN PURCHASE": "ya" });
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues.map((issue) => issue.message)).toContain("PLAN PURCHASE harus TRUE atau FALSE");
+  });
+  test("AC2, BR7: an RM row refuses the header PLAN PURCHASE (strict); an FG row accepts it", () => {
+    const refused = ItemImportRmRowSchema.safeParse({ ...rm, "PLAN PURCHASE": "TRUE" });
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues[0]?.code).toBe("unrecognized_keys");
+    expect(ItemImportFgRowSchema.safeParse({ ...fg, "PLAN PURCHASE": "TRUE" }).success).toBe(true);
+  });
+  test("both row schemas stay strict for an unknown column", () => {
+    expect(ItemImportFgRowSchema.safeParse({ ...fg, EXTRA: "1" }).success).toBe(false);
+    expect(ItemImportRmRowSchema.safeParse({ ...rm, EXTRA: "1" }).success).toBe(false);
+  });
+  test("an FG row takes the purchase columns", () => {
+    const parsed = ItemImportFgRowSchema.parse({ ...fg, "PLAN PURCHASE": "TRUE", SUPPLIER: "KJ-01", PRICE: "10", CURRENCY: "IDR", MOQ: "5", "LEAD TIME": "3" });
+    expect(parsed).toMatchObject({ "PLAN PURCHASE": true, SUPPLIER: "KJ-01", PRICE: 10, CURRENCY: "IDR", MOQ: 5, "LEAD TIME": 3 });
+    expect(ItemImportFgRowSchema.safeParse({ ...fg, PRICE: "10" }).success).toBe(false);
+  });
+});
+
 describe("item import preview, execute, and status", () => {
   const id = "11111111-1111-4111-8111-111111111111";
+  test("H06, L212: the preview row takes supplier_code as optional and nullable", () => {
+    const base = { row: 2, sku: "A1", result: "create" as const, errors: [] };
+    expect(ItemImportPreviewRowSchema.parse(base)).toEqual(base);
+    expect(ItemImportPreviewRowSchema.parse({ ...base, supplier_code: null }).supplier_code).toBeNull();
+    expect(ItemImportPreviewRowSchema.parse({ ...base, supplier_code: "KJ-01" }).supplier_code).toBe("KJ-01");
+    expect(ItemImportPreviewRowSchema.safeParse({ ...base, supplier_code: 1 }).success).toBe(false);
+  });
   test("preview response", () => {
     const parsed = ItemImportPreviewResponseSchema.parse({
       import_id: id, total: 2, create: 1, update: 0, restore: 0, invalid: 1,
@@ -70,6 +200,13 @@ describe("reversible CSV text marker (BR11, AB4)", () => {
       const encoded = encodeItemCsvText(value);
       expect(encoded).toBe(ITEM_CSV_TEXT_MARKER + value);
       expect(encoded.startsWith("'")).toBe(true);
+      expect(decodeItemCsvText(encoded)).toBe(value);
+    }
+  });
+  test("encode marks text that starts with a full-width formula character, and decode undoes it", () => {
+    for (const value of ["＝SUM(A1)", "＋1", "－1", "＠x", " ＝1"]) {
+      const encoded = encodeItemCsvText(value);
+      expect(encoded).toBe(ITEM_CSV_TEXT_MARKER + value);
       expect(decodeItemCsvText(encoded)).toBe(value);
     }
   });

@@ -8,11 +8,12 @@ import type {
     RequestUpdateRmItemDTO,
     ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
+import { ITEM_PREFERRED_REQUIRED_MESSAGE } from "@erp/shared/item/item-supplier.schema";
 import type { PaginatedResponse } from "@erp/shared/types";
 import prisma from "../../../../config/prisma.js";
-import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.js";
-import { isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
+import { isPrismaCheckViolationOn, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { findOrCreateItemCategory } from "../category/category.service.js";
 import {
@@ -22,6 +23,7 @@ import {
     ITEM_SUPPLIER_INCLUDE,
     mapItemSuppliers,
     mapReadableSuppliers,
+    PREFERRED_CONSTRAINT,
     readableSupplierKinds,
     replaceItemSuppliers,
     resolveItemSuppliers,
@@ -119,6 +121,13 @@ const rethrowSkuTaken = (error: unknown): never => {
     if (isPrismaUniqueErrorOn(error, "sku")) throw skuTaken();
     throw error;
 };
+
+// N5: the deferred trigger refuses a supplier list without a preferred row at commit. The contract
+// refuses the same input first, so this answer covers only a writer that bypasses the contract (E03).
+const preferredRequiredError = () =>
+    new ValidationError("Validasi gagal", [
+        { code: "custom", path: ["suppliers"], message: ITEM_PREFERRED_REQUIRED_MESSAGE },
+    ]);
 
 export const buildWhere = (
     type: ItemTypeValue,
@@ -282,6 +291,7 @@ export const createItem = async (
         }));
         return mapItemDetail(row, access);
     } catch (error) {
+        if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
         return rethrowSkuTaken(error);
     }
 };
@@ -341,6 +351,7 @@ export const updateItem = async (
         });
         return mapItemDetail(row, access);
     } catch (error) {
+        if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
         return rethrowSkuTaken(error);
     }
 };

@@ -14,7 +14,7 @@ import {
 } from "@/features/item/rm/use.rm";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
-import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
+import { ITEM_PREFERRED_REQUIRED_MESSAGE, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -657,6 +657,43 @@ describe("S2 step Pembelian (DS-F05, DS-O06, BR2, BR6, BR8)", () => {
 
     expect(screen.queryByText("Pilih supplier...")).toBeNull();
     expect(screen.getByRole("button", { name: "Supplier 1" }).textContent).toContain("PT Baru Kemasan");
+  });
+});
+
+describe("S2B supplier Utama card rule (AC16, AC17, BR9)", () => {
+  it("marks the first added supplier card as Utama (AC17)", async () => {
+    renderEditItem({ plan_purchase: true });
+    await goToPembelian();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Supplier" }));
+
+    expect(screen.getByRole("switch", { name: "Utama supplier 1" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("moves Utama to the first remaining card when the Utama card is removed (AC17)", async () => {
+    renderEditItem({
+      plan_purchase: true,
+      suppliers: [KACA_LINK, { ...KACA_LINK, supplier_slug: "aroma-prima", supplier_name: "Aroma Prima", is_preferred: false }],
+    });
+    await goToPembelian();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Hapus Supplier" })[0] as HTMLElement);
+
+    expect(screen.getByText("Supplier (1/5)")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Utama supplier 1" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows the Utama message on the Pembelian section when the server refuses the rows (AC16)", async () => {
+    state.update.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", {
+      details: [{ path: ["suppliers"], message: ITEM_PREFERRED_REQUIRED_MESSAGE }],
+    }));
+    renderEditItem({ plan_purchase: true, suppliers: [KACA_LINK] });
+    await goToPembelian();
+    await goTinjau();
+
+    save();
+
+    expect(await screen.findByText("Pilih satu supplier utama")).toBeTruthy();
   });
 });
 

@@ -211,6 +211,25 @@ describe("RM item routes: create", () => {
 });
 
 describe("RM item routes: update", () => {
+    test("L6: a create with 2 supplier rows and no preferred row answers 422 on suppliers, and stores no item", async () => {
+        const sku = `${PREFIX}NOPREF`;
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.rmWrite),
+            body: JSON.stringify(rmBody(sku, {
+                suppliers: [
+                    { supplier_slug: "irr-kj-01", unit_price: 2500, currency: "IDR", is_preferred: false },
+                    { supplier_slug: "irr-ap-01", unit_price: 900, currency: "IDR", is_preferred: false },
+                ],
+            })),
+        });
+
+        expect(response.status).toBe(422);
+        const body = (await response.json()) as { details: Array<{ path: string[]; message: string }> };
+        expect(body.details).toContainEqual(expect.objectContaining({ path: ["suppliers"], message: "Pilih satu supplier utama" }));
+        expect(await prisma.item.count({ where: { sku } })).toBe(0);
+    });
+
     test("AC20 updates an RM item and writes one UPDATE row with the old and new values", async () => {
         const rm = await seedRm(`${PREFIX}BTL-1`, { min_stock: 4 });
 

@@ -7,7 +7,7 @@ import prisma from "../../../config/prisma.js";
 import { logActivityFor } from "../../../lib/activity-logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { activityDescriptionBudget, describeItemUpdate } from "../../../modules/application/item/shared/item-log.shared.js";
-import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { createItem, updateItem } from "../../../modules/application/item/shared/item.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
@@ -76,7 +76,9 @@ const rmEditBody = (version: number, overrides: Record<string, unknown> = {}) =>
 
 type Row = RowInput & ({ supplier_slug: string } | { supplier: NonNullable<RowInput["supplier"]> });
 
-const row = (input: Row): Row => input;
+// N6: a fixture list holds one preferred row. A row defaults to preferred; a list with two rows sets
+// `is_preferred: false` on the others.
+const row = (input: Row): Row => ({ is_preferred: true, ...input });
 
 const seedFg = (sku: string, extra: { plan_purchase?: boolean; suppliers?: RowInput[] } = {}) =>
     createItem({ type: "FG", data: { ...fgData(sku), ...extra } }, "seed@test.local");
@@ -480,6 +482,121 @@ describe("D12, D14: version and locks", () => {
     });
 });
 
+describe("BR9: one preferred row per item", () => {
+    test("AC16: an RM edit that sends 2 rows without a preferred row answers 422 and keeps the stored row", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`, {
+            suppliers: [row({ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true })],
+        });
+
+        const response = await send(
+            `rm/${rm.id}`,
+            "PUT",
+            tokens.rmWriter,
+            rmEditBody(rm.version, {
+                suppliers: [
+                    row({ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: false }),
+                    row({ supplier_slug: FRAGRANCE_SLUG, unit_price: 900, currency: "IDR", is_preferred: false }),
+                ],
+            }),
+        );
+
+        expect(response.status).toBe(422);
+        const body = (await response.json()) as { details: Array<{ path: string[]; message: string }> };
+        expect(body.details).toContainEqual(expect.objectContaining({ path: ["suppliers"], message: "Pilih satu supplier utama" }));
+        const rows = await prisma.itemSupplier.findMany({ where: { item_id: rm.id } });
+        expect(rows.map((entry) => ({ preferred: entry.is_preferred, price: Number(entry.unit_price) }))).toEqual([{ preferred: true, price: 2500 }]);
+    });
+
+    test("AC16: an RM edit that sends 1 row without a preferred row answers 422 and keeps the stored row", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`, {
+            suppliers: [row({ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true })],
+        });
+
+        const response = await send(
+            `rm/${rm.id}`,
+            "PUT",
+            tokens.rmWriter,
+            rmEditBody(rm.version, {
+                suppliers: [row({ supplier_slug: GENERAL_SLUG, unit_price: 2600, currency: "IDR", is_preferred: false })],
+            }),
+        );
+
+        expect(response.status).toBe(422);
+        const body = (await response.json()) as { details: Array<{ path: string[]; message: string }> };
+        expect(body.details).toContainEqual(expect.objectContaining({ path: ["suppliers"], message: "Pilih satu supplier utama" }));
+        const rows = await prisma.itemSupplier.findMany({ where: { item_id: rm.id } });
+        expect(rows.map((entry) => ({ preferred: entry.is_preferred, price: Number(entry.unit_price) }))).toEqual([{ preferred: true, price: 2500 }]);
+    });
+
+    test("N5: a create that reaches the trigger without a preferred row answers 422 on suppliers and stores no item", async () => {
+        const sku = `${PREFIX}BTL-40`;
+
+        // The service call bypasses the contract refine, so the deferred trigger refuses the commit.
+        const error = await createItem(
+            {
+                type: "RM",
+                data: { ...rmData(sku), suppliers: [row({ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: false })] },
+            },
+            "seed@test.local",
+        ).then(() => null, (caught: unknown) => caught);
+
+        expect(error).toMatchObject({ statusCode: 422, details: [{ path: ["suppliers"], message: "Pilih satu supplier utama" }] });
+        expect(await prisma.item.count({ where: { sku } })).toBe(0);
+    });
+
+    test("N5: an edit that reaches the trigger without a preferred row answers 422 and keeps the stored rows", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`, {
+            suppliers: [row({ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true })],
+        });
+
+        // The service call bypasses the contract refine, so the deferred trigger refuses the commit.
+        const error = await updateItem(
+            {
+                type: "RM",
+                id: rm.id,
+                data: {
+                    name: `${PREFIX}Botol Kaca`,
+                    category: `${PREFIX}Botol`,
+                    unit: UNIT,
+                    version: rm.version,
+                    suppliers: [row({ supplier_slug: GENERAL_SLUG, unit_price: 2600, currency: "IDR", is_preferred: false })],
+                },
+            },
+            "seed@test.local",
+        ).then(() => null, (caught: unknown) => caught);
+
+        expect(error).toMatchObject({ statusCode: 422, details: [{ path: ["suppliers"], message: "Pilih satu supplier utama" }] });
+        const rows = await prisma.itemSupplier.findMany({ where: { item_id: rm.id } });
+        expect(rows.map((entry) => ({ preferred: entry.is_preferred, price: Number(entry.unit_price) }))).toEqual([{ preferred: true, price: 2500 }]);
+    });
+
+    test("purchase BR7: an RM edit that waits on a supplier trashed meanwhile is refused and writes no row (held-lock race)", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`);
+        const held = await holdLock(async (tx) => {
+            // The other writer moves the general supplier to Trash and commits after the edit starts.
+            await tx.supplier.update({ where: { slug: GENERAL_SLUG }, data: { deleted_at: new Date() } });
+        });
+
+        const pending = send(
+            `rm/${rm.id}`,
+            "PUT",
+            tokens.rmWriter,
+            rmEditBody(rm.version, { suppliers: [row({ supplier_slug: GENERAL_SLUG, unit_price: 2500, currency: "IDR", is_preferred: true })] }),
+        );
+        try {
+            await waitForLockWaiters(1);
+        } finally {
+            await held.release();
+        }
+        const response = await pending;
+
+        expect(response.status).toBe(400);
+        const body = (await response.json()) as { message: string };
+        expect(body.message).toBe("Supplier sudah dihapus, restore dulu via halaman Supplier");
+        expect(await prisma.itemSupplier.count({ where: { item_id: rm.id } })).toBe(0);
+    });
+});
+
 describe("AB6, AC2: an RM item never holds the setting", () => {
     test("AC2: an RM edit that sends plan_purchase true is refused and the item does not change", async () => {
         const rm = await seedRm(`${PREFIX}BTL-30`);
@@ -540,11 +657,11 @@ describe("BR15: activity log", () => {
             ),
         );
         const slugs = [GENERAL_SLUG, ...extra.map((entry) => entry.slug)];
-        const suppliers = slugs.map((slug, index) => row({ supplier_slug: slug, unit_price: 1000 + index, currency: "IDR" }));
+        const suppliers = slugs.map((slug, index) => row({ supplier_slug: slug, unit_price: 1000 + index, currency: "IDR", is_preferred: index === 0 }));
         const fg = await seedFg(`${PREFIX}GOR-51`, { plan_purchase: true, suppliers });
         const changedSlug = slugs[2] as string;
         const edited = suppliers.map((entry, index) =>
-            index === 2 ? row({ supplier_slug: changedSlug, unit_price: 9999, currency: "IDR" }) : entry,
+            index === 2 ? row({ supplier_slug: changedSlug, unit_price: 9999, currency: "IDR", is_preferred: false }) : entry,
         );
 
         const response = await send(`fg/${fg.id}`, "PUT", tokens.fgWriter, editBody(fg.version, { suppliers: edited }));
@@ -579,13 +696,13 @@ describe("BR15: activity log", () => {
             ),
         );
         const slugs = [GENERAL_SLUG, ...extra.map((entry) => entry.slug)];
-        const suppliers = slugs.map((slug, index) => row({ supplier_slug: slug, unit_price: 1000 + index, currency: "IDR" }));
+        const suppliers = slugs.map((slug, index) => row({ supplier_slug: slug, unit_price: 1000 + index, currency: "IDR", is_preferred: index === 0 }));
         const fg = await seedFg(`${PREFIX}GOR-61`, { plan_purchase: true, suppliers });
         const beforeResponse = await detail("fg", fg.id, tokens.fgWriter);
         const before = ((await beforeResponse.json()) as { data: ResponseItemDTO }).data;
         const longDescription = `Catatan panjang ${"x".repeat(120)}`;
         const edited = suppliers.map((entry, index) =>
-            row({ supplier_slug: slugs[index] as string, unit_price: 5000 + index, currency: "IDR" }),
+            row({ supplier_slug: slugs[index] as string, unit_price: 5000 + index, currency: "IDR", is_preferred: index === 0 }),
         );
 
         const response = await send(

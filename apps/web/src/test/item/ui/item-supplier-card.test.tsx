@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ItemSupplierCard } from "@/features/item/components/item-supplier-card";
@@ -55,5 +55,23 @@ describe("ItemSupplierCard price (FA10, ui.md)", () => {
 
     expect(screen.getByLabelText("Harga", { exact: false })).toBeTruthy();
     expect(screen.queryByText(/≈/)).toBeNull();
+  });
+});
+
+describe("ItemSupplierCard Utama toggle (AC17, ui.md, DS-N04)", () => {
+  it("disables the Utama toggle of the Utama card and shows the reason on focus (AC17)", async () => {
+    render(<CardHarness row={{ ...USD_ROW, is_preferred: true }} />);
+    const toggle = screen.getByRole("switch", { name: "Utama supplier 1" }) as HTMLButtonElement;
+
+    expect(toggle.disabled).toBe(true);
+    fireEvent.focus(toggle.parentElement as HTMLElement);
+
+    expect((await screen.findAllByText("Supplier utama wajib ada. Aktifkan Utama di supplier lain untuk memindahkannya.")).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the Utama toggle of another card enabled so it can move Utama (AC17)", () => {
+    render(<CardHarness row={USD_ROW} />);
+
+    expect((screen.getByRole("switch", { name: "Utama supplier 1" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

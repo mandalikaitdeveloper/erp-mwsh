@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ITEM_PREFERRED_REQUIRED_MESSAGE } from "@erp/shared/item/item-supplier.schema";
 import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
 } from "@/features/item/rm/rm-item-form.schema";
@@ -27,10 +28,16 @@ describe("RmItemFormSchema supplier rows", () => {
   });
 
   it("refuses a sixth row with the item limit message (AC6)", () => {
-    const rows = Array.from({ length: 6 }, (_, index) => ({ ...kacaRow, supplier_slug: `supplier-${index}`, is_preferred: false }));
+    const rows = Array.from({ length: 6 }, (_, index) => ({ ...kacaRow, supplier_slug: `supplier-${index}`, is_preferred: index === 0 }));
 
     expect(issueOf({ suppliers: rows })).toEqual([
       { path: ["suppliers"], message: "Maksimal 5 supplier per item" },
+    ]);
+  });
+
+  it("refuses supplier rows without a Utama row with the server message (AC16)", () => {
+    expect(issueOf({ suppliers: [{ ...kacaRow, is_preferred: false }] })).toEqual([
+      { path: ["suppliers"], message: ITEM_PREFERRED_REQUIRED_MESSAGE },
     ]);
   });
 });

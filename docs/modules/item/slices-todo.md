@@ -204,9 +204,11 @@ TODO:
 
 Needs S2. Split from S2 by the user, 2026-11-29.
 
-- [ ] Item import CSV: purchase columns (as RM import `MOQ`, `LEAD TIME`, `SUPPLIER`, `PRICE`, plus currency) and the FG setting column.
-- [ ] Item export CSV and print: the same columns, so an export file imports again (parent BR11).
-- [ ] Neutralize formula cells in the supplier name (purchase README AB5).
+- [x] Item import CSV: purchase columns (as RM import `MOQ`, `LEAD TIME`, `SUPPLIER`, `PRICE`, plus currency) and the FG setting column.
+- [x] Item export CSV and print: the same columns, so an export file imports again (parent BR11).
+- [x] Neutralize formula cells in the supplier name (purchase README AB5).
+
+Done on `feature/item-purchase-csv` ([plan](../../plans/2026-11-29-item-purchase-csv.md), [module docs](purchase-csv/README.md)); also "exactly one preferred supplier row" (S2B BR9).
 
 ### S3 — RM Recommendation reads items (migrate)
 

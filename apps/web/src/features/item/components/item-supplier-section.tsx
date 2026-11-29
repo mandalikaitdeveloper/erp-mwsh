@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ITEM_MAX_SUPPLIERS, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
-import { EMPTY_ITEM_SUPPLIER_ROW, type ItemSupplierFormHost } from "../item-supplier-form";
+import { emptySupplierRow, removeSupplierRow, type ItemSupplierFormHost } from "../item-supplier-form";
 import { useItemSupplierOptions } from "../use-item-supplier-options";
 import { ItemSupplierCard } from "./item-supplier-card";
 
@@ -19,7 +19,7 @@ interface ItemSupplierSectionProps {
 // The form owns the rows (`suppliers`); this component only edits them.
 export function ItemSupplierSection({ canEditSuppliers, loadedSuppliers }: ItemSupplierSectionProps) {
   const form = useFormContext<ItemSupplierFormHost>();
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "suppliers" });
+  const { fields, append } = useFieldArray({ control: form.control, name: "suppliers" });
   const options = useItemSupplierOptions(loadedSuppliers);
 
   const headingId = useId();
@@ -34,7 +34,7 @@ export function ItemSupplierSection({ canEditSuppliers, loadedSuppliers }: ItemS
           <p className="text-xs text-muted-foreground">Harga, mata uang, MOQ, lead time, dan supplier utama.</p>
         </div>
         {canEditSuppliers && (
-          <Button type="button" variant="outline" size="sm" className="h-9 text-xs font-bold" disabled={atLimit} onClick={() => append(EMPTY_ITEM_SUPPLIER_ROW)}>
+          <Button type="button" variant="outline" size="sm" className="h-9 text-xs font-bold" disabled={atLimit} onClick={() => append(emptySupplierRow(fields.length))}>
             <Plus className="size-4" />Tambah Supplier
           </Button>
         )}
@@ -57,7 +57,7 @@ export function ItemSupplierSection({ canEditSuppliers, loadedSuppliers }: ItemS
           index={index}
           options={options}
           readOnly={!canEditSuppliers}
-          onRemove={() => remove(index)}
+          onRemove={() => form.setValue("suppliers", removeSupplierRow(form.getValues("suppliers") ?? [], index), { shouldDirty: true })}
         />
       ))}
     </section>
