@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useForm, type FieldErrors, type UseFormSetError } from "react-hook-form";
+import { useFieldArray, useForm, type FieldErrors, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { Button } from "@/components/ui/button";
@@ -72,6 +72,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
     resolver: zodResolver(FgBuilderFormSchema),
     defaultValues: toFgBuilderFormValues(item),
   });
+  // The field ids of the supplier rows, read only: the Tinjau list keys its rows by them (R2-1).
+  const supplierFields = useFieldArray({ control: form.control, name: "suppliers" }).fields;
   // F-3: an uncertain save keeps the guard on, even with no changed field, so Back asks first (DS-M07, DS-O05).
   const uncertain = outcome.status === "uncertain";
   const guard = useItemPanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
@@ -218,7 +220,12 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
                 <FgBuilderStepPembelian canEditSuppliers={canEditSuppliers} loadedSuppliers={loadedItem?.suppliers} />
               )}
               {step === "tinjau" && (
-                <FgBuilderStepReview values={form.getValues()} loadedSuppliers={loadedItem?.suppliers} onEdit={setStep} />
+                <FgBuilderStepReview
+                  values={form.getValues()}
+                  loadedSuppliers={loadedItem?.suppliers}
+                  supplierKeys={supplierFields.map((field) => field.id)}
+                  onEdit={setStep}
+                />
               )}
             </fieldset>
             {formMessage && <p role="alert" className="text-sm text-destructive">{formMessage}</p>}
