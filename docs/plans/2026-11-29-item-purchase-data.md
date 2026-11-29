@@ -146,4 +146,7 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 | fix | branch r2 | opencode:9inf/deepseek-v4.1-flash-1017 (ctx_d9260540616f) | 6eee0a817 → c8a101868 | act-as prefix budget; src/test/item 498; api gate | 0 | worker report |
 | review-CODE branch | r3 | codex:gpt-6-luna medium (cli) | c8a101868 | delta | APPROVED, 0 open | [code branch r3](../reviews/2026-11-29-item-purchase-code-branch-r3.md) |
 | lesson | – | claude:opus-5-5 | – | lessons.ts check | 0 | L353 (copied old behavior vs rule catalog, fe CODE r1 F1a-2) |
+| baseline | O7 rerun | claude:opus-5-5 (orchestrator, QA) | 6e503b12c | full baseline again after the branch review fixes | 0 (all) | /tmp/item-fg-purchase/verify2.log |
+| fix | lows | deepseek (be 2b56f0656, cb5c010fa), haiku (fe 933626f25, 03d9eedc3) | 6e503b12c → 47cfbb5cb | security F4 supplier Clean Trash 409; fe R2-1 stable keys; scoped tests 802 / 296 + 352; gates | 0 | user rule: no deferred lows |
+| review-CODE branch | r4 | codex:gpt-6-luna medium (cli) | 47cfbb5cb | delta | APPROVED, 0 open | [code branch r4](../reviews/2026-11-29-item-purchase-code-branch-r4.md) |
 
