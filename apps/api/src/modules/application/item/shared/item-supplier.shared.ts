@@ -1,13 +1,11 @@
 import { Prisma } from "@prisma/client";
 import {
-    ITEM_PREFERRED_REQUIRED_MESSAGE,
     type RequestItemSupplierDTO,
     type RequestItemSuppliersDTO,
     type ResponseItemSupplierDTO,
 } from "@erp/shared/item/item-supplier.schema";
 import type { Context } from "hono";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
-import { isPrismaCheckViolationOn } from "../../../../lib/prisma-errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import { buildSupplierCode } from "../../../../lib/supplier-code.js";
 import { hasPerm } from "../../../../lib/validator.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
@@ -243,27 +241,9 @@ export const resolveItemSuppliers = async (
     return { rows, createdSupplierIds, incomingFragranceIds };
 };
 
-const PREFERRED_CONSTRAINT = "item_suppliers_one_preferred_check";
-
-// N5: the deferred trigger runs at COMMIT. adapter-pg then throws the raw DriverAdapterError, not a
-// Prisma error, so the check reads its cause (SQLSTATE 23514) and the constraint prefix of its message.
-const isCommitPreferredViolation = (error: unknown): boolean => {
-    if (typeof error !== "object" || error === null || !("cause" in error)) return false;
-    const cause: unknown = error.cause;
-    if (typeof cause !== "object" || cause === null || !("originalCode" in cause)) return false;
-    return cause.originalCode === "23514"
-        && error instanceof Error
-        && error.message.startsWith(`${PREFERRED_CONSTRAINT}:`);
-};
-
-// N5: the deferred trigger refuses a supplier list without a preferred row at commit. The contract
-// refuses the same input first, so this mapping answers only a writer that bypasses the contract (E03).
-export const mapPreferredViolation = (error: unknown): unknown =>
-    isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT) || isCommitPreferredViolation(error)
-        ? new ValidationError("Validasi gagal", [
-            { code: "custom", path: ["suppliers"], message: ITEM_PREFERRED_REQUIRED_MESSAGE },
-        ])
-        : error;
+// N5: the deferred trigger that requires one preferred row. The services map its violation in their
+// catch blocks (`item.shared.ts`), through `isPrismaCheckViolationOn` (`lib/prisma-errors.ts`).
+export const PREFERRED_CONSTRAINT = "item_suppliers_one_preferred_check";
 
 // BR8, flow step 3: run it after the item row lock, so a fragrance row that commits between the
 // first read and the lock is seen (as `rm.service.ts:213`).

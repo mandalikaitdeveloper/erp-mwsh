@@ -81,4 +81,21 @@ describe("isPrismaCheckViolationOn", () => {
         expect(isPrismaCheckViolationOn(new Error("fg_rm_pair_invariant: x"), "fg_rm_pair_invariant")).toBe(false);
         expect(isPrismaCheckViolationOn(null, "fg_rm_pair_invariant")).toBe(false);
     });
+
+    // A deferred trigger refuses at COMMIT: adapter-pg throws the raw DriverAdapterError, not a Prisma error.
+    const commitViolation = (originalCode: string, message: string) =>
+        new Error(message, { cause: { originalCode } });
+
+    test("is true for a commit-time check_violation whose message starts with the named constraint", () => {
+        expect(isPrismaCheckViolationOn(commitViolation("23514", "item_suppliers_one_preferred_check: item x"), "item_suppliers_one_preferred_check")).toBe(true);
+    });
+
+    test("is false for a commit-time check_violation of another constraint or another SQLSTATE", () => {
+        expect(isPrismaCheckViolationOn(commitViolation("23514", "purchase_order_charge_choice_check: PO x"), "item_suppliers_one_preferred_check")).toBe(false);
+        expect(isPrismaCheckViolationOn(commitViolation("23505", "item_suppliers_one_preferred_check: item x"), "item_suppliers_one_preferred_check")).toBe(false);
+    });
+
+    test("is false for a plain Error that only carries the constraint prefix", () => {
+        expect(isPrismaCheckViolationOn(new Error("item_suppliers_one_preferred_check: item x"), "item_suppliers_one_preferred_check")).toBe(false);
+    });
 });
