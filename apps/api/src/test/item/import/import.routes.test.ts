@@ -28,8 +28,12 @@ const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const url = (type: Type, path: string) => `/api/app/item/${LOWER[type]}/import${path}`;
 
 const cell = (value: string) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
-const csv = (type: Type, rows: string[][]): string =>
-    [ITEM_CSV_COLUMNS[type].join(","), ...rows.map((row) => row.map(cell).join(","))].join("\n");
+// The header has every column of the type (S2B), so each data row is padded with blank cells to the header length.
+const csv = (type: Type, rows: string[][]): string => {
+    const width = ITEM_CSV_COLUMNS[type].length;
+    const padded = rows.map((row) => [...row, ...Array.from({ length: width - row.length }, () => "")]);
+    return [ITEM_CSV_COLUMNS[type].join(","), ...padded.map((row) => row.map(cell).join(","))].join("\n");
+};
 
 // SKU, NAME, CATEGORY, UNIT, STATUS, then the two type columns and DESCRIPTION.
 const rmRow = (sku: string, name = `${PREFIX}Botol`): string[] => [sku, name, `${PREFIX}Cat`, UNIT, "ACTIVE", "5", "FALSE", ""];
@@ -59,6 +63,7 @@ const seed = (type: Type, sku: string, name = `${PREFIX}Seed`) =>
 
 async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
     await prisma.finishGoodSize.deleteMany({ where: { size: SIZE } });
@@ -192,7 +197,10 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
         // `ParseCSV` refuses a record over 100 KiB, so a header of 50,000 characters is the longest kind that reaches the check.
         const longHeader = "Z".repeat(50_000);
         // The data row has one cell per header, or the parser answers "Format CSV tidak valid" before the header check.
-        const response = await upload(type, `${[...ITEM_CSV_COLUMNS[type], longHeader].join(",")}\n${[...row(type, `${PREFIX}A`), "x"].join(",")}`, read());
+        const header = [...ITEM_CSV_COLUMNS[type], longHeader];
+        const sample = row(type, `${PREFIX}A`);
+        const padded = Array.from({ length: header.length }, (_, index) => sample[index] ?? "");
+        const response = await upload(type, `${header.join(",")}\n${padded.join(",")}`, read());
         const text = await response.text();
 
         expect(response.status).toBe(400);
@@ -277,7 +285,7 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
         expect(status).toMatchObject({ state: "completed", total: 2, processed: 2, created: 1, updated: 1, restored: 0, failed: 0 });
     });
 
-    test("AC26: a SKU on rows 2 and 5 makes both rows row errors, and the other rows stay valid", async () => {
+    test("BR24: a SKU on rows 2 and 5 makes both rows row errors, and the other rows stay valid", async () => {
         const content = csv(type, [
             row(type, `${PREFIX}X`),
             row(type, `${PREFIX}A`),
@@ -294,7 +302,7 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
         expect(preview.rows[3]!.errors).toEqual(["SKU duplikat di file (baris 2, 5)"]);
     });
 
-    test("AC26: execute writes none of the rows of a duplicated SKU and the other rows", async () => {
+    test("BR24: execute writes none of the rows of a duplicated SKU and the other rows", async () => {
         const content = csv(type, [row(type, `${PREFIX}X`), row(type, `${PREFIX}A`), row(type, `${PREFIX}X`)]);
         const { import_id } = ItemImportPreviewResponseSchema.parse(await dataOf(await upload(type, content, read())));
         await execute(type, import_id, write());
@@ -383,6 +391,30 @@ describe.each(["FG", "RM"] as const)("%s item import routes", (type) => {
         expect(logs).toHaveLength(1);
         expect(logs[0]!.description).toContain(import_id);
         expect(logs[0]!.description).toContain(type);
+    });
+
+    test("AC26: an execute of 3 rows with supplier cells writes one activity row for the import", async () => {
+        await prisma.supplier.create({
+            data: { code: `${PREFIX}KJ-01`, name: `${PREFIX}Kaca Jaya`, slug: "imr-kj-01", country: "Indonesia", source: "LOCAL", currency: "IDR" },
+        });
+        const purchaseRow = (sku: string): string[] => {
+            const values: Record<string, string> = {
+                SKU: sku, NAME: `${PREFIX}Purchase`, CATEGORY: `${PREFIX}Cat`, UNIT, STATUS: "ACTIVE", OTHERS: "FALSE",
+                SUPPLIER: `${PREFIX}KJ-01`, PRICE: "100", CURRENCY: "IDR",
+                ...(type === "FG" ? { SIZE: String(SIZE), GENDER: "WOMEN", "PLAN PURCHASE": "TRUE" } : { "MIN STOCK": "5" }),
+            };
+            return ITEM_CSV_COLUMNS[type].map((column) => values[column] ?? "");
+        };
+        const { import_id, invalid } = ItemImportPreviewResponseSchema.parse(
+            await dataOf(await upload(type, csv(type, [purchaseRow(`${PREFIX}P1`), purchaseRow(`${PREFIX}P2`), purchaseRow(`${PREFIX}P3`)]), write())),
+        );
+        expect(invalid).toBe(0);
+
+        expect((await execute(type, import_id, write())).status).toBe(202);
+
+        const logs = await prisma.loggingActivity.findMany({ where: { email: ACTOR } });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]!.description).toContain(import_id);
     });
 
     test("status answers queued before the run, 404 for another owner, an unknown id, and an expired status", async () => {

@@ -1,10 +1,20 @@
 import { z } from "zod";
-import { GENDER, ITEM_STATUS, ITEM_TYPE } from "@erp/shared/enums";
+import { GENDER, ITEM_STATUS, ITEM_TYPE, SupplierCurrency } from "@erp/shared/enums";
 import { ITEM_IMPORT_MODE, ITEM_IMPORT_ROW_RESULT } from "@erp/shared/item/import/import.schema";
 
 export * from "@erp/shared/item/import/import.schema";
 
 // BE-internal: the cached preview, the job payload, and the status snapshot.
+
+// S2B: the supplier cells of a row with SUPPLIER (BR4, BR5). The worker writes one supplier row from them.
+export const ItemImportPurchaseSchema = z.object({
+    supplier_code: z.string(),
+    unit_price: z.number(),
+    currency: z.enum(SupplierCurrency).nullable(),
+    min_buy: z.number().nullable(),
+    lead_time: z.number().nullable(),
+});
+export type ItemImportPurchaseDTO = z.input<typeof ItemImportPurchaseSchema>;
 
 // A valid row after the shared row schema: the worker writes these values.
 export const ItemImportRecordSchema = z.object({
@@ -18,6 +28,10 @@ export const ItemImportRecordSchema = z.object({
     gender: z.enum(GENDER).nullable(),
     min_stock: z.number().nullable(),
     is_others: z.boolean().nullable(),
+    // S2B (BR7): the setting cell of an FG row; null when blank. Absent on an RM row.
+    plan_purchase: z.boolean().nullable().optional(),
+    // S2B: the supplier cells of the row; null when SUPPLIER is blank. Absent on a row of an older cache.
+    purchase: ItemImportPurchaseSchema.nullable().optional(),
 });
 export type ItemImportRecordDTO = z.input<typeof ItemImportRecordSchema>;
 export type ItemImportRecord = ItemImportRecordDTO;
@@ -25,6 +39,8 @@ export type ItemImportRecord = ItemImportRecordDTO;
 export const ItemImportCachedRowSchema = z.object({
     row: z.number().int().min(1),
     sku: z.string(),
+    // S2B: the SUPPLIER cell as typed, shown in the preview column "Kode Supplier" (H06).
+    supplier_code: z.string().nullable().optional(),
     result: z.enum(ITEM_IMPORT_ROW_RESULT),
     errors: z.array(z.string()),
     record: ItemImportRecordSchema.nullable(),

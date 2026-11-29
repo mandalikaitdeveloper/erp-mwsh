@@ -1,6 +1,7 @@
 import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
+import type { SupplierReadAccess } from "../shared/item-supplier.shared.js";
 import { ItemImportCacheSchema, type ItemImportCache, type ItemImportMode, type ItemImportStatusDTO } from "./import.schema.js";
 
 // Redis keys of one import. The preview and the status stay one hour (flow.md → Import).
@@ -11,7 +12,18 @@ export const itemImportLockKey = (importId: string): string => `item-import:${im
 
 // The status holds the type of its import, so a route of the other type answers 404.
 // It also holds the mode of the first execute: the mode binds to the import (BR23, S11).
-export type StoredItemImportStatus = { type: ItemTypeValue; mode: ItemImportMode; status: ItemImportStatusDTO };
+// N8: it holds the supplier read access of the first execute (BR8). The worker checks BR8 with it, and a repeat
+// execute keeps it. The job payload does not carry it (J04).
+export type StoredItemImportStatus = {
+    type: ItemTypeValue;
+    mode: ItemImportMode;
+    status: ItemImportStatusDTO;
+    supplier_access: SupplierReadAccess;
+};
+// The worker writes the status without the access; the write keeps the stored access (N8).
+export type ItemImportStatusWrite = Omit<StoredItemImportStatus, "supplier_access"> & { supplier_access?: SupplierReadAccess };
+// A write with no stored state keeps no access: the worker then refuses every supplier (fail closed).
+const NO_SUPPLIER_ACCESS: SupplierReadAccess = { general: false, fragrance: false };
 
 // I2: the preview cache is parsed with its schema on every read. A value that fails the schema reads as
 // an expired session, never as an unchecked cast. `ItemImportCacheSchema` holds the parsed `record` of each
@@ -26,8 +38,16 @@ export const readItemImportPreview = async (importId: string, ownerEmail: string
 export const readItemImportStatus =(importId: string, ownerEmail: string): Promise<StoredItemImportStatus | null> =>
     ImportCacheService.get<StoredItemImportStatus>(ITEM_IMPORT_STATUS_PREFIX, importId, ownerEmail);
 
-export const writeItemImportStatus = (importId: string, ownerEmail: string, stored: StoredItemImportStatus): Promise<void> =>
-    ImportCacheService.save(ITEM_IMPORT_STATUS_PREFIX, importId, stored, ownerEmail, ITEM_IMPORT_TTL_SECONDS);
+export const writeItemImportStatus = async (
+    importId: string,
+    ownerEmail: string,
+    stored: ItemImportStatusWrite,
+): Promise<void> => {
+    const access = stored.supplier_access
+        ?? (await readItemImportStatus(importId, ownerEmail))?.supplier_access
+        ?? NO_SUPPLIER_ACCESS;
+    await ImportCacheService.save(ITEM_IMPORT_STATUS_PREFIX, importId, { ...stored, supplier_access: access }, ownerEmail, ITEM_IMPORT_TTL_SECONDS);
+};
 
 // `SET NX`: the first execute of an import creates the status, every repeat finds it (AB5, S11).
 // The value has the envelope of `ImportCacheService`, so `readItemImportStatus` reads it.

@@ -12,6 +12,7 @@ import { writeItemImportStatus } from "../../../modules/application/item/import/
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { unrestrictedSupplierAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // T11: the import worker and the bulk upsert (BR2, BR8, BR10, AC12, AC13, AC14 import half, D09, D14, N4).
@@ -47,8 +48,8 @@ const bySku = (sku: string) => prisma.item.findUniqueOrThrow({ where: { sku } })
 
 // Preview, execute, and run the queued job the way the worker process does.
 const run = async (type: Type, content: string, mode: "update" | "skip" = "update") => {
-    const preview = await importService.preview(type, Buffer.from(content), ACTOR);
-    await importService.execute(type, preview.import_id, ACTOR, mode);
+    const preview = await importService.preview(type, Buffer.from(content), ACTOR, unrestrictedSupplierAccess);
+    await importService.execute(type, preview.import_id, ACTOR, mode, unrestrictedSupplierAccess);
     const job = await itemImportQueue.getJob(preview.import_id);
     await processItemImportJob(job!);
     return { preview, status: await importService.getStatus(type, preview.import_id, ACTOR) };
@@ -134,8 +135,8 @@ describe.each(["FG", "RM"] as const)("%s item import worker", (type) => {
             row(type, `${PREFIX}NEW-A`),
             row(type, `${PREFIX}RACE`),
             row(type, `${PREFIX}NEW-B`),
-        ])), ACTOR);
-        await importService.execute(type, preview.import_id, ACTOR);
+        ])), ACTOR, unrestrictedSupplierAccess);
+        await importService.execute(type, preview.import_id, ACTOR, "update", unrestrictedSupplierAccess);
         const job = await itemImportQueue.getJob(preview.import_id);
 
         let release: () => void = () => {};
@@ -202,8 +203,8 @@ describe.each(["FG", "RM"] as const)("%s item import worker", (type) => {
     }, 60_000);
 
     test("the worker refuses to run while another run holds the lock, and writes nothing", async () => {
-        const preview = await importService.preview(type, Buffer.from(csv(type, [row(type, `${PREFIX}L`)])), ACTOR);
-        await importService.execute(type, preview.import_id, ACTOR);
+        const preview = await importService.preview(type, Buffer.from(csv(type, [row(type, `${PREFIX}L`)])), ACTOR, unrestrictedSupplierAccess);
+        await importService.execute(type, preview.import_id, ACTOR, "update", unrestrictedSupplierAccess);
         const job = await itemImportQueue.getJob(preview.import_id);
         await redisClient.set(`item-import:${preview.import_id}`, "other-run", "EX", 60);
 
@@ -219,8 +220,8 @@ describe.each(["FG", "RM"] as const)("%s item import worker", (type) => {
     });
 
     test("the worker fails when the preview expired, and releases its lock", async () => {
-        const preview = await importService.preview(type, Buffer.from(csv(type, [row(type, `${PREFIX}X`)])), ACTOR);
-        await importService.execute(type, preview.import_id, ACTOR);
+        const preview = await importService.preview(type, Buffer.from(csv(type, [row(type, `${PREFIX}X`)])), ACTOR, unrestrictedSupplierAccess);
+        await importService.execute(type, preview.import_id, ACTOR, "update", unrestrictedSupplierAccess);
         const job = await itemImportQueue.getJob(preview.import_id);
         await redisClient.del(...(await redisClient.keys("item-import:preview*")));
 
@@ -299,8 +300,8 @@ describe.each(["FG", "RM"] as const)("%s import mode and OTHERS (BR6, BR23)", (t
 
     test("I1: a retried job starts from zero counters and writes every row, with stale counters in the status", async () => {
         const skus = [`${PREFIX}RT1`, `${PREFIX}RT2`, `${PREFIX}RT3`];
-        const preview = await importService.preview(type, Buffer.from(csv(type, skus.map((sku) => row(type, sku)))), ACTOR);
-        const queued = await importService.execute(type, preview.import_id, ACTOR);
+        const preview = await importService.preview(type, Buffer.from(csv(type, skus.map((sku) => row(type, sku)))), ACTOR, unrestrictedSupplierAccess);
+        const queued = await importService.execute(type, preview.import_id, ACTOR, "update", unrestrictedSupplierAccess);
         // The state a failed attempt could leave: counters that do not match the database.
         await writeItemImportStatus(preview.import_id, ACTOR, {
             type,
@@ -329,13 +330,13 @@ describe.each(["FG", "RM"] as const)("%s import mode and OTHERS (BR6, BR23)", (t
         await redisClient.setex(`item-import:preview:${importId}`, 60, JSON.stringify({ owner: ACTOR, data: { type, rows: "not an array" } }));
 
         await expect(importService.getPreview(type, importId, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-        await expect(importService.execute(type, importId, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(importService.execute(type, importId, ACTOR, "update", unrestrictedSupplierAccess)).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("Skip mode skips a SKU that a parallel writer took after the preview, without a row error", async () => {
-        const preview = await importService.preview(type, Buffer.from(csv(type, [row(type, `${PREFIX}RACE`), row(type, `${PREFIX}FREE`)])), ACTOR);
+        const preview = await importService.preview(type, Buffer.from(csv(type, [row(type, `${PREFIX}RACE`), row(type, `${PREFIX}FREE`)])), ACTOR, unrestrictedSupplierAccess);
         await seed(type, `${PREFIX}RACE`, `${PREFIX}Winner`);
-        await importService.execute(type, preview.import_id, ACTOR, "skip");
+        await importService.execute(type, preview.import_id, ACTOR, "skip", unrestrictedSupplierAccess);
         await processItemImportJob((await itemImportQueue.getJob(preview.import_id))!);
 
         const status = await importService.getStatus(type, preview.import_id, ACTOR);
