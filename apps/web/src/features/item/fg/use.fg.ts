@@ -8,12 +8,14 @@ import { cleanTrashResultMessage, itemHasIssuanceMessage } from "../item-message
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
   BulkOthersItemDTO,
+  BulkPlanPurchaseItemDTO,
   BulkStatusItemDTO,
   QueryFgItemDTO,
   RequestCreateFgItemDTO,
   RequestReportFgItemDTO,
   RequestUpdateFgItemDTO,
   ResponseBulkOthersItemDTO,
+  ResponseBulkPlanPurchaseItemDTO,
   ResponseBulkStatusItemDTO,
   ResponseCleanTrashItemDTO,
   ResponseItemDTO,
@@ -159,6 +161,25 @@ export function useActionFgItem() {
   });
 
   return { trash, restore, cleanTrash, bulkStatus, bulkOthers, permanentDelete };
+}
+
+// ─── ACTION (BR10 bulk Rencanakan Pembelian) ───────────────────────
+export function useActionFgPlanPurchase() {
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const invalidate = useInvalidateItemFg();
+
+  // A refused batch (409 ITEM_HAS_SUPPLIERS) changes no item: the batch is all or nothing (BR10).
+  const bulkPlanPurchase = useMutation<ResponseBulkPlanPurchaseItemDTO, ApiClientError, BulkPlanPurchaseItemDTO>({
+    mutationFn: (body) => fgService.bulkPlanPurchase(body),
+    onSuccess: (result) => {
+      setNotif({ title: "Rencanakan Pembelian", message: `${result.count} produk diubah` });
+      invalidate();
+    },
+    onError: () => setError({ message: "Rencanakan Pembelian belum diubah. Coba lagi." }),
+  });
+
+  return { bulkPlanPurchase };
 }
 
 // ─── REPORT (export-csv: CSV download and print) ───────────────────

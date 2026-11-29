@@ -21,7 +21,7 @@ function pick<T extends string>(value: string, allowed: readonly T[]): T | undef
   return allowed.find((item) => item === value);
 }
 
-// The RM list never sends size or gender: the RM API refuses them (BR6, BR27).
+// The RM list never sends size, gender, or plan_purchase: the RM API refuses them (BR6, BR27, BR11).
 export function toItemQuery(state: ItemListSearch, type: ItemListType): QueryFgItemDTO {
   const query: QueryFgItemDTO = {
     view: state.view,
@@ -32,10 +32,13 @@ export function toItemQuery(state: ItemListSearch, type: ItemListType): QueryFgI
     status: state.status,
     unit_id: state.unit_id,
     is_others: state.is_others,
+    supplier_slug: state.supplier_slug,
     sortBy: state.sortBy,
     sortOrder: state.sortOrder,
   };
-  return type === "fg" ? { ...query, size: state.size, gender: state.gender } : query;
+  return type === "fg"
+    ? { ...query, size: state.size, gender: state.gender, plan_purchase: state.plan_purchase }
+    : query;
 }
 
 export function toItemReportQuery(state: ItemListSearch, type: ItemListType): ItemReportQuery {
@@ -77,6 +80,8 @@ export function useItemListState(type: ItemListType) {
     status: state.status,
     unitId: state.unit_id,
     isOthers: state.is_others,
+    supplierSlug: state.supplier_slug,
+    planPurchase: state.plan_purchase,
     size: state.size,
     gender: state.gender,
     sortBy: state.sortBy,
@@ -85,7 +90,8 @@ export function useItemListState(type: ItemListType) {
     take: state.take,
     hasFilters: Boolean(
       state.search || state.category_id || state.status || state.unit_id
-      || state.is_others !== undefined || state.size || state.gender,
+      || state.is_others !== undefined || state.supplier_slug || state.plan_purchase !== undefined
+      || state.size || state.gender,
     ),
     query: toItemQuery(state, type),
     reportQuery: toItemReportQuery(state, type),
@@ -94,6 +100,8 @@ export function useItemListState(type: ItemListType) {
     setStatus: (status: ItemStatus | undefined) => patch({ status, page: 1 }),
     setUnitId: (unit_id: number | undefined) => patch({ unit_id, page: 1 }),
     setIsOthers: (is_others: boolean | undefined) => patch({ is_others, page: 1 }),
+    setSupplierSlug: (supplier_slug: string | undefined) => patch({ supplier_slug: supplier_slug || undefined, page: 1 }),
+    setPlanPurchase: (plan_purchase: boolean | undefined) => patch({ plan_purchase, page: 1 }),
     setSize: (size: number | undefined) => patch({ size, page: 1 }),
     setGender: (gender: ItemGender | undefined) => patch({ gender, page: 1 }),
     setPage: (page: number) => patch({ page }),
@@ -115,6 +123,8 @@ export function useItemListState(type: ItemListType) {
         status: undefined,
         unit_id: undefined,
         is_others: undefined,
+        supplier_slug: undefined,
+        plan_purchase: undefined,
         size: undefined,
         gender: undefined,
         page: 1,
