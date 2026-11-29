@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import type { RequestItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, ItemImportPreviewResponseSchema } from "@erp/shared/item/import/import.schema";
 import { ResponseTableReportSchema } from "@erp/shared/report/report.schema";
@@ -101,6 +102,51 @@ const rowFor = (rows: string[][], sku: string): Record<string, string> => {
     return Object.fromEntries(rows[0]!.map((name, index) => [name, data[index] ?? ""]));
 };
 const supplierCells = (row: Record<string, string>) => Object.fromEntries(SUPPLIER_CELLS.map((name) => [name, row[name]]));
+
+// Counts the calls that one export makes on its read transaction (N+1 guard, D09, T09). Same counter as the
+// import worker test. The export opens its own transaction, so `$transaction` is replaced for this call only.
+const countingTx = <T extends object>(target: T, onCall: () => void): T =>
+    new Proxy(target, {
+        get(obj, key) {
+            const value: unknown = Reflect.get(obj, key, obj);
+            if (typeof value === "function") return (...args: unknown[]) => { onCall(); return Reflect.apply(value, obj, args); };
+            return typeof value === "object" && value !== null ? countingTx(value, onCall) : value;
+        },
+    });
+
+const countExportCalls = async (body: unknown, token: string): Promise<{ calls: number; rows: string[][] }> => {
+    let calls = 0;
+    const real = prisma.$transaction;
+    const bound = real.bind(prisma) as (...args: unknown[]) => unknown;
+    prisma.$transaction = ((...args: unknown[]) => {
+        const [run, ...rest] = args as [(tx: Prisma.TransactionClient) => Promise<unknown>, ...unknown[]];
+        return bound((tx: Prisma.TransactionClient) => run(countingTx(tx, () => { calls += 1; })), ...rest);
+    }) as typeof prisma.$transaction;
+    try {
+        const exported = await exportCsv("RM", body, token);
+        return { calls, rows: exported.rows };
+    } finally {
+        prisma.$transaction = real;
+    }
+};
+
+// Seeds `count` RM items under `prefix`. Each item has one preferred row (KJ-01) and its own price, 1000 + n.
+async function seedPricedRm(prefix: string, count: number): Promise<Awaited<ReturnType<typeof seedRm>>[]> {
+    const items: Awaited<ReturnType<typeof seedRm>>[] = [];
+    for (let index = 1; index <= count; index += 1) {
+        items.push(await seedRm(`${prefix}-${index}`, [link(KJ, 1000 + index)]));
+    }
+    return items;
+}
+
+// The export holds `count` data rows under `prefix`, and each row keeps its own supplier code and price.
+const expectPricedRows = (rows: string[][], prefix: string, count: number): void => {
+    expect(rows.length - 1).toBe(count);
+    for (let index = 1; index <= count; index += 1) {
+        const row = rowFor(rows, `${prefix}-${index}`);
+        expect([row.SUPPLIER, row.PRICE]).toEqual([KJ, String(1000 + index)]);
+    }
+};
 
 // Preview through the route, as the import page does.
 const previewFile = async (type: Type, text: string, token: string) => {
@@ -385,5 +431,27 @@ describe("formula and LF neutralization of the export (AC23, AC24, AB1)", () => 
 
         const preview = await previewFile("RM", exported.text, tokens.editor);
         expect([preview.total, preview.invalid]).toEqual([names.length, 0]);
+    });
+});
+
+describe("export statement count and supplier data (D09, T09)", () => {
+    test("ALL and SELECTED: one item and twenty items issue the same statements, and each row keeps its supplier", async () => {
+        const oneSku = `${PREFIX}CNT-ONE`;
+        const manySku = `${PREFIX}CNT-MANY`;
+        const one = await seedPricedRm(oneSku, 1);
+        const many = await seedPricedRm(manySku, 20);
+
+        const allOne = await countExportCalls({ scope: "ALL", query: { search: oneSku, sortBy: "sku", sortOrder: "asc" } }, tokens.editor);
+        const allMany = await countExportCalls({ scope: "ALL", query: { search: manySku, sortBy: "sku", sortOrder: "asc" } }, tokens.editor);
+        const selectedOne = await countExportCalls({ scope: "SELECTED", selected_ids: one.map((item) => item.id) }, tokens.editor);
+        const selectedMany = await countExportCalls({ scope: "SELECTED", selected_ids: many.map((item) => item.id) }, tokens.editor);
+
+        expectPricedRows(allOne.rows, oneSku, 1);
+        expectPricedRows(allMany.rows, manySku, 20);
+        expectPricedRows(selectedOne.rows, oneSku, 1);
+        expectPricedRows(selectedMany.rows, manySku, 20);
+        expect(allOne.calls).toBeGreaterThan(0);
+        expect(allMany.calls).toBe(allOne.calls);
+        expect(selectedMany.calls).toBe(selectedOne.calls);
     });
 });
