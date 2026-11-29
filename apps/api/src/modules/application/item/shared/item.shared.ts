@@ -21,6 +21,8 @@ import {
     countItemSuppliers,
     ITEM_SUPPLIER_INCLUDE,
     mapItemSuppliers,
+    mapReadableSuppliers,
+    readableSupplierKinds,
     replaceItemSuppliers,
     resolveItemSuppliers,
     unrestrictedSupplierAccess,
@@ -118,7 +120,11 @@ const rethrowSkuTaken = (error: unknown): never => {
     throw error;
 };
 
-export const buildWhere = (type: ItemTypeValue, query: ItemListQuery): Prisma.ItemWhereInput => {
+export const buildWhere = (
+    type: ItemTypeValue,
+    query: ItemListQuery,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
+): Prisma.ItemWhereInput => {
     const view = query.view ?? "main";
     const and: Prisma.ItemWhereInput[] = [{ type }];
     if (view === "trash") and.push({ deleted_at: { not: null } });
@@ -134,11 +140,26 @@ export const buildWhere = (type: ItemTypeValue, query: ItemListQuery): Prisma.It
     // The route schema of the type decides who may send these two (the RM query refuses them).
     if (query.size !== undefined) and.push({ size: { size: Number(query.size) } });
     if (query.gender) and.push({ gender: query.gender });
-    // BR27: one statement; the unit and category names join into the same query (D09).
+    // BR11: FG only. The RM query refuses the field, so it never reaches here.
+    if (query.plan_purchase !== undefined) {
+        and.push({ plan_purchase: query.plan_purchase === true || query.plan_purchase === "true" });
+    }
+    // BR8, BR12: one supplier filter, and only the supplier kinds the actor can read match.
+    if (query.supplier_slug) {
+        and.push({ suppliers: { some: { supplier: { slug: query.supplier_slug, OR: readableSupplierKinds(access) } } } });
+    }
+    // BR27, BR12: one statement; the unit, category, and readable supplier names join into the
+    // same query (D09).
     if (query.search) {
         const contains = { contains: query.search, mode: "insensitive" } as const;
         and.push({
-            OR: [{ sku: contains }, { name: contains }, { unit: { name: contains } }, { category: { name: contains } }],
+            OR: [
+                { sku: contains },
+                { name: contains },
+                { unit: { name: contains } },
+                { category: { name: contains } },
+                { suppliers: { some: { supplier: { name: contains, OR: readableSupplierKinds(access) } } } },
+            ],
         });
     }
     return { AND: and };
@@ -153,25 +174,34 @@ export const buildOrderBy = (
     { id: "asc" },
 ];
 
+// N5: one list query with the supplier rows of the page, plus the count. A row has at most 5
+// suppliers, so the list stays one query (D09); the mapping drops the rows the actor cannot read (S10).
 export const listItems = async (
     type: ItemTypeValue,
     query: ItemListQuery,
+    access: SupplierReadAccess = unrestrictedSupplierAccess,
 ): Promise<PaginatedResponse<ResponseItemDTO, ItemListQuery>> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? DEFAULT_TAKE));
-    const where = buildWhere(type, query);
+    const where = buildWhere(type, query, access);
 
     const [rows, total] = await Promise.all([
         prisma.item.findMany({
             where,
-            include: ITEM_INCLUDE,
+            include: ITEM_DETAIL_INCLUDE,
             orderBy: buildOrderBy(query.sortBy, query.sortOrder),
             skip,
             take,
         }),
         prisma.item.count({ where }),
     ]);
-    return { items: rows.map(mapItem), total, page, take, query };
+    return {
+        items: rows.map((row) => ({ ...mapItem(row), suppliers: mapReadableSuppliers(row.suppliers, access) })),
+        total,
+        page,
+        take,
+        query,
+    };
 };
 
 export const getItem = async (

@@ -44,19 +44,33 @@ const toResponseRow = (row: ItemSupplierRow): ResponseItemSupplierDTO => ({
     is_preferred: row.is_preferred,
 });
 
+// BR8, BR12: the filter matches only the supplier kinds the actor can read, as the RM list
+// (`rm.service.ts:91,98`). With neither key the empty `OR` matches no row.
+export const readableSupplierKinds = (access: SupplierReadAccess): Array<{ is_fragrance: boolean }> => [
+    ...(access.general ? [{ is_fragrance: false }] : []),
+    ...(access.fragrance ? [{ is_fragrance: true }] : []),
+];
+
+// BR8, S10: the rows the actor cannot read never leave the server. The preferred row first, then
+// the supplier name, then the id so the order is stable.
+export const mapReadableSuppliers = (
+    rows: ItemSupplierRow[],
+    access: SupplierReadAccess,
+): ResponseItemSupplierDTO[] => rows
+    .filter((row) => canReadSupplier(row.supplier.is_fragrance, access))
+    .sort((a, b) => Number(b.is_preferred) - Number(a.is_preferred)
+        || a.supplier.name.localeCompare(b.supplier.name)
+        || a.id - b.id)
+    .map(toResponseRow);
+
 // BR8 (as RM `can_edit`, `rm.service.ts:61`): an item with a fragrance row is editable only with
-// `supplier:fragrance:read`. The rows the actor cannot read never leave the server (S10).
+// `supplier:fragrance:read`.
 export const mapItemSuppliers = (
     rows: ItemSupplierRow[],
     access: SupplierReadAccess,
 ): { suppliers: ResponseItemSupplierDTO[]; can_edit_suppliers: boolean } => ({
     can_edit_suppliers: access.fragrance || !rows.some((row) => row.supplier.is_fragrance),
-    suppliers: rows
-        .filter((row) => canReadSupplier(row.supplier.is_fragrance, access))
-        .sort((a, b) => Number(b.is_preferred) - Number(a.is_preferred)
-            || a.supplier.name.localeCompare(b.supplier.name)
-            || a.id - b.id)
-        .map(toResponseRow),
+    suppliers: mapReadableSuppliers(rows, access),
 });
 
 // BR2, BR6: an FG item with the setting off holds no row. The check reads the final state under

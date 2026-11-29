@@ -24,7 +24,8 @@ import { supplierAccess } from "../shared/item-supplier.shared.js";
 
 export const listFGItemsHandler = async (c: Context) => {
     const query = getValidated<QueryFgItemDTO>(c, "query");
-    return sendSuccess(c, await itemService.listItems("FG", query), 200);
+    // BR8: the list returns only the supplier rows the actor can read, and its filters follow that.
+    return sendSuccess(c, await itemService.listItems("FG", query, supplierAccess(c)), 200);
 };
 
 export const detailFGItemHandler = async (c: Context) => {
@@ -83,14 +84,14 @@ export const bulkStatusFGItemHandler = async (c: Context) => {
 
 export const reportCsvFGItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportFgItemDTO>(c, "json");
-    const data = await reportItemCsv("FG", request);
+    const data = await reportItemCsv("FG", request, supplierAccess(c));
     await logActivity(c, "CREATE", describeItemReport("FG", request));
     return csvResponse(data, "fg-item-report.csv");
 };
 
 export const reportPrintFGItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportFgItemDTO>(c, "json");
-    const data = await reportItemRows("FG", request);
+    const data = await reportItemRows("FG", request, supplierAccess(c));
     await logActivity(c, "CREATE", describeItemPrint("FG", request));
     return sendSuccess(c, data, 200);
 };

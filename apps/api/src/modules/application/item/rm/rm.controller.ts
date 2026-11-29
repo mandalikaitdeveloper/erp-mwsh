@@ -24,7 +24,8 @@ import { supplierAccess } from "../shared/item-supplier.shared.js";
 
 export const listRMItemsHandler = async (c: Context) => {
     const query = getValidated<QueryRmItemDTO>(c, "query");
-    return sendSuccess(c, await itemService.listItems("RM", query), 200);
+    // BR8: the list returns only the supplier rows the actor can read, and its filters follow that.
+    return sendSuccess(c, await itemService.listItems("RM", query, supplierAccess(c)), 200);
 };
 
 export const detailRMItemHandler = async (c: Context) => {
@@ -83,14 +84,14 @@ export const bulkStatusRMItemHandler = async (c: Context) => {
 
 export const reportCsvRMItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportRmItemDTO>(c, "json");
-    const data = await reportItemCsv("RM", request);
+    const data = await reportItemCsv("RM", request, supplierAccess(c));
     await logActivity(c, "CREATE", describeItemReport("RM", request));
     return csvResponse(data, "rm-item-report.csv");
 };
 
 export const reportPrintRMItemHandler = async (c: Context) => {
     const request = getValidated<RequestReportRmItemDTO>(c, "json");
-    const data = await reportItemRows("RM", request);
+    const data = await reportItemRows("RM", request, supplierAccess(c));
     await logActivity(c, "CREATE", describeItemPrint("RM", request));
     return sendSuccess(c, data, 200);
 };

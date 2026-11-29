@@ -13,19 +13,24 @@ const PREFIX = "ILS-";
 const PCS = `${PREFIX}PCS`;
 const BOX = `${PREFIX}BOX`;
 const SIZES = [9951, 9952];
+const SUPPLIER_SLUG = `${PREFIX}kaca-jaya`.toLowerCase();
 
-const tokens: Record<"fg" | "rm", string> = { fg: "", rm: "" };
-const mint = (perms: string[]) =>
-    encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "item-list@test.local" });
+const tokens: Record<"fg" | "rm" | "fgSupplier", string> = { fg: "", rm: "", fgSupplier: "" };
+const mint = (perms: string[], email = "item-list@test.local") =>
+    encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
 
-const list = async (type: "fg" | "rm", query: string) => {
-    const response = await app.request(`/api/app/item/${type}?${query}`, { headers: { Authorization: `Bearer ${tokens[type]}` } });
+const list = async (type: "fg" | "rm", query: string, token = tokens[type]) => {
+    const response = await app.request(`/api/app/item/${type}?${query}`, { headers: { Authorization: `Bearer ${token}` } });
     const body = (await response.json()) as { data?: { items: unknown[]; total: number; page: number } };
     return { status: response.status, items: body.data ? body.data.items.map((item) => ResponseItemSchema.parse(item)) : [], body };
 };
 const skus = (items: Array<{ sku: string }>) => items.map((item) => item.sku).sort();
 
-type Fg = { sku: string; unit: string; category: string; size?: number; gender?: "WOMEN" | "MEN" | "UNISEX"; is_others?: boolean };
+type Row = { supplier_slug: string; unit_price: number; currency: "IDR" };
+type Fg = {
+    sku: string; unit: string; category: string; size?: number; gender?: "WOMEN" | "MEN" | "UNISEX"; is_others?: boolean;
+    plan_purchase?: boolean; suppliers?: Row[];
+};
 const seedFg = (item: Fg) =>
     createItem(
         {
@@ -33,6 +38,7 @@ const seedFg = (item: Fg) =>
             data: {
                 sku: item.sku, name: `${PREFIX}Item`, category: item.category, unit: item.unit,
                 size: item.size ?? SIZES[0]!, gender: item.gender ?? "WOMEN", is_others: item.is_others ?? false,
+                plan_purchase: item.plan_purchase ?? false, ...(item.suppliers ? { suppliers: item.suppliers } : {}),
             },
         },
         "seed@test.local",
@@ -42,6 +48,7 @@ const seedRm = (sku: string, unit = PCS, category = `${PREFIX}Botol`) =>
 
 async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { in: [PCS, BOX] } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: { in: SIZES } } });
@@ -50,6 +57,7 @@ async function cleanup(): Promise<void> {
 beforeAll(async () => {
     tokens.fg = await mint(["item:fg:read"]);
     tokens.rm = await mint(["item:rm:read"]);
+    tokens.fgSupplier = await mint(["item:fg:read", "supplier:read"], "item-list-supplier@test.local");
 });
 beforeEach(cleanup);
 afterAll(cleanup);
@@ -102,6 +110,22 @@ describe("AC29 FG list filters and search (BR27)", () => {
         expect(skus(others.items)).toEqual([`${PREFIX}B`]);
         expect(skus(bySize.items)).toEqual([`${PREFIX}B`]);
         expect(skus(byGender.items)).toEqual([`${PREFIX}C`]);
+    });
+
+    test("the search matches the name of a readable supplier only (BR12)", async () => {
+        await prisma.supplier.create({
+            data: { code: `${PREFIX}SUP`, name: `${PREFIX}PT Kaca Jaya`, slug: SUPPLIER_SLUG, country: "Indonesia" },
+        });
+        await seedFg({
+            sku: `${PREFIX}S`, unit: PCS, category: `${PREFIX}Parfum`,
+            plan_purchase: true, suppliers: [{ supplier_slug: SUPPLIER_SLUG, unit_price: 1000, currency: "IDR" }],
+        });
+
+        const withoutSupplierRead = await list("fg", "search=kaca");
+        const withSupplierRead = await list("fg", "search=kaca", tokens.fgSupplier);
+
+        expect(skus(withoutSupplierRead.items)).toEqual([]);
+        expect(skus(withSupplierRead.items)).toEqual([`${PREFIX}S`]);
     });
 
     test("sortBy category orders by the category name, then by id", async () => {
@@ -170,7 +194,8 @@ describe("D09 list query count", () => {
         expect(large.result.items).toHaveLength(50);
         expect(large.calls).toBe(small.calls);
         expect(small.calls).toBeGreaterThan(0);
-        // One statement for the rows, one for the count, one per relation of the include: fixed.
-        expect(small.calls).toBeLessThanOrEqual(5);
+        // One statement for the rows, one for the count, one per relation of the include
+        // (category, unit, size, suppliers, supplier): fixed, never one per row.
+        expect(small.calls).toBeLessThanOrEqual(7);
     });
 });
