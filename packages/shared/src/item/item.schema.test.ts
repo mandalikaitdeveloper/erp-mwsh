@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   BulkOthersItemSchema, QueryFgItemSchema, QueryRmItemSchema, RequestPrintFgItemSchema, RequestPrintRmItemSchema,
   ResponseBulkOthersItemSchema, ResponsePrintFgItemSchema, ResponsePrintRmItemSchema,
   BulkStatusItemSchema, QueryItemSchema, ResponseCleanTrashItemSchema, ResponseBulkStatusItemSchema, RequestCreateFgItemSchema, RequestCreateRmItemSchema,
   RequestReportFgItemSchema, RequestReportRmItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema, ResponseReportFgItemSchema, ResponseReportRmItemSchema,
-  BulkPlanPurchaseItemSchema, ResponseBulkPlanPurchaseItemSchema,
+  BulkPlanPurchaseItemSchema, ResponseBulkPlanPurchaseItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema,
 } from "./item.schema.ts";
 
 const fg = { sku: "A10M-GOR", name: "Gorgeous", category: "Perfume", unit: "Pcs", size: 30, gender: "UNISEX" };
@@ -245,13 +246,20 @@ describe("item purchase data (S2: BR1, BR2, BR4, BR6, BR10)", () => {
     expect(parsed.plan_purchase).toBe(true);
     expect(parsed.suppliers).toHaveLength(1);
   });
-  test("BR6: FG create with rows and plan_purchase off is refused on the suppliers path", () => {
+  test("BR6: the create Body schema refuses rows with plan_purchase off, on the suppliers path", () => {
     for (const body of [{ ...fg, suppliers: [supplier("a")] }, { ...fg, plan_purchase: false, suppliers: [supplier("a")] }]) {
-      const result = RequestCreateFgItemSchema.safeParse(body);
+      const result = RequestCreateFgItemBodySchema.safeParse(body);
       expect(result.success).toBe(false);
       expect(result.error?.issues[0]?.path).toEqual(["suppliers"]);
     }
-    expect(RequestCreateFgItemSchema.safeParse({ ...fg, plan_purchase: false, suppliers: [] }).success).toBe(true);
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, plan_purchase: false, suppliers: [] }).success).toBe(true);
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, plan_purchase: true, suppliers: [supplier("a")] }).success).toBe(true);
+    expect(RequestCreateFgItemBodySchema.parse(fg).plan_purchase).toBe(false);
+  });
+  test("L212: the plain FG request objects stay extendable for the web form", () => {
+    expect(() => RequestCreateFgItemSchema.extend({ size: z.string(), gender: z.string() })).not.toThrow();
+    expect(() => RequestUpdateFgItemSchema.extend({ size: z.string() })).not.toThrow();
+    expect(RequestCreateFgItemSchema.extend({ size: z.string() }).safeParse({ ...fg, size: "30" }).success).toBe(true);
   });
   test("FG create refuses a non-boolean plan_purchase and 6 rows", () => {
     expect(RequestCreateFgItemSchema.safeParse({ ...fg, plan_purchase: "yes" }).success).toBe(false);
@@ -264,15 +272,20 @@ describe("item purchase data (S2: BR1, BR2, BR4, BR6, BR10)", () => {
     expect("suppliers" in parsed).toBe(false);
     expect(RequestUpdateFgItemSchema.parse({ ...fgBody, version: 1, plan_purchase: false }).plan_purchase).toBe(false);
   });
-  test("BR6: FG update that sends rows and plan_purchase false is refused on the suppliers path", () => {
-    const result = RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, plan_purchase: false, suppliers: [supplier("a")] });
+  test("BR6: the update Body schema refuses rows with plan_purchase false, on the suppliers path", () => {
+    const result = RequestUpdateFgItemBodySchema.safeParse({ ...fgBody, version: 1, plan_purchase: false, suppliers: [supplier("a")] });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.path).toEqual(["suppliers"]);
   });
-  test("BR6: FG update that sends rows alone, or plan_purchase off with no rows, passes the contract", () => {
-    expect(RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, suppliers: [supplier("a")] }).success).toBe(true);
-    expect(RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, plan_purchase: false, suppliers: [] }).success).toBe(true);
-    expect(RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, plan_purchase: true, suppliers: [supplier("a")] }).success).toBe(true);
+  test("BR6: the update Body schema passes rows alone, or plan_purchase off with no rows", () => {
+    expect(RequestUpdateFgItemBodySchema.safeParse({ ...fgBody, version: 1, suppliers: [supplier("a")] }).success).toBe(true);
+    expect(RequestUpdateFgItemBodySchema.safeParse({ ...fgBody, version: 1, plan_purchase: false, suppliers: [] }).success).toBe(true);
+    expect(RequestUpdateFgItemBodySchema.safeParse({ ...fgBody, version: 1, plan_purchase: true, suppliers: [supplier("a")] }).success).toBe(true);
+    expect("plan_purchase" in RequestUpdateFgItemBodySchema.parse({ ...fgBody, version: 1 })).toBe(false);
+  });
+  test("the plain FG request objects carry no cross-field rule; the Body schemas add it", () => {
+    expect(RequestCreateFgItemSchema.safeParse({ ...fg, suppliers: [supplier("a")] }).success).toBe(true);
+    expect(RequestUpdateFgItemSchema.safeParse({ ...fgBody, version: 1, plan_purchase: false, suppliers: [supplier("a")] }).success).toBe(true);
   });
   test("AC2, BR1: RM create and update refuse plan_purchase; they accept suppliers", () => {
     for (const result of [

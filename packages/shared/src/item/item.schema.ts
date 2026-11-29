@@ -70,7 +70,7 @@ const planPurchaseRefinement = { message: PLAN_PURCHASE_OFF_MESSAGE, path: ["sup
 
 export const RequestCreateFgItemSchema = z.object({
   sku: ItemSkuSchema, ...commonFields, ...fgFields, plan_purchase: z.boolean().default(false), ...supplierFields,
-}).strict().refine(needsPlanPurchase, planPurchaseRefinement);
+}).strict();
 export type RequestCreateFgItemDTO = z.input<typeof RequestCreateFgItemSchema>;
 
 export const RequestCreateRmItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...rmFields, ...supplierFields }).strict();
@@ -80,8 +80,17 @@ export type RequestCreateRmItemDTO = z.input<typeof RequestCreateRmItemSchema>;
 // plan_purchase has no default on the edit: an omitted field keeps the stored value.
 export const RequestUpdateFgItemSchema = z.object({
   ...commonFields, ...fgFields, plan_purchase: z.boolean().optional(), ...supplierFields, version: itemVersion,
-}).strict().refine((body) => body.plan_purchase === undefined || needsPlanPurchase(body), planPurchaseRefinement);
+}).strict();
 export type RequestUpdateFgItemDTO = z.input<typeof RequestUpdateFgItemSchema>;
+
+// The server validates with the Body schemas (BR6); the plain objects stay extendable for the web form (L212).
+export const RequestCreateFgItemBodySchema = RequestCreateFgItemSchema.refine(needsPlanPurchase, planPurchaseRefinement);
+export type RequestCreateFgItemBodyDTO = z.input<typeof RequestCreateFgItemBodySchema>;
+export const RequestUpdateFgItemBodySchema = RequestUpdateFgItemSchema.refine(
+  (body) => body.plan_purchase === undefined || needsPlanPurchase(body),
+  planPurchaseRefinement,
+);
+export type RequestUpdateFgItemBodyDTO = z.input<typeof RequestUpdateFgItemBodySchema>;
 
 export const RequestUpdateRmItemSchema = z.object({ ...commonFields, ...rmFields, ...supplierFields, version: itemVersion }).strict();
 export type RequestUpdateRmItemDTO = z.input<typeof RequestUpdateRmItemSchema>;
