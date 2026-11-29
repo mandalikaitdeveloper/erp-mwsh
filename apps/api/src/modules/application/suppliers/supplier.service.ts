@@ -5,7 +5,8 @@ import { Prisma, type Supplier } from "@prisma/client";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { chunk } from "../../../lib/utils/chunk.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
-import { BadRequestError, NotFoundError } from "../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../lib/errors.js";
+import { isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import { workbookToCsvBuffer } from "../../../lib/csv.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
@@ -224,11 +225,23 @@ export const restore = async (
 export const cleanTrash = async (
     _actorEmail: string,
 ): Promise<{ deleted: number }> => {
-    const result = await prisma.$transaction(async (tx) => {
-        await takeDomainLock(tx, SUPPLIER_CATEGORY);
-        return tx.supplier.deleteMany({ where: { deleted_at: { not: null }, is_fragrance: false } });
-    });
-    return { deleted: result.count };
+    try {
+        const result = await prisma.$transaction(async (tx) => {
+            await takeDomainLock(tx, SUPPLIER_CATEGORY);
+            return tx.supplier.deleteMany({ where: { deleted_at: { not: null }, is_fragrance: false } });
+        });
+        return { deleted: result.count };
+    } catch (error) {
+        // Security F4: the Restrict FK of item_suppliers and supplier_materials refuses the purge.
+        // The transaction rolled back, so nothing is deleted.
+        if (isPrismaForeignKeyError(error)) {
+            throw new ConflictError(
+                "Sebagian supplier di Sampah masih dipakai item atau bahan baku. Hapus tautan supplier itu dulu.",
+                "CONFLICT",
+            );
+        }
+        throw error;
+    }
 };
 
 type SupplierExportRow = Record<string, string | number>;
