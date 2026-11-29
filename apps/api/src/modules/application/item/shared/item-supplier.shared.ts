@@ -112,36 +112,70 @@ const resolveSupplierSlugs = async (
 
 // BR7: an inline supplier is created with the row when the entry sends no slug. The name resolves
 // to a slug, so an existing supplier answers with its kind: BR8 must see a fragrance one (F1).
+// D13: two writers that create the same inline supplier race on the unique `slug`, and the loser
+// must not abort its transaction. A statement that raises unique violation aborts it (25P02), so
+// the insert absorbs the conflict instead of catching an error.
+const INLINE_SUPPLIER_INSERT_ATTEMPTS = 3;
+
+const readSupplierBySlug = async (
+    tx: Prisma.TransactionClient,
+    slug: string,
+): Promise<{ id: number; is_fragrance: boolean } | null> => {
+    const row = await tx.supplier.findUnique({
+        where: { slug },
+        select: { id: true, deleted_at: true, is_fragrance: true },
+    });
+    if (!row) return null;
+    if (row.deleted_at !== null) {
+        throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
+    }
+    return { id: row.id, is_fragrance: row.is_fragrance };
+};
+
+// `ON CONFLICT DO NOTHING` without an arbiter absorbs a conflict on any unique key, so the winning
+// row of the other transaction comes back as no row and the caller reads it. A conflict on `code`
+// with another slug leaves that read empty, so the next attempt builds a fresh code.
+const insertInlineSupplier = async (
+    tx: Prisma.TransactionClient,
+    ref: NonNullable<RequestItemSupplierDTO["supplier"]>,
+    slug: string,
+): Promise<number | null> => {
+    const code = await buildSupplierCode(ref.name, tx);
+    const now = new Date();
+    const [inserted] = await tx.$queryRaw<Array<{ id: number }>>`
+        INSERT INTO suppliers
+            (code, name, slug, country, source, currency, created_at, updated_at)
+        VALUES (
+            ${code},
+            ${ref.name},
+            ${slug},
+            ${ref.country},
+            CAST(${ref.source ?? "LOCAL"} AS "SupplierSource"),
+            CAST(${ref.currency ?? "IDR"} AS "SupplierCurrency"),
+            ${now},
+            ${now}
+        )
+        ON CONFLICT DO NOTHING
+        RETURNING id
+    `;
+    return inserted?.id ?? null;
+};
+
 const getOrCreateSupplier = async (
     tx: Prisma.TransactionClient,
     ref: NonNullable<RequestItemSupplierDTO["supplier"]>,
 ): Promise<{ id: number; created: boolean; is_fragrance: boolean }> => {
     const slug = normalizeSlug(ref.name);
-    const existing = await tx.supplier.findUnique({
-        where: { slug },
-        select: { id: true, deleted_at: true, is_fragrance: true },
-    });
-    if (existing) {
-        if (existing.deleted_at !== null) {
-            throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
-        }
-        return { id: existing.id, created: false, is_fragrance: existing.is_fragrance };
+    for (let attempt = 0; attempt < INLINE_SUPPLIER_INSERT_ATTEMPTS; attempt += 1) {
+        const existing = await readSupplierBySlug(tx, slug);
+        if (existing) return { id: existing.id, created: false, is_fragrance: existing.is_fragrance };
+        const createdId = await insertInlineSupplier(tx, ref, slug);
+        // A supplier created here is never a fragrance supplier: `is_fragrance` defaults to false
+        // and the supplier module marks the kind (it is not a request field). A null id means the
+        // insert lost the race, so the loop reads the winner's row or builds a new code.
+        if (createdId !== null) return { id: createdId, created: true, is_fragrance: false };
     }
-    const code = await buildSupplierCode(ref.name, tx);
-    const created = await tx.supplier.create({
-        data: {
-            code,
-            name: ref.name,
-            slug,
-            country: ref.country,
-            source: ref.source ?? "LOCAL",
-            currency: ref.currency ?? "IDR",
-        },
-        select: { id: true },
-    });
-    // A supplier created here is never a fragrance supplier: `is_fragrance` defaults to false and
-    // the supplier module marks the kind (it is not a request field).
-    return { id: created.id, created: true, is_fragrance: false };
+    throw new ConflictError("Supplier baru bentrok dengan penulisan lain, ulangi simpan.", "SUPPLIER_INSERT_RACE");
 };
 
 export type ResolvedItemSuppliers = {

@@ -519,3 +519,37 @@ describe("BR15: activity log", () => {
         expect(log.description.split(GENERAL_SLUG)).toHaveLength(3);
     });
 });
+
+// D13, CODE r1 B1a-2: two edits that add the same NEW inline supplier name race on the unique
+// `slug` and `code` of the supplier. Both edits must succeed, and the two items must share the
+// one supplier row the winner created.
+describe("D13: the inline supplier create under a parallel edit", () => {
+    test("B1a-2: two parallel edits that add the same new supplier name both answer 200 and share one row", async () => {
+        const [first, second] = await Promise.all([seedRm(`${PREFIX}BTL-40`), seedRm(`${PREFIX}BTL-41`)]);
+        const name = `${PREFIX}CV Sinar Baru`;
+        const body = (version: number) =>
+            rmEditBody(version, {
+                suppliers: [row({ supplier: { name, country: "Indonesia" }, unit_price: 1200, currency: "IDR" })],
+            });
+        // Held-lock race (L036): both edits resolve the supplier before they reach their own item
+        // row, so holding both item locks proves both supplier inserts ran before the release.
+        const held = await holdLock(async (tx) => {
+            await tx.item.updateMany({
+                where: { id: { in: [first.id, second.id] } },
+                data: { updated_by: "race-holder@test.local" },
+            });
+        });
+
+        const pending = [first, second].map((item) => send(`rm/${item.id}`, "PUT", tokens.rmWriter, body(item.version)));
+        await waitForLockWaiters(2);
+        await held.release();
+        const responses = await Promise.all(pending);
+
+        expect(responses.map((response) => response.status)).toEqual([200, 200]);
+        const suppliers = await prisma.supplier.findMany({ where: { name } });
+        expect(suppliers).toHaveLength(1);
+        const rows = await prisma.itemSupplier.findMany({ where: { item_id: { in: [first.id, second.id] } } });
+        expect(rows).toHaveLength(2);
+        expect(rows.every((entry) => entry.supplier_id === suppliers[0]?.id)).toBe(true);
+    });
+});
