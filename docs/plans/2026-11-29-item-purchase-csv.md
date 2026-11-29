@@ -95,10 +95,10 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 - Team mode: team (`docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-29-item-purchase-csv.md` (black box AC1–AC28, white box BR1–BR16)
-- Contract SHA: `PENDING`
+- Contract SHA: `1abefcf23`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (O3)
+- Base commit: `f9425d637`
+- Environment per track: contract = `flamboyan_itempc_contract` / `flamboyan_itempc_contract_test`, Redis 6380 index 13 (.env) / 15 (.env.test); be = `flamboyan_itempc_be` / `flamboyan_itempc_be_test`, Redis 6380 index 13 / 15 after the contract track settles (never at the same time); fe = Vitest only, no database. 6380 indexes 11 and 12 belong to the S2 worktree `item-fg-purchase`; 7, 9, 10, 14 are in use. No API or Vite dev server runs in the tracks
 
 ## GitHub
 
@@ -120,3 +120,7 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 | review-PLAN | r2 | codex:gpt-6-luna high | 5f0c04ea6 | prompt-review PLAN delta | REVISE (1 medium accepted) | [r2](../reviews/2026-11-29-item-purchase-csv-plan-r2.md) |
 | review-PLAN | r3 | codex:gpt-6-luna high | 09a796cc1 | prompt-review PLAN delta | APPROVED, 0 open | [r3](../reviews/2026-11-29-item-purchase-csv-plan-r3.md) |
 | approval | – | user (start bundle) | 6b22e2d64 → approval commit | start bundle | ya | docs + plan approved; mode 1; contract = claude:sonnet high; be = fe = claude:haiku (user, after the risk note) |
+| O3 probe | – | claude:sonnet high and claude:haiku (Orca 1.4.279, Claude 2.1.326) | f9425d637 | worker probe spec, throwaway branches `probe/s2b-*` | pass | both ran every step, two commits each, `worker_done`; probe worktrees and branches removed |
+| O4 phase A | T4 | orchestrator | f9425d637 | `migrate dev --create-only --name item_supplier_one_preferred` on the contract dev db | 0 | folder `20261129132047_…` renamed to `20261129200000_…` (sorts after `20261129180000`; not applied anywhere); generated SQL held 3 foreign `DROP INDEX` for the worker to remove |
+| contract | T4 | claude:sonnet high (Orca, ctx_d669c0fbc98a) | f9425d637 → 1abefcf23 | 3 foreign DROP INDEX removed; N1 SQL; migrate deploy dev+test; test:migration 462 pass; `bun test src/item` RED→GREEN; shared gate 2307 pass; check:parity; turbo typecheck (only the N4 caller error) | 0 | orchestrator rerun: `bun test src/item` 159 pass; turbo typecheck = 1 error in `item-report-columns.ts:7` (N4); checksum `ab899c74…` equals `_prisma_migrations` on both contract DBs; trigger deferrable; transcript clean (L166). Deviation: the worker did not read the four REQUIRED SKILL files and made one edit with Python; output checked against api.md and data.md, accepted |
+| hand-off ARC | T6 | orchestrator (ARC = Mikael) | 1abefcf23 | contract lock recorded | – | PRD `contract-locked`, Next BE, FE; caller list N4: `apps/web/src/features/item/components/item-report-columns.ts:7` TS2740 (missing the 7 new keys) → T12 first |
