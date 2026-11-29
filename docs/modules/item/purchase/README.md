@@ -3,7 +3,7 @@
 Status: ready (discovery done 2026-11-29; design next), slice S2 of the item master, branch `feature/item-fg-purchase` (from `origin/staging` cbafcb160)
 Owner modules: backend `apps/api/src/modules/application/item/` (extends slice 1); contract `packages/shared/src/item/`; frontend `apps/web/src/features/item/`
 Parent: [item module README](../README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../slices-todo.md) → S2 and S2B (rewritten by this discovery, see Clarifications)
-Design: [ui.md](ui.md) (SA, 2026-11-29); `api.md`, `data.md`, `flow.md` pending (ARC)
+Design: [ui.md](ui.md) (SA), [api.md](api.md), [data.md](data.md), [flow.md](flow.md) (ARC), 2026-11-29
 
 ## Purpose
 
@@ -151,6 +151,9 @@ The slice touches prices (money) and permissions.
 | D11 | Supplier rows are hard-deleted with their item; no own Trash | They are part of the item record, as `supplier_materials` today (Cascade) |
 | D12 | Supplier edits use the item `version` (409 `STALE_VERSION`) | Parent D12; one item record, one version |
 | D14 | Lock order: supplier rows, then the item row, then its supplier rows | Same order as the RM writer and PO submit (`rm-write.shared.ts:55-58`) |
+| D13 | Unique `(item_id, supplier_id)`, partial unique on the preferred row, CHECKs on price, MOQ, lead time, and `plan_purchase` | The database holds each one-table invariant ([data.md](data.md)) |
+| H06 | Additive contract: new optional request fields, new response fields, one new route | Slice 1 clients keep working |
+| BR6 | Setting off with rows is a service check under the item row lock, not a DB constraint | The rule spans two tables ([data.md](data.md) → Invariants) |
 
 ## Coverage
 

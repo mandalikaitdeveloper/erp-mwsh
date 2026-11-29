@@ -103,7 +103,7 @@ Produk (374) · 3 terpilih [x] · Ubah Status · Ubah Others · Rencanakan Pembe
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Column "Supplier" + hover card | `preferred_supplier_name`, `supplier_count`; hover: readable `suppliers[]` | `GET /api/app/item/{fg,rm}` | read + supplier read keys | AC22, AC23 |
+| Column "Supplier" + hover card | readable `suppliers[]`: the "Utama" `supplier_name` and the row count, derived on the client; hover: every readable row | `GET /api/app/item/{fg,rm}` | read + supplier read keys | AC22, AC23 |
 | Filter "Supplier" | readable suppliers | `GET /api/app/item/{fg,rm}?supplier_slug=` | read | AC22 |
 | Search (supplier name) | – | `GET /api/app/item/{fg,rm}?search=` | read | AC22, AC23 |
 | Column "Rencanakan Pembelian" (FG) | `plan_purchase` | – | `item:fg:read` | AC21 |
