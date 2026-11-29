@@ -3,7 +3,7 @@
 Status: ready (discovery done 2026-11-29; design next), slice S2 of the item master, branch `feature/item-fg-purchase` (from `origin/staging` cbafcb160)
 Owner modules: backend `apps/api/src/modules/application/item/` (extends slice 1); contract `packages/shared/src/item/`; frontend `apps/web/src/features/item/`
 Parent: [item module README](../README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../slices-todo.md) → S2 and S2B (rewritten by this discovery, see Clarifications)
-Design: pending (`feature-design`)
+Design: [ui.md](ui.md) (SA, 2026-11-29); `api.md`, `data.md`, `flow.md` pending (ARC)
 
 ## Purpose
 
@@ -187,9 +187,18 @@ The slice touches prices (money) and permissions.
 - ASSUMPTION A2: a supplier sent twice in one item request is refused (AC8). The RM writer keeps the last row silently (`rm-write.shared.ts:83`); a refusal makes the input error visible.
 - ASSUMPTION A3: no backfill. Editors enter supplier rows by hand in S2, or by CSV after S2B (parent BR18: items have no link to FG or RM).
 
+### Session 2026-11-29 (design, SA)
+
+- Q: Where do the setting and the supplier rows go in the FG Builder? → A: A new step "Pembelian" between Detail and Tinjau (user). Applied: ui.md.
+- Q: Supplier row editor in the side panel? → A: One card per supplier row (user). Applied: ui.md.
+- Q: Turning the setting off with rows in the form? → A: A confirm dialog, then the rows are cleared in the form and removed on save (user). Applied: ui.md, BR6 unchanged.
+- Applied without a question (old RM screens, L327): list column "Supplier" with hover card (`inventory/rm/components/table/columns.tsx:107-128`), the "≈ Rp" hint for a foreign currency (`rm-supplier-table.tsx:141,207`), and the read-only state for an item with an unreadable supplier row (`inventory/rm/components/form/edit.tsx:98`).
+
 ## Ready
 
 Ready: 2026-11-29, user (SA = Mikael). A1–A3 accepted as defaults. Next: SA (`ui.md` requirements in `feature-design` step 6 part A).
+
+SA hand-off (2026-11-29, Mikael): `ui.md` written. Self-review part A: pass. Every user answer is in the docs; no invented rule (A1–A3 are ASSUMPTION rows); every AC is a route, contract, or suite test or a QA case; every screen has a flow entry and an Elements table; the permission matrix has no empty cell; the Screen design decisions table comes before the Elements tables. SA executor: orchestrator (claude:opus-5-5). Open questions for ARC: the name of the setting column (ui.md uses `plan_purchase`); the supplier lookup endpoint for the picker; the shape of `can_edit_suppliers`; whether `PUT` without `suppliers` keeps the rows. Next: ARC.
 
 ## Open questions
 
