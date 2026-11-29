@@ -3,6 +3,37 @@ import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, type RmItemFormValues,
 } from "@/features/item/rm/rm-item-form.schema";
 import { itemRow } from "../fixtures";
+import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
+
+const kacaRow: ItemSupplierFormRow = {
+  supplier_slug: "pt-kaca-jaya",
+  new_supplier: null,
+  currency: "IDR",
+  unit_price: "2500.5",
+  min_buy: "1000",
+  lead_time: "14",
+  is_preferred: true,
+};
+
+describe("RmItemFormSchema supplier rows", () => {
+  it("accepts one row of an existing supplier (AC3)", () => {
+    expect(issueOf({ suppliers: [kacaRow] })).toBeNull();
+  });
+
+  it("refuses a row without currency with a field error on that row (AC9)", () => {
+    expect(issueOf({ suppliers: [{ ...kacaRow, currency: "" }] })).toEqual([
+      { path: ["suppliers", 0, "currency"], message: "Mata uang wajib diisi" },
+    ]);
+  });
+
+  it("refuses a sixth row with the item limit message (AC6)", () => {
+    const rows = Array.from({ length: 6 }, (_, index) => ({ ...kacaRow, supplier_slug: `supplier-${index}`, is_preferred: false }));
+
+    expect(issueOf({ suppliers: rows })).toEqual([
+      { path: ["suppliers"], message: "Maksimal 5 supplier per item" },
+    ]);
+  });
+});
 
 const validForm: RmItemFormValues = {
   sku: "A10M-GOR",

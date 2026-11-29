@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     mergeSupplierOptions,
     type SupplierOption,
-} from "@/features/inventory/rm/components/supplier-picker";
+} from "@/features/suppliers/components/supplier-picker";
 
 const option = (
     slug: string,

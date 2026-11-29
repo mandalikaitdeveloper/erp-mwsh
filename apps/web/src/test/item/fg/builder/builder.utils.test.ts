@@ -71,6 +71,8 @@ describe("toFgBuilderFormValues", () => {
       size: "",
       gender: undefined,
       is_others: false,
+      plan_purchase: false,
+      suppliers: [],
     });
   });
 
@@ -85,6 +87,39 @@ describe("toFgBuilderFormValues", () => {
       size: "30",
       gender: "WOMEN",
       is_others: false,
+      plan_purchase: false,
+      suppliers: [],
+    });
+  });
+
+  it("loads the setting and the readable supplier rows of a saved FG item (AC5)", () => {
+    const item = itemRow({
+      plan_purchase: true,
+      suppliers: [{
+        supplier_slug: "pt-kaca-jaya",
+        supplier_name: "PT Kaca Jaya",
+        supplier_country: "Indonesia",
+        supplier_source: "LOCAL",
+        supplier_currency: "IDR",
+        currency: "IDR",
+        unit_price: 85000,
+        min_buy: null,
+        lead_time: 14,
+        is_preferred: true,
+      }],
+    });
+
+    expect(toFgBuilderFormValues(item)).toMatchObject({
+      plan_purchase: true,
+      suppliers: [{
+        supplier_slug: "pt-kaca-jaya",
+        new_supplier: null,
+        currency: "IDR",
+        unit_price: "85000",
+        min_buy: "",
+        lead_time: "14",
+        is_preferred: true,
+      }],
     });
   });
 

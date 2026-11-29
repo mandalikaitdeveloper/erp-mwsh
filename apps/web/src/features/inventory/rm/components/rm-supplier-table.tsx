@@ -3,8 +3,8 @@ import { useFieldArray, useFormContext, Controller, useWatch } from "react-hook-
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SupplierPicker, mergeSupplierOptions, type SupplierOption } from "./supplier-picker";
-import { SupplierCurrencySelect } from "./supplier-currency-select";
+import { SupplierPicker, mergeSupplierOptions, type SupplierOption } from "@/features/suppliers/components/supplier-picker";
+import { SupplierCurrencySelect } from "@/features/suppliers/components/supplier-currency-select";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils";

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   RequestCreateRmItemSchema, type RequestCreateRmItemDTO, type RequestUpdateRmItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
+import { ItemSuppliersFormSchema } from "../item-supplier-form";
 
 const MIN_STOCK_MESSAGE = "Stok minimum harus angka 0 atau lebih";
 
@@ -12,9 +13,11 @@ const minStockText = z.string().trim().refine((value) => {
   return Number.isFinite(parsed) && parsed >= 0;
 }, MIN_STOCK_MESSAGE);
 
-// The RM form sends the shared create body; only min stock differs (text in the form, number on the wire).
+// The RM form sends the shared create body; min stock and supplier rows differ (text in the form, number on the wire).
+// The supplier rows take the form row type: a new row has no currency until a supplier is picked (BR11).
 export const RmItemFormSchema = RequestCreateRmItemSchema.extend({
   min_stock: minStockText,
+  suppliers: ItemSuppliersFormSchema.optional(),
 });
 export type RmItemFormValues = z.input<typeof RmItemFormSchema>;
 

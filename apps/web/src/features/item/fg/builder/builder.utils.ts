@@ -3,6 +3,7 @@ import type {
   RequestCreateFgItemDTO, RequestUpdateFgItemDTO, ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 import type { FgBuilderFormValues } from "./builder.schema";
+import { toItemSupplierFormRows } from "../../item-supplier-form";
 
 // The builder steps of slice 1a (ui.md → FG Builder). Recipe, forecast, and supplier steps come later.
 export const FG_BUILDER_STEPS = ["identitas", "detail", "tinjau"] as const;
@@ -50,6 +51,8 @@ export function toFgBuilderFormValues(item: ResponseItemDTO | null): Partial<FgB
       size: "",
       gender: undefined,
       is_others: false,
+      plan_purchase: false,
+      suppliers: [],
     };
   }
   return {
@@ -62,6 +65,9 @@ export function toFgBuilderFormValues(item: ResponseItemDTO | null): Partial<FgB
     size: item.size === null ? "" : String(item.size),
     gender: item.gender ?? undefined,
     is_others: item.is_others,
+    // Purchase data (S2): absent on an older response, so the form starts with the setting off and no rows.
+    plan_purchase: item.plan_purchase ?? false,
+    suppliers: toItemSupplierFormRows(item.suppliers),
   };
 }
 
