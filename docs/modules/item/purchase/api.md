@@ -2,6 +2,8 @@
 
 Delta on the item API of slice 1 ([../api.md](../api.md)). `{type}` is `fg` or `rm`. Every change is additive: a slice 1 client keeps working (H06). Status of every row: planned.
 
+H06 check: the new response fields go into `ResponseItemSchema`, a plain `z.object` without `.strict()` (`packages/shared/src/item/item.schema.ts:72`), so a parser of the old shape strips them. H06 forbids a new key only in a `.strict()` response schema. The request bodies stay `.strict()` and get only optional fields. The web track updates `apps/web` in the same branch (DESIGN r1 B1).
+
 ## Endpoints
 
 | Method | Path | Change | Permission | Success | Errors | Status |
@@ -60,6 +62,7 @@ The list column "Supplier" derives the "Utama" name and the count from `supplier
 | Unknown `supplier_slug` | 404 `NOT_FOUND` "Supplier tidak ditemukan" (RM behavior, `rm-write.shared.ts:41`) | BR7 |
 | Supplier in Trash | 400 `BAD_REQUEST` "Supplier sudah dihapus, restore dulu via halaman Supplier" (`rm-write.shared.ts:42-45`) | BR7, AC13 |
 | Fragrance supplier without `supplier:fragrance:read`: the body adds one, or the item has one and the body sends `suppliers` | 403 `FORBIDDEN` "Tidak memiliki akses untuk mengubah supplier item ini." | BR8, AB1, AC15, AC16 |
+| Same actor, the item has a fragrance row, the body omits `suppliers` | 200: the item fields change, the rows stay | BR8 (DESIGN r1 A1) |
 | Stale `version` | 409 `STALE_VERSION` | BR13, AC24 |
 | Bulk: an id missing, of the other type, or in Trash | 409 `CONFLICT` with `{ skus, missing_ids }`, as bulk Others | BR10, AB4 |
 | Bulk off: a selected item has supplier rows | 409 `ITEM_HAS_SUPPLIERS` with `{ skus }` | BR10, AC19 |

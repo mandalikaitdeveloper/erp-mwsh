@@ -33,7 +33,7 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns and the slice 1 deci
 | Supplier section (both) | Supplier picker: a searchable combobox of the suppliers the actor can read (general with `supplier:read`, fragrance with `supplier:fragrance:read`), as the old RM picker. The last option "Buat supplier baru" opens inline fields under the picker: Nama, Negara, Sumber (Lokal, Impor), Mata Uang (README BR7). A supplier already on another card of the form is not offered again (README BR4) | DS-O02; `inventory/rm/components/supplier-picker.tsx` |
 | Supplier section (both) | Mata Uang defaults to the currency of the chosen supplier; the editor may change it. A price in a currency other than IDR shows "≈ Rp <amount>" under the field from the exchange rate lookup, as the old RM form (`rm-supplier-table.tsx:141,207`). Without a rate, no hint shows | DS-W02 |
 | Supplier section (both) | "Utama" marks one row only: turning it on for one card turns it off on the others (README BR4) | DS-O02 |
-| Supplier section (both) | An item with a supplier row the actor cannot read: the panel shows the readable rows read-only and the Alert "Anda tidak punya akses ke semua supplier item ini, jadi supplier tidak bisa diubah." The rest of the form stays editable only when the server allows it (`can_edit_suppliers`, README BR8) | DS-M02, G06 |
+| Supplier section (both) | An item with a fragrance supplier row and an actor without `supplier:fragrance:read` (`can_edit_suppliers` = false): the supplier section is read-only, shows only the readable rows, and shows the Alert "Anda tidak punya akses ke semua supplier item ini, jadi supplier tidak bisa diubah." Every other field of the form stays editable. The save omits `suppliers`, so the stored rows stay (README BR8, [api.md](api.md) → PUT) | DS-M02, G06 |
 | Lists | FG and RM item lists get the column "Supplier" (hideable): the name of the "Utama" supplier and the count, for example "PT Kaca Jaya (2)", or "2 supplier" without a "Utama" row, or "—". A hover card lists every readable row with price, currency, MOQ, and lead time. Source: old RM list column (`inventory/rm/components/table/columns.tsx:107-128`) | DS-G02, G03 |
 | Lists | Filter "Supplier" (searchable select of readable suppliers) on both lists; the search placeholder becomes "Cari SKU, nama, satuan, kategori, atau supplier" (README BR12) | DS-B02 |
 | FG list | Column "Rencanakan Pembelian" ("Ya" / "Tidak", hideable) and filter "Rencanakan Pembelian" ("Semua", "Ya", "Tidak") (README BR11) | DS-G02, B02 |
@@ -121,6 +121,7 @@ Produk (374) · 3 terpilih [x] · Ubah Status · Ubah Others · Rencanakan Pembe
 | Change FG supplier rows (`item:fg:write`) | allow | deny (403) | deny | deny | deny |
 | Change RM supplier rows (`item:rm:write`) | deny | deny | allow | deny | deny |
 | Create a supplier inline (item write key) | allow | allow (non-fragrance) | allow | deny | deny |
+| Change the other item fields of an item with a fragrance row (item write key) | allow | allow (the save omits `suppliers`) | allow (RM) | deny | deny |
 
 ## List loading mode
 

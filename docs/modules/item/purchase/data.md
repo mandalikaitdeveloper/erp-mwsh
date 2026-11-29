@@ -32,7 +32,7 @@ erDiagram
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `Item` (`items`), new column `plan_purchase` | The FG setting "Rencanakan Pembelian" (BR1) | `Boolean NOT NULL DEFAULT false`; CHECK `items_plan_purchase_fg_check`: `type = 'FG' OR plan_purchase = false` | `(type, plan_purchase) WHERE deleted_at IS NULL` for the FG filter (BR11) | planned |
-| `ItemArchive` (`items_archive`), new column `plan_purchase` | Keeps the setting when retention archives an item (BR9 of the parent) | `Boolean NOT NULL DEFAULT false`; no CHECK (archive rows have no constraints, as `is_others`) | – | planned |
+| `ItemArchive` (`items_archive`), new column `plan_purchase` | Keeps the setting when retention archives an item (BR9 of the parent). The retention copy (`item-retention.service.ts:34-45`) names its columns, so it adds `plan_purchase` to the INSERT and SELECT lists (DESIGN r1 B2) | `Boolean NOT NULL DEFAULT false`; no CHECK (archive rows have no constraints, as `is_others`) | – | planned |
 | `ItemSupplier` (`item_suppliers`) | One supplier row of one item (BR3) | PK `id`; FK `item_id` → `items(id)` `onDelete: Cascade` (BR14); FK `supplier_id` → `suppliers(id)` `onDelete: Restrict` (BR14); unique `(item_id, supplier_id)` (BR4); partial unique `(item_id) WHERE is_preferred` (BR4); CHECK `unit_price >= 0`, `min_buy IS NULL OR min_buy >= 0`, `lead_time IS NULL OR lead_time >= 1` (BR5) | `item_id` (from the unique); `supplier_id` (filter BR12, the Restrict check) | planned |
 
 The column types copy `supplier_materials` (`schema.prisma:1763-1785`): `unit_price Decimal(20,4)`, `currency SupplierCurrency` (required), `min_buy Decimal(18,2)?`, `lead_time Int?`, `is_preferred Boolean @default(false)`.

@@ -54,7 +54,7 @@ The list reads items with an include of their supplier rows and suppliers (one q
 | Flow | Behavior with item supplier rows | Change in S2 |
 |---|---|---|
 | Item Trash, restore | Rows stay | none |
-| Item Hapus Permanen, Clean Trash, retention | Rows deleted by `Cascade` | retention copies `plan_purchase` into `items_archive` |
+| Item Hapus Permanen, Clean Trash, retention | Rows deleted by `Cascade` | `items_archive` gets the column `plan_purchase`; `archiveItemBatch` adds it to its explicit INSERT and SELECT column lists (`item-retention.service.ts:34-45`) |
 | Supplier soft delete (`supplier.service.ts:190`) | Rows stay; the supplier shows in the item rows until it is purged | none |
 | Supplier Clean Trash (`supplier.service.ts:224-231`) | `deleteMany` fails on the `Restrict` FK when a trashed supplier has item rows, the same as with `supplier_materials` today; nothing is deleted | none (BR17); AC26 records the behavior |
 | PO, QC, RM Recommendation, recipe materials | Do not read `item_suppliers` | none (BR17) |
