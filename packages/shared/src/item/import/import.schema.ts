@@ -22,7 +22,7 @@ export const ITEM_CSV_COLUMNS = {
 export const ITEM_CSV_TEXT_MARKER = "'ERP-TEXT:";
 
 export const encodeItemCsvText = (value: string): string =>
-  /^\s*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value) || value.startsWith(ITEM_CSV_TEXT_MARKER)
+  /^\s*[=+\-@＝＋－＠]/.test(value) || /^[\t\r\n]/.test(value) || value.startsWith(ITEM_CSV_TEXT_MARKER)
     ? ITEM_CSV_TEXT_MARKER + value
     : value;
 
