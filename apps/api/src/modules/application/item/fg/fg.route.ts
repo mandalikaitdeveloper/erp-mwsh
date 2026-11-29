@@ -83,11 +83,25 @@ fgRoute.post(
 fgRoute.get("/", requirePerm(PERMISSIONS.item.fgRead), validate("query", QueryFgItemSchema), listFGItemsHandler);
 fgRoute.get("/:id", requirePerm(PERMISSIONS.item.fgRead), validate("param", ParamItemSchema), detailFGItemHandler);
 // BR6: the Body schemas add the "rows need Rencanakan Pembelian on" refinement (contract lock).
-fgRoute.post("/", requirePerm(PERMISSIONS.item.fgWrite), validate("json", RequestCreateFgItemBodySchema), createFGItemHandler);
+// S06: the body limit comes before `validate`, so an oversized body answers 413 first (F5).
+fgRoute.post(
+    "/",
+    requirePerm(PERMISSIONS.item.fgWrite),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan tambah item melebihi 512 KiB."); },
+    }),
+    validate("json", RequestCreateFgItemBodySchema),
+    createFGItemHandler,
+);
 fgRoute.put(
     "/:id",
     requirePerm(PERMISSIONS.item.fgWrite),
     validate("param", ParamItemSchema),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan ubah item melebihi 512 KiB."); },
+    }),
     validate("json", RequestUpdateFgItemBodySchema),
     updateFGItemHandler,
 );

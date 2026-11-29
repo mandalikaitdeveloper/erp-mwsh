@@ -323,3 +323,34 @@ describe("FG item routes: update", () => {
         expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
     });
 });
+
+// F5 (security checkpoint, S06): the body limit runs before `validate`, so an oversized body
+// answers 413 and writes nothing.
+describe("S06: the body limit of the item writes", () => {
+    const OVERSIZED = "x".repeat(600 * 1024);
+
+    test("F5 answers 413 for an oversized create body and stores no item", async () => {
+        const response = await app.request(URL, {
+            method: "POST",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgBody(`${PREFIX}BIG-1`, { description: OVERSIZED })),
+        });
+
+        expect(response.status).toBe(413);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}BIG-1` } })).toBe(0);
+    });
+
+    test("F5 answers 413 for an oversized update body and keeps the row", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}`, {
+            method: "PUT",
+            headers: json(tokens.fgWrite),
+            body: JSON.stringify(fgUpdate({ version: fg.version, description: OVERSIZED })),
+        });
+
+        expect(response.status).toBe(413);
+        const row = await prisma.item.findUniqueOrThrow({ where: { id: fg.id } });
+        expect(row).toMatchObject({ version: 1 });
+    });
+});

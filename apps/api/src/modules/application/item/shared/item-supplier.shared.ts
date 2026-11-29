@@ -110,18 +110,22 @@ const resolveSupplierSlugs = async (
     return bySlug;
 };
 
-// BR7: an inline supplier is created with the row when the entry sends no slug.
+// BR7: an inline supplier is created with the row when the entry sends no slug. The name resolves
+// to a slug, so an existing supplier answers with its kind: BR8 must see a fragrance one (F1).
 const getOrCreateSupplier = async (
     tx: Prisma.TransactionClient,
     ref: NonNullable<RequestItemSupplierDTO["supplier"]>,
-): Promise<{ id: number; created: boolean }> => {
+): Promise<{ id: number; created: boolean; is_fragrance: boolean }> => {
     const slug = normalizeSlug(ref.name);
-    const existing = await tx.supplier.findUnique({ where: { slug }, select: { id: true, deleted_at: true } });
+    const existing = await tx.supplier.findUnique({
+        where: { slug },
+        select: { id: true, deleted_at: true, is_fragrance: true },
+    });
     if (existing) {
         if (existing.deleted_at !== null) {
             throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
         }
-        return { id: existing.id, created: false };
+        return { id: existing.id, created: false, is_fragrance: existing.is_fragrance };
     }
     const code = await buildSupplierCode(ref.name, tx);
     const created = await tx.supplier.create({
@@ -135,7 +139,9 @@ const getOrCreateSupplier = async (
         },
         select: { id: true },
     });
-    return { id: created.id, created: true };
+    // A supplier created here is never a fragrance supplier: `is_fragrance` defaults to false and
+    // the supplier module marks the kind (it is not a request field).
+    return { id: created.id, created: true, is_fragrance: false };
 };
 
 export type ResolvedItemSuppliers = {
@@ -173,6 +179,9 @@ export const resolveItemSuppliers = async (
             const resolved = await getOrCreateSupplier(tx, entry.supplier);
             supplierId = resolved.id;
             if (resolved.created) createdSupplierIds.add(resolved.id);
+            // F1: an inline name that resolves to an existing fragrance supplier is a fragrance
+            // link, so BR8 refuses it exactly as it refuses the same supplier by slug.
+            else if (resolved.is_fragrance) incomingFragranceIds.push(resolved.id);
         }
         rows.set(supplierId, entry);
     }

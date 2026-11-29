@@ -34,11 +34,12 @@ type RowInput = {
     is_preferred?: boolean;
 };
 
-const tokens: Record<"fgWriter" | "fgWriterNoSupplier" | "rmWriter" | "rmWriterNoFragrance", string> = {
+const tokens: Record<"fgWriter" | "fgWriterNoSupplier" | "rmWriter" | "rmWriterNoFragrance" | "rmWriterFragrance", string> = {
     fgWriter: "",
     fgWriterNoSupplier: "",
     rmWriter: "",
     rmWriterNoFragrance: "",
+    rmWriterFragrance: "",
 };
 
 const mint = (perms: string[], email: string) =>
@@ -110,6 +111,10 @@ beforeAll(async () => {
     tokens.fgWriterNoSupplier = await mint(["item:fg:read", "item:fg:write"], `${ACTIVITY_EMAIL_PREFIX}fg-nosupplier@test.local`);
     tokens.rmWriter = await mint(["item:rm:read", "item:rm:write", "supplier:read"], RM_WRITER_EMAIL);
     tokens.rmWriterNoFragrance = await mint(["item:rm:read", "item:rm:write", "supplier:read"], `${ACTIVITY_EMAIL_PREFIX}rm-nofragrance@test.local`);
+    tokens.rmWriterFragrance = await mint(
+        ["item:rm:read", "item:rm:write", "supplier:read", "supplier:fragrance:read"],
+        `${ACTIVITY_EMAIL_PREFIX}rm-fragrance@test.local`,
+    );
 });
 
 beforeEach(async () => {
@@ -336,6 +341,73 @@ describe("BR8: fragrance suppliers", () => {
         expect(parsed.suppliers).toEqual([]);
         expect(parsed.can_edit_suppliers).toBe(false);
         expect(await prisma.itemSupplier.count({ where: { item_id: rm.id } })).toBe(1);
+    });
+
+    // F1 (security checkpoint): an inline name resolves to the same supplier as its slug, so BR8
+    // must refuse the fragrance supplier on that path too (AB1).
+    test("F1: an edit with an inline fragrance supplier name answers 403 and writes no row", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`);
+
+        const response = await send(
+            `rm/${rm.id}`,
+            "PUT",
+            tokens.rmWriterNoFragrance,
+            rmEditBody(rm.version, {
+                suppliers: [row({ supplier: { name: `${PREFIX}Aroma Prima`, country: "Indonesia" }, unit_price: 900, currency: "IDR" })],
+            }),
+        );
+
+        expect(response.status).toBe(403);
+        expect(((await response.json()) as { message: string }).message).toBe("Tidak memiliki akses untuk mengubah supplier item ini.");
+        expect(await prisma.itemSupplier.count({ where: { item_id: rm.id } })).toBe(0);
+        expect(await prisma.supplier.count({ where: { slug: FRAGRANCE_SLUG } })).toBe(1);
+        const stored = await prisma.item.findUniqueOrThrow({ where: { id: rm.id } });
+        expect(stored.version).toBe(rm.version);
+    });
+
+    test("F1: a create with an inline fragrance supplier name answers 403 and stores no item", async () => {
+        const response = await send("rm", "POST", tokens.rmWriterNoFragrance, {
+            ...rmData(`${PREFIX}SET-F1`),
+            suppliers: [row({ supplier: { name: `${PREFIX}Aroma Prima`, country: "Indonesia" }, unit_price: 900, currency: "IDR" })],
+        });
+
+        expect(response.status).toBe(403);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}SET-F1` } })).toBe(0);
+        expect(await prisma.supplier.count({ where: { slug: FRAGRANCE_SLUG } })).toBe(1);
+    });
+
+    test("F1: an actor with supplier:fragrance:read links the same inline fragrance supplier", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`);
+
+        const response = await send(
+            `rm/${rm.id}`,
+            "PUT",
+            tokens.rmWriterFragrance,
+            rmEditBody(rm.version, {
+                suppliers: [row({ supplier: { name: `${PREFIX}Aroma Prima`, country: "Indonesia" }, unit_price: 900, currency: "IDR" })],
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        const rows = await prisma.itemSupplier.findMany({ where: { item_id: rm.id }, include: { supplier: true } });
+        expect(rows.map((entry) => entry.supplier.slug)).toEqual([FRAGRANCE_SLUG]);
+    });
+
+    test("F1: an inline general supplier name stays allowed without supplier:fragrance:read", async () => {
+        const rm = await seedRm(`${PREFIX}BTL-30`);
+
+        const response = await send(
+            `rm/${rm.id}`,
+            "PUT",
+            tokens.rmWriterNoFragrance,
+            rmEditBody(rm.version, {
+                suppliers: [row({ supplier: { name: `${PREFIX}Kaca Jaya`, country: "Indonesia" }, unit_price: 2500, currency: "IDR" })],
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        const rows = await prisma.itemSupplier.findMany({ where: { item_id: rm.id }, include: { supplier: true } });
+        expect(rows.map((entry) => entry.supplier.slug)).toEqual([GENERAL_SLUG]);
     });
 });
 
