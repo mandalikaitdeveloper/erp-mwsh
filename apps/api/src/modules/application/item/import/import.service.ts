@@ -93,7 +93,8 @@ type PurchaseCells = {
 const purchaseOf = (data: PurchaseCells): ItemImportRecord["purchase"] => {
     if (data.SUPPLIER === undefined || data.PRICE === undefined) return null;
     return {
-        supplier_code: data.SUPPLIER,
+        // The supplier master stores codes in upper case (supplier.service.ts:118), so the match uses upper case too.
+        supplier_code: data.SUPPLIER.toUpperCase(),
         unit_price: data.PRICE,
         currency: data.CURRENCY ?? null,
         min_buy: data.MOQ ?? null,

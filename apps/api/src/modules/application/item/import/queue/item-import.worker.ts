@@ -4,6 +4,7 @@ import prisma from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { logger } from "../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
+import { noSupplierAccess } from "../../shared/item-supplier.shared.js";
 import { bulkUpsertItemBatch, IMPORT_BATCH_SIZE, type ItemImportRowError } from "../bulk/bulk.upsert.js";
 import {
     ITEM_IMPORT_PREVIEW_PREFIX,
@@ -62,6 +63,9 @@ export async function processItemImportJob(job: Job<ItemImportJobPayload>): Prom
         const cache = await readItemImportPreview(import_id, actorEmail);
         if (!cache || cache.type !== type) throw new Error("Sesi import tidak ditemukan atau sudah kedaluwarsa");
         await ImportCacheService.extendTTL(ITEM_IMPORT_PREVIEW_PREFIX, import_id, ITEM_IMPORT_TTL_SECONDS);
+        // S2B (N8, BR8): the supplier read access of the first execute is the authority. The payload stays ids only (J04).
+        const stored = await readItemImportStatus(import_id, actorEmail);
+        const access = stored?.supplier_access ?? noSupplierAccess;
 
         // I1: every run starts from zero counters. A retry no longer resumes from the stored counts: the
         // status write comes after the batch commit, so a stored count can lag behind the database. The
@@ -79,7 +83,7 @@ export async function processItemImportJob(job: Job<ItemImportJobPayload>): Prom
             try {
                 const outcome = batch.length === 0
                     ? { created: 0, updated: 0, restored: 0, skipped: 0, errors: [] }
-                    : await prisma.$transaction((tx) => bulkUpsertItemBatch(tx, type, batch, actorEmail, mode), { maxWait: 10_000, timeout: 60_000 });
+                    : await prisma.$transaction((tx) => bulkUpsertItemBatch(tx, type, batch, actorEmail, mode, access), { maxWait: 10_000, timeout: 60_000 });
                 status.created += outcome.created;
                 status.updated += outcome.updated;
                 status.restored += outcome.restored;

@@ -1,7 +1,7 @@
 import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
-import type { SupplierReadAccess } from "../shared/item-supplier.shared.js";
+import { noSupplierAccess, type SupplierReadAccess } from "../shared/item-supplier.shared.js";
 import { ItemImportCacheSchema, type ItemImportCache, type ItemImportMode, type ItemImportStatusDTO } from "./import.schema.js";
 
 // Redis keys of one import. The preview and the status stay one hour (flow.md → Import).
@@ -22,8 +22,6 @@ export type StoredItemImportStatus = {
 };
 // The worker writes the status without the access; the write keeps the stored access (N8).
 export type ItemImportStatusWrite = Omit<StoredItemImportStatus, "supplier_access"> & { supplier_access?: SupplierReadAccess };
-// A write with no stored state keeps no access: the worker then refuses every supplier (fail closed).
-const NO_SUPPLIER_ACCESS: SupplierReadAccess = { general: false, fragrance: false };
 
 // I2: the preview cache is parsed with its schema on every read. A value that fails the schema reads as
 // an expired session, never as an unchecked cast. `ItemImportCacheSchema` holds the parsed `record` of each
@@ -45,7 +43,7 @@ export const writeItemImportStatus = async (
 ): Promise<void> => {
     const access = stored.supplier_access
         ?? (await readItemImportStatus(importId, ownerEmail))?.supplier_access
-        ?? NO_SUPPLIER_ACCESS;
+        ?? noSupplierAccess;
     await ImportCacheService.save(ITEM_IMPORT_STATUS_PREFIX, importId, { ...stored, supplier_access: access }, ownerEmail, ITEM_IMPORT_TTL_SECONDS);
 };
 
