@@ -19,7 +19,7 @@ import {
     trashFGItemHandler,
     updateFGItemHandler,
 } from "./fg.controller.js";
-import { BulkOthersItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryFgItemSchema, RequestReportFgItemSchema, RequestCreateFgItemSchema, RequestUpdateFgItemSchema } from "./fg.schema.js";
+import { BulkOthersItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryFgItemSchema, RequestReportFgItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema } from "./fg.schema.js";
 
 const fgRoute = new Hono();
 
@@ -70,12 +70,13 @@ fgRoute.post(
 
 fgRoute.get("/", requirePerm(PERMISSIONS.item.fgRead), validate("query", QueryFgItemSchema), listFGItemsHandler);
 fgRoute.get("/:id", requirePerm(PERMISSIONS.item.fgRead), validate("param", ParamItemSchema), detailFGItemHandler);
-fgRoute.post("/", requirePerm(PERMISSIONS.item.fgWrite), validate("json", RequestCreateFgItemSchema), createFGItemHandler);
+// BR6: the Body schemas add the "rows need Rencanakan Pembelian on" refinement (contract lock).
+fgRoute.post("/", requirePerm(PERMISSIONS.item.fgWrite), validate("json", RequestCreateFgItemBodySchema), createFGItemHandler);
 fgRoute.put(
     "/:id",
     requirePerm(PERMISSIONS.item.fgWrite),
     validate("param", ParamItemSchema),
-    validate("json", RequestUpdateFgItemSchema),
+    validate("json", RequestUpdateFgItemBodySchema),
     updateFGItemHandler,
 );
 

@@ -13,10 +13,24 @@ const TRACKED_FIELDS = [
     "gender",
     "min_stock",
     "is_others",
+    // BR15: the FG setting "Rencanakan Pembelian" is logged like the other fields.
+    "plan_purchase",
 ] as const;
 
 const valueOf = (item: ResponseItemDTO, field: (typeof TRACKED_FIELDS)[number]): string =>
     JSON.stringify(field === "category" ? item.category.name : item[field]);
+
+// BR15: the supplier rows before and after as JSON tuples (slug, unit price, currency, MOQ,
+// lead time, preferred), preferred first as the response returns them.
+const supplierValue = (item: ResponseItemDTO): string =>
+    JSON.stringify((item.suppliers ?? []).map((row) => [
+        row.supplier_slug,
+        row.unit_price,
+        row.currency,
+        row.min_buy,
+        row.lead_time,
+        row.is_preferred,
+    ]));
 
 export const describeItemCreate = (item: ResponseItemDTO): string =>
     `Created ${item.type} item ${JSON.stringify(item.sku)}`;
@@ -25,6 +39,8 @@ export const describeItemUpdate = (before: ResponseItemDTO, after: ResponseItemD
     const changes = TRACKED_FIELDS.filter((field) => valueOf(before, field) !== valueOf(after, field)).map(
         (field) => `${field} ${valueOf(before, field)} -> ${valueOf(after, field)}`,
     );
+    const suppliersBefore = supplierValue(before);
+    if (suppliersBefore !== supplierValue(after)) changes.push(`suppliers ${suppliersBefore} -> ${supplierValue(after)}`);
     const head = `Updated ${after.type} item ${JSON.stringify(before.sku)}`;
     return changes.length > 0 ? `${head}: ${changes.join(", ")}` : `${head}: no field changed`;
 };

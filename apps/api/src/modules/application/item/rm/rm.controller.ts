@@ -20,6 +20,7 @@ import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
 import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
 import * as itemService from "../shared/item.shared.js";
 import type { BulkOthersItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryRmItemDTO, RequestReportRmItemDTO, RequestCreateRmItemDTO, RequestUpdateRmItemDTO } from "./rm.schema.js";
+import { supplierAccess } from "../shared/item-supplier.shared.js";
 
 export const listRMItemsHandler = async (c: Context) => {
     const query = getValidated<QueryRmItemDTO>(c, "query");
@@ -28,13 +29,13 @@ export const listRMItemsHandler = async (c: Context) => {
 
 export const detailRMItemHandler = async (c: Context) => {
     const { id } = getValidated<ParamItemDTO>(c, "param");
-    return sendSuccess(c, await itemService.getItem("RM", id), 200);
+    return sendSuccess(c, await itemService.getItem("RM", id, supplierAccess(c)), 200);
 };
 
 export const createRMItemHandler = async (c: Context) => {
     const data = getValidated<RequestCreateRmItemDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const created = await itemService.createItem({ type: "RM", data }, actorEmail);
+    const created = await itemService.createItem({ type: "RM", data }, actorEmail, supplierAccess(c));
     await logActivity(c, "CREATE", describeItemCreate(created));
     return sendSuccess(c, created, 201);
 };
@@ -44,8 +45,8 @@ export const updateRMItemHandler = async (c: Context) => {
     const data = getValidated<RequestUpdateRmItemDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     // The read before the write gives the old values for the log. A wrong type or a deleted row is 404 here.
-    const before = await itemService.getItem("RM", id);
-    const updated = await itemService.updateItem({ type: "RM", id, data }, actorEmail);
+    const before = await itemService.getItem("RM", id, supplierAccess(c));
+    const updated = await itemService.updateItem({ type: "RM", id, data }, actorEmail, supplierAccess(c));
     await logActivity(c, "UPDATE", describeItemUpdate(before, updated));
     return sendSuccess(c, updated, 200);
 };

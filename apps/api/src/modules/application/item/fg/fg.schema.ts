@@ -5,7 +5,9 @@ export {
     QueryFgItemSchema,
     RequestReportFgItemSchema,
     RequestCreateFgItemSchema,
+    RequestCreateFgItemBodySchema,
     RequestUpdateFgItemSchema,
+    RequestUpdateFgItemBodySchema,
 } from "@erp/shared/item/item.schema";
 export type {
     BulkOthersItemDTO,
