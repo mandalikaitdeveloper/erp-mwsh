@@ -1,6 +1,6 @@
 # Item purchase columns in CSV and print — API
 
-Delta on the item API of slice 1 ([../api.md](../api.md)) and slice S2 ([../purchase/api.md](../purchase/api.md)). `{type}` is `fg` or `rm`. Status of every row: proposed.
+Delta on the item API of slice 1 ([../api.md](../api.md)) and slice S2 ([../purchase/api.md](../purchase/api.md)). `{type}` is `fg` or `rm`. Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)).
 
 H06 check: no new endpoint. The CSV columns and the report column keys grow; every new import column is optional. The preview row and `ResponseItemSupplierSchema` get one new field each; both are plain `z.object` without `.strict()`, so a parser of the old shape strips them. One tightening (README BR9, user Q6b): a supplier list with rows needs exactly one preferred row. Only `apps/web` sends that list, and the web track changes the form in the same branch. The data migration fixes stored rows before the rule applies to reads (data.md).
 
@@ -8,13 +8,13 @@ H06 check: no new endpoint. The CSV columns and the report column keys grow; eve
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/item/{type}/import/preview` | Reads the purchase columns (CSV columns below). Each preview row adds `supplier_code`. Adds the row errors of README BR3–BR8 | `item:{type}:read` | 200 | 400, 401, 403, 413, 422 | proposed |
-| GET | `/api/app/item/{type}/import/preview/:import_id` | Same row shape as the `POST` | `item:{type}:read` | 200 | 401, 403, 404, 422 | proposed |
-| POST | `/api/app/item/{type}/import/execute` | The import state (Redis, created at the first execute) stores the actor's supplier read access; the job payload is unchanged (J04, flow.md → Import execute). The worker writes the setting and the supplier rows and checks BR6–BR8 again under the locks | `item:{type}:write` | 202 | 400, 401, 403, 404, 409, 422 | proposed |
-| POST | `/api/app/item/{type}/report/csv` | New column keys. Supplier cells come from the preferred row the actor can read; otherwise blank (BR10). Supplier code and name carry the reversible text marker; a leading LF is neutralized (BR12) | `item:{type}:read` | 200 | 400, 401, 403, 409, 422 | proposed |
-| POST | `/api/app/item/{type}/report/print` | New column keys, same cells as the CSV. Boolean cells stay booleans; the web print renders "Ya" / "Tidak" (ui.md) | `item:{type}:read` | 200 | 400, 401, 403, 409, 422 | proposed |
-| POST, PUT | `/api/app/item/{type}`, `/api/app/item/{type}/:id` | `suppliers` with one or more rows needs exactly one `is_preferred` true (BR9). An edit that omits `suppliers` keeps the rows | `item:{type}:write` | 201, 200 | 400, 401, 403, 404, 409, 422 | proposed |
-| GET | `/api/app/item/{type}`, `/api/app/item/{type}/:id` | Each `suppliers[]` row adds `supplier_code` | `item:{type}:read` | 200 | unchanged | proposed |
+| POST | `/api/app/item/{type}/import/preview` | Reads the purchase columns (CSV columns below). Each preview row adds `supplier_code`. Adds the row errors of README BR3–BR8 | `item:{type}:read` | 200 | 400, 401, 403, 413, 422 | planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)) |
+| GET | `/api/app/item/{type}/import/preview/:import_id` | Same row shape as the `POST` | `item:{type}:read` | 200 | 401, 403, 404, 422 | planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)) |
+| POST | `/api/app/item/{type}/import/execute` | The import state (Redis, created at the first execute) stores the actor's supplier read access; the job payload is unchanged (J04, flow.md → Import execute). The worker writes the setting and the supplier rows and checks BR6–BR8 again under the locks | `item:{type}:write` | 202 | 400, 401, 403, 404, 409, 422 | planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)) |
+| POST | `/api/app/item/{type}/report/csv` | New column keys. Supplier cells come from the preferred row the actor can read; otherwise blank (BR10). Supplier code and name carry the reversible text marker; a leading LF is neutralized (BR12) | `item:{type}:read` | 200 | 400, 401, 403, 409, 422 | planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)) |
+| POST | `/api/app/item/{type}/report/print` | New column keys, same cells as the CSV. Boolean cells stay booleans; the web print renders "Ya" / "Tidak" (ui.md) | `item:{type}:read` | 200 | 400, 401, 403, 409, 422 | planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)) |
+| POST, PUT | `/api/app/item/{type}`, `/api/app/item/{type}/:id` | `suppliers` with one or more rows needs exactly one `is_preferred` true (BR9). An edit that omits `suppliers` keeps the rows | `item:{type}:write` | 201, 200 | 400, 401, 403, 404, 409, 422 | planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)) |
+| GET | `/api/app/item/{type}`, `/api/app/item/{type}/:id` | Each `suppliers[]` row adds `supplier_code` | `item:{type}:read` | 200 | unchanged | planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)) |
 
 ## CSV columns
 

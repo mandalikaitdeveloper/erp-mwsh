@@ -70,9 +70,9 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | ARC (Mikael), executor `claude:sonnet` | `feature/item-purchase-csv` (this worktree) | `apps/api/prisma/migrations/20261129200000_item_supplier_one_preferred/`, `apps/api/src/test/migration/item-supplier-one-preferred.migration.test.ts`, `packages/shared/src/item/`. ARC keeps these after the lock (team mode) | `apps/web/`, `apps/api/src/modules/`, `apps/api/src/test/item/` |
-| be | BE (Mikael), executor `claude:opus` | `feature/item-purchase-csv-be` | `apps/api/src/modules/application/item/`, `apps/api/src/test/item/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
-| fe | FE (Mikael), executor `claude:opus` | `feature/item-purchase-csv-fe` | `apps/web/src/features/item/`, `apps/web/src/test/item/` | `apps/api/`, `packages/` |
+| contract | ARC (Mikael), executor `claude:sonnet` high | `feature/item-purchase-csv` (this worktree) | `apps/api/prisma/migrations/20261129200000_item_supplier_one_preferred/`, `apps/api/src/test/migration/item-supplier-one-preferred.migration.test.ts`, `packages/shared/src/item/`. ARC keeps these after the lock (team mode) | `apps/web/`, `apps/api/src/modules/`, `apps/api/src/test/item/` |
+| be | BE (Mikael), executor `claude:haiku` | `feature/item-purchase-csv-be` | `apps/api/src/modules/application/item/`, `apps/api/src/test/item/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE (Mikael), executor `claude:haiku` | `feature/item-purchase-csv-fe` | `apps/web/src/features/item/`, `apps/web/src/test/item/` | `apps/api/`, `packages/` |
 | docs | ARC (orchestrator) | `feature/item-purchase-csv`, after the tracks merge | `docs/modules/item/`, `docs/prd/README.md`, Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
 | qa | QA (Mikael) | `feature/item-purchase-csv`, after the records commit | `docs/qa/2026-11-29-item-purchase-csv.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -80,14 +80,14 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-29)
 - Transport: `orca` for workers (Orca 1.4.279); reviewers on the `cli` row `codex exec -s read-only` (L343)
 - Orchestrator: this session, `claude:opus-5-5`
 - Doc author: orchestrator (SA and ARC docs)
 - Doc reviewer: `codex:gpt-6-luna` effort high
 - Main executor: n/a (team mode: contract and be are separate fields)
-- Parallel executors: `be = claude:opus; fe = claude:opus` (user, 2026-11-29; first answer haiku, changed after the risk note)
-- Per-position fields: `SA executor = orchestrator (claude:opus-5-5); Contract executor = claude:sonnet (user, 2026-11-29); be run shape = worker per task (one large backend task per launch, L215); fe run shape = worker per task; Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = codex:gpt-6-luna effort medium`
+- Parallel executors: `be = claude:haiku; fe = claude:haiku` (user, start bundle 2026-11-29, after the risk note twice: `roster.md` §2 model fit). Orca launches Haiku without `--effort`. Guard: the orchestrator reads every test file a Haiku worker writes and reruns one Verification per task; a `typeof`-only or self-mocking test is a fix dispatch
+- Per-position fields: `SA executor = orchestrator (claude:opus-5-5); Contract executor = claude:sonnet effort high (user, start bundle 2026-11-29); be run shape = worker per task (one large backend task per launch, L215); fe run shape = worker per task; Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = codex:gpt-6-luna effort medium`
 - Code reviewer: `codex:gpt-6-luna` effort medium; fallback: none (user). Two failed rounds of one stage → stop and report (`review-loop.md` step 3)
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR + CI check (CI is blocked by GitHub billing: full local verify first)
@@ -104,7 +104,7 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 
 - Milestone: #50
 - Phase issues: SA #566 (closed at the SA hand-off), ARC #567, BE #568, FE #569, QA #570
-- Issues: `PENDING` (track issues after the approval)
+- Issues: contract #571, be #572, fe #573, docs #574
 - Branch cleanup: ask after merge (repo auto-delete is off; memory note)
 
 ## Ledger
@@ -119,3 +119,4 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 | review-PLAN | r1 | codex:gpt-6-luna high (cli, `-s read-only`) | 1d9497982 | prompt-review PLAN | REVISE (5 medium accepted) | [r1](../reviews/2026-11-29-item-purchase-csv-plan-r1.md) |
 | review-PLAN | r2 | codex:gpt-6-luna high | 5f0c04ea6 | prompt-review PLAN delta | REVISE (1 medium accepted) | [r2](../reviews/2026-11-29-item-purchase-csv-plan-r2.md) |
 | review-PLAN | r3 | codex:gpt-6-luna high | 09a796cc1 | prompt-review PLAN delta | APPROVED, 0 open | [r3](../reviews/2026-11-29-item-purchase-csv-plan-r3.md) |
+| approval | – | user (start bundle) | 6b22e2d64 → approval commit | start bundle | ya | docs + plan approved; mode 1; contract = claude:sonnet high; be = fe = claude:haiku (user, after the risk note) |

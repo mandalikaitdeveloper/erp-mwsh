@@ -1,6 +1,6 @@
 # Item purchase columns in CSV and print — Flows
 
-Delta on [../flow.md](../flow.md) (import, export) and [../purchase/flow.md](../purchase/flow.md) (edit with supplier rows). No new job, queue, or cross-module call: the existing BullMQ item import job does the new writes. Status of every row: proposed.
+Delta on [../flow.md](../flow.md) (import, export) and [../purchase/flow.md](../purchase/flow.md) (edit with supplier rows). No new job, queue, or cross-module call: the existing BullMQ item import job does the new writes. Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)).
 
 ## Import preview (API process)
 

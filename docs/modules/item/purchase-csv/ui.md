@@ -1,6 +1,6 @@
 # Item purchase columns in CSV and print — UI
 
-Delta on the item screens of slice 1 ([../ui.md](../ui.md)) and slice S2 ([../purchase/ui.md](../purchase/ui.md)). S2B changes the import page, the "Ekspor" column picker, the print output, and the supplier section of the FG Builder and the RM side panel form. Every other element stays. Status of every row: proposed.
+Delta on the item screens of slice 1 ([../ui.md](../ui.md)) and slice S2 ([../purchase/ui.md](../purchase/ui.md)). S2B changes the import page, the "Ekspor" column picker, the print output, and the supplier section of the FG Builder and the RM side panel form. Every other element stays. Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-csv.md)).
 
 ## Screen flow
 
