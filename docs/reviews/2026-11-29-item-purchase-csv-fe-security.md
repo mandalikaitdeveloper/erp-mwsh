@@ -6,7 +6,6 @@ Outcome: checkpoint
 Findings: none. No open high, medium, or low finding in `git diff 86f84dcd6..015b80ee7 -- apps/web/`.
 Remediation: not needed for this track. Three checks belong to the backend merge (see "Verify after merge").
 Re-review: head 015b80ee7 read again in this launch. No fix applied. Grep of the added lines of `git diff 86f84dcd6..015b80ee7 -- apps/web/` for `import.meta.env`, `localStorage`, `sessionStorage`, `document.cookie`, `dangerouslySetInnerHTML`, `innerHTML`, `document.write`, `window.open`, `href=`, `src=`, `fetch(`, `console.`, `eval(`, `new Function`, `window.location`, `navigate(`, `idempotency`, `VITE_`, and `?key=`: no hit. `bun run check:security` is not run here; the orchestrator runs it.
-Status: PASS
 
 ## Skill and sources read
 
@@ -84,3 +83,5 @@ These checks need the backend track. The backend commits are not in this branch:
 - Environment: no new `VITE_*` value; no `import.meta.env` added.
 - Storage: no `localStorage`, `sessionStorage`, or cookie use added.
 - Dependencies: none changed.
+
+Status: PASS
