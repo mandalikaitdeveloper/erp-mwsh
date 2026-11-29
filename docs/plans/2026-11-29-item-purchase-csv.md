@@ -96,7 +96,7 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-29-item-purchase-csv.md` (black box AC1–AC28, white box BR1–BR16)
 - Contract SHA: `1abefcf23`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `86f84dcd6`
 - Base commit: `f9425d637`
 - Environment per track: contract = `flamboyan_itempc_contract` / `flamboyan_itempc_contract_test`, Redis 6380 index 13 (.env) / 15 (.env.test); be = `flamboyan_itempc_be` / `flamboyan_itempc_be_test`, Redis 6380 index 13 / 15 after the contract track settles (never at the same time); fe = Vitest only, no database. 6380 indexes 11 and 12 belong to the S2 worktree `item-fg-purchase`; 7, 9, 10, 14 are in use. No API or Vite dev server runs in the tracks
 
@@ -124,3 +124,7 @@ No §6.3 wiring file changes: no new route file, no new web route, no permission
 | O4 phase A | T4 | orchestrator | f9425d637 | `migrate dev --create-only --name item_supplier_one_preferred` on the contract dev db | 0 | folder `20261129132047_…` renamed to `20261129200000_…` (sorts after `20261129180000`; not applied anywhere); generated SQL held 3 foreign `DROP INDEX` for the worker to remove |
 | contract | T4 | claude:sonnet high (Orca, ctx_d669c0fbc98a) | f9425d637 → 1abefcf23 | 3 foreign DROP INDEX removed; N1 SQL; migrate deploy dev+test; test:migration 462 pass; `bun test src/item` RED→GREEN; shared gate 2307 pass; check:parity; turbo typecheck (only the N4 caller error) | 0 | orchestrator rerun: `bun test src/item` 159 pass; turbo typecheck = 1 error in `item-report-columns.ts:7` (N4); checksum `ab899c74…` equals `_prisma_migrations` on both contract DBs; trigger deferrable; transcript clean (L166). Deviation: the worker did not read the four REQUIRED SKILL files and made one edit with Python; output checked against api.md and data.md, accepted |
 | hand-off ARC | T6 | orchestrator (ARC = Mikael) | 1abefcf23 | contract lock recorded | – | PRD `contract-locked`, Next BE, FE; caller list N4: `apps/web/src/features/item/components/item-report-columns.ts:7` TS2740 (missing the 7 new keys) → T12 first |
+| incident | – | orchestrator | 86f84dcd6 | spec generation passed a JSON config through an unquoted heredoc; its backticks ran `bun run --cwd apps/api test` (full parallel suite) in the contract worktree | stopped | stopped within 2 min (TaskStop); only own DBs touched (`flamboyan_itempc_contract_test` + clones `_w1`–`_w4`), Redis 6380 indexes 1–4 and 15 were empty before, others' indexes 7, 9, 10, 14 unchanged; no file changed. Repeat of L119: strengthen its owner line in `worker-spec.md` at the close-out |
+| O5 fan-out | – | orchestrator | 86f84dcd6 | worktrees `item-purchase-csv-be`, `item-purchase-csv-fe` (git, outside /tmp); bun install; be env + migrate deploy dev/test + generate + api build; fe generate + api build | 0 | boundary answer: be and fe parallel (user) |
+| be | T7 launch | claude:haiku (Orca, ctx_c2cea0281b3f) | 86f84dcd6 | spec /tmp/item-s2b/t7.spec.md | running | – |
+| fe | T12 launch | claude:haiku (Orca, ctx_06ff123a094e) | 86f84dcd6 | spec /tmp/item-s2b/t12.spec.md | running | – |
