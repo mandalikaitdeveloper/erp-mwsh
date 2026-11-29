@@ -70,7 +70,7 @@ The list column "Supplier" derives the "Utama" name and the count from `supplier
 
 ## Activity log
 
-Each create, edit, and bulk change writes `logActivity` in the controller (A04). An edit logs the item fields that changed, plus `plan_purchase` and the supplier rows before and after as JSON tuples (supplier slug, unit price, currency, MOQ, lead time, preferred) (BR15, AC27). Bulk "Rencanakan Pembelian" logs the SKUs and the new value, as bulk Others.
+Each create, edit, and bulk change writes `logActivity` in the controller (A04). An edit logs the item fields that changed, then only the supplier rows that changed: `+slug` added, `-slug` removed, `~slug field before→after` for each changed field (BR15, AC27). The platform logger caps the text at 255 characters (`apps/api/src/lib/activity-logger.ts:38`); when the changes do not fit, the text keeps what fits and ends with the count of the other supplier changes (whole-branch CODE review W-B1a-1). Bulk "Rencanakan Pembelian" logs the SKUs and the new value, as bulk Others.
 
 ## CSV, print, and Integration API
 
