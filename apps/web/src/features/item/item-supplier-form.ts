@@ -7,6 +7,7 @@ import {
   ITEM_MAX_SUPPLIERS,
   ITEM_MAX_SUPPLIERS_MESSAGE,
   ITEM_PREFERRED_MESSAGE,
+  ITEM_PREFERRED_REQUIRED_MESSAGE,
   type RequestItemSupplierDTO,
   type ResponseItemSupplierDTO,
 } from "@erp/shared/item/item-supplier.schema";
@@ -88,6 +89,10 @@ export const ItemSuppliersFormSchema = z.array(ItemSupplierRowFormSchema)
   .superRefine((rows, ctx) => {
     if (rows.filter((row) => row.is_preferred).length > 1) {
       ctx.addIssue({ code: "custom", path: [], message: ITEM_PREFERRED_MESSAGE });
+    }
+    // BR9: a list with rows needs one preferred row. The API refuses the same list (AC16).
+    if (rows.length > 0 && !rows.some((row) => row.is_preferred)) {
+      ctx.addIssue({ code: "custom", path: [], message: ITEM_PREFERRED_REQUIRED_MESSAGE });
     }
     const seen = new Set<string>();
     rows.forEach((row, index) => {
@@ -239,12 +244,23 @@ export function startNewSupplierRow(row: ItemSupplierFormRow): ItemSupplierFormR
   return { ...row, supplier_slug: undefined, new_supplier: newSupplier, currency: newSupplier.currency ?? "IDR" };
 }
 
-// "Utama" marks one row only (BR4). Turning it on clears the other rows; turning it off changes one row.
+// "Utama" marks one row only (BR4). "On" moves the mark to this row. "Off" changes nothing: the mark
+// moves only when another row takes it, so an item with rows keeps one preferred row (BR9, N12).
 export function setPreferredRow(rows: readonly ItemSupplierFormRow[], index: number, on: boolean): ItemSupplierFormRow[] {
-  return rows.map((row, i) => ({
-    ...row,
-    is_preferred: i === index ? on : on ? false : row.is_preferred,
-  }));
+  if (!on) return [...rows];
+  return rows.map((row, i) => ({ ...row, is_preferred: i === index }));
+}
+
+// The first row of an item is "Utama" (BR9). A later row starts with Utama off.
+export function emptySupplierRow(rowCount: number): ItemSupplierFormRow {
+  return { ...EMPTY_ITEM_SUPPLIER_ROW, is_preferred: rowCount === 0 };
+}
+
+// Removing the "Utama" row gives "Utama" to the first remaining row (BR9, user Q6c).
+export function removeSupplierRow(rows: readonly ItemSupplierFormRow[], index: number): ItemSupplierFormRow[] {
+  const kept = rows.filter((_, i) => i !== index);
+  if (!rows[index]?.is_preferred) return kept;
+  return kept.map((row, i) => ({ ...row, is_preferred: i === 0 }));
 }
 
 // A supplier that another row holds is not offered again (BR4). The row's own supplier stays.

@@ -15,6 +15,13 @@ export const ITEM_REPORT_COLUMN_LABEL: Record<ItemReportColumnKey, string> = {
   is_others: "Others",
   description: "Deskripsi",
   min_stock: "Stok Minimum",
+  plan_purchase: "Rencanakan Pembelian",
+  supplier_code: "Kode Supplier",
+  supplier_name: "Nama Supplier",
+  unit_price: "Harga",
+  currency: "Mata Uang",
+  min_buy: "MOQ",
+  lead_time: "Lead Time",
 };
 
 /** The report column keys of one type, in the import column order (BR11). */

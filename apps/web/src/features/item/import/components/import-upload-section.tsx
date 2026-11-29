@@ -37,6 +37,9 @@ export function ImportUploadSection({ type, pending, onFile }: ImportUploadSecti
           Unduh Template
         </Button>
       </div>
+      <p className="text-sm text-muted-foreground">
+        SUPPLIER berisi kode supplier utama. Kosongkan semua kolom supplier agar supplier item tidak berubah. Pakai titik untuk desimal, tanpa pemisah ribuan.
+      </p>
       {pending && <p className="text-sm text-muted-foreground">Memproses file...</p>}
     </section>
   );

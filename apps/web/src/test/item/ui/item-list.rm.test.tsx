@@ -144,9 +144,25 @@ describe("print and column picker, RM (BR25, AC27)", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Semua Hasil Filter" })).getByRole("button", { name: "Cetak" }));
     expect(rmReport.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: ["sku", "name", "category", "unit", "status", "min_stock", "is_others", "description"],
+      columns: [
+        "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
+        "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+      ],
       query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
     });
+  });
+
+  it("AC22 lists the RM columns in CSV order and holds every column on by default", () => {
+    renderRm();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    const boxes = within(screen.getByRole("group", { name: "Pilih Kolom" })).getAllByRole("checkbox");
+
+    expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual([
+      "SKU", "Nama", "Kategori", "Satuan", "Status", "Stok Minimum", "Others", "Deskripsi",
+      "Kode Supplier", "Nama Supplier", "Harga", "Mata Uang", "MOQ", "Lead Time",
+    ]);
+    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(boxes.map(() => "true"));
   });
 });
 

@@ -47,6 +47,15 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
   const setPreferred = (on: boolean) => {
     form.setValue("suppliers", setPreferredRow(form.getValues("suppliers") ?? [], index, on), { shouldDirty: true });
   };
+  // The Utama card cannot turn Utama off (BR9): its switch is disabled, and another card takes the mark.
+  const utamaToggle = (
+    <Switch
+      aria-label={`Utama supplier ${index + 1}`}
+      checked={row.is_preferred}
+      disabled={readOnly || row.is_preferred}
+      onCheckedChange={setPreferred}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -83,12 +92,19 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
           {rowErrors?.supplier_slug?.message && <p role="alert" className="text-[10px] text-destructive">{rowErrors.supplier_slug.message}</p>}
         </div>
         <div className="flex flex-col items-center gap-1 pt-6">
-          <Switch
-            aria-label={`Utama supplier ${index + 1}`}
-            checked={row.is_preferred}
-            disabled={readOnly}
-            onCheckedChange={setPreferred}
-          />
+          {/* BR9: the Utama card cannot turn Utama off. The reason shows on hover and focus (ui.md). */}
+          {row.is_preferred && !readOnly ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span tabIndex={0} className="inline-flex rounded-full">
+                  {utamaToggle}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>Supplier utama wajib ada. Aktifkan Utama di supplier lain untuk memindahkannya.</TooltipContent>
+            </Tooltip>
+          ) : (
+            utamaToggle
+          )}
           <Label className="text-[10px]">Utama</Label>
         </div>
         {!readOnly && (
