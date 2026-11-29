@@ -10,11 +10,14 @@ export const ITEM_BULK_STATUS_MAX_IDS = 500;
 export const ITEM_VIEW = ["main", "discontinue", "trash"] as const;
 export const ITEM_SORT_KEYS = ["sku", "name", "category", "status", "updated_at", "created_at"] as const;
 // N7, N8, BR6: the report keys split by type. Order = the import column order (BR11).
+// S2B BR1, BR10: the purchase keys come after the slice 1 keys; the supplier keys show the preferred row.
 export const ITEM_FG_REPORT_COLUMN_KEYS = [
   "sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description",
+  "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
 ] as const;
 export const ITEM_RM_REPORT_COLUMN_KEYS = [
   "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
+  "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
 ] as const;
 
 // BR4: required, at most 100 characters, trimmed, no spreadsheet formula prefix.

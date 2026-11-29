@@ -6,6 +6,7 @@ import {
   BulkStatusItemSchema, QueryItemSchema, ResponseCleanTrashItemSchema, ResponseBulkStatusItemSchema, RequestCreateFgItemSchema, RequestCreateRmItemSchema,
   RequestReportFgItemSchema, RequestReportRmItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema, ResponseReportFgItemSchema, ResponseReportRmItemSchema,
   BulkPlanPurchaseItemSchema, ResponseBulkPlanPurchaseItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema,
+  ITEM_FG_REPORT_COLUMN_KEYS, ITEM_RM_REPORT_COLUMN_KEYS,
 } from "./item.schema.ts";
 
 const fg = { sku: "A10M-GOR", name: "Gorgeous", category: "Perfume", unit: "Pcs", size: 30, gender: "UNISEX" };
@@ -204,6 +205,28 @@ describe("bulk status and report", () => {
     expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["size"] }).success).toBe(false);
     expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["gender"] }).success).toBe(false);
   });
+  test("S2B BR1, BR10: the report keys add the purchase keys after the slice 1 keys, in CSV order", () => {
+    expect([...ITEM_FG_REPORT_COLUMN_KEYS]).toEqual([
+      "sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description",
+      "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+    ]);
+    expect([...ITEM_RM_REPORT_COLUMN_KEYS]).toEqual([
+      "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
+      "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+    ]);
+  });
+  test("S2B: the report request and response accept the purchase keys; plan_purchase is FG only", () => {
+    const purchase = ["supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time"];
+    for (const schema of [RequestReportFgItemSchema, RequestReportRmItemSchema]) {
+      expect(schema.safeParse({ scope: "ALL", columns: purchase }).success).toBe(true);
+    }
+    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", columns: ["plan_purchase"] }).success).toBe(true);
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["plan_purchase"] }).success).toBe(false);
+    const report = (key: string) => ({ title: "t", columns: [{ key, label: key }], rows: [{ [key]: 1 }], total: 1 });
+    expect(ResponseReportFgItemSchema.safeParse(report("plan_purchase")).success).toBe(true);
+    expect(ResponseReportRmItemSchema.safeParse(report("plan_purchase")).success).toBe(false);
+    expect(ResponsePrintRmItemSchema.safeParse(report("supplier_name")).success).toBe(true);
+  });
   test("report response refuses a column of the other type", () => {
     const report = (key: string) => ({ title: "t", columns: [{ key, label: key }], rows: [{ [key]: 1 }], total: 1 });
     expect(ResponseReportFgItemSchema.safeParse(report("size")).success).toBe(true);
@@ -246,7 +269,8 @@ describe("state action response bodies (plan 1 N7)", () => {
 
 describe("item purchase data (S2: BR1, BR2, BR4, BR6, BR10)", () => {
   const id = "11111111-1111-4111-8111-111111111111";
-  const supplier = (slug: string) => ({ supplier_slug: slug, unit_price: 10, currency: "IDR" });
+  // S2B BR9: a list with rows needs one preferred row; each fixture list holds one row, so the row is preferred.
+  const supplier = (slug: string, isPreferred = true) => ({ supplier_slug: slug, unit_price: 10, currency: "IDR", is_preferred: isPreferred });
 
   test("BR1: FG create defaults plan_purchase to false and takes no suppliers by default", () => {
     const parsed = RequestCreateFgItemSchema.parse(fg);

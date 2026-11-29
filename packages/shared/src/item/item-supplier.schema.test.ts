@@ -61,7 +61,7 @@ describe("item supplier rows (BR4)", () => {
     expect(RequestItemSuppliersSchema.safeParse([]).success).toBe(true);
   });
   test("AC6: 5 rows pass and 6 rows are refused with the limit message", () => {
-    const rows = (count: number) => Array.from({ length: count }, (_, index) => row(`supplier-${index}`));
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => row(`supplier-${index}`, { is_preferred: index === 0 }));
     expect(RequestItemSuppliersSchema.safeParse(rows(5)).success).toBe(true);
     const result = RequestItemSuppliersSchema.safeParse(rows(6));
     expect(result.success).toBe(false);
@@ -96,7 +96,38 @@ describe("item supplier rows (BR4)", () => {
   });
   test("a slug row and an inline row with another identity are not duplicates", () => {
     const inline = { supplier: { name: "PT Baru", country: "Indonesia" }, unit_price: 1, currency: "IDR" };
-    expect(RequestItemSuppliersSchema.safeParse([row("pt-baru"), inline]).success).toBe(true);
+    expect(RequestItemSuppliersSchema.safeParse([row("pt-baru", { is_preferred: true }), inline]).success).toBe(true);
+  });
+});
+
+describe("item supplier rows: exactly one preferred row (S2B BR9, AC16)", () => {
+  const message = "Pilih satu supplier utama";
+  const messagesOf = (rows: unknown): string[] => {
+    const result = RequestItemSuppliersSchema.safeParse(rows);
+    return result.success ? [] : result.error.issues.map((issue) => issue.message);
+  };
+
+  test("AC16: two rows without a preferred row are refused with the message", () => {
+    expect(messagesOf([row("a"), row("b")])).toContain(message);
+  });
+  test("AC16: one row without a preferred row is refused with the message", () => {
+    expect(messagesOf([row("a")])).toContain(message);
+    expect(messagesOf([row("a", { is_preferred: false })])).toContain(message);
+  });
+  test("an inline-supplier row follows the same rule", () => {
+    const inline = (preferred: boolean) => ({ supplier: { name: "PT Baru", country: "Indonesia" }, unit_price: 1, currency: "IDR", is_preferred: preferred });
+    expect(messagesOf([inline(false)])).toContain(message);
+    expect(RequestItemSuppliersSchema.safeParse([inline(true)]).success).toBe(true);
+  });
+  test("one row that is preferred passes; so does a list with one preferred row among several", () => {
+    expect(RequestItemSuppliersSchema.safeParse([row("a", { is_preferred: true })]).success).toBe(true);
+    expect(RequestItemSuppliersSchema.safeParse([row("a"), row("b", { is_preferred: true }), row("c")]).success).toBe(true);
+  });
+  test("an empty list stays valid: an item may have no supplier row", () => {
+    expect(messagesOf([])).toEqual([]);
+  });
+  test("two preferred rows are still refused", () => {
+    expect(messagesOf([row("a", { is_preferred: true }), row("b", { is_preferred: true })])).toContain("Hanya satu supplier yang boleh preferred");
   });
 });
 
@@ -108,5 +139,14 @@ describe("item supplier response", () => {
     });
     expect(parsed.currency).toBe("USD");
     expect(ResponseItemSupplierSchema.safeParse({ ...parsed, currency: undefined }).success).toBe(false);
+  });
+  test("H06, L212: supplier_code is optional; a parser of the old shape still passes", () => {
+    const old = {
+      supplier_slug: "kaca-jaya", supplier_name: "PT Kaca Jaya", supplier_country: null, supplier_source: "LOCAL",
+      supplier_currency: "IDR", currency: "IDR", unit_price: 1, min_buy: null, lead_time: null, is_preferred: true,
+    };
+    expect(ResponseItemSupplierSchema.parse(old).supplier_code).toBeUndefined();
+    expect(ResponseItemSupplierSchema.parse({ ...old, supplier_code: "KJ-01" }).supplier_code).toBe("KJ-01");
+    expect(ResponseItemSupplierSchema.safeParse({ ...old, supplier_code: 1 }).success).toBe(false);
   });
 });

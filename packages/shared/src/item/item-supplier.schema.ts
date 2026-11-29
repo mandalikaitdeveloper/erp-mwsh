@@ -8,8 +8,18 @@ import { RequestSupplierLinkSchema } from "../suppliers/supplier-link.schema.js"
 export const ITEM_MAX_SUPPLIERS = 5;
 export const ITEM_MAX_SUPPLIERS_MESSAGE = `Maksimal ${ITEM_MAX_SUPPLIERS} supplier per item`;
 export const ITEM_PREFERRED_MESSAGE = "Hanya satu supplier yang boleh preferred";
+// S2B BR9: an item with supplier rows has exactly one preferred row.
+export const ITEM_PREFERRED_REQUIRED_MESSAGE = "Pilih satu supplier utama";
 export const ITEM_DUPLICATE_SUPPLIER_MESSAGE = "Supplier sudah dipilih di baris lain";
 const MIN_BUY_DECIMALS = 2;
+
+// The number rules of one supplier row (BR5), for a caller that parses a single cell (the item CSV import).
+// They come from the same schemas as the row, so a limit has one definition.
+export const ItemSupplierMinBuySchema = RequestSupplierLinkSchema.shape.min_buy.unwrap().unwrap()
+  .refine(hasMaxDecimals(MIN_BUY_DECIMALS), "Maksimal 2 angka desimal");
+export type ItemSupplierMinBuyDTO = z.infer<typeof ItemSupplierMinBuySchema>;
+export const ItemSupplierLeadTimeSchema = RequestSupplierLinkSchema.shape.lead_time.unwrap().unwrap();
+export type ItemSupplierLeadTimeDTO = z.infer<typeof ItemSupplierLeadTimeSchema>;
 
 // BR3, BR5: the shared row, plus the MOQ limit of the column Decimal(18,2).
 export const RequestItemSupplierSchema = RequestSupplierLinkSchema.refine(
@@ -26,6 +36,7 @@ const supplierIdentity = (row: z.infer<typeof RequestItemSupplierSchema>): strin
 export const RequestItemSuppliersSchema = z.array(RequestItemSupplierSchema)
   .max(ITEM_MAX_SUPPLIERS, ITEM_MAX_SUPPLIERS_MESSAGE)
   .refine((rows) => rows.filter((row) => row.is_preferred).length <= 1, { message: ITEM_PREFERRED_MESSAGE })
+  .refine((rows) => rows.length === 0 || rows.some((row) => row.is_preferred), { message: ITEM_PREFERRED_REQUIRED_MESSAGE })
   .superRefine((rows, context) => {
     const seen = new Set<string>();
     rows.forEach((row, index) => {
@@ -45,6 +56,8 @@ export type RequestItemSuppliersDTO = z.input<typeof RequestItemSuppliersSchema>
 
 export const ResponseItemSupplierSchema = z.object({
   supplier_slug: z.string(),
+  // S2B BR10: the export reads the code. Optional so a parser of the old shape still passes (H06, L212).
+  supplier_code: z.string().optional(),
   supplier_name: z.string(),
   supplier_country: z.string().nullable(),
   supplier_source: z.enum(SupplierSource),

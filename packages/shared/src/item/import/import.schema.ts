@@ -1,12 +1,20 @@
 import { z } from "zod";
-import { GENDER, ITEM_STATUS } from "../../enums.js";
+import { GENDER, ITEM_STATUS, SupplierCurrency } from "../../enums.js";
 import { sanitizeNumber } from "../../lib/sanitize-number.js";
+import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ItemSkuSchema } from "../item.schema.js";
+import { ItemSupplierLeadTimeSchema, ItemSupplierMinBuySchema } from "../item-supplier.schema.js";
 
 // One column set per type for the template, the import, and the export (BR11).
 export const ITEM_CSV_COLUMNS = {
-  FG: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION"],
-  RM: ["SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION"],
+  FG: [
+    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION",
+    "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+  ],
+  RM: [
+    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION",
+    "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
+  ],
 } as const;
 
 // Reversible marker for a text cell that a spreadsheet would run as a formula (BR11, AB4). The export
@@ -53,18 +61,98 @@ const commonColumns = {
   DESCRIPTION: csvText.pipe(z.string().max(2000)).optional().transform((value) => (value === "" ? undefined : value)),
 };
 
-// `.strict()` refuses a column of the other type (BR6).
+// S2B purchase columns (BR1). Every one is optional: a blank cell gives no value, so a slice 1 file imports as before.
+const DECIMAL_POINT_MESSAGE = "Gunakan titik untuk desimal, tanpa pemisah ribuan";
+const DECIMAL_TEXT = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+const WHOLE_TEXT = /^\d+$/;
+
+const blankToUndefined = (value: string): string | undefined => (value === "" ? undefined : value);
+
+// A number cell. `rule` returns the number, or the row error message. The comma refusal of PRICE and MOQ runs
+// here, before any text cleaning: `sanitizeNumber` would drop a comma and read "1,580" as 1580 (BR5, user Q10).
+const csvNumber = (rule: (text: string) => number | string, numberSchema: z.ZodType<number, number>) =>
+  z.union([z.string(), z.number()]).optional().transform((value, context) => {
+    if (value === undefined) return undefined;
+    if (typeof value === "number") return value;
+    const text = value.trim();
+    if (text === "") return undefined;
+    const result = rule(text);
+    if (typeof result === "string") {
+      context.addIssue({ code: "custom", message: result });
+      return z.NEVER;
+    }
+    return result;
+  }).pipe(numberSchema.optional());
+
+const decimalPointNumber = (label: string) => (text: string): number | string => {
+  if (text.includes(",")) return DECIMAL_POINT_MESSAGE;
+  return DECIMAL_TEXT.test(text) ? Number(text) : `${label} harus berupa angka`;
+};
+const wholeNumber = (label: string) => (text: string): number | string =>
+  WHOLE_TEXT.test(text) ? Number(text) : `${label} harus bilangan bulat`;
+
+// Supplier code rule of the supplier master (`supplier.schema.ts`): at most 15 characters of letters, digits, and "-".
+const SUPPLIER_CODE_MESSAGE = "SUPPLIER tidak valid";
+const supplierCode = z.string().refine((value) => value.length <= 15 && /^[A-Za-z0-9-]+$/.test(value), SUPPLIER_CODE_MESSAGE);
+
+const purchaseColumns = {
+  SUPPLIER: csvText.transform(blankToUndefined).pipe(supplierCode.optional()).optional(),
+  // Information only: the import ignores it (BR3).
+  "SUPPLIER NAME": csvText.pipe(z.string().max(100, "SUPPLIER NAME tidak boleh lebih dari 100 karakter"))
+    .transform(blankToUndefined).optional(),
+  PRICE: csvNumber(decimalPointNumber("PRICE"), UnitPriceSchema),
+  CURRENCY: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    const normalized = value.trim().toUpperCase();
+    return normalized === "" ? undefined : normalized;
+  }, z.enum(SupplierCurrency, { error: "CURRENCY tidak dikenal" }).optional()).optional(),
+  MOQ: csvNumber(decimalPointNumber("MOQ"), ItemSupplierMinBuySchema),
+  "LEAD TIME": csvNumber(wholeNumber("LEAD TIME"), ItemSupplierLeadTimeSchema),
+};
+
+type PurchaseCells = {
+  SUPPLIER?: string | undefined;
+  PRICE?: number | undefined;
+  CURRENCY?: string | undefined;
+  MOQ?: number | undefined;
+  "LEAD TIME"?: number | undefined;
+};
+
+// BR5: with SUPPLIER the price is required; without SUPPLIER no other purchase column may hold a value.
+const purchaseCellsRule = (row: PurchaseCells, context: z.core.$RefinementCtx): void => {
+  if (row.SUPPLIER !== undefined) {
+    if (row.PRICE === undefined) context.addIssue({ code: "custom", path: ["PRICE"], message: "PRICE wajib diisi" });
+    return;
+  }
+  const filled = (["PRICE", "CURRENCY", "MOQ", "LEAD TIME"] as const).find((column) => row[column] !== undefined);
+  if (filled) context.addIssue({ code: "custom", path: [filled], message: "Kolom pembelian butuh SUPPLIER" });
+};
+
+// BR7: `TRUE` or `FALSE` without case. Blank gives no value: the worker keeps the stored setting on update.
+const planPurchaseColumn = z.preprocess((value) => {
+  if (typeof value !== "string") return value;
+  const normalized = value.trim().toUpperCase();
+  if (normalized === "") return undefined;
+  if (normalized === "TRUE") return true;
+  if (normalized === "FALSE") return false;
+  return value;
+}, z.boolean({ error: "PLAN PURCHASE harus TRUE atau FALSE" }).optional()).optional();
+
+// `.strict()` refuses a column of the other type (BR6, AC2): an RM file with `PLAN PURCHASE` is refused.
 export const ItemImportFgRowSchema = z.object({
   ...commonColumns,
   SIZE: z.preprocess(sanitizeNumber, z.number({ error: "SIZE wajib diisi" }).int().positive()),
   GENDER: upperEnum(GENDER),
-}).strict();
+  "PLAN PURCHASE": planPurchaseColumn,
+  ...purchaseColumns,
+}).strict().superRefine(purchaseCellsRule);
 export type ItemImportFgRowDTO = z.input<typeof ItemImportFgRowSchema>;
 
 export const ItemImportRmRowSchema = z.object({
   ...commonColumns,
   "MIN STOCK": z.preprocess((value) => sanitizeNumber(value) ?? null, z.number().min(0).nullable()),
-}).strict();
+  ...purchaseColumns,
+}).strict().superRefine(purchaseCellsRule);
 export type ItemImportRmRowDTO = z.input<typeof ItemImportRmRowSchema>;
 
 export const ITEM_IMPORT_ROW_RESULT = ["create", "update", "restore", "error"] as const;
@@ -72,6 +160,8 @@ export const ITEM_IMPORT_ROW_RESULT = ["create", "update", "restore", "error"] a
 export const ItemImportPreviewRowSchema = z.object({
   row: z.number().int().min(1),
   sku: z.string(),
+  // S2B: the supplier code of the row. Optional and nullable so a parser of the old shape still passes (H06, L212).
+  supplier_code: z.string().nullable().optional(),
   result: z.enum(ITEM_IMPORT_ROW_RESULT),
   errors: z.array(z.string()),
 });
