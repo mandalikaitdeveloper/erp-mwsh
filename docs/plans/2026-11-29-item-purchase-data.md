@@ -121,4 +121,7 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 | fe | T12 | claude:haiku (Orca ctx_970ab99abaf5; `--effort high` refused by Orca for haiku, ran without) | 658f2c572 → 1a22e68ef | test:logic src/test/item RED 7 → GREEN 291; test:ui src/test/item 255; typecheck | 0 | orchestrator read the 3 test diffs (exact call lists, URL fallback); rerun test:logic src/test/item 291 pass |
 | be | T7 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca ctx_99ea48f9052e) | 658f2c572 → 8265f446a | item-supplier.write.test.ts RED → 17 pass; src/test/item 459 pass; setup.reset 8 pass; api gate | 0 | orchestrator read the test names against AC1–AC5, AC10–AC13, AC15, AC16, AC24, AC27, AB1–AB3, AB6; rerun 17 pass |
 | merge | – | orchestrator | feature branch → be f00480980 | `git merge --no-ff` (contract fix 2 into the be track) | 0 | – |
+| be | T8 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca ctx_e2d3e4296d76) | f00480980 → dc20fb40d | read tests RED 11 → GREEN 23; src/test/item 473 pass; api gate | 0 | orchestrator rerun read test 13 pass; N+1 test keeps large = small statements (bound 5 → 7 for the new include, constant per page) |
+| fe | T13 | claude:haiku (Orca ctx_24f83c1a7f18) | 1a22e68ef → 9dfaefaf5 | test:logic item 323; test:ui rm-supplier-table 14; supplier-options 3; typecheck | 0 | orchestrator read the converter tests: 26 exact assertions incl. BR6 Matikan and BR8 read-only omit |
+| merge | – | orchestrator | feature branch → fe 5944837e8 | `git merge --no-ff` (contract fix 2 into the fe track) | 0 | – |
 
