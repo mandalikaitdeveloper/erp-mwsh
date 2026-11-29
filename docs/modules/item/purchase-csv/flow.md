@@ -20,7 +20,7 @@ The execute handler stores `supplier_access: { general, fragrance }` from `suppl
 One transaction per batch of 500 rows, as today (D09, D14). Lock order: suppliers → items → (rows under the item lock), the same as the S2 writer and PO submit (purchase flow.md → Edit with supplier rows):
 
 1. Resolve the supplier codes of the batch in one query. Unknown or trashed → row error (BR3).
-2. Lock the resolved supplier rows `FOR KEY SHARE ORDER BY id`.
+2. Lock the resolved supplier rows `FOR SHARE ORDER BY id` and read `deleted_at`, `is_fragrance`, and `currency` in the same statement. `FOR SHARE` waits for a supplier soft delete (`UPDATE … SET deleted_at`); `FOR KEY SHARE` does not (PLAN r1 F3). A supplier trashed before the lock → row error (BR3).
 3. Lock the existing items of the batch `FOR UPDATE ORDER BY id` (today's step 1). Then read their `plan_purchase` and supplier rows in one query. The item lock serializes every writer of the supplier rows of these items, so no row lock on `item_suppliers` is needed (purchase data.md → At most 5 rows).
 4. Classify each row (today's step 2), then check BR8, BR7, and BR6 with the locked state and `supplier_access`. A failing row is a row error; its item fields and supplier cells are not written.
 5. Write the items (today's steps 3–5). The update adds `plan_purchase = COALESCE(<row value>, i.plan_purchase)`; the insert writes `COALESCE(<row value>, false)`. `version + 1` on update, as today (BR15).
@@ -35,7 +35,7 @@ Skip mode (BR13): an existing SKU is skipped with its purchase cells; a new SKU 
 
 ## Edit with supplier rows (change to purchase flow.md)
 
-The contract refuses a supplier list with rows and without exactly one preferred row (422, "Pilih satu supplier utama", BR9) before step 1. The service steps stay.
+The contract refuses a supplier list with rows and without exactly one preferred row (422, "Pilih satu supplier utama", BR9) before step 1. The service steps stay. Step 1 locks the suppliers `FOR SHARE` instead of `FOR KEY SHARE` and reads `deleted_at` and `is_fragrance` in the locked statement, so a supplier trashed between the slug read and the lock is refused (PLAN r1 F3, `item-supplier.shared.ts:225-231`).
 
 ## States
 
