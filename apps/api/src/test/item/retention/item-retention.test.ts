@@ -16,6 +16,7 @@ import { processItemRetentionJob } from "../../../modules/application/item/reten
 
 const PREFIX = "IRT-";
 const UNIT = `${PREFIX}UNIT`;
+const SIZE = 9923;
 const ACTOR = "item-retention-test@test.local";
 const DAY = 86_400_000;
 const NOW = new Date("2026-11-27T02:45:00.000Z");
@@ -87,6 +88,7 @@ async function cleanup(): Promise<void> {
     await prisma.itemArchive.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: SIZE } });
     await prisma.loggingActivity.deleteMany({ where: { email: "system@system.local", description: { contains: "Retensi item" } } });
     await redisClient.del(ITEM_RETENTION_LOCK_KEY);
 }
@@ -108,6 +110,19 @@ describe("item retention: archive (AC11, BR9)", () => {
         expect(archive).toMatchObject({ sku: `${PREFIX}OLD`, type: "RM", name: `${PREFIX}Botol`, status: "ACTIVE" });
         expect(archive.deleted_at?.getTime()).toBe(daysAgo(91).getTime());
         expect(archive.archived_at.getTime()).toBe(NOW.getTime());
+    });
+
+    test("parent BR9, D11: the archive keeps Rencanakan Pembelian of an FG item", async () => {
+        const item = await createItem(
+            { type: "FG", data: { sku: `${PREFIX}FGPP`, name: `${PREFIX}Parfum`, category: `${PREFIX}Parfum`, unit: UNIT, size: SIZE, gender: "WOMEN", plan_purchase: true } },
+            ACTOR,
+        );
+        await prisma.item.update({ where: { id: item.id }, data: { deleted_at: daysAgo(91) } });
+
+        expect(await archiveTrashedItems(NOW)).toBe(1);
+
+        const archive = await prisma.itemArchive.findUniqueOrThrow({ where: { id: item.id } });
+        expect(archive).toMatchObject({ type: "FG", plan_purchase: true });
     });
 
     test("a second run finds nothing to move (idempotent, J03)", async () => {
