@@ -2,9 +2,9 @@
 
 Skill: backend-security-review
 Scope: apps/api (modules/application/item/import, modules/application/item/shared, modules/application/item/fg, modules/application/item/rm; test/item/import, test/item/purchase); contract read only: packages/shared/src/item (lock 1abefcf23); migration apps/api/prisma/migrations/20261129200000_item_supplier_one_preferred
-Findings: no high and no medium finding. Six low findings: L1 to L6, each with a proposed fix below.
-Remediation: none in this launch (checkpoint). No fix was applied. The continuation launch decides which low fixes to apply.
-Re-review: head e58a9b933 (T10). Static read of `git diff 86f84dcd6..e58a9b933 -- apps/api/`, the three item route files, and the contract lock 1abefcf23. Grep checks on added lines for unsafe SQL, `z.coerce`, raw JSON reads, and interpolated logs. No test run and no check:security run in this launch.
+Findings: no high and no medium finding. Six low findings: L2 to L6 fixed in 8204ad26e; L1 accepted (low).
+Remediation: fix commit 8204ad26e for L2 to L6. L1 is accepted (low) and unchanged.
+Re-review: head 8204ad26e (fixes of L2 to L6 on e58a9b933, T10). Fixes: L2 supplier cell rule and cache length; L3 report-only preferred supplier include; L4 full-width formula characters in `escapeCell`; L5 parsed stored supplier access; L6 route tests for POST `/item/rm` and `/item/fg`. Checks in this launch: API gate, `src/test/item`, `src/test/suppliers` with `src/test/inventory/rm`, `check:parity`, API build, and web typecheck pass. `check:security` and `check-parity --strict` were not run, by instruction.
 
 ## Commits and method
 
@@ -29,6 +29,8 @@ Read before the walk:
 
 ### L1 — Preview shows supplier code status to actors without the fragrance key (Low)
 
+Result: accepted (low), AB6 risk. No change in 8204ad26e.
+
 Rule: AB6, BR3, BR8. OWASP A01, API3. Confidence: [Certain] for the disclosure; [Likely] that it matters little.
 
 Evidence:
@@ -43,6 +45,8 @@ Fix (owner decision): either record the accepted risk in AB6, or return one fixe
 
 ### L2 — Preview echoes an unbounded SUPPLIER cell (Low)
 
+Result: fixed in 8204ad26e.
+
 Rule: S06, S22, H02, API4. Confidence: [Certain] for the code path; [Likely] for the impact.
 
 Evidence:
@@ -56,6 +60,8 @@ Risk: one cell can reach the full file size (5 MiB). The cell then sits in the R
 Fix: in `supplierCellOf`, return the trimmed cell only when it passes the code rule (15 characters, letters, digits, `-`). Otherwise return null. Add `.max(15)` to the cache field. Test: a SUPPLIER cell of 200 characters gives a preview `supplier_code` of null or 15 characters or less.
 
 ### L3 — Export loads the full supplier record for each item (Low)
+
+Result: fixed in 8204ad26e.
 
 Rule: S22, API4, D09. Confidence: [Likely].
 
@@ -72,6 +78,8 @@ Fix: use a report-only include. Read only the preferred row (`where: { is_prefer
 
 ### L4 — Full-width formula characters pass unchanged (Low)
 
+Result: fixed in 8204ad26e.
+
 Rule: S18, AB1, OWASP A05. Confidence: [Guessing] for the spreadsheet behavior.
 
 Evidence:
@@ -86,6 +94,8 @@ Fix: add `＝＋－＠` (U+FF1D, U+FF0B, U+FF0D, U+FF20) to both regexes. Test: 
 
 ### L5 — The import status is read without a schema check (Low)
 
+Result: fixed in 8204ad26e.
+
 Rule: I2 (the preview cache uses this pattern), H02, defense in depth. Confidence: [Likely].
 
 Evidence:
@@ -98,6 +108,8 @@ Risk: a missing `supplier_access` fails closed. A malformed value reads as truth
 Fix: parse `supplier_access` with `z.object({ general: z.boolean(), fragrance: z.boolean() })` in `readItemImportStatus`. On a parse failure, return `noSupplierAccess`.
 
 ### L6 — No HTTP route test for AC16 on POST (Low, test gap)
+
+Result: fixed in 8204ad26e (route tests only; the contract already answered 422, so the new tests passed before the fix).
 
 Rule: BR9, AC16, T11. Confidence: [Certain] for the gap; [Likely] for the risk.
 
