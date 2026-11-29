@@ -3,12 +3,14 @@ import {
   RequestReportFgItemSchema,
   ResponseReportFgItemSchema,
   type BulkOthersItemDTO,
+  type BulkPlanPurchaseItemDTO,
   type BulkStatusItemDTO,
   type QueryFgItemDTO,
   type RequestCreateFgItemDTO,
   type RequestReportFgItemDTO,
   type RequestUpdateFgItemDTO,
   type ResponseBulkOthersItemDTO,
+  type ResponseBulkPlanPurchaseItemDTO,
   type ResponseBulkStatusItemDTO,
   type ResponseCleanTrashItemDTO,
   type ResponseItemDTO,
@@ -51,6 +53,10 @@ export const bulkStatus = (body: BulkStatusItemDTO): Promise<ResponseBulkStatusI
 // BR22: bulk Others on or off. BR26: permanent delete of one item in Sampah. Both answer with a count.
 export const bulkOthers = (body: BulkOthersItemDTO): Promise<ResponseBulkOthersItemDTO> =>
   apiFetch(`${BASE}/others`, { method: "PATCH", json: body });
+
+// BR10: bulk "Rencanakan Pembelian" on or off for 1 to 500 selected FG items. Answers with a count.
+export const bulkPlanPurchase = (body: BulkPlanPurchaseItemDTO): Promise<ResponseBulkPlanPurchaseItemDTO> =>
+  apiFetch(`${BASE}/plan-purchase`, { method: "PATCH", json: body });
 
 export const permanentDelete = (id: string): Promise<{ count: number }> =>
   apiFetch(`${BASE}/${id}/permanent`, { method: "DELETE" });

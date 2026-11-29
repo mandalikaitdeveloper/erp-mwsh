@@ -380,3 +380,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L350 | 2026-11-29 | process | When a step changes what it produces, grep every file that names that step, not only the old rule text. | twin, grep, gate, roster, start-feature, step 4, skill, workflow docs | active |
 | L351 | 2026-11-29 | backend | Before widening an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and Record indexes. | contract lock, union, enum, widen, Record index, TS7053, apps/api, status_group, L115 | active |
 | L352 | 2026-11-29 | process | While CI cannot run, run both web suites and the API suite on a back-merge head before merging it. | back-merge, staging, main, CI, billing, test:ui, vi.mock, QueryClient, sidebar | active |
+| L353 | 2026-11-29 | process | Check each copied old screen behavior against the rule catalogs; a violation becomes a non-goal or a fix. | design, copy, old behavior, L327, FA10, client compute | active |

@@ -6,10 +6,13 @@ import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
-import { useActionFgItem, useActionFgItemReport, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
+import { useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { PERMISSIONS } from "@/shared/permissions";
-import { BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, itemRow, mutationStub, pageOf, queryStub } from "../fixtures";
+import {
+  BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink,
+} from "../fixtures";
 
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -37,9 +40,13 @@ vi.mock("@/features/item/fg/use.fg", () => ({
   useFgTrashTotal: vi.fn(),
   useActionFgItem: vi.fn(),
   useActionFgItemReport: vi.fn(),
+  useActionFgPlanPurchase: vi.fn(),
 }));
 vi.mock("@/features/item/category/use-item-categories", () => ({
   useItemCategories: vi.fn(),
+}));
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: vi.fn(),
 }));
 
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
@@ -62,6 +69,7 @@ const actions = {
   permanentDelete: mutationStub(vi.fn(async (_id: string) => ({ count: 1 }))),
 };
 const report = { exportCsv: vi.fn(async (_body: unknown) => undefined), printPdf: vi.fn(), isPending: false };
+const planPurchase = { bulkPlanPurchase: mutationStub(vi.fn(async (_body: { ids: string[]; plan_purchase: boolean }) => ({ count: 1 }))) };
 
 function renderFg() {
   return render(<ItemListPage type="fg" />);
@@ -69,6 +77,13 @@ function renderFg() {
 
 function rowOf(sku: string) {
   return screen.getByText(sku).closest("tr") as HTMLElement;
+}
+
+/** The cell of one row under a column header, read by the header's position. */
+function cellUnder(sku: string, header: string): HTMLElement {
+  const headers = screen.getAllByRole("columnheader");
+  const index = headers.findIndex((cell) => cell.textContent?.trim() === header);
+  return within(rowOf(sku)).getAllByRole("cell")[index] as HTMLElement;
 }
 
 function openRowMenu(sku: string) {
@@ -101,6 +116,12 @@ beforeEach(() => {
   vi.mocked(useFgTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useFgTrashTotal>);
   vi.mocked(useActionFgItem).mockReturnValue(actions as unknown as ReturnType<typeof useActionFgItem>);
   vi.mocked(useActionFgItemReport).mockReturnValue(report as unknown as ReturnType<typeof useActionFgItemReport>);
+  vi.mocked(useActionFgPlanPurchase).mockReturnValue(planPurchase as unknown as ReturnType<typeof useActionFgPlanPurchase>);
+  vi.mocked(useReadableSupplierOptions).mockReturnValue({
+    suppliers: READABLE_SUPPLIERS,
+    isLoading: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useReadableSupplierOptions>);
   vi.mocked(useItemCategories).mockReturnValue(queryStub(CATEGORIES) as unknown as ReturnType<typeof useItemCategories>);
   vi.mocked(useUnitSelector).mockReturnValue(
     queryStub({ items: UNITS, total: UNITS.length, page: 1, take: 100, query: {} }) as unknown as ReturnType<typeof useUnitSelector>,
@@ -467,3 +488,128 @@ describe("print and column picker (BR25, AC27)", () => {
     expect((exportAction("Semua Hasil Filter", "CSV") as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+const GOR_50_ID = "00000000-0000-4000-8000-000000000202";
+const AROMA_PRIMA_LINK = supplierLink({
+  supplier_slug: "aroma-prima",
+  supplier_name: "Aroma Prima",
+  unit_price: 12000,
+  min_buy: null,
+  lead_time: null,
+  is_preferred: false,
+});
+
+describe("Supplier column and hover card (BR12, AC22)", () => {
+  it("shows the Utama supplier and the row count in the Supplier column", () => {
+    showFgRows([itemRow({ suppliers: [supplierLink(), AROMA_PRIMA_LINK] })]);
+    renderFg();
+
+    expect(cellUnder("GOR-30", "Supplier").textContent).toBe("PT Kaca Jaya (2)");
+  });
+
+  it("shows the row count without a name when no row is Utama", () => {
+    showFgRows([itemRow({ suppliers: [{ ...supplierLink(), is_preferred: false }, AROMA_PRIMA_LINK] })]);
+    renderFg();
+
+    expect(cellUnder("GOR-30", "Supplier").textContent).toBe("2 supplier");
+  });
+
+  it("shows a dash in the Supplier column of an item without a supplier row", () => {
+    showFgRows([itemRow({ suppliers: [] })]);
+    renderFg();
+
+    expect(cellUnder("GOR-30", "Supplier").textContent).toBe("—");
+  });
+
+  it("lists every readable row with price, MOQ, and lead time on hover", async () => {
+    showFgRows([itemRow({ suppliers: [supplierLink(), AROMA_PRIMA_LINK] })]);
+    renderFg();
+
+    fireEvent.focus(within(cellUnder("GOR-30", "Supplier")).getByText("PT Kaca Jaya (2)"));
+
+    expect((await screen.findAllByText("Aroma Prima")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Rp85\.000 · MOQ 1\.000/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/14 hari/)).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Rencanakan Pembelian column and filter (BR11, AC21)", () => {
+  it("shows Ya and Tidak in the Rencanakan Pembelian column of FG items", () => {
+    showFgRows([itemRow({ plan_purchase: true }), itemRow({ id: GOR_50_ID, sku: "GOR-50", plan_purchase: false })]);
+    renderFg();
+
+    expect(cellUnder("GOR-30", "Rencanakan Pembelian").textContent).toBe("Ya");
+    expect(cellUnder("GOR-50", "Rencanakan Pembelian").textContent).toBe("Tidak");
+  });
+
+  it("writes the Rencanakan Pembelian filter Ya to the URL and opens page 1", () => {
+    renderFg();
+
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Rencanakan Pembelian" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Ya" }));
+
+    const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({ view: "main", page: 4 })).toEqual({ view: "main", page: 1, plan_purchase: true });
+  });
+
+  it("labels the empty option Semua Rencanakan Pembelian, as the other filters do (DS-W01)", () => {
+    renderFg();
+
+    const trigger = screen.getByRole("combobox", { name: "Rencanakan Pembelian" });
+    expect(trigger.textContent).toBe("Semua Rencanakan Pembelian");
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: "Semua Rencanakan Pembelian" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Ya" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Tidak" })).toBeTruthy();
+  });
+
+  it("sends the Rencanakan Pembelian filter from the URL to the list (AC21)", () => {
+    state.search = { plan_purchase: "true" };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ plan_purchase: true, page: 1 }));
+  });
+});
+
+describe("Supplier filter and search (BR12, AC22)", () => {
+  it("writes the supplier filter to the URL and opens page 1 when a supplier is picked", async () => {
+    renderFg();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Supplier" }));
+    fireEvent.click(await screen.findByRole("option", { name: /PT Kaca Jaya/ }));
+
+    const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({ view: "main", page: 3 })).toEqual({ view: "main", page: 1, supplier_slug: "pt-kaca-jaya" });
+  });
+
+  it("sends the supplier filter from the URL to the list", () => {
+    state.search = { supplier_slug: "pt-kaca-jaya" };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ supplier_slug: "pt-kaca-jaya", page: 1 }));
+  });
+
+  it("reads a digit-only supplier slug from the URL as text", () => {
+    state.search = { supplier_slug: 123 };
+    renderFg();
+
+    expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ supplier_slug: "123" }));
+  });
+
+  it("names the search field with the supplier in its wording (BR12)", () => {
+    renderFg();
+
+    expect(screen.getByRole("textbox", { name: "Cari SKU, nama, satuan, kategori, atau supplier" })).toBeTruthy();
+  });
+
+  it("offers Atur Ulang when only the supplier filter narrows the list", () => {
+    state.search = { supplier_slug: "pt-kaca-jaya" };
+    renderFg();
+
+    expect(screen.getByRole("button", { name: "Atur Ulang" })).toBeTruthy();
+  });
+});
+
+function showFgRows(rows: ReturnType<typeof itemRow>[]) {
+  vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf(rows)) as unknown as ReturnType<typeof useFgItems>);
+}

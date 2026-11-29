@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
 import {
-  type BulkOthersItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
+  type BulkOthersItemDTO, type BulkPlanPurchaseItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
 import { cleanTrashDescription } from "@/features/item/item-messages";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -79,6 +79,8 @@ interface ItemListScreenProps {
   onCreate?: () => void;
   /** Opens the edit flow of a row. Sampah has no edit action. */
   onEdit?: (row: ResponseItemDTO) => void;
+  /** The bulk Rencanakan Pembelian action. Only the FG list passes it, so only FG offers the action (BR10). */
+  bulkPlanPurchase?: { mutateAsync: (body: BulkPlanPurchaseItemDTO) => Promise<unknown>; isPending: boolean };
 }
 
 const ITEM_PERMISSIONS = {
@@ -95,7 +97,7 @@ function emptyKindOf(state: ItemListState): ItemEmptyKind {
 
 export function ItemListScreen({
   type, state, items, total, trashTotal, isLoading, isError, isFetching, onRefresh, refreshNotice, actions, report, headerAction,
-  onCreate, onEdit,
+  onCreate, onEdit, bulkPlanPurchase,
 }: ItemListScreenProps) {
   const user = useAtomValue(currentUserAtom);
   const { has } = usePermissions();
@@ -138,12 +140,21 @@ export function ItemListScreen({
     ids,
     current: sharedItemValue(ids, items, (item) => item.is_others),
   });
+  const openPlan = (ids: string[]) => setMassEdit({
+    kind: "plan",
+    ids,
+    current: sharedItemValue(ids, items, (item) => item.plan_purchase ?? false),
+  });
+  const sendChange = (change: MassEditChange): Promise<unknown> => {
+    if (change.kind === "status") return actions.bulkStatus.mutateAsync({ ids: change.ids, status: change.status });
+    if (change.kind === "others") return actions.bulkOthers.mutateAsync({ ids: change.ids, is_others: change.isOthers });
+    if (!bulkPlanPurchase) return Promise.reject(new Error("Rencanakan Pembelian tidak tersedia di daftar ini."));
+    return bulkPlanPurchase.mutateAsync({ ids: change.ids, plan_purchase: change.planPurchase });
+  };
   // A changed row can leave this view. Its selection must not reach the next bulk action, so a success clears it.
   // A failed change throws before the clear, and the selection stays for a retry.
   const applyMassEdit = async (change: MassEditChange) => {
-    await (change.kind === "status"
-      ? actions.bulkStatus.mutateAsync({ ids: change.ids, status: change.status })
-      : actions.bulkOthers.mutateAsync({ ids: change.ids, is_others: change.isOthers }));
+    await sendChange(change);
     selection.clearSelection();
   };
 
@@ -211,6 +222,9 @@ export function ItemListScreen({
         <>
           <Button size="sm" variant="outline" onClick={() => openStatus(selection.selectedIds)}>Ubah Status</Button>
           <Button size="sm" variant="outline" onClick={() => openOthers(selection.selectedIds)}>Ubah Others</Button>
+          {bulkPlanPurchase && (
+            <Button size="sm" variant="outline" onClick={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</Button>
+          )}
         </>
       )}
       selectedReports={(
@@ -316,7 +330,7 @@ export function ItemListScreen({
 
       <ItemMassEditSheet
         target={massEdit}
-        isPending={actions.bulkStatus.isPending || actions.bulkOthers.isPending}
+        isPending={actions.bulkStatus.isPending || actions.bulkOthers.isPending || (bulkPlanPurchase?.isPending ?? false)}
         onClose={() => setMassEdit(null)}
         onApply={applyMassEdit}
       />

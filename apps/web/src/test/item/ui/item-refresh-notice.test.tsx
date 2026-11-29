@@ -40,6 +40,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
   }),
 }));
 vi.mock("@/features/item/fg/use.fg", () => ({
+  useActionFgPlanPurchase: () => ({ bulkPlanPurchase: { mutateAsync: vi.fn(), isPending: false } }),
   useFgItems: vi.fn(),
   useFgItem: vi.fn(),
   useFgTrashTotal: vi.fn(),
@@ -59,6 +60,10 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
 }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
   useUnitSelector: vi.fn(),
+}));
+// The Pembelian step and the review read the readable supplier list; these tests add no supplier rows.
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: () => ({ suppliers: [], isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@/features/master/size/use.size-picker", () => ({
   useSizeSelector: vi.fn(),
@@ -169,6 +174,8 @@ async function saveFgCreate() {
   pickIn(panel, "Ukuran", "30 ml");
   fireEvent.click(panel.getByRole("combobox", { name: /^Gender/ }));
   fireEvent.click(await screen.findByRole("option", { name: "Wanita" }));
+  fireEvent.click(panel.getByRole("button", { name: "Lanjut" }));
+  await panel.findByRole("checkbox", { name: "Rencanakan Pembelian" });
   fireEvent.click(panel.getByRole("button", { name: "Tinjau" }));
   await panel.findByRole("region", { name: "Tinjau" });
   fireEvent.click(panel.getByRole("button", { name: "Tambah" }));

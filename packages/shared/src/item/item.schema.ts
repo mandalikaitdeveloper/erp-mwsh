@@ -3,6 +3,7 @@ import { GENDER, ITEM_STATUS, ITEM_TYPE } from "../enums.js";
 import { withListWindow, zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
 import { startsWithSpreadsheetFormula } from "../lib/spreadsheet-formula.js";
 import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
+import { RequestItemSuppliersSchema, ResponseItemSupplierSchema } from "./item-supplier.schema.js";
 
 export const ITEM_SKU_MAX_LENGTH = 100;
 export const ITEM_BULK_STATUS_MAX_IDS = 500;
@@ -56,17 +57,42 @@ const rmFields = {
   min_stock: z.number().min(0, "Stok minimum tidak boleh negatif").nullable().optional(),
 };
 
-export const RequestCreateFgItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...fgFields }).strict();
+// BR1, BR2: an FG item holds the setting "Rencanakan Pembelian" (plan_purchase). An RM item never does:
+// `.strict()` on the RM bodies refuses it (AC2). Both types hold optional supplier rows (BR2, BR3).
+const PLAN_PURCHASE_OFF_MESSAGE = "Aktifkan Rencanakan Pembelian sebelum mengisi supplier";
+const supplierFields = { suppliers: RequestItemSuppliersSchema.optional() };
+
+// BR6: rows need the setting on. The create default (false) counts; the edit checks only a body
+// that sends both fields: the service checks the stored value when the edit omits plan_purchase.
+const needsPlanPurchase = (body: { plan_purchase?: boolean | undefined; suppliers?: unknown[] | undefined }): boolean =>
+  (body.suppliers?.length ?? 0) === 0 || body.plan_purchase !== false;
+const planPurchaseRefinement = { message: PLAN_PURCHASE_OFF_MESSAGE, path: ["suppliers"] };
+
+export const RequestCreateFgItemSchema = z.object({
+  sku: ItemSkuSchema, ...commonFields, ...fgFields, plan_purchase: z.boolean().default(false), ...supplierFields,
+}).strict();
 export type RequestCreateFgItemDTO = z.input<typeof RequestCreateFgItemSchema>;
 
-export const RequestCreateRmItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...rmFields }).strict();
+export const RequestCreateRmItemSchema = z.object({ sku: ItemSkuSchema, ...commonFields, ...rmFields, ...supplierFields }).strict();
 export type RequestCreateRmItemDTO = z.input<typeof RequestCreateRmItemSchema>;
 
 // D12: the edit carries the version it read. BR20: the body has no `sku`; `.strict()` refuses it.
-export const RequestUpdateFgItemSchema = z.object({ ...commonFields, ...fgFields, version: itemVersion }).strict();
+// plan_purchase has no default on the edit: an omitted field keeps the stored value.
+export const RequestUpdateFgItemSchema = z.object({
+  ...commonFields, ...fgFields, plan_purchase: z.boolean().optional(), ...supplierFields, version: itemVersion,
+}).strict();
 export type RequestUpdateFgItemDTO = z.input<typeof RequestUpdateFgItemSchema>;
 
-export const RequestUpdateRmItemSchema = z.object({ ...commonFields, ...rmFields, version: itemVersion }).strict();
+// The server validates with the Body schemas (BR6); the plain objects stay extendable for the web form (L212).
+export const RequestCreateFgItemBodySchema = RequestCreateFgItemSchema.refine(needsPlanPurchase, planPurchaseRefinement);
+export type RequestCreateFgItemBodyDTO = z.input<typeof RequestCreateFgItemBodySchema>;
+export const RequestUpdateFgItemBodySchema = RequestUpdateFgItemSchema.refine(
+  (body) => body.plan_purchase === undefined || needsPlanPurchase(body),
+  planPurchaseRefinement,
+);
+export type RequestUpdateFgItemBodyDTO = z.input<typeof RequestUpdateFgItemBodySchema>;
+
+export const RequestUpdateRmItemSchema = z.object({ ...commonFields, ...rmFields, ...supplierFields, version: itemVersion }).strict();
 export type RequestUpdateRmItemDTO = z.input<typeof RequestUpdateRmItemSchema>;
 
 export const ResponseItemSchema = z.object({
@@ -82,6 +108,11 @@ export const ResponseItemSchema = z.object({
   gender: z.enum(GENDER).nullable(),
   min_stock: z.number().nullable(),
   is_others: z.boolean(),
+  // Purchase data (S2). Optional so the API compiles before the service fills them (N3, L212).
+  // A reader treats an absent plan_purchase as false, suppliers as [], can_edit_suppliers as true.
+  plan_purchase: z.boolean().optional(),
+  suppliers: z.array(ResponseItemSupplierSchema).optional(),
+  can_edit_suppliers: z.boolean().optional(),
   version: z.number().int(),
   updated_by: z.string().nullable(),
   created_at: zDate,
@@ -104,19 +135,25 @@ const queryItemFields = {
   sortBy: z.enum(ITEM_SORT_KEYS).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 };
+// BR12: both types filter by one supplier slug (255 characters, the longest slug of the supplier master).
+const queryItemSupplierFields = {
+  supplier_slug: z.string().trim().max(255).optional(),
+};
 const queryFgItemFields = {
   // A size VALUE: `finish_good_sizes.size` is unique and the size lookup returns values without ids.
   size: zQueryNumber.pipe(z.number().int().min(1)).optional(),
   gender: z.enum(GENDER).optional(),
+  // BR11: FG only. The RM query refuses it.
+  plan_purchase: zQueryBool.optional(),
 };
 
 export const QueryItemSchema = withListWindow(z.object(queryItemFields), { defaultTake: 25 });
 export type QueryItemDTO = z.input<typeof QueryItemSchema>;
 
-export const QueryFgItemSchema = withListWindow(z.object({ ...queryItemFields, ...queryFgItemFields }).strict(), { defaultTake: 25 });
+export const QueryFgItemSchema = withListWindow(z.object({ ...queryItemFields, ...queryItemSupplierFields, ...queryFgItemFields }).strict(), { defaultTake: 25 });
 export type QueryFgItemDTO = z.input<typeof QueryFgItemSchema>;
 
-export const QueryRmItemSchema = withListWindow(z.object(queryItemFields).strict(), { defaultTake: 25 });
+export const QueryRmItemSchema = withListWindow(z.object({ ...queryItemFields, ...queryItemSupplierFields }).strict(), { defaultTake: 25 });
 export type QueryRmItemDTO = z.input<typeof QueryRmItemSchema>;
 
 export const ParamItemSchema = z.object({ id: z.guid() });
@@ -137,6 +174,14 @@ export const BulkOthersItemSchema = z.object({
 }).strict();
 export type BulkOthersItemDTO = z.input<typeof BulkOthersItemSchema>;
 
+// BR10: bulk "Rencanakan Pembelian" on or off for up to 500 selected FG items.
+export const BulkPlanPurchaseItemSchema = z.object({
+  ids: z.array(z.guid()).min(1).max(ITEM_BULK_STATUS_MAX_IDS)
+    .refine((values) => new Set(values).size === values.length, "ID item harus unik"),
+  plan_purchase: z.boolean(),
+}).strict();
+export type BulkPlanPurchaseItemDTO = z.input<typeof BulkPlanPurchaseItemSchema>;
+
 // Plan 1 N7: the response data of `DELETE /trash` and `PATCH /status` is the number of items changed.
 // `DELETE /:id` and `PATCH /:id/restore` answer with `ResponseItemSchema`.
 const itemChangedCount = z.object({ count: z.number().int().min(0) });
@@ -152,6 +197,9 @@ export type ResponseBulkStatusItemDTO = z.infer<typeof ResponseBulkStatusItemSch
 export const ResponseBulkOthersItemSchema = itemChangedCount;
 export type ResponseBulkOthersItemDTO = z.infer<typeof ResponseBulkOthersItemSchema>;
 
+export const ResponseBulkPlanPurchaseItemSchema = itemChangedCount;
+export type ResponseBulkPlanPurchaseItemDTO = z.infer<typeof ResponseBulkPlanPurchaseItemSchema>;
+
 // The report filters are the list filters without paging (BR27). FG adds size and gender.
 const itemReportQueryFields = {
   view: queryItemFields.view,
@@ -160,6 +208,8 @@ const itemReportQueryFields = {
   status: queryItemFields.status,
   unit_id: queryItemFields.unit_id,
   is_others: queryItemFields.is_others,
+  // BR25, BR12: an export of "all results of the filter" holds what the list shows, supplier filter included.
+  supplier_slug: queryItemSupplierFields.supplier_slug,
   sortBy: queryItemFields.sortBy,
   sortOrder: queryItemFields.sortOrder,
 };

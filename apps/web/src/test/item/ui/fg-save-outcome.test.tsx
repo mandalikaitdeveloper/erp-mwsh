@@ -46,6 +46,10 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
   useUnitSelector: vi.fn(),
 }));
+// The Pembelian step and the review read the readable supplier list; these tests add no supplier rows.
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: () => ({ suppliers: [], isLoading: false, isError: false, refetch: vi.fn() }),
+}));
 vi.mock("@/features/master/size/use.size-picker", () => ({
   useSizeSelector: vi.fn(),
 }));
@@ -138,7 +142,9 @@ async function goNext(stepName: string) {
   await waitFor(() => expect(currentStep()).toBe(stepName));
 }
 
+// A Detail step goes through Lanjut to Pembelian first (S2), then Tinjau.
 async function goTinjau() {
+  if (currentStep() === "Detail") await goNext("Pembelian");
   fireEvent.click(screen.getByRole("button", { name: "Tinjau" }));
   await screen.findByRole("region", { name: "Tinjau" });
 }

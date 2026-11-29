@@ -12,7 +12,7 @@ import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
 import { RMFormSchema, toRMRequest, toRMSupplierFormRow, type RMFormValues } from "../../rm.schema";
 import { RMFormFields } from "./rm-form-fields";
-import type { SupplierOption } from "../supplier-picker";
+import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { withRMForecastAccess } from "../../../forecast-parameter-payload";

@@ -18,6 +18,17 @@ describe("validateItemListSearch", () => {
         expect(validateItemListSearch({ search: 123 }).search).toBe("123");
     });
 
+    it("reads a digit-only supplier slug back as text (BR12)", () => {
+        expect(validateItemListSearch({ supplier_slug: 123 }).supplier_slug).toBe("123");
+    });
+
+    it("keeps a text supplier slug and reads the Rencanakan Pembelian filter as a boolean (BR11, BR12)", () => {
+        expect(validateItemListSearch({ supplier_slug: "pt-kaca-jaya", plan_purchase: "false" })).toMatchObject({
+            supplier_slug: "pt-kaca-jaya",
+            plan_purchase: false,
+        });
+    });
+
     it("falls back to the default sort key for a sort key outside the shared list (BR27)", () => {
         expect(validateItemListSearch({ sortBy: "drop_table" }).sortBy).toBe("updated_at");
     });

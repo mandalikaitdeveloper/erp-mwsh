@@ -222,6 +222,54 @@ describe("Supplier Routes Integration (/api/app/suppliers)", () => {
             const cleanBody = (await cleanRes.json()) as { data: { deleted: number } };
             expect(cleanBody.data.deleted).toBeGreaterThanOrEqual(1);
         });
+
+        // Security F4: the Restrict FK of supplier_materials refuses the purge. The route answers
+        // 409 CONFLICT and the transaction rolls back, so the supplier stays in the Trash.
+        it("answers 409 CONFLICT when a trashed supplier still has a supplier material", async () => {
+            const supplier = await supplierService.create(
+                { name: "Linked Material Target", source: "LOCAL", currency: "IDR" },
+                "test-actor@flamboyan.com",
+            );
+            const supplierRow = await prisma.supplier.findUniqueOrThrow({ where: { slug: supplier.slug } });
+            const rawMaterial = await prisma.rawMaterial.create({
+                data: { slug: "supplier-clean-linked-rm", name: "Supplier Clean Linked RM" },
+            });
+
+            try {
+                await prisma.supplierMaterial.create({
+                    data: {
+                        supplier_id: supplierRow.id,
+                        raw_material_id: rawMaterial.id,
+                        unit_price: 10000,
+                        currency: "IDR",
+                    },
+                });
+                const trashed = await app.request(`/api/app/suppliers/${supplier.slug}`, {
+                    method: "DELETE",
+                    headers: auth(superToken),
+                });
+                expect(trashed.status).toBe(200);
+
+                const cleanRes = await app.request("/api/app/suppliers/trash/clean", {
+                    method: "DELETE",
+                    headers: auth(superToken),
+                });
+
+                expect(cleanRes.status).toBe(409);
+                const cleanBody = (await cleanRes.json()) as { code: string; message: string };
+                expect(cleanBody.code).toBe("CONFLICT");
+                expect(cleanBody.message).toBe(
+                    "Sebagian supplier di Sampah masih dipakai item atau bahan baku. Hapus tautan supplier itu dulu.",
+                );
+                expect(
+                    (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierRow.id } })).deleted_at,
+                ).not.toBeNull();
+                expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplierRow.id } })).toBe(1);
+            } finally {
+                await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierRow.id } });
+                await prisma.rawMaterial.deleteMany({ where: { id: rawMaterial.id } });
+            }
+        });
     });
 
     describe("Race condition", () => {

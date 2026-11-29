@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { FormProvider, useForm } from "react-hook-form";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ItemSupplierCard } from "@/features/item/components/item-supplier-card";
+import type { ItemSupplierFormHost, ItemSupplierFormRow } from "@/features/item/item-supplier-form";
+import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
+
+// A converted price would be a client-side price (FA10). The card must not ask for one, even with a rate.
+vi.mock("@/features/master/exchange-rate/use.exchange-rate", () => ({
+  useConvertToIdr: () => ({ idr: 15000 }),
+}));
+
+const OPTIONS: SupplierOption[] = [
+  { slug: "us-co", name: "US Co", currency: "USD", country: "USA" },
+];
+
+const USD_ROW: ItemSupplierFormRow = {
+  supplier_slug: "us-co",
+  new_supplier: null,
+  currency: "USD",
+  unit_price: "100",
+  min_buy: "",
+  lead_time: "",
+  is_preferred: false,
+};
+
+function CardHarness({ row }: { row: ItemSupplierFormRow }) {
+  const form = useForm<ItemSupplierFormHost>({ defaultValues: { suppliers: [row] } });
+  return (
+    <FormProvider {...form}>
+      <ItemSupplierCard index={0} options={OPTIONS} readOnly={false} onRemove={vi.fn()} />
+    </FormProvider>
+  );
+}
+
+// jsdom has no ResizeObserver; the Radix popover reads it.
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeAll(() => {
+  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("ItemSupplierCard price (FA10, ui.md)", () => {
+  it("shows the stored foreign price without a converted IDR hint", () => {
+    render(<CardHarness row={USD_ROW} />);
+
+    expect(screen.getByLabelText("Harga", { exact: false })).toBeTruthy();
+    expect(screen.queryByText(/≈/)).toBeNull();
+  });
+});

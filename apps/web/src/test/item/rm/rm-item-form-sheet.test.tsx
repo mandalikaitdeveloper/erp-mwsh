@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { act } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
 import { ApiClientError } from "@/lib/api";
 import { itemRow } from "../fixtures";
@@ -9,6 +10,7 @@ import { itemRow } from "../fixtures";
 const state = vi.hoisted(() => ({
   createAsync: vi.fn(),
   updateAsync: vi.fn(),
+  pending: false,
 }));
 
 // The guard reads the router blocker. These tests keep it idle; the close question is tested with changed data.
@@ -18,8 +20,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/features/item/rm/use.rm", () => ({
   useFormRmItem: () => ({
-    create: { mutateAsync: (body: unknown) => state.createAsync(body), isPending: false },
-    update: { mutateAsync: (input: unknown) => state.updateAsync(input), isPending: false },
+    create: { mutateAsync: (body: unknown) => state.createAsync(body), isPending: state.pending },
+    update: { mutateAsync: (input: unknown) => state.updateAsync(input), isPending: state.pending },
     refreshAfterSave: async () => true,
   }),
 }));
@@ -34,6 +36,15 @@ vi.mock("@/features/item/category/use-item-categories", () => ({
 vi.mock("@/features/master/unit/use.unit-picker", () => ({
   useUnitSelector: () => ({
     data: { items: [{ name: "Botol", slug: "botol" }, { name: "Kilogram", slug: "kilogram" }] },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
+// The supplier section reads the readable supplier list.
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+  useReadableSupplierOptions: () => ({
+    suppliers: [{ id: "sup-1", slug: "pt-kaca-jaya", name: "PT Kaca Jaya", currency: "IDR", country: "Indonesia" }],
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -60,6 +71,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.pending = false;
   state.createAsync.mockResolvedValue(itemRow({ type: "RM" }));
   state.updateAsync.mockResolvedValue(itemRow({ type: "RM" }));
 });
@@ -180,6 +192,7 @@ describe("RM create side panel", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      suppliers: [],
     }]]);
   });
 
@@ -205,6 +218,7 @@ describe("RM create side panel", () => {
       description: "",
       min_stock: null,
       is_others: false,
+      suppliers: [],
     }]]);
   });
 
@@ -352,6 +366,7 @@ describe("RM edit side panel", () => {
         description: "",
         min_stock: 12.5,
         is_others: true,
+        suppliers: [],
         version: 3,
       },
     }]]);
@@ -393,6 +408,97 @@ describe("RM edit side panel", () => {
   });
 });
 
+const KACA_LINK: ResponseItemSupplierDTO = {
+  supplier_slug: "pt-kaca-jaya",
+  supplier_name: "PT Kaca Jaya",
+  supplier_country: "Indonesia",
+  supplier_source: "LOCAL",
+  supplier_currency: "IDR",
+  currency: "IDR",
+  unit_price: 85000,
+  min_buy: null,
+  lead_time: 14,
+  is_preferred: true,
+};
+
+/** The edit panel of an RM item with the given supplier data (S2). */
+function renderEditItem(extra: Parameters<typeof itemRow>[0]) {
+  render(<RmItemFormSheet item={{ ...editRow(3), ...extra }} onClose={vi.fn()} onSavedRefreshFailed={vi.fn()} />);
+}
+
+describe("RM Supplier section (S2, DS-F04, BR4, BR8)", () => {
+  it("shows the supplier heading and helper text on create, with no rows", () => {
+    renderCreate();
+
+    expect(screen.getByRole("heading", { name: "Supplier (0/5)" })).toBeTruthy();
+    expect(screen.getByText("Harga, mata uang, MOQ, lead time, dan supplier utama.")).toBeTruthy();
+  });
+
+  it("counts the loaded rows in the heading (ui.md)", () => {
+    renderEditItem({ suppliers: [KACA_LINK] });
+
+    expect(screen.getByRole("heading", { name: "Supplier (1/5)" })).toBeTruthy();
+  });
+
+  it("disables Tambah Supplier at 5 rows and gives the reason (AC6)", () => {
+    const suppliers = Array.from({ length: 5 }, (_, index) => ({
+      ...KACA_LINK,
+      supplier_slug: `supplier-${index}`,
+      supplier_name: `Supplier Kelima ${index}`,
+      is_preferred: index === 0,
+    }));
+    renderEditItem({ suppliers });
+
+    expect((screen.getByRole("button", { name: "Tambah Supplier" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Maksimal 5 supplier per item.")).toBeTruthy();
+  });
+
+  it("shows the read-only Alert and no editable supplier control when can_edit_suppliers is false (BR8)", () => {
+    renderEditItem({ suppliers: [KACA_LINK], can_edit_suppliers: false });
+
+    expect(screen.getByText("Anda tidak punya akses ke semua supplier item ini, jadi supplier tidak bisa diubah.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tambah Supplier" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus Supplier" })).toBeNull();
+    expect((screen.getByRole("combobox", { name: "Supplier 1" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("sends the supplier rows on Simpan (AC3)", async () => {
+    renderEditItem({ suppliers: [KACA_LINK] });
+
+    submitEdit();
+
+    await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
+    const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
+    expect(body.suppliers).toStrictEqual([{
+      supplier_slug: "pt-kaca-jaya",
+      currency: "IDR",
+      unit_price: 85000,
+      min_buy: null,
+      lead_time: 14,
+      is_preferred: true,
+    }]);
+  });
+
+  it("omits suppliers on Simpan when the section is read-only, so the stored rows stay (BR8)", async () => {
+    renderEditItem({ suppliers: [KACA_LINK], can_edit_suppliers: false });
+
+    submitEdit();
+
+    await waitFor(() => expect(state.updateAsync.mock.calls).toHaveLength(1));
+    const [{ body }] = state.updateAsync.mock.calls[0] as [{ body: Record<string, unknown> }];
+    expect(body).not.toHaveProperty("suppliers");
+  });
+});
+
+describe("RM side panel editor while a save is pending (F2-2)", () => {
+  it("locks every field of the editor while the save is pending", () => {
+    state.pending = true;
+    renderCreate();
+
+    expect(screen.getByLabelText("Nama", { exact: false }).closest("fieldset")?.disabled).toBe(true);
+  });
+});
+
 describe("DS-O05 unsaved changes in the RM side panel", () => {
   it("asks Buang perubahan? on Batal with changed data and closes after Buang", async () => {
     const onClose = renderEdit();
@@ -426,5 +532,40 @@ describe("DS-O05 unsaved changes in the RM side panel", () => {
 
     expect(onClose.mock.calls).toEqual([[]]);
     expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
+  });
+});
+
+describe("RM create with a typed supplier price (bug: stale price error)", () => {
+  it("clears the price error after a valid price and saves the row (AC3)", async () => {
+    renderCreate();
+    fillCreateForm("BTL-30");
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Supplier" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Supplier 1" }));
+    fireEvent.click(await screen.findByRole("option", { name: /PT Kaca Jaya/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "Utama supplier 1" }));
+    typeInto("Harga", "2500.5");
+    typeInto("MOQ", "1000");
+    typeInto("Lead Time", "14");
+
+    expect(screen.queryByText(/Masukkan harga dari/)).toBeNull();
+    submitCreate();
+
+    await waitFor(() => expect(state.createAsync.mock.calls).toHaveLength(1));
+  });
+});
+
+describe("RM supplier row: picking a supplier does not flag the empty price (bug)", () => {
+  it("shows no price error after a supplier is picked and a valid price is typed", async () => {
+    renderCreate();
+    fillCreateForm("BTL-30");
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Supplier" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Supplier 1" }));
+    fireEvent.click(await screen.findByRole("option", { name: /PT Kaca Jaya/ }));
+    // The row check of the pick runs after the click, as in the browser. Let it finish before the price is typed.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    typeInto("Harga", "2500.5");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(screen.queryByText(/Masukkan harga dari/)).toBeNull();
   });
 });

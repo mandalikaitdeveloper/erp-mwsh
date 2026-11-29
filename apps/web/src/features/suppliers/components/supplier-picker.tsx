@@ -43,6 +43,8 @@ interface Props extends Pick<AriaAttributes, "aria-describedby" | "aria-invalid"
     onChange: (supplier_slug: string | null) => void;
     suppliers: readonly SupplierOption[];
     onInlineCreate?: () => void;
+    // The label of the inline-create option; the RM form keeps its own wording.
+    createLabel?: string;
     disabled?: boolean;
 }
 
@@ -62,6 +64,7 @@ export function SupplierPicker({
     onChange,
     suppliers,
     onInlineCreate,
+    createLabel = "Tambah supplier baru",
     disabled,
     "aria-describedby": ariaDescribedBy,
     "aria-invalid": ariaInvalid,
@@ -132,7 +135,7 @@ export function SupplierPicker({
                                     }}
                                     className="text-primary"
                                 >
-                                    <Plus className="h-3.5 w-3.5 mr-2" /> Tambah supplier baru
+                                    <Plus className="h-3.5 w-3.5 mr-2" /> {createLabel}
                                 </CommandItem>
                             )}
                         </CommandGroup>

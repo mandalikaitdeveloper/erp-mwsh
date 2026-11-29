@@ -160,6 +160,51 @@ describe("fgService permanent delete and Others (BR22, BR26)", () => {
     });
 });
 
+describe("fgService bulk Rencanakan Pembelian (BR10)", () => {
+    it("PATCHes /item/fg/plan-purchase once with every selected id and the setting on", async () => {
+        const ids = [ITEM_ID, "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"];
+        apiFetchMock.mockResolvedValueOnce({ count: 2 });
+
+        const result = await fgService.bulkPlanPurchase({ ids, plan_purchase: true });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/item/fg/plan-purchase", { method: "PATCH", json: { ids, plan_purchase: true } }],
+        ]);
+        expect(result).toEqual({ count: 2 });
+    });
+
+    it("PATCHes the same path with the setting off for the selected ids", async () => {
+        const ids = [ITEM_ID];
+        apiFetchMock.mockResolvedValueOnce({ count: 1 });
+
+        await fgService.bulkPlanPurchase({ ids, plan_purchase: false });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/item/fg/plan-purchase", { method: "PATCH", json: { ids, plan_purchase: false } }],
+        ]);
+    });
+});
+
+describe("fgService list supplier and plan purchase params (BR11, BR12)", () => {
+    it("sends supplier_slug and plan_purchase as search params", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+
+        await fgService.list({ view: "main", supplier_slug: "kaca-jaya", plan_purchase: true });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/item/fg", { searchParams: { view: "main", supplier_slug: "kaca-jaya", plan_purchase: true } }],
+        ]);
+    });
+
+    it("drops a plan_purchase value that is not a boolean", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+
+        await fgService.list({ view: "main", plan_purchase: "abc" });
+
+        expect(apiFetchMock.mock.calls).toEqual([["/item/fg", { searchParams: { view: "main" } }]]);
+    });
+});
+
 describe("fgService report", () => {
     const body: RequestReportFgItemDTO = { scope: "SELECTED", selected_ids: [ITEM_ID], columns: ["sku", "name"] };
 
