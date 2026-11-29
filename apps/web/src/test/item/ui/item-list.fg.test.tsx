@@ -379,8 +379,14 @@ describe("empty states of filters and tabs (DS-W05)", () => {
   });
 });
 
-const FG_COLUMNS = ["sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description"];
-const FG_COLUMN_LABELS = ["SKU", "Nama", "Kategori", "Satuan", "Status", "Ukuran", "Gender", "Others", "Deskripsi"];
+const FG_COLUMNS = [
+  "sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description",
+  "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
+];
+const FG_COLUMN_LABELS = [
+  "SKU", "Nama", "Kategori", "Satuan", "Status", "Ukuran", "Gender", "Others", "Deskripsi",
+  "Rencanakan Pembelian", "Kode Supplier", "Nama Supplier", "Harga", "Mata Uang", "MOQ", "Lead Time",
+];
 const LIST_QUERY = { view: "main", sortBy: "updated_at", sortOrder: "desc" };
 
 function uncheckColumns(labels: string[]) {
@@ -442,7 +448,7 @@ describe("print and column picker (BR25, AC27)", () => {
     // Query again after the first click: the toolbar changes when a row is selected.
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1]);
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    uncheckColumns(["Kategori", "Satuan", "Status", "Ukuran", "Gender", "Others", "Deskripsi"]);
+    uncheckColumns(FG_COLUMN_LABELS.filter((label) => label !== "SKU" && label !== "Nama"));
     fireEvent.click(exportAction("Baris Terpilih", "Cetak"));
 
     expect(report.printPdf).toHaveBeenCalledWith({
@@ -476,6 +482,30 @@ describe("print and column picker (BR25, AC27)", () => {
     for (const label of FG_COLUMN_LABELS) {
       expect(screen.getByRole("checkbox", { name: label })).toBeTruthy();
     }
+  });
+
+  it("AC22 lists the FG columns in CSV order and holds every column on by default", () => {
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    const boxes = within(screen.getByRole("group", { name: "Pilih Kolom" })).getAllByRole("checkbox");
+
+    expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual(FG_COLUMN_LABELS);
+    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(FG_COLUMN_LABELS.map(() => "true"));
+  });
+
+  it("AC22 prints a report with only Kode Supplier and Harga, holding those 2 columns", () => {
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    uncheckColumns(FG_COLUMN_LABELS.filter((label) => label !== "Kode Supplier" && label !== "Harga"));
+    fireEvent.click(exportAction("Semua Hasil Filter", "Cetak"));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: ["supplier_code", "unit_price"],
+      query: LIST_QUERY,
+    });
   });
 
   it("disables the print and CSV actions when no column is chosen", () => {

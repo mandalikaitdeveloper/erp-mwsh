@@ -23,6 +23,12 @@ function previewColumns(mode: ItemImportMode): ColumnDef<ItemImportPreviewRowDTO
       cell: ({ row }) => <span className="font-mono">{row.original.sku}</span>,
     },
     {
+      id: "supplier_code",
+      meta: { label: "Kode Supplier" },
+      header: headerText("Kode Supplier"),
+      cell: ({ row }) => <span className="font-mono">{row.original.supplier_code || "—"}</span>,
+    },
+    {
       id: "result",
       meta: { label: "Hasil" },
       header: headerText("Hasil"),

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { act } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
+import { ITEM_PREFERRED_REQUIRED_MESSAGE, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
 import { ApiClientError } from "@/lib/api";
 import { itemRow } from "../fixtures";
@@ -451,6 +451,43 @@ describe("RM Supplier section (S2, DS-F04, BR4, BR8)", () => {
 
     expect((screen.getByRole("button", { name: "Tambah Supplier" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Maksimal 5 supplier per item.")).toBeTruthy();
+  });
+
+  it("marks the first added supplier row as Utama (AC17)", () => {
+    renderCreate();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Supplier" }));
+
+    expect(screen.getByRole("switch", { name: "Utama supplier 1" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("moves Utama to the first remaining row when the editor removes the Utama row (AC17)", () => {
+    renderEditItem({
+      suppliers: [
+        { ...KACA_LINK, is_preferred: false },
+        { ...KACA_LINK, supplier_slug: "aroma-prima", supplier_name: "Aroma Prima", is_preferred: true },
+        { ...KACA_LINK, supplier_slug: "cv-botol-baru", supplier_name: "CV Botol Baru", is_preferred: false },
+      ],
+    });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Hapus Supplier" })[1] as HTMLElement);
+
+    expect(screen.getByRole("heading", { name: "Supplier (2/5)" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Utama supplier 1" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows the Utama message on the supplier section when the server refuses the rows (AC16)", async () => {
+    state.updateAsync.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", {
+      details: [{ path: ["suppliers"], message: ITEM_PREFERRED_REQUIRED_MESSAGE }],
+    }));
+    renderEditItem({ suppliers: [KACA_LINK] });
+
+    submitEdit();
+
+    await waitFor(() => {
+      const section = screen.getByRole("region", { name: "Supplier (1/5)" });
+      expect(within(section).getByText("Pilih satu supplier utama")).toBeTruthy();
+    });
   });
 
   it("shows the read-only Alert and no editable supplier control when can_edit_suppliers is false (BR8)", () => {

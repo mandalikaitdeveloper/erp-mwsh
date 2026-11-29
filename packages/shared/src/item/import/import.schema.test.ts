@@ -203,6 +203,13 @@ describe("reversible CSV text marker (BR11, AB4)", () => {
       expect(decodeItemCsvText(encoded)).toBe(value);
     }
   });
+  test("encode marks text that starts with a full-width formula character, and decode undoes it", () => {
+    for (const value of ["＝SUM(A1)", "＋1", "－1", "＠x", " ＝1"]) {
+      const encoded = encodeItemCsvText(value);
+      expect(encoded).toBe(ITEM_CSV_TEXT_MARKER + value);
+      expect(decodeItemCsvText(encoded)).toBe(value);
+    }
+  });
   test("encode leaves safe text alone, decode leaves unmarked text alone", () => {
     for (const value of ["Gorgeous", "", "a=b", "1-2"]) {
       expect(encodeItemCsvText(value)).toBe(value);
