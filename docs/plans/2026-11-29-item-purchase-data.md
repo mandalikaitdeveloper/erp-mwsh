@@ -76,7 +76,7 @@ No §6.3 wiring file changes: no new route file (the bulk route goes in `item/fg
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-29; executors confirmed as the roster)
 - Transport: `orca` (Orca 1.4.279)
 - Orchestrator: this session, `claude:opus-5-5`
 - Doc author: orchestrator (SA and ARC docs)

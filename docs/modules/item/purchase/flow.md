@@ -1,6 +1,6 @@
 # Item purchase data — Flows
 
-Delta on the item flows of slice 1 ([../flow.md](../flow.md)). No job, queue, or cross-module call is added (C9 N/A). Status of every row: planned.
+Delta on the item flows of slice 1 ([../flow.md](../flow.md)). No job, queue, or cross-module call is added (C9 N/A). Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
 
 ## Setting "Rencanakan Pembelian" (FG items)
 

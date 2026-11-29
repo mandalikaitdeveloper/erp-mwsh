@@ -1,6 +1,6 @@
 # Item purchase data — Data
 
-Delta on the item data of slice 1 ([../data.md](../data.md)). One new column on `items`, one on `items_archive`, and one new table. No existing table outside the item module changes (BR17). Status of every row: planned.
+Delta on the item data of slice 1 ([../data.md](../data.md)). One new column on `items`, one on `items_archive`, and one new table. No existing table outside the item module changes (BR17). Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
 
 ## Model
 

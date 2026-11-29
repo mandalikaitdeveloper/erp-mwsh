@@ -1,6 +1,6 @@
 # Item purchase data — API
 
-Delta on the item API of slice 1 ([../api.md](../api.md)). `{type}` is `fg` or `rm`. Every change is additive: a slice 1 client keeps working (H06). Status of every row: planned.
+Delta on the item API of slice 1 ([../api.md](../api.md)). `{type}` is `fg` or `rm`. Every change is additive: a slice 1 client keeps working (H06). Status of every row: planned ([plan](../../../plans/2026-11-29-item-purchase-data.md)).
 
 H06 check: the new response fields go into `ResponseItemSchema`, a plain `z.object` without `.strict()` (`packages/shared/src/item/item.schema.ts:72`), so a parser of the old shape strips them. H06 forbids a new key only in a `.strict()` response schema. The request bodies stay `.strict()` and get only optional fields. The web track updates `apps/web` in the same branch (DESIGN r1 B1).
 
