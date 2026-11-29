@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { ResponseItemSchema } from "@erp/shared/item/item.schema";
+import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { ResponseItemSupplierSchema } from "@erp/shared/item/item-supplier.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { logActivityFor } from "../../../lib/activity-logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
+import { activityDescriptionBudget, describeItemUpdate } from "../../../modules/application/item/shared/item-log.shared.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
@@ -555,6 +558,58 @@ describe("BR15: activity log", () => {
         // The four rows that did not change stay out of the description.
         expect(log.description).not.toContain(slugs[3] as string);
         expect(log.description).not.toContain(slugs[4] as string);
+    });
+
+    // W2-1 (whole-branch CODE r2): the logger prepends "[act-as <target email>] " before its own
+    // 255 cap, and the item fields share the budget, so the composer must reserve the supplier
+    // count and shorten the item fields first.
+    test("W2-1: an act-as actor with a long target email keeps the supplier count intact", async () => {
+        const targetEmail = "act-as-target-dengan-nama-akun-yang-panjang-sekali@subdomain.contoh.test.local";
+        expect(targetEmail.length).toBeGreaterThan(60);
+        const extra = await Promise.all(
+            ["a", "b", "c", "d"].map((suffix, index) =>
+                prisma.supplier.create({
+                    data: {
+                        code: `${PREFIX}SUP-6${index}`,
+                        name: `${PREFIX}CV Enam ${suffix.toUpperCase()}`,
+                        slug: `${PREFIX}enam-${suffix}`.toLowerCase(),
+                        country: "Indonesia",
+                    },
+                }),
+            ),
+        );
+        const slugs = [GENERAL_SLUG, ...extra.map((entry) => entry.slug)];
+        const suppliers = slugs.map((slug, index) => row({ supplier_slug: slug, unit_price: 1000 + index, currency: "IDR" }));
+        const fg = await seedFg(`${PREFIX}GOR-61`, { plan_purchase: true, suppliers });
+        const beforeResponse = await detail("fg", fg.id, tokens.fgWriter);
+        const before = ((await beforeResponse.json()) as { data: ResponseItemDTO }).data;
+        const longDescription = `Catatan panjang ${"x".repeat(120)}`;
+        const edited = suppliers.map((entry, index) =>
+            row({ supplier_slug: slugs[index] as string, unit_price: 5000 + index, currency: "IDR" }),
+        );
+
+        const response = await send(
+            `fg/${fg.id}`,
+            "PUT",
+            tokens.fgWriter,
+            editBody(fg.version, { description: longDescription, suppliers: edited }),
+        );
+
+        expect(response.status).toBe(200);
+        const after = ((await response.json()) as { data: ResponseItemDTO }).data;
+        const identity = { email: `${ACTIVITY_EMAIL_PREFIX}act-as@test.local`, actAsTargetEmail: targetEmail };
+        const description = describeItemUpdate(before, after, activityDescriptionBudget(identity.actAsTargetEmail));
+        await logActivityFor(identity, "UPDATE", description);
+
+        const log = await prisma.loggingActivity.findFirstOrThrow({ where: { email: identity.email } });
+        expect(log.description.startsWith(`[act-as ${targetEmail}] `)).toBe(true);
+        expect(log.description).toContain(`Updated FG item "${fg.sku}"`);
+        expect(log.description.length).toBeLessThanOrEqual(255);
+        // The logger cut nothing: the description ends with the whole omitted count.
+        expect(log.description).not.toEndWith("...");
+        expect((log.description.match(/~ips-/g) ?? []).length).toBeGreaterThan(0);
+        const hidden = Number(/dan (\d+) perubahan supplier lainnya$/.exec(log.description)?.[1]);
+        expect((log.description.match(/~ips-/g) ?? []).length + hidden).toBe(5);
     });
 });
 
