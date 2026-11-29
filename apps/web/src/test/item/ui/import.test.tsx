@@ -40,7 +40,13 @@ const preview = {
   executeMutate: vi.fn(),
 };
 
-type RowSpec = { row: number; sku: string; result: "create" | "update" | "restore" | "error"; errors?: string[] };
+type RowSpec = {
+  row: number;
+  sku: string;
+  result: "create" | "update" | "restore" | "error";
+  errors?: string[];
+  supplier_code?: string | null;
+};
 
 /** A preview built through the shared response schema, so the fake matches the wire shape. */
 function previewOf(rows: RowSpec[]) {
@@ -52,9 +58,18 @@ function previewOf(rows: RowSpec[]) {
     update: count("update"),
     restore: count("restore"),
     invalid: count("error"),
-    rows: rows.map((item) => ({ row: item.row, sku: item.sku, result: item.result, errors: item.errors ?? [] })),
+    rows: rows.map((item) => ({
+      row: item.row,
+      sku: item.sku,
+      supplier_code: item.supplier_code ?? null,
+      result: item.result,
+      errors: item.errors ?? [],
+    })),
   });
 }
+
+const PURCHASE_HELPER_TEXT = "SUPPLIER berisi kode supplier utama. Kosongkan semua kolom supplier agar supplier item tidak berubah. Pakai titik untuk desimal, tanpa pemisah ribuan.";
+const FRAGRANCE_ROW_ERROR = "Tidak memiliki akses supplier fragrance";
 
 function statusOf(overrides: Partial<{ state: "queued" | "running" | "completed" | "failed"; total: number; processed: number; created: number; updated: number; restored: number; failed: number }>) {
   return ItemImportStatusSchema.parse({
@@ -383,5 +398,77 @@ describe("T17 import page wording, layout, and load failures (ui.md → Import p
     expect(await screen.findByText("Status import tidak dapat dimuat")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("S2B upload step helper text (ui.md → Import page, DS-W02)", () => {
+  it("shows the purchase helper text under Unduh Template on the upload step", () => {
+    renderRmImport();
+
+    expect(screen.getByText(PURCHASE_HELPER_TEXT)).toBeTruthy();
+  });
+});
+
+describe("S2B preview column Kode Supplier (ui.md → Import page, Pratinjau)", () => {
+  it("shows the supplier code after SKU and a dash when the row has no supplier code", async () => {
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "BTL-30", result: "update", supplier_code: "CBB-01" },
+      { row: 3, sku: "LBL-01", result: "update", supplier_code: null },
+    ]));
+    renderRmImport();
+    upload();
+    await screen.findByText("BTL-30");
+
+    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+    expect(headers).toEqual(["Baris", "SKU", "Kode Supplier", "Hasil", "Keterangan"]);
+    expect(within(rowOf("BTL-30")).getByText("CBB-01")).toBeTruthy();
+    expect(within(rowOf("LBL-01")).getByText("—")).toBeTruthy();
+  });
+});
+
+describe("S2B preview row errors (README BR3–BR8, ui.md → Messages)", () => {
+  it("AC6 shows the unknown and the trashed supplier code as row errors in the preview", async () => {
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "BTL-31", result: "error", errors: ['Supplier code "ZZ-99" tidak ditemukan'], supplier_code: "ZZ-99" },
+      { row: 3, sku: "BTL-32", result: "error", errors: ["Supplier sudah dihapus, restore dulu via halaman Supplier"], supplier_code: "OLD-01" },
+    ]));
+    renderRmImport();
+    upload();
+    await screen.findByText("BTL-31");
+
+    expect(within(rowOf("BTL-31")).getByText('Supplier code "ZZ-99" tidak ditemukan')).toBeTruthy();
+    expect(within(rowOf("BTL-32")).getByText("Supplier sudah dihapus, restore dulu via halaman Supplier")).toBeTruthy();
+  });
+
+  it("AC14 shows the fragrance row error on the refused rows and no error on the row that updates the name", async () => {
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "BTL-30", result: "error", errors: [FRAGRANCE_ROW_ERROR], supplier_code: "AP-01" },
+      { row: 3, sku: "FO-AAA", result: "error", errors: [FRAGRANCE_ROW_ERROR], supplier_code: "KJ-01" },
+      { row: 4, sku: "FO-AAA", result: "update", supplier_code: null },
+    ]));
+    renderRmImport();
+    upload();
+    await screen.findByText("BTL-30");
+
+    expect(within(rowOf("BTL-30")).getByText(FRAGRANCE_ROW_ERROR)).toBeTruthy();
+    const aaaRows = screen.getAllByText("FO-AAA").map((cell) => cell.closest("tr") as HTMLElement);
+    expect(within(aaaRows[0]).getByText(FRAGRANCE_ROW_ERROR)).toBeTruthy();
+    expect(within(aaaRows[1]).getByText("update")).toBeTruthy();
+    expect(within(aaaRows[1]).queryByText(FRAGRANCE_ROW_ERROR)).toBeNull();
+  });
+
+  it("shows the BR5 price and decimal messages and the BR6 limit in the error column of their row", async () => {
+    preview.previewMutate.mockResolvedValueOnce(previewOf([
+      { row: 2, sku: "BTL-30", result: "error", errors: ["PRICE wajib diisi"], supplier_code: "KJ-01" },
+      { row: 3, sku: "LBL-01", result: "error", errors: ["Gunakan titik untuk desimal, tanpa pemisah ribuan"], supplier_code: "KJ-01" },
+      { row: 4, sku: "FO-NEW", result: "error", errors: ["Maksimal 5 supplier per item"], supplier_code: "CBB-01" },
+    ]));
+    renderRmImport();
+    upload();
+    await screen.findByText("BTL-30");
+
+    expect(within(rowOf("BTL-30")).getByText("PRICE wajib diisi")).toBeTruthy();
+    expect(within(rowOf("LBL-01")).getByText("Gunakan titik untuk desimal, tanpa pemisah ribuan")).toBeTruthy();
+    expect(within(rowOf("FO-NEW")).getByText("Maksimal 5 supplier per item")).toBeTruthy();
   });
 });
