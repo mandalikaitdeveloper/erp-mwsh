@@ -15,7 +15,7 @@ The preview takes no lock. The worker checks again (step 4 below).
 
 ## Import execute and worker
 
-The execute handler adds `supplier_access: { general, fragrance }` from `supplierAccess(c)` to the job payload (J04: ids, the actor, and two booleans; no rows). The access at execute is the authority: the actor runs the import at that moment. A repeat execute answers the stored status and starts nothing (parent AB5).
+The execute handler stores `supplier_access: { general, fragrance }` from `supplierAccess(c)` in the import state that it creates with `SET NX` (`createItemImportStatus`, beside `type` and `mode`). The job payload stays `{ import_id, type, mode, actorEmail }` (J04). The worker reads the access from that state, with the owner check of today. The access at execute is the authority: the actor runs the import at that moment. A repeat execute answers the stored status and starts nothing (parent AB5).
 
 One transaction per batch of 500 rows, as today (D09, D14). Lock order: suppliers → items → (rows under the item lock), the same as the S2 writer and PO submit (purchase flow.md → Edit with supplier rows):
 
