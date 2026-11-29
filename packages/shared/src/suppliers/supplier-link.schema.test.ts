@@ -49,6 +49,41 @@ describe("supplier link row", () => {
   });
 });
 
+describe("supplier link bounds (security F2, F3)", () => {
+  test("F2: the MOQ stops at 1,000,000,000 with a message", () => {
+    expect(RequestSupplierLinkSchema.safeParse({ ...row, min_buy: 1_000_000_000 }).success).toBe(true);
+    const result = RequestSupplierLinkSchema.safeParse({ ...row, min_buy: 1_000_000_001 });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["min_buy"]);
+    expect(result.error?.issues[0]?.message).toBe("MOQ maksimal 1.000.000.000");
+    expect(RequestSupplierLinkSchema.safeParse({ ...row, min_buy: 1e17 }).success).toBe(false);
+  });
+  test("F2: the lead time stops at 36,500 days with a message", () => {
+    expect(RequestSupplierLinkSchema.safeParse({ ...row, lead_time: 36_500 }).success).toBe(true);
+    const result = RequestSupplierLinkSchema.safeParse({ ...row, lead_time: 36_501 });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["lead_time"]);
+    expect(result.error?.issues[0]?.message).toBe("Lead time maksimal 36.500 hari");
+    expect(RequestSupplierLinkSchema.safeParse({ ...row, lead_time: 2_147_483_648 }).success).toBe(false);
+  });
+  test("F3: supplier_slug stops at 255 characters", () => {
+    expect(RequestSupplierLinkSchema.safeParse({ ...row, supplier_slug: "a".repeat(255) }).success).toBe(true);
+    const result = RequestSupplierLinkSchema.safeParse({ ...row, supplier_slug: "a".repeat(256) });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["supplier_slug"]);
+  });
+  test("F3: the inline supplier address stops at 500 characters", () => {
+    const ref = { name: "PT Baru", country: "Indonesia" };
+    expect(SupplierRefSchema.safeParse({ ...ref, addresses: "a".repeat(500) }).success).toBe(true);
+    expect(SupplierRefSchema.safeParse({ ...ref, addresses: "a".repeat(501) }).success).toBe(false);
+    expect(SupplierRefSchema.safeParse({ ...ref, addresses: null }).success).toBe(true);
+  });
+  test("the RM contract holds the same bounds through the re-export", () => {
+    expect(RequestSupplierMaterialSchema.safeParse({ ...row, lead_time: 36_501 }).success).toBe(false);
+    expect(RequestSupplierMaterialSchema.safeParse({ ...row, min_buy: 1_000_000_001 }).success).toBe(false);
+  });
+});
+
 describe("RM contract re-export (N2)", () => {
   test("the RM names are the same schema objects as the supplier module", () => {
     expect(RmSupplierRefSchema).toBe(SupplierRefSchema);

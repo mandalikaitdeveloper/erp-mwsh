@@ -29,6 +29,14 @@ describe("item supplier row (BR3, BR5)", () => {
     expect(RequestItemSupplierSchema.safeParse(row("a", { unit_price: -1 })).success).toBe(false);
     expect(RequestItemSupplierSchema.safeParse(row("a", { unit_price: 1_000_000_001 })).success).toBe(false);
   });
+  test("F2: the item row refuses a huge MOQ and a huge lead time with a field error", () => {
+    const moq = RequestItemSupplierSchema.safeParse(row("a", { min_buy: 1_000_000_001 }));
+    expect(moq.success).toBe(false);
+    expect(moq.error?.issues[0]?.path).toEqual(["min_buy"]);
+    const lead = RequestItemSupplierSchema.safeParse(row("a", { lead_time: 36_501 }));
+    expect(lead.success).toBe(false);
+    expect(lead.error?.issues[0]?.path).toEqual(["lead_time"]);
+  });
   test("BR5: the MOQ holds at most 2 decimals and is 0 or more", () => {
     expect(RequestItemSupplierSchema.safeParse(row("a", { min_buy: 12.25 })).success).toBe(true);
     expect(RequestItemSupplierSchema.safeParse(row("a", { min_buy: 0 })).success).toBe(true);
