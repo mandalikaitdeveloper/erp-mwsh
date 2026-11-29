@@ -3,9 +3,9 @@
 Skill: backend-security-review
 Scope: apps/api (modules/application/item/{fg,rm,shared,retention}, test/setup.ts and test/item/purchase), diff 658f2c572..d3a482844 on `feature/item-fg-purchase-be`. The contract (`packages/shared/src/item/`, `packages/shared/src/suppliers/`) at 1330c1681 holds the F2 and F3 bounds.
 Findings: one high (F1), one medium (F2), three low (F3, F4, F5). Each finding records its remediation below.
-Remediation: F1 fixed in `d3a482844` (inline supplier kind reaches the BR8 check, four route tests). F2 and F3 fixed by ARC in `1330c1681` (`packages/shared/src/suppliers/supplier-link.schema.ts:29`, `:30`, `:23`, `:14`; five contract tests). F5 fixed in `d3a482844` (512 KiB `bodyLimit` before `validate` on four routes, four route tests). F4 stays open and out of scope: it is a supplier module behavior (BR17) with its own owner; the orchestrator reports it to the user.
-Re-review: on head `e82021945` (CODE whole-branch review r2, finding W2-1), from the repo root. Every command exited 0.
-- `bun run --cwd apps/api test src/test/item` → 498 pass, 0 fail
+Remediation: F1 fixed in `d3a482844` (inline supplier kind reaches the BR8 check, four route tests). F2 and F3 fixed by ARC in `1330c1681` (`packages/shared/src/suppliers/supplier-link.schema.ts:29`, `:30`, `:23`, `:14`; five contract tests). F4 fixed in `2b56f0656` (Clean Trash maps the Restrict FK to 409 CONFLICT, two route tests). F5 fixed in `d3a482844` (512 KiB `bodyLimit` before `validate` on four routes, four route tests).
+Re-review: on head `2b56f0656` (security F4 fix), from the repo root. Every command exited 0.
+- `bun run --cwd apps/api test src/test/item src/test/suppliers` → 802 pass, 0 fail
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → 0 error, 0 warn; arch 76 pass; `tsc --noEmit` clean
 The contract and parity checks of the earlier review stand: `packages/shared` did not change since `1330c1681`.
 CODE r1 B1a-2 (E03, D13): fixed in `b881630ca`. `getOrCreateSupplier` inserts with `INSERT ... ON CONFLICT DO NOTHING RETURNING id` (tagged raw, `item-supplier.shared.ts:138-162`), so a parallel writer on the unique `slug` aborts no statement; the loser reads the winner's row by slug and continues, and a `code` conflict rebuilds the code (three attempts, then 409 `SUPPLIER_INSERT_RACE`). Test: `item-supplier.write.test.ts` → "D13: the inline supplier create under a parallel edit": a held item lock makes the race deterministic, both edits answer 200, one supplier row exists, and both items link it. B1a-1 (D09, one call per NEW inline supplier) is rejected: the approved flow keeps it (`flow.md` → Edit with supplier rows step 1), bounded by the 5-row contract.
@@ -41,16 +41,16 @@ Proposed fix: `.max(255)` on `supplier_slug` and `.max(500)` on `addresses`, or 
 Remediation: fixed by ARC in `1330c1681`. `supplier-link.schema.ts:23` caps `supplier_slug` at 255 and `:14` caps `addresses` at 500. Tests: `supplier-link.schema.test.ts` → "F3: supplier_slug stops at 255 characters" and "F3: the inline supplier address stops at 500 characters".
 
 **F4 — supplier Clean Trash answers 500 when an item supplier row still references the supplier (A10; pre-existing, fail-closed).**
-`apps/api/src/modules/application/suppliers/supplier.service.ts:229` runs `deleteMany` over trashed suppliers. The new `Restrict` foreign key `item_suppliers_supplier_id_fkey` (BR14) raises P2003, which `cleanTrash` does not map, so `errorHandler` answers 500 with the generic message. The transaction rolls back and nothing is deleted, so the invariant holds. The behavior is the same today for `supplier_materials`; the new table extends it. `test/item/purchase/item-supplier.lifecycle.test.ts:115-124` asserts the 500 as the current behavior (AC26).
-Proposed fix (supplier module, its own change): catch P2003 in `cleanTrash` and answer the skipped suppliers, as item Clean Trash does with `skipped` (`item/fg/fg.controller.ts` → `describeCleanTrash`). Not this branch; record it in the supplier module docs until then.
-Remediation: open, out of scope of this track (BR17 keeps the supplier module unchanged in S2). Owner: the supplier module, as its own change. The orchestrator reports it to the user. The behavior is fail-closed and carries no new exposure.
+`apps/api/src/modules/application/suppliers/supplier.service.ts:229` runs `deleteMany` over trashed suppliers. The new `Restrict` foreign key `item_suppliers_supplier_id_fkey` (BR14) raises P2003, which `cleanTrash` does not map, so `errorHandler` answers 500 with the generic message. The transaction rolls back and nothing is deleted, so the invariant holds. The behavior is the same today for `supplier_materials`; the new table extends it. `test/item/purchase/item-supplier.lifecycle.test.ts` (AC26) asserted the 500 as the behavior at the finding.
+Proposed fix: catch P2003 in `cleanTrash` and answer 409 with a readable message (done in `2b56f0656`, see Remediation).
+Remediation: fixed in `2b56f0656`, at the user's standing rule to fix open low findings on this branch. `cleanTrash` wraps its transaction and maps the Restrict FK through `isPrismaForeignKeyError` to 409 `CONFLICT` with "Sebagian supplier di Sampah masih dipakai item atau bahan baku. Hapus tautan supplier itu dulu." (`suppliers/supplier.service.ts:225-246`); the transaction rolls back, so nothing is deleted, and the domain lock stays. Tests: `test/item/purchase/item-supplier.lifecycle.test.ts` → "AC26" (409, the supplier stays in the Trash, its item row stays) and `test/suppliers/supplier.routes.test.ts` → "Trash Clean" (a `supplier_materials` link answers 409, the supplier and the material row stay).
 
 **F5 — the item create and edit routes have no body limit (S06, API4; pre-existing).**
 `apps/api/src/modules/application/item/fg/fg.route.ts:86` (`POST /`) and `:87-93` (`PUT /:id`); `rm.route.ts:73-80`. The new bulk route does set 512 KiB (`fg.route.ts:53-58`). The item body is small (at most 5 supplier rows), but the route parses any JSON size until the 60 s timeout of `app.ts`.
 Proposed fix: add `bodyLimit({ maxSize: 512 * 1024, onError: () => { throw new PayloadTooLargeError(...); } })` before `validate("json", ...)` on the two writes of both types, as the bulk routes do.
 Remediation: fixed in `d3a482844`. `fg.route.ts:86-107` and `rm.route.ts:73-94` set 512 KiB before `validate` on `POST /` and `PUT /:id`. Tests: `test/item/fg/routes.test.ts` and `test/item/rm/routes.test.ts` → "S06: the body limit of the item writes": a 600 KiB create body and a 600 KiB edit body answer 413 per type, and no item is stored.
 
-Section result: PASS — F1, F2, F3, and F5 are closed with a commit and a test; F4 stays open as a low of the supplier module, with its owner named.
+Section result: PASS — F1, F2, F3, F4, and F5 are closed with a commit and a test.
 
 ## Coverage (owasp.md)
 
@@ -66,7 +66,7 @@ Section result: PASS — F1, F2, F3, and F5 are closed with a commit and a test;
 - A07 Authentication / API2: not found. The `/api/app` PASETO middleware is unchanged; the new route joins it and has the 401 test.
 - A08 Data integrity: not found. `logActivity` runs in the controller of every mutation (create, edit, bulk). Supplier rows belong to the item record and have no own edit path on a posted document. Invariants sit in the database (unique pair, partial unique preferred, `unit_price >= 0`, `min_buy`, `lead_time`, `plan_purchase` FG-only). F4 is fail-closed handling, not an integrity gap.
 - A09 Logging and alerting: not found. The new log text carries SKUs, one boolean, and supplier slug and price tuples (`item-log.shared.ts:20-60`): no secret, no raw user text (the supplier name is not logged). `requestLogger` keeps its `SENSITIVE_KEY` filter; no new secret field.
-- A10 Exceptional conditions: found F2 (500 instead of 422), fixed in `1330c1681`, and F4 (pre-existing 500, open and out of scope). Every other error is an `AppError` subclass; `errorHandler` sends no Prisma text, path, or stack.
+- A10 Exceptional conditions: found F2 (500 instead of 422), fixed in `1330c1681`, and F4 (pre-existing 500, fixed in `2b56f0656`). Every other error is an `AppError` subclass; `errorHandler` sends no Prisma text, path, or stack.
 - API3 Object properties: not found. Both bodies are `.strict()`; `plan_purchase` on an RM body is 422 and `sku` is refused on an edit; `type` comes from the path, `updated_by` from the token, `version` from the body and compared under the lock. The response is a mapped DTO; `suppliers[]` holds eight fixed columns and no credential, and `can_edit_suppliers` is computed server side.
 - API4 Resource consumption: found F5, fixed in `d3a482844`. `take` max 100 with the list window, bulk ids max 500 and unique, at most 5 supplier rows, 512 KiB on the item writes and the bulk route, report body 16 MiB, 60 s request timeout. Writes are bounded by the global rate limit.
 - API9 Inventory: not found. No public, integration, or debug route added. The contract and the Postman collection are the ARC records task (S24).
@@ -83,7 +83,7 @@ Section result: PASS — F1, F2, and F5 are fixed above; every OWASP row is reco
 - Locks and jobs: the retention copy adds `plan_purchase` to the same statement (`item-retention.service.ts:34-47`); the item delete cascades the supplier rows; no new queue, payload, or lock.
 - Test setup: `test/setup.ts:99-105` deletes `item_supplier` rows before the suppliers, so the reset survives the new Restrict FK.
 - Body limits: the item `POST /` and `PUT /:id` of both types cap the body at 512 KiB before `validate` (F5, `d3a482844`), and so does the new bulk route; the report routes keep 16 MiB.
-- Legend: F1 was found by reading the code at the checkpoint, then reproduced with the route tests of `d3a482844`. F2 and F3 were read from the contract and the migration, then bounded by ARC in `1330c1681`. F4 is the behavior the lifecycle test asserts today.
+- Legend: F1 was found by reading the code at the checkpoint, then reproduced with the route tests of `d3a482844`. F2 and F3 were read from the contract and the migration, then bounded by ARC in `1330c1681`. F4 was reproduced by the lifecycle test AC26 before the fix.
 
 Section result: PASS for the listed areas.
 
