@@ -63,7 +63,7 @@ The `<code>` in a message is the parsed code: at most 15 characters of letters, 
 | `ITEM_FG_REPORT_COLUMN_KEYS`, `ITEM_RM_REPORT_COLUMN_KEYS` | The new keys above | BR11 |
 | `RequestItemSuppliersSchema` | Adds the refine: rows present → exactly one `is_preferred`; message "Pilih satu supplier utama" | BR9 |
 | `ResponseItemSupplierSchema` | Adds `supplier_code` | BR10 (the export reads it) |
-| A strict decimal cell parser in `packages/shared/src/lib/` | Refuses `,`; used by `PRICE` and `MOQ` only. `sanitizeNumber` stays for the other columns | BR5, user Q10 |
+| A local comma refusal in `item/import/import.schema.ts` | Refuses `,` before `sanitizeNumber`; used by `PRICE` and `MOQ` only. `isAmbiguousNumberText` (`packages/shared/src/lib/ambiguous-number.ts:3-16`) does not fit: it refuses a 4-decimal price `2.125` that the export writes, and it accepts `1,580` | BR5, user Q10 |
 
 ## Export cells
 
