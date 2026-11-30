@@ -95,6 +95,7 @@ interface EngineSettingsSectionProps {
   fgForecastActive: boolean | undefined;
   derivedMetric: "MAE" | "MAPE";
   autoMapeThreshold: unknown;
+  autoSwitchMargin: unknown;
   onMethodChange: (method: ForecastMethodUI) => void;
   onGrowthYearChange: (year: number) => void;
   onGrowthChange: (month: number, value: string) => void;
@@ -113,6 +114,7 @@ export function EngineSettingsSection({
   fgForecastActive,
   derivedMetric,
   autoMapeThreshold,
+  autoSwitchMargin,
   onMethodChange,
   onGrowthYearChange,
   onGrowthChange,
@@ -326,8 +328,61 @@ export function EngineSettingsSection({
                           </InputGroupAddon>
                         </InputGroup>
                         <p className="mt-1 text-[10px] text-muted-foreground">
-                          Memprioritaskan model di bawah ambang; model MAPE
-                          terendah tetap dipilih bila semua melewati ambang.
+                          Forecast RM Auto: model periode lalu langsung diganti
+                          bila MAPE-nya di atas ambang. Kosongkan untuk
+                          mematikan.
+                        </p>
+                      </div>
+                    )}
+                    {!fgForecastActive && (
+                      <div className="max-w-48">
+                        <label
+                          htmlFor="auto-switch-margin"
+                          className="block text-[10px] font-extrabold uppercase text-muted-foreground"
+                        >
+                          Margin Ganti Model (poin %)
+                        </label>
+                        <InputGroup className="mt-1">
+                          <InputGroupInput
+                            id="auto-switch-margin"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.01}
+                            value={
+                              typeof autoSwitchMargin === "number"
+                                ? autoSwitchMargin
+                                : ""
+                            }
+                            onChange={(event) => {
+                              const raw = event.target.value;
+                              form.setValue(
+                                "auto_switch_margin",
+                                raw === "" ? undefined : Number(raw),
+                                { shouldDirty: true, shouldValidate: true },
+                              );
+                            }}
+                            aria-invalid={
+                              form.formState.errors.auto_switch_margin
+                                ? true
+                                : undefined
+                            }
+                            disabled={!canWrite}
+                            className="h-7 text-xs tabular-nums"
+                          />
+                          <InputGroupAddon align="inline-end">
+                            %
+                          </InputGroupAddon>
+                        </InputGroup>
+                        {form.formState.errors.auto_switch_margin && (
+                          <p role="alert" className="mt-1 text-xs text-destructive">
+                            Margin harus 0 sampai 100, maksimal 2 desimal.
+                          </p>
+                        )}
+                        <p className="mt-1 text-[10px] text-muted-foreground">
+                          Forecast RM Auto: model periode lalu tetap dipakai,
+                          kecuali model terbaik lebih akurat lebih dari margin
+                          ini. Isi 0 untuk mematikan.
                         </p>
                       </div>
                     )}
