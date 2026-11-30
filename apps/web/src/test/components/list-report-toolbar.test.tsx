@@ -70,6 +70,13 @@ describe("BR3 shared report toolbar", () => {
     expect(screen.queryByRole("button", { name: "Lainnya" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
   });
+
+  it("shows the Lainnya text label only from xl and keeps the name Lainnya", () => {
+    renderToolbar();
+
+    const lainnya = screen.getByRole("button", { name: "Lainnya" });
+    expect(within(lainnya).getByText("Lainnya").className).toContain("xl:inline");
+  });
 });
 
 describe("legacy selection slot (Known Deviation, docs/modules/item/ui-revisions/ui.md)", () => {
