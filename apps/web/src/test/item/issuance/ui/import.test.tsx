@@ -10,7 +10,7 @@ import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { mutationStub } from "../../fixtures";
 import { IMPORT_ID, previewOf, statusOf } from "../import/fixtures";
-import { env } from "./issuance-fixtures";
+import { env, setRmIssuanceFlag } from "./issuance-fixtures";
 
 // T17: the import page (ui.md → Import page, AC11–AC16). The hooks are mocked; the page and the CSV header check are real.
 vi.mock("@tanstack/react-router", async () => (await import("./issuance-fixtures")).routerMock(() => ({})));
@@ -56,6 +56,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The RM import page renders only while FG Forecast is inactive (BR4); issuance-rm-disabled.test.tsx covers the other case.
+  setRmIssuanceFlag(true);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-27T05:00:00+07:00"));
   env.permissions = [PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.item.fgIssuanceImport];
