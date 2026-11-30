@@ -42,7 +42,7 @@ vi.mock("@/features/auth/use.permissions", () => {
 
 const MASTER_KEYS = ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"];
 
-const sectionProps = vi.hoisted(() => ({ last: null as null | { slug: string; warehouseTypes: string[] } }));
+const sectionProps = vi.hoisted(() => ({ last: null as null | { slug: string } }));
 const pageTitle = vi.hoisted(() => ({ last: null as string | null }));
 vi.mock("@/components/providers/page-title", () => ({
     usePageTitle: (title: string) => {
@@ -50,8 +50,8 @@ vi.mock("@/components/providers/page-title", () => ({
     },
 }));
 
-vi.mock("@/features/warehouse/stock/components/stock-section", () => ({
-    WarehouseStockSection: (props: { slug: string; warehouseTypes: string[] }) => {
+vi.mock("@/features/warehouse/item-stock/tab/components/tab-section", () => ({
+    WarehouseItemStockTabSection: (props: { slug: string }) => {
         sectionProps.last = props;
         return <div data-testid="stock-section">Stok</div>;
     },
@@ -74,7 +74,7 @@ import * as warehouseService from "@/features/warehouse/warehouse.service";
 import { PERMISSIONS } from "@/shared/permissions";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
-import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
+import type { QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import type { WarehouseDetailTab } from "@/features/warehouse/warehouse-detail-tabs";
 
 const BASE_WAREHOUSE: ResponseWarehouseDTO = {
@@ -93,7 +93,7 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     outlets: [],
 };
 
-const STOCK_QUERY: QueryWarehouseStockDTO = { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" };
+const STOCK_QUERY: QueryItemStockTabDTO = { include_zero: false, page: 1, take: 25, sortBy: "sku", sortOrder: "asc" };
 
 const onTabChange = vi.fn();
 
@@ -221,10 +221,10 @@ describe("WarehouseDetail", () => {
         expect(screen.queryByTestId("stock-section")).toBeNull();
     });
 
-    it("shows the Stok section with the Warehouse types when the user holds warehouse:stock:read (AC10)", async () => {
+    it("shows the Stok section with the item stock tab for the Warehouse when the user holds warehouse:stock:read (AC10, BR32)", async () => {
         renderDetail({ ...BASE_WAREHOUSE, type: ["FINISH_GOODS", "RAW_MATERIAL"] });
         expect(await screen.findByTestId("stock-section")).toBeDefined();
-        expect(sectionProps.last).toMatchObject({ slug: "gudang-pusat", warehouseTypes: ["FINISH_GOODS", "RAW_MATERIAL"] });
+        expect(sectionProps.last).toMatchObject({ slug: "gudang-pusat" });
     });
 
     it("hides the Stok section without warehouse:stock:read (AC11)", async () => {

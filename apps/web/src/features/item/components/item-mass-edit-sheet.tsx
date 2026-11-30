@@ -10,7 +10,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { formatNumber } from "@/lib/utils";
-import { useItemPanelGuard } from "../use-item-panel-guard";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { ItemPanelGuardDialogs } from "./item-panel-guard-dialogs";
 import { ITEM_STATUS_OPTIONS } from "./item-labels";
 import { componentUsedMessage, componentUsedRefusal, itemHasSuppliersSkus } from "../item-messages";
@@ -128,7 +128,7 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
   const overLimit = target.ids.length > ITEM_BULK_STATUS_MAX_IDS;
   const change = changeOf(target, value);
   const canSave = dirty && change !== null && !overLimit && !busy;
-  const guard = useItemPanelGuard({ dirty, onClose });
+  const guard = usePanelGuard({ dirty, onClose });
 
   const { title, fieldLabel, options } = PANEL_OF[target.kind];
   // The Alert of a refused Rencanakan Pembelian batch. Null means no refusal is shown (BR10, AC19, BR30).

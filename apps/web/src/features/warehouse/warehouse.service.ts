@@ -4,6 +4,7 @@ import type {
     UpdateWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
+    ResponseCleanWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
 
 const BASE = "/warehouse";
@@ -53,7 +54,7 @@ export const update = (
 // ─── ACTION (trash lifecycle) ──────────────────────────────────────
 // Endpoint shapes follow the BE route/controller SOURCE. Warehouse mirrors the
 // RM route: soft-delete DELETE /:slug → {deleted:true}; restore PATCH
-// /restore/:slug → {restored:true}; purge DELETE /clean → {deleted:N}.
+// /restore/:slug → {restored:true}; purge DELETE /clean → {deleted, skipped}.
 //
 // Supply guards (flamboyan 496581e): soft-delete 400s if the warehouse still
 // supplies any ACTIVE outlet ("Gudang masih menjadi pemasok outlet aktif: …"),
@@ -66,5 +67,6 @@ export const restore = (slug: string): Promise<{ restored: boolean }> =>
     apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });
 
 // Permanently delete every trashed warehouse (purge). Gated `warehouse:delete`.
-export const clean = (): Promise<{ deleted: number }> =>
+// The answer counts the deleted Warehouses and the kept ones (`skipped`, BR48).
+export const clean = (): Promise<ResponseCleanWarehouseDTO> =>
     apiFetch(`${BASE}/clean`, { method: "DELETE" });

@@ -4,8 +4,9 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { renderItemReport } from "@/features/item/item-print";
 import type { ApiClientError } from "@/lib/api";
+import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
 import {
-  cleanTrashResultMessage, componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashRecipeOutcomeText,
+  componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashRecipeOutcomeText,
 } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
@@ -131,7 +132,7 @@ export function useActionFgItem() {
   const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
     mutationFn: () => fgService.cleanTrash(),
     onSuccess: (result) => {
-      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "produk", "punya data issuance atau resep") });
+      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "produk", "punya data issuance, riwayat stok, atau resep") });
       invalidate();
     },
     onError: () => setError({ message: "Sampah belum dikosongkan. Coba lagi." }),

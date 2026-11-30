@@ -236,7 +236,7 @@ describe("useActionFgItem", () => {
 
         expect(store.get(notificationAtom)).toMatchObject({
             title: "Kosongkan Sampah",
-            message: "1 produk dihapus permanen. 1 produk tetap di Sampah karena punya data issuance atau resep.",
+            message: "1 produk dihapus permanen. 1 produk tetap di Sampah karena punya data issuance, riwayat stok, atau resep.",
         });
     });
 
@@ -248,6 +248,17 @@ describe("useActionFgItem", () => {
         await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })).rejects.toBe(error); });
 
         expect(store.get(errorAtom)).toMatchObject({ message: "Produk GOR-30 punya data issuance, jadi tidak bisa dihapus permanen." });
+        expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("a permanentDelete that answers 409 ITEM_HAS_STOCK names the SKU and the stock history (AC21)", async () => {
+        const error = new ApiClientError(409, "Item punya stok", { code: "ITEM_HAS_STOCK" });
+        vi.mocked(fgService.permanentDelete).mockRejectedValueOnce(error);
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Produk GOR-30 punya riwayat stok, jadi tidak bisa dihapus permanen." });
         expect(invalidate).not.toHaveBeenCalled();
     });
 
