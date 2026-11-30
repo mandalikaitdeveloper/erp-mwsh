@@ -33,8 +33,7 @@ import {
     type SelectedRM,
 } from "./rm-forecast.types.shared.js";
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
-import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
-import { fetchDirectIssuanceMap } from "./rm-forecast.issuance.shared.js";
+import { resolveRmUsageMap, rmUsageTotal } from "./rm-usage.shared.js";
 
 export type RunForecastRmRequest = Pick<
     RequestForecastRmDTO,
@@ -569,20 +568,6 @@ const getRunSetting = async (
         : { use_lead_time: false, fg_forecast_active: true, auto_mape_threshold: null };
 };
 
-// Regular RM read their usage from FG issuance through the BOM; Others RM have
-// no recipe and read their own RM issuance.
-const fetchRmUsageMap = async (
-    db: ForecastRmRunDb,
-    rms: SelectedRM[],
-    periods: ForecastRmPeriod[],
-): Promise<Map<string, number>> => {
-    const [bomMap, issuanceMap] = await Promise.all([
-        fetchBomSalesMap(db, rms.filter((rm) => !rm.is_others).map((rm) => rm.id), periods),
-        fetchDirectIssuanceMap(db, rms.filter((rm) => rm.is_others).map((rm) => rm.id), periods),
-    ]);
-    return new Map([...bomMap, ...issuanceMap]);
-};
-
 export const runRmForecast = async (
     db: ForecastRmRunDb,
     body: RunForecastRmRequest,
@@ -600,6 +585,8 @@ export const runRmForecast = async (
         shiftMonth(start_year, start_month, i),
     );
 
+    // BR11: the mode is read once, before the RM selection; this run uses it for every decision.
+    const setting = await getRunSetting(db);
     const { rms, skippedRmIds: invalidRmIds } = await findEligibleRmsForRun(db, rm_slug);
 
     if (rms.length === 0) {
@@ -619,9 +606,9 @@ export const runRmForecast = async (
         shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
     );
 
-    const [issuanceRows, currentStockRows, existingForecasts, setting, preferredSuppliers, forecastParams] =
+    const [usageParts, currentStockRows, existingForecasts, preferredSuppliers, forecastParams] =
         await Promise.all([
-            fetchRmUsageMap(db, rms, histPeriods),
+            resolveRmUsageMap(db, rmIds, histPeriods, setting.fg_forecast_active),
             loadOperationalRmStock(db, rmIds, start_month, start_year),
             db.rMForecast.findMany({
                 where: {
@@ -638,7 +625,6 @@ export const runRmForecast = async (
                     additional_ratio: true,
                 },
             }),
-            getRunSetting(db),
             db.supplierMaterial.findMany({
                 where: { raw_material_id: { in: rmIds }, is_preferred: true },
                 orderBy: { id: "asc" },
@@ -648,7 +634,7 @@ export const runRmForecast = async (
             }),
         ]);
 
-    const issuanceMap = issuanceRows;
+    const issuanceMap = new Map([...usageParts].map(([key, parts]) => [key, rmUsageTotal(parts)]));
     const stockMap = currentStockRows;
     const addRatioMap = new Map<string, number>();
     for (const f of existingForecasts) {

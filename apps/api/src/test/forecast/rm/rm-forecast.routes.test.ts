@@ -625,14 +625,16 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         expect(row?.sales_history.at(-1)!.actual_sales).toBeCloseTo(424, 5);
     });
 
-    test("RM with no recipe linkage returns zero BOM sales and zero safety avg", async () => {
+    test("RM with no recipe linkage has zero BOM sales; its RM Issuance is the usage and the safety average (BR8, BR9)", async () => {
         await useRmEngineMode();
         const rm = await seedRmWithHistory("NORECIPE");
         const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.sales_history.at(-3)!.actual_sales).toBe(0);
-        expect(row?.recipe_safety_stock_avg).toBe(0);
+        // seedRmWithHistory: RM Issuance of 2025-m is 100 + m; 2025-10 is 110.
+        expect(row?.sales_history.at(-3)).toMatchObject({ actual_sales: 110, rm_issuance: 110, bom_usage: 0 });
+        // Window 2025-09..2025-12 = 109, 110, 111, 112.
+        expect(row?.recipe_safety_stock_avg).toBe(110.5);
     });
 
     test("recipe_safety_stock_avg is the BOM average over the default 4-month window, independent of the RM's own RMIssuance", async () => {
@@ -751,6 +753,8 @@ describe("Forecast Others RM", () => {
     });
 
     test("saves safety percentage and computes Others safety stock from direct usage", async () => {
+        // Direct usage (RM Issuance) is the usage only while FG Forecast is inactive (BR8, BR11).
+        await useRmEngineMode();
         const rm = await seedOthersRm("SAFETY");
         const saved = await app.request("/api/app/forecast/rm/safety-percentage", {
             method: "PATCH",
@@ -1264,5 +1268,41 @@ describe("RM category filter on the read routes (rm-category-filter BR4, AC3)", 
         expect((await post(reportBody(tooMany))).status).toBe(422);
         expect((await post(reportBody("botol,botol"))).status).toBe(422);
         expect((await post(reportBody("botol,kemasan"))).status).toBe(200);
+    });
+});
+
+describe("GET /api/app/forecast/rm/:rm_slug — FG Forecast mode (AC23, BR11)", () => {
+    test("404 for an Others RM outside every ACTIVE or FAVOURITE recipe while FG Forecast is active", async () => {
+        const rm = await seedOthersRm("GHOST");
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: rm.id,
+                month: 11,
+                year: 2026,
+                base_forecast: 40,
+                final_forecast: 40,
+                forecast_for: new Date(Date.UTC(2026, 10, 1)),
+                generated_in: new Date(Date.UTC(2026, 10, 1)),
+                is_actionable: true,
+                updated_by: ROUTE_ACTOR_EMAIL,
+            },
+        });
+        const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, fg_forecast_active: true },
+            update: { fg_forecast_active: true },
+        });
+
+        try {
+            const res = await app.request(`/api/app/forecast/rm/${rm.slug}?month=11&year=2026`, { headers: auth(readToken) });
+            expect(res.status).toBe(404);
+        } finally {
+            await prisma.forecastSetting.upsert({
+                where: { id: 1 },
+                create: { id: 1, fg_forecast_active: previous?.fg_forecast_active ?? true },
+                update: { fg_forecast_active: previous?.fg_forecast_active ?? true },
+            });
+        }
     });
 });
