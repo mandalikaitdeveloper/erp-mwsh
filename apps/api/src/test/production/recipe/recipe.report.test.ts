@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { readRecipeReport } from "../../../modules/application/production/recipe/recipe-report.shared.js";
 import {
     PREFIX,
     READ_PERMS,
@@ -177,6 +178,46 @@ describe("AC23, AB7: a selection is checked against the filter, and the cap is 5
 
         expect(response.status).toBe(400);
         expect(await errorBody(response)).toMatchObject({ code: "BAD_REQUEST", message: REPORT_TOO_LARGE });
+    });
+
+    test("AB7, stale statistics: 50,000 live lines after 50,001 dead ones count within the statement timeout", async () => {
+        const gor = await seedFg(`${PREFIX}GOR-30`);
+        const foA = await seedRm(`${PREFIX}FO-AAA`);
+        await seedRecipe(gor.id, []);
+        // No autovacuum on this table during the test. A vacuum would reuse the dead tuples, and the live lines
+        // would then start early in the heap, where the planner's per-row probe finds its match at once.
+        await prisma.$executeRaw`ALTER TABLE production_recipe_lines SET (autovacuum_enabled = false)`;
+        try {
+            await prisma.$executeRaw`VACUUM FULL production_recipe_lines`;
+            await seedLines(gor.id, foA.id, 2);
+            // ANALYZE sees 2 lines. The planner keeps this estimate after the bulk below (stale statistics).
+            await prisma.$executeRaw`ANALYZE production_recipe_lines`;
+            await seedLines(gor.id, foA.id, 50_001);
+            // The delete leaves 50,001 dead tuples. The 50,000 live lines follow them in the heap.
+            await prisma.$executeRaw`DELETE FROM production_recipe_lines WHERE recipe_item_id = ${gor.id}`;
+            await seedLines(gor.id, foA.id, 50_000);
+
+            const report = await prisma.$transaction(
+                async (tx) => {
+                    // The nested loops of the stale plan: no index, bitmap, hash, merge, or materialize step.
+                    await tx.$executeRaw`SET LOCAL enable_indexscan = off`;
+                    await tx.$executeRaw`SET LOCAL enable_indexonlyscan = off`;
+                    await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`;
+                    await tx.$executeRaw`SET LOCAL enable_hashjoin = off`;
+                    await tx.$executeRaw`SET LOCAL enable_mergejoin = off`;
+                    await tx.$executeRaw`SET LOCAL enable_material = off`;
+                    // 2s, not 5s: the stale plan takes about 3.4 s on this machine, so 5s would not catch it.
+                    await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
+                    return readRecipeReport(tx, { scope: "ALL" });
+                },
+                { maxWait: 10_000, timeout: 30_000 },
+            );
+
+            expect(report.total).toBe(50_000);
+            expect(report.rows).toHaveLength(50_000);
+        } finally {
+            await prisma.$executeRaw`ALTER TABLE production_recipe_lines RESET (autovacuum_enabled)`;
+        }
     });
 });
 

@@ -34,13 +34,16 @@ const LABELS: Record<ReportKey, string> = {
     use_size_calc: "USE SIZE CALC",
 };
 
-// The list filter (BR5, BR13), plus the lines: a report row is one recipe line, so an item without lines emits nothing.
-function reportConditions(query: RecipeReportQuery): Prisma.Sql[] {
-    return [
-        ...listConditions(query),
-        Prisma.sql`EXISTS (SELECT 1 FROM production_recipe_lines l0 WHERE l0.recipe_item_id = i.id)`,
-    ];
+// The list filter (BR5, BR13) and the selection (BR15, AC23): the conditions of the row count and of the item read.
+function reportConditions(query: RecipeReportQuery, selected: readonly string[] | undefined): Prisma.Sql[] {
+    const conditions = listConditions(query);
+    if (selected) conditions.push(Prisma.sql`i.id = ANY(${[...selected]}::text[])`);
+    return conditions;
 }
+
+// A report row is one recipe line, so an item without lines emits nothing. The row count joins the lines and
+// needs no probe of its own; the item read has no join, so it keeps this probe (one probe per item, AB7).
+const HAS_LINES = Prisma.sql`EXISTS (SELECT 1 FROM production_recipe_lines l0 WHERE l0.recipe_item_id = i.id)`;
 
 // The sort of the list (BR13): the last update is the recipe's update, or the item's when it has no recipe.
 function sortExpression(sortBy: RecipeReportQuery["sortBy"]): Prisma.Sql {
@@ -121,12 +124,10 @@ const readLineBatch = (tx: Tx, batch: string[]): Promise<LineRow[]> => tx.$query
 export async function readRecipeReport(tx: Tx, request: RecipeReportRequest): Promise<ResponseProductionRecipeReportDTO> {
     const query: RecipeReportQuery = request.query ?? {};
     const selected = request.scope === "SELECTED" ? request.selected_ids : undefined;
-    const conditions = reportConditions(query);
-    if (selected) conditions.push(Prisma.sql`i.id = ANY(${[...selected]}::text[])`);
-    const where = Prisma.join(conditions, " AND ");
+    const conditions = reportConditions(query, selected);
 
-    assertReportSize(await countEmittedRows(tx, where));
-    const ids = await readOrderedItemIds(tx, query, where);
+    assertReportSize(await countEmittedRows(tx, Prisma.join(conditions, " AND ")));
+    const ids = await readOrderedItemIds(tx, query, Prisma.join([...conditions, HAS_LINES], " AND "));
     if (selected) assertSelectedMembership(selected, ids);
 
     const keys: readonly ReportKey[] = request.columns ?? PRODUCTION_RECIPE_REPORT_COLUMN_KEYS;
