@@ -214,14 +214,15 @@ describe("AC6 filter dialog layout (presentation)", () => {
     expect(screen.getByRole("dialog").className).toContain("sm:max-w-2xl");
   });
 
-  it("lays the field container out in two columns from md", () => {
+  it("lays the field grid out in two columns from @md of an @container wrapper", () => {
     render(<FilterHarness type="fg" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     const grid = filterGridOf(screen.getByRole("dialog"), "Kategori");
 
-    expect(grid.className).toContain("grid");
-    expect(grid.className).toContain("md:grid-cols-2");
+    expect(grid.classList.contains("grid")).toBe(true);
+    expect(grid.classList.contains("@md:grid-cols-2")).toBe(true);
+    expect(grid.parentElement?.classList.contains("@container")).toBe(true);
   });
 
   it("makes every FG filter combobox a direct child cell of the grid (8 cells)", () => {
