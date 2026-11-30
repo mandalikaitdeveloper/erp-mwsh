@@ -74,8 +74,8 @@ export const restoreRMItemHandler = async (c: Context) => {
 };
 
 export const cleanRMItemTrashHandler = async (c: Context) => {
-    const { count, skipped, skus } = await cleanItemTrash("RM");
-    await logActivity(c, "CLEAN", describeCleanTrash("RM", count, skus, skipped));
+    const { count, skipped, skips, skus } = await cleanItemTrash("RM");
+    await logActivity(c, "CLEAN", describeCleanTrash("RM", count, skus, skips));
     return sendSuccess(c, { count, skipped }, 200);
 };
 

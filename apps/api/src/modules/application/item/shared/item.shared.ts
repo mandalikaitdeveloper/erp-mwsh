@@ -14,8 +14,10 @@ import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.js";
 import { isPrismaCheckViolationOn, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
+import { countRecipeLines } from "../../../../lib/recipe-usage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { findOrCreateItemCategory } from "../category/category.service.js";
+import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
 import {
     assertFragranceSupplierChange,
     assertPlanPurchaseAllowsRows,
@@ -101,13 +103,14 @@ export const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "NOT
 // The row the edit locks before it checks the version and the setting (D14).
 type LockedItemRow = {
     id: string;
+    sku: string;
     type: ItemTypeValue;
     deleted_at: Date | null;
     version: number;
     plan_purchase: boolean;
 };
 
-const staleVersion = () =>
+export const staleVersion = () =>
     new ConflictError("Item sudah berubah. Muat ulang lalu coba lagi.", "STALE_VERSION");
 
 // BR2: the unique key on `sku` decides, there is no check-then-act (D13). The details
@@ -185,10 +188,24 @@ export const buildOrderBy = (
 
 // N5: one list query with the supplier rows of the page, plus the count. A row has at most 5
 // suppliers, so the list stays one query (D09); the mapping drops the rows the actor cannot read (S10).
+// BR36: the FG list and detail show the number of lines of each recipe. One grouped query per page (D09).
+// Without `production:recipe:read` the value is null. RM rows keep the field absent.
+const withRecipeLineCounts = async (
+    type: ItemTypeValue,
+    items: ResponseItemDTO[],
+    readRecipe: boolean,
+): Promise<ResponseItemDTO[]> => {
+    if (type !== "FG") return items;
+    if (!readRecipe) return items.map((item) => ({ ...item, recipe_line_count: null }));
+    const counts = await countRecipeLines(prisma, items.map((item) => item.id));
+    return items.map((item) => ({ ...item, recipe_line_count: counts.get(item.id) ?? 0 }));
+};
+
 export const listItems = async (
     type: ItemTypeValue,
     query: ItemListQuery,
     access: SupplierReadAccess = unrestrictedSupplierAccess,
+    readRecipe = false,
 ): Promise<PaginatedResponse<ResponseItemDTO, ItemListQuery>> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? DEFAULT_TAKE));
@@ -204,8 +221,9 @@ export const listItems = async (
         }),
         prisma.item.count({ where }),
     ]);
+    const items = rows.map((row) => ({ ...mapItem(row), suppliers: mapReadableSuppliers(row.suppliers, access) }));
     return {
-        items: rows.map((row) => ({ ...mapItem(row), suppliers: mapReadableSuppliers(row.suppliers, access) })),
+        items: await withRecipeLineCounts(type, items, readRecipe),
         total,
         page,
         take,
@@ -217,13 +235,15 @@ export const getItem = async (
     type: ItemTypeValue,
     id: string,
     access: SupplierReadAccess = unrestrictedSupplierAccess,
+    readRecipe = false,
 ): Promise<ResponseItemDTO> => {
     const row = await prisma.item.findFirst({
         where: { id, type, deleted_at: null },
         include: ITEM_DETAIL_INCLUDE,
     });
     if (!row) throw itemNotFound();
-    return mapItemDetail(row, access);
+    const [item] = await withRecipeLineCounts(type, [mapItemDetail(row, access)], readRecipe);
+    return item!;
 };
 
 // Unit and size follow the FG and RM services: a name or number that is not in the master
@@ -315,7 +335,7 @@ export const updateItem = async (
                     : { rows: new Map(), createdSupplierIds: new Set(), incomingFragranceIds: [] };
             // Step 2: lock the item row, then check live, the path type, and the version.
             const [locked] = await tx.$queryRaw<LockedItemRow[]>`
-                SELECT id, type, deleted_at, version, plan_purchase FROM items WHERE id = ${id} FOR UPDATE`;
+                SELECT id, sku, type, deleted_at, version, plan_purchase FROM items WHERE id = ${id} FOR UPDATE`;
             if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();
             if (locked.version !== data.version) throw staleVersion();
             // Step 3: BR8 after the lock, so a fragrance row that just committed is seen.
@@ -326,6 +346,10 @@ export const updateItem = async (
             if (input.type === "FG") {
                 const rowCount = resolved ? resolved.rows.size : await countItemSuppliers(tx, id);
                 assertPlanPurchaseAllowsRows(planPurchase, rowCount);
+            }
+            // Step 5 (BR30): the setting turns off on a live component only when no live recipe uses it.
+            if (input.type === "FG" && locked.plan_purchase && planPurchase === false) {
+                await assertNotUsedInRecipe(tx, [{ id, sku: locked.sku }]);
             }
 
             const category = await findOrCreateItemCategory(tx, data.category);

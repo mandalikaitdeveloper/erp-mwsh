@@ -37,6 +37,12 @@ describe("bulk activity descriptions", () => {
         }
     });
 
+    test("a Clean Trash description names the count of each skip reason", () => {
+        expect(describeCleanTrash("RM", 1, ["A-1"], { issuance: 1, recipe: 1, component: 0 })).toBe(
+            'Cleaned 1 RM items from Trash, skipped 2 (issuance 1, recipe 1, component 0): "A-1"',
+        );
+    });
+
     test("a short list names every SKU and has no suffix", () => {
         expect(describeCleanTrash("RM", 2, ["A-1", "B-2"])).toBe('Cleaned 2 RM items from Trash: "A-1", "B-2"');
         expect(describeCleanTrash("RM", 0, [])).toBe("Cleaned 0 RM items from Trash");

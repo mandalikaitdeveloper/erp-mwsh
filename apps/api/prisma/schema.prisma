@@ -3798,10 +3798,11 @@ model Item {
   unit     Unit            @relation(fields: [unit_id], references: [id], onDelete: Restrict)
   size     FinishGoodSize? @relation(fields: [size_id], references: [id], onDelete: Restrict)
 
-  issuances         ItemIssuance[]
-  suppliers         ItemSupplier[]
-  recipes           ProductionRecipe[]
-  recipe_components ProductionRecipeLine[]
+  issuances            ItemIssuance[]
+  suppliers            ItemSupplier[]
+  recipes              ProductionRecipe[]
+  recipe_components    ProductionRecipeLine[]
+  recipe_import_groups ProductionRecipeImportGroup[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])
@@ -3919,4 +3920,19 @@ model ProductionRecipeLine {
   @@index([recipe_item_id, id])
   @@index([component_item_id])
   @@map("production_recipe_lines")
+}
+
+// Marker of one FG group that a recipe import chunk transaction committed. A retry of the same import
+// skips a group that has a marker, so an Append retry never repeats its lines. Cascade: a marker never
+// blocks an item delete. It matters only while the job retries; the created_at index serves the cleanup.
+model ProductionRecipeImportGroup {
+  import_id  String   @db.Uuid
+  fg_item_id String
+  created_at DateTime @default(now())
+
+  item Item @relation(fields: [fg_item_id], references: [id], onDelete: Cascade)
+
+  @@id([import_id, fg_item_id])
+  @@index([created_at])
+  @@map("production_recipe_import_groups")
 }

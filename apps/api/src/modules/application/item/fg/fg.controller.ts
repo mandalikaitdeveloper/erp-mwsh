@@ -1,7 +1,9 @@
 import type { Context } from "hono";
 import { auditIdentityOf, logActivity } from "../../../../lib/activity-logger.js";
 import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
-import { getValidated } from "../../../../lib/validator.js";
+import { ForbiddenError } from "../../../../lib/errors.js";
+import { getValidated, hasPerm } from "../../../../lib/validator.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import {
     describeBulkOthers,
@@ -12,6 +14,7 @@ import {
     describeItemReport,
     describeItemRestore,
     describeItemTrash,
+    describeItemTrashWithRecipe,
     describeItemUpdate,
     describePermanentDelete,
     activityDescriptionBudget,
@@ -20,20 +23,23 @@ import { describeItemPrint, reportItemCsv, reportItemRows } from "../shared/item
 import { bulkChangeItemOthers } from "../shared/item-others.shared.js";
 import { bulkChangeItemPlanPurchase } from "../shared/item-plan-purchase.shared.js";
 import { bulkChangeItemStatus } from "../shared/item-status.shared.js";
-import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem } from "../shared/item-trash.shared.js";
+import { cleanItemTrash, deleteTrashedItem, restoreItem, trashItem, trashItemWithRecipe } from "../shared/item-trash.shared.js";
 import * as itemService from "../shared/item.shared.js";
-import type { BulkOthersItemDTO, BulkPlanPurchaseItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryFgItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
+import type { BulkOthersItemDTO, BulkPlanPurchaseItemDTO, BulkStatusItemDTO, ParamItemDTO, QueryFgItemDTO, QueryTrashFgItemDTO, RequestReportFgItemDTO, RequestCreateFgItemDTO, RequestUpdateFgItemDTO } from "./fg.schema.js";
 import { supplierAccess } from "../shared/item-supplier.shared.js";
+
+// BR36: the recipe line count of a row is readable with production:recipe:read only.
+const recipeReadAccess = (c: Context) => hasPerm(c, PERMISSIONS.production.recipeRead);
 
 export const listFGItemsHandler = async (c: Context) => {
     const query = getValidated<QueryFgItemDTO>(c, "query");
     // BR8: the list returns only the supplier rows the actor can read, and its filters follow that.
-    return sendSuccess(c, await itemService.listItems("FG", query, supplierAccess(c)), 200);
+    return sendSuccess(c, await itemService.listItems("FG", query, supplierAccess(c), recipeReadAccess(c)), 200);
 };
 
 export const detailFGItemHandler = async (c: Context) => {
     const { id } = getValidated<ParamItemDTO>(c, "param");
-    return sendSuccess(c, await itemService.getItem("FG", id, supplierAccess(c)), 200);
+    return sendSuccess(c, await itemService.getItem("FG", id, supplierAccess(c), recipeReadAccess(c)), 200);
 };
 
 export const createFGItemHandler = async (c: Context) => {
@@ -61,7 +67,17 @@ export const updateFGItemHandler = async (c: Context) => {
 
 export const trashFGItemHandler = async (c: Context) => {
     const { id } = getValidated<ParamItemDTO>(c, "param");
+    const query = getValidated<QueryTrashFgItemDTO>(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;
+    if (query.delete_recipe && query.version !== undefined) {
+        // BR36: the recipe delete needs production:recipe:write. The check runs before the transaction (AB18).
+        if (!hasPerm(c, PERMISSIONS.production.recipeWrite)) {
+            throw new ForbiddenError("Tidak memiliki izin untuk menghapus resep produk ini.", "FORBIDDEN");
+        }
+        const { item, removedLines } = await trashItemWithRecipe(id, actorEmail, Number(query.version));
+        await logActivity(c, "DELETE", describeItemTrashWithRecipe(item, removedLines));
+        return sendSuccess(c, item, 200);
+    }
     const trashed = await trashItem("FG", id, actorEmail);
     await logActivity(c, "DELETE", describeItemTrash(trashed));
     return sendSuccess(c, trashed, 200);
@@ -76,8 +92,8 @@ export const restoreFGItemHandler = async (c: Context) => {
 };
 
 export const cleanFGItemTrashHandler = async (c: Context) => {
-    const { count, skipped, skus } = await cleanItemTrash("FG");
-    await logActivity(c, "CLEAN", describeCleanTrash("FG", count, skus, skipped));
+    const { count, skipped, skips, skus } = await cleanItemTrash("FG");
+    await logActivity(c, "CLEAN", describeCleanTrash("FG", count, skus, skips));
     return sendSuccess(c, { count, skipped }, 200);
 };
 
