@@ -94,7 +94,7 @@ function ReviewSection({ title, rows, onEdit, children }: ReviewSectionProps) {
         <h3 className="text-sm font-bold text-foreground">{title}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={onEdit}>Ubah</Button>
       </div>
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-3">
         {rows.map(([label, value]) => (
           <div key={label} className="flex min-w-0 flex-col gap-0.5">
             <dt className="text-xs text-muted-foreground">{label}</dt>

@@ -3,13 +3,19 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ITEM_SORT_KEYS, type QueryFgItemDTO } from "@erp/shared/item/item.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import type { ItemListSearch } from "../item-search";
-import type { ItemGender, ItemListType, ItemStatus, ItemView } from "./item-labels";
+import type { ItemListType, ItemView } from "./item-labels";
 
 /** The fields the Excel-style CSV report accepts. Paging fields are not part of it. */
 export type ItemReportQuery = Pick<
   ItemListSearch,
   | "view" | "search" | "category_id" | "status" | "unit_id" | "is_others" | "supplier_slug"
   | "size" | "gender" | "plan_purchase" | "sortBy" | "sortOrder"
+>;
+
+/** The filter values of the filter dialog. The search text is not one of them; it stays in the filter row (DS-G01). */
+export type ItemFilterValues = Pick<
+  ItemListSearch,
+  "category_id" | "status" | "unit_id" | "is_others" | "supplier_slug" | "plan_purchase" | "size" | "gender"
 >;
 
 /** The route id of each list. The search is validated by the route (`validateSearch`). */
@@ -20,6 +26,27 @@ const ITEM_ROUTE_ID = {
 
 function pick<T extends string>(value: string, allowed: readonly T[]): T | undefined {
   return allowed.find((item) => item === value);
+}
+
+// Every filter key is set, also when unset: a patch that omits a key would keep its old URL value.
+// The RM list has no Rencanakan Pembelian, Ukuran, or Gender (BR27). Those values never count or reach its URL.
+function visibleFilters(values: ItemFilterValues, type: ItemListType): ItemFilterValues {
+  const fg = type === "fg";
+  return {
+    category_id: values.category_id,
+    status: values.status,
+    unit_id: values.unit_id,
+    is_others: values.is_others,
+    supplier_slug: values.supplier_slug,
+    plan_purchase: fg ? values.plan_purchase : undefined,
+    size: fg ? values.size : undefined,
+    gender: fg ? values.gender : undefined,
+  };
+}
+
+/** The number of filters with a value. The search text does not count. */
+export function countItemFilters(values: ItemFilterValues): number {
+  return Object.values(values).filter((value) => value !== undefined && value !== "").length;
 }
 
 // The RM list never sends size, gender, or plan_purchase: the RM API refuses them (BR6, BR27, BR11).
@@ -76,6 +103,16 @@ export function useItemListState(type: ItemListType) {
     patch({ search: value || undefined, page: 1 });
   }, [patch]);
   const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(state.search ?? "", commitSearch);
+  const filters = visibleFilters({
+    category_id: state.category_id,
+    status: state.status,
+    unit_id: state.unit_id,
+    is_others: state.is_others,
+    supplier_slug: state.supplier_slug,
+    plan_purchase: state.plan_purchase,
+    size: state.size,
+    gender: state.gender,
+  }, type);
 
   return {
     view: state.view,
@@ -100,15 +137,13 @@ export function useItemListState(type: ItemListType) {
     ),
     query: toItemQuery(state, type),
     reportQuery: toItemReportQuery(state, type),
+    filters,
+    filterCount: countItemFilters(filters),
+    /** Writes every dialog value to the URL in one navigation and opens page 1 (BR1). */
+    applyFilters: (values: ItemFilterValues) => patch({ ...visibleFilters(values, type), page: 1 }),
     setView: (view: ItemView) => patch({ view, page: 1 }),
-    setCategoryId: (category_id: number | undefined) => patch({ category_id, page: 1 }),
-    setStatus: (status: ItemStatus | undefined) => patch({ status, page: 1 }),
-    setUnitId: (unit_id: number | undefined) => patch({ unit_id, page: 1 }),
-    setIsOthers: (is_others: boolean | undefined) => patch({ is_others, page: 1 }),
     setSupplierSlug: (supplier_slug: string | undefined) => patch({ supplier_slug: supplier_slug || undefined, page: 1 }),
     setPlanPurchase: (plan_purchase: boolean | undefined) => patch({ plan_purchase, page: 1 }),
-    setSize: (size: number | undefined) => patch({ size, page: 1 }),
-    setGender: (gender: ItemGender | undefined) => patch({ gender, page: 1 }),
     setPage: (page: number) => patch({ page }),
     setPageSize: (take: number) => patch({ take, page: 1 }),
     onSort: (key: string) => {

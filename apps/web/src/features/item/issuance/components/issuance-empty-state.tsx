@@ -1,8 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { PackageOpen } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { ItemIssuanceType } from "../issuance.service";
 
 /** Four empty cases, each with its own text (DS-W05): no data in the range or month, no search result, load failed. */
 export type IssuanceEmptyKind =
@@ -11,16 +9,7 @@ export type IssuanceEmptyKind =
   | { kind: "filtered" }
   | { kind: "error" };
 
-function CatatLink({ type }: { type: ItemIssuanceType }) {
-  return (
-    <Button variant="outline" size="sm" asChild>
-      {type === "fg" ? <Link to="/item/issuance/fg/catat">Catat</Link> : <Link to="/item/issuance/rm/catat">Catat</Link>}
-    </Button>
-  );
-}
-
 interface IssuanceEmptyStateProps {
-  type: ItemIssuanceType;
   empty: IssuanceEmptyKind;
   /** Resets the filters. The filtered case shows it. */
   onReset: () => void;
@@ -29,9 +18,11 @@ interface IssuanceEmptyStateProps {
   isFetching: boolean;
   /** Catat shows only for a user with `:write`. */
   canWrite: boolean;
+  /** Opens the Catat side panel. */
+  onCatat: () => void;
 }
 
-export function IssuanceEmptyState({ type, empty, onReset, onRefresh, isFetching, canWrite }: IssuanceEmptyStateProps) {
+export function IssuanceEmptyState({ empty, onReset, onRefresh, isFetching, canWrite, onCatat }: IssuanceEmptyStateProps) {
   if (empty.kind === "error") {
     return (
       <Alert variant="destructive" className="rounded-md">
@@ -55,7 +46,7 @@ export function IssuanceEmptyState({ type, empty, onReset, onRefresh, isFetching
       <p className="text-sm text-muted-foreground">{copy.description}</p>
       {empty.kind === "filtered"
         ? <Button type="button" variant="outline" size="sm" onClick={onReset}>Atur Ulang</Button>
-        : canWrite && <CatatLink type={type} />}
+        : canWrite && <Button variant="outline" size="sm" onClick={onCatat}>Catat</Button>}
     </div>
   );
 }

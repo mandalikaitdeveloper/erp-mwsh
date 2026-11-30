@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ResponseItemIssuanceEntryFgSchema } from "@erp/shared/item/issuance/issuance.schema";
 import { IssuanceListPage } from "@/features/item/issuance/components/issuance-list-page";
 import { IssuanceRekapPage } from "@/features/item/issuance/components/issuance-rekap-page";
+import { periodShortLabel } from "@/features/item/issuance/components/issuance-labels";
 import {
   useActionItemIssuance, useActionItemIssuanceReport, useActionItemIssuanceRekapReport,
-  useItemIssuanceList, useItemIssuanceRekap,
+  useFormItemIssuance, useItemIssuanceEligibleItems, useItemIssuanceEntry, useItemIssuanceList, useItemIssuanceRekap,
 } from "@/features/item/issuance/use.issuance";
 import { ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -27,6 +29,8 @@ vi.mock("@/features/item/issuance/use.issuance", () => ({
   useItemIssuanceList: vi.fn(),
   useItemIssuanceRekap: vi.fn(),
   useItemIssuanceEligibleItems: vi.fn(),
+  useItemIssuanceEntry: vi.fn(),
+  useFormItemIssuance: vi.fn(),
   useActionItemIssuance: vi.fn(),
   useActionItemIssuanceReport: vi.fn(),
   useActionItemIssuanceRekapReport: vi.fn(),
@@ -41,7 +45,12 @@ const ALL_FG = [
   PERMISSIONS.item.fgIssuanceExport, PERMISSIONS.item.fgIssuanceImport,
 ];
 const lockMutation = mutation({ affected: 4 });
-const report = { exportCsv: vi.fn(async () => undefined), printPdf: vi.fn(async () => undefined), isPending: false };
+// The hook takes one request body; the CSV body has no column list, so the server keeps the import format.
+const report = {
+  exportCsv: vi.fn(async (_body: { scope: string; columns?: string[] }) => undefined),
+  printPdf: vi.fn(async (_body: { scope: string; columns?: string[] }) => undefined),
+  isPending: false,
+};
 
 beforeAll(() => {
   window.matchMedia ??= ((query: string) => ({
@@ -62,11 +71,17 @@ beforeEach(() => {
   vi.mocked(useActionItemIssuanceRekapReport).mockReturnValue(report as never);
   vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([periodRow()]) as never);
   vi.mocked(useItemIssuanceRekap).mockReturnValue(rekapResult([rekapRow("GOR-30")]) as never);
+  vi.mocked(useFormItemIssuance).mockReturnValue({ save: mutation({ affected: 1 }) } as never);
+  vi.mocked(useItemIssuanceEligibleItems).mockReturnValue(queryStub([]) as never);
+  vi.mocked(useItemIssuanceEntry).mockReturnValue(queryStub(undefined) as never);
 });
 afterEach(cleanup);
 
 const firstLockBody = (call: number) => (lockMutation.mutateAsync.mock.calls as unknown as Array<[object]>)[call]?.[0];
 const rowOf = (sku: string) => screen.getByText(sku).closest("tr") as HTMLElement;
+/** The search updater of the last navigate call: the list reads it as `prev` (L163). */
+const lastSearchUpdate = () => (env.navigate.mock.calls.at(-1) as unknown as [{ search: unknown }])[0].search as (prev: object) => Record<string, unknown>;
+const CATAT_PANEL = "Catat Issuance Finish Goods";
 const openMenu = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
 const openRowMenu = (sku: string) => fireEvent.pointerDown(
   screen.getByRole("button", { name: `Pilih aksi untuk ${sku}` }), { button: 0, ctrlKey: false },
@@ -109,6 +124,54 @@ describe("tab Per Periode", () => {
 
     const patch = (env.navigate.mock.calls.at(-1) as unknown as [{ search: unknown }])[0].search as (prev: object) => unknown;
     expect(patch({ page: 4 })).toMatchObject({ search: "GOR-3", page: 1 });
+  });
+
+  it("AC29: Catat opens a side panel over the list, and the list keeps its search and page", async () => {
+    env.search = { page: 2, search: "GOR" };
+    const view = render(<IssuanceListPage type="fg" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Catat" }));
+    const next = lastSearchUpdate()(env.search);
+    expect(next).toMatchObject({ page: 2, search: "GOR", panel: "catat" });
+
+    env.search = next;
+    view.rerender(<IssuanceListPage type="fg" />);
+    const panel = await screen.findByRole("dialog", { name: CATAT_PANEL });
+    expect(within(panel).getByText("Item *")).toBeTruthy();
+    expect(within(panel).getByText("Periode *")).toBeTruthy();
+    // No item yet: the user picks it, and the quantities of each channel load after that (ui.md).
+    expect(within(panel).getByRole("combobox", { name: "Item" })).toBeTruthy();
+    expect(within(panel).getByText("Pilih item untuk memuat qty per channel.")).toBeTruthy();
+    expect(vi.mocked(useItemIssuanceList).mock.calls.at(-1)?.[1]).toMatchObject({ page: 2, search: "GOR" });
+  });
+
+  it("AC30: the row Catat opens the panel with that item as read-only text", async () => {
+    const item = { item_id: MYS_ID, sku: "FG-QA-001", name: "Parfum QA" };
+    vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([periodRow(item)]) as never);
+    vi.mocked(useItemIssuanceEntry).mockReturnValue(queryStub(ResponseItemIssuanceEntryFgSchema.parse({
+      ...item, year: 2026, month: 10,
+      channels: [{ channel_code: "SHOPEE", channel_name: "Shopee", is_active: true, qty: 1, locked_at: null }],
+    })) as never);
+    const view = render(<IssuanceListPage type="fg" />);
+
+    openRowMenu("FG-QA-001");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Catat" }));
+    await vi.waitFor(() => expect(env.navigate).toHaveBeenCalled());
+    expect(lastSearchUpdate()(env.search)).toMatchObject({ panel: "catat", catat_item_id: MYS_ID });
+
+    env.search = lastSearchUpdate()(env.search);
+    view.rerender(<IssuanceListPage type="fg" />);
+    const panel = await screen.findByRole("dialog", { name: CATAT_PANEL });
+    expect(within(panel).getByText("FG-QA-001 — Parfum QA")).toBeTruthy();
+    expect(within(panel).queryByRole("combobox", { name: "Item" })).toBeNull();
+  });
+
+  it("the Catat panel opens for a :write user only, also from a URL of a read-only user", () => {
+    env.permissions = [PERMISSIONS.item.fgIssuanceRead];
+    env.search = { panel: "catat" };
+    render(<IssuanceListPage type="fg" />);
+
+    expect(screen.queryByRole("dialog", { name: CATAT_PANEL })).toBeNull();
   });
 
   it("AC10: the row menu opens the lock panel, which sends lock and then unlock", async () => {
@@ -171,15 +234,14 @@ describe("tab Per Periode", () => {
     openMenu("Lainnya");
     expect(screen.queryByRole("link", { name: "Import" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Kunci atau Buka Kunci" })).toBeNull();
-    openMenu(/Ekspor/);
-    expect(await screen.findByRole("button", { name: "Cetak" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Print PDF" })[0]).toBeTruthy();
     expect(screen.queryByRole("button", { name: "CSV" })).toBeNull();
   });
 
   it("shows the Catat action and the Lainnya entries for a user with every key", async () => {
     render(<IssuanceListPage type="fg" />);
 
-    expect(screen.getByRole("link", { name: "Catat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Catat" })).toBeTruthy();
     openMenu("Lainnya");
     expect(await screen.findByRole("link", { name: "Import" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Kunci atau Buka Kunci" })).toBeTruthy();
@@ -249,6 +311,74 @@ describe("tab Rekap Bulanan", () => {
     render(<IssuanceRekapPage type="fg" />);
 
     expect(screen.getByText("Belum ada issuance di Oktober 2026")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Catat" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Catat" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("print and CSV follow the visible columns (BR6, AC17)", () => {
+  // A hidden column is set through the Kolom settings of the table. DataTable keeps it in localStorage.
+  const hideColumn = (label: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: label }));
+  };
+  /** The direct report button of the toolbar (BR3). */
+  const reportOf = (action: "CSV" | "Print PDF") => screen.getAllByRole("button", { name: action })[0]!;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    report.printPdf.mockClear();
+    report.exportCsv.mockClear();
+  });
+
+  it("AC17 Per Periode prints no hidden month column and keeps the other visible columns", () => {
+    env.search = {};
+    vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([periodRow()]) as never);
+    render(<IssuanceListPage type="fg" />);
+
+    hideColumn(periodShortLabel({ year: 2026, month: 9 }));
+    fireEvent.click(reportOf("Print PDF"));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      query: expect.any(Object),
+      columns: ["sku", "name", "unit", "size", "period_2026_10", "total_qty", "locked", "updated_at"],
+    });
+  });
+
+  it("AC17 Rekap Bulanan prints no hidden channel column", () => {
+    env.search = { year: 2026, month: 10 };
+    render(<IssuanceRekapPage type="fg" />);
+
+    hideColumn("SHOPEE");
+    fireEvent.click(reportOf("Print PDF"));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      query: expect.any(Object),
+      columns: ["sku", "name", "unit", "channel_TOKOPEDIA", "total_qty", "locked"],
+    });
+  });
+
+  it("AC17 the CSV request has no column list, so every channel stays in the import format", () => {
+    env.search = { year: 2026, month: 10 };
+    render(<IssuanceRekapPage type="fg" />);
+
+    hideColumn("SHOPEE");
+    fireEvent.click(reportOf("CSV"));
+
+    expect(report.exportCsv).toHaveBeenCalledTimes(1);
+    expect(report.exportCsv.mock.calls[0]?.[0]?.scope).toBe("ALL");
+    expect(report.exportCsv.mock.calls[0]?.[0]?.columns).toBeUndefined();
+  });
+
+  it("AC17 the Aksi menu of a selected row holds CSV Terpilih and Print PDF Terpilih only", async () => {
+    env.search = {};
+    render(<IssuanceListPage type="fg" />);
+
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]!);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["CSV Terpilih", "Print PDF Terpilih"]);
   });
 });

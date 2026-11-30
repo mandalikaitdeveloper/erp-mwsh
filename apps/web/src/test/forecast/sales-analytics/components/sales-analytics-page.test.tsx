@@ -133,12 +133,19 @@ describe("SalesAnalyticsPage", () => {
         expect(list.refetch).toHaveBeenCalledTimes(1);
     });
 
-    it("exports and prints the filtered rows with scope ALL from the URL state (AC16)", () => {
+    it("shows CSV and Print PDF as buttons and no Ekspor popover (AC9)", () => {
+        setup();
+
+        expect(screen.getByRole("button", { name: "CSV" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
+    });
+
+    it("exports and prints the filtered rows with scope ALL from the URL state (AC7, AC16)", () => {
         const { table } = setup();
 
-        fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-        fireEvent.click(screen.getByRole("button", { name: "Export hasil filter" }));
-        fireEvent.click(screen.getByRole("button", { name: "Print hasil filter" }));
+        fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+        fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
 
         expect(mocks.exportCsv.mock.calls).toEqual([[expect.objectContaining({ scope: "ALL", query: table.query, selectedIds: [] })]]);
         expect(mocks.printPdf.mock.calls).toEqual([[expect.objectContaining({ scope: "ALL", query: table.query, selectedIds: [] })]]);
@@ -147,28 +154,25 @@ describe("SalesAnalyticsPage", () => {
     const selectRow = () => fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1] as HTMLElement);
     const twoRows = () => queryState(listResponse([salesRow(), salesRow({ fg_slug: "fg-borealis", fg_code: "FG-002" })]));
 
-    it("shows CSV Terpilih in the Baris Terpilih group only with a selected row and sends its FG slug (AC16)", () => {
+    it("shows CSV Terpilih in the Aksi menu only with a selected row and sends its FG slug (AC10, AC16)", async () => {
         setup({ list: twoRows() });
-        expect(screen.queryByRole("button", { name: "CSV Terpilih" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
 
         selectRow();
-        fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-        const group = screen.getByRole("group", { name: "Baris Terpilih" });
-        fireEvent.click(within(group).getByRole("button", { name: "CSV Terpilih" }));
-
         expect(screen.getByText("1 terpilih")).toBeTruthy();
+        fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "CSV Terpilih" }));
+
         expect(mocks.exportCsv.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
     });
 
-    it("hides the report actions from a user without forecast:read", () => {
+    it("hides the report actions and the Aksi menu from a user without forecast:read", () => {
         setup({ list: twoRows(), permissions: [] });
         selectRow();
 
-        fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-
-        expect(screen.queryByRole("button", { name: "Export hasil filter" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Print hasil filter" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "CSV Terpilih" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "CSV" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Print PDF" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
     });
 
     it("shows a channel error with a retry action instead of an empty channel filter (FU04)", () => {

@@ -29,6 +29,10 @@ type EnhancedCreatableComboboxProps = {
     /** Callback ketika user mengetik di search input — untuk server-side search */
     onSearchChange?: (value: string) => void;
     allowCreate?: boolean;
+    /** Decides whether the typed text may become a new value. Without it every text may (BR9). */
+    canCreate?: (text: string) => boolean;
+    /** Shown in the list when the typed text matches no option and `canCreate` refuses it. */
+    emptyText?: string;
     valueParser?: (value: string) => string | number;
     disabled?: boolean;
     hideUnresolvedValue?: boolean;
@@ -47,6 +51,8 @@ export function EnhancedCreatableCombobox({
     required = false,
     onSearchChange,
     allowCreate = true,
+    canCreate,
+    emptyText,
     valueParser,
     disabled = false,
     hideUnresolvedValue = false,
@@ -137,13 +143,16 @@ export function EnhancedCreatableCombobox({
                                 onSearchChange?.(val);
                             }}
                         />
-                        {allowCreate && searchValue && !hasMatchingOption && (
+                        {allowCreate && searchValue && !hasMatchingOption && (canCreate?.(searchValue) ?? true) && (
                             <CommandGroup>
                                 <CommandItem value={searchValue} onSelect={handleCreate}>
                                     <Plus className="mr-2 h-4 w-4" />
                                     Buat baru: {searchValue}
                                 </CommandItem>
                             </CommandGroup>
+                        )}
+                        {emptyText && canCreate && searchValue && !hasMatchingOption && !canCreate(searchValue) && (
+                            <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>
                         )}
                         {options.length > 0 && (
                             <CommandGroup>

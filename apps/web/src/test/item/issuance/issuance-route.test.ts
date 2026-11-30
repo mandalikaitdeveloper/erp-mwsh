@@ -3,8 +3,10 @@ import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { QueryItemIssuanceRekapDTO } from "@erp/shared/item/issuance/issuance.schema";
 import { ApiClientError } from "@/lib/api";
 import { accessTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
+import type { CatatPanelSearch } from "@/features/item/issuance/issuance-search";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -24,10 +26,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { routeTree } from "@/routeTree.gen";
-import { validateIssuanceListSearch, validateIssuanceRekapSearch } from "@/features/item/issuance/issuance-search";
+import {
+    closeCatatSearch, openCatatSearch, validateIssuanceListSearch, validateIssuanceRekapSearch,
+} from "@/features/item/issuance/issuance-search";
 
 const ITEM_ID = "3f2c9a1e-8b7d-4c6a-9e5f-1a2b3c4d5e6f";
 const P = PERMISSIONS.item;
+type RekapSearch = QueryItemIssuanceRekapDTO & CatatPanelSearch;
 
 const user = (permissions: string[], isSystem = false): AuthUser => ({
     id: "u1",
@@ -73,7 +78,6 @@ const CASES: Case[] = [
 describe.each(CASES)("$type item issuance route guards", ({ type, read, write, lock }) => {
     const listId = `/(application)/item/issuance/${type}/`;
     const rekapId = `/(application)/item/issuance/${type}/rekap`;
-    const catatId = `/(application)/item/issuance/${type}/catat`;
 
     it("opens the list and the rekap with :read", async () => {
         expect((await loadRoute(`/item/issuance/${type}`, user([read]))).leaf?.routeId).toBe(listId);
@@ -87,16 +91,10 @@ describe.each(CASES)("$type item issuance route guards", ({ type, read, write, l
         }
     });
 
-    it("opens Catat with :write and redirects it with :read only", async () => {
-        expect((await loadRoute(`/item/issuance/${type}/catat`, user([write]))).leaf?.routeId).toBe(catatId);
-        expect((await loadRoute(`/item/issuance/${type}/catat`, user([read]))).leaf?.routeId).not.toBe(catatId);
-    });
-
-    it("lets is_system pass every route", async () => {
+    it("lets is_system pass the list and the rekap", async () => {
         const system = user([], true);
         expect((await loadRoute(`/item/issuance/${type}`, system)).leaf?.routeId).toBe(listId);
         expect((await loadRoute(`/item/issuance/${type}/rekap`, system)).leaf?.routeId).toBe(rekapId);
-        expect((await loadRoute(`/item/issuance/${type}/catat`, system)).leaf?.routeId).toBe(catatId);
     });
 });
 
@@ -163,19 +161,25 @@ describe("item issuance rekap search (BR20, AC28)", () => {
     });
 });
 
-describe("item issuance Catat search", () => {
-    it("keeps a valid item and period", async () => {
-        const { leaf } = await loadRoute(`/item/issuance/fg/catat?item_id=${ITEM_ID}&year=2026&month=10`, user([P.fgIssuanceWrite]));
-
-        expect(searchOf(leaf)).toMatchObject({ item_id: ITEM_ID, year: 2026, month: 10 });
+describe("item issuance Catat panel (BR12, AC33)", () => {
+    it("AC33: the old /catat URL no longer matches a route", async () => {
+        for (const type of ["fg", "rm"] as const) {
+            const { router } = await loadRoute(`/item/issuance/${type}/catat?item_id=${ITEM_ID}`, user([P.fgIssuanceWrite, P.rmIssuanceWrite]));
+            expect(router.state.matches.map((match) => match.routeId)).not.toContain(`/(application)/item/issuance/${type}/catat`);
+        }
     });
 
-    it("drops an invalid item id, and a period with one invalid part", async () => {
-        const { leaf } = await loadRoute("/item/issuance/rm/catat?item_id=abc&year=2026&month=13", user([P.rmIssuanceWrite]));
+    it("keeps the rekap period when the Catat panel opens and closes", async () => {
+        const { router } = await loadRoute("/item/issuance/fg/rekap?year=2026&month=9", user([P.fgIssuanceRead]));
 
-        expect(searchOf(leaf).item_id).toBeUndefined();
-        expect(searchOf(leaf).year).toBeUndefined();
-        expect(searchOf(leaf).month).toBeUndefined();
+        const open = openCatatSearch({ itemId: ITEM_ID, period: { year: 2026, month: 9 } });
+        // reason: the untyped test router passes the search as a record; the route's own updater receives the rekap search.
+        await router.navigate({ to: "/item/issuance/fg/rekap", search: (prev) => open(prev as unknown as RekapSearch) });
+        expect(router.state.location.search).toMatchObject({ panel: "catat", catat_item_id: ITEM_ID, year: 2026, month: 9 });
+
+        await router.navigate({ to: "/item/issuance/fg/rekap", search: (prev) => closeCatatSearch(prev as unknown as RekapSearch) });
+        expect(router.state.location.search).toMatchObject({ year: 2026, month: 9 });
+        expect((router.state.location.search as Record<string, unknown>).panel).toBeUndefined();
     });
 });
 

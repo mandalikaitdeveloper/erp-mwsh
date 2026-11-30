@@ -5,15 +5,9 @@ import {
 } from "@erp/shared/item/issuance/issuance.report.schema";
 import type { QueryItemIssuanceDTO, QueryItemIssuanceRekapDTO } from "@erp/shared/item/issuance/issuance.schema";
 import type { ItemIssuanceType } from "../issuance.service";
-import type { IssuancePeriod } from "./issuance-labels";
 
 export type IssuanceReportScope = { scope: "ALL" } | { scope: "SELECTED"; selected_ids: string[] };
 type Tab = "period" | "rekap";
-
-/** Labels of the fixed report columns. The CSV export and the print share one picker. */
-export const ISSUANCE_REPORT_COLUMN_LABEL: Record<string, string> = {
-  sku: "SKU", name: "Nama", unit: "Satuan", size: "Ukuran", total_qty: "Total", locked: "Kunci", updated_at: "Diperbarui",
-};
 
 const FIXED_KEYS = {
   period: { fg: ITEM_ISSUANCE_FG_REPORT_COLUMN_KEYS, rm: ITEM_ISSUANCE_RM_REPORT_COLUMN_KEYS },
@@ -23,6 +17,13 @@ const FIXED_KEYS = {
 /** The fixed column keys the picker offers for one tab and type. */
 export function fixedReportColumns(tab: Tab, type: ItemIssuanceType): readonly string[] {
   return FIXED_KEYS[tab][type];
+}
+
+/** The print keys of the visible issuance columns, in table order (BR6). Only report keys pass. */
+export function issuancePrintKeys(tab: Tab, type: ItemIssuanceType, visibleColumnIds: readonly string[]): string[] {
+  const fixed = fixedReportColumns(tab, type);
+  const dynamicPrefix = tab === "period" ? "period_" : "channel_";
+  return visibleColumnIds.filter((id) => fixed.includes(id) || id.startsWith(dynamicPrefix));
 }
 
 export function periodReportRequest(
@@ -49,6 +50,3 @@ export function rekapReportRequest(
   };
   return body as RequestItemIssuanceRekapReportFgDTO;
 }
-
-export const periodColumnKey = ({ year, month }: IssuancePeriod) => `period_${year}_${month}`;
-export const channelColumnKey = (code: string) => `channel_${code}`;

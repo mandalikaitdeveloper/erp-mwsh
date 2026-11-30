@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ApiClientError } from "@/lib/api";
+import { downloadBlob } from "@/lib/utils";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { useActionItemIssuanceImport, useItemIssuanceImportStatus } from "@/features/item/issuance/import/use.import";
 import * as importService from "@/features/item/issuance/import/import.service";
@@ -16,7 +17,9 @@ vi.mock("@/features/item/issuance/import/import.service", () => ({
   getPreview: vi.fn(),
   execute: vi.fn(),
   getStatus: vi.fn(),
+  template: vi.fn(),
 }));
+vi.mock("@/lib/utils", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/utils")>()), downloadBlob: vi.fn() }));
 
 afterEach(() => {
   cleanup();
@@ -83,6 +86,27 @@ describe("useActionItemIssuanceImport", () => {
     await act(async () => { await result.current.execute.mutateAsync(IMPORT_ID).catch(() => undefined); });
 
     expect(store.get(errorAtom).message).toBe("Import belum dijalankan. Coba lagi.");
+  });
+
+  it("template fetches the type and mode, then saves the file under the server name (BR13)", async () => {
+    const blob = new Blob(["SKU,QTY\n"], { type: "text/csv" });
+    vi.mocked(importService.template).mockResolvedValueOnce(blob);
+    const { result } = setup(() => useActionItemIssuanceImport("fg"));
+
+    await act(async () => { await result.current.template.mutateAsync("single"); });
+
+    expect(vi.mocked(importService.template).mock.calls).toEqual([["fg", "single"]]);
+    expect(vi.mocked(downloadBlob).mock.calls).toEqual([[blob, "template-import-issuance-fg-satu-channel.csv"]]);
+  });
+
+  it("a failed template download shows the fixed toast text and saves no file (DS-M01)", async () => {
+    vi.mocked(importService.template).mockRejectedValueOnce(new ApiClientError(500, "boom"));
+    const { result, store } = setup(() => useActionItemIssuanceImport("rm"));
+
+    await act(async () => { await result.current.template.mutateAsync("multi").catch(() => undefined); });
+
+    expect(store.get(errorAtom).message).toBe("Template gagal diunduh. Coba lagi.");
+    expect(vi.mocked(downloadBlob)).not.toHaveBeenCalled();
   });
 });
 

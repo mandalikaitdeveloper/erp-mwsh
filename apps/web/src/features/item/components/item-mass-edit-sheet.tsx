@@ -144,7 +144,7 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
     <>
       <Sheet open onOpenChange={(open) => { if (!open && !busy) guard.requestClose(); }}>
         <SheetContent className="sm:max-w-md">
-          <Form methods={form} onSubmit={form.handleSubmit(({ massEditValue: chosen }) => apply(chosen))} className="flex min-h-0 flex-1 flex-col">
+          <Form methods={form} noValidate onSubmit={form.handleSubmit(({ massEditValue: chosen }) => apply(chosen))} className="flex min-h-0 flex-1 flex-col">
             <SheetHeader>
               <SheetTitle>{title}</SheetTitle>
               <SheetDescription>{`Perubahan berlaku untuk ${formatNumber(target.ids.length)} item.`}</SheetDescription>

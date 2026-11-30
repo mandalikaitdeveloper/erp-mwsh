@@ -4,16 +4,21 @@ import { z } from "zod";
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   apiFetch: vi.fn(),
+  apiFetchBlob: vi.fn(),
 }));
 
-import { ApiClientError, apiFetch } from "@/lib/api";
+import { ApiClientError, apiFetch, apiFetchBlob } from "@/lib/api";
 import * as importService from "@/features/item/issuance/import/import.service";
 import { IMPORT_ID, previewOf, statusOf } from "./fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
+const apiFetchBlobMock = vi.mocked(apiFetchBlob);
 const PREVIEW = previewOf([{ source_row: 2, sku: "GOR-30", qty: 7, result: "write" }]);
 
-afterEach(() => apiFetchMock.mockReset());
+afterEach(() => {
+  apiFetchMock.mockReset();
+  apiFetchBlobMock.mockReset();
+});
 
 function sentForm(): Record<string, FormDataEntryValue> {
   const [, options] = apiFetchMock.mock.calls[0] ?? [];
@@ -96,5 +101,25 @@ describe("item issuance import service: getPreview, execute, getStatus", () => {
     apiFetchMock.mockResolvedValueOnce({ ...statusOf(), state: "done" });
 
     await expect(importService.getStatus("fg", IMPORT_ID)).rejects.toBeInstanceOf(z.ZodError);
+  });
+});
+
+describe("item issuance import service: template (BR13)", () => {
+  it("GETs the single-channel template of fg with mode=single and returns the CSV blob", async () => {
+    const blob = new Blob(["SKU,QTY\nA-1,\n"], { type: "text/csv" });
+    apiFetchBlobMock.mockResolvedValueOnce(blob);
+
+    const result = await importService.template("fg", "single");
+
+    expect(apiFetchBlobMock.mock.calls).toEqual([["/item/issuance/fg/import/template", { searchParams: { mode: "single" } }]]);
+    expect(result).toBe(blob);
+  });
+
+  it("GETs the all-channel template of rm with mode=multi", async () => {
+    apiFetchBlobMock.mockResolvedValueOnce(new Blob(["SKU,OFFLINE,ONLINE\n"], { type: "text/csv" }));
+
+    await importService.template("rm", "multi");
+
+    expect(apiFetchBlobMock.mock.calls).toEqual([["/item/issuance/rm/import/template", { searchParams: { mode: "multi" } }]]);
   });
 });

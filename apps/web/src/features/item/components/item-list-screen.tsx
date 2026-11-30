@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
+import { Download, Printer } from "lucide-react";
 import {
   type BulkOthersItemDTO, type BulkPlanPurchaseItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
@@ -9,8 +10,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/table/data";
-import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
+import { ListReportToolbar, ToolbarMenuItem } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -25,8 +27,8 @@ import type { ItemListState, ItemReportQuery } from "./item-list-state";
 import { ItemEmptyState, type ItemEmptyKind } from "./item-empty-state";
 import { ItemMassEditSheet, sharedItemValue, type MassEditChange, type MassEditTarget } from "./item-mass-edit-sheet";
 import { ItemFilterRow } from "./item-filter-row";
-import { ItemReportColumnPicker } from "./item-report-column-picker";
-import { itemReportColumnKeys, type ItemReportColumnKey } from "./item-report-columns";
+import type { ItemReportColumnKey } from "./item-report-columns";
+import { fgPrintKeys, itemCsvKeys, rmPrintKeys } from "./item-report-keys";
 import { ItemColumns } from "./table/columns";
 import type { ItemRowTarget } from "./table/row-actions";
 
@@ -39,7 +41,7 @@ export interface ItemListActions {
   bulkOthers: { mutateAsync: (body: BulkOthersItemDTO) => Promise<unknown>; isPending: boolean };
 }
 
-/** One shape serves the FG and the RM report request (N7). The columns come from the picker (BR25). */
+/** One shape serves the FG and the RM report request (N7). The columns follow the visible table columns (BR5). */
 export type ItemReportRequest =
   | { scope: "ALL"; columns: ItemReportColumnKey[]; query: ItemReportQuery }
   | { scope: "SELECTED"; selected_ids: string[]; columns: ItemReportColumnKey[]; query: ItemReportQuery };
@@ -114,17 +116,14 @@ export function ItemListScreen({
     dataset: `item.${type}`,
     query: state.reportQuery,
   });
-  // The report columns: all of them by default, in the import order (BR11, BR25).
-  const typeColumnKeys = itemReportColumnKeys(type);
-  const [chosenColumns, setChosenColumns] = useState<ReadonlySet<ItemReportColumnKey>>(() => new Set(typeColumnKeys));
-  const reportColumns = typeColumnKeys.filter((key) => chosenColumns.has(key));
-  const noReportColumns = reportColumns.length === 0;
-  const toggleColumn = (key: ItemReportColumnKey) => setChosenColumns((prev) => {
-    const next = new Set(prev);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    return next;
-  });
+  // The report columns follow the visible table columns (BR5). Both report buttons wait for the first report of the table.
+  const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
+  const printKeys = visibleColumnIds === undefined
+    ? undefined
+    : (type === "fg" ? fgPrintKeys(visibleColumnIds) : rmPrintKeys(visibleColumnIds));
+  const csvKeys = printKeys === undefined ? undefined : itemCsvKeys(type, printKeys);
+  const csvDisabled = report.isPending || csvKeys === undefined;
+  const printDisabled = report.isPending || printKeys === undefined;
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   // The mass-edit side panel for Ubah Status or Ubah Others, for the selection or one row. Null means closed.
   const [massEdit, setMassEdit] = useState<MassEditTarget | null>(null);
@@ -179,17 +178,17 @@ export function ItemListScreen({
     void actions.restore.mutateAsync({ id: row.id, sku: row.sku }).catch(() => undefined);
   };
 
-  const allBody = (): ItemReportRequest => ({ scope: "ALL", columns: reportColumns, query: state.reportQuery });
-  const selectedBody = (): ItemReportRequest => ({
+  const allBody = (columns: ItemReportColumnKey[]): ItemReportRequest => ({ scope: "ALL", columns, query: state.reportQuery });
+  const selectedBody = (columns: ItemReportColumnKey[]): ItemReportRequest => ({
     scope: "SELECTED",
     selected_ids: selection.selectedIds,
-    columns: reportColumns,
+    columns,
     query: state.reportQuery,
   });
-  const exportAll = () => void report.exportCsv(allBody());
-  const exportSelected = () => void report.exportCsv(selectedBody());
-  const printAll = () => void report.printPdf(allBody());
-  const printSelected = () => void report.printPdf(selectedBody());
+  const exportAll = () => { if (csvKeys) void report.exportCsv(allBody(csvKeys)); };
+  const exportSelected = () => { if (csvKeys) void report.exportCsv(selectedBody(csvKeys)); };
+  const printAll = () => { if (printKeys) void report.printPdf(allBody(printKeys)); };
+  const printSelected = () => { if (printKeys) void report.printPdf(selectedBody(printKeys)); };
 
   const columns = ItemColumns({
     type,
@@ -218,31 +217,33 @@ export function ItemListScreen({
       showTableTools={!isTrash}
       reloadLabel="Muat Ulang Daftar"
       onClearSelection={selection.clearSelection}
-      selectedActions={canWrite && !isTrash && (
+      reports={(
+        <Can perm={perms.read}>
+          <Button variant="outline" size="sm" disabled={csvDisabled} onClick={exportAll}>
+            <Download aria-hidden="true" /> CSV
+          </Button>
+          <Button variant="outline" size="sm" disabled={printDisabled} onClick={printAll}>
+            <Printer aria-hidden="true" /> Print PDF
+          </Button>
+        </Can>
+      )}
+      selectionMenu={(canWrite || has(perms.read)) && (
         <>
-          <Button size="sm" variant="outline" onClick={() => openStatus(selection.selectedIds)}>Ubah Status</Button>
-          <Button size="sm" variant="outline" onClick={() => openOthers(selection.selectedIds)}>Ubah Others</Button>
-          {bulkPlanPurchase && (
-            <Button size="sm" variant="outline" onClick={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</Button>
+          {canWrite && !isTrash && (
+            <>
+              <ToolbarMenuItem afterMenuClose={() => openStatus(selection.selectedIds)}>Ubah Status</ToolbarMenuItem>
+              <ToolbarMenuItem afterMenuClose={() => openOthers(selection.selectedIds)}>Ubah Others</ToolbarMenuItem>
+              {bulkPlanPurchase && (
+                <ToolbarMenuItem afterMenuClose={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</ToolbarMenuItem>
+              )}
+            </>
           )}
+          {canWrite && has(perms.read) && <DropdownMenuSeparator />}
+          <Can perm={perms.read}>
+            <DropdownMenuItem disabled={csvDisabled} onSelect={exportSelected}>CSV Terpilih</DropdownMenuItem>
+            <DropdownMenuItem disabled={printDisabled} onSelect={printSelected}>Print PDF Terpilih</DropdownMenuItem>
+          </Can>
         </>
-      )}
-      selectedReports={(
-        <Can perm={perms.read}>
-          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={exportSelected}>CSV</Button>
-          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={printSelected}>Cetak</Button>
-        </Can>
-      )}
-      allReports={(
-        <Can perm={perms.read}>
-          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={exportAll}>CSV</Button>
-          <Button size="sm" variant="outline" disabled={report.isPending || noReportColumns} onClick={printAll}>Cetak</Button>
-        </Can>
-      )}
-      exportOptions={(
-        <Can perm={perms.read}>
-          <ItemReportColumnPicker keys={typeColumnKeys} selected={chosenColumns} onToggle={toggleColumn} />
-        </Can>
       )}
       manageData={has(perms.read) && !isTrash && (
         <Button variant="ghost" size="sm" className="justify-start" asChild>
@@ -319,6 +320,7 @@ export function ItemListScreen({
               enableMultiSelect={!isTrash}
               rowSelection={isTrash ? undefined : selection.rowSelection}
               onRowSelectionChange={isTrash ? undefined : selection.onRowSelectionChange}
+              onVisibleColumnIdsChange={setVisibleColumnIds}
               getRowId={(row: ResponseItemDTO) => row.id}
             />
           ) : !isError && (

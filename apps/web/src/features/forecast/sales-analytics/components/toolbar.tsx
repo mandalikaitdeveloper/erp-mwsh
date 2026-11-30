@@ -6,10 +6,10 @@ interface Props {
     total: number | undefined;
     selectedCount: number;
     columnSettings?: ReactNode;
-    /** "CSV Terpilih", in the "Baris Terpilih" group of the Ekspor popover. */
-    selectedReports?: ReactNode;
-    /** "Export hasil filter" and "Print hasil filter". */
-    allReports: ReactNode;
+    /** "CSV" and "Print PDF" of the filtered rows (BR3). */
+    reports: ReactNode;
+    /** "CSV Terpilih" in the "Aksi" menu of the selected rows (BR4). Falsy hides "Aksi". */
+    selectionMenu?: ReactNode;
     isFetching: boolean;
     onClearSelection: () => void;
     onRefresh: () => void;

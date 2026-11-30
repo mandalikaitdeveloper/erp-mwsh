@@ -1,5 +1,7 @@
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { UNCERTAIN_CLOSE_DESCRIPTION, UNCERTAIN_CLOSE_TITLE } from "../item-messages";
+import {
+  DISCARD_CANCEL_LABEL, DISCARD_CONFIRM_LABEL, DISCARD_TITLE, UNCERTAIN_CLOSE_DESCRIPTION, UNCERTAIN_CLOSE_TITLE,
+} from "../item-messages";
 import type { ItemPanelGuard } from "../use-item-panel-guard";
 
 interface ItemUncertainCloseDialogProps {
@@ -37,20 +39,20 @@ export function ItemPanelGuardDialogs({ guard, discardDescription }: ItemPanelGu
       <ConfirmDialog
         open={guard.discard.open}
         onOpenChange={guard.discard.onOpenChange}
-        title="Buang perubahan?"
+        title={DISCARD_TITLE}
         description={discardDescription}
-        confirmLabel="Buang"
-        cancelLabel="Batal"
+        confirmLabel={DISCARD_CONFIRM_LABEL}
+        cancelLabel={DISCARD_CANCEL_LABEL}
         variant="destructive"
         onConfirm={guard.discard.onConfirm}
       />
       <ConfirmDialog
         open={guard.leave.open}
         onOpenChange={guard.leave.onOpenChange}
-        title="Perubahan belum disimpan"
-        description="Tinggalkan halaman tanpa menyimpan?"
-        confirmLabel="Tinggalkan"
-        cancelLabel="Batal"
+        title={DISCARD_TITLE}
+        description={discardDescription}
+        confirmLabel={DISCARD_CONFIRM_LABEL}
+        cancelLabel={DISCARD_CANCEL_LABEL}
         variant="destructive"
         onConfirm={guard.leave.onConfirm}
       />

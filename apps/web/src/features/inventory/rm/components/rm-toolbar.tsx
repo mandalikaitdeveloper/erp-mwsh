@@ -26,7 +26,7 @@ type Props = ComponentProps<typeof RMPrintButton> & Pick<ComponentProps<typeof R
 };
 
 export function RMToolbar({
-    canManageData, onSync, othersAction, onCsvReport, onPrintReport,
+    canManageData, onSync, othersAction, selectedReports, onCsvReport, onPrintReport,
     exportCsv, printAll, queryParams, isReportPending, onPopupBlocked, onReport, selectedCount, ...toolbar
 }: Props) {
     const isTrashMode = queryParams.trash === true;
@@ -37,8 +37,8 @@ export function RMToolbar({
             entityLabel="Bahan Baku"
             selectedCount={isTrashMode ? 0 : selectedCount}
             showTableTools={!isTrashMode}
-            selectedActions={othersAction}
-            allReports={(
+            legacySelectedActions={<>{othersAction}{selectedReports}</>}
+            reports={(
                 <>
                     <Can perm={PERMISSIONS.inventory.rmRead}>
                         <RMExportButton onReport={onCsvReport} isReportPending={isReportPending}

@@ -42,6 +42,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("BR8 Tinjau lists one label and value per row (DS-O01)", () => {
+  it("lists the review rows in one column", () => {
+    const { container } = render(
+      <FgBuilderStepReview values={reviewValues([])} supplierKeys={[]} onEdit={vi.fn()} />,
+    );
+
+    const list = container.querySelector("dl");
+    expect(list).not.toBeNull();
+    expect(list?.className).toMatch(/\bgrid-cols-1\b/);
+    expect(list?.className).not.toMatch(/grid-cols-2/);
+    // Every pair holds one label and one value (BR8).
+    const pairs = Array.from(list?.querySelectorAll("div") ?? []);
+    expect(pairs.length).toBeGreaterThan(0);
+    for (const pair of pairs) {
+      expect(pair.querySelectorAll("dt")).toHaveLength(1);
+      expect(pair.querySelectorAll("dd")).toHaveLength(1);
+    }
+  });
+});
+
 describe("Tinjau supplier rows (R2-1)", () => {
   it("renders two inline rows with the same name in order, without a duplicate-key warning", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);

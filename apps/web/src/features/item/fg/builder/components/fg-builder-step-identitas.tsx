@@ -23,7 +23,7 @@ export function FgBuilderStepIdentitas({ control, savedSku }: FgBuilderStepIdent
   const unitOptions = (units.data?.items ?? []).map((unit) => ({ value: unit.name, label: unit.name }));
 
   return (
-    <section aria-label="Identitas" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <section aria-label="Identitas" className="grid grid-cols-1 gap-4">
       {savedSku === undefined ? (
         <InputForm name="sku" control={control} label="SKU" required />
       ) : (

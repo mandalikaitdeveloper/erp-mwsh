@@ -70,8 +70,7 @@ export function RMPrintButton({ printAll, onReport, isReportPending, queryParams
 
     return (
         <SplitMenuButton
-            label={pending ? "Memuat..." : "Cetak PDF"}
-            shortLabel={pending ? undefined : "Cetak"}
+            label={pending ? "Memuat..." : "Print PDF"}
             icon={<Printer aria-hidden="true" />}
             menuLabel="Pilih kolom cetak"
             disabled={pending || noneSelected}

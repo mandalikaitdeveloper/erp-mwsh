@@ -1,6 +1,7 @@
 import { Download, Printer } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PERMISSIONS } from "@/shared/permissions";
 
 interface Props {
@@ -14,21 +15,22 @@ export function FilteredReportActions({ isPending, onExport, onPrint }: Props) {
     return (
         <Can perm={PERMISSIONS.forecast.read}>
             <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={onExport}>
-                <Download aria-hidden="true" /> Export hasil filter
+                <Download aria-hidden="true" /> CSV
             </Button>
             <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={onPrint}>
-                <Printer aria-hidden="true" /> Print hasil filter
+                <Printer aria-hidden="true" /> Print PDF
             </Button>
         </Can>
     );
 }
 
+/** A menu item of the "Aksi" menu of the selection (BR4). */
 export function SelectedReportAction({ isPending, onExport }: Pick<Props, "isPending" | "onExport">) {
     return (
         <Can perm={PERMISSIONS.forecast.read}>
-            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={onExport}>
+            <DropdownMenuItem disabled={isPending} onSelect={onExport}>
                 <Download aria-hidden="true" /> CSV Terpilih
-            </Button>
+            </DropdownMenuItem>
         </Can>
     );
 }
