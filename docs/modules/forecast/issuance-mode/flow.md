@@ -1,6 +1,6 @@
 # Issuance mode — Flows
 
-Status: planned ([2026-11-30-issuance-forecast-eligibility](../../plans/2026-11-30-issuance-forecast-eligibility.md))
+Status: planned ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
 
 No schema change. The mode is `forecast_settings.fg_forecast_active` (singleton `id = 1`,
 default `true`). A missing row counts as active.
@@ -9,49 +9,74 @@ default `true`). A missing row counts as active.
 
 | Concern | FG Forecast inactive | FG Forecast active |
 |---|---|---|
-| RM Issuance reads | every non-deleted RM | every non-deleted RM (API only; web shows the info page) |
-| RM Issuance writes (save, lock, unlock, import preview, execute, worker) | every non-deleted RM | 409 `RM_ISSUANCE_DISABLED` |
+| RM Issuance reads (API) | every non-deleted RM | every non-deleted RM (web shows the info page) |
+| RM Issuance writes (save, lock, unlock, import preview, execute, worker) | every non-deleted RM | 409 / terminal job failure `RM_ISSUANCE_DISABLED` |
 | RM usage per month | RM Issuance (all channels) + BOM(FG Issuance, all channels) | BOM(FG Issuance, all channels) |
 | Planning source on Forecast RM | `RM_ENGINE` (stored RM run); anchor-group RM keep `FG_BOM` | `FG_BOM` for every RM |
-| Recommendation scope | unchanged | RM in a BOM-eligible recipe or a valid anchor group; Others RM outside both drop out |
+| Forecast RM scope (list, `is_others=true` list, reports, detail) | unchanged | RM in a BOM-eligible recipe or a valid anchor group; Others RM outside every BOM-eligible recipe drop out (detail → 404) |
 | FG Issuance | `is_others` ignored; PENDING rejected | same |
+
+Anchor groups already reject Others RM (`anchor-group.read.shared.ts:29`), so an Others RM is in
+scope in active mode only through a recipe of an ACTIVE or FAVOURITE FG.
 
 ## Usage source (one function)
 
 `resolveRmUsageMap(db, rmIds, periods, mode)` in `forecast/rm/internal/` returns, per
 `rm_id|year|month`, `{ rm_issuance, bom_usage }`:
 
-1. `bom_usage` = `fetchBomSalesMap` for every RM in `rmIds` (unchanged formula: FG Issuance of
+1. `bom_usage` = `fetchBomSalesMap` for every RM in `rmIds` (formula unchanged: FG Issuance of
    ACTIVE and FAVOURITE FG × recipe quantity × size when `use_size_calc`).
-2. `rm_issuance` = `fetchDirectIssuanceMap` for every RM in `rmIds` when the mode is inactive;
-   `0` when active.
+2. `rm_issuance` = `fetchDirectIssuanceMap` for every RM in `rmIds` when inactive; `0` when active.
 3. Usage = `rm_issuance + bom_usage`. No channel filter in either source.
 
-Callers: the RM run (`rm-forecast.run.shared.ts`), the list and detail reads (`fetchSalesHistory`,
-`fetchRmAvgSales` in `rm-forecast.read.shared.ts`), and the default demand order
-(`LATEST_DEMAND_JOIN` in `rm-planning.scope.shared.ts`, which sums the two parts per RM in SQL
-and groups by `rm_id`, so an RM with both parts gives one row). No caller selects a source by
-`is_others` any more.
+Callers (each one stops choosing a source by `is_others`):
+
+| Caller | Today | Then |
+|---|---|---|
+| RM run `fetchRmUsageMap` (`rm-forecast.run.shared.ts:576-583`) | BOM for regular, RM issuance for Others | `resolveRmUsageMap` |
+| List and detail history `fetchSalesHistory` (`rm-forecast.read.shared.ts:257-268`, `:528`, `:747`) | same split | `resolveRmUsageMap`, parts kept for the tooltip |
+| Safety average `fetchRmAvgSales` (`rm-forecast.read.shared.ts:281`) | same split | `resolveRmUsageMap` |
+| Default order, scope list `LATEST_DEMAND_JOIN` (`rm-planning.scope.shared.ts:145-171`) | latest FG month + latest RM month, Others only | one reference month, both parts summed per RM, grouped by `rm_id` |
+| Default order, `is_others=true` branch (`rm-forecast.read.shared.ts:270-278`, `:386-395`, `:440-472`) | latest RM issuance month | the same reference month and sum |
+
+Reference month of every default order: the month before the read period (the run anchor). An
+RM with no usage in that month sorts after the others, by `rm.id`. No other month fills it.
+
+## Run snapshot
+
+The RM run reads `fg_forecast_active` once, before it selects the RM. That one value decides
+the usage source, the Others scope, the accuracy metric (MAE or MAPE), and the safety stock
+(0 while active, as today). Settings changed during the run apply to the next run.
 
 ## RM Issuance write gate (one function)
 
-`assertRmIssuanceEnabled(tx)` in `inventory/issuance/rm/` reads `fg_forecast_active` and throws
-`ConflictError("RM Issuance nonaktif karena FG Forecast aktif", "RM_ISSUANCE_DISABLED")` when it
-is not `false`.
+`assertRmIssuanceEnabled(tx)` in `inventory/issuance/rm/` runs
+`SELECT fg_forecast_active FROM forecast_settings WHERE id = 1 FOR SHARE` and throws
+`ConflictError("RM Issuance nonaktif karena FG Forecast aktif", "RM_ISSUANCE_DISABLED")` when
+the row is missing or the value is not `false`.
 
-- Save: called inside the existing Serializable transaction, so a concurrent settings save
-  either commits first (the save then fails with 409) or conflicts (P2034 → the existing 409).
-- Lock: called inside a transaction with the `updateMany`.
-- Import preview and execute: called before the cache write and before the enqueue.
-- Import worker: called inside the worker transaction before the upsert; a failure fails the job
-  with `RM_ISSUANCE_DISABLED` and writes no row (AC10).
+| Path | Where the gate runs | Result of a concurrent toggle |
+|---|---|---|
+| Save (`PUT /`) | first statement of the existing transaction | the settings `UPDATE` waits for the save, or the save waits and then reads the new value (or gets P2034 → existing 409) |
+| Lock (`POST /lock`) | first statement of a new transaction around `updateMany` | same |
+| Import preview, execute | plain read, no lock (no row is written) | the worker decides |
+| Import worker | first statement of ONE transaction that runs every chunk (max 5,000 rows) | all rows or none |
+
+A worker rejection throws BullMQ `UnrecoverableError` (no retry). The status endpoint maps it to
+`failedReason: "RM_ISSUANCE_DISABLED"`.
 
 ## Settings change
 
 The settings save stays as it is: it writes the row and one history row, and nothing else
-(BR12). The web refreshes the bootstrap `/api/auth/me` after a successful save, so the sidebar
-and RM Issuance pages follow the new mode in the admin's session. Other sessions follow on their
-next bootstrap. RM Issuance list queries are invalidated with the same save.
+(BR12). Its `UPDATE` takes the row lock that the write gate shares.
+
+The web, after a successful save:
+1. fetches `GET /api/auth/me` fresh (no cached value);
+2. hydrates the flag through the same session guard as the shell bootstrap (`auth.shell.ts:87-96`);
+3. invalidates the RM Issuance list and rekap queries.
+
+A failed refetch keeps the old flag. Other sessions follow on their next bootstrap. A stale tab
+that gets 409 `RM_ISSUANCE_DISABLED` refetches the flag and shows the info page.
 
 ## Rollout (user-run, D4)
 

@@ -1,22 +1,44 @@
 # Issuance mode — API
 
-Status: planned ([2026-11-30-issuance-forecast-eligibility](../../plans/2026-11-30-issuance-forecast-eligibility.md))
+Status: planned ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
 
-No new endpoint. Every change is additive to an existing response or adds a rejection.
+No new endpoint. Every change is additive to an existing response, or adds a rejection. Paths
+checked against `inventory/issuance/rm/issuance.route.ts`, `inventory/issuance/rm/import/import.route.ts`,
+`forecast/rm/rm-forecast.route.ts`, `forecast/rm/run/run.route.ts`, and `modules/auth/auth.route.ts:23`.
 
-## Changed endpoints
+## Auth
 
-| Method and path | Change | Permission | Rules |
-|---|---|---|---|
-| `GET /api/auth/me` | Response adds `account.features.rm_issuance_enabled: boolean` = `fg_forecast_active !== true`; a missing settings row gives `false` | authenticated (self-service) | BR5 |
-| `GET /api/app/inventory/issuance/rm` (list), `GET /rekap`, `GET /export`, `GET /rekap/export`, `POST /report/print`, `POST /report/csv`, `POST /rekap/report/print`, `POST /rekap/report/csv` | Eligible RM = `deleted_at IS NULL`, both modes; `is_others` no longer filters | `inventory:rm-issuance:read` / `:export` | BR1, BR3 |
-| `PUT /api/app/inventory/issuance/rm` (bulk save) | Inactive: accepts any non-deleted RM. Active: 409 `RM_ISSUANCE_DISABLED` | `inventory:rm-issuance:write` | BR2, BR3 |
-| `POST /api/app/inventory/issuance/rm/lock` | Active: 409 `RM_ISSUANCE_DISABLED` (lock and unlock) | `inventory:rm-issuance:lock` | BR3 |
-| `POST /api/app/inventory/issuance/rm/import/preview`, `POST /api/app/inventory/issuance/rm/import/execute` | Inactive: any non-deleted RM barcode is valid. Active: 409 `RM_ISSUANCE_DISABLED` | `inventory:rm-issuance:import` | BR2, BR3 |
-| `GET /api/app/forecast/rm`, `GET /api/app/forecast/rm/:rm_slug`, report and CSV | `sales_history[]` items add `rm_issuance: number` and `bom_usage: number`; `actual_sales = rm_issuance + bom_usage`. Report and CSV keep `actual_sales` only | `forecast:rm:read` | BR8–BR11 |
-| RM run (`forecast/rm/run`, queued) | Usage per BR8 (inactive) or BOM only (active); no request change | existing | BR9, BR11, BR13 |
+| Method and path | Change | Permission | Consumer | Rules |
+|---|---|---|---|---|
+| `GET /api/auth/me` | `account.features.rm_issuance_enabled: boolean` = `fg_forecast_active === false`; no settings row → `false` | authenticated | shell bootstrap, settings save refetch | BR5 |
 
-Paths checked against `inventory/issuance/rm/issuance.route.ts`, `rm/import/import.route.ts`, `forecast/rm/rm-forecast.route.ts`, and `auth/auth.route.ts:23`.
+Login and refresh responses do not carry the flag; the web reads it only from `/api/auth/me`.
+
+## RM Issuance (`/api/app/inventory/issuance/rm`)
+
+Eligible RM in both modes: `deleted_at IS NULL`. `is_others` never filters.
+
+| Method and path | Change | Permission | Consumer | Rules |
+|---|---|---|---|---|
+| `GET /` (list) | eligible RM; `search` matches the name (contains) or the barcode (prefix) | `inventory:rm-issuance:read` | list page, RM picker | BR1, AC29 |
+| `GET /rekap` | eligible RM; same `search` | `inventory:rm-issuance:read` | rekap page | BR1 |
+| `GET /export`, `GET /rekap/export` | eligible RM; format unchanged (BARCODE, QTY) | `inventory:rm-issuance:export` | legacy service export (compatibility only) | BR1 |
+| `POST /report/print`, `/report/csv`, `/rekap/report/print`, `/rekap/report/csv` | eligible RM; format unchanged | `inventory:rm-issuance:export` | print and CSV buttons | BR1 |
+| `PUT /` (bulk save) | inactive: any eligible RM; active: 409 `RM_ISSUANCE_DISABLED` | `inventory:rm-issuance:write` | dialog Catat | BR2, BR3 |
+| `POST /lock` (`action` lock \| unlock) | active: 409 `RM_ISSUANCE_DISABLED` | `inventory:rm-issuance:lock` | dialog Kunci | BR2, BR3 |
+| `POST /import/preview` | inactive: any eligible barcode is valid; active: 409 | `inventory:rm-issuance:import` | import page | BR2, BR3 |
+| `POST /import/execute` | active: 409 | `inventory:rm-issuance:import` | import page | BR3 |
+| `GET /import/status/:import_id` | a mode rejection in the worker gives `state: "failed"`, `failedReason: "RM_ISSUANCE_DISABLED"` (other failures keep `IMPORT_FAILED`) | `inventory:rm-issuance:import` | import progress panel | BR3 |
+
+## Forecast RM
+
+| Method and path | Change | Permission | Consumer | Rules |
+|---|---|---|---|---|
+| `GET /api/app/forecast/rm` | `sales_history[]` items add `rm_issuance`, `bom_usage`; `actual_sales = rm_issuance + bom_usage`; active mode drops Others RM outside every BOM-eligible recipe (also with `is_others=true`) | `forecast:rm:read` | Forecast RM list | BR8–BR11 |
+| `GET /api/app/forecast/rm/:rm_slug` | same parts; active mode: an excluded Others RM → 404 | `forecast:rm:read` | detail fetch (`rm.service.ts`), compatibility | BR11 |
+| `POST /api/app/forecast/rm/report/print`, `/report/csv` | values from BR8; columns unchanged (total only) | `forecast:rm:read` | print and CSV buttons | BR10 |
+| `GET /api/app/forecast/rm/export` | legacy row-per-month CSV, format unchanged; it has no usage column | `forecast:rm:read` | compatibility only | BR10 |
+| RM run (`POST /api/app/forecast/rm/run`, status polling) | request unchanged; usage per mode; targeted run of an RM with anchor usage 0 → existing 400 "Tidak ada pemakaian RM…"; global run → skipped list | `forecast:rm:run` | Run dialog (inactive mode only) | BR9, BR11, BR13 |
 
 ## Error cases
 
@@ -27,11 +49,11 @@ Paths checked against `inventory/issuance/rm/issuance.route.ts`, `rm/import/impo
 | `PERIOD_NOT_CLOSED` | 400 | The period is the current month or later (unchanged, BR7) |
 | `ISSUANCE_LOCKED` | 409 | A locked row (unchanged) |
 
-`RM_NOT_FORECASTABLE` is no longer thrown: `is_others` no longer decides eligibility.
+`RM_NOT_FORECASTABLE` is no longer thrown.
 
 ## Contract changes
 
 | Schema (`@erp/shared`) | Change | Compatibility |
 |---|---|---|
-| `packages/shared/src/forecast/rm/rm-forecast.schema.ts` → `forecastRmSalesHistorySchema` | Add `rm_issuance`, `bom_usage` (numbers, required) | Additive for readers; the API and web ship together |
-| `packages/shared/src/auth/auth.schema.ts` | Add the `/api/auth/me` response schema part `features: { rm_issuance_enabled: boolean }`; the web `ResponseMeDTO` uses it instead of a local field | Additive |
+| `packages/shared/src/forecast/rm/rm-forecast.schema.ts` → `forecastRmSalesHistorySchema` | add `rm_issuance`, `bom_usage` (numbers, required) | additive for readers; the API and web ship together |
+| `packages/shared/src/auth/auth.schema.ts` | new `ResponseAuthMeSchema` with `account.features.rm_issuance_enabled`; the backend parses its `me` result with it; the web `ResponseMeDTO` comes from it instead of `features/auth/auth.schema.ts:43` | additive |
