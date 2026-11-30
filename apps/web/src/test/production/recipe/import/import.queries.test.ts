@@ -2,7 +2,8 @@ import { skipToken } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/api";
 import { ResponseProductionRecipeImportStatusSchema } from "@erp/shared/production/recipe/import/import.schema";
-import { importStatusPollInterval, productionRecipeImportQueries } from "@/features/production/recipe/import/import.queries";
+import { productionRecipeImportQueries } from "@/features/production/recipe/import/import.queries";
+import { importStatusPollInterval } from "@/lib/import-status-poll";
 
 const IMPORT_ID = "11111111-1111-4111-8111-111111111111";
 

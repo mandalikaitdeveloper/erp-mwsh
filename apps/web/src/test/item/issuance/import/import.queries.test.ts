@@ -8,8 +8,9 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 
 import { ApiClientError, apiFetch } from "@/lib/api";
 import {
-  ITEM_ISSUANCE_IMPORT_KEY, itemIssuanceImportQueries, statusPollInterval,
+  ITEM_ISSUANCE_IMPORT_KEY, itemIssuanceImportQueries,
 } from "@/features/item/issuance/import/import.queries";
+import { importStatusPollInterval } from "@/lib/import-status-poll";
 import { ITEM_ISSUANCE_KEY } from "@/features/item/issuance/issuance.queries";
 import { IMPORT_ID, statusOf } from "./fixtures";
 
@@ -45,26 +46,26 @@ describe("item issuance import query gate", () => {
   });
 });
 
-describe("statusPollInterval (polling stops at completed and failed)", () => {
+describe("importStatusPollInterval (polling stops at completed and failed)", () => {
   it("polls every 1000 ms while the job is queued or running", () => {
-    expect(statusPollInterval({ data: statusOf({ state: "queued" }), error: null })).toBe(1000);
-    expect(statusPollInterval({ data: statusOf({ state: "running" }), error: null })).toBe(1000);
-    expect(statusPollInterval({ data: undefined, error: null })).toBe(1000);
+    expect(importStatusPollInterval({ data: statusOf({ state: "queued" }), error: null })).toBe(1000);
+    expect(importStatusPollInterval({ data: statusOf({ state: "running" }), error: null })).toBe(1000);
+    expect(importStatusPollInterval({ data: undefined, error: null })).toBe(1000);
   });
 
   it("stops polling when the job is completed", () => {
-    expect(statusPollInterval({ data: statusOf({ state: "completed" }), error: null })).toBe(false);
+    expect(importStatusPollInterval({ data: statusOf({ state: "completed" }), error: null })).toBe(false);
   });
 
   it("stops polling when the job is failed", () => {
-    expect(statusPollInterval({ data: statusOf({ state: "failed", failed_reason: "Job gagal" }), error: null })).toBe(false);
+    expect(importStatusPollInterval({ data: statusOf({ state: "failed", failed_reason: "Job gagal" }), error: null })).toBe(false);
   });
 
   it.each([401, 403, 429])("stops polling after an ApiClientError %i", (status) => {
-    expect(statusPollInterval({ data: undefined, error: new ApiClientError(status, "x") })).toBe(false);
+    expect(importStatusPollInterval({ data: undefined, error: new ApiClientError(status, "x") })).toBe(false);
   });
 
   it("keeps polling after a 500 error, so a transient failure recovers", () => {
-    expect(statusPollInterval({ data: undefined, error: new ApiClientError(500, "x") })).toBe(1000);
+    expect(importStatusPollInterval({ data: undefined, error: new ApiClientError(500, "x") })).toBe(1000);
   });
 });
