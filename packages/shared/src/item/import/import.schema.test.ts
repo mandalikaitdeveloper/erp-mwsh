@@ -25,6 +25,20 @@ describe("item CSV description column (BR7, AC18)", () => {
   test("BR7: the ignored import headers are DESCRIPTION only", () => {
     expect([...ITEM_CSV_IGNORED_COLUMNS]).toEqual(["DESCRIPTION"]);
   });
+  test("BR7: the FG and RM row schemas hold only the template columns, no DESCRIPTION key", () => {
+    expect(Object.keys(ItemImportFgRowSchema.shape).sort()).toEqual([...ITEM_CSV_COLUMNS.FG].sort());
+    expect(Object.keys(ItemImportRmRowSchema.shape).sort()).toEqual([...ITEM_CSV_COLUMNS.RM].sort());
+    expect(Object.keys(ItemImportFgRowSchema.shape)).not.toContain("DESCRIPTION");
+    expect(Object.keys(ItemImportRmRowSchema.shape)).not.toContain("DESCRIPTION");
+  });
+  test("BR7: the strict row schemas refuse a row object with DESCRIPTION (the API drops the cell before the parse)", () => {
+    const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "" };
+    const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "" };
+    expect(ItemImportFgRowSchema.safeParse(fg).success).toBe(true);
+    expect(ItemImportRmRowSchema.safeParse(rm).success).toBe(true);
+    expect(ItemImportFgRowSchema.safeParse({ ...fg, DESCRIPTION: "x" }).success).toBe(false);
+    expect(ItemImportRmRowSchema.safeParse({ ...rm, DESCRIPTION: "x" }).success).toBe(false);
+  });
 });
 
 describe("item CSV required columns (BR5)", () => {
@@ -42,8 +56,8 @@ describe("item CSV required columns (BR5)", () => {
 });
 
 describe("item import rows", () => {
-  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "", DESCRIPTION: "" };
-  const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "discontinue", "MIN STOCK": "1.5", OTHERS: "TRUE", DESCRIPTION: "x" };
+  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "" };
+  const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "discontinue", "MIN STOCK": "1.5", OTHERS: "TRUE" };
   test("an FG row: blank status is ACTIVE, size is a number, gender is upper-cased", () => {
     expect(ItemImportFgRowSchema.parse(fg)).toMatchObject({ STATUS: "ACTIVE", SIZE: 30, GENDER: "MEN" });
   });
@@ -67,8 +81,8 @@ describe("item import rows", () => {
 });
 
 describe("item import purchase columns (S2B BR1, BR3, BR5, BR7)", () => {
-  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "", DESCRIPTION: "" };
-  const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "", DESCRIPTION: "" };
+  const fg = { SKU: "A1", NAME: "N", CATEGORY: "C", UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "men", OTHERS: "" };
+  const rm = { SKU: "R1", NAME: "N", CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "" };
   const withSupplier = (extra: Record<string, unknown>) => ({ ...rm, SUPPLIER: "KJ-01", ...extra });
   const messagesOf = (input: Record<string, unknown>): string[] => {
     const result = ItemImportRmRowSchema.safeParse(input);
@@ -240,11 +254,11 @@ describe("reversible CSV text marker (BR11, AB4)", () => {
       expect(decodeItemCsvText(value)).toBe(value);
     }
   });
-  test("the FG and RM rows decode NAME, CATEGORY, and DESCRIPTION", () => {
+  test("the FG and RM rows decode NAME and CATEGORY", () => {
     const marked = encodeItemCsvText("=SUM(A1)");
-    const fg = { SKU: "A1", NAME: marked, CATEGORY: encodeItemCsvText("@c"), UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "MEN", OTHERS: "", DESCRIPTION: encodeItemCsvText("-d") };
-    expect(ItemImportFgRowSchema.parse(fg)).toMatchObject({ NAME: "=SUM(A1)", CATEGORY: "@c", DESCRIPTION: "-d" });
-    const rm = { SKU: "R1", NAME: marked, CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "", DESCRIPTION: "" };
+    const fg = { SKU: "A1", NAME: marked, CATEGORY: encodeItemCsvText("@c"), UNIT: "Pcs", STATUS: "", SIZE: "30", GENDER: "MEN", OTHERS: "" };
+    expect(ItemImportFgRowSchema.parse(fg)).toMatchObject({ NAME: "=SUM(A1)", CATEGORY: "@c" });
+    const rm = { SKU: "R1", NAME: marked, CATEGORY: "C", UNIT: "Gram", STATUS: "", "MIN STOCK": "", OTHERS: "" };
     expect(ItemImportRmRowSchema.parse(rm)).toMatchObject({ NAME: "=SUM(A1)" });
   });
 });

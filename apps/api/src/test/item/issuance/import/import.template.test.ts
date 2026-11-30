@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -149,49 +150,95 @@ describe.each(["FG", "RM"] as const)("%s template: access and input (AC37, AB1, 
 });
 
 describe("row cap (AB3, S18)", () => {
-    const liveFgCount = () => prisma.item.count({ where: { type: "FG", deleted_at: null } });
+    // The Prisma client proxy ignores spyOn on a delegate; replace the property in this test only (L204).
+    type Calls = string[];
+    const stubItemReads = (count: number, calls: Calls, takes: Array<number | undefined>) => {
+        const item = prisma.item as unknown as { count: unknown; findMany: unknown };
+        const originalCount = item.count;
+        const originalFindMany = item.findMany;
+        item.count = async () => {
+            calls.push("count");
+            return count;
+        };
+        item.findMany = (args: { take?: number }) => {
+            calls.push("findMany");
+            takes.push(args.take);
+            return (originalFindMany as (a: unknown) => unknown)(args);
+        };
+        return () => {
+            item.count = originalCount;
+            item.findMany = originalFindMany;
+        };
+    };
 
-    test("exactly the cap sends the file with that many rows", async () => {
-        await seedFg(`${PREFIX}A-1`);
-        const cap = await liveFgCount();
+    test("50,001 eligible items answer 400 with a filter hint, read no row, and build no file", async () => {
+        const calls: Calls = [];
+        const restore = stubItemReads(REPORT_MAX_ROWS + 1, calls, []);
+        try {
+            const error = await buildImportTemplate("FG", "single").then(
+                () => null,
+                (thrown: unknown) => thrown as { statusCode: number; message: string },
+            );
 
-        const lines = linesOf((await buildImportTemplate("FG", "single", cap)).toString("utf8"));
-
-        expect(lines).toHaveLength(cap + 1);
-        expect(lines[0]).toBe("SKU,QTY");
+            expect(error?.statusCode).toBe(400);
+            expect(error?.message).toBe("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+            expect(calls).toEqual(["count"]);
+        } finally {
+            restore();
+        }
     });
 
-    test("cap + 1 rows answer 422 and build no file", async () => {
-        await seedFg(`${PREFIX}A-1`);
-        await seedFg(`${PREFIX}A-2`);
-        const cap = (await liveFgCount()) - 1;
+    test("the route answers 400 and sends no file for 50,001 eligible items", async () => {
+        const restore = stubItemReads(REPORT_MAX_ROWS + 1, [], []);
+        try {
+            const res = await download("FG", "?mode=single", tokens.fgImport!);
 
-        const error = await buildImportTemplate("FG", "single", cap).then(
-            () => null,
-            (thrown: unknown) => thrown as { statusCode: number; message: string },
-        );
-
-        expect(error?.statusCode).toBe(422);
-        expect(error?.message).toBe("Item terlalu banyak untuk satu template. Hubungi admin.");
+            expect(res.status).toBe(400);
+            expect(res.headers.get("content-type") ?? "").not.toContain("text/csv");
+        } finally {
+            restore();
+        }
     });
 
-    test("the item query reads at most cap + 1 rows", async () => {
+    test("exactly 50,000 eligible items pass the cap; the count runs before the row read, which takes the cap", async () => {
         await seedFg(`${PREFIX}A-1`);
-        await seedFg(`${PREFIX}A-2`);
-        await seedFg(`${PREFIX}A-3`);
-        const queries: Array<{ take?: number }> = [];
-        const original = prisma.item.findMany.bind(prisma.item);
-        (prisma.item as { findMany: unknown }).findMany = (args: { take?: number }) => {
-            queries.push(args);
-            return (original as (a: unknown) => unknown)(args);
+        const calls: Calls = [];
+        const takes: Array<number | undefined> = [];
+        const restore = stubItemReads(REPORT_MAX_ROWS, calls, takes);
+        try {
+            const res = await download("FG", "?mode=single", tokens.fgImport!);
+
+            expect(res.status).toBe(200);
+            expect(calls).toEqual(["count", "findMany"]);
+            expect(takes).toEqual([REPORT_MAX_ROWS]);
+        } finally {
+            restore();
+        }
+    });
+
+    test("the count uses the same where as the row read", async () => {
+        const wheres: unknown[] = [];
+        const item = prisma.item as unknown as { count: unknown; findMany: unknown };
+        const originalCount = item.count;
+        const originalFindMany = item.findMany;
+        item.count = async (args: { where: unknown }) => {
+            wheres.push(args.where);
+            return 0;
+        };
+        item.findMany = (args: { where: unknown }) => {
+            wheres.push(args.where);
+            return (originalFindMany as (a: unknown) => unknown)(args);
         };
         try {
-            await buildImportTemplate("FG", "single", 1).catch(() => null);
+            await buildImportTemplate("RM", "single");
         } finally {
-            (prisma.item as { findMany: unknown }).findMany = original;
+            item.count = originalCount;
+            item.findMany = originalFindMany;
         }
 
-        expect(queries.map((query) => query.take)).toEqual([2]);
+        expect(wheres).toHaveLength(2);
+        expect(wheres[0]).toEqual(wheres[1]);
+        expect(wheres[0]).toEqual({ type: "RM", deleted_at: null, is_others: true });
     });
 });
 

@@ -1,7 +1,8 @@
 import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
 import prisma from "../../../../../config/prisma.js";
 import { ParseCSV } from "../../../../../lib/csv.js";
-import { BadRequestError, NotFoundError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
+import { assertReportSize } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import { escapeCell } from "../../shared/item-report.shared.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
@@ -302,25 +303,20 @@ export const getStatus = async (type: ItemTypeValue, importId: string, requester
 };
 
 // BR13, S18: the template lists one row per eligible item of the type (issuance BR3), sorted by SKU, with empty
-// quantity cells. The query reads at most cap + 1 rows; more than the cap answers 422 before any CSV is built.
+// quantity cells. The count runs first: more than REPORT_MAX_ROWS answers 400 before any row is read (S18).
 // A read: no activity log (A04). Cells pass through the issuance CSV escape (AB4); the BOM is the escape (L187).
 export const buildImportTemplate = async (
     type: ItemTypeValue,
     mode: QueryItemIssuanceImportTemplateDTO["mode"],
-    cap: number = REPORT_MAX_ROWS,
 ): Promise<Buffer> => {
+    const where = { type, deleted_at: null, ...(type === "RM" && { is_others: true }) };
+    assertReportSize(await prisma.item.count({ where }));
     const [items, channels] = await Promise.all([
-        prisma.item.findMany({
-            where: { type, deleted_at: null, ...(type === "RM" && { is_others: true }) },
-            select: { sku: true },
-            orderBy: { sku: "asc" },
-            take: cap + 1,
-        }),
+        prisma.item.findMany({ where, select: { sku: true }, orderBy: { sku: "asc" }, take: REPORT_MAX_ROWS }),
         mode === "multi"
             ? prisma.issuanceChannel.findMany({ where: { is_active: true }, select: { code: true }, orderBy: [{ code: "asc" }, { id: "asc" }] })
             : Promise.resolve([]),
     ]);
-    if (items.length > cap) throw new ValidationError("Item terlalu banyak untuk satu template. Hubungi admin.");
     const quantityColumns = mode === "multi" ? channels.map((channel) => channel.code) : ["QTY"];
     const lines = [
         ["SKU", ...quantityColumns].map(escapeCell).join(","),
