@@ -18,6 +18,7 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
     hasAny: (keys: string[]) => keys.some(key => permissionState.permissions.has(key)),
     hasAll: (keys: string[]) => keys.every(key => permissionState.permissions.has(key)),
 }) }));
+vi.mock("@/features/auth/use.auth", () => ({ useRmIssuanceEnabled: () => true }));
 vi.mock("@/features/inventory/rm/rm.service", () => ({
     update: (...args: unknown[]) => updateMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
