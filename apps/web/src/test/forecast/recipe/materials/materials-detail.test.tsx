@@ -12,6 +12,19 @@ class ResizeObserverMock {
 }
 globalThis.ResizeObserver = ResizeObserverMock;
 
+const TABBABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]";
+/** Presses Tab (bounded) until `target` has focus; fails when `target` is not in the tab order (tabIndex -1). */
+async function tabTo(target: HTMLElement) {
+  const order = () => Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter((element) => element.tabIndex >= 0);
+  expect(order()).toContain(target);
+  for (let press = 0; press < 80 && document.activeElement !== target; press += 1) {
+      const stops = order();
+      const next = stops[(stops.indexOf(document.activeElement as HTMLElement) + 1) % stops.length];
+      await act(async () => { next.focus(); });
+  }
+  expect(document.activeElement).toBe(target);
+}
+
 const fixture: ResponseRecipeMaterialDTO = {
   material: { slug: "rm-a", barcode: "RM-A", name: "Material A", unit: "pcs" },
   period: { start_month: 10, start_year: 2026, horizon: 1 },
@@ -71,19 +84,31 @@ describe("BOM material decisions", () => {
     expect(screen.getByText("-160")).toBeTruthy();
     expect(screen.queryByText("Stok mencukupi")).toBeNull();
   });
-  it("AC13 T5: the Total kebutuhan hint opens by keyboard and states the Model case, the BOM conversion, and FG Others", async () => {
+  it("AC13 T5: the Total kebutuhan hint is in the tab order and states the FORECAST text in full", async () => {
     render(<MaterialSummary data={{ ...fixture, complete: true, safety_source: "FORECAST" }} />);
     const trigger = screen.getByRole("button", { name: "Rumus total kebutuhan" });
-    await act(async () => { trigger.focus(); });
-    expect(document.activeElement).toBe(trigger);
+    await tabTo(trigger);
     const text = (await screen.findByRole("tooltip")).textContent ?? "";
-    expect(text).toContain("Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material.");
-    expect(text).toContain("Safety Stock memakai Safety Stock FC × BOM.");
-    expect(text).toContain("FG Model di bulan pertama run memakai bagian safety M1 yang dibulatkan ke unit FG, lalu × BOM.");
-    expect(text).toContain("FG Others memberi 0.");
-    expect(text).not.toContain("(Safety Stock FC × BOM)");
+    expect(text).toBe(
+      "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. "
+      + "Safety Stock memakai Safety Stock FC × BOM. "
+      + "FG Model di bulan pertama run memakai bagian safety M1 yang dibulatkan ke unit FG, lalu × BOM. "
+      + "FG Others memberi 0.",
+    );
     expect(text).not.toContain("tidak ditambahkan lagi");
     expect(text).not.toContain("tidak menambahkannya lagi");
+    await act(async () => { trigger.blur(); });
+  });
+  it("AC13 T5: the Total kebutuhan hint states the AVG_SALES text in full with the window of 7 months", async () => {
+    render(<MaterialSummary data={{ ...fixture, complete: true, safety_source: "AVG_SALES", safety_window_months: 7 }} />);
+    const trigger = screen.getByRole("button", { name: "Rumus total kebutuhan" });
+    await tabTo(trigger);
+    const text = (await screen.findByRole("tooltip")).textContent ?? "";
+    expect(text).toBe(
+      "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. "
+      + "Safety Stock memakai rata-rata pengeluaran FG 7 bulan terakhir × %Safety FG ÷ 100 × BOM.",
+    );
+    expect(text).toContain("7 bulan");
     await act(async () => { trigger.blur(); });
   });
 });

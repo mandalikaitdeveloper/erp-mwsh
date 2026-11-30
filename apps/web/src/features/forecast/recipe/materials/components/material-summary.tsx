@@ -1,5 +1,6 @@
 import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
 import { AlertCircle, CheckCircle2, Database, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -9,7 +10,7 @@ import { bomSafetySummary } from "../../bom-safety-text";
 
 function FormulaHint({ label, children }: { label: string; children: string }) {
   return <Tooltip>
-    <TooltipTrigger asChild><button type="button" aria-label={`Rumus ${label}`} className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Info className="size-3.5" aria-hidden /></button></TooltipTrigger>
+    <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label={`Rumus ${label}`} className="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-transparent hover:text-primary"><Info className="size-3.5" aria-hidden /></Button></TooltipTrigger>
     <TooltipContent variant="light" className="p-3">{children}</TooltipContent>
   </Tooltip>;
 }

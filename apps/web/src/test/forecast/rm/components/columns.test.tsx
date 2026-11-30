@@ -388,31 +388,37 @@ test("regular RM displays one Safety Stock; the outlet and total columns are gon
     expect(screen.queryByText("Total Safety Stock")).toBeNull();
 });
 
-const T1_STATEMENTS = [
-    "Kontribusi resep",
-    "FG Forecast aktif",
-    "FG selain FG Others",
-    "tidak dihitung sebagai anggota grup anchor",
-    "Base M1 dikali jumlah % Safety sistem dan % Safety manual",
-    "minimal 0",
-    "pada bulan pertama run",
-    "Tanpa baris Safety Stock FC, bagian ini 0",
-    "Final M1 FG dikurangi bagian itu",
-    "dibulatkan ke unit FG, menjadi safety FG",
-    "Pada bulan lain, safety FG memakai Safety Stock FC bulan itu",
-    "Kasus lain memakai aturan yang sudah ada",
-    "sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok",
-];
+const T1_SENTENCES = [
+    "Aturan ini berlaku saat FG Forecast aktif untuk FG Model biasa, yaitu FG selain FG Others yang tidak dihitung sebagai anggota grup anchor.",
+    "Bagian safety M1 adalah Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0, pada bulan pertama run.",
+    "Tanpa baris Safety Stock FC, bagian ini 0.",
+    "Kebutuhan M1 bahan memakai Final M1 FG dikurangi bagian itu, minimal 0.",
+    "Bagian itu, dibulatkan ke unit FG, menjadi safety FG.",
+    "Pada bulan lain, safety FG memakai Safety Stock FC bulan itu.",
+    "Kasus lain memakai aturan yang sudah ada.",
+    "Bahan anchor juga menambah sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok.",
+]
+const TABBABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]";
+/** Presses Tab (bounded) until `target` has focus; fails when `target` is not in the tab order (tabIndex -1). */
+async function tabTo(target: HTMLElement) {
+    const order = () => Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter((element) => element.tabIndex >= 0);
+    expect(order()).toContain(target);
+    for (let press = 0; press < 80 && document.activeElement !== target; press += 1) {
+        const stops = order();
+        const next = stops[(stops.indexOf(document.activeElement as HTMLElement) + 1) % stops.length];
+        await act(async () => { next.focus(); });
+    }
+    expect(document.activeElement).toBe(target);
+}
 
-test("AC13 T1: the Master RM Safety Stock hint opens by keyboard and states the Model rule", async () => {
+test("AC13 T1: the Master RM Safety Stock hint is in the tab order and states the Model rule in full sentences", async () => {
     render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive /></QueryClientProvider>);
     const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock" });
-    await act(async () => { trigger.focus(); });
-    expect(document.activeElement).toBe(trigger);
+    await tabTo(trigger);
     const tooltip = await screen.findByRole("tooltip");
     const text = tooltip.textContent ?? "";
     expect(within(tooltip).getByText("Kontribusi resep = Σ (safety FG × resep BOM)")).toBeTruthy();
-    for (const statement of T1_STATEMENTS) expect(text).toContain(statement);
+    for (const sentence of T1_SENTENCES) expect(text).toContain(sentence);
     expect(text).not.toContain("tidak ditambahkan lagi");
     expect(text).not.toContain("tidak menambahkannya lagi");
     await act(async () => { trigger.blur(); });
