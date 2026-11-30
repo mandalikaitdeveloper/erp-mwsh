@@ -5,9 +5,14 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "../../integration/integration.fixture.js";
 import { rawStockDocument, stockLine } from "../../integration/stock-document/stock-document.fixture.js";
+import {
+    cleanupReceiptFixtures, seedLegacyReceipt, seedOrderedPo,
+} from "../../purchase/receipt/receipt.fixtures.js";
+import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { cleanupQcIncoming } from "../../qc/incoming/incoming.fixture.js";
 import { seedCountedLot } from "../../qc/qc-flow.fixture.js";
 import { flushRedis } from "../../setup.js";
+import type { RequestUser } from "../../../types/index.js";
 import {
     ACTOR, cleanupItemStock, get, monthDate, monthKey, newItem, newWarehouse, post, postStock, query, tokenWith,
 } from "./stock.fixture.js";
@@ -31,6 +36,8 @@ const ITEM_FG_WRITE = "warehouse:item-stock:fg:write";
 const ITEM_RM_WRITE = "warehouse:item-stock:rm:write";
 const ITEM_FG_READ = "warehouse:item-stock:fg:read";
 const WAREHOUSE_EXACT = ["warehouse:read", "warehouse:update", "outlet:update"];
+// The receipt service checks the actor only for the supplier permission; a system actor passes it (as receipt.service.test.ts).
+const SYSTEM_ACTOR: RequestUser = { id: "test", role: "system", perms: [], email: ACTOR, is_system: true };
 
 type ApiBody = { data?: unknown; code?: string; message?: string };
 type OutletStockBody = { data: { items: Array<{ fg_code: string; qty: number }> } };
@@ -121,7 +128,9 @@ async function cleanup(): Promise<void> {
     const warehouses = await prisma.warehouse.findMany({ where: { slug: { startsWith: P } }, select: { id: true } });
     const outlets = await prisma.outlet.findMany({ where: { slug: { startsWith: P } }, select: { id: true } });
     await cleanupQcIncoming();
+    await cleanupReceiptFixtures();
     await cleanupIntegrationClients();
+    await prisma.outletWarehouse.deleteMany({ where: { outlet: { slug: { startsWith: P } } } });
     await prisma.stockMovement.deleteMany({
         where: { OR: [{ entity_id: { in: fgs.map((row) => row.id) } }, { location_id: { in: [...warehouses, ...outlets].map((row) => row.id) } }] },
     });
@@ -170,6 +179,33 @@ describe("AC22: item stock and old FG stock keep separate balances (BR21, BR30, 
         await seedCountedLot({ qty: 10, good: 6, reject: 2 });
 
         expect(await oldMovements()).toBeGreaterThan(oldBefore);
+        expect(await itemTotals()).toEqual(itemsBefore);
+    });
+
+    test("a PO receipt refused after the QC cutover and a legacy receipt with its reversal leave item stock unchanged (AC22)", async () => {
+        const po = await seedOrderedPo({ version: 1, ordered_quantities: [50] });
+        const itemsBefore = await itemTotals();
+        const oldBefore = await oldMovements();
+
+        await expect(receiptService.createReceiptWithReplayInfo(po.po_slug, {
+            expected_version: po.version,
+            idempotency_key: randomUUID(),
+            receipt_date: new Date(),
+            items: [{ po_item_slug: po.po_item_slugs[0]!, qty: 5 }],
+        }, ACTOR, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "QC_RECEIPT_REQUIRED" });
+        expect(await itemTotals()).toEqual(itemsBefore);
+        expect(await oldMovements()).toBe(oldBefore);
+
+        const receipt = await seedLegacyReceipt(po, [{ item_index: 0, qty: 40 }]);
+        expect(await oldMovements()).toBe(oldBefore + 1);
+        await receiptService.reverseReceiptWithReplayInfo(receipt.receipt_slug, {
+            expected_version: receipt.po_version,
+            idempotency_key: randomUUID(),
+            receipt_item_slug: receipt.items[0]!.slug,
+            reason: "ISO koreksi penerimaan",
+        }, ACTOR, SYSTEM_ACTOR);
+
+        expect(await oldMovements()).toBe(oldBefore + 2);
         expect(await itemTotals()).toEqual(itemsBefore);
     });
 });
@@ -279,7 +315,8 @@ describe("AC18, AC19: the outlet stock read and the integration posting use the 
 
     test("AC19: the outlet read shows old 12, and an item adjust at a Warehouse leaves it at 12", async () => {
         const baseline = await readOutlet();
-        const itemId = await newItem("FG", `${P}OUT-ITEM`, "ISO Item Outlet");
+        // The item shares the code of the outlet's old FG: a code link between the stocks would move the outlet read.
+        const itemId = await newItem("FG", OUT_FG, "ISO Item Outlet");
 
         const res = await post(`${ITEM}/fg/adjust`, itemBody(itemId, SBY, "IN", 3), await tokenWith([ITEM_FG_WRITE]));
         const after = await readOutlet();
@@ -326,8 +363,10 @@ describe("AB15: an old stock id never reaches item stock", () => {
         expect(ResponseItemStockSchema.parse((await res.json()).data).items).toHaveLength(0);
     });
 
-    test("the item FG adjust answers 404 for an old FG id and changes no balance", async () => {
-        const oldId = await oldFg(`${P}OLD-SPOOF`);
+    test("the item FG adjust answers 404 for an old FG id, even when an item has its code, and changes no balance", async () => {
+        const code = `${P}OLD-SPOOF`;
+        const oldId = await oldFg(code);
+        await newItem("FG", code, "ISO Spoof");
         const before = await itemTotals();
 
         const res = await post(`${ITEM}/fg/adjust`, itemBody(oldId, SBY, "IN", 1), await tokenWith([ITEM_FG_WRITE]));
