@@ -90,11 +90,14 @@ function settingResponse(row: {
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: Prisma.Decimal | null;
     auto_switch_margin: Prisma.Decimal;
+    model_decisions_since?: Date;
     updated_by: string | null;
     updated_at: Date;
 }): ResponseForecastSettingDTO {
+    // model_decisions_since is internal: only the RM run reads it (BR3). It is not in the contract.
+    const { model_decisions_since: _internal, ...visible } = row;
     return {
-        ...row,
+        ...visible,
         outlet_service_level: Number(row.outlet_service_level),
         auto_mape_threshold: asNumber(row.auto_mape_threshold),
         auto_switch_margin: Number(row.auto_switch_margin),
@@ -211,6 +214,10 @@ export async function updateGlobalSettings(
                 warehouse_safety_stock_percentage: parsed.warehouse_safety_stock_percentage,
                 auto_selection_metric: metric,
                 auto_mape_threshold: mapeThreshold,
+                // An absent margin keeps the stored value (BR8, AC25).
+                ...(parsed.auto_switch_margin === undefined
+                    ? {}
+                    : { auto_switch_margin: parsed.auto_switch_margin }),
                 updated_by: actorEmail,
             },
         });
@@ -225,6 +232,7 @@ export async function updateGlobalSettings(
             warehouse_safety_stock_percentage: before.warehouse_safety_stock_percentage,
             auto_selection_metric: before.auto_selection_metric,
             auto_mape_threshold: asNumber(before.auto_mape_threshold),
+            auto_switch_margin: Number(before.auto_switch_margin),
         });
         const afterSnapshot = snapshotValid({
             kind: "SETTINGS",
@@ -237,6 +245,7 @@ export async function updateGlobalSettings(
             warehouse_safety_stock_percentage: after.warehouse_safety_stock_percentage,
             auto_selection_metric: after.auto_selection_metric,
             auto_mape_threshold: asNumber(after.auto_mape_threshold),
+            auto_switch_margin: Number(after.auto_switch_margin),
         });
         if (JSON.stringify(beforeSnapshot) !== JSON.stringify(afterSnapshot))
             await tx.forecastConfigHistory.create({

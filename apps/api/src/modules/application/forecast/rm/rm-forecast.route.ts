@@ -6,6 +6,7 @@ import { reportPrintHandler, reportCsvHandler } from "./rm-forecast.controller.j
 import { Hono } from "hono";
 import { ParamRmWorkOrderHistorySchema, QueryRmWorkOrderHistorySchema, RequestRmWorkOrderSaveSchema, QueryRmWorkOrderResetSchema } from "@erp/shared/forecast/rm/work-order.schema";
 import { listHistoryHandler } from "./history/history.controller.js";
+import { listModelHistoryHandler } from "./model-history/model-history.controller.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
 import {
@@ -242,6 +243,13 @@ rmForecastRoute.get(
     validate("param", ParamRmWorkOrderHistorySchema, 400),
     validate("query", QueryRmWorkOrderHistorySchema, 400),
     listHistoryHandler,
+);
+
+rmForecastRoute.get(
+    "/:rm_slug/model-history",
+    requirePerm("forecast:rm:read"),
+    validate("param", ParamForecastRmSchema),
+    listModelHistoryHandler,
 );
 
 rmForecastRoute.get(

@@ -258,7 +258,12 @@ describe("golden fixture shape check", () => {
     test("the real folder holds only JSON sets and their runners", () => {
         const files = readdirSync(GOLDEN_DIR).sort();
 
-        expect(files).toEqual(["model-safety-stock.golden.test.ts", "model-safety-stock.json"]);
+        expect(files).toEqual([
+            "model-safety-stock.golden.test.ts",
+            "model-safety-stock.json",
+            "model-switch-margin.golden.test.ts",
+            "model-switch-margin.json",
+        ]);
         expect(JSON.parse(readFileSync(join(GOLDEN_DIR, "model-safety-stock.json"), "utf8")).cases.length).toBeGreaterThan(0);
     });
 });

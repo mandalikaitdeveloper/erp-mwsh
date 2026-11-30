@@ -18,7 +18,10 @@ import {
     QueryForecastFgOptionSchema,
     ResponseForecastFgOptionSchema,
 } from "@erp/shared/forecast/settings/fg-option.schema";
-import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
+import {
+    FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
+    ResponseForecastSettingSchema,
+} from "@erp/shared/forecast/settings/settings.schema";
 import {
     QueryForecastHistorySchema,
     ResponseForecastHistorySchema,
@@ -84,6 +87,8 @@ async function cleanup(): Promise<void> {
             use_lead_time: false,
             sales_history_months: 3,
             safety_window_months: 4,
+            // The RM run tests of the same worker read the margin: restore the migration default (BR8).
+            auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
             updated_by: null,
         },
     });
@@ -440,6 +445,74 @@ describe("forecast settings global routes", () => {
 
         expect((await put({ warehouse_safety_stock_percentage: 0 })).status).toBe(200);
         expect(await stored()).toBe(0);
+    });
+
+    describe("auto switch margin (BR8)", () => {
+        const rmModeBody = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4, fg_forecast_active: false };
+        const put = (extra: object, token = settingsToken) =>
+            app.request(BASE, { method: "PUT", headers: json(token), body: JSON.stringify({ ...rmModeBody, ...extra }) });
+        const storedMargin = async () =>
+            Number((await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 }, select: { auto_switch_margin: true } })).auto_switch_margin);
+        const setStoredMargin = async (value: number) => {
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { auto_switch_margin: value } });
+        };
+
+        test("AC25: PUT saves and returns the margin, a body without it keeps the stored margin, and GET returns it", async () => {
+            const saved = await put({ auto_switch_margin: 7 });
+            expect(saved.status).toBe(200);
+            expect(successEnvelope(ResponseForecastSettingSchema).parse(await saved.json()).data.auto_switch_margin).toBe(7);
+            expect(await storedMargin()).toBe(7);
+
+            const withoutMargin = await put({ use_lead_time: true });
+            expect(withoutMargin.status).toBe(200);
+            expect(successEnvelope(ResponseForecastSettingSchema).parse(await withoutMargin.json()).data.auto_switch_margin).toBe(7);
+            expect(await storedMargin()).toBe(7);
+
+            const read = await app.request(BASE, { headers: auth(readToken) });
+            expect(read.status).toBe(200);
+            expect(successEnvelope(ResponseForecastSettingSchema).parse(await read.json()).data.auto_switch_margin).toBe(7);
+
+            // The range limits are valid: 0 turns the rule off (BR8), 100 is the maximum.
+            for (const limit of [0, 100]) {
+                const response = await put({ auto_switch_margin: limit });
+                expect(response.status).toBe(200);
+                expect(await storedMargin()).toBe(limit);
+            }
+        });
+
+        test("GET and PUT leave the internal model_decisions_since out of the response", async () => {
+            const saved = await put({ auto_switch_margin: 5 });
+            const read = await app.request(BASE, { headers: auth(readToken) });
+
+            expect(saved.status).toBe(200);
+            expect(read.status).toBe(200);
+            expect(((await saved.json()) as { data: object }).data).not.toHaveProperty("model_decisions_since");
+            expect(((await read.json()) as { data: object }).data).not.toHaveProperty("model_decisions_since");
+        });
+
+        test("AC15/AB2: margin −1, above 100, or with 3 decimals answers 422 on the field and the stored margin stays", async () => {
+            await setStoredMargin(7);
+
+            for (const invalid of [-1, 100.01, 2.005, "5", null]) {
+                const response = await put({ auto_switch_margin: invalid });
+                expect(response.status).toBe(422);
+                const body = (await response.json()) as { code?: string; details?: Array<{ path?: unknown[] }> };
+                expect(body.code).toBe("VALIDATION_ERROR");
+                expect(body.details?.some((issue) => issue.path?.[0] === "auto_switch_margin")).toBe(true);
+            }
+
+            expect(await storedMargin()).toBe(7);
+        });
+
+        test("AB1: PUT with a new margin without forecast:settings answers 403 and the stored margin stays", async () => {
+            await setStoredMargin(7);
+
+            for (const token of [readToken, rmReadToken, noPermToken]) {
+                expect((await put({ auto_switch_margin: 9 }, token)).status).toBe(403);
+            }
+
+            expect(await storedMargin()).toBe(7);
+        });
     });
 });
 
