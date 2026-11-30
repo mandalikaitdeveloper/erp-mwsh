@@ -109,6 +109,7 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
 - Main executor (contract; solo: may also run `be`): `claude:sonnet` (user, 2026-11-30)
 - Parallel executors: `be = claude:haiku` (user, 2026-11-30, mid-run: "Deeseek ganti claude: haiku saja"; was `opencode:9inf/deepseek-v4.1-flash-1017`, stopped during T7 on rate limits, no commit; partial test edits saved to `/tmp/issuance-mode/deepseek-T7-partial.patch` and reverted); `fe = claude:sonnet` (user, 2026-11-30)
 - Code reviewer: `codex:gpt-6-luna` effort `medium`; fallback `antigravity:<gemini model>` (pick and probe in O3)
+- CODE review run shape (user, 2026-11-30): codex gpt-6-luna medium on the `cli` reviewer row (`codex exec -s read-only`), the diff split into slices of at most 5 related files, slices run in parallel through a runner script (`xargs -P`, L088); one review file per slice and round
 - Review cap: 5 (Full)
 - Finish: push + draft PR to `main` + CI check
 - GitHub tracking: `yes`
