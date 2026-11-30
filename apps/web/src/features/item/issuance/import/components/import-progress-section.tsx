@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { RM_IMPORT_CANCELLED_MESSAGE, RM_ISSUANCE_DISABLED_CODE } from "@/features/auth/rm-issuance-mode";
 import type { ResponseItemIssuanceImportStatusDTO } from "@erp/shared/item/issuance/import/import.schema";
 import { ISSUANCE_LIST_SEARCH } from "../../components/issuance-labels";
 import type { ItemIssuanceType } from "../../issuance.service";
@@ -49,7 +50,12 @@ export function ImportProgressSection({ type, status }: ImportProgressSectionPro
         </Alert>
       )}
       {status.state === "failed" && (
-        <p role="alert" className="text-sm text-destructive">{status.failed_reason ?? "Import gagal. Periksa file lalu unggah lagi."}</p>
+        // BR3, AC9: the worker rejected the job because FG Forecast turned active; the code, not the reason text, picks the message.
+        <p role="alert" className="text-sm text-destructive">
+          {status.failed_code === RM_ISSUANCE_DISABLED_CODE
+            ? RM_IMPORT_CANCELLED_MESSAGE
+            : status.failed_reason ?? "Import gagal. Periksa file lalu unggah lagi."}
+        </p>
       )}
     </section>
   );

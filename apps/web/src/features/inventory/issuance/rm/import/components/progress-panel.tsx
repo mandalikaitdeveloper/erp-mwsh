@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardFooter } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useRMIssuanceImportStatus } from "../use.import";
-import { RM_IMPORT_CANCELLED_MESSAGE, RM_ISSUANCE_DISABLED_CODE } from "../../issuance-mode";
+import { RM_IMPORT_CANCELLED_MESSAGE, RM_ISSUANCE_DISABLED_CODE } from "@/features/auth/rm-issuance-mode";
 
 interface Props {
     importId: string;

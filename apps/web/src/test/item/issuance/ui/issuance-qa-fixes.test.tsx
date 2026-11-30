@@ -9,7 +9,7 @@ import {
 } from "@/features/item/issuance/use.issuance";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
-  env, mutation, periodResult, periodRow, rekapResult, rekapRow,
+  env, mutation, periodResult, periodRow, rekapResult, rekapRow, setRmIssuanceFlag,
 } from "./issuance-fixtures";
 
 // QA fixes QF1 (channel sentinel) and QF3 (RM quantity decimals). The channel master holds a real channel coded ALL.
@@ -55,6 +55,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  // The RM pages render only while FG Forecast is inactive (BR4).
+  setRmIssuanceFlag(true);
   env.search = {};
   env.permissions = [PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.item.fgIssuanceWrite, PERMISSIONS.item.fgIssuanceLock,
     PERMISSIONS.item.rmIssuanceRead, PERMISSIONS.item.rmIssuanceWrite, PERMISSIONS.item.rmIssuanceLock];
