@@ -1,6 +1,6 @@
 # Item issuance mode — API
 
-Status: planned ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
+Status: implemented ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
 
 No new endpoint. The routes of item issuance ([../issuance/api.md](../issuance/api.md)) keep their
 paths, permissions, and bodies. Only the RM path (`{type} = rm`) changes. FG routes do not change.
@@ -50,4 +50,4 @@ before the period, channel, and item checks, so a request in active mode always 
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-30 | `ResponseItemIssuanceImportStatusSchema` and the stored status gain optional nullable `failed_code` (`RM_ISSUANCE_DISABLED`) | no (additive) | planned |
+| 2026-11-30 | `ResponseItemIssuanceImportStatusSchema` and the stored status gain optional nullable `failed_code` (`RM_ISSUANCE_DISABLED`) | no (additive) | implemented |

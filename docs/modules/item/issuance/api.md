@@ -7,7 +7,7 @@ FG item issuance and RM item issuance have the same endpoint set under `/api/app
 | GET | `/api/app/item/issuance/{type}` | Tab "Per Periode": items with issuance in the range, paged (BR10, BR12, BR20) | `item:{type}-issuance:read` | 200 | 401, 403, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 | GET | `/api/app/item/issuance/{type}/rekap` | Tab "Rekap Bulanan": items with issuance in one month, quantity per channel, paged | `item:{type}-issuance:read` | 200 | 401, 403, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 | GET | `/api/app/item/issuance/{type}/entry` | Catat page load: one item, one period, every channel with its stored `qty` and lock (`item_id`, `year`, `month`) | `item:{type}-issuance:write` | 200 | 400, 401, 403, 404, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
-| GET | `/api/app/item/issuance/{type}/items` | Eligible item lookup for the Catat page and the lock panel (`search`, `take` ≤ 50): FG live items; RM live items with Others on (BR3) | `item:{type}-issuance:write` | 200 | 401, 403, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
+| GET | `/api/app/item/issuance/{type}/items` | Eligible item lookup for the Catat page and the lock panel (`search`, `take` ≤ 50): FG live items; RM live items (Others no longer gates, issuance-mode BR1) | `item:{type}-issuance:write` | 200 | 401, 403, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 | PUT | `/api/app/item/issuance/{type}` | Save one item, one period, 1–100 channels; absolute values, so a repeat gives the same result (BR1, BR4–BR7) | `item:{type}-issuance:write` | 200 | 400, 401, 403, 404, 409, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 | POST | `/api/app/item/issuance/{type}/lock` | Lock or unlock one item, one period, all channels or one (`action` `lock` or `unlock`); response `{ affected }` (BR7) | `item:{type}-issuance:lock` | 200 | 400, 401, 403, 404, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 | POST | `/api/app/item/issuance/{type}/report/print` | Print data of the tab "Per Periode", `scope` ALL (list filters) or SELECTED (`item_id` list), chosen columns | `item:{type}-issuance:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
@@ -94,6 +94,7 @@ Execute classifies each row again against the locked rows (flow.md → Import); 
 | `written`, `unchanged`, `skipped_locked`, `failed` | entries per result |
 | `warnings` | at most 100: `row`, `sku`, `channel_code`, `message` |
 | `failed_reason` | set when `state` is `failed` |
+| `failed_code` | `RM_ISSUANCE_DISABLED` when the worker rejected an RM job by mode, else `null` ([issuance-mode](../issuance-mode/api.md)) |
 
 ## Error cases
 
@@ -102,7 +103,7 @@ Execute classifies each row again against the locked rows (flow.md → Import); 
 | 400 | `PERIOD_NOT_CLOSED` | Save, lock, entry, or import for a period after the latest closed period (BR4) |
 | 400 | `CHANNEL_NOT_FOUND`, `CHANNEL_INACTIVE` | Unknown or inactive channel in a save, a lock, or an import header (BR6) |
 | 400 | `DUPLICATE_CHANNEL_IN_BULK` | The save body names one channel twice |
-| 400 | `ITEM_NOT_ELIGIBLE` | Save or entry for an RM item with Others off (BR3) |
+| 409 | `RM_ISSUANCE_DISABLED` | RM save, lock, unlock, import preview, or import execute while FG Forecast is active ([issuance-mode](../issuance-mode/api.md); `ITEM_NOT_ELIGIBLE` removed 2026-11-30) |
 | 400 | `INVALID_CSV_FORMAT` | Import header errors (above) |
 | 400 | `CHANNEL_REQUIRED`, `CHANNEL_NOT_ALLOWED` | Import preview: a single-mode file without `channel_code`, or a multi-mode file with one |
 | 404 | `ITEM_NOT_FOUND` | `item_id` unknown, of the other type, or in Trash (BR2, BR3) |

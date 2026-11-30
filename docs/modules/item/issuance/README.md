@@ -111,7 +111,7 @@ Examples use the current month 2026-11, so the latest closed period is 2026-10.
 |---|---|---|---|---|
 | AC1 | BR1, BR10 | Given FG item `GOR-30` and active channels `SHOPEE` and `TOKOPEDIA`, when a user with `item:fg-issuance:write` saves 2026-10 with `SHOPEE` 12 and `TOKOPEDIA` 5, then the list shows 17 for `GOR-30` in 2026-10; a second save with `SHOPEE` 20 makes it 25 | `/item/issuance/fg` | route test |
 | AC2 | BR2 | Given RM item `FO-AAA`, when a user saves FG item issuance for `FO-AAA`, then the save is refused and no record exists | `/item/issuance/fg` | route test |
-| AC3 | BR3 | Given RM item `FO-AAA` with Others off, when a user saves RM item issuance for it, then the save is refused; after Others is set on, the same save succeeds | `/item/issuance/rm/catat` | route test |
+| AC3 | BR3 | Superseded by [issuance-mode](../issuance-mode/README.md) AC4 (2026-11-30): an RM item with Others off accepts a save while FG Forecast is inactive. Original: given RM item `FO-AAA` with Others off, when a user saves RM item issuance for it, then the save is refused; after Others is set on, the same save succeeds | `/item/issuance/rm/catat` | route test |
 | AC4 | BR3 | Given FG item `GOR-30` with status DISCONTINUE, when a user saves 2026-10, then the save succeeds | `/item/issuance/fg` | route test |
 | AC5 | BR3 | Given FG item `GOR-30` with issuance in 2026-10, when it moves to Trash, then the list no longer shows it; after restore the list shows the same quantities | `/item/issuance/fg` | route test |
 | AC6 | BR4 | Given the current month 2026-11, when a user saves 2026-11, then the save is refused with `PERIOD_NOT_CLOSED`; 2026-10 succeeds | `/item/issuance/fg` | route test |

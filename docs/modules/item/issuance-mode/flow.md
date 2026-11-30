@@ -1,6 +1,6 @@
 # Item issuance mode — flow
 
-Status: planned ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
+Status: implemented ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
 
 ## Mode table
 
@@ -46,7 +46,7 @@ Prisma transaction with the default 5 s timeout (`forecast/settings/settings.ser
 When an RM import job holds the lock longer, the settings save fails and the admin saves again
 after the import ends. RM Issuance (Inventory) has the same behavior since #609; this change does
 not alter the settings save. A typical RM item import (one row per RM item and channel) has far
-fewer than 500 entries and holds the lock for less than one second [Guessing: not measured; T9 measures the worst case].
+fewer than 500 entries. Measured worst case (T9, 50,000 entries on a local test database): 1.77 s on the write path and 0.99 s on the unchanged path, below the 5 s settings timeout.
 
 ## RM import worker (one transaction)
 
@@ -62,7 +62,7 @@ transaction per batch of 500; a failed batch continues). RM jobs change:
    must stay at or below half the timeout (300 s), else the build stops for a design decision.
    The other limits stay above the timeout: the execute lock is 1,800 s
    (`issuance-import.worker.ts:33`), and BullMQ renews the job lock while the processor runs.
-3. During the transaction the status shows `processed` only; the result counts (`written`,
+3. During the transaction the status shows `processed` only, written after the first batch and then once per 10 batches (be security L1); the result counts (`written`,
    `unchanged`, `skipped_locked`, `failed`) and the warnings go to the status after the commit.
    A batch error rolls back the whole job: the status shows `failed`, counts 0, and the generic
    `failed_reason`. BullMQ retries a non-mode failure up to 3 times; a retry starts from zero,

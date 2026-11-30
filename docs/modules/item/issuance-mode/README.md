@@ -1,6 +1,6 @@
 # Item issuance mode: RM item issuance follows FG Forecast
 
-Status: designed (branch `feature/item-issuance-mode`, from `origin/staging` eda7ae8f0)
+Status: implemented (branch `feature/item-issuance-mode`, from `origin/staging` eda7ae8f0)
 Owner modules: backend `apps/api/src/modules/application/item/issuance/`; frontend `apps/web/src/features/item/issuance/`, `apps/web/src/features/item/` (RM list and form), `apps/web/src/components/layout/`, `apps/web/src/features/rbac/role/`; backend `apps/api/src/modules/application/rbac/role/` (key prefix)
 Base path: `/api/app/item/issuance/rm`
 Parent: [item issuance README](../issuance/README.md) (BR3 changes). Pattern: [forecast/issuance-mode](../../forecast/issuance-mode/README.md) (#609, BR1–BR5, BR14)
@@ -84,7 +84,7 @@ This change applies the same rules to RM item issuance in the `item` module (use
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Warehouse staff, PPIC | Read RM item issuance (both modes, API) | `item:rm-issuance:read`, `:export` | all | implemented (S1b) |
-| Warehouse staff, PPIC | Save, lock, import RM item issuance (inactive mode only) | `item:rm-issuance:write`, `:lock`, `:import` | all | planned |
+| Warehouse staff, PPIC | Save, lock, import RM item issuance (inactive mode only) | `item:rm-issuance:write`, `:lock`, `:import` | all | implemented |
 | Item admin | Change Others of an RM item | `item:rm:write` (form, bulk, import) | all | implemented (slice 1) |
 | Forecast admin | Change FG Forecast active | `forecast:settings` | all | implemented |
 
@@ -105,12 +105,12 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | With FG Forecast inactive, RM item issuance lists, rekap, report, CSV export, picker, entry, and import template include every live RM item; `is_others` has no effect. | User, 2026-11-30 (BRIEF goal 1); forecast/issuance-mode BR1 | service | planned |
-| BR2 | With FG Forecast inactive, RM item issuance save, lock, unlock, and import accept every live RM item. Permissions, the closed-period rule, locks, and active channels still apply. | User, 2026-11-30; forecast/issuance-mode BR2; item issuance BR4, BR6, BR7 | service, worker | planned |
-| BR3 | With FG Forecast active, RM item issuance save, lock, unlock, import preview, and import execute answer 409 `RM_ISSUANCE_DISABLED`, and the import worker fails an RM job without retry; none writes a row. Each write decides on the mode under a shared lock on the settings row. An RM import job writes all its entries or none. Reads stay allowed. FG item issuance is not affected. | User, 2026-11-30 (design D1); forecast/issuance-mode BR3; L356 | service, worker | planned |
-| BR4 | With FG Forecast active, the web hides the sidebar menu "Raw Material" (`/item/issuance/rm`) and shows "RM Issuance nonaktif karena FG Forecast aktif." without actions on its URLs. | User, 2026-11-30; forecast/issuance-mode BR4 | web | planned |
-| BR5 | With FG Forecast active, the RM item form hides the Others checkbox and the RM item list hides the selection action "Ubah Others". A save keeps the stored `is_others`. The Others column and filter stay. The FG item list and form do not change. The API (bulk Others, item import `OTHERS`) is not gated. | User, 2026-11-30 (BRIEF goal 2; Q2); forecast/issuance-mode BR14 | web | planned |
-| BR6 | With FG Forecast active, the role editor hides the `item:rm-issuance:*` keys, as it hides the `inventory:rm-issuance:*` keys. A role update keeps the stored `item:rm-issuance:*` keys of the role and drops the submitted ones; the grants stay. | User, 2026-11-30 (Q1); forecast/issuance-mode BR4; L357 | web, service | planned |
+| BR1 | With FG Forecast inactive, RM item issuance lists, rekap, report, CSV export, picker, entry, and import template include every live RM item; `is_others` has no effect. | User, 2026-11-30 (BRIEF goal 1); forecast/issuance-mode BR1 | service | implemented |
+| BR2 | With FG Forecast inactive, RM item issuance save, lock, unlock, and import accept every live RM item. Permissions, the closed-period rule, locks, and active channels still apply. | User, 2026-11-30; forecast/issuance-mode BR2; item issuance BR4, BR6, BR7 | service, worker | implemented |
+| BR3 | With FG Forecast active, RM item issuance save, lock, unlock, import preview, and import execute answer 409 `RM_ISSUANCE_DISABLED`, and the import worker fails an RM job without retry; none writes a row. Each write decides on the mode under a shared lock on the settings row. An RM import job writes all its entries or none. Reads stay allowed. FG item issuance is not affected. | User, 2026-11-30 (design D1); forecast/issuance-mode BR3; L356 | service, worker | implemented |
+| BR4 | With FG Forecast active, the web hides the sidebar menu "Raw Material" (`/item/issuance/rm`) and shows "RM Issuance nonaktif karena FG Forecast aktif." without actions on its URLs. | User, 2026-11-30; forecast/issuance-mode BR4 | web | implemented |
+| BR5 | With FG Forecast active, the RM item form hides the Others checkbox and the RM item list hides the selection action "Ubah Others". A save keeps the stored `is_others`. The Others column and filter stay. The FG item list and form do not change. The API (bulk Others, item import `OTHERS`) is not gated. | User, 2026-11-30 (BRIEF goal 2; Q2); forecast/issuance-mode BR14 | web | implemented |
+| BR6 | With FG Forecast active, the role editor hides the `item:rm-issuance:*` keys, as it hides the `inventory:rm-issuance:*` keys. A role update keeps the stored `item:rm-issuance:*` keys of the role and drops the submitted ones; the grants stay. | User, 2026-11-30 (Q1); forecast/issuance-mode BR4; L357 | web, service | implemented |
 
 ## Acceptance criteria
 
@@ -144,9 +144,9 @@ QA scope: report needed: black box AC1–AC17, white box BR1–BR6.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Direct API write in active mode | A client calls save, lock, or import with a valid token while the menu is hidden | 409 `RM_ISSUANCE_DISABLED`; no row | BR3, S01 | route test | planned |
-| AB2 | Mode switch during a write | An admin saves FG Forecast active while an RM item save or import chunk runs | The settings save waits for the write, or the write sees active and answers 409; never a write after the switch | BR3, D12 (L356) | service test | planned |
-| AB3 | Hidden key grant | An admin sends `item:rm-issuance:*` keys in a role update while FG Forecast is active | The stored keys stay; the submitted ones are dropped | BR6, L357 | service test | planned |
+| AB1 | Direct API write in active mode | A client calls save, lock, or import with a valid token while the menu is hidden | 409 `RM_ISSUANCE_DISABLED`; no row | BR3, S01 | route test | implemented |
+| AB2 | Mode switch during a write | An admin saves FG Forecast active while an RM item save or import chunk runs | The settings save waits for the write, or the write sees active and answers 409; never a write after the switch | BR3, D12 (L356) | service test | implemented |
+| AB3 | Hidden key grant | An admin sends `item:rm-issuance:*` keys in a role update while FG Forecast is active | The stored keys stay; the submitted ones are dropped | BR6, L357 | service test | implemented |
 
 ## Coverage
 

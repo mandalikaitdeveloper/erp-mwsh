@@ -1,6 +1,6 @@
 # Item issuance mode — UI
 
-Status: planned ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
+Status: implemented ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
 
 The mode comes from `account.features.rm_issuance_enabled` of the bootstrap `GET /api/auth/me`
 (forecast/issuance-mode BR5). Every screen below reads that one flag through
@@ -43,13 +43,13 @@ Floorplans stay as they are; only the elements below change.
 
 | Route | Floorplan (DS-F01) | Route guard (unchanged) | Change | Status |
 |---|---|---|---|---|
-| `/item/issuance/rm` | list report | `item:rm-issuance:read` | flag false → info page; the list query does not run | planned |
-| `/item/issuance/rm/rekap` | list report | `item:rm-issuance:read` | flag false → info page; the rekap query does not run | planned |
-| `/item/issuance/rm/import` | import page (existing) | `item:rm-issuance:import` | flag false → info page; an import already in progress keeps its read-only progress panel, and its final result stays until the user dismisses it or leaves (as #609) | planned |
+| `/item/issuance/rm` | list report | `item:rm-issuance:read` | flag false → info page; the list query does not run | implemented |
+| `/item/issuance/rm/rekap` | list report | `item:rm-issuance:read` | flag false → info page; the rekap query does not run | implemented |
+| `/item/issuance/rm/import` | import page (existing) | `item:rm-issuance:import` | flag false → info page; an import already in progress keeps its read-only progress panel, and its final result stays until the user dismisses it or leaves (as #609) | implemented |
 | `/item/issuance/fg*` | unchanged | `item:fg-issuance:*` | none | – |
-| `/item/rm` (list, form side panel) | list report + side panel | `item:rm:read`; form `item:rm:write` | flag false → no Others checkbox, no "Ubah Others" | planned |
+| `/item/rm` (list, form side panel) | list report + side panel | `item:rm:read`; form `item:rm:write` | flag false → no Others checkbox, no "Ubah Others" | implemented |
 | `/item/fg` | unchanged | `item:fg:*` | none ("Ubah Others" stays) | – |
-| Role editor (`PermissionsDialog`) | existing | any RBAC read key; save `system:role:manage` | `item:rm-issuance:*` scope hidden while the flag is false | planned |
+| Role editor (`PermissionsDialog`) | existing | any RBAC read key; save `system:role:manage` | `item:rm-issuance:*` scope hidden while the flag is false | implemented |
 
 The route guard runs first; the info page shows only to a user who passes it.
 
