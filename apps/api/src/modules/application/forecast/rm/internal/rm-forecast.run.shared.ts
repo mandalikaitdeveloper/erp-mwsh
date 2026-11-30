@@ -230,7 +230,8 @@ export const findEligibleRmsForRun = async (
     db: RmRunLookupDb,
     rmSlug: string | undefined,
 ): Promise<{ rms: SelectedRM[]; skippedRmIds: string[] }> => {
-    const activeWhere = { deleted_at: null };
+    // BR15: an Others RM is forecast by hand only; no run selects it.
+    const activeWhere = { deleted_at: null, is_others: false };
     if (rmSlug) {
         return {
             rms: await db.rawMaterial.findMany({
@@ -256,7 +257,7 @@ export const findEligibleRmsForRun = async (
     const ids = await db.$queryRaw<Array<{ id: string }>>`
         SELECT id
         FROM "raw_materials"
-        WHERE deleted_at IS NULL
+        WHERE deleted_at IS NULL AND is_others = false
         ORDER BY id ASC
     `;
     const rms: SelectedRM[] = [];
@@ -357,17 +358,18 @@ export const processRmRunChunk = async ({
     fgForecastActive,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
     const lockedRms = await tx.$queryRaw<
-        Array<{ id: string; deleted_at: Date | null }>
+        Array<{ id: string; deleted_at: Date | null; is_others: boolean }>
     >`
-        SELECT id, deleted_at
+        SELECT id, deleted_at, is_others
         FROM "raw_materials"
         WHERE id IN (${Prisma.join(chunkRmIds)})
         ORDER BY id ASC
         FOR UPDATE
     `;
+    // BR15: an RM that became Others after the selection is skipped like a deleted RM.
     const eligibleRmIds = new Set(
         lockedRms
-            .filter((rm) => rm.deleted_at === null)
+            .filter((rm) => rm.deleted_at === null && !rm.is_others)
             .map((rm) => rm.id),
     );
     const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));

@@ -190,5 +190,6 @@ export function buildForecastRmResponse(
         work_order_approved_at: workOrder?.approved_at ?? null,
         recommendation_correction: correction,
         forecast_buffer: forecastBuffer,
+        is_others: rm.is_others,
     };
 }

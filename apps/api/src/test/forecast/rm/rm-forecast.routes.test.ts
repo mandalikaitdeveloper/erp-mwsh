@@ -16,6 +16,9 @@ import {
     ResponseForecastRmCountSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { z } from "zod";
+import { UnrecoverableError, Worker } from "bullmq";
+import { bullConnection, QUEUES } from "../../../config/queue.js";
+import { processForecastRmRunJob } from "../../../modules/application/forecast/rm/run/queue/run.worker.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
 import { redisClient } from "../../../config/redis.js";
@@ -501,6 +504,60 @@ describe("POST /api/app/forecast/rm/run", () => {
         });
         expect(res.status).toBe(202);
         expect(await countEnqueueLogs()).toBe(before + 1);
+    });
+
+    // BR15, AC43: an Others RM is edited by hand only; a targeted run of it ends like a missing RM.
+    test("a targeted run of an Others RM ends failed and writes no row; its manual edit still succeeds (AC43, BR15)", async () => {
+        await useRmEngineMode();
+        const rm = await seedOthersRm("AC43");
+        const channel = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: `${CH_PREFIX}OTHAC43` } });
+        await prisma.rMIssuance.create({
+            data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month: 10, qty: 40, created_by: ROUTE_ACTOR_EMAIL },
+        });
+
+        const enqueueRes = await app.request("/api/app/forecast/rm/run", {
+            method: "POST",
+            headers: json(runToken),
+            body: JSON.stringify({ rm_slug: rm.slug, start_month: 11, start_year: 2026, horizon: 1 }),
+        });
+        expect(enqueueRes.status).toBe(202);
+        const { jobId } = (await enqueueRes.json()).data as { jobId: string };
+
+        // UnrecoverableError makes BullMQ fail the job at once, without the retry backoff.
+        const worker = new Worker(
+            QUEUES.RM_FORECAST_RUN,
+            async (job) => {
+                try {
+                    return await processForecastRmRunJob(job);
+                } catch (error) {
+                    throw new UnrecoverableError(error instanceof Error ? error.message : String(error));
+                }
+            },
+            { connection: bullConnection, concurrency: 1 },
+        );
+        await worker.waitUntilReady();
+        const job = await getForecastRmRunQueue().getJob(jobId);
+        for (let attempt = 0; attempt < 200 && (await job?.getState()) !== "failed"; attempt++) {
+            await Bun.sleep(25);
+        }
+        await worker.close();
+
+        const statusRes = await app.request(`/api/app/forecast/rm/run/${jobId}`, { headers: auth(runToken) });
+        expect(statusRes.status).toBe(200);
+        expect((await statusRes.json()).data.state).toBe("failed");
+        const failedJob = await getForecastRmRunQueue().getJob(jobId);
+        expect(failedJob?.failedReason).toContain("RM tidak ditemukan / tidak aktif");
+        expect(await prisma.rMForecast.count({ where: { rm_id: rm.id } })).toBe(0);
+
+        const edit = await app.request("/api/app/forecast/rm/manual-update", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 11, year: 2026, final_forecast: 250 }),
+        });
+        expect(edit.status).toBe(200);
+        const edited = await prisma.rMForecast.findFirst({ where: { rm_id: rm.id, month: 11, year: 2026 } });
+        expect(edited).toMatchObject({ status: "ADJUSTED" });
+        expect(Number(edited?.base_forecast)).toBe(250);
     });
 
     test("422 when the run period passes year 2100 (FORECAST_PERIOD_RANGE_ERROR), like the FG run", async () => {

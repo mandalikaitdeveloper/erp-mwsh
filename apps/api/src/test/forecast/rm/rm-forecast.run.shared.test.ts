@@ -311,6 +311,32 @@ describe("findEligibleRmsForRun", () => {
         )).rejects.toThrow(FORECAST_PERIOD_RANGE_ERROR);
     });
 
+    test("selects only non-Others RM in the targeted, global, and per-row fallback reads (BR15)", async () => {
+        const wheres: Array<Record<string, unknown>> = [];
+        const db: RmRunLookupDb = {
+            rawMaterial: {
+                findMany: async (args) => {
+                    wheres.push(args.where as Record<string, unknown>);
+                    if (!("id" in args.where) && !("slug" in args.where)) throw new Error("Invalid byte sequence");
+                    return [rm()];
+                },
+            },
+            $queryRaw: ((strings: TemplateStringsArray) => {
+                wheres.push({ raw: strings.join("?") });
+                return Promise.resolve([{ id: "rm-1" }]);
+            }) as unknown as RmRunLookupDb["$queryRaw"],
+        };
+
+        await findEligibleRmsForRun(db, "kain-katun");
+        await findEligibleRmsForRun(db, undefined);
+
+        const prismaWheres = wheres.filter((where) => !("raw" in where));
+        expect(prismaWheres).toHaveLength(3);
+        for (const where of prismaWheres) expect(where).toMatchObject({ deleted_at: null, is_others: false });
+        const raw = wheres.find((where) => "raw" in where);
+        expect(String(raw?.raw)).toContain("is_others = false");
+    });
+
     test("targeted run does not swallow SELECT decoding failures", async () => {
         const db: RmRunLookupDb = {
             rawMaterial: {
@@ -352,6 +378,37 @@ describe("processRmRunChunk", () => {
             actorEmail: "rm-run-shared@test.local",
             fgForecastActive: true,
         }))).rejects.toThrow("RM tidak ditemukan / tidak eligible forecast");
+    });
+
+    test("an RM that became Others after the selection is skipped in a global chunk and rejected in a targeted chunk (BR15)", async () => {
+        await prisma.rawMaterial.create({
+            data: {
+                id: PROCESS_RM_ID,
+                barcode: "RM-NON-UUID-MAPE",
+                slug: "rm-non-uuid-mape",
+                name: "RM Non UUID MAPE",
+                is_others: true,
+                updated_by: "rm-run-shared@test.local",
+            },
+        });
+        const chunk = (isTargetedRun: boolean) => prisma.$transaction((tx) => processRmRunChunk({
+            tx,
+            chunkRmIds: [PROCESS_RM_ID],
+            isTargetedRun,
+            rowsByRm: new Map(),
+            safetyStockSeeds: new Map(),
+            existingAdditionalRatios: new Map(),
+            monthsRange: [{ month: 1, year: 2026 }],
+            startMonth: 1,
+            startYear: 2026,
+            generatedIn: "2026-01-01",
+            actorEmail: "rm-run-shared@test.local",
+            fgForecastActive: false,
+        }));
+
+        await expect(chunk(true)).rejects.toThrow("RM tidak ditemukan / tidak eligible forecast");
+        expect(await chunk(false)).toEqual({ recordCount: 0, rmCount: 0, skippedRmIds: [PROCESS_RM_ID] });
+        expect(await prisma.rMForecast.count({ where: { rm_id: PROCESS_RM_ID } })).toBe(0);
     });
 
     test("persists forecast MAPE and RM safety stock values for string RM IDs", async () => {
@@ -679,17 +736,18 @@ describe("RM run usage follows FG Forecast mode (BR8, BR9, BR11, BR13)", () => {
         expect(result.skipped_rms).toContain(`${RUN_PREFIX}ZERO`);
     });
 
-    test("active: a targeted run for an Others RM with no ACTIVE recipe answers 400 (AC35, BR11)", async () => {
+    // BR15 replaces the BR11 run rows of an Others RM: no run computes an Others RM, in either mode.
+    test("active: a targeted run for an Others RM answers 404 like a missing RM (AC43, BR15)", async () => {
         await setRunMode(true);
         const channel = await seedRunChannel();
         const tape = await seedRunRm("tape", true);
         await issueRunRm(tape.id, channel.id, { year: 2026, month: 10 }, 40);
 
         await expect(runRmForecast(prisma, runRequest({ rm_slug: tape.slug, model_used: "AUTO" }), RUN_ACTOR))
-            .rejects.toMatchObject({ statusCode: 400 });
+            .rejects.toMatchObject({ statusCode: 404, message: "RM tidak ditemukan / tidak aktif" });
     });
 
-    test("active: a global run skips an Others RM with no ACTIVE recipe and plans an Others RM in an ACTIVE recipe (AC35, BR11)", async () => {
+    test("active: a global run writes no row for an Others RM, with or without an ACTIVE recipe, and does not list it as skipped (AC43, BR15)", async () => {
         await setRunMode(true);
         const channel = await seedRunChannel();
         const tape = await seedRunRm("tape", true);
@@ -699,14 +757,51 @@ describe("RM run usage follows FG Forecast mode (BR8, BR9, BR11, BR13)", () => {
         for (const period of monthSeries(2026, 7, 4)) {
             await issueRunFg(fgB.id, channel.id, period, 50);
         }
+        const regular = await seedRunRm("reg", false);
+        const fgR = await seedRunRecipe("R", regular.id, 1, "ACTIVE");
+        for (const period of monthSeries(2026, 7, 4)) {
+            await issueRunFg(fgR.id, channel.id, period, 50);
+        }
 
         const result = await runRmForecast(prisma, runRequest({ model_used: "AUTO" }), RUN_ACTOR);
 
-        expect(result.skipped_rms).toContain(`${RUN_PREFIX}TAPE`);
+        expect(result.skipped_rms).not.toContain(`${RUN_PREFIX}TAPE`);
         expect(result.skipped_rms).not.toContain(`${RUN_PREFIX}REC`);
-        const recForecast = await prisma.rMForecast.findFirst({ where: { rm_id: rec.id, year: 2026, month: 11 } });
-        expect(recForecast).not.toBeNull();
+        expect(await prisma.rMForecast.count({ where: { rm_id: { in: [tape.id, rec.id] } } })).toBe(0);
+        expect(await prisma.rMSafetyStock.count({ where: { rm_id: { in: [tape.id, rec.id] } } })).toBe(0);
+        const regularForecast = await prisma.rMForecast.findFirst({ where: { rm_id: regular.id, year: 2026, month: 11 } });
+        expect(regularForecast).not.toBeNull();
     });
+
+    test("inactive: a global run writes no row for an Others RM with RM Issuance and does not list it as skipped (AC43, BR15)", async () => {
+        await setRunMode(false);
+        const channel = await seedRunChannel();
+        const tape = await seedRunRm("tape", true);
+        await issueRunRm(tape.id, channel.id, { year: 2026, month: 10 }, 40);
+        const regular = await seedRunRm("reg", false);
+        for (const period of monthSeries(2026, 1, 10)) {
+            await issueRunRm(regular.id, channel.id, period, 100);
+        }
+
+        const result = await runRmForecast(prisma, runRequest({ model_used: "AUTO" }), RUN_ACTOR);
+
+        expect(result.skipped_rms).not.toContain(`${RUN_PREFIX}TAPE`);
+        expect(await prisma.rMForecast.count({ where: { rm_id: tape.id } })).toBe(0);
+        expect(await prisma.rMSafetyStock.count({ where: { rm_id: tape.id } })).toBe(0);
+        expect(await prisma.rMForecast.count({ where: { rm_id: regular.id, year: 2026, month: 11 } })).toBe(1);
+    });
+
+    test("inactive: a targeted run for an Others RM with RM Issuance answers 404 and writes no row (AC43, BR15)", async () => {
+        await setRunMode(false);
+        const channel = await seedRunChannel();
+        const tape = await seedRunRm("tape", true);
+        await issueRunRm(tape.id, channel.id, { year: 2026, month: 10 }, 40);
+
+        await expect(runRmForecast(prisma, runRequest({ rm_slug: tape.slug, model_used: "AUTO" }), RUN_ACTOR))
+            .rejects.toMatchObject({ statusCode: 404, message: "RM tidak ditemukan / tidak aktif" });
+        expect(await prisma.rMForecast.count({ where: { rm_id: tape.id } })).toBe(0);
+    });
+
 
     test("a FINALIZED RM forecast keeps its values when the run runs again (AC33, BR12)", async () => {
         await setRunMode(false);
