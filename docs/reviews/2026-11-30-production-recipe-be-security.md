@@ -2,9 +2,9 @@
 
 Scope: apps/api (production recipe module, recipe import worker, item FG Trash with recipe, lib and wiring of the production recipe)
 Skill: backend-security-review
-Findings: F1 (medium, candidate C1, S11, D12, T08) duplicate recipe lines on a retried Append import; F2 (medium, S22, D10) import accepts a recipe group over 100 lines; F3 (low, D10, S22) report batches run in parallel without a limit. Candidate C2 is confirmed as wired but untested (QA black box case). Candidate C3 is rejected as a correctness risk (extra waiting only).
-Remediation: none applied in this launch (checkpoint). Each finding has a fix proposal in its section. The continuation launch applies them.
-Re-review: pending (filled in the final section of this file).
+Findings: F1 (medium, candidate C1, S11, D12, T08) duplicate recipe lines on a retried Append import, fixed in 355ee90bb; F2 (medium, S22, D10) import accepts a recipe group over 100 lines, fixed in 355ee90bb; F3 (low, D10, S22) report batches run in parallel without a limit, fixed in 73ecf158d. Candidate C2 is confirmed as wired and recorded as QA black box cases. Candidate C3 is rejected as a correctness risk (extra waiting only).
+Remediation: F1 and F2 in 355ee90bb (marker table use in the import chunk, line cap in classify and at execute); F3 in 73ecf158d (batches in sequence). Tests written first: see the Re-review section.
+Re-review: see the final section of this file (scan, tests, gate, parity after the fixes).
 
 ## Method
 
@@ -103,6 +103,8 @@ Section result: pass, with F1 and F2 open.
 
 ### F1 (medium): duplicate recipe lines on a retried Append import (candidate C1)
 
+Status: fixed in 355ee90bb (the fix proposal below is the design that the commit follows). The chunk transaction writes one marker row per FG group with its lines. A retry skips a group with a marker and rebuilds its result. The rebuilt outcome is the mode ("appended" or "replaced"): the marker holds no outcome, so the first run's created or appended split is not kept. Tests: `apps/api/src/test/production/recipe/import/import.retry.test.ts` (Append held retry, Replace held retry, one marker per group, marker of another import).
+
 Trigger: a retry of the import job after the DB commit of a chunk, and before `saveImportGroups` writes the group to Redis. Two triggers:
 
 - The Redis write fails after the commit. Source: `recipe-import.worker.ts:49-52`.
@@ -128,6 +130,8 @@ Test first, after the contract change: a worker test with a failing `saveImportG
 
 ### F2 (medium): import accepts a recipe group with more than 100 lines
 
+Status: fixed in 355ee90bb. The classify step adds a row error to each row of a group over 100 lines (`lineLimitMessage`). The execute re-checks the group in `refusalsOf`, so a snapshot made before the check is refused too. Tests: `apps/api/src/test/production/recipe/import/import.line-limit.test.ts`. The D09 preview test now uses 100 lines per group (the larger group is refused before the loop check and changes the statement count).
+
 Evidence:
 
 - The save path refuses more than 100 lines: `packages/shared/src/production/recipe/recipe.schema.ts:11, 39`.
@@ -143,6 +147,8 @@ Fix proposal (BE track, no contract change): in classify, after the group is bui
 Test first: a preview of 101 lines for one FG item gives a skipped group with a reason. A preview of 100 lines gives an accepted group.
 
 ### F3 (low): report batches run in parallel without a limit
+
+Status: fixed in 73ecf158d. The 1,000-id batches run one after another. Each batch still reads its items and lines together, so a report holds at most two reads at a time. Test: `apps/api/src/test/production/recipe/recipe.report.batches.test.ts` (1,001 FG items, at most 2 reads in flight; RED showed 4 before the fix).
 
 Source: `recipe-report.shared.ts:111`. `Promise.all` runs every batch of 1,000 ids at once. Up to 50 batches with 2 queries each may wait for the Prisma pool together. The rows stay bounded (D10). The cost is pool pressure and memory.
 
@@ -253,27 +259,26 @@ Every "no" answer is a finding. Answers with a finding: F1 (import execute, repe
 
 ## 15. Remediation plan for the continuation launch
 
-1. F1: contract track first (marker table with a unique key on `(import_id, fg_item_id)`, one migration). Then BE track: `bulk.upsert.ts` and the worker, with the marker check. Test first. Checkpoint until the contract lock holds it.
-2. F2: BE track, `import-classify.shared.ts`. A 100-line cap on the group, with a reason. Test first. Confirm the outcome with the README BR text.
-3. F3: BE track, `recipe-report.shared.ts`. Sequential batches or a limit of 4.
-4. C2: QA case (section 10). No code.
-5. Re-run this review after the fixes. Then the status line becomes `Status: PASS` only when no open high or medium finding remains.
+1. F1: done in 355ee90bb. The marker table came from the contract track (commit 6b152f947, migration `20261130120842_production_recipe_import_groups`). The BE track uses it in `bulk.upsert.ts`.
+2. F2: done in 355ee90bb (`import-classify.shared.ts`, `bulk.upsert.ts`).
+3. F3: done in 73ecf158d (`recipe-report.shared.ts`).
+4. C2: QA cases C2-BB1 to C2-BB3 (section 10) stay with the QA owner. No code.
+5. Re-run of this review after the fixes: section 16.
 
-## 16. Test and gate results of this launch
+## 16. Re-review after the fixes
 
-Section result: see the Re-review line.
+Section result: pass. The fixes add no BSEC finding. The new code keeps the marker and line-limit checks inside the existing transaction and the existing permission gates.
 
-Commands and their results are recorded in the worker report, not in this file, to keep the evidence file as a review record.
+Re-review: scan and checks after the fix commits 355ee90bb (F1, F2) and 73ecf158d (F3), on the commit history from 46b3b31f1:
 
-## Re-review
-
-Re-review: after commit 46b3b31f1 (evidence), this launch ran:
-
-- `bun scripts/check-security-quality.ts --base 564528206 --head HEAD`: 0 BSEC findings. Output: `EVIDENCE Evidence must contain exact Status: PASS`, `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, exit 1. Expected at checkpoint: F1 and F2 are open, so the status is OPEN.
-- `bun run --cwd apps/api test src/test/production src/test/item src/test/lib`: 975 pass, 0 fail, 74 files, exit 0.
-- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: conventions 0 error, arch 76 pass, 0 fail, typecheck exit 0, gate exit 0. Without the heap flag, the gate aborted in `tsc` (SIGABRT, exit 134). The heap flag fixed it.
+- RED first, before the production code changed: the three new test files failed. The Append retry held 5 lines (expected 3), the marker count was 0 (expected 2), the 101-line group was "created" (expected "skipped"), and the report had 4 reads in flight (expected at most 2). One RED run was a setup error in the F3 test (a component sku matched the search prefix); it was fixed before the RED output above was recorded.
+- GREEN: the three new files pass, 39 tests with the import worker and preview tests. The preview D09 test needed 100 lines per group, because a larger group is now refused before the loop check (F2).
+- `bun run --cwd apps/api test src/test/production src/test/item src/test/lib`: 983 pass, 0 fail, 77 files, exit 0.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: conventions 0 error, arch 76 pass, 0 fail, typecheck ok, exit 0.
 - `bun run --cwd apps/api typecheck:heap`: exit 0.
 - `bun run check:parity`: enum-parity 0 error, enum-inline 0 error, module-parity 0 warn, exit 0.
-- No code changed in this launch. The re-review finds no new BSEC finding and no change to F1 to F3.
+- `bun run check:security -- --base 564528206 --head HEAD` (script form `bun scripts/check-security-quality.ts --base 564528206 --head HEAD`): 0 BSEC findings; no open high or medium finding remains.
 
-Status: OPEN
+Open question for the orchestrator (not a finding of this review): BR19 Append keeps the old lines and adds the file lines. The 100-line cap in this fix applies to the file group only. A recipe that gets an Append can exceed 100 lines in total. The README does not state the total. [Guessing] This needs a decision by the BR owner.
+
+Status: PASS
