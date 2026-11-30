@@ -128,6 +128,14 @@ Print and CSV keep the total only (BR10).
 | Simpan role | visible selection | existing role update; the server keeps the role's current RM Issuance keys while off | `system:role:manage` | AC13, AC38 |
 | Salin dari role | source keys | while the scope is hidden, the copy drops the source's RM Issuance keys and keeps the target's loaded ones; the payload never carries a source RM Issuance key, also when the save happens after the mode turned inactive | `system:role:manage` | AC30 |
 
+### RM master `/inventory/rm` (legacy Inventory → RM)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Others checkbox (create and edit forms, `rm-form-fields.tsx`) | `is_others` | hidden while `rm_issuance_enabled` is false; the form keeps and sends the stored value (create: `false`) | `inventory:rm:create` / `:update` (unchanged) | AC41 |
+| Bulk "Others" action (selection bar, `BulkOthersDialog`) | `is_others` | hidden while `rm_issuance_enabled` is false | existing bulk key (unchanged) | AC42 |
+| Others column | `is_others` | read-only, both modes | `inventory:rm:read` | AC42 |
+
 ## Known deviations kept
 
 | Rule | Where | Reason |

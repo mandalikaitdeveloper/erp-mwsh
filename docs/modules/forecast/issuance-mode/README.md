@@ -87,6 +87,8 @@ In scope:
 - RM Issuance off in active mode: backend write rejection, hidden menu, info page, hidden keys in the role editor.
 - RM usage source in both modes (run, history column, hover, safety average, default order).
 - FG picker excludes PENDING.
+- RM master (legacy Inventory → RM, on `main`): Others checkbox and bulk Others action hidden while FG Forecast is active (BR14).
+- Item master RM form (`features/item/rm`, on `staging` only): the same rule in a second branch from `staging`, right after this PR merges and `main` is back-merged into `staging` (user, 2026-11-30).
 
 Data: no schema change, so this folder has no `data.md`. The usage formula and the mode table live in `flow.md`.
 
@@ -111,6 +113,7 @@ Out of scope:
 | BR11 | With FG Forecast active, every RM plans through FG and the BOM, and no path reads RM Issuance. An Others RM outside every recipe of an ACTIVE or FAVOURITE FG is not in Forecast RM (list, `is_others=true` list, reports; detail → 404), and an RM run skips it. A run reads the mode once and uses it for every decision. | User D3c, Q1; review r1 F4 | service | planned |
 | BR12 | A settings save itself changes no issuance row and no stored forecast. Stored forecasts change only on the next RM run, which never overwrites FINALIZED rows. | `settings.service.ts:187-258`; `rm-forecast.run.shared.ts:492`; user D4 | service | implemented |
 | BR13 | An RM with BR8 usage 0 in the anchor month is skipped with `NO_ANCHOR_ISSUANCE`. No other source fills missing history. | Task brief; `rm-forecast.run.shared.ts:126-131` | service | planned (the skip exists; its input changes with BR8) |
+| BR14 | With FG Forecast active, the RM master (Inventory → RM) hides the Others checkbox in the create and edit forms and the bulk "Others" action in the RM list. A save keeps the stored `is_others` value. The Others column stays visible. | User, 2026-11-30 (during execution) | web | planned |
 
 ## Acceptance criteria
 
@@ -154,6 +157,8 @@ FINALIZED row, unless stated.
 | AC30 | BR4 | Given, per case, a fresh target role set up while FG Forecast is inactive with `inventory:rm-issuance:read` and `inventory:rm-issuance:write` and without `inventory:fg-issuance:read`, and a source role with `inventory:fg-issuance:read`, `inventory:rm-issuance:read`, and `inventory:rm-issuance:lock`. Case 1: with FG Forecast active, the admin copies the source into the target and saves. Case 2: with FG Forecast active, the admin copies, FG Forecast turns inactive, then the admin saves. Then, in each case, the web sends exactly one role update whose keys are `inventory:fg-issuance:read`, `inventory:rm-issuance:read`, and `inventory:rm-issuance:write` (no `inventory:rm-issuance:lock`), and the stored role holds those three keys | role editor | route test, UI test |
 | AC31 | BR9 | Given the read period 2026-11, RM `A` with RM Issuance 500 in 2026-10, RM `B` with BOM usage 900 in 2026-10, RM `D` with RM Issuance 400 and BOM usage 300 in 2026-10, and RM `C` with usage only in 2026-09, when the planner opens Forecast RM (group All, no sort), then the order is `B`, `D`, `A`, `C`, and `D` appears once | `/forecast/rm` | service test |
 | AC40 | BR9 | Given FG Forecast inactive, the read period 2026-11, the `is_others=true` list without `sortBy` and without `status`, three Others RM `E`, `F`, `G` with no RM Issuance and no BOM usage in 2026-10 (RM Issuance exists in 2026-08), `E` and `F` with the same `updated_at`, and `G` with a later `updated_at` but a lower `rm.id` than `E` and `F`, when a client reads pages of size 1, then the pages follow the existing fallback field and direction with `rm.id ASC` only between `E` and `F`, each RM appears once, and the report lists the same full order | `/forecast/rm` | service test |
+| AC41 | BR14 | Given FG Forecast active and RM `OTH-TAPE` (`is_others = true`), when the user opens the create form and the edit form of `OTH-TAPE`, then neither shows the Others checkbox; saving the edit form sends `is_others: true` unchanged; with FG Forecast inactive both forms show the checkbox | `/inventory/rm` | UI test |
+| AC42 | BR14 | Given FG Forecast active and two selected RM, when the user opens the RM list selection bar, then the bulk "Others" action is absent; with FG Forecast inactive it shows; the Others column shows in both modes | `/inventory/rm` | UI test |
 | AC32 | BR3 | Given FG Forecast active, when a client calls RM Issuance rekap, report print, and report CSV, then each answers 200 | - | route test |
 | AC33 | BR12 | Given a FINALIZED RM forecast for 2026-11, when an RM run for 2026-11 runs again with new usage, then the FINALIZED row keeps its values | - | service test |
 | AC34 | BR11 | Given FG Forecast active, Others RM `OTH-REC` in the recipe of ACTIVE FG `FG-B` (2 per unit, FG Issuance 2026-10 of 50), and Others RM `OTH-DISC` only in the recipe of a DISCONTINUE FG, when the planner reads Forecast RM for 2026-11, then `OTH-REC` shows usage 100 for 2026-10 and `OTH-DISC` is not listed | `/forecast/rm` | service test |
@@ -163,7 +168,7 @@ FINALIZED row, unless stated.
 | AC38 | BR4 | Given FG Forecast inactive, admin 1 loads a role editor, admin 2 grants `inventory:rm-issuance:lock` to that role, and FG Forecast then turns active, when admin 1 saves a change to `inventory:fg-issuance:read`, then the role holds `inventory:rm-issuance:lock` before and after the save | role editor | route test |
 | AC39 | BR9, BR12 | Given `FG-A` FG Issuance 10, 10, 10, 11 in 2026-07..2026-10 (so `PKG-BOX-50` BOM usage is the same in both modes), no RM Issuance and no earlier usage, Z 1.65, no preferred supplier lead time, and the model SIMPLE_MOVING_AVERAGE, when an RM run starts 2026-11 with FG Forecast active, then M1 `base_forecast` is 10, `absolute_error` is 0.33, `safety_stock_quantity` is 0.55, and `safety_stock_ratio` is 5.50; with FG Forecast inactive the stored quantity and ratio are 0 | - | service test |
 
-QA scope: report needed: black box AC1–AC40, white box BR1–BR13.
+QA scope: report needed: black box AC1–AC42, white box BR1–BR14.
 
 ## Abuse cases
 
@@ -225,6 +230,11 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR13.
 - Q5a: Where does the web read the mode? → A: `/me` flag. Design: the bootstrap `GET /api/auth/me` (the shell's `/me`), not the profile `GET /api/app/me`.
 - Q5b: "RBAC hidden"? → A: Hide the RM Issuance keys in the role editor; grants stay.
 - Q6: Direct URL in active mode? → A: Info page without actions.
+
+### Session 2026-11-30 (during execution)
+
+- Q: Where does BR14 apply? → A: RM master on `main` now; the Item master RM form (staging only) in a second branch from `staging` right after this PR (user).
+- Q: Which Others controls hide while active? → A: The form checkbox and the bulk action; the column stays (user).
 
 ### Design review r1 2026-11-30
 
