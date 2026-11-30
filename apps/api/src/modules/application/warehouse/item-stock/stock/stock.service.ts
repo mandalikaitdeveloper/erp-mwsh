@@ -84,13 +84,13 @@ export async function list(itemType: ItemType, query: QueryItemStockDTO, db: Ite
     const { skip } = GetPagination(query.page, query.take);
 
     const [pageRows, total] = await Promise.all([
-        readItemStockPage(db,{ ...scope, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
-        countItemStock(db,scope),
+        readItemStockPage(db, { ...scope, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
+        countItemStock(db, scope),
     ]);
     const itemIds = pageRows.map((row) => row.item_id);
     const [balanceRows, lastRows] = await Promise.all([
-        readItemStockPageBalances(db,period, itemIds, filter),
-        readItemStockLastBalances(db,period, itemIds),
+        readItemStockPageBalances(db, period, itemIds, filter),
+        readItemStockLastBalances(db, period, itemIds),
     ]);
 
     const balancesByItem = groupByItem(balanceRows);
@@ -141,10 +141,10 @@ export async function summary(itemType: ItemType, query: QueryItemStockSummaryDT
     const search = query.search;
 
     const [pageRows, total] = await Promise.all([
-        readItemStockSummaryPage(db,{ itemType, search, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
-        countItemStockSummary(db,itemType, search),
+        readItemStockSummaryPage(db, { itemType, search, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
+        countItemStockSummary(db, itemType, search),
     ]);
-    const monthRows = await readItemStockMonths(db,from, to, pageRows.map((row) => row.item_id));
+    const monthRows = await readItemStockMonths(db, from, to, pageRows.map((row) => row.item_id));
 
     const monthKeys = Array.from({ length: months }, (_, index) => {
         const date = new Date(from);

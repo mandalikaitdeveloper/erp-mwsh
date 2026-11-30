@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { ResponseItemStockSummarySchema, type ResponseItemStockSummaryDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { QueryItemStockSummarySchema, ResponseItemStockSummarySchema, type ResponseItemStockSummaryDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import prisma from "../../../config/prisma.js";
+import * as stockService from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import { countingTx } from "../../fixtures/counting-tx.js";
 import {
     NOV, OCT, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query, tokenWith, trashItem,
+    type StockLine,
 } from "./stock.fixture.js";
 
 // GET /api/app/warehouse/item-stock/{fg,rm}/summary (Ringkasan). Covers BR10, BR7, AC60 (summary part), AC62,
@@ -96,5 +100,59 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan)", () => {
         const res = await get(`/api/app/warehouse/item-stock/fg/summary?${query({ period_month: "2026-11", period_month_to: "2026-10" })}`, fgToken);
 
         expect(res.status).toBe(422);
+    });
+});
+
+describe("GET /api/app/warehouse/item-stock/fg/summary (Ringkasan, query count D09)", () => {
+    const Q = "isx-";
+
+    beforeAll(async () => {
+        await cleanupItemStock(Q);
+        const sby = await newWarehouse({ slug: `${Q}gfg-sby`, name: "ISX Sidoarjo", types: ["FINISH_GOODS"] });
+        const solo = await newItem("FG", `${Q}SOLO-01`, `${Q}Solo 01`);
+        const bulk: string[] = [];
+        for (let index = 1; index <= 100; index++) {
+            bulk.push(await newItem("FG", `${Q}B-${String(index).padStart(3, "0")}`, `${Q}Bulk ${index}`));
+        }
+        // Stock in two of the three months, so the range reads rows and empty months.
+        const octLines: StockLine[] = [{ itemId: solo, itemType: "FG", period: OCT, delta: 1 }];
+        const novLines: StockLine[] = [{ itemId: solo, itemType: "FG", period: NOV, delta: 1 }];
+        for (const id of bulk) {
+            octLines.push({ itemId: id, itemType: "FG", period: OCT, delta: 1 });
+            novLines.push({ itemId: id, itemType: "FG", period: NOV, delta: 1 });
+        }
+        await postStock(sby, octLines);
+        await postStock(sby, novLines);
+    });
+
+    afterAll(() => cleanupItemStock(Q));
+
+    // Counts the statements of one summary read over Oct to Dec 2026. The count must not depend on the row count.
+    const statementsOf = async (search: string, take: number): Promise<{ statements: number; rows: number; months: number }> => {
+        let statements = 0;
+        const counted = countingTx(prisma, () => { statements += 1; });
+        const params = QueryItemStockSummarySchema.parse({ search, period_month: "2026-10", period_month_to: "2026-12", take });
+        const body = await stockService.summary("FG", params, counted);
+        return { statements, rows: body.items.length, months: body.items[0]?.months.length ?? 0 };
+    };
+
+    test("D09: the same number of statements answers 1 row and 100 rows over a 3-month range", async () => {
+        const one = await statementsOf(`${Q}SOLO`, 25);
+        const many = await statementsOf(`${Q}B-`, 100);
+
+        expect(one.rows).toBe(1);
+        expect(many.rows).toBe(100);
+        expect(one.months).toBe(3);
+        expect(many.months).toBe(3);
+        expect(one.statements).toBeGreaterThan(0);
+        expect(many.statements).toBe(one.statements);
+    });
+
+    test("D09: the route answers the 100-row range with the shared schema", async () => {
+        const token = await tokenWith(["warehouse:item-stock:fg:read"]);
+        const res = await get(`/api/app/warehouse/item-stock/fg/summary?${query({ search: `${Q}B-`, period_month: "2026-10", period_month_to: "2026-12", take: "100" })}`, token);
+
+        expect(res.status).toBe(200);
+        expect(ResponseItemStockSummarySchema.parse((await res.json()).data).items).toHaveLength(100);
     });
 });
