@@ -17,7 +17,7 @@ Implement a cited export cap with assertReportSize after a count(); never write 
 
 ## Guard
 
-`feature-design` step 6 part B already holds "For each rule ID the docs cite, read its rule row" (L226). This lesson adds the S18 case to the rule row of S18 through `assertReportSize`, and the template test (`apps/api/src/test/item/issuance/import/import.template.test.ts`) asserts the count before the row read.
+`feature-design` step 6 part B already holds "For each rule ID the docs cite, read its rule row" (L226). The template test asserts the count before the row read (`apps/api/src/test/item/issuance/import/import.template.test.ts`).
 
 ## Evidence
 
