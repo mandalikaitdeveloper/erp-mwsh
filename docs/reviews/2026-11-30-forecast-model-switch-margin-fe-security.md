@@ -19,7 +19,7 @@ Dispositions (orchestrator):
 - F1: ACCEPTED and fixed in commit `a1f5a1912`. Line 147 now uses `qc.query(...)`; the assertion is unchanged. `@tanstack/query-core` 5.104.0 has `query`, and `settings.queries.test.ts` uses it. The six older `fetchQuery` lines were not touched.
 - F2: REJECTED for this change. The gap exists before this branch (`git diff 63ba60560..HEAD` does not touch `removePersonalCaches`). Follow-up chore: remove `["forecast-rm"]` in `removePersonalCaches`, with a test in `src/test/auth/remove-personal-caches.test.ts`.
 
-Re-review: `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` after the fix: exit 0, "no hit (6a-6i, 785 added line(s))". The gate, `test:ui src/test/forecast`, and `check:parity` also pass (see Re-run commands).
+Re-review: `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` after the fix: exit 0, "no hit (6a-6i, 785 added line(s))". After CODE review fe r1 fixes: exit 0, "no hit (6a-6i, 808 added line(s))"; the gate, `test:ui src/test/forecast`, and `check:parity` pass again. The gate, `test:ui src/test/forecast`, and `check:parity` also pass (see Re-run commands).
 
 ## Checked, no issue
 
