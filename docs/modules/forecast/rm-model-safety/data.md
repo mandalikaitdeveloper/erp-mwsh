@@ -24,7 +24,7 @@ It selects two more columns.
 
 The formulas of S, the M1 read, and the safety line are README BR2–BR4. S is computed with `Prisma.Decimal`, so a half-up
 boundary such as 0.5 stays exact (AC17 b). S and the M1 read stay unrounded. The safety line rounds S
-with `ROUND_HALF_UP` to whole FG units. The net months keep the rounding of
+with `ROUND_HALF_UP` to whole FG units, then passes the BOM guard before it becomes a number. A safety line above the safe integer answers 400 (AC18 d); below it, the number is an exact integer, so `decimalProduct` (`lib/planning/recipe-bom.utils.ts:14-20`) starts exact. The net months keep the rounding of
 `allocateBomForecast` (`lib/planning/recipe-bom.utils.ts:142-143`), and the recipe conversion keeps
 its own rounding.
 
