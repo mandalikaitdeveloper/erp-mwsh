@@ -337,3 +337,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fe-build | T30 | claude:claude-sonnet-5-5 (orca `ctx_71e92691f928`) | 5f48eab6b → a4f284bb6 | columns test (RED 1, GREEN 205); web gate (4180); greps; parity | 0 | AC44 |
 | merge | fe → branch | claude:claude-opus-5-5 | a4f284bb6 → 57de4f4b4 | `git merge --no-ff` | 0 | – |
 | review-CODE branch | r3 | codex:gpt-6-luna medium (cli, 3 slices) | 57de4f4b4 | BR15 delta | APPROVED after disposition (BR3-CONTRA-1 rejected with evidence) | `docs/reviews/2026-11-30-issuance-mode-code-branch-r3.md` |
+| verify-final | branch | claude:claude-opus-5-5 | a16a765a2 | full baseline script (12 steps) | 0 (all) | api 8580 pass / 0 fail; shared gate; web gate, ui, build; parity --strict; security-quality PASS (164 files, 2 scopes); logs `/tmp/issuance-mode/final2/` |

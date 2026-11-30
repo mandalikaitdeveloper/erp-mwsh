@@ -46,6 +46,8 @@ Result: PASS · Sign-off: Mikael Aditya N, 2026-11-30 (black box, solo)
 | BB30 | AC41 (QF1) | FG Forecast active; Inventory → RM master; search `A10M-MAG` (Others, `is_others = true`); Pilih Aksi → Edit Bahan Baku; Simpan without changes | No Others checkbox; save keeps `is_others = true` | Edit form has no Others checkbox; toast "Raw material diperbarui"; database: `A10M-MAG` `is_others = t`, `updated_at` changed | PASS | `.design-board/qa/issuance-mode/BB30-edit-others-active.png`, `BB30-after-save.png` |
 | BB28 | Q2, Q4 | Worktree issmode-qa at `63f875687`, FG Forecast inactive, open `/inventory/issuance/rm` at about 570 px | Toolbar wraps, Catat visible, search box inside the card, placeholder "Cari nama atau barcode..." | As expected | PASS | `.design-board/qa/issuance-mode/BB28-toolbar.png` |
 | BB29 | Q3 | Open Catat on the same page | Channel labels show in full ("Semua Channel", "GOOGLE REVIEW") | As expected | PASS | `.design-board/qa/issuance-mode/BB29-catat-dialog.png` |
+| BB31 | AC43 | Integration test (no browser; change after QA, user decision 2026-11-30) | Global run writes no row for an Others RM and does not list it as skipped; targeted run → 404 (service) / job `failed` (route); manual edit succeeds | api suite 8580 pass | PASS | `rm-forecast.run.shared.test.ts:740-794`, `rm-forecast.routes.test.ts:510` |
+| BB32 | AC44 | UI test | Run action on a regular RM row, none on an Others RM row | web test:ui pass | PASS | `apps/web/src/test/forecast/rm/components/columns.test.tsx` (AC44) |
 
 ## Notes from the live run
 
@@ -81,6 +83,7 @@ Result: PASS · Sign-off: Mikael Aditya N, 2026-11-30 (black box, solo)
 | WB11 | BR12 | `forecast/settings/settings.service.ts` (unchanged); run `ON CONFLICT … WHERE status <> 'FINALIZED'` | no data change on toggle; FINALIZED kept | `rm-forecast.read.shared.test.ts` (AC24), `rm-forecast.run.shared.test.ts` (AC33) | PASS | |
 | WB12 | BR13 | `rm-forecast.run.shared.ts` `prepareRmRunCandidates` | anchor usage 0 → NO_ANCHOR_ISSUANCE | `rm-forecast.run.shared.test.ts` | PASS | |
 | WB13 | BR14 | web `features/inventory/rm/components/form/rm-form-fields.tsx`, `components/index.tsx` | checkbox and bulk action hidden while the flag is false | `others-checkbox.test.tsx`, `rm-list-others.test.tsx` | PASS | |
+| WB14 | BR15 | `forecast/rm/internal/rm-forecast.run.shared.ts` `findEligibleRmsForRun` (`is_others = false`), chunk re-check; web `features/forecast/rm/components/columns.tsx` | Others RM never run; Run action hidden | `rm-forecast.run.shared.test.ts`, `rm-forecast.routes.test.ts`, `columns.test.tsx` | PASS | |
 
 ## Security review
 
