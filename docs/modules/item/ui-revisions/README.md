@@ -1,7 +1,8 @@
 # Item UI revisions after the S1–S2B live QA
 
-Status: discovery (branch `feature/item-ui-revisions`, from `origin/staging` a3a895b09)
+Status: designed (branch `feature/item-ui-revisions`, from `origin/staging` a3a895b09)
 Owner modules: frontend `apps/web/src/features/item/`, shared toolbar `apps/web/src/components/ui/table/list-report-toolbar.tsx` and its callers; backend `apps/api/src/modules/application/item/` (import, report, issuance template); contract `packages/shared/src/item/`
+Design: [ui.md](ui.md) (SA), [api.md](api.md) (ARC), 2026-11-30. No `data.md` or `flow.md`: no schema, state, or job change.
 Parent: [item module README](../README.md) (BR11, BR19, BR21, BR27). Issuance: [issuance README](../issuance/README.md) (BR3, BR8–BR11). Purchase CSV: [purchase-csv README](../purchase-csv/README.md). Slice list: [slices-todo.md](../slices-todo.md)
 
 ## Purpose
@@ -154,6 +155,18 @@ Out of scope:
 | AB5 | A user without supplier read access shows the "Supplier" column and exports | The supplier cells stay hidden as today (purchase BR8) | purchase BR8 |
 | AB6 | A DESCRIPTION cell with a formula or 10,000 characters in an old import file | Ignored: the import does not read the column (BR7) | BR7 |
 
+## SOP decisions
+
+| Decision | Choice | Rule |
+|---|---|---|
+| Filter dialog applies on "Terapkan" | ERP decision, recorded in `docs/DESIGN.md` DS-G01 in this change | DS-G01, user 2026-11-30 |
+| Catat issuance in a side panel with one quantity per channel | ERP decision, recorded in `docs/DESIGN.md` DS-F04 in this change | DS-F04, user 2026-11-30 |
+| Direct "CSV" and "Print PDF" buttons; selected-row reports in the selection menu | Replaces the "one export menu" rule of `frontend-design` → `list-and-table.md`; recorded in DS-B02 | DS-B02, user 2026-11-30 |
+| Report columns follow the visible table columns; item CSV keeps the required import columns | `list-and-table.md` → Export; parent BR11 kept | BR5, H06 |
+| Template endpoint returns a CSV file | `csvResponse`, read-only, `requirePerm` import key, report limiter | S01, S18, A04 |
+| Contract: `description` report key and `DESCRIPTION` column removed; old header ignored | Breaking only for the item web screens, which change in the same branch | H06 |
+| No new permission key | Existing keys per action | S01 |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -193,7 +206,9 @@ Out of scope:
 
 ## Ready
 
-Ready: 2026-11-30, user (SA = Mikael). No ASSUMPTION rows. Next: SA (`ui.md` requirements in `feature-design` step 6 part A).
+Ready: 2026-11-30, user (SA = Mikael). No ASSUMPTION rows.
+
+SA hand-off (2026-11-30, Mikael): `ui.md` written. Self-review part A: pass. Every user answer of the session is in the docs; no invented rule; no ASSUMPTION row; every AC is a UI, logic, contract, import, route, or report test or a QA case; every changed screen has a flow entry and an Elements table; the permission matrix has no empty cell; the Screen design decisions table comes before the Elements tables. SA executor: this session (claude:opus-5-5). Open questions for ARC: where the template route gets its rate limiter (the limiter lives in `issuance.route.ts:34-35`); the toolbar prop shape for the selection menu across five callers; the exact `DESIGN.md`, `design.rules.json`, and `list-and-table.md` text for DS-G01, DS-F04, and DS-B02. Next: ARC.
 
 ## Open questions
 
