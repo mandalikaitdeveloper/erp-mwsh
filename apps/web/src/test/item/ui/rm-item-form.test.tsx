@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
@@ -125,6 +125,23 @@ describe("Others checkbox follows the RM Issuance flag (BR5, AC13, AC15)", () =>
     expect(state.updateAsync).toHaveBeenCalledWith({
       id: OTH_TAPE.id,
       body: expect.objectContaining({ name: "LAKBAN BENING", is_others: true, version: 1 }),
+    });
+  });
+
+  it("sends the loaded is_others when the flag turns false after the user ticked Others (security F1)", async () => {
+    const plainTape = itemRow({ id: "8e4a2d3f-5c6b-4d7e-9f80-0b1c2d3e4f50", sku: "OTH-PLAIN", type: "RM", name: "PITA", is_others: false, size: null, gender: null });
+    render(<RmItemFormSheet item={plainTape} onClose={vi.fn()} onSavedRefreshFailed={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Others" }));
+    // The flag turns false while the panel is open: the checkbox goes away and the changed value must not be sent.
+    act(() => setRmIssuanceFlag(false));
+    expect(screen.queryByRole("checkbox", { name: "Others" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(state.updateAsync).toHaveBeenCalledTimes(1));
+    expect(state.updateAsync).toHaveBeenCalledWith({
+      id: plainTape.id,
+      body: expect.objectContaining({ is_others: false, version: 1 }),
     });
   });
 
