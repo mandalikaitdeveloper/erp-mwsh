@@ -89,6 +89,7 @@ function settingResponse(row: {
     fg_horizon_months: number;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: Prisma.Decimal | null;
+    auto_switch_margin: Prisma.Decimal;
     updated_by: string | null;
     updated_at: Date;
 }): ResponseForecastSettingDTO {
@@ -96,6 +97,7 @@ function settingResponse(row: {
         ...row,
         outlet_service_level: Number(row.outlet_service_level),
         auto_mape_threshold: asNumber(row.auto_mape_threshold),
+        auto_switch_margin: Number(row.auto_switch_margin),
     };
 }
 
