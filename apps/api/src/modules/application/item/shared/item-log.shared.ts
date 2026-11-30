@@ -137,6 +137,12 @@ export const describeItemUpdate = (
 export const describeItemTrash = (item: ResponseItemDTO): string =>
     `Moved ${item.type} item ${JSON.stringify(item.sku)} to Trash`;
 
+// BR36: one row names both the Trash and the deleted recipe. Without a recipe the row names the Trash only (S02).
+export const describeItemTrashWithRecipe = (item: ResponseItemDTO, removedLines: number): string =>
+    removedLines > 0
+        ? `Moved ${item.type} item ${JSON.stringify(item.sku)} to Trash and deleted its recipe (${removedLines} lines)`
+        : describeItemTrash(item);
+
 export const describeItemRestore = (item: ResponseItemDTO): string =>
     `Restored ${item.type} item ${JSON.stringify(item.sku)} from Trash`;
 

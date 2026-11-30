@@ -2,9 +2,9 @@ import type { Prisma } from "@prisma/client";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError } from "../../../../lib/errors.js";
-import { findRecipeUsage } from "../../../../lib/recipe-usage.js";
+import { deleteRecipeOfItem, findRecipeUsage } from "../../../../lib/recipe-usage.js";
 import type { CleanTrashSkips } from "./item-log.shared.js";
-import { ITEM_INCLUDE, itemNotFound, mapItem, type ItemTypeValue } from "./item.shared.js";
+import { ITEM_INCLUDE, itemNotFound, mapItem, staleVersion, type ItemTypeValue } from "./item.shared.js";
 
 // Trash, restore, and Clean Trash of items (BR9). Controllers own the activity log (A04).
 
@@ -62,6 +62,31 @@ export const trashItem = (type: ItemTypeValue, id: string, actorEmail: string) =
 
 export const restoreItem = (type: ItemTypeValue, id: string, actorEmail: string) =>
     changeTrashState("RESTORE", type, id, actorEmail);
+
+// BR36, AC76–AC83: the Trash of an FG item with the recipe delete, in one transaction (flow.md → Trash with the recipe).
+// The item row lock comes first and the only one. No advisory lock: the path removes edges only. The caller checks
+// `production:recipe:write` before this call (AB18). The header delete cascades to the lines (BR10).
+export const trashItemWithRecipe = (
+    id: string,
+    actorEmail: string,
+    version: number,
+): Promise<{ item: ResponseItemDTO; removedLines: number }> =>
+    prisma.$transaction(async (tx) => {
+        const [locked] = await tx.$queryRaw<Array<{ deleted_at: Date | null; version: number }>>`
+            SELECT deleted_at, version FROM items WHERE id = ${id} AND type = 'FG'::"ItemType" FOR UPDATE`;
+        if (!locked) throw itemNotFound();
+        if (locked.deleted_at !== null) throw wrongState("TRASH");
+        if (locked.version !== version) throw staleVersion();
+        const removedLines = await deleteRecipeOfItem(tx, id);
+        const { count } = await tx.item.updateMany({
+            where: { id, type: "FG", deleted_at: null },
+            data: { deleted_at: new Date(), version: { increment: 1 }, updated_by: actorEmail },
+        });
+        if (count !== 1) throw wrongState("TRASH");
+        const row = await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_INCLUDE });
+        // The recipe is gone, so its line count is 0 (api.md → DELETE /api/app/item/fg/:id).
+        return { item: { ...mapItem(row), recipe_line_count: 0 }, removedLines };
+    });
 
 // The three reasons that keep a Trash item (BR26): issuance, the FG recipe, and a use as component.
 type TrashReasons = { has_issuance: boolean; has_recipe: boolean; is_component: boolean };

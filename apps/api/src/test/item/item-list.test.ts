@@ -6,6 +6,7 @@ import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { createItem, listItems } from "../../modules/application/item/shared/item.shared.js";
 import { TEST_STAFF_ID } from "../setup.js";
+import { lineOf, seedRecipe } from "../production/recipe/recipe.fixture.js";
 
 // T27: list search, filters, and sort (BR27, AC29, D09).
 
@@ -47,6 +48,9 @@ const seedRm = (sku: string, unit = PCS, category = `${PREFIX}Botol`) =>
     createItem({ type: "RM", data: { sku, name: `${PREFIX}Item`, category, unit } }, "seed@test.local");
 
 async function cleanup(): Promise<void> {
+    // Lines and recipes go before their items (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({ where: { recipe: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
@@ -159,6 +163,37 @@ describe("AC29 FG list filters and search (BR27)", () => {
 
     test("page=abc answers 422 (the web route falls back to page 1)", async () => {
         expect((await list("fg", "page=abc")).status).toBe(422);
+    });
+});
+
+describe("AC80: recipe_line_count on the FG list and detail (BR36, D09)", () => {
+    test("AC80 answers null without production:recipe:read, 2 with it, and the read adds one grouped query", async () => {
+        const gift = await seedFg({ sku: `${PREFIX}GOR-30`, unit: PCS, category: `${PREFIX}Parfum` });
+        const first = await seedRm(`${PREFIX}FO-AAA`);
+        const second = await seedRm(`${PREFIX}FO-BBB`);
+        await seedRecipe(gift.id, [lineOf(first.id, 2), lineOf(second.id, 1)]);
+        const withRecipeRead = await mint(["item:fg:read", "production:recipe:read"], "item-list-recipe@test.local");
+        const search = `search=${PREFIX}Parfum`;
+
+        const without = await list("fg", search, tokens.fg);
+        const read = await list("fg", search, withRecipeRead);
+        const detailWithout = await app.request(`/api/app/item/fg/${gift.id}`, { headers: { Authorization: `Bearer ${tokens.fg}` } });
+        const detailRead = await app.request(`/api/app/item/fg/${gift.id}`, { headers: { Authorization: `Bearer ${withRecipeRead}` } });
+
+        expect(without.items[0]).toMatchObject({ sku: `${PREFIX}GOR-30`, recipe_line_count: null });
+        expect(read.items[0]).toMatchObject({ sku: `${PREFIX}GOR-30`, recipe_line_count: 2 });
+        expect(((await detailWithout.json()) as { data: { recipe_line_count: unknown } }).data.recipe_line_count).toBeNull();
+        expect(((await detailRead.json()) as { data: { recipe_line_count: unknown } }).data.recipe_line_count).toBe(2);
+
+        const countStatements = async (readRecipe: boolean) => {
+            const spy = spyOn(pg.Client.prototype, "query");
+            spy.mockClear();
+            await listItems("FG", { search: `${PREFIX}Parfum`, take: 100 }, undefined, readRecipe);
+            const calls = spy.mock.calls.length;
+            spy.mockRestore();
+            return calls;
+        };
+        expect((await countStatements(true)) - (await countStatements(false))).toBe(1);
     });
 });
 
