@@ -2,7 +2,7 @@
 
 Date: 2026-11-30 · Branch: `feature/item-issuance-mode` · Plan: [2026-11-30-item-issuance-mode](../plans/2026-11-30-item-issuance-mode.md)
 Modules: [item/issuance-mode](../modules/item/issuance-mode/README.md)
-Head commit: `1928bb7ad` (code unchanged since `e5998dce5`) · Team mode: solo · QA holder: Mikael Aditya N (agent claude:claude-opus-5-5)
+Tested code: `e5998dce5` (the last commit that changes `apps/` or `packages/`; later commits add only review records, ledger rows, and this report: `git diff --stat e5998dce5..HEAD -- apps packages` is empty) · Team mode: solo · QA holder: Mikael Aditya N (agent claude:claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
