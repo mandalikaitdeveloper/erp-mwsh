@@ -104,7 +104,7 @@ describe("recipeService.list BOM enrichment", () => {
     }
   });
 
-  test("computes per-line requirements; ignores persisted Forecast Safety", async () => {
+  test("computes per-line requirements; a Model M1 row outside the first month of its run takes the Safety FC (rm-model-safety BR4)", async () => {
     const rm = await createRM("CALC");
     const fg = await createFG("CALC", { size: 2 });
     await setRecipe(fg.id, [{ rmId: rm.id, quantity: 0.125, useSize: true }]);
@@ -121,7 +121,8 @@ describe("recipeService.list BOM enrichment", () => {
       { available: true, value: 0 },
       { available: true, value: 0 },
     ]);
-    expect(item.calculation?.safety_stock).toEqual({ available: true, value: 0 });
+    // The fixture row is Model and not actionable: S = 0, the FG safety line is ROUND(8) = 8.
+    expect(item.calculation?.safety_stock).toEqual({ available: true, value: 8 });
     const ingredient = item.calculation?.ingredients[0];
     expect(ingredient?.line_index).toBe(0);
     expect(ingredient?.valid).toBe(true);
@@ -131,7 +132,8 @@ describe("recipeService.list BOM enrichment", () => {
       { available: true, value: 0 },
       { available: true, value: 0 },
     ]);
-    expect(ingredient?.safety_stock).toEqual({ available: true, value: 0 });
+    // 8 × 0.125 × size 2 = 2.
+    expect(ingredient?.safety_stock).toEqual({ available: true, value: 2 });
   });
 
   test("skips calculation for the without_recipe tab", async () => {

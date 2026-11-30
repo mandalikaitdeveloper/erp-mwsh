@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import type { ForecastReadDb } from "../internal/forecast.db.shared.js";
 import {
   buildForecastResponse,
@@ -15,7 +16,7 @@ import {
   makeZeroSalesHistory,
   type ForecastPeriod,
 } from "../internal/forecast.types.shared.js";
-import { allocateBomForecast, calculateBomSafety } from "../../../../lib/planning/recipe-bom.utils.js";
+import { allocateBomForecast, bomDecimalToNumber, calculateBomSafety } from "../../../../lib/planning/recipe-bom.utils.js";
 import type { BomAmount, BomFgProjection, BomProjectionMonth } from "../../../../lib/planning/recipe-bom.utils.js";
 
 export type BomPeriod = { start_month: number; start_year: number; horizon: number };
@@ -34,7 +35,7 @@ export type BomFgProjectionEntry = {
 
 /** Source of the BOM safety line, chosen by `forecast_settings.fg_forecast_active`. */
 export type BomSafetyMode = {
-  /** FORECAST: FC Safety of Forecast FG. AVG_SALES: mean issuance of `windowMonths` × FG safety percentage. */
+  /** FORECAST: FC Safety of Forecast FG, or the Model safety of `resolveModelSafety`. AVG_SALES: mean issuance of `windowMonths` × FG safety percentage. */
   source: "FORECAST" | "AVG_SALES";
   windowMonths: number;
   warehousePercentage: number;
@@ -57,6 +58,26 @@ export const loadBomSafetyMode = async (db: Pick<ForecastReadDb, "forecastSettin
 // BOM and RM planning count the same FG statuses as Forecast FG. NEW_LAUNCHING stays out until Prodev.
 export const BOM_ELIGIBLE_FG_STATUSES = FORECAST_ELIGIBLE_FG_STATUSES;
 const HISTORY_MONTHS = 4;
+
+type FcSafetyRow = { safety_stock_quantity: Prisma.Decimal; safety_stock_ratio: Prisma.Decimal; additional_ratio: Prisma.Decimal };
+
+/**
+ * rm-model-safety BR2–BR4 for a Model M1 row. On the first month of its run, the safety part
+ * S = max(0, Base M1 × (% sistem + % manual) ÷ 100) leaves M1 and becomes the safety line. A later
+ * month keeps M1 and takes the Safety FC. No `fg_safety_stocks` row gives S = 0 and a line of 0.
+ * S stays a Decimal (D07); the line rounds half up and passes the BOM guard (BR11) before any
+ * number conversion.
+ */
+const resolveModelSafety = (m1Row: ForecastRow, safetyRow: FcSafetyRow | undefined): { m1Read: number; safetyLine: number } => {
+  const zero = new Prisma.Decimal(0);
+  const safetyPart = m1Row.is_actionable && safetyRow
+    ? Prisma.Decimal.max(zero, m1Row.base_forecast.mul(safetyRow.safety_stock_ratio.add(safetyRow.additional_ratio)).div(100))
+    : zero;
+  const line = m1Row.is_actionable ? safetyPart : (safetyRow?.safety_stock_quantity ?? zero);
+  const safetyLine = bomDecimalToNumber(line.toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP));
+  const m1Read = Prisma.Decimal.max(zero, m1Row.final_forecast.sub(safetyPart)).toNumber();
+  return { m1Read, safetyLine };
+};
 
 export const loadBomProjection = async (
   db: ForecastReadDb,
@@ -111,11 +132,11 @@ export const loadBomProjection = async (
     mode.source === "FORECAST"
       ? db.fGSafetyStock.findMany({
           where: { fg_id: { in: eligibleIds }, month: period.start_month, year: period.start_year },
-          select: { fg_id: true, safety_stock_quantity: true },
+          select: { fg_id: true, safety_stock_quantity: true, safety_stock_ratio: true, additional_ratio: true },
         })
       : Promise.resolve([]),
   ]);
-  const fcSafetyByFg = new Map(safetyRows.map((row) => [row.fg_id, Number(row.safety_stock_quantity)]));
+  const fcSafetyByFg = new Map(safetyRows.map((row) => [row.fg_id, row]));
 
   const forecastsByFg = new Map<string, ForecastRow[]>();
   for (const forecast of forecasts) {
@@ -133,6 +154,11 @@ export const loadBomProjection = async (
     // Anchor group members (gross FG) get no Safety Stock Toko and Gudang in RM planning. Every other FG follows
     // the shared decision: only a regular FG with a PERCENTAGE M1 row gets them (method-scope BR3, BR4).
     const m1Row = fgForecasts.find((row) => row.month === period.start_month && row.year === period.start_year);
+    const fcSafety = fcSafetyByFg.get(fg.id);
+    // rm-model-safety BR1: FG Forecast active, not Others, a Model M1 row, and not an anchor member on this read.
+    const modelSafety = mode.source === "FORECAST" && !fg.is_others && !grossFgIds?.has(fg.id) && m1Row !== undefined && m1Row.model_used !== "PERCENTAGE"
+      ? resolveModelSafety(m1Row, fcSafety)
+      : undefined;
     const safetyAddition = grossFgIds?.has(fg.id)
       ? NO_SAFETY_ADDITION
       : resolveFgSafetyAddition({ isOthers: fg.is_others, m1ModelUsed: m1Row?.model_used }, fg.code, issuance.at(-1)?.actual_sales ?? 0, outletSafety, mode.warehousePercentage);
@@ -145,7 +171,9 @@ export const loadBomProjection = async (
       openingStockByFg.get(fg.id) ?? 0,
       safetyAddition,
     );
-    const grossForecast = projected.monthly_data.map(month => month.gross_forecast ?? 0);
+    // BR3: the M1 read replaces the gross M1 once, so the allocation and the PS1 copy both start from it (N2).
+    const grossForecast = projected.monthly_data.map((month, index) =>
+      index === 0 && modelSafety ? modelSafety.m1Read : month.gross_forecast ?? 0);
     // A stored forecast can be negative (legacy rows); clamp it like allocateStock does on the net path.
     const net = grossFgIds?.has(fg.id) ? grossForecast.map((value) => Math.max(0, value)) : allocateBomForecast(grossForecast, openingStockByFg.get(fg.id) ?? 0);
     const toMonths = (amounts: number[]): BomProjectionMonth[] => projected.monthly_data.map((month, index) => ({
@@ -160,15 +188,15 @@ export const loadBomProjection = async (
       year: entry.year,
       amount: { available: true, value: entry.actual_sales },
     }));
-    // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
-    // the actionable month), so the safety line would count it twice. PERCENTAGE and Others keep it apart.
+    // An anchor member with a Model M1 row keeps FC Safety inside its gross M1 (BR8), so its line is 0.
     const safetyInsideM1 = !fg.is_others && m1Row !== undefined && m1Row.model_used !== "PERCENTAGE";
     // Whole FG units, like the Safety Stock FC cell of Forecast FG; the recipe conversion rounds the same way.
     // An FG Others has no safety line in either FG Forecast state (BR4); its stored % Safety stays unread.
+    // The FG opening stock does not reduce the safety line (rm-model-safety BR5).
     const safetyValue = fg.is_others
       ? 0
       : mode.source === "FORECAST"
-        ? (safetyInsideM1 ? 0 : Math.round(fcSafetyByFg.get(fg.id) ?? 0))
+        ? (modelSafety ? modelSafety.safetyLine : safetyInsideM1 ? 0 : Math.round(Number(fcSafety?.safety_stock_quantity ?? 0)))
         : calculateBomSafety(issuance.map(entry => entry.actual_sales), Number(fg.forecast_param?.safety_percentage ?? 0), false, mode.windowMonths);
     const safetyStock: BomAmount = { available: true, value: safetyValue };
     // Safety Stock Toko and Gudang are inside Forecast M1, so the projection carries no outlet line.

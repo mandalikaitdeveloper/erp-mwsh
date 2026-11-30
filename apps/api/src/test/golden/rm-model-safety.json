@@ -1,0 +1,440 @@
+{
+  "calculation": "BOM projection of a Model FG: M1 read and safety line (rm-model-safety)",
+  "rules_doc": "docs/modules/forecast/rm-model-safety/README.md",
+  "note": "Hand-computed expected values from README BR2-BR5 and the AC rows. Never copy a value from the implementation. Decimal inputs are strings so that a value above 2^52 stays exact. m1_read is the unrounded M1 read before the stock allocation (PS1 gross, plan note N2); net.N is the net month after the allocation, rounded half up; safety_line is the FG safety line. A change needs a new change_reason and approved_on; never delete a case, retire it.",
+  "inventory": [
+    { "rule": "BR1, BR8 AC9 a: a PERCENTAGE FG keeps ROUND(Safety FC) 150", "test": "apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts → FG Forecast active: the safety line is the FC Safety of the M1 row; no row gives 0 (BR8a)" },
+    { "rule": "BR1, BR8 AC9 b: an Others FG with a Model M1 row has safety line 0", "test": "apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts → FG Forecast active, Others: the safety line is 0 even with an FC Safety row (BR4)" },
+    { "rule": "BR1 AC9 d: the global method PERCENTAGE does not change the rule", "test": "apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts → AC9 d" },
+    { "rule": "BR8 AC10 a: FG Forecast inactive keeps BR8b (safety line 145, M1 read 300)", "test": "apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts → AC10 a" },
+    { "rule": "BR1, BR8: a member FG (grossFgIds) keeps its gross M1 and safety line 0", "test": "apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts → a member FG (grossFgIds)" },
+    { "rule": "BR11 AC18 d e: a rounded safety line above the safe integer answers 400", "test": "apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts → AC18 d, AC18 e" },
+    { "rule": "BR7: the PS1 paired gross and the net path both start from the M1 read", "test": "apps/api/src/test/forecast/recipe/recipe-bom.paired-gross.test.ts → a Model FG on the first month of its run" }
+  ],
+  "cases": [
+    {
+      "id": "RMS-AC1",
+      "ac": "AC1",
+      "rules": ["BR1", "BR2", "BR3", "BR4"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "300" },
+        "later_finals": ["90", "95", "95"],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "5" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "stored Final M1 = 200 × (1 + (35 + 5 + Manual Ratio 10) ÷ 100)", "value": 300, "rounding": "none" },
+        { "step": "S = max(0, 200 × (35 + 5) ÷ 100)", "value": 80, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, 300 − 80)", "value": 220, "rounding": "none" },
+        { "step": "safety line = ROUND(80)", "value": 80, "rounding": "half up, whole FG units" },
+        { "step": "net = stock 0 allocated over 220, 90, 95, 95", "value": 220, "rounding": "half up per month" }
+      ],
+      "expected": {
+        "m1_read": { "value": 220, "precision": 6 },
+        "safety_line": { "value": 80, "precision": 0 },
+        "net.0": { "value": 220, "precision": 0 },
+        "net.1": { "value": 90, "precision": 0 },
+        "net.2": { "value": 95, "precision": 0 },
+        "net.3": { "value": 95, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC3",
+      "ac": "AC3",
+      "rules": ["BR3", "BR4"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "400" },
+        "later_finals": ["90", "95", "95"],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "5" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 200 × (35 + 5) ÷ 100)", "value": 80, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, planner Final 400 − 80)", "value": 320, "rounding": "none" },
+        { "step": "safety line = ROUND(80)", "value": 80, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 320, "precision": 6 },
+        "safety_line": { "value": 80, "precision": 0 },
+        "net.0": { "value": 320, "precision": 0 },
+        "net.1": { "value": 90, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC4-F50",
+      "ac": "AC4",
+      "rules": ["BR3", "BR4"],
+      "tags": ["boundary"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "50" },
+        "later_finals": ["90", "95", "95"],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "5" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 200 × (35 + 5) ÷ 100)", "value": 80, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, planner Final 50 − 80) = max(0, −30)", "value": 0, "rounding": "none" },
+        { "step": "safety line = ROUND(80), full value although Final M1 < S", "value": 80, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 0, "precision": 6 },
+        "safety_line": { "value": 80, "precision": 0 },
+        "net.0": { "value": 0, "precision": 0 },
+        "net.1": { "value": 90, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC4-F0",
+      "ac": "AC4",
+      "rules": ["BR3", "BR4"],
+      "tags": ["boundary"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "0" },
+        "later_finals": ["90", "95", "95"],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "5" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 200 × (35 + 5) ÷ 100)", "value": 80, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, planner Final 0 − 80)", "value": 0, "rounding": "none" },
+        { "step": "safety line = ROUND(80), full value although Final M1 < S", "value": 80, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 0, "precision": 6 },
+        "safety_line": { "value": 80, "precision": 0 },
+        "net.0": { "value": 0, "precision": 0 },
+        "net.1": { "value": 90, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC6",
+      "ac": "AC6",
+      "rules": ["BR2", "BR4"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": false, "base": "150", "final": "150" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "0" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "M1 row is not the first month of its run (run started 10/2026): S = 0", "value": 0, "rounding": "none" },
+        { "step": "M1 read = max(0, 150 − 0)", "value": 150, "rounding": "none" },
+        { "step": "safety line = ROUND(Safety FC 70)", "value": 70, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 150, "precision": 6 },
+        "safety_line": { "value": 70, "precision": 0 },
+        "net.0": { "value": 150, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC7",
+      "ac": "AC7",
+      "rules": ["BR3", "BR5"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "270" },
+        "later_finals": ["100", "100", "100"],
+        "safety": { "safety_stock_quantity": "50", "safety_stock_ratio": "35", "additional_ratio": "0" },
+        "opening_stock": 1000
+      },
+      "intermediate": [
+        { "step": "S = max(0, 200 × (35 + 0) ÷ 100)", "value": 70, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, 270 − 70)", "value": 200, "rounding": "none" },
+        { "step": "stock 1,000 covers 200 + 100 + 100 + 100 = 500; net 0 in every month", "value": 0, "rounding": "half up per month" },
+        { "step": "safety line = ROUND(70); the FG opening stock does not reduce it", "value": 70, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 200, "precision": 6 },
+        "safety_line": { "value": 70, "precision": 0 },
+        "net.0": { "value": 0, "precision": 0 },
+        "net.1": { "value": 0, "precision": 0 },
+        "net.2": { "value": 0, "precision": 0 },
+        "net.3": { "value": 0, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC8-M50",
+      "ac": "AC8",
+      "rules": ["BR2", "BR3", "BR4"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "170" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "-50" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 200 × (35 − 50) ÷ 100) = max(0, −30)", "value": 0, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, 170 − 0)", "value": 170, "rounding": "none" },
+        { "step": "safety line = ROUND(0)", "value": 0, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 170, "precision": 6 },
+        "safety_line": { "value": 0, "precision": 0 },
+        "net.0": { "value": 170, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC8-M100",
+      "ac": "AC8",
+      "rules": ["BR2", "BR3", "BR4"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "70" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "-100" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 200 × (35 − 100) ÷ 100) = max(0, −130)", "value": 0, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, 70 − 0)", "value": 70, "rounding": "none" },
+        { "step": "safety line = ROUND(0)", "value": 0, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 70, "precision": 6 },
+        "safety_line": { "value": 0, "precision": 0 },
+        "net.0": { "value": 70, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC14",
+      "ac": "AC14",
+      "rules": ["BR3", "BR5"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "300" },
+        "later_finals": ["90", "95", "95"],
+        "safety": { "safety_stock_quantity": "70", "safety_stock_ratio": "35", "additional_ratio": "5" },
+        "opening_stock": 250
+      },
+      "intermediate": [
+        { "step": "S = max(0, 200 × (35 + 5) ÷ 100)", "value": 80, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, 300 − 80)", "value": 220, "rounding": "none" },
+        { "step": "stock 250 covers M1 220; 30 left reduce M2 90 to 60", "value": 60, "rounding": "half up per month" },
+        { "step": "safety line = ROUND(80); the FG opening stock does not reduce it", "value": 80, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 220, "precision": 6 },
+        "safety_line": { "value": 80, "precision": 0 },
+        "net.0": { "value": 0, "precision": 0 },
+        "net.1": { "value": 60, "precision": 0 },
+        "net.2": { "value": 95, "precision": 0 },
+        "net.3": { "value": 95, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC17A",
+      "ac": "AC17",
+      "rules": ["BR3", "BR4"],
+      "tags": ["rounding"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "10", "final": "10" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "3", "safety_stock_ratio": "5", "additional_ratio": "0" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 10 × (5 + 0) ÷ 100)", "value": 0.5, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, planner Final 10 − 0.5)", "value": 9.5, "rounding": "none" },
+        { "step": "net M1 = ROUND(9.5)", "value": 10, "rounding": "half up" },
+        { "step": "safety line = ROUND(0.5)", "value": 1, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 9.5, "precision": 6 },
+        "safety_line": { "value": 1, "precision": 0 },
+        "net.0": { "value": 10, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC17B",
+      "ac": "AC17",
+      "rules": ["BR2", "BR3", "BR4"],
+      "tags": ["boundary"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "125", "final": "125.5" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "3", "safety_stock_ratio": "0.04", "additional_ratio": "0.36" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 125 × (0.04 + 0.36) ÷ 100), exact in Decimal", "value": 0.5, "rounding": "none (Decimal); a float product gives 0.49999…" },
+        { "step": "M1 read = max(0, 125.5 − 0.5)", "value": 125, "rounding": "none" },
+        { "step": "safety line = ROUND(0.5)", "value": 1, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 125, "precision": 6 },
+        "safety_line": { "value": 1, "precision": 0 },
+        "net.0": { "value": 125, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC17C",
+      "ac": "AC17",
+      "rules": ["BR2", "BR4"],
+      "tags": ["rounding"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": false, "base": "10", "final": "10" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "4503599627370495.49", "safety_stock_ratio": "35", "additional_ratio": "0" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "M1 row is not the first month of its run: S = 0", "value": 0, "rounding": "none" },
+        { "step": "M1 read = max(0, 10 − 0)", "value": 10, "rounding": "none" },
+        { "step": "safety line = ROUND(Safety FC 4,503,599,627,370,495.49) in Decimal", "value": 4503599627370495, "rounding": "half up, whole FG units; a number conversion first gives …495.5 and then …496" }
+      ],
+      "expected": {
+        "m1_read": { "value": 10, "precision": 6 },
+        "safety_line": { "value": 4503599627370495, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC18A",
+      "ac": "AC18",
+      "rules": ["BR2", "BR3", "BR4"],
+      "tags": ["normal"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "100", "final": "-5" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "1", "safety_stock_ratio": "35", "additional_ratio": "0" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 100 × (35 + 0) ÷ 100)", "value": 35, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, legacy Final −5 − 35)", "value": 0, "rounding": "none" },
+        { "step": "safety line = ROUND(35)", "value": 35, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 0, "precision": 6 },
+        "safety_line": { "value": 35, "precision": 0 },
+        "net.0": { "value": 0, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC18B",
+      "ac": "AC18",
+      "rules": ["BR2", "BR3", "BR4"],
+      "tags": ["large_value"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "1000", "final": "1" },
+        "later_finals": [],
+        "safety": { "safety_stock_quantity": "1", "safety_stock_ratio": "35", "additional_ratio": "999.99" },
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "S = max(0, 1,000 × (35 + 999.99) ÷ 100)", "value": 10349.9, "rounding": "none (Decimal)" },
+        { "step": "M1 read = max(0, 1 − 10,349.9)", "value": 0, "rounding": "none" },
+        { "step": "safety line = ROUND(10,349.9), before the recipe conversion (× 999,999,999,999 gives 10,349,999,999,989,650 and a 400 on the reads, BR11)", "value": 10350, "rounding": "half up, whole FG units" }
+      ],
+      "expected": {
+        "m1_read": { "value": 0, "precision": 6 },
+        "safety_line": { "value": 10350, "precision": 0 },
+        "net.0": { "value": 0, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    },
+    {
+      "id": "RMS-AC18C",
+      "ac": "AC18",
+      "rules": ["BR2", "BR4"],
+      "tags": ["missing_data"],
+      "subject": "loadBomProjection",
+      "inputs": {
+        "period": { "start_month": 11, "start_year": 2026, "horizon": 4 },
+        "m1": { "model_used": "LINEAR_REGRESSION", "is_actionable": true, "base": "200", "final": "300" },
+        "later_finals": ["90", "95", "95"],
+        "safety": null,
+        "opening_stock": 0
+      },
+      "intermediate": [
+        { "step": "no fg_safety_stocks row: S = 0", "value": 0, "rounding": "none" },
+        { "step": "M1 read = max(0, 300 − 0)", "value": 300, "rounding": "none" },
+        { "step": "safety line = 0 without a row", "value": 0, "rounding": "none" }
+      ],
+      "expected": {
+        "m1_read": { "value": 300, "precision": 6 },
+        "safety_line": { "value": 0, "precision": 0 },
+        "net.0": { "value": 300, "precision": 0 },
+        "net.1": { "value": 90, "precision": 0 },
+        "net.2": { "value": 95, "precision": 0 },
+        "net.3": { "value": 95, "precision": 0 }
+      },
+      "approved_by": "user (kujangga)",
+      "approved_on": "2026-11-30",
+      "change_reason": "rm-model-safety"
+    }
+  ]
+}

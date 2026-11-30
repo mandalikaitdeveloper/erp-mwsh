@@ -109,6 +109,31 @@ describe("loadBomProjection — paired gross forecast (PS4a)", () => {
     expect(values(entry.grossForecast)).toEqual([0, 0, 0, 0]);
   });
 
+  test("a Model FG on the first month of its run: the paired gross and the net forecast both start from the M1 read (rm-model-safety BR3, BR7, N2)", async () => {
+    const fg = await createFG("MODEL");
+    // The README common data with FG opening stock 250: Base M1 200, % sistem 35, % manual 5, Final M1 300.
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 10, year: 2026, base_forecast: 200, final_forecast: 300, additional_ratio: 10,
+        model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT",
+        forecast_for: anchorDate(10, 2026), generated_in: anchorDate(10, 2026),
+      },
+    });
+    await createForecast(fg.id, 11, 90, 90, "LINEAR_REGRESSION");
+    await createForecast(fg.id, 12, 95, 95, "LINEAR_REGRESSION");
+    await createStock(fg.id, 250);
+    await prisma.fGSafetyStock.create({
+      data: { fg_id: fg.id, month: 10, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 70, safety_stock_ratio: 35, additional_ratio: 5, z_value_used: 1.65 },
+    });
+
+    const entry = (await loadBomProjection(prisma, [fg.id], ANCHOR, new Map(), undefined, new Set([fg.id]))).get(fg.id)!;
+
+    // S = 200 × (35 + 5) ÷ 100 = 80; M1 read 300 − 80 = 220; stock 250 covers 220, then 30 of M2.
+    expect(values(entry.grossForecast)).toEqual([220, 90, 95, 0]);
+    expect(values(entry.projection.forecast)).toEqual([0, 60, 95, 0]);
+    expect(entry.projection.safety_stock).toEqual({ available: true, value: 80 });
+  });
+
   test("grossFgIds keeps its behavior: gross forecast, no Toko and Gudang, no second forecast", async () => {
     const member = await createFG("MEMBER");
     const paired = await createFG("PAIRED-2");

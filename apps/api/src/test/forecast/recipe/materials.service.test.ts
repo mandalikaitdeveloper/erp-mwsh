@@ -149,13 +149,14 @@ describe("materialsService.detail", () => {
     const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
     expect(result.affected_fg_count).toBe(2);
     expect(result.allocations).toHaveLength(2);
-    expect(result.total_requirement).toBe(45);
+    // FG A is Model and not actionable, so its Safety FC 8 is the safety line: 8 × 0.125 × 2 = 2 (rm-model-safety BR4).
+    expect(result.total_requirement).toBe(47);
     expect(result.stock).toBe(15);
-    expect(result.stock_gap).toBe(-30);
+    expect(result.stock_gap).toBe(-32);
     expect(result.complete).toBe(true);
     const fgARow = result.allocations.find((row) => row.fg_slug === fgA.slug);
     expect(monthly(fgARow!.monthly[0]!)).toEqual({ month: 10, year: 2026, amount: { available: true, value: 25 } });
-    expect(fgARow!.safety_stock).toEqual({ available: true, value: 0 });
+    expect(fgARow!.safety_stock).toEqual({ available: true, value: 2 });
   });
 
   test("counts duplicate lines of one FG as a single allocation and sums their demand", async () => {
