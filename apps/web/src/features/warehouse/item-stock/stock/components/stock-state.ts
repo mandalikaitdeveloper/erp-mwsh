@@ -6,6 +6,7 @@ import {
     type QueryItemStockDTO,
     type QueryItemStockSummaryDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { PERMISSIONS } from "@/shared/permissions";
 import type { ItemStockType } from "../stock.service";
 
 export const ITEM_STOCK_TABS = ["daftar", "ringkasan"] as const;
@@ -24,6 +25,11 @@ const MONTH_SHORT_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", 
 
 export function stockTitleOf(type: ItemStockType): string {
     return type === "fg" ? "Stok FG Item" : "Stok RM Item";
+}
+
+/** The write key of a type. The Adjust action and the Adjust panel need it; the API stays the authority (FS01). */
+export function itemStockWriteKeyOf(type: ItemStockType): string {
+    return type === "fg" ? PERMISSIONS.warehouse.itemStockFgWrite : PERMISSIONS.warehouse.itemStockRmWrite;
 }
 
 function withoutUndefined<T extends object>(value: T): T {

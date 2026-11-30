@@ -6,7 +6,6 @@ import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
 import { ITEM_STOCK_SORT_KEYS, type ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { useItemStockList, useItemStockLocations, useItemStockTableState } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
@@ -14,7 +13,7 @@ import { getStockDaftarColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterDialog } from "./stock-filter-dialog";
 import { StockDaftarReportButtons } from "./stock-report-buttons";
-import { countStockFilters, currentPeriodMonth, sortPatchOf, toDaftarQuery, type ItemStockSearch } from "./stock-state";
+import { countStockFilters, currentPeriodMonth, itemStockWriteKeyOf, sortPatchOf, toDaftarQuery, type ItemStockSearch } from "./stock-state";
 
 interface StockDaftarProps {
     type: ItemStockType;
@@ -23,8 +22,6 @@ interface StockDaftarProps {
     /** Opens the Adjust panel of a row. Undefined hides the action. */
     onAdjust?: (row: ResponseItemStockItemDTO) => void;
 }
-
-const ADJUST_KEY = { fg: PERMISSIONS.warehouse.itemStockFgWrite, rm: PERMISSIONS.warehouse.itemStockRmWrite } as const;
 
 function monthValueOf(period: string) {
     const [year, month] = period.split("-").map(Number);
@@ -48,7 +45,7 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
     const rows = list.data?.items ?? [];
     const total = list.data?.total ?? 0;
     const hasFilters = Boolean(search.search) || countStockFilters(search) > 0;
-    const canAdjust = has(ADJUST_KEY[type]);
+    const canAdjust = has(itemStockWriteKeyOf(type));
     const adjust = canAdjust && onAdjust ? onAdjust : undefined;
     const sort = { sortBy: search.sortBy, sortOrder: search.sortOrder };
     const columns = getStockDaftarColumns({

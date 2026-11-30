@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { PERMISSIONS } from "@/shared/permissions";
 import { StockAdjustPanel } from "@/features/warehouse/item-stock/stock/components/stock-adjust-panel";
 import { periodMonthLabel } from "@/features/warehouse/item-stock/stock/components/stock-state";
 
@@ -10,6 +11,12 @@ import { periodMonthLabel } from "@/features/warehouse/item-stock/stock/componen
 const hooks = vi.hoisted(() => ({
     mutateAsync: vi.fn(),
     locations: [] as Array<{ slug: string; name: string }>,
+    granted: new Set<string>(),
+}));
+
+// The panel reads the write key of its type (FS01). The test sets the keys the user holds.
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: (key: string) => hooks.granted.has(key) }),
 }));
 
 vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({
@@ -103,6 +110,7 @@ beforeEach(() => {
     hooks.mutateAsync.mockReset();
     hooks.mutateAsync.mockResolvedValue({ replayed: false });
     hooks.locations = [SBY, PRD];
+    hooks.granted = new Set([PERMISSIONS.warehouse.itemStockFgWrite, PERMISSIONS.warehouse.itemStockRmWrite]);
 });
 
 afterEach(() => {
@@ -194,6 +202,30 @@ describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", (
         fill("11");
         save();
         expectRefusalAtQty(await screen.findByRole("alert"), message);
+    });
+});
+
+describe("stock adjust panel: the write key (FS01)", () => {
+    it("hides Simpan from a user without the write key of the type", () => {
+        hooks.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead]);
+        renderPanel(FG, "fg");
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    });
+
+    it("refuses a submit from a user without the write key, so no request leaves the panel", async () => {
+        hooks.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead]);
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        fireEvent.submit(screen.getByLabelText(/^Qty/).closest("form") as HTMLFormElement);
+        await settle();
+        expect(hooks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("checks the write key of the type: the FG key does not allow an RM save", async () => {
+        hooks.granted = new Set([PERMISSIONS.warehouse.itemStockFgWrite]);
+        renderPanel(RM, "rm");
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
     });
 });
 

@@ -10,6 +10,7 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
@@ -25,7 +26,7 @@ import {
     nextAdjustAttempt,
     type AdjustAttempt,
 } from "./stock-adjust-form";
-import { currentPeriodMonth, periodMonthLabel } from "./stock-state";
+import { currentPeriodMonth, itemStockWriteKeyOf, periodMonthLabel } from "./stock-state";
 
 // Texts of the Adjust panel (ui.md → Adjust side panel and Messages).
 const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";
@@ -58,6 +59,8 @@ export interface StockAdjustPanelProps {
 export function StockAdjustPanel({ type, row, onClose, lostAttempt, onLostAnswer, onAttemptSettled }: StockAdjustPanelProps) {
     const [now] = useState(() => new Date());
     const adjust = useFormItemStockAdjust(type);
+    const { has } = usePermissions();
+    const canWrite = has(itemStockWriteKeyOf(type));
     const locations = useItemStockLocations(type);
     const periods = adjustPeriodOptions(now);
     const currentPeriod = currentPeriodMonth(now);
@@ -113,9 +116,13 @@ export function StockAdjustPanel({ type, row, onClose, lostAttempt, onLostAnswer
         }
     });
 
-    const onSubmit = (values: ItemStockAdjustFormValues) => send(nextAdjustAttempt(attemptRef.current, values));
+    const onSubmit = (values: ItemStockAdjustFormValues) => {
+        // The write key is a UX gate. The API refuses a save without it (FS01).
+        if (!canWrite) return;
+        return send(nextAdjustAttempt(attemptRef.current, values));
+    };
     const onResend = () => {
-        if (attemptRef.current) void send(attemptRef.current);
+        if (canWrite && attemptRef.current) void send(attemptRef.current);
     };
 
     const busy = adjust.isPending;
@@ -186,13 +193,13 @@ export function StockAdjustPanel({ type, row, onClose, lostAttempt, onLostAnswer
 
                         <SheetFooter className="flex-row justify-end">
                             <Button type="button" variant="outline" disabled={busy} onClick={closePanel}>Batal</Button>
-                            {uncertain ? (
+                            {canWrite && (uncertain ? (
                                 <Button type="button" variant="success" disabled={busy} onClick={onResend}>
                                     {busy ? "Menyimpan..." : "Kirim Ulang"}
                                 </Button>
                             ) : (
                                 <Button type="submit" variant="success" disabled={busy}>{busy ? "Menyimpan..." : "Simpan"}</Button>
-                            )}
+                            ))}
                         </SheetFooter>
                     </Form>
                 </SheetContent>
