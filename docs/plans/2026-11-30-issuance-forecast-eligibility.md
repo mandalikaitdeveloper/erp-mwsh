@@ -305,3 +305,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix-launch | be sec-2 | claude:claude-haiku-5-5 (orca `ctx_ec67c13d3b83`, issmode-be2) | 14f3d14c7 → – | BE-SEC-04 remaining writes (reset, work order) + `escapeLike` to `src/lib/` (5 copies) | – | `/tmp/issuance-mode/spec-be-fix3.md` |
 | fix-launch | be sec-2 | claude:claude-haiku-5-5 (`ctx_ec67c13d3b83`) | 14f3d14c7 → – | stopped by user switch to sonnet | – | no change, no commit |
 | fix-launch | be sec-2 | claude:claude-sonnet-5-5 (issmode-be2) | 14f3d14c7 → – | same spec | – | `/tmp/issuance-mode/spec-be-fix3.md` |
+| fix | be sec-2 | claude:claude-sonnet-5-5 (orca `ctx_c7768a245abb`, issmode-be2) | 14f3d14c7 → 4285cec00 | 17 new tests (RED 9, GREEN 17); 1858 pass; api gate; parity | 0 | BE-SEC-04 on reset and work order writes; `escapeLike` in `src/lib/sql-like.ts` (5 copies removed) |
+| merge | be-fix → be | claude:claude-opus-5-5 | 19b5d5437 + 4285cec00 → 2db084556 | `git merge --no-ff bugfix/issuance-forecast-eligibility-be-fix` | 0 | no conflict |
+| review-CODE be | r2 | codex:gpt-6-luna medium (cli, 8 parallel slices) | 2db084556 | delta be19ea695..2db084556 | REVISE, 0 high / 1 medium (BE2-DGUARD-1) | `docs/reviews/2026-11-30-issuance-mode-code-be-r2.md` |
+| fix-launch | be r2 | claude:claude-sonnet-5-5 (orca `ctx_6a30fbe8fc5e`, issmode-be) | 2db084556 → – | guard inside the write transaction with FOR SHARE | – | `/tmp/issuance-mode/spec-be-fix4.md` |
