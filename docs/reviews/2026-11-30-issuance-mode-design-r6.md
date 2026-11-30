@@ -15,4 +15,4 @@ Previous findings (reviewer): F45 fixed; F46 fixed; F47 fixed.
 - F48 medium (T06) `README.md:156` — AC40 excludes RM Issuance only; BOM usage in the reference month would take the demand branch; tied zero demand by id can mimic the fallback.
   - Disposition: **accepted**. AC40 now fixes the mode (inactive), excludes both RM Issuance and BOM usage in 2026-10 for the filtered set, omits `sortBy` and `status`, and adds RM `G` whose `updated_at` order conflicts with its id order. Fixed in the next commit.
 
-Round 6 is the fix-only round after the cap (`review-loop.md` step 7): a medium finding goes to the user, not to another round. Decision: PENDING (user).
+Round 6 is the fix-only round after the cap (`review-loop.md` step 7): a medium finding goes to the user, not to another round. Decision (user, 2026-11-30): close the DESIGN loop; the PLAN review re-checks AC40 at the plan commit.
