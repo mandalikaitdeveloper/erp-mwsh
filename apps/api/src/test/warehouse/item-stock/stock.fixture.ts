@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ItemType, StockCondition } from "@prisma/client";
+import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -89,6 +90,24 @@ export async function tokenWith(perms: string[]): Promise<string> {
 
 export async function get(path: string, token?: string): Promise<Response> {
     return app.request(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+}
+
+export async function post(path: string, body: unknown, token?: string): Promise<Response> {
+    return app.request(path, {
+        method: "POST",
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+}
+
+// The business month `offset` months from now: 0 is this month, -1 the month before. Adjust windows follow the
+// clock (BR14), so a test derives its months here and never hard-codes one.
+export const monthKey = (offset: number): string => addPeriodMonths(currentPeriodMonth(), offset);
+
+// The stored form of a month key: the first day of the month, in UTC (period_month).
+export function monthDate(key: string): Date {
+    const [year, month] = key.split("-").map(Number);
+    return new Date(Date.UTC(year!, month! - 1, 1));
 }
 
 export function query(params: Record<string, string>): string {

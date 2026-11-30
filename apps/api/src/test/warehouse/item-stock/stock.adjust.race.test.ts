@@ -1,0 +1,114 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import prisma from "../../../config/prisma.js";
+import { lockItemStockItems } from "../../../lib/item-stock-ledger.js";
+import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock } from "./stock.fixture.js";
+
+// Race tests of the adjust posting (api.md → Behavior rules; BR5, BR9, AB1, AB2). Two kinds: a held-lock race that
+// is deterministic (L354 pattern: hold the item lock, start the racers, release), and a parallel race. A test that only
+// runs calls in parallel is not enough, so the held-lock test proves the racers wait on the item lock first.
+
+const P = "isb-";
+const EMAIL = "item-stock-adjust-race@test.local";
+const actor = { id: TEST_STAFF_ID, email: EMAIL };
+const FG_WH = `${P}gfg-sby`;
+const RM_WH = `${P}grm-prd`;
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+const settle = <T>(promise: Promise<T>): Promise<Settled<T>> =>
+    promise.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
+
+const input = (itemId: string, over: Record<string, unknown> = {}) => ({
+    item_id: itemId,
+    location_slug: RM_WH,
+    period_month: monthKey(0),
+    mode: "IN" as const,
+    qty: 1,
+    reason: "Adjust",
+    idempotency_key: randomUUID(),
+    ...over,
+});
+
+const adjustMovements = (itemId: string) =>
+    prisma.itemStockMovement.findMany({ where: { item_id: itemId, reason: "Adjust" }, orderBy: { id: "asc" } });
+
+async function freshRm(): Promise<string> {
+    const token = randomUUID().slice(0, 8);
+    return newItem("RM", `${P}rm-${token}`, `ISB RM ${token}`);
+}
+
+beforeAll(async () => {
+    await cleanupItemStock(P);
+    await newWarehouse({ slug: FG_WH, name: "ISB Gudang FG", types: ["FINISH_GOODS"] });
+    await newWarehouse({ slug: RM_WH, name: "ISB Gudang RM", types: ["RAW_MATERIAL"] });
+});
+
+afterAll(async () => {
+    await cleanupItemStock(P);
+});
+
+describe("item stock adjust: held-lock and parallel races (AB1, AB2)", () => {
+    test("AB1: two OUT 1 against GOOD 1 wait on the item lock; one succeeds and one is refused", async () => {
+        const itemId = await freshRm();
+        const rmWh = await prisma.warehouse.findUniqueOrThrow({ where: { slug: RM_WH }, select: { id: true } });
+        await postStock(rmWh.id, [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 1 }]);
+
+        const held = await holdLock(async (tx) => {
+            await lockItemStockItems(tx, [itemId]);
+        });
+        const racers = [
+            settle(adjust("RM", input(itemId, { mode: "OUT" }), actor)),
+            settle(adjust("RM", input(itemId, { mode: "OUT" }), actor)),
+        ];
+        await waitForLockWaiters(2);
+        await held.release();
+        const results = await Promise.all(racers);
+
+        const winners = results.filter((result) => result.ok);
+        const losers = results.filter((result): result is { ok: false; error: unknown } => !result.ok);
+        expect(winners).toHaveLength(1);
+        expect(losers).toHaveLength(1);
+        expect(losers[0]!.error).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        const balance = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } });
+        expect(Number(balance.qty)).toBe(0);
+        expect(await adjustMovements(itemId)).toHaveLength(1);
+    });
+
+    test("AB1: twenty parallel OUT 1 against GOOD 1 leave one success, nineteen refusals, and one movement", async () => {
+        const itemId = await freshRm();
+        const rmWh = await prisma.warehouse.findUniqueOrThrow({ where: { slug: RM_WH }, select: { id: true } });
+        await postStock(rmWh.id, [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 1 }]);
+
+        const results = await Promise.all(
+            Array.from({ length: 20 }, () => settle(adjust("RM", input(itemId, { mode: "OUT" }), actor))),
+        );
+
+        expect(results.filter((result) => result.ok)).toHaveLength(1);
+        const refused = results.filter((result): result is { ok: false; error: unknown } => !result.ok);
+        expect(refused).toHaveLength(19);
+        for (const result of refused) {
+            expect(result.error).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        }
+        expect(await adjustMovements(itemId)).toHaveLength(1);
+    });
+
+    test("AB2: five parallel identical requests with one key post once and all answer the same movement", async () => {
+        const itemId = await freshRm();
+        const request = input(itemId, { mode: "IN", qty: 5 });
+
+        const results = await Promise.all(
+            Array.from({ length: 5 }, () => settle(adjust("RM", request, actor))),
+        );
+
+        const answers = results.map((result) => (result.ok ? result.value : null));
+        expect(answers.every((answer) => answer !== null)).toBe(true);
+        expect(new Set(answers.map((answer) => answer!.data.movement.id)).size).toBe(1);
+        expect(answers.filter((answer) => answer!.data.replayed === false)).toHaveLength(1);
+        expect(await adjustMovements(itemId)).toHaveLength(1);
+        const balance = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } });
+        expect(Number(balance.qty)).toBe(5);
+    });
+});

@@ -1,0 +1,173 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { ResponseAdjustItemStockSchema } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import prisma from "../../../config/prisma.js";
+import { ACTOR, cleanupItemStock, monthKey, newItem, newWarehouse, post, tokenWith, trashItem } from "./stock.fixture.js";
+
+// The adjust routes of the item stock module (api.md → Endpoints: POST /{T}/adjust; Adjust body; Error cases).
+// Real Postgres and route tests through app.request(). The rate limiter skips NODE_ENV=test (L190), so the 429 case
+// is a QA black-box case (AC41), not a test here.
+
+const P = "isc-";
+const BASE = "/api/app/warehouse/item-stock";
+const FG_WRITE = "warehouse:item-stock:fg:write";
+const RM_WRITE = "warehouse:item-stock:rm:write";
+const FG_WH = `${P}gfg-sby`;
+const RM_WH = `${P}grm-prd`;
+const TRASH_WH = `${P}trash`;
+
+const ROUTES = [
+    { path: `${BASE}/fg/adjust`, type: "FG" as const, own: FG_WRITE, other: RM_WRITE, slug: FG_WH },
+    { path: `${BASE}/rm/adjust`, type: "RM" as const, own: RM_WRITE, other: FG_WRITE, slug: RM_WH },
+] as const;
+
+const body = (itemId: string, slug: string, over: Record<string, unknown> = {}) => ({
+    item_id: itemId,
+    location_slug: slug,
+    period_month: monthKey(0),
+    mode: "IN",
+    qty: 5,
+    reason: "Adjust",
+    idempotency_key: randomUUID(),
+    ...over,
+});
+
+const freshItem = (type: "FG" | "RM") => {
+    const token = randomUUID().slice(0, 8);
+    return newItem(type, `${P}${type.toLowerCase()}-${token}`, `ISC ${type} ${token}`);
+};
+
+const movementCount = () => prisma.itemStockMovement.count({ where: { warehouse: { slug: { startsWith: P } } } });
+
+beforeAll(async () => {
+    await cleanupItemStock(P);
+    await newWarehouse({ slug: FG_WH, name: "ISC Gudang FG", types: ["FINISH_GOODS"] });
+    await newWarehouse({ slug: RM_WH, name: "ISC Gudang RM", types: ["RAW_MATERIAL"] });
+    const trashId = await newWarehouse({ slug: TRASH_WH, name: "ISC Gudang Sampah", types: ["FINISH_GOODS"] });
+    await prisma.warehouse.update({ where: { id: trashId }, data: { deleted_at: new Date() } });
+});
+
+afterAll(async () => {
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: P } } });
+    await cleanupItemStock(P);
+});
+
+for (const route of ROUTES) {
+    describe(`POST ${route.path}`, () => {
+        test("401 without a token", async () => {
+            const res = await post(route.path, body(randomUUID(), route.slug));
+
+            expect(res.status).toBe(401);
+        });
+
+        test("403 without an item stock write key", async () => {
+            const res = await post(route.path, body(randomUUID(), route.slug), await tokenWith(["warehouse:read"]));
+
+            expect(res.status).toBe(403);
+        });
+
+        test("403 for the write key of the other item type", async () => {
+            const res = await post(route.path, body(randomUUID(), route.slug), await tokenWith([route.other]));
+
+            expect(res.status).toBe(403);
+        });
+
+        test("201 with its own key and a body that matches the shared schema", async () => {
+            const itemId = await freshItem(route.type);
+
+            const res = await post(route.path, body(itemId, route.slug), await tokenWith([route.own]));
+
+            expect(res.status).toBe(201);
+            expect(ResponseAdjustItemStockSchema.safeParse((await res.json()).data).success).toBe(true);
+        });
+
+        test("200 on an identical retry, with replayed true and the first movement (AC10)", async () => {
+            const itemId = await freshItem(route.type);
+            const token = await tokenWith([route.own]);
+            const request = body(itemId, route.slug);
+
+            const first = await post(route.path, request, token);
+            const second = await post(route.path, request, token);
+
+            expect(first.status).toBe(201);
+            expect(second.status).toBe(200);
+            const firstData = (await first.json()).data;
+            const secondData = (await second.json()).data;
+            expect(secondData).toEqual({ ...firstData, replayed: true });
+            expect(await prisma.itemStockMovement.count({ where: { item_id: itemId } })).toBe(1);
+        });
+
+        test("AC24: two requests with one key write one activity row", async () => {
+            const itemId = await freshItem(route.type);
+            const sku = (await prisma.item.findUniqueOrThrow({ where: { id: itemId }, select: { sku: true } })).sku;
+            const token = await tokenWith([route.own]);
+            const request = body(itemId, route.slug);
+
+            await post(route.path, request, token);
+            await post(route.path, request, token);
+
+            expect(await prisma.loggingActivity.count({ where: { activity: "CREATE", description: { contains: sku } } })).toBe(1);
+        });
+
+        test("AB8: a body with stock_condition HOLD answers 422 and changes no balance", async () => {
+            const itemId = await freshItem(route.type);
+            const before = await movementCount();
+
+            const res = await post(route.path, body(itemId, route.slug, { stock_condition: "HOLD" }), await tokenWith([route.own]));
+
+            expect(res.status).toBe(422);
+            expect(await movementCount()).toBe(before);
+        });
+
+        test("AB8: a mode of HOLD answers 422", async () => {
+            const itemId = await freshItem(route.type);
+
+            const res = await post(route.path, body(itemId, route.slug, { mode: "HOLD" }), await tokenWith([route.own]));
+
+            expect(res.status).toBe(422);
+        });
+
+        test("AB3 and AC3: qty 0, a negative or huge qty, and decimals the type refuses answer 422", async () => {
+            const itemId = await freshItem(route.type);
+            const token = await tokenWith([route.own]);
+            // FG quantities are whole (BR3); RM quantities have at most 2 decimals.
+            const decimalsRefused = route.type === "FG" ? 2.5 : 2.505;
+
+            for (const qty of [0, -1, 1e12, decimalsRefused]) {
+                const res = await post(route.path, body(itemId, route.slug, { qty }), token);
+                expect(res.status).toBe(422);
+            }
+        });
+
+        test("AB15: an id of the old stock or of the other item type answers 404 STOCK_ITEM_NOT_FOUND and posts nothing", async () => {
+            const token = await tokenWith([route.own]);
+            const other = await freshItem(route.type === "FG" ? "RM" : "FG");
+            const trashed = await freshItem(route.type);
+            await trashItem(trashed);
+            const oldFg = await prisma.finishGood.create({
+                data: { code: `${P}old-fg-${randomUUID().slice(0, 6)}`, slug: `${P}old-fg-${randomUUID().slice(0, 6)}`, name: "ISC FG lama", updated_by: ACTOR },
+            });
+            const oldRm = await prisma.rawMaterial.create({
+                data: { slug: `${P}old-rm-${randomUUID().slice(0, 6)}`, name: "ISC RM lama", updated_by: ACTOR },
+            });
+            const before = await movementCount();
+
+            for (const id of [oldFg.id, oldRm.id, other, trashed]) {
+                const res = await post(route.path, body(id, route.slug), token);
+                expect(res.status).toBe(404);
+                expect((await res.json()).code).toBe("STOCK_ITEM_NOT_FOUND");
+            }
+            expect(await movementCount()).toBe(before);
+        });
+
+        test("400 STOCK_LOCATION_INVALID for the Warehouse in Trash", async () => {
+            const itemId = await freshItem(route.type);
+
+            const res = await post(route.path, body(itemId, TRASH_WH), await tokenWith([route.own]));
+
+            expect(res.status).toBe(400);
+            expect((await res.json()).code).toBe("STOCK_LOCATION_INVALID");
+        });
+    });
+}

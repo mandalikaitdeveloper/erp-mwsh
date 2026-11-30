@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { Prisma, type ItemType } from "@prisma/client";
 import { periodMonthDiff } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
-import { ValidationError } from "../../../../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { postItemStockEntries, lockItemStockItems, lockItemStockWarehouse } from "../../../../../lib/item-stock-ledger.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { formatPeriodMonth, resolvePeriodMonth } from "../../stock/stock.utils.js";
 import type {
@@ -11,6 +14,14 @@ import type {
     ResponseItemStockLocationsDTO,
     ResponseItemStockSummaryDTO,
 } from "./stock.schema.js";
+import {
+    adjustRequestHash,
+    adjustScope,
+    assertAdjustPeriod,
+    findAdjustReplay,
+    type AdjustBody,
+    type AdjustOutcome,
+} from "./stock-write.shared.js";
 import {
     countItemStock,
     countItemStockSummary,
@@ -194,4 +205,90 @@ export async function locations(): Promise<ResponseItemStockLocationsDTO> {
         orderBy: [{ name: "asc" }, { slug: "asc" }],
     });
     return { locations: rows };
+}
+
+// Waits for a lock held by another posting, so the limit is the lock wait, not the default 2 s (flow.md → Lock order).
+const WRITE_TX = { maxWait: 10_000, timeout: 30_000 };
+
+// Adjust: one IN or OUT of GOOD for one item at one Warehouse (api.md → Adjust body, BR2–BR5, BR9, BR14, BR27).
+// The lock order is the Warehouse FOR SHARE, then the item FOR UPDATE (flow.md → Lock order). Every check after
+// the locks reads the committed rows (L354). The posting goes through the item ledger (BR4).
+export async function adjust(itemType: ItemType, body: AdjustBody, actor: { id: string; email: string }): Promise<AdjustOutcome> {
+    const key = body.idempotency_key.toLowerCase();
+    const scope = adjustScope(actor.id);
+    const requestHash = adjustRequestHash(body);
+    // The replay lookup runs before the month and balance checks (api.md → Behavior rules).
+    const replay = await findAdjustReplay(prisma, scope, key, requestHash);
+    if (replay) return replay;
+
+    const period = resolvePeriodMonth(body.period_month);
+    assertAdjustPeriod(period);
+
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const place = await tx.warehouse.findUnique({ where: { slug: body.location_slug }, select: { id: true } });
+            if (!place) throw new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
+            const warehouse = await lockItemStockWarehouse(tx, place.id);
+            if (!warehouse) throw new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
+            // Only a live STANDARD Warehouse takes item stock: not the QC Warehouse, not "Dalam Perjalanan" (BR14, BR15).
+            if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") {
+                throw new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
+            }
+            const [item] = await lockItemStockItems(tx, [body.item_id]);
+            if (!item || item.deleted_at || item.type !== itemType) {
+                throw new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
+            }
+            const { sku } = await tx.item.findUniqueOrThrow({ where: { id: item.id }, select: { sku: true } });
+
+            // The item lock serializes identical requests: check the replay again before the balance check.
+            const concurrent = await findAdjustReplay(tx, scope, key, requestHash);
+            if (concurrent) return concurrent;
+
+            const [posting] = await postItemStockEntries(
+                tx,
+                [{
+                    item_id: item.id,
+                    item_type: itemType,
+                    warehouse_id: place.id,
+                    // Adjust posts GOOD only (BR2): the body has no condition field.
+                    stock_condition: "GOOD",
+                    period_month: period,
+                    delta: body.mode === "IN" ? body.qty : -body.qty,
+                    idempotency_key: key,
+                }],
+                {
+                    posting_group_id: randomUUID(),
+                    actor: actor.email,
+                    reason: body.reason,
+                    idempotency: { scope, request_hash: requestHash },
+                },
+            );
+
+            return {
+                data: {
+                    movement: {
+                        id: posting!.movement_id,
+                        item_id: item.id,
+                        location_slug: body.location_slug,
+                        period_month: body.period_month,
+                        movement_type: body.mode,
+                        qty: body.qty,
+                        qty_before: posting!.qty_before.toNumber(),
+                        qty_after: posting!.qty_after.toNumber(),
+                    },
+                    replayed: false,
+                },
+                item_sku: sku,
+            };
+        }, WRITE_TX);
+    } catch (err) {
+        if (err instanceof AppError) throw err;
+        if (isPrismaUniqueError(err)) {
+            // A concurrent identical request committed first: return its result.
+            const concurrent = await findAdjustReplay(prisma, scope, key, requestHash);
+            if (concurrent) return concurrent;
+            throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
+        }
+        throw err;
+    }
 }
