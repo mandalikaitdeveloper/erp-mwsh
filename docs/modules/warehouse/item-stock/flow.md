@@ -1,6 +1,6 @@
 # Item stock — Flows
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7c is out (Notes for S7c).
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7b and S7d flows (reject, reverse, attachments, import) stay planned. S7c is out (Notes for S7c).
 
 Item stock has its own ledger code and tables (BR21). This file holds the status lifecycle, the item ledger
 and its lock order, the main flows, the import job, the changes to old code, the rollout order, and the
@@ -51,7 +51,8 @@ never takes the Warehouse or item lock itself (the old ledger has the same contr
    `STOCK_QTY_INVALID`, `STOCK_QTY_OUT_OF_RANGE`).
 2. Replay by key: select the movements whose `(idempotency_scope, idempotency_key)` match an entry. A match with the same
    `request_hash` is a replay and the entry returns the stored movement. A match with another hash is
-   `IDEMPOTENCY_CONFLICT` (BR9, S11).
+   `IDEMPOTENCY_CONFLICT` (BR9, S11). The replay runs before the live-target check, so a retry still gets its stored
+   result after an item or a Warehouse went to Trash (`lib/item-stock-ledger.ts` `postItemStockEntries`, `assertLiveTargets` runs only for entries without a replay).
 3. Read every balance row of the keys at or after the posting month, `FOR UPDATE`, ordered by
    `item_id, warehouse_id, stock_condition, period_month`.
 4. Per key: if the posting month has a row, apply the delta to it and to every later row. If it has none, open it at the
@@ -87,7 +88,7 @@ new lock order meets. Paths are in this worktree.
 |---|---|---|---|
 | `items` | edit (`item/shared/item.shared.ts:318`), plan-purchase (`item-plan-purchase.shared.ts:46`), status (`item-status.shared.ts:30`), Others (`item-others.shared.ts:29`), Trash and Restore (`item-trash.shared.ts:104`), item import (`item/import/bulk/bulk.upsert.ts:109`), retention (`item-retention.service.ts:30`) | `items` rows `FOR UPDATE`, never a Warehouse lock afterwards | They serialize with a posting on the `items` row. A posting that waits re-reads `deleted_at` after the lock (L354). No cycle: no item writer waits for a Warehouse lock |
 | `items` | issuance save and import (`issuance.service.ts:362-366`, `bulk.upsert.ts:56-91`) | `items` `FOR SHARE`, then issuance rows | waits for a posting, and a posting waits for it. Neither takes a Warehouse lock after the item lock |
-| `items` | permanent delete (`item-trash.shared.ts:72-90`) and retention delete | `DELETE` of the row, after the lock | refused by the Restrict FK when item stock exists: 409 `ITEM_HAS_STOCK` (BR19, AB6). The retention query skips such an item first |
+| `items` | permanent delete (`item-trash.shared.ts` `deleteTrashedItem`) and retention delete | the Trash row `FOR UPDATE`, then a read of the reasons, then the `DELETE` | the reasons (issuance, stock, recipe, component) are read under the Trash row lock and refuse the delete: 409 `ITEM_HAS_STOCK` comes from that read (BR19, AB6). The Restrict FK stays as the backstop and answers the generic 409 `CONFLICT`. The retention query skips such an item first |
 | `warehouses` | update and role change (`warehouse.service.ts:521`), soft delete (`:581`), Clean Trash (`:635`), tolerance (`stock-opname/tolerance/tolerance.service.ts:18`) | `FOR UPDATE` | waits for a posting (`FOR SHARE`). The role change reads item stock history after its lock (BR18). Clean Trash reads it after its lock (BR48). Soft delete and restore do not read stock (unchanged, BR48) |
 | `warehouses` | restore (`warehouse.service.ts:613`) | a plain `UPDATE` of the row, no explicit lock | waits for a `FOR UPDATE` of Clean Trash. After Clean Trash commits the row may be gone (404); if the restore commits first, Clean Trash no longer finds the row in Trash (AB20) |
 | `warehouses` | outlet supply (`outlet-supply.service.ts:60`), transfer (`transfer.service.ts:399`), old stock ledger (`lib/stock-ledger.ts:65`) | `FOR SHARE` | compatible with a posting. They never lock `items` |
@@ -126,8 +127,9 @@ sequenceDiagram
     U->>W: Simpan (Adjust panel)
     W->>A: POST /api/app/warehouse/item-stock/{T}/adjust
     A->>A: requirePerm write, rate limit, validate body
-    A->>D: replay lookup by (scope, key)
+    A->>D: replay lookup by (scope, key, request hash with item_type)
     A->>D: BEGIN; Warehouse FOR SHARE; items FOR UPDATE
+    A->>D: replay lookup again (a held lock may have let an identical request commit), then the Warehouse and item state checks
     A->>D: postItemStockEntries (balances FOR UPDATE, rows, one movement)
     D-->>A: COMMIT
     A->>A: logActivity
@@ -240,7 +242,7 @@ add no carry job and no repeatable job (L238).
 | `packages/shared/src/warehouse/warehouse.schema.ts` and `apps/web/src/features/warehouse/` (`use.warehouse.ts`, `warehouse.service.ts`, `components/index.tsx`) | add `ResponseCleanWarehouseSchema` (`deleted`, `skipped`); the toast and the confirmation text change (`ui.md`) | BR48, AC83; the response had no shared schema |
 | `warehouse/warehouse.service.ts` `RESERVED_WAREHOUSE_SLUGS` (`:186`) | add `item-stock` | the new static segment |
 | `warehouse/warehouse.route.ts` | mount `/item-stock` before the `/:slug` routes and `createItemStockTabRoute()` beside `createStockRoute()` | new routes |
-| `item/shared/item-trash.shared.ts` (`:66-90`, `:100-120`) | tell `ITEM_HAS_STOCK` from `ITEM_HAS_ISSUANCE` after a Restrict violation (read which table holds a row); Clean Trash skips an item that has stock history and counts it as skipped (AC21) | BR19 |
+| `item/shared/item-trash.shared.ts` (`deleteTrashedItem`, `cleanItemTrashIn`) | the delete reads the reasons (issuance, stock, recipe, component) under the Trash row lock before it deletes. `ITEM_HAS_STOCK` comes from that read, not from a Restrict violation; the Restrict FK stays as the backstop (generic 409 `CONFLICT`). Clean Trash reads the same four reasons for the whole batch and counts an item with stock history as skipped (AC21). Implemented in S7a (T14) | BR19 |
 | `item/retention/item-retention.service.ts` (`:27`) | add `AND NOT EXISTS (item_stock_balances …) AND NOT EXISTS (item_stock_movements …)` to the candidate query | BR19 |
 | `item/shared/item-report.shared.ts` `escapeCell` and the CSV serializer of `issuance-report.shared.ts:326` | move to `lib/table-report.ts`; item and item stock both import them | the pattern appears a second time (AGENTS.md → Coding guidelines 3) |
 | `packages/shared/src/rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts` | six keys, levels (read view, write manage, reject and reverse-reject full), dependencies (A3) | A3 |

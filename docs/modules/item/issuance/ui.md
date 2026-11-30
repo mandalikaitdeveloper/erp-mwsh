@@ -175,9 +175,9 @@ Order in the group: "Finish Goods", "Raw Material", "Finished Good (Lama)", "Raw
 
 | Element | Change | Endpoint | AC |
 |---|---|---|---|
-| Kosongkan Sampah confirm | Text: "Kosongkan Sampah? <n> produk di Sampah dihapus permanen. Produk yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi." (RM: "bahan baku"); while a filter is active the clause "termasuk yang tidak tampil karena filter" is added (slice 1 DS-B06 behavior) | `DELETE /api/app/item/{fg,rm}/trash` | AC20 |
-| Kosongkan Sampah result | Toast "3 produk dihapus permanen" and, when `skipped` > 0, the line "1 produk tetap di Sampah karena punya data issuance" | same | AC20 |
-| Hapus Permanen error | The 409 `ITEM_HAS_ISSUANCE` message in a toast: "Produk GOR-30 punya data issuance, jadi tidak bisa dihapus permanen." | `DELETE /api/app/item/{fg,rm}/:id/permanent` | AC19 |
+| Kosongkan Sampah confirm | Text: "Kosongkan Sampah? <n> produk di Sampah dihapus permanen. Produk yang punya data issuance atau riwayat stok tetap di Sampah. Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi." (RM: "bahan baku", and "Bahan baku yang punya data issuance atau riwayat stok tetap di Sampah."); while a filter is active the clause "termasuk yang tidak tampil karena filter" is added (slice 1 DS-B06 behavior). Wording since item stock S7a (T24, `item-messages.ts` `cleanTrashDescription`); the recipe sentence comes from the recipe module (BR26) | `DELETE /api/app/item/{fg,rm}/trash` | AC20 |
+| Kosongkan Sampah result | Toast "3 produk dihapus permanen" and, when `skipped` > 0, the line "1 produk tetap di Sampah karena punya data issuance, riwayat stok, atau resep." (RM: "1 bahan baku tetap di Sampah karena punya data issuance, riwayat stok, atau dipakai di resep.") (`use.fg.ts:135`, `use.rm.ts:125`, `lib/clean-trash-message.ts`) | same | AC20 |
+| Hapus Permanen error | The 409 `ITEM_HAS_ISSUANCE` message in a toast: "Produk GOR-30 punya data issuance, jadi tidak bisa dihapus permanen." The 409 `ITEM_HAS_STOCK` message of item stock: "Produk GOR-30 punya riwayat stok, jadi tidak bisa dihapus permanen." (`itemHasStockMessage`, [item stock ui.md](../../warehouse/item-stock/ui.md)) | `DELETE /api/app/item/{fg,rm}/:id/permanent` | AC19 |
 
 ## Permission matrix
 

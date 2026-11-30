@@ -1,6 +1,6 @@
 # Item stock — API
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7c is out.
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d rows stay planned. S7c is out.
 
 After the contract lock, the source of truth is `@erp/shared`
 (`packages/shared/src/warehouse/item-stock/`) and the route files in
@@ -22,15 +22,15 @@ Warehouse access scope (ADR 0008).
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/{T}` | Daftar: one page of live items of the type with the balances of one month, per Warehouse and condition (BR1, BR7, BR35, BR40) | `read` | 200 | 401, 403, 422, 429 | planned (S7a) |
-| GET | `/{T}/summary` | Ringkasan: one page of items with Fisik, Tersedia, Good, Reject (Hold) per month of a range (BR10) | `read` | 200 | 401, 403, 422, 429 | planned (S7a) |
-| GET | `/{T}/locations` | Lookup: live STANDARD Warehouses (no QC, no "Dalam Perjalanan", no Trash) for the filter, the panels, and the import page | `read` | 200 | 401, 403 | planned (S7a) |
-| POST | `/{T}/adjust` | Adjust: one IN or OUT of GOOD for one item at one Warehouse (BR14) | `write` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 422, 429 | planned (S7a) |
-| POST | `/{T}/report/csv` | CSV of Daftar, all rows of the view (BR36) | `read` | 200 `text/csv` | 400, 401, 403, 413, 422, 429 | planned (S7a) |
-| POST | `/{T}/report/print` | Table JSON of Daftar for the print window (BR36) | `read` | 200 | 400, 401, 403, 413, 422, 429 | planned (S7a) |
-| POST | `/{T}/summary/report/csv` | CSV of Ringkasan (BR36) | `read` | 200 `text/csv` | 400, 401, 403, 413, 422, 429 | planned (S7a) |
-| POST | `/{T}/summary/report/print` | Table JSON of Ringkasan (BR36) | `read` | 200 | 400, 401, 403, 413, 422, 429 | planned (S7a) |
-| GET | `/api/app/warehouse/:slug/item-stock` | Detail Gudang tab: items of both types in one Warehouse, one month (BR20, BR24, BR33) | `warehouse:stock:read` + Warehouse scope | 200 | 401, 403, 404, 422, 429 | planned (S7a) |
+| GET | `/{T}` | Daftar: one page of live items of the type with the balances of one month, per Warehouse and condition (BR1, BR7, BR35, BR40) | `read` | 200 | 401, 403, 422, 429 | implemented (S7a) |
+| GET | `/{T}/summary` | Ringkasan: one page of items with Fisik, Tersedia, Good, Reject (Hold) per month of a range (BR10) | `read` | 200 | 401, 403, 422, 429 | implemented (S7a) |
+| GET | `/{T}/locations` | Lookup: live STANDARD Warehouses (no QC, no "Dalam Perjalanan", no Trash) for the filter, the panels, and the import page. Bounded at 500 Warehouses | `read` | 200 | 400 (`STOCK_LOCATIONS_TOO_MANY`), 401, 403 | implemented (S7a) |
+| POST | `/{T}/adjust` | Adjust: one IN or OUT of GOOD for one item at one Warehouse (BR14). The body limit is 16 KB | `write` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 413, 422, 429 | implemented (S7a) |
+| POST | `/{T}/report/csv` | CSV of Daftar, all rows of the view (BR36) | `read` | 200 `text/csv` | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
+| POST | `/{T}/report/print` | Table JSON of Daftar for the print window (BR36) | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
+| POST | `/{T}/summary/report/csv` | CSV of Ringkasan (BR36) | `read` | 200 `text/csv` | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
+| POST | `/{T}/summary/report/print` | Table JSON of Ringkasan (BR36) | `read` | 200 | 400, 401, 403, 413, 422, 429 | implemented (S7a) |
+| GET | `/api/app/warehouse/:slug/item-stock` | Detail Gudang tab: items of both types in one Warehouse, one month (BR20, BR24, BR33) | `warehouse:stock:read` + Warehouse scope | 200 | 401, 403, 404, 422, 429 | implemented (S7a) |
 | GET | `/fg/reject` | Riwayat Reject: documents, search, page (BR37) | `fg:read` and `fg:reject` | 200 | 401, 403, 422 | planned (S7b) |
 | POST | `/fg/reject` | Reject: GOOD → REJECT with a condition document (BR15) | `fg:reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 422, 429 | planned (S7b) |
 | GET | `/fg/reject/:slug` | One document with its balance change, links, and attachments (BR37) | `fg:read` and `fg:reject` | 200 | 401, 403, 404 | planned (S7b) |
@@ -49,10 +49,10 @@ These endpoints exist today. Their path and key do not change.
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| DELETE | `/api/app/warehouse/clean` | Clean Trash keeps a Warehouse with item stock history in Trash. The answer adds `skipped` (the number kept): `{ deleted, skipped }`. A batch with only protected Warehouses answers 200 with `deleted` 0 (AC79). The 409 of the outlet, supply, QC, and transfer references stays and ignores a protected Warehouse | `warehouse:read`, `warehouse:delete`, all-Warehouse access | 200 | 400 (nothing in Trash), 401, 403, 409 (`WAREHOUSE_HAS_ITEM_STOCK` as backstop, and the existing codes) | planned (S7a) |
+| DELETE | `/api/app/warehouse/clean` | Clean Trash keeps a Warehouse with item stock history in Trash. The answer adds `skipped` (the number kept): `{ deleted, skipped }`. A batch with only protected Warehouses answers 200 with `deleted` 0 (AC79). The 409 of the outlet, supply, QC, and transfer references stays and ignores a protected Warehouse | `warehouse:read`, `warehouse:delete`, all-Warehouse access | 200 | 400 (nothing in Trash), 401, 403, 409 (`WAREHOUSE_HAS_ITEM_STOCK` as backstop, and the existing codes) | implemented (S7a) |
 | DELETE | `/api/app/warehouse/:slug` | none: the soft delete to Trash stays allowed for a Warehouse with item stock (BR48, AC80) | `warehouse:delete` | 200 | as today | exists |
 | PATCH | `/api/app/warehouse/restore/:slug` | none (AC80) | `warehouse:restore` | 200 | as today | exists |
-| PUT | `/api/app/warehouse/:slug` | the role check also reads item stock history: 400 `WAREHOUSE_STOCK_ROLE_LOCKED` (BR18, AC20) | `warehouse:update` | 200 | as today, plus the new case | planned (S7a) |
+| PUT | `/api/app/warehouse/:slug` | the role check also reads item stock history: 400 `WAREHOUSE_STOCK_ROLE_LOCKED` (BR18, AC20) | `warehouse:update` | 200 | as today, plus the new case | implemented (S7a) |
 
 Route order in each file: static paths (`/locations`, `/summary`, `/report/*`, `/import/*`, `/reject`) before any
 path with a parameter. The router has no `/{T}/:id`. The module mounts at `/item-stock` in
@@ -120,8 +120,11 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
   `ITEM_STOCK_IMPORT`, key `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)` (RFC 4122, SHA-1, written
   as a canonical lower-case UUID into the `uuid` column), and the `request_hash` of `(item_id, qty)`. The execute of the
   import as a whole has no stored key: it is idempotent by `import_id` (Import execute above). Attachment upload stores
-  `(document_id, idempotency_key, request_hash)` on its row (Attachments below). The replay lookup runs before the
-  month, version, and balance checks. The same key and payload answer the first result with 200 and `replayed: true`.
+  `(document_id, idempotency_key, request_hash)` on its row (Attachments below). The request hash of an adjust includes
+  `item_type`, because FG and RM adjusts share one scope (`stock-write.shared.ts` `adjustRequestHash`). The replay lookup runs
+  before the month, version, and balance checks. In the adjust it also runs before the live-target and state checks: first
+  before the transaction, and again after the Warehouse and item locks (`stock.service.ts` `adjust`; the ledger repeats it in
+  `lib/item-stock-ledger.ts`). A retry therefore gets the first result after the item or the Warehouse went to Trash. The same key and payload answer the first result with 200 and `replayed: true`.
   The same key with another payload answers 409 `IDEMPOTENCY_CONFLICT`. A concurrent identical request that loses the
   unique key returns the winner (as `reject.service.ts` `resolveConcurrent`).
 - **Reject and reverse.** Reject creates the document and two movements (GOOD out, REJECT in) in one transaction. A
@@ -155,31 +158,32 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `STOCK_INSUFFICIENT` | an OUT or a reversal would make the balance negative in the month or in any later month (BR5) | planned |
-| 400 | `STOCK_QTY_INVALID` | qty is 0, negative, non-numeric, has too many decimals, or an FG qty is not whole (BR3) | planned |
-| 400 | `STOCK_QTY_OUT_OF_RANGE` | the balance would exceed the column range | planned |
-| 400 | `STOCK_PERIOD_INVALID` | the month is in the future or older than the 6 months before the current month (BR14) | planned |
+| 400 | `STOCK_INSUFFICIENT` | an OUT or a reversal would make the balance negative in the month or in any later month (BR5) | implemented (S7a; raised in `lib/item-stock-ledger.ts`) |
+| 400 | `STOCK_QTY_INVALID` | the service refuses a qty that is 0, negative, or not finite (`stock.service.ts` `adjust`), and the ledger refuses a value Decimal cannot read. A qty with too many decimals or an FG qty that is not whole never reaches the service: the route answers 422 `VALIDATION_ERROR` (see below). The 400 stays as the backstop (BR3) | implemented (S7a) |
+| 400 | `STOCK_QTY_OUT_OF_RANGE` | the balance would exceed the column range | implemented (S7a) |
+| 400 | `STOCK_PERIOD_INVALID` | the month is in the future or older than the 6 months before the current month (BR14) | implemented (S7a) |
 | 400 | `STOCK_DATE_INVALID` | `occurred_on` is after today | planned |
-| 400 | `STOCK_LOCATION_INVALID` | the Warehouse is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash (BR14, BR15, BR45) | planned |
+| 400 | `STOCK_LOCATION_INVALID` | the Warehouse is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash (BR14, BR15, BR45) | implemented (S7a, adjust), planned (S7b, S7d) |
+| 400 | `STOCK_LOCATIONS_TOO_MANY` | `GET /{T}/locations` finds more than 500 live STANDARD Warehouses (`ITEM_STOCK_LOCATIONS_MAX`, `stock.service.ts`). The lookup is bounded (S22, D10) | implemented (S7a) |
 | 400 | `STOCK_DOCUMENT_STATE_INVALID` | a reversal document is reversed again | planned |
 | 400 | `IMPORT_FILE_INVALID` | not CSV, wrong header, or an extra column (the message names it) | planned |
 | 400 | the default code of `assertReportSize` | a report matches more than 50,000 rows (fixed message, BR36) | planned |
-| 404 | `STOCK_ITEM_NOT_FOUND` | the item is missing, is in Trash, or has the other type (AB15) | planned |
-| 404 | `STOCK_LOCATION_NOT_FOUND` | no live Warehouse has the slug | planned |
+| 404 | `STOCK_ITEM_NOT_FOUND` | the item is missing, is in Trash, or has the other type (AB15) | implemented (S7a) |
+| 404 | `STOCK_LOCATION_NOT_FOUND` | no live Warehouse has the slug | implemented (S7a) |
 | 404 | `STOCK_DOCUMENT_NOT_FOUND` | no document or attachment has the slug | planned |
 | 404 | `IMPORT_NOT_FOUND` | the preview or the status expired, or belongs to another user | planned |
 | 409 | `STOCK_DOCUMENT_REVERSED` | the document is already reversed | planned |
 | 409 | `STALE_VERSION` | `expected_version` differs from the document | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | the same key with another payload | planned |
-| 409 | `STOCK_POSTING_CONFLICT` | a parallel posting changed the balance; the client may retry | planned |
+| 409 | `IDEMPOTENCY_CONFLICT` | the same key with another payload. The hash of an adjust includes the item type, so the same key for an FG item and an RM item is a conflict | implemented (S7a, adjust), planned (S7b, S7d) |
+| 409 | `STOCK_POSTING_CONFLICT` | a parallel posting changed the balance; the client may retry | implemented (S7a) |
 | 409 | `STOCK_WAREHOUSE_FROZEN` | S7c only (an item opname holds the Warehouse, BR8); no S7a, S7b, or S7d code raises it | planned (S7c) |
 | 409 | `IMPORT_IN_PROGRESS` | another execute holds the lock of this Warehouse and type (BR45) | planned |
-| 409 | `ITEM_HAS_STOCK` | a permanent delete of an item that has stock history (BR19) | planned |
-| 409 | `WAREHOUSE_HAS_ITEM_STOCK` | a delete of a Warehouse reaches the Restrict foreign key of item stock (the backstop of BR48); message "Gudang punya riwayat stok item". Clean Trash itself skips such a Warehouse and answers 200 | planned |
-| 400 | `WAREHOUSE_STOCK_ROLE_LOCKED` | the role change of a Warehouse that has item stock (BR18, existing code) | planned |
-| 413 | `PAYLOAD_TOO_LARGE` | the import body is above 5 MiB, the file has more than 10,000 rows, a report body is above 16 MiB, or an attachment is above 50 MiB (`DOCUMENT_FILE_TOO_LARGE`) | planned |
-| 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, or `HOLD` in an adjust or reject body (AB8) | planned |
-| 429 | `RATE_LIMITED` | over the rate limit of the route | planned |
+| 409 | `ITEM_HAS_STOCK` | a permanent delete of an item that has stock history (BR19). `item-trash.shared.ts` `deleteTrashedItem` reads the reasons under the Trash row lock and raises it from that read. The Restrict foreign key stays as the backstop and answers the generic 409 `CONFLICT` | implemented (S7a) |
+| 409 | `WAREHOUSE_HAS_ITEM_STOCK` | a delete of a Warehouse reaches the Restrict foreign key of item stock (the backstop of BR48); message "Gudang punya riwayat stok item". Clean Trash itself skips such a Warehouse and answers 200 | implemented (S7a) |
+| 400 | `WAREHOUSE_STOCK_ROLE_LOCKED` | the role change of a Warehouse that has item stock (BR18, existing code) | implemented (S7a) |
+| 413 | `PAYLOAD_TOO_LARGE` | an adjust body is above 16 KB (`ITEM_STOCK_ADJUST_MAX_BODY_BYTES`, `stock.route.ts`, S06), or a report body is above 16 MiB. Planned (S7b, S7d): the import body is above 5 MiB, the file has more than 10,000 rows, or an attachment is above 50 MiB (`DOCUMENT_FILE_TOO_LARGE`) | implemented (S7a, adjust and reports), planned (S7b, S7d) |
+| 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, a qty above the limit, an FG qty that is not whole, or a qty with more than 2 decimals on an RM item, or `HOLD` in an adjust or reject body (AB8). The locked shared schema checks the qty with `int()` for FG, so a non-whole FG qty answers 422 at the route (`packages/shared/src/warehouse/item-stock/stock/stock.schema.ts:89`) | implemented (S7a) |
+| 429 | `RATE_LIMITED` | over the rate limit of the route | implemented (S7a) |
 
 The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 there). New codes in this module:
 `IMPORT_FILE_INVALID`, `IMPORT_IN_PROGRESS`, `IMPORT_NOT_FOUND`, `ITEM_HAS_STOCK`, `WAREHOUSE_HAS_ITEM_STOCK`,
@@ -190,5 +194,5 @@ The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 ther
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-30 | New module contract `@erp/shared/warehouse/item-stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/item-stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | not written yet |
-| 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | not written yet |
+| 2026-11-30 | New module contract `@erp/shared/warehouse/item-stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/item-stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
+| 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |

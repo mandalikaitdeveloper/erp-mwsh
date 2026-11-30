@@ -1,6 +1,6 @@
 # Item stock — Data
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7c is out. No migration exists yet.
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7c is out. S7a is implemented: the migration `20261130215634_item_stock_s7a` creates `item_stock_balances` and `item_stock_movements`. The document and attachment tables, `condition_document_id`, and the enum values `IRJ` and `IRR` belong to S7b and stay planned.
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
@@ -85,8 +85,8 @@ ones carry `updated_at`.
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ItemStockBalance` (`item_stock_balances`) | One balance per item, Warehouse, condition, and month (BR1, BR7). `qty Decimal(18,2)` | `@@unique([item_id, warehouse_id, stock_condition, period_month])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` → `warehouses(id)` Restrict (BR19) | `@@index([period_month, item_id])` (list and Ringkasan by month); `@@index([warehouse_id, period_month])` (the Detail Gudang tab, the import check) | planned (S7a) |
-| `ItemStockMovement` (`item_stock_movements`) | One row per posting entry: type, qty, qty before and after, reason, actor (BR4) | FK as the balance, plus `condition_document_id` → `item_stock_condition_documents(id)` Restrict. `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`. `@@unique([idempotency_scope, idempotency_key])` (a null key repeats) | `@@index([item_id, created_at])`; `@@index([warehouse_id, created_at])`; `@@index([condition_document_id])`; `@@index([created_at])` | planned (S7a) |
+| `ItemStockBalance` (`item_stock_balances`) | One balance per item, Warehouse, condition, and month (BR1, BR7). `qty Decimal(18,2)` | `@@unique([item_id, warehouse_id, stock_condition, period_month])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` → `warehouses(id)` Restrict (BR19) | `@@index([period_month, item_id])` (list and Ringkasan by month); `@@index([warehouse_id, period_month])` (the Detail Gudang tab, the import check) | implemented (S7a) |
+| `ItemStockMovement` (`item_stock_movements`) | One row per posting entry: type, qty, qty before and after, reason, actor (BR4) | FK as the balance, plus `condition_document_id` → `item_stock_condition_documents(id)` Restrict. `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`. `@@unique([idempotency_scope, idempotency_key])` (a null key repeats) | `@@index([item_id, created_at])`; `@@index([warehouse_id, created_at])`; `@@index([condition_document_id])`; `@@index([created_at])` | implemented (S7a), without `condition_document_id`, its foreign key, and its index: they come with the S7b migration (plan S7a, table split; `schema.prisma` model `ItemStockMovement`) |
 | `ItemStockConditionDocument` (`item_stock_condition_documents`) | The FG reject document and its reversal (BR15, BR37) | `slug` unique, `document_number` unique, `posting_group_id` unique, `reversal_of_id` unique (self FK Restrict), `@@unique([idempotency_scope, idempotency_key])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` Restrict | `@@index([item_id])`; `@@index([warehouse_id, created_at])`; `@@index([status, created_at])`; `@@index([created_at])` | planned (S7b) |
 | `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | A file on a reject document (BR37). Never deleted | `slug` unique, `file_key` unique, `@@unique([document_id, idempotency_key])` (`idempotency_key` and `request_hash` are `NOT NULL`). FK `document_id` Restrict | `@@index([document_id, created_at])` | planned (S7b) |
 

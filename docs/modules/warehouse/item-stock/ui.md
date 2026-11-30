@@ -1,14 +1,14 @@
 # Item stock — UI
 
-Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Feature code (planned): `apps/web/src/features/warehouse/item-stock/`. Routes (planned): `apps/web/src/app/(application)/warehouse/item-stock/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-stock.md`, planned.
+Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Feature code: `apps/web/src/features/warehouse/item-stock/` (S7a, implemented). Routes: `apps/web/src/app/(application)/warehouse/item-stock/` (S7a, implemented). QA report (black box per AC): `docs/qa/2026-11-30-item-stock-s7a.md`, planned (T30).
 
-Status of every item: planned (plan: TBD, `feature-plan`). A row is marked S7a, S7b, or S7d (README → Slices). S7c (transfer, opname, carry) keeps its own screens and adds none here.
+Status of every item: S7a items are implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d items stay planned (plan: TBD, `feature-plan`). A row is marked S7a, S7b, or S7d (README → Slices). S7c (transfer, opname, carry) keeps its own screens and adds none here. The texts in this file for S7a are the texts of the code (checked on 2026-12-01).
 
 Reopen note (2026-11-30): item stock is a fresh ledger with no link to the old stock (README BR21). This file has no field "Kode Lama", no pill "Belum dipetakan", no filter "Pemetaan", and no record balance text. Both tabs have CSV and Print PDF.
 
 The old screens `/inventory/fg/stock`, `/inventory/rm/stock`, and their summary pages stay unchanged and keep showing the old stock (README BR30). Item stock adds new screens beside them. The old names return in the last slice (README A7).
 
-Dependency (orchestrator note, 2026-11-30): S7a uses components of the branch `feature/item-ui-revisions` that are not merged into `staging` yet: the filter dialog, `ListReportToolbar` (reload, column settings, "CSV", "Print PDF", "Lainnya"), and the quantity side panel. S7a waits for that merge or reuses the existing components. The endpoint paths below are proposals; `ARC` fixes them in `api.md`.
+Dependency (orchestrator note, 2026-11-30): S7a uses components of the branch `feature/item-ui-revisions`: the filter dialog (copied and adapted into `stock-filter-dialog.tsx`), `ListReportToolbar` (reload, column settings, "CSV", "Print PDF", "Lainnya"), and the quantity side panel (the pattern of `stock-adjust-panel.tsx`). The endpoint paths below are the paths of `api.md`.
 
 Outlets (user, round 4, Q2): outlets are not item stock locations in S7a, S7b, and S7d. No screen has an outlet column or a field "Jenis lokasi". Outlet stock and the stock opname on items are planned follow-ups (README → Follow-ups).
 
@@ -44,15 +44,16 @@ Roles: warehouse staff enter by the second flow. Inventory users enter by the fi
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/item-stock/fg` (tab Daftar, Ringkasan) | FG item stock, per Warehouse | `warehouse:item-stock:fg:read` | CSV, Print PDF (read); Adjust Stok (`…:fg:write`); Reject Stok (`…:fg:reject`); Riwayat Reject (read and reject) | planned (S7a, reject S7b) |
-| `/warehouse/item-stock/rm` (tab Daftar, Ringkasan) | RM item stock, per Warehouse | `warehouse:item-stock:rm:read` | CSV, Print PDF (read); Adjust (`…:rm:write`) | planned (S7a) |
+| `/warehouse/item-stock/fg` (tab Daftar, Ringkasan) | FG item stock, per Warehouse | `warehouse:item-stock:fg:read` | CSV, Print PDF (read); Adjust Stok (`…:fg:write`); Reject Stok (`…:fg:reject`); Riwayat Reject (read and reject) | implemented (S7a: Daftar, Ringkasan, CSV, Print PDF, Adjust Stok), planned (S7b: Reject Stok, Riwayat Reject) |
+| `/warehouse/item-stock/rm` (tab Daftar, Ringkasan) | RM item stock, per Warehouse | `warehouse:item-stock:rm:read` | CSV, Print PDF (read); Adjust (`…:rm:write`) | implemented (S7a) |
 | `/warehouse/item-stock/fg/import`, `/warehouse/item-stock/rm/import` | Import "Saldo Awal" of one item type into one Warehouse (wizard page) | `warehouse:item-stock:{fg,rm}:write` (every step, the preview reload included, README BR47) | Jalankan Import (`…:write`) | planned (S7d) |
 | `/warehouse/item-stock/fg/reject` | Riwayat Reject, list of reject documents | `warehouse:item-stock:fg:read` and `…:fg:reject` | open a document (same keys) | planned (S7b) |
 | `/warehouse/item-stock/fg/reject/$slug` | One reject document | `warehouse:item-stock:fg:read` and `…:fg:reject` | download attachment (same keys); Balik Dokumen (`…:fg:reverse-reject`) | planned (S7b) |
-| `/warehouse/$slug` (existing), tab "Stok" | Stock of one Warehouse, both item types | `warehouse:stock:read` | none (read only) | planned (S7a) |
-| `/warehouse` (existing), the Sampah view | Empty the Warehouse Trash. The result and the confirmation text change (README BR48) | `warehouse:read` | Kosongkan Sampah (`warehouse:delete`) | planned (S7a) |
+| `/warehouse/$slug` (existing), tab "Stok" | Stock of one Warehouse, both item types | `warehouse:stock:read` | none (read only) | implemented (S7a) |
+| `/warehouse` (existing), the Sampah view | Empty the Warehouse Trash. The result and the confirmation text change (README BR48) | `warehouse:read` | Kosongkan Sampah (`warehouse:delete`) | implemented (S7a) |
+| `/item/fg`, `/item/rm` (existing), the Sampah view | Empty the item Trash and delete one item for good. Only the wording of the confirmation, the toast, and the 409 text changes (README BR19, AC21; section "Item screens: Sampah wording" below) | the existing item keys | Kosongkan Sampah, Hapus Permanen (the existing item keys) | implemented (S7a) |
 
-Side panels (no own route): Adjust (S7a) and Reject (S7b). Dialogs: Filter (S7a), the confirmation of Balik Dokumen (S7b). No item screen changes: the item master stays as it is.
+Side panels (no own route): Adjust (S7a) and Reject (S7b). Dialogs: Filter (S7a), the confirmation of Balik Dokumen (S7b). The item master screens keep their layout; S7a changes only the Sampah wording of items.
 
 ## Screen design decisions (frontend-design, 2026-11-30)
 
@@ -61,14 +62,14 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns, the item screens of
 | Screen | Decision | Rules |
 |---|---|---|
 | Item stock screens | Floorplan: list report. One `h1` ("Stok FG Item", "Stok RM Item"). Two tabs, "Daftar" and "Ringkasan", in the URL (`tab`). No create action, so no primary action in the header. The FG screen has one outline button "Riwayat Reject" at the right of the title, only for a user with the read and reject keys | DS-F01, F02, B01, G01; README BR33, BR37 |
-| Filter row (Daftar and Ringkasan) | Search (live, debounced, placeholder "Cari SKU atau nama") and the month picker ("Bulan ini"; the month range picker on Ringkasan). The month is the view period, not a filter, so it stays in the row. Daftar also has one "Filter" button with a count badge. The dialog holds Lokasi and Kondisi. "Terapkan" writes every value to the URL at once and resets the page to 1; "Reset Semua" clears them; "Batal" closes. This is the ERP decision of the user for filter dialogs (2026-11-30, `feature/item-ui-revisions`), and the old stock list already has this dialog. The reset action shows only while a filter is active | DS-G01 (ERP note), O01 |
-| Table toolbar (both tabs) | One toolbar above the headings. Left: title with count ("Item FG (374)"). Right, in order: reload, column settings, "CSV", "Print PDF", "Lainnya". The two report buttons are direct `outline` buttons on both tabs (user, design Q3 and "Ya, Ringkasan juga"). No selection column and no "Aksi" menu: no bulk action exists, and a report always covers all filtered rows. "Lainnya" holds one data action, "Import Saldo Awal" (S7d), as the item list holds "Import"; the menu is hidden without the write key of the type. Below `xl`, the reload moves into it | DS-B02, B04; README BR36 |
-| Columns (Daftar) | Selection column: none. First data column: SKU, bold, never hidden (DS-G02). Then Nama. Then one column per Warehouse that has stock on the page, then the group "Kondisi" (GOOD, REJECT; HOLD shows only when the view holds some, which is after S4), then "Total" with the marker "Belum SO bulan ini" and the last balance. The action column is last. Numbers align right. FG quantities are whole numbers. RM quantities keep two decimals. An item with no stock shows 0 | DS-G02, G03, T02; README BR1, BR7, BR35 |
-| Row actions (S7a, S7b) | FG: one `DropdownMenu` "Pilih aksi" with "Adjust Stok" first and "Reject Stok" second, because the row has two actions (DS-G04). In S7a the FG menu holds "Adjust Stok" only, shown as one direct button "Adjust" until S7b adds the second action. RM: one direct button "Adjust". A menu item or button the user lacks the key for is hidden | DS-G04, O03 |
+| Filter row (Daftar and Ringkasan) | Search (live, debounced, placeholder "Cari SKU atau nama") and the month picker ("Bulan ini"; the month range picker on Ringkasan). The month is the view period, not a filter, so it stays in the row. Daftar also has one "Filter" button with a count badge. The dialog holds Lokasi and Kondisi. "Terapkan" writes every value to the URL at once and resets the page to 1; "Reset Semua" clears them; "Batal" closes. As built: the dialog title is "Filter Stok FG Item" or "Filter Stok RM Item", and the two selects show "Semua Lokasi" and "Semua Kondisi" while empty (`stock-filter-dialog.tsx`). This is the ERP decision of the user for filter dialogs (2026-11-30, `feature/item-ui-revisions`), and the old stock list already has this dialog. The reset action shows only while a filter is active | DS-G01 (ERP note), O01 |
+| Table toolbar (both tabs) | One toolbar above the headings. Left: title with count ("Item FG (374)"). Right, in order: reload, column settings, "CSV", "Print PDF", "Lainnya". The two report buttons are direct `outline` buttons on both tabs (user, design Q3 and "Ya, Ringkasan juga"). No selection column and no "Aksi" menu: no bulk action exists, and a report always covers all filtered rows. "Lainnya" holds one data action, "Import Saldo Awal" (S7d), as the item list holds "Import"; the menu is hidden without the write key of the type. Below `xl`, the reload moves into it. As built in S7a: the reload label is "Muat Ulang Daftar", and no "Lainnya" menu shows yet, because its only action, "Import Saldo Awal", belongs to S7d (`stock-daftar.tsx`, `stock-ringkasan.tsx`) | DS-B02, B04; README BR36 |
+| Columns (Daftar) | Selection column: none. First data column: SKU, bold, never hidden (DS-G02). Then Nama. Then one column per Warehouse that has stock on the page, then the columns "GOOD" and "REJECT" (S7a builds no HOLD column: no HOLD balance exists before S7c, so HOLD shows only in the tab "Stok" of Detail Gudang when a row holds some), then "Total" (sortable). A "Total" cell that has `last_balance` adds the line "Belum SO bulan ini · Saldo terakhir <bulan>: <qty>" under the number (`stock-columns.tsx`). The action column is last. Numbers align right. FG quantities are whole numbers. RM quantities keep two decimals. An item with no stock shows 0 | DS-G02, G03, T02; README BR1, BR7, BR35 |
+| Row actions (S7a, S7b) | FG: one `DropdownMenu` "Pilih aksi" with "Adjust Stok" first and "Reject Stok" second, because the row has two actions (DS-G04). In S7a the FG row holds "Adjust Stok" only, shown as one direct `outline` button "Adjust Stok" until S7b adds the second action (the wording of AC60). RM: one direct button "Adjust" (`stock-columns.tsx`). A menu item or button the user lacks the key for is hidden | DS-G04, O03 |
 | Ringkasan (tab) | One row per item, one column per month of the range. Cells show "Fisik", "Tersedia", Good, and Reject (Hold when held), as the old summary does. Same search. CSV and Print PDF as on Daftar. The month range picker replaces the month picker | DS-F02; README BR10, BR36 |
 | Import page (S7d) | Floorplan: wizard, a stand-alone page (DS-F05: 3 to 8 steps, ends with a read-only summary; the page does not belong to a list panel). Four steps: "1. Unggah", "2. Pratinjau", "3. Jalankan", "4. Hasil" (the item import has three, with the result inside step 3; the fourth step is the read-only summary of DS-F05). Step 1: the select "Gudang" (live STANDARD Warehouses, required mark by the wrapper), "Unduh Template", and "Pilih File" (hidden input and button). Step 2: the preview table with a row result and the row errors, and the count line "<n> valid, <n> dilewati, <n> error". "Jalankan Import" is the one primary action, only in step 2, disabled while no row is valid. Step 3: the progress bar and counts. Step 4: the result text and "Kembali ke Daftar". A reload with `import_id` in the URL loads the preview again. Each load failure shows its own `Alert` with a retry. There is no mode select: the import has one behavior (BR43) | DS-F05, B01, G06, M01, M05; README BR41–BR47 |
-| Empty states (Daftar and Ringkasan) | Three cases, own text each (DS-G06). No item of this type exists: "Belum ada item FG." with the hint "Tambah item di menu Finish Goods." Search or filter returned nothing: "Tidak ada item yang cocok. Ubah pencarian atau filter." Load failed: `Alert` "Stok gagal dimuat. Coba lagi." with "Coba Lagi". The first load shows `TableSkeleton` in the table region only. An item with no stock is not an empty case: it shows 0 | DS-G06, M04 |
-| Adjust side panel (S7a) | Side panel (`Sheet`, right), one column, six fields (DS-F04 passes: 8 fields or fewer, one group, no line items). The quantity side panel pattern of `feature/item-ui-revisions`: the first focus goes to "Qty", Enter saves. Footer: "Batal", "Simpan" (`success`, the one primary). A past month shows a warning `Alert`. With changed data, a close asks "Buang perubahan?" with "Buang" and "Batal" (DS-O05). A lost answer shows the uncertain outcome (DS-M07) | DS-F04, B01, B02, O04, O05, M07; README BR14 |
+| Empty states (Daftar and Ringkasan) | Three cases, own text each (DS-G06). No item of this type exists: "Belum ada item FG." with the hint "Tambah item di menu Finish Goods." (RM: "Belum ada item RM." with the hint "Tambah item di menu Raw Material.") Search or filter returned nothing: "Tidak ada item yang cocok. Ubah pencarian atau filter." Load failed: `Alert` with the title "Stok gagal dimuat. Coba lagi.", the line "Periksa koneksi, lalu coba lagi.", and the button "Coba Lagi" (`stock-empty-state.tsx`). The first load shows `TableSkeleton` in the table region only. An item with no stock is not an empty case: it shows 0 | DS-G06, M04 |
+| Adjust side panel (S7a) | Side panel (`Sheet`, right), one column, six fields (DS-F04 passes: 8 fields or fewer, one group, no line items). The quantity side panel pattern of `feature/item-ui-revisions`: the first focus goes to "Qty", Enter saves. Footer: "Batal", "Simpan" (`success`, the one primary). The title is "Adjust Stok FG" or "Adjust Stok RM". The Lokasi select has the placeholder "Pilih Lokasi". A past month shows a warning `Alert` (see "Adjust panel texts" below). With changed data, a close asks "Buang perubahan?" with "Buang" and "Batal" (DS-O05). A lost answer shows the uncertain outcome (DS-M07) | DS-F04, B01, B02, O04, O05, M07; README BR14 |
 | Reject side panel (S7b) | Side panel, one column, seven fields, Warehouses only (Item, Lokasi, Tanggal kejadian, Qty, Alasan, Catatan, Lampiran; DS-F04 passes). Footer "Batal", "Simpan" (`success`). After a save: a toast, then the document page opens | DS-F04, M01; README BR15, BR37 |
 | Riwayat Reject (S7b) | Floorplan: list report, built like the Gudang list. Title "Riwayat Reject", a link back to "Stok FG Item". Search (live), paged (ADR 0013 window). Identifier first (No. Dokumen, bold, a link to the document page). No create action here | DS-F01, F02, G01, G02 |
 | Dokumen reject (S7b) | Floorplan: object page, display only (the document is never edited). Header: the document number and the status pill. Header action at the right: "Balik Dokumen" (`outline`, only for a document that can be reversed, and only with the reverse key). The key-fact group shows five pairs: Item, Lokasi, Tanggal Kejadian, Jumlah Reject, Dibuat Oleh. Sections: Rincian (Alasan, Catatan, Waktu Catat), Perubahan Saldo Kondisi, Dokumen Terkait, Lampiran. "Balik Dokumen" opens `ConfirmDialog` with a required reason field. It is a decision, so a dialog is right | DS-F03, B03, O06, M03 |
@@ -160,6 +161,32 @@ Batal @muted | Simpan @primary
 | Alasan | text, required (a single first entry may use "Saldo awal"; many entries use the import, README BR41) | enter | write | AC4 |
 | "Simpan" | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | save → `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `…:fg:write`, `…:rm:write` | AC2, AC4, AC5, AC10, AC24 |
 | Close (Batal, Esc, outside, navigation) | – | "Buang perubahan?" when changed | write | AC16 |
+
+#### Adjust panel texts (S7a, as built)
+
+The texts below are the texts of `stock-adjust-panel.tsx`, `stock-adjust-form.tsx`, `stock.schema.ts` (web), and `stock-list-screen.tsx`. They are derived choices of T21 and the review rounds.
+
+| Case | Channel | Text |
+|---|---|---|
+| Panel title | `SheetTitle` | "Adjust Stok FG" or "Adjust Stok RM" |
+| Lokasi empty | field "Lokasi" | "Pilih lokasi." (form text; the shared request keeps its own wire message) |
+| Locations failed to load | `Alert` in the panel | "Daftar lokasi gagal dimuat." with "Coba Lagi" |
+| Past month chosen | `Alert` (`warning`) | "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya." |
+| Qty is not a number | field "Qty" | "Qty harus berupa angka" (the text must be digits with one `.` or `,`) |
+| FG qty has a fraction | field "Qty" | "Qty FG harus bilangan bulat" |
+| RM qty has more than 2 decimals | field "Qty" | "Maksimal 2 angka desimal" |
+| OUT above the balance (400 `STOCK_INSUFFICIENT`) | field "Qty" | the server message (the numbers come from the response, see Messages) |
+| Close with changed data | `ConfirmDialog` | "Buang perubahan?", description "Isian yang belum disimpan akan hilang.", buttons "Buang" and "Batal" |
+| Save refused with no field of its own | `Alert` in the panel | the server message, or "Adjust belum tersimpan. Periksa isian lalu coba lagi." when the error has no message |
+| Saved | toast (`notificationAtom`) | title "Adjust Stok FG Item" or "Adjust Stok RM Item", message "Stok FG item diadjust" or "Stok RM item diadjust"; the panel closes and the list refetches |
+| Answer lost (uncertain, DS-M07) | `MutationOutcomeNotice` in the panel | title "Status penyimpanan belum pasti", text "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.", buttons "Periksa Data" and "Kirim Ulang". The fields are read only until the user resends or closes. A failed read shows its own message; a 409 or 429 answer shows the server message; a changed session shows "Sesi berubah. Muat ulang halaman." |
+| Close while uncertain | `ConfirmDialog` | "Tutup tanpa memastikan status?", description "Periksa daftar stok sebelum mengadjust lagi agar tidak ganda.", buttons "Tutup" and "Batal" |
+| Another row holds an unconfirmed adjust | `MutationOutcomeNotice` in the panel | title "Status penyimpanan belum pasti", text "Adjust <sku> belum dipastikan. Buka Adjust item itu untuk memastikan lebih dulu." The fields are read only |
+| Saved, but the list could not refresh (DS-M07) | `MutationOutcomeNotice` above the tabs | text "Stok FG item tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"; it stays until a reload is fresh |
+| Panel closed with an unconfirmed adjust (DS-M07) | `MutationOutcomeNotice` above the tabs | title "Status penyimpanan belum pasti", text "Adjust <sku> belum dipastikan. Buka Adjust item itu untuk memastikan." |
+| 409 `IDEMPOTENCY_CONFLICT` (the same key sent with another payload) | `Alert` in the panel | the server text "Kunci idempotensi sudah dipakai untuk permintaan lain". The key is released: the next "Simpan" sends a new key (`hooks/use-command-key.ts`: the default release code is `IDEMPOTENCY_CONFLICT`, and `adopt` does not take the key over). The form keeps its values |
+
+The panel keeps one key per unchanged payload: a double click sends one request, a retry after a lost answer reuses the key, and a changed payload gets a new key (FS10, FS12).
 
 ### Reject side panel (S7b)
 
@@ -268,9 +295,19 @@ Floorplan: list report, Sampah view (existing). Only the text of the confirmatio
 | Confirmation (`ConfirmDialog`, destructive) | the text below | "Kosongkan Sampah" → `DELETE /api/app/warehouse/clean`; "Batal" | `warehouse:delete` | AC83 |
 | Result toast | `deleted`, `skipped` | shows after the answer | `warehouse:delete` | AC78, AC79, AC83 |
 
-The confirmation text: "Penghapusan permanen mencakup gudang di Sampah, termasuk di luar hasil filter. Gudang yang punya riwayat stok item tetap di Sampah. Proses berhenti jika outlet atau dokumen QC masih merujuk gudang di Sampah. Data yang dihapus tidak bisa dipulihkan."
+The confirmation (`ConfirmDialog`) has the title "Kosongkan Sampah Gudang?", the button "Kosongkan Sampah", and this text: "Penghapusan permanen mencakup gudang di Sampah, termasuk di luar hasil filter. Gudang yang punya riwayat stok item tetap di Sampah. Proses berhenti jika outlet atau dokumen QC masih merujuk gudang di Sampah. Data yang dihapus tidak bisa dipulihkan."
 
-The toast, by the answer: `skipped` 0: "<n> gudang dihapus permanen". `skipped` above 0: "<n> gudang dihapus permanen. <m> gudang tetap di Sampah karena punya riwayat stok item." With `deleted` 0 and `skipped` above 0: "Tidak ada gudang yang dihapus. <m> gudang tetap di Sampah karena punya riwayat stok item." The toast follows the item module wording (`cleanTrashResultMessage`).
+The toast, by the answer: `skipped` 0: "<n> gudang dihapus permanen". `skipped` above 0: "<n> gudang dihapus permanen. <m> gudang tetap di Sampah karena punya riwayat stok item." With `deleted` 0 and `skipped` above 0: "Tidak ada gudang yang dihapus. <m> gudang tetap di Sampah karena punya riwayat stok item." The toast follows the item module wording: both screens build it with `cleanTrashResultMessage` (`apps/web/src/lib/clean-trash-message.ts`, `use.warehouse.ts`).
+
+### Item screens: Sampah wording (S7a, T24, README BR19, AC21)
+
+Floorplan: list report, Sampah view of the item screens (existing, `/item/fg` and `/item/rm`). Only three texts change, because an item that stays in Trash can now have stock history. The wording keeps the recipe clause of the recipe module (BR26, AC42) and adds the stock history ("option A", plan note T24). The source is `apps/web/src/features/item/item-messages.ts` and `apps/web/src/lib/clean-trash-message.ts`. The item issuance doc, [issuance ui.md](../../item/issuance/ui.md), holds the same three rows.
+
+| Element | Text (FG: noun "produk", RM: noun "bahan baku") | Endpoint | AC |
+|---|---|---|---|
+| Kosongkan Sampah confirmation (`cleanTrashDescription`) | "Kosongkan Sampah? <n> produk di Sampah dihapus permanen. Produk yang punya data issuance atau riwayat stok tetap di Sampah. Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi." While a filter is active, ", termasuk yang tidak tampil karena filter" follows "dihapus permanen" | `DELETE /api/app/item/{fg,rm}/trash` | AC21 |
+| Kosongkan Sampah toast | "<n> produk dihapus permanen." and, when `skipped` is above 0, "<m> produk tetap di Sampah karena <reason>." FG reason: "punya data issuance, riwayat stok, atau resep". RM reason (noun "bahan baku"): "punya data issuance, riwayat stok, atau dipakai di resep" (`use.fg.ts:135`, `use.rm.ts:125`) | same | AC21 |
+| Hapus Permanen error, 409 `ITEM_HAS_STOCK` (`itemHasStockMessage`) | "Produk GOR-30 punya riwayat stok, jadi tidak bisa dihapus permanen." The 409 `ITEM_HAS_ISSUANCE` text stays: "Produk GOR-30 punya data issuance, jadi tidak bisa dihapus permanen." | `DELETE /api/app/item/{fg,rm}/:id/permanent` | AC21 |
 
 ## Permission matrix
 
@@ -301,8 +338,8 @@ Decided by the user: paged with the list window of ADR 0013 (README BR33, round 
 
 | Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| Daftar | paged | 25 (the old stock list default) | – | TBD <!-- verify --> | 2026-11-30, user |
-| Ringkasan | paged | 25 | – | TBD <!-- verify --> | 2026-11-30, user |
+| Daftar | paged | 25 (the old stock list default) | – | none set in the feature: the query client default applies (`stock.queries.ts`) | 2026-11-30, user |
+| Ringkasan | paged | 25 | – | none set in the feature: the query client default applies | 2026-11-30, user |
 | Riwayat Reject | paged | 25 | – | TBD <!-- verify --> | follows the two stock tabs; `ARC` confirms |
 | Import preview (S7d) | as the item import page (`features/item/import`): up to 10,000 rows in one response | TBD <!-- verify --> | – | – | `ARC` confirms the paging of the preview table |
 | Detail Gudang tab "Stok" | paged | as today | – | as today | existing |
@@ -326,10 +363,10 @@ An invalid value falls back to its default. The Riwayat Reject list keeps `searc
 
 | Form | Fields (names) | Server errors mapped | Status |
 |---|---|---|---|
-| Adjust (S7a) | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | `STOCK_INSUFFICIENT` → field "Qty" with the text below. 409 `STOCK_WAREHOUSE_FROZEN` → field "Lokasi" (S7c). 422 → fields | planned |
+| Adjust (S7a) | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | `STOCK_INSUFFICIENT` → field "Qty" with the text below. 409 `STOCK_WAREHOUSE_FROZEN` → field "Lokasi" (S7c, planned). 409 `IDEMPOTENCY_CONFLICT` → `Alert` with the server text, and the next save sends a new key (section "Adjust panel texts"). 400 and 422 with details → fields; other refusals → `Alert`. The form has no `idempotency_key` field: the hook owns it | implemented (S7a) |
 | Reject (S7b) | `item_id`, `location_slug`, `occurred_on`, `qty`, `reason`, `notes`, attachment, `idempotency_key` | 400 and 422 → fields. A failed attachment upload after a saved document shows an error toast: "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." | planned |
 | Balik Dokumen (S7b) | `reason`, `expected_version`, `idempotency_key` | 409 stale version → `Alert` "Dokumen berubah. Muat ulang." Missing reason → field | planned |
-| Filter dialog (S7a) | `location_slug`, `stock_condition` | – | planned |
+| Filter dialog (S7a) | `location_slug`, `stock_condition` | – | implemented (S7a) |
 | Import "Saldo Awal", step 1 (S7d) | `location_slug` (required), the file | 400 file, header, or Warehouse → `Alert` in step 1. 413 file or rows over the limit → `Alert`. 429 → toast with the rate text | planned |
 | Import "Saldo Awal", step 2 (S7d) | `import_id` | 404 foreign or expired preview → `Alert` "Pratinjau tidak ditemukan. Unggah file lagi." 409 lock held → `Alert` "Import untuk gudang ini sedang berjalan. Coba lagi nanti." | planned |
 
@@ -339,11 +376,11 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
 
 | Screen | Loading | Empty | Error | No permission |
 |---|---|---|---|---|
-| Daftar | `TableSkeleton` in the table region | the three texts of "Screen design decisions" | `Alert` "Stok gagal dimuat. Coba lagi." with "Coba Lagi"; 429 shows "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi." | no menu entry and a route guard without the read key |
+| Daftar | `TableSkeleton` in the table region | the three texts of "Screen design decisions" | `Alert` with the title "Stok gagal dimuat. Coba lagi." and "Coba Lagi"; the line below the title is "Periksa koneksi, lalu coba lagi.", and for a 429 it is "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi." | no menu entry and a route guard without the read key |
 | Ringkasan | `TableSkeleton` | "Belum ada item FG." or the search text | as Daftar | as Daftar |
 | Riwayat Reject | `TableSkeleton` | "Belum ada dokumen reject." with no create action here. Search: "Tidak ada dokumen yang cocok dengan pencarian." | `Alert` "Riwayat reject gagal dimuat. Coba lagi." | no button, and the route guard needs the read key and the reject key |
 | Dokumen reject | skeleton of the key facts | – (a missing document shows 404) | `Alert` "Dokumen reject gagal dimuat. Coba lagi." | route guard as above |
-| Panel Adjust, Panel Reject | button busy while saving | – | field messages, or the uncertain outcome (DS-M07) after a lost answer | action hidden |
+| Panel Adjust, Panel Reject | button busy while saving ("Menyimpan...") | – | field messages, an `Alert`, or the uncertain outcome (DS-M07) after a lost answer (Adjust: section "Adjust panel texts") | action hidden; the Adjust panel also hides "Simpan" for a user without the write key (FS01) |
 | Import page (S7d) | skeleton of the step; busy upload button; progress bar in step 3 | Preview with no valid row: the `Alert` "Tidak ada baris yang valid. Perbaiki file lalu unggah lagi." and "Jalankan Import" stays disabled. A file with only empty QTY rows: "Semua baris kosong. Isi QTY lalu unggah lagi." | `Alert` with a retry for a failed preview reload or status poll ("Pratinjau tidak dapat dimuat", "Status impor tidak dapat dimuat"); a failed job shows its reason and the rows already posted | route guard without the write key; the "Lainnya" menu is hidden |
 | Tab "Stok" of Detail Gudang | as today | "Belum ada stok pada periode ini." and the search text, as today | as today (429 text as today) | tab hidden without `warehouse:stock:read` |
 
@@ -372,4 +409,11 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
 
 ## Known deviations kept
 
-- The old stock screens (`/inventory/{fg,rm}/stock` and the reject dialogs) stay as they are until the last slice (README BR30). They keep inline filters and dialogs, a Known Deviation of `docs/DESIGN.md` → Known Deviations.
+- The old stock screens (`/inventory/{fg,rm}/stock` and the reject dialogs) stay as they are until the last slice (README BR30). They keep inline filters and dialogs, a Known Deviation of `docs/DESIGN.md` → Known Deviations. `docs/DESIGN.md` needs no row for the new screens (plan T28).
+- S7a built with these differences from the design sections above. None is a deviation from `docs/DESIGN.md`:
+  - Daftar has no HOLD column. HOLD shows only in the tab "Stok" of Detail Gudang, when a row on the page is held (`tab-section.tsx`).
+  - The FG row action is one direct button "Adjust Stok", not "Adjust" (AC60 wording).
+  - No "Lainnya" menu shows in S7a. It comes with the import (S7d).
+  - The reload button reads "Muat Ulang Daftar" on both tabs.
+  - The 429 text of the reports ("Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.") is mapped on the web, because the limiter answers in English (AC54).
+  - The panel texts of the Adjust panel are in "Adjust panel texts" above.
