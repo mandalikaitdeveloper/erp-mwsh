@@ -57,7 +57,7 @@ and `mape` as today.
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `ForecastModelDecisionReason` | `FORECAST_MODEL_DECISION_REASONS` in `packages/shared/src/enums.ts` | `NEW`, `THRESHOLD`, `MARGIN`, `KEPT`, `NO_MAPE`, `MARGIN_OFF`, `MANUAL` | planned |
+| `ForecastModelDecisionReason` | `FORECAST_MODEL_DECISION_REASON` (with `ForecastModelDecisionReasonEnumSchema`) in `packages/shared/src/enums.ts`; the singular name lets `check:parity` pair it (`scripts/parity/enum-parity.ts:12`) | `NEW`, `THRESHOLD`, `MARGIN`, `KEPT`, `NO_MAPE`, `MARGIN_OFF`, `MANUAL` | planned |
 
 `bun run check:parity` fails when the two lists differ.
 
