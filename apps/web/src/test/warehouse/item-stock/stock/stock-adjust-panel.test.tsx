@@ -351,8 +351,7 @@ describe("stock adjust panel: the form states of the lookups and the fields (FF0
         renderPanel(FG, "fg");
         fill("2");
         save();
-        // The message of the shared request schema (location_slug, empty).
-        expect(await screen.findByText("Slug gudang tidak valid")).toBeTruthy();
+        expect(await screen.findByText("Pilih lokasi.")).toBeTruthy();
         await settle();
         expect(hooks.adjust).not.toHaveBeenCalled();
     });

@@ -32,13 +32,23 @@ const qtyText = (qty: z.ZodType<number>, maxDecimals: number, decimalMessage: st
         for (const issue of result.error.issues) ctx.addIssue({ code: "custom", message: issue.message });
     });
 
+// The Lokasi message is form text (FD01): the shared request keeps its own message for the wire.
+const LOCATION_REQUIRED_MESSAGE = "Pilih lokasi.";
+const formLocationSlug = z.string().trim().min(1, LOCATION_REQUIRED_MESSAGE).max(255);
+
 // The form has no idempotency_key field: the hook owns the key of the panel (one key per panel open).
 export const ItemStockAdjustFgFormSchema = RequestAdjustItemStockFgSchema
     .omit({ qty: true, idempotency_key: true })
-    .extend({ qty: qtyText(RequestAdjustItemStockFgSchema.shape.qty, 0, "Qty FG harus bilangan bulat") });
+    .extend({
+        location_slug: formLocationSlug,
+        qty: qtyText(RequestAdjustItemStockFgSchema.shape.qty, 0, "Qty FG harus bilangan bulat"),
+    });
 export const ItemStockAdjustRmFormSchema = RequestAdjustItemStockRmSchema
     .omit({ qty: true, idempotency_key: true })
-    .extend({ qty: qtyText(RequestAdjustItemStockRmSchema.shape.qty, 2, "Maksimal 2 angka desimal") });
+    .extend({
+        location_slug: formLocationSlug,
+        qty: qtyText(RequestAdjustItemStockRmSchema.shape.qty, 2, "Maksimal 2 angka desimal"),
+    });
 export const itemStockAdjustFormSchemas = { fg: ItemStockAdjustFgFormSchema, rm: ItemStockAdjustRmFormSchema } as const;
 
 export type ItemStockAdjustFormValues = z.input<typeof ItemStockAdjustRmFormSchema>;
