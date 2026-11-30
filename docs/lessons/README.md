@@ -385,3 +385,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L355 | 2026-11-30 | backend | Implement a cited export cap with assertReportSize after a count(); never write a new cap. | S18, REPORT_MAX_ROWS, assertReportSize, export cap, template, count, 400 | active |
 | L356 | 2026-11-30 | docs | When a write bumps a version, document its replay as stale 409; claim idempotency only through a stored key. | replay, version, idempotency, S11, STALE_VERSION, SOP, D12 | active |
 | L357 | 2026-11-30 | backend | Free a Redis SET NX request marker by compare-and-delete when the step after it fails. | SET NX, marker, enqueue, compare-and-delete, import, J03, retry, BullMQ | active |
+| L358 | 2026-11-30 | backend | Do not add an EXISTS on a table that the same query already joins for the same key. | EXISTS, semi join, JOIN, COUNT, report, stale statistics, dead tuples, planner, parallel suite, flaky | active |
