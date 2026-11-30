@@ -4,8 +4,8 @@ Skill: frontend-security-review
 Scope: apps/web (diff `224d234e6..52ee247a7`, 38 files, 5 commits: features/auth, features/item/issuance, features/item/rm, features/item/components, features/inventory/issuance/rm, features/rbac/role, components/layout/sidebar.config.ts, and the matching tests)
 Findings: 1 finding, Low. No high or medium finding. Four verify-after-merge items (V1 to V4) wait for the backend track.
 - F1 — Low — `apps/web/src/features/item/rm/components/rm-item-form-sheet.tsx:226` with `apps/web/src/features/item/rm/rm-item-form.schema.ts:34` (FS09, ui.md Elements "Form checkbox Others").
-Remediation: F1 has a proposed fix below; it is not applied in this launch. No other change is needed.
-Re-review: the verification commands of T22 ran on `52ee247a7fe6e8e8f69cb0198bfa10af3d56cf8b` and all exited 0 (section "Commands run"). A sink grep on the added lines found no new sink. `bun run check:security` was not run here; the orchestrator runs it and records its output.
+Remediation: F1 is fixed in `9a88bc794`. No other change is needed.
+Re-review: the verification commands of T22 ran on `52ee247a7fe6e8e8f69cb0198bfa10af3d56cf8b` and all exited 0 (section "Commands run"). After the F1 fix, the new head is `9a88bc794`. These commands ran on it and all exited 0: `bun run --cwd apps/web test:ui src/test/item/ui/rm-item-form.test.tsx`, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`, `bun run --cwd apps/web test:ui src/test/item src/test/rbac src/test/inventory/issuance`, `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`, `bun run check:parity`. The new test failed first (RED: `is_others` was `true`, expected `false`) and passed after the fix (section "Re-review commands"). A sink grep on the added lines found no new sink. `bun run check:security` was not run here; the orchestrator runs it and records its output.
 
 ## Commits and method
 
@@ -27,6 +27,18 @@ Re-review: the verification commands of T22 ran on `52ee247a7fe6e8e8f69cb0198bfa
 | 4 | `bun run --cwd apps/web check:conventions` | 0 | 0 error, 2 warn (`forecast/components/columns.tsx` F003, `integration-client-form.schema.ts` F005; both outside the diff) |
 | 5 | `bun run check:parity` | 0 | enum-parity 0, enum-inline 0, module-parity 0 |
 
+## Re-review commands
+
+Run on `9a88bc794` (the F1 fix).
+
+| # | Command | Exit | Result |
+|---|---|---|---|
+| R1 | `bun run --cwd apps/web test:ui src/test/item/ui/rm-item-form.test.tsx` | 1 before the fix, 0 after | RED: new case failed (`is_others` true, expected false). GREEN: 6 tests passed |
+| R2 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | 497 files, 4,624 tests passed |
+| R3 | `bun run --cwd apps/web test:ui src/test/item src/test/rbac src/test/inventory/issuance` | 0 | 49 files, 600 tests passed |
+| R4 | `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 0 | no hit (1,065 added lines) |
+| R5 | `bun run check:parity` | 0 | 0 error, 0 warn |
+
 ## Findings
 
 ### F1 — Low — `rm-item-form-sheet.tsx:226` and `rm-item-form.schema.ts:34` (FS09, ui.md "Form checkbox Others")
@@ -34,7 +46,7 @@ Re-review: the verification commands of T22 ran on `52ee247a7fe6e8e8f69cb0198bfa
 - Scenario: `ui.md` says the form "keeps the loaded value" and `PUT /api/app/item/rm/:id` "sends the loaded `is_others`" while the flag is false. The code hides the checkbox (`showOthers`, line 226) but the form value stays editable until the flag turns false. A user opens the form while the flag is true, changes Others, and the flag turns false (another tab saves FG Forecast; a 409 elsewhere). The checkbox disappears. The save then sends the changed value, not the loaded one ([Certain] from the code path; the timing window is narrow).
 - Risk: No authority or integrity impact ([Certain]). The API does not gate `is_others` (user Q2, `flow.md` → Others), and the user holds `item:rm:write`. The deviation is a mismatch with the `ui.md` wording only.
 - Proposed fix: in `RmItemFormSheet`, when `showOthers` is false, send the loaded value: `is_others: showOthers ? values.is_others : (loadedItem?.is_others ?? false)` in the submit step (or call `form.resetField("is_others")` in an effect when `showOthers` turns false). Add one case to `src/test/item/ui/rm-item-form.test.tsx`. The alternative is to change the `ui.md` row to "sends the current form value"; the code fix is smaller than a doc change that needs a doc review.
-- Disposition: open, waits for the orchestrator.
+- Disposition: fixed in `9a88bc794`. `send` in `rm-item-form-sheet.tsx` builds the request input with `is_others: loadedItem?.is_others ?? false` while `showOthers` is false (create: `false`). Both submit paths use `send`, the form submit and "Kirim Ulang". The new case "sends the loaded is_others when the flag turns false after the user ticked Others (security F1)" in `rm-item-form.test.tsx` fails before the fix and passes after it.
 
 Observations (not findings, no change proposed):
 
@@ -156,7 +168,7 @@ Section result: pass. The 409 toast is a fixed Indonesian constant (`RM_ISSUANCE
 
 ### 8. Client trust and integrity (FF05, FS09, FS10, FS11, FS12)
 
-Section result: pass, with F1 (Low).
+Section result: pass, with F1 (Low), fixed in `9a88bc794`.
 
 - Authority: the flag is display and UX state. The FE sends no mode, no flag, no owner, no status, and no total. The write gate is the server (BR3).
 - Idempotency: the item issuance save is an absolute `PUT`. `packages/shared/src/item/` has no `idempotency_key`, so FS10 does not apply. The lock, preview, and execute requests carry no key either. The Catat resend path is unchanged (`catat-panel.tsx`, same body on resend, single flight).
