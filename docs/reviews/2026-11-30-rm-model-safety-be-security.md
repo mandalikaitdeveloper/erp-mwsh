@@ -2,7 +2,7 @@ Skill: backend-security-review
 Scope: apps/api (forecast BOM projection `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`; Forecast RM list and detail read `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`; tests and the golden set under `apps/api/src/test/`) and packages/shared (comment only: `packages/shared/src/forecast/recipe/recipe.schema.ts:58-60`). Track fork `cc963c0da`, reviewed range `cc963c0da..dc29a14f3`. Scan base `248b98294`.
 Findings: SEC-1 (Low, S22, API4, A10): a recipe line with a large quantity makes every Forecast RM read that holds its RM answer an unattributed 400 (`rm-forecast.read.shared.ts:680`, `:854`). Disposition: accepted as a recorded risk by BR11 (user decision Q15, AB5); no code change in this track. No High or Medium finding.
 Remediation: none needed in this track. SEC-1 is a recorded risk. Its optional follow-up is a separate change and needs a user decision.
-Re-review: `security-quality: PASS (44 changed files, 1 security scope(s))` (exit 0, `bun run check:security -- --base 248b98294 --head HEAD` on `30c54e2bc`, the evidence commit; 0 findings, 0 evidence errors). No fix in this launch, so nothing else was re-checked.
+Re-review: `security-quality: PASS (46 changed files, 1 security scope(s))` (exit 0). Ran `bun run check:security -- --base 248b98294 --head HEAD` on `fe62ac6fc` after the CODE be r1 test fixes. The scan found 0 findings and 0 evidence errors.
 Status: PASS
 
 # Security Review — rm-model-safety, backend track (T10 checkpoint)
@@ -90,10 +90,10 @@ override this disposition.
   with a safety line of about 9,008 FG units or more. Every Forecast RM read whose page or report holds that RM
   then answers 400 for every planner. The message does not name the RM, so the cause is hard to find. The
   recipe write is logged (S02), and a recipe fix ends the effect. No data changes and no data leaks.
-- Not new: **[Certain]** Recipe and materials already answered 400 for the same input before T6
-  (`recipe.service.ts:63-67`, `materials.service.ts:99-105`). An anchor RM already answered 400 with the prefix
-  "Grup anchor <nama>: " (`rm-planning.source.shared.ts:184-190`). T7 extends the same answer to a regular RM.
-  Before T7 the regular RM read returned an imprecise number without an error.
+- Guard history: **[Certain]** Recipe and materials already had BOM bounds at the fork
+  (`recipe.service.ts:63-67`, `materials.service.ts:99-110`). The Model safety line was 0 at the fork.
+  T6 makes the AC18 b input reach the existing guards. The existing anchor guard adds the prefix
+  "Grup anchor <nama>: " (`rm-planning.source.shared.ts:184-190`). T7 adds the guard for regular RM reads.
 - Rules: S22, API4 (resource and availability), A10 (exceptional condition), D07.
 - Proposed fix: none in this track. Optional follow-up for a user decision, in a separate change: (a) lower the
   recipe quantity bound in `RecipeItemInputSchema`, or (b) name the RM code in the 400 of a regular RM read.
