@@ -37,7 +37,7 @@ export type ForecastRmPlanningMutationDb = Pick<
     "rawMaterial" | "rawMaterialForecastParam" | "rMNeedOverride" | "rMWorkOrder" | "rMPlanningVisibility" | "forecastSetting" | "fGRecipeItem" | "$queryRaw" | "$transaction"
 >;
 
-export type ForecastRmResetDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
+export type ForecastRmResetDb = Pick<PrismaClient, "rawMaterial" | "forecastSetting" | "fGRecipeItem" | "$transaction">;
 
 export type ForecastRmRunDb = Pick<
     PrismaClient,

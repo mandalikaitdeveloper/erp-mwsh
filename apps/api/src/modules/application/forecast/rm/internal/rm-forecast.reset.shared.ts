@@ -8,6 +8,7 @@ import type {
 import type { ForecastRmResetDb } from "./rm-forecast.db.shared.js";
 import type { ForecastRmPeriodKey } from "./rm-forecast.types.shared.js";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
+import { assertRmWritable, findExcludedOthersRmIds } from "./rm-write-eligibility.shared.js";
 
 const assertNoPurchaseAllocations = async (
     tx: Prisma.TransactionClient,
@@ -15,6 +16,7 @@ const assertNoPurchaseAllocations = async (
     year: number,
     rmIds?: string[],
     exactPeriod = false,
+    skippedRmIds: string[] = [],
 ): Promise<void> => {
     if (rmIds?.length === 0) return;
     // Share the Work Order lock with PO allocation writers before checking references.
@@ -24,6 +26,7 @@ const assertNoPurchaseAllocations = async (
             ? Prisma.sql`year = ${year} AND month = ${month}`
             : Prisma.sql`(year > ${year} OR (year = ${year} AND month >= ${month}))`}
         ${rmIds ? Prisma.sql`AND rm_id IN (${Prisma.join(rmIds)})` : Prisma.empty}
+        ${skippedRmIds.length > 0 ? Prisma.sql`AND rm_id NOT IN (${Prisma.join(skippedRmIds)})` : Prisma.empty}
         ORDER BY id FOR UPDATE
     `);
     if (orders.length === 0) return;
@@ -114,6 +117,20 @@ const lockResetRmForecasts = async (
     `;
 };
 
+// BE-SEC-04: the excluded Others RM among the RM that have a forecast row for `where`. A bulk write skips them.
+const excludedRmIdsOfForecastRows = async (
+    tx: Prisma.TransactionClient,
+    where: Prisma.RMForecastWhereInput,
+): Promise<string[]> => {
+    const rows = await tx.rMForecast.findMany({ where, select: { rm_id: true }, distinct: ["rm_id"] });
+    if (rows.length === 0) return [];
+    const others = await tx.rawMaterial.findMany({
+        where: { id: { in: rows.map((row) => row.rm_id) }, is_others: true },
+        select: { id: true, is_others: true },
+    });
+    return [...(await findExcludedOthersRmIds(tx, others))];
+};
+
 export const deleteForecastRmByPeriod = async (
     db: ForecastRmResetDb,
     data: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
@@ -123,9 +140,12 @@ export const deleteForecastRmByPeriod = async (
     const year = Number(data.year);
     return db.$transaction(async (tx) => {
         const periodWhere: Prisma.RMForecastWhereInput = { month, year };
-        await assertNoPurchaseAllocations(tx, month, year, undefined, true);
+        // An excluded Others RM stays out of the delete and counts in skipped_count, as `total` still includes it.
+        const excludedRmIds = await excludedRmIdsOfForecastRows(tx, periodWhere);
+        await assertNoPurchaseAllocations(tx, month, year, undefined, true, excludedRmIds);
         const where: Prisma.RMForecastWhereInput = {
             ...periodWhere,
+            ...(excludedRmIds.length > 0 ? { rm_id: { notIn: excludedRmIds } } : {}),
             status: { not: "FINALIZED" },
         };
         const total = await tx.rMForecast.count({ where: periodWhere });
@@ -166,9 +186,10 @@ export const resetForecastRmByRm = async (
 ): Promise<ResponseForecastRmResetDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: rmSlug, deleted_at: null },
-        select: { id: true },
+        select: { id: true, is_others: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+    await assertRmWritable(db, [rm]);
     const rm_id = rm.id;
     return db.$transaction(async (tx) => {
         await assertNoPurchaseAllocations(tx, month, year, [rm_id]);
@@ -220,9 +241,11 @@ export const bulkResetForecastRm = async (
     const requestedRmSlugs = [...new Set(rmSlugs)];
     const rms = await db.rawMaterial.findMany({
         where: { slug: { in: requestedRmSlugs }, deleted_at: null },
-        select: { id: true },
+        select: { id: true, is_others: true },
     });
-    const requestedRmIds = rms.map((rm) => rm.id);
+    // BE-SEC-04: an excluded Others RM is skipped, not a failure. It never reaches touchedRmIds, so skipped_count counts it.
+    const excludedRmIds = await findExcludedOthersRmIds(db, rms);
+    const requestedRmIds = rms.filter((rm) => !excludedRmIds.has(rm.id)).map((rm) => rm.id);
     return db.$transaction(async (tx) => {
         await assertNoPurchaseAllocations(tx, month, year, requestedRmIds);
         const where: Prisma.RMForecastWhereInput = {
