@@ -193,3 +193,62 @@ describe("AC5 RM filter dialog (BR1, BR27)", () => {
     }
   });
 });
+
+const FG_FILTER_NAMES = [
+  "Kategori", "Status", "Satuan", "Others", "Supplier", "Rencanakan Pembelian", "Ukuran", "Gender",
+];
+const RM_FILTER_NAMES = ["Kategori", "Status", "Satuan", "Others", "Supplier"];
+
+/** The grid that holds the filter fields: the parent of the first field cell (the combobox parent). */
+function filterGridOf(dialog: HTMLElement, firstName: string): HTMLElement {
+  const cell = within(dialog).getByRole("combobox", { name: firstName }).parentElement as HTMLElement;
+  return cell.parentElement as HTMLElement;
+}
+
+describe("AC6 filter dialog layout (presentation)", () => {
+  it("widens the dialog to sm:max-w-2xl", () => {
+    render(<FilterHarness type="fg" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+
+    expect(screen.getByRole("dialog").className).toContain("sm:max-w-2xl");
+  });
+
+  it("lays the field container out in two columns from md", () => {
+    render(<FilterHarness type="fg" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const grid = filterGridOf(screen.getByRole("dialog"), "Kategori");
+
+    expect(grid.className).toContain("grid");
+    expect(grid.className).toContain("md:grid-cols-2");
+  });
+
+  it("makes every FG filter combobox a direct child cell of the grid (8 cells)", () => {
+    render(<FilterHarness type="fg" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const grid = filterGridOf(screen.getByRole("dialog"), "Kategori");
+    for (const name of FG_FILTER_NAMES) {
+      const cell = dialog.getByRole("combobox", { name }).parentElement as HTMLElement;
+      expect(cell.parentElement).toBe(grid);
+    }
+
+    expect(grid.children.length).toBe(8);
+  });
+
+  it("makes every RM filter combobox a direct child cell of the grid (5 cells)", () => {
+    render(<FilterHarness type="rm" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const grid = filterGridOf(screen.getByRole("dialog"), "Kategori");
+    for (const name of RM_FILTER_NAMES) {
+      const cell = dialog.getByRole("combobox", { name }).parentElement as HTMLElement;
+      expect(cell.parentElement).toBe(grid);
+    }
+
+    expect(grid.children.length).toBe(5);
+  });
+});
