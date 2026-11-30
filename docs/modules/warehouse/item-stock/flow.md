@@ -88,7 +88,8 @@ new lock order meets. Paths are in this worktree.
 | `items` | edit (`item/shared/item.shared.ts:318`), plan-purchase (`item-plan-purchase.shared.ts:46`), status (`item-status.shared.ts:30`), Others (`item-others.shared.ts:29`), Trash and Restore (`item-trash.shared.ts:104`), item import (`item/import/bulk/bulk.upsert.ts:109`), retention (`item-retention.service.ts:30`) | `items` rows `FOR UPDATE`, never a Warehouse lock afterwards | They serialize with a posting on the `items` row. A posting that waits re-reads `deleted_at` after the lock (L354). No cycle: no item writer waits for a Warehouse lock |
 | `items` | issuance save and import (`issuance.service.ts:362-366`, `bulk.upsert.ts:56-91`) | `items` `FOR SHARE`, then issuance rows | waits for a posting, and a posting waits for it. Neither takes a Warehouse lock after the item lock |
 | `items` | permanent delete (`item-trash.shared.ts:72-90`) and retention delete | `DELETE` of the row, after the lock | refused by the Restrict FK when item stock exists: 409 `ITEM_HAS_STOCK` (BR19, AB6). The retention query skips such an item first |
-| `warehouses` | update and role change (`warehouse.service.ts:521`), soft delete (`:581`), Clean Trash (`:635`), tolerance (`stock-opname/tolerance/tolerance.service.ts:18`) | `FOR UPDATE` | waits for a posting (`FOR SHARE`). The role change reads item stock history after its lock (BR18); soft delete does not read stock (unchanged) |
+| `warehouses` | update and role change (`warehouse.service.ts:521`), soft delete (`:581`), Clean Trash (`:635`), tolerance (`stock-opname/tolerance/tolerance.service.ts:18`) | `FOR UPDATE` | waits for a posting (`FOR SHARE`). The role change reads item stock history after its lock (BR18). Clean Trash reads it after its lock (BR48). Soft delete and restore do not read stock (unchanged, BR48) |
+| `warehouses` | restore (`warehouse.service.ts:613`) | a plain `UPDATE` of the row, no explicit lock | waits for a `FOR UPDATE` of Clean Trash. After Clean Trash commits the row may be gone (404); if the restore commits first, Clean Trash no longer finds the row in Trash (AB20) |
 | `warehouses` | outlet supply (`outlet-supply.service.ts:60`), transfer (`transfer.service.ts:399`), old stock ledger (`lib/stock-ledger.ts:65`) | `FOR SHARE` | compatible with a posting. They never lock `items` |
 | `warehouses` | opname count (`count.service.ts:19`), carry (`carry.service.ts:54`) | `FOR NO KEY UPDATE` on the Warehouse; `FOR UPDATE` on the old item parents | S7c decides the order when it moves them to `items` (Notes for S7c) |
 | `item_stock_*` | none outside item stock | - | the test reset (`src/test/setup.ts`) deletes them before `items` and `warehouses` |
@@ -108,7 +109,7 @@ the check and the write.
 | the document is reversible and the version matches | the document row `FOR UPDATE` (level 1), then `UPDATE … WHERE version = $expected AND status = 'POSTED'` (D12) |
 | the item has no balance or movement at the Warehouse (BR43) | Warehouse `FOR SHARE` and the items `FOR UPDATE`; the query reads `item_stock_balances` and `item_stock_movements` after both locks |
 | the role of a Warehouse can change (BR18) | Warehouse `FOR UPDATE` of the role change, then the stock history query |
-| the Warehouse can be deleted permanently | Warehouse `FOR UPDATE` of Clean Trash, then the item stock reference check; the Restrict FK is the backstop |
+| a trashed Warehouse has item stock history (BR48) | the trashed Warehouse rows `FOR UPDATE` in one sorted statement (existing), then one query on `item_stock_balances` and `item_stock_movements`; a posting needs `FOR SHARE` on the row and refuses a trashed Warehouse, so no history appears after the check; the Restrict FK is the backstop |
 | the attachment: no lock, because the upload writes S3 first | cleanup: the service deletes the S3 object when the row insert fails. The plan adds a test that fails the insert |
 | import preview checks (SKU, quantity, BR43) | none. The preview is advice. The worker repeats every check under the locks (AB17) |
 
@@ -204,6 +205,22 @@ and `queue/item-stock-import.{queue,worker}.ts`.
 | Failure | BullMQ retries 3 times with exponential backoff. A retry starts at the first chunk and skips posted rows by their keys. After the last attempt the `failed` handler writes `FAILED` and releases the lock. Chunks that committed stay posted (each is a valid stock posting) |
 | Result | `posted`, `skipped`, `failed` counts and the rows that did not post, with reasons (BR46). The Redis status lives 1 hour. The posted rows are the movements with the `import_id` as `posting_group_id` (J10 note in `data.md`) |
 
+## Clean Trash of Warehouses (BR48)
+
+`DELETE /api/app/warehouse/clean` keeps its keys (`warehouse:read`, `warehouse:delete`, all-Warehouse access). The Warehouse
+module has no per-row permanent delete: `DELETE /:slug` is the soft delete. The steps run in one transaction:
+
+1. Lock every trashed Warehouse, except the system "Dalam Perjalanan" row, `FOR UPDATE` in one sorted statement (existing).
+   None found: 400 "Tidak ada gudang di trash" (existing, AC79).
+2. One query finds the protected ids: `SELECT warehouse_id FROM item_stock_balances WHERE warehouse_id = ANY($1) UNION SELECT warehouse_id FROM item_stock_movements WHERE warehouse_id = ANY($1)` (D09). The union covers a month row with no movement (S7c carry).
+3. The batch is the locked ids without the protected ids. The existing reference checks (outlet supply, supply network, QC documents, transfers) run on the batch only, so a protected Warehouse never makes them fail (AC82).
+4. Delete the batch (skip the statement when it is empty). Answer 200 `{ deleted, skipped }` with `skipped` = the number of protected ids (AC78, AC79).
+5. A foreign key error whose constraint belongs to `item_stock_balances`, `item_stock_movements`, or `item_stock_condition_documents` rolls the transaction back and answers 409 `WAREHOUSE_HAS_ITEM_STOCK` "Gudang punya riwayat stok item" (AC81). Any other foreign key error keeps the existing 409 `WAREHOUSE_REFERENCED`.
+
+Why step 2 is complete: a posting takes `FOR SHARE` on the Warehouse and refuses a trashed one after the lock (L354), so no
+history is added to a trashed Warehouse. A restore waits for the `FOR UPDATE` of step 1. The activity log writes `deleted` and `skipped`
+(existing log line plus the count).
+
 ## Jobs and cross-module calls
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
@@ -219,7 +236,8 @@ add no carry job and no repeatable job (L238).
 | File | Change | Why |
 |---|---|---|
 | `warehouse/warehouse.service.ts` `assertStockRoleChangeable` (`:84-100`) | also look for a row of `item_stock_movements` and `item_stock_balances` at the Warehouse | BR18 |
-| `warehouse/warehouse.service.ts` `clean` (`:625-690`) | add the item stock reference check after the Warehouse lock; answer 409 `WAREHOUSE_HAS_ITEM_STOCK` | Restrict FK; the old tables had no such guard |
+| `warehouse/warehouse.service.ts` `clean` (`:625-690`) and `warehouse.controller.ts` (the clean handler) | remove the Warehouses with item stock history from the batch after the Warehouse lock, return `{ deleted, skipped }`, and map a foreign key error on `item_stock_*` to 409 `WAREHOUSE_HAS_ITEM_STOCK` (Clean Trash of Warehouses below) | BR48; Restrict FK; the old tables had no such guard |
+| `packages/shared/src/warehouse/warehouse.schema.ts` and `apps/web/src/features/warehouse/` (`use.warehouse.ts`, `warehouse.service.ts`, `components/index.tsx`) | add `ResponseCleanWarehouseSchema` (`deleted`, `skipped`); the toast and the confirmation text change (`ui.md`) | BR48, AC83; the response had no shared schema |
 | `warehouse/warehouse.service.ts` `RESERVED_WAREHOUSE_SLUGS` (`:186`) | add `item-stock` | the new static segment |
 | `warehouse/warehouse.route.ts` | mount `/item-stock` before the `/:slug` routes and `createItemStockTabRoute()` beside `createStockRoute()` | new routes |
 | `item/shared/item-trash.shared.ts` (`:66-90`, `:100-120`) | tell `ITEM_HAS_STOCK` from `ITEM_HAS_ISSUANCE` after a Restrict violation (read which table holds a row); Clean Trash skips an item that has stock history and counts it as skipped (AC21) | BR19 |

@@ -23,11 +23,11 @@ Tier: Full. The change adds a module surface under `warehouse`, new tables and a
 
 The user chose "S7-0 + S7a + S7b" at the Ready stop (2026-11-30) and then reopened the model. Round 4 added the import "Saldo Awal" as a new part, S7d (user, round 4, Q1). The cut below replaces the earlier ones. One requirement document serves all parts. A row of S7c carries "S7c" in its status or "Covered by" column, and a row of S7d carries "S7d".
 
-S7-0 (the helper that moves the old stock SQL behind `lib/stock-ledger.ts`, S0.2 of slices-todo) is dropped. It existed so that an item layer could address the old stock tables. Item stock does not touch them now, and the old files stay unchanged. The old files change in one place only: the role check of a Warehouse also looks at item stock (BR18).
+S7-0 (the helper that moves the old stock SQL behind `lib/stock-ledger.ts`, S0.2 of slices-todo) is dropped. It existed so that an item layer could address the old stock tables. Item stock does not touch them now, and the old files stay unchanged. The old Warehouse code changes in three places only: the role check also looks at item stock (BR18), Clean Trash of Warehouses keeps a Warehouse with item stock history (BR48), and the slug `item-stock` is reserved. The old stock files do not change.
 
 | Part | Scope | Needs | Rows |
 |---|---|---|---|
-| S7a | Item stock storage and ledger (post, read by month, lock by item), the two screens with "Daftar" and "Ringkasan" and their CSV and Print PDF, the stock tab of Detail Gudang, adjust (side panel), the permission keys and the grant, the menu, the role lock, the delete guard of items | nothing | BR1–BR7, BR9, BR10, BR14, BR18–BR24, BR26, BR27, BR30, BR32, BR33, BR35, BR36, BR38–BR40; AC1–AC8, AC10, AC16, AC18–AC25, AC27, AC36, AC37, AC39, AC41 (adjust), AC49–AC55, AC59–AC63; AB1–AB4, AB6, AB8, AB10, AB13–AB15 |
+| S7a | Item stock storage and ledger (post, read by month, lock by item), the two screens with "Daftar" and "Ringkasan" and their CSV and Print PDF, the stock tab of Detail Gudang, adjust (side panel), the permission keys and the grant, the menu, the role lock, the delete guard of items and of Warehouses (Clean Trash of Warehouses) | nothing | BR1–BR7, BR9, BR10, BR14, BR18–BR24, BR26, BR27, BR30, BR32, BR33, BR35, BR36, BR38–BR40, BR48; AC1–AC8, AC10, AC16, AC18–AC25, AC27, AC36, AC37, AC39, AC41 (adjust), AC49–AC55, AC59–AC63, AC78–AC83; AB1–AB4, AB6, AB8, AB10, AB13–AB15, AB20 |
 | S7b | FG reject: the reject side panel, the pages "Riwayat Reject" and the reject document, the condition documents that hold the item | S7a | BR15, BR31 (condition document), BR37; AC17, AC41 (reject), AC56–AC58 |
 | S7d | The import "Saldo Awal" per item type and Warehouse: the wizard page (4 steps), the template, preview with row errors, execute in a worker, result | S7a | BR41–BR47; AC64–AC77; AB16–AB19 |
 | S7c (later) | Transfer, opname, and carry on items: the in-transit Warehouse, the freeze of a Warehouse during an opname, the item picker, the opname list. A small discovery runs first | S7a (S7b and S7d are not needed) | BR8, BR11, BR12, BR13, BR31 (transfer, opname); AC9, AC12–AC15, AC33, AC34; AB5, AB9 |
@@ -243,7 +243,7 @@ In scope (user, 2026-11-30):
 - Two screens (FG items, RM items), each with "Daftar" and "Ringkasan", and CSV and Print PDF on both tabs (S7a).
 - The stock tab of Detail Gudang, now showing items (S7a).
 - Adjust, as a side panel (S7a).
-- The role lock and the delete guard of items, and the retention job skip (S7a).
+- The role lock, the delete guard of items, the retention job skip, and the delete guard of Warehouses (S7a).
 - FG reject with its two pages (S7b).
 - The opening-balance import "Saldo Awal" per item type and Warehouse, with its wizard (S7d).
 - Transfer, opname, and carry on items (S7c, later, with its own small discovery; Follow-ups).
@@ -251,7 +251,7 @@ In scope (user, 2026-11-30):
 Out of scope:
 - Any link, map, sum, or copy between item stock and the old stock, and any old code on items.
 - Release to production before the last slice (BR22).
-- Changes to the old stock screens, keys, writers, and readers (BR30), except the role check (BR18).
+- Changes to the old stock screens, keys, writers, and readers (BR30). The Warehouse code changes only for BR18 and BR48.
 - QC incoming, issue, handover, and the PO receipt reversal (S4); outlet and integration (S10, S11); forecast and RM Recommendation readers (S3b, S8). They move in their own slices (BR26).
 - Outlets as item stock locations (planned follow-up 1, user round 4, Q2).
 - Stock valuation and cost.
@@ -306,6 +306,7 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | BR45 | The import refuses a Warehouse that is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash. One execute runs at a time per Warehouse and item type (Redis lock). From S7c, a Warehouse with an active item opname refuses the import (BR8). | BR14; import-pipeline skill (Redis lock); BR8 | service | decided (S7d) |
 | BR46 | The import is the pipeline preview → execute → status. It accepts CSV only, a body of at most 5 MiB checked before parsing, and at most 10,000 data rows. The headers SKU and QTY are required and no other column is allowed. Preview keeps the result per owner. Execute runs in a worker, posts the valid rows, and leaves the error rows. The result counts rows posted, skipped, and failed, with a reason per row. | item README S06 (`docs/modules/item/api.md:19`: 5 MiB, 10,000 rows); import-pipeline skill; item README BR10 (valid rows run, error rows stay); A18 | import service + worker | accepted answer A18 (S7d) |
 | BR47 | Template, preview, execute, and status need `warehouse:item-stock:{fg,rm}:write` of the screen type. No new key. Only the owner reads a preview or a status; a foreign `import_id` answers 404. Preview and execute write the activity log. The endpoints have a rate limit. | item README → Codebase findings ("Import runs under `write`", `docs/modules/item/README.md:36`); issuance README line 41 (activity log); S01; A15 | route + controller | accepted answer A15 (S7d) |
+| BR48 | A Warehouse with item stock history (any balance row or any movement) is never deleted permanently. It can still go to Trash and be restored. Clean Trash of Warehouses deletes the trashed Warehouses without that history and keeps the others in Trash; its answer reports how many it kept. A delete that reaches the database for such a Warehouse is refused by the foreign key and answers 409 `WAREHOUSE_HAS_ITEM_STOCK` with the message "Gudang punya riwayat stok item". A Warehouse without item stock history deletes as before, and the old stock does not count. | user, 2026-11-30 ("Ya, lindungi gudang"); BR19 (the same principle for items); `warehouse.service.ts:625-690` (Clean Trash); the Restrict foreign keys of the new tables | service + FK | decided (S7a) |
 
 Removed on reopen (2026-11-30), with the reason:
 - BR25 (the old code and the map), BR28 (the sum of two old records), BR29 (the posting target by Warehouse type), and BR34 (the field "Kode Lama"): there are no old records to map or add.
@@ -379,8 +380,14 @@ Removed on reopen (2026-11-30), with the reason:
 | AC75 | BR47 | Given one user and the preview or execute endpoint, when the user sends requests above the rate limit, then the answer is 429 and the screen shows "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." | `/warehouse/item-stock/fg/import` | QA black box (S7d) |
 | AC76 | BR46 | Given the import page, when the user walks the wizard, then it shows the steps "1. Unggah", "2. Pratinjau", "3. Jalankan", and "4. Hasil". "Jalankan Import" is disabled while no row is valid. A page reload with `import_id` in the URL loads the preview again. The result step shows "Saldo awal selesai. 2 diposting, 1 dilewati, 0 gagal." and "Kembali ke Daftar" | `/warehouse/item-stock/fg/import` | UI test (S7d) |
 | AC77 | BR44 | Given a preview made on 2026-11-30 and an execute on 2026-12-01, when the import runs, then the IN rows post in 2026-11, the month fixed at the preview | - | service test (S7d) |
+| AC78 | BR48 | Given trashed Warehouses `lama-a` (no item stock history) and `lama-b` (item `GOR-30` had IN 5 and OUT 5 there, balance 0, two movements), when a user with `warehouse:delete` and all-Warehouse access runs Clean Trash, then `lama-a` is deleted and `lama-b` stays in Trash. The answer is `deleted` 1 and `skipped` 1. The item stock rows of `lama-b` are unchanged | `/warehouse` Sampah | route + service test |
+| AC79 | BR48 | Given one trashed Warehouse `lama-b` with item stock history and no other, when Clean Trash runs, then the answer is 200 with `deleted` 0 and `skipped` 1 (not the 400 "Tidak ada gudang di trash"), and `lama-b` can be restored. Given no trashed Warehouse at all, then the answer is the same 400 as before | `/warehouse` Sampah | route test |
+| AC80 | BR48 | Given an active Warehouse `gfg-sby` with item stock history, when a user moves it to Trash and restores it, then both calls succeed as before and the item stock rows stay unchanged. While it is in Trash, the stock tab and every posting refuse it | `/warehouse` | route test |
+| AC81 | BR48 | Given a Warehouse with an item stock row, when a delete reaches the database (the service guard query is bypassed in the test, and a direct `DELETE FROM warehouses` runs in the migration test), then the foreign key refuses it and no row is deleted. The service maps the error to 409 `WAREHOUSE_HAS_ITEM_STOCK` with the message "Gudang punya riwayat stok item" and not to the generic `WAREHOUSE_REFERENCED` | - | migration + service test |
+| AC82 | BR48, BR30 | Given a trashed Warehouse that has old FG stock rows but no item stock history, when Clean Trash runs, then it is deleted as before (the old stock has no guard). Given a trashed Warehouse that an outlet, a QC document, or a transfer names, then Clean Trash answers the same 409 as before, and a protected Warehouse in the same batch does not change that answer. Given a protected Warehouse that an outlet also names, then it is skipped and the batch goes on | `/warehouse` Sampah | route test |
+| AC83 | BR48 | Given the Sampah list with one deletable and one protected Warehouse, when the user confirms "Kosongkan Sampah", then the toast reads "1 gudang dihapus permanen. 1 gudang tetap di Sampah karena punya riwayat stok item." With `skipped` 0, the toast reads "1 gudang dihapus permanen" as before. The confirmation text says that a Warehouse with item stock history stays in Sampah | `/warehouse` Sampah | UI test |
 
-QA scope: black box AC1–AC77 (removed numbers are not reused); white box BR1–BR47 (removed numbers are not reused). AC75 is a QA black box case only, like AC41 and AC54. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC83 (removed numbers are not reused); white box BR1–BR48 (removed numbers are not reused). AC75 is a QA black box case only, like AC41 and AC54. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
 
 Removed on reopen: AC11 (moves to S3b), AC26, AC28, AC29, AC30, AC31, AC32, AC35, AC38, AC40, AC42–AC48 (the old code, the map, the pill, and the filter "Pemetaan").
 
@@ -406,6 +413,7 @@ The module touches stock, so the section is required.
 | AB17 | Double or parallel import | The same `import_id` executes twice, two imports for one Warehouse and type run in parallel, or a worker retries a half-done job | One effect per row. The second parallel execute answers 409. A retry posts no row twice | BR44, BR45, S11, D14 | race test | planned (S7d) |
 | AB18 | Hostile file | A non-CSV file, a file over 5 MiB or 10,000 rows, a header with an extra column, a SKU or QTY cell that starts with `=`, `+`, `-`, or `@`, or a file with a huge quantity | 400 or 413 before any write. A formula cell is a row error and runs nowhere. A quantity above the range of BR3 is a row error | BR42, BR46, S06 | import test | planned (S7d) |
 | AB19 | Import by the wrong user | A user without the write key, or with the key of the other type, calls an import endpoint, or asks for the preview of another user | 403 for the key. 404 for a foreign `import_id` (S09). A trashed, QC, or in-transit Warehouse is refused | BR45, BR47, S01, S09 | route test | planned (S7d) |
+| AB20 | Clean Trash versus restore or posting | Clean Trash runs while the same Warehouse is restored, or while a posting to it starts; or a request calls Clean Trash with a protected Warehouse in Trash | One side wins. A restore that commits first removes the Warehouse from the batch. A posting never writes into a Warehouse in Trash. A protected Warehouse is never deleted. Never an item stock row without its Warehouse | BR48, D14 | race test (held lock) | planned |
 
 Removed on reopen: AB7 (wrong old record), AB11 (map hijack), AB12 (two records, one overdraw).
 
@@ -432,7 +440,7 @@ ARC, 2026-11-30, for S7a, S7b, and S7d. Each row names the rule IDs: `BRn` of th
 | 14 | Six keys `warehouse:item-stock:{fg:read, fg:write, fg:reject, fg:reverse-reject, rm:read, rm:write}`, levels view, manage, full, full, view, manage, dependencies as the old keys. The Role editor gets a scope "Gudang — Stok Item" above the catch-all `warehouse` scope. The grant migration copies each old key to its new key. | A3, BR1; S01; L202, L224 | `api.md` → keys; `flow.md` → Changes to old code |
 | 15 | Routes per type (`/fg`, `/rm`), each with its own keys. The Detail Gudang tab moves to a new path `GET /api/app/warehouse/:slug/item-stock` with the old key `warehouse:stock:read`, so the old `GET /:slug/stock` route and its tests stay unchanged. The last slice removes the old route. | BR20, BR24, BR30, BR33; AC23 | `api.md` → Endpoints |
 | 16 | The reports use a strict body (`query`, `columns`), no selection and no `scope`. The CSV serializer and `escapeCell` move from the item module to `lib/table-report.ts`, because item stock is the second user. | BR36; S18, S15; AGENTS.md Coding guidelines 3 | `api.md` → Request rules |
-| 17 | A Warehouse with item stock history cannot be deleted permanently: Clean Trash skips it (409 `WAREHOUSE_HAS_ITEM_STOCK`). The old stock has no such guard (its column has no foreign key). **No BR covers this.** Proposal for SA and the user: BR48. | BR19 (same principle), D13; E03 | `data.md` → Data rules 9 |
+| 17 | A Warehouse with item stock history cannot be deleted permanently. Clean Trash keeps it in Trash and reports `skipped`; the Restrict foreign key refuses any other delete with 409 `WAREHOUSE_HAS_ITEM_STOCK` ("Gudang punya riwayat stok item"). The old stock has no such guard (its column has no foreign key). Decided by the user on 2026-11-30 as BR48. | BR48, BR19 (same principle); D11, D13, D14; E03 | `data.md` → Data rules 9; `flow.md` → Clean Trash of Warehouses; `api.md` |
 | 18 | The reject pages and the reject list read `reject` and `read` keys together. The status words "Terposting" and "Dibalik" are UI labels for `POSTED` and `REVERSED`. | BR37 | `api.md` → Endpoints |
 | 19 | The import has no table. Preview and status live in Redis for one hour, like the item import. The effect stays in Postgres as movements with `posting_group_id = import_id`. The worker posts chunks of 500 rows, one transaction per chunk, with a Redis lock per Warehouse and type. Queue `QUEUES.ITEM_STOCK_IMPORT`, `jobId = import_id`, 3 attempts with exponential backoff. | BR41–BR47; J03, J04, J05, J10, D09, D03 | `flow.md` → Import; `data.md` → Import state |
 | 20 | The import uses the `write` keys. No `import` key is added (A15). | BR47; S01 | `api.md` → Endpoints |
@@ -449,8 +457,8 @@ ARC, 2026-11-30, for S7a, S7b, and S7d. Each row names the rule IDs: `BRn` of th
 | C1 | Problem and outcome | Clear | user, reopen 2026-11-30; Problem and impact (problem, actors, outcome, success signal) |
 | C2 | Actors, permissions, scope | Clear | Existing keys (`permissions.ts:52-63`, `:134-146`). Six new keys, levels, and grant: user round 3, Q4 (A3). Row scope: ADR 0008 (BR24) |
 | C3 | Scope and non-goals | Clear | user, reopen 2026-11-30; rounds 1–4; Scope; Slices; Follow-ups (outlet stock and opname, user round 4, Q2) |
-| C4 | Rules and examples | Clear | BR1–BR40 (removed rows listed), each with at least one of AC1–AC77 (check in "Definition of Ready check"); the defaults of S7d (A14–A18) are accepted answers; no ASSUMPTION row is open |
-| C5 | Data, lifecycle, delete strategy | Clear | New tables, no link to old data (BR21); the delete guard (BR19); trash (BR40); the first entry by the import "Saldo Awal" or adjust (BR38, BR41–BR44, user round 4, Q1). The table shape is for ARC |
+| C4 | Rules and examples | Clear | BR1–BR48 (removed rows listed), each with at least one of AC1–AC83 (check in "Definition of Ready check"); the defaults of S7d (A14–A18) are accepted answers; no ASSUMPTION row is open |
+| C5 | Data, lifecycle, delete strategy | Clear | New tables, no link to old data (BR21); the delete guards of items and Warehouses (BR19, BR48); trash (BR40); the first entry by the import "Saldo Awal" or adjust (BR38, BR41–BR44, user round 4, Q1). The table shape is for ARC |
 | C6 | States and transitions | Clear | Opname, transfer, QC, and condition document states stay as they are (their module docs) |
 | C7 | UX flow and list mode | Clear | user round 2, Q5; round 1, Q4; design Q2–Q4; the screens, states, and messages are in `ui.md` |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB15 (removed rows listed); AC5, AC6, AC22, AC37 |
@@ -458,7 +466,7 @@ ARC, 2026-11-30, for S7a, S7b, and S7d. Each row names the rule IDs: `BRn` of th
 | C10 | Non-functional, privacy, compliance | Clear | Development scale (Data); production starts fresh (user, reopen); export cap 50,000 (S18, BR36); no personal data |
 | C11 | Impact on modules and the contract | Clear | Writers, readers, slices, and the table "Effect of any item in any warehouse". Contract: routes under `/api/app/warehouse/item-stock`, DTOs in `packages/shared/src/warehouse/item-stock/`, six keys, two report endpoints per type, the reject routes |
 | C12 | Terminology | Clear | "stok item" and the screen names "Stok FG Item" and "Stok RM Item" are approved (user round 3, Q4, A7); "Saldo Awal" (the import and its reason text) comes from the user (round 4, Q1); the import words of the wizard follow the item import page |
-| C13 | Completion signal | Clear | AC1–AC77 (removed rows listed); each is an automated test, a UI test, or a QA black box case (AC41, AC54, AC75) |
+| C13 | Completion signal | Clear | AC1–AC83 (removed rows listed); each is an automated test, a UI test, or a QA black box case (AC41, AC54, AC75) |
 
 All 13 categories are Clear. The defaults of S7d (A14–A18) were accepted by the user at the Ready stop (Clarifications).
 
@@ -516,6 +524,8 @@ Round 4 (answers of the user, 2026-11-30):
 - Q1 (the first stock) → A: option 2, "Import CSV 'Saldo Awal' (S7d baru)". A new part S7d: an import CSV "Saldo Awal" per Warehouse. Many items in one file, with a preview, posted as IN through the item ledger, idempotent per file (user). Applied: Slices (S7d), BR41–BR47, AC64–AC77, AB16–AB19, the wizard in `ui.md`, accepted answer A14–A18.
 - Q2 (outlets) → A: "Sebenernya Outlet ini nanti juga ada hubungannya tapi sekarang skip dulu, kasih catatan juga seperti opname bahwa follow up terkait stock outlet dan stock opname" (user). Outlets are not item stock locations in S7a, S7b, and S7d (Warehouses only). Two planned follow-ups, not non-goals: item stock in outlets, and the stock opname on items (S7c). Applied: BR1, Follow-ups, Scope, weak point 4, `ui.md` (no outlet field in the Reject panel).
 
+Warehouse guard (user, 2026-11-30, on ARC proposal 1): "BR48: a Warehouse with item stock history (any balance row or movement) cannot be permanently deleted; Clean Trash skips it; Hapus Permanen answers 409 'Gudang punya riwayat stok item'" → "Ya, lindungi gudang". The Warehouse can still move to Trash (soft delete). Applied: BR48, AC78–AC83, AB20, Slices (S7a), Scope, `api.md`, `flow.md`, `data.md`, `ui.md`. Finding of ARC while applying it: the Warehouse module has no per-row permanent delete. `DELETE /api/app/warehouse/:slug` is the soft delete, and the only permanent delete is `DELETE /api/app/warehouse/clean` ("Kosongkan Sampah"). So "Hapus Permanen answers 409" has no route to attach to. The design keeps the user's rule in two parts: Clean Trash skips the protected Warehouse (AC78, AC79, AC83), and a delete that still reaches the foreign key answers 409 `WAREHOUSE_HAS_ITEM_STOCK` with the user's message (AC81). A per-row permanent delete of a Warehouse is not added. Also recorded (ARC, no user question: they keep the user-visible behavior): D07 (FG quantity as Decimal with an integer CHECK in one table) and S13 (the reversal updates the status and the version of the original document, the old behavior), both in SOP decisions 3 and 6.
+
 Accepted answers A14–A18 (defaults that the SA chose from the sources and the repo's import pattern, shown at the Ready stop and accepted by the user, "Ya, terima A14–A18", 2026-11-30). They belong to S7d.
 
 - A14 (accepted): a row is refused when the item already has any balance row or any movement at that Warehouse (any month, any condition). The opening balance never overwrites and never adds. Source: the old stock CSV import was removed because it set balances with no second check (commit `79ae8a3cc`; opname README → Problem and impact); ERPNext warns that a double load counts a balance twice. Applied: BR43, AC68, AC69, AB16.
@@ -532,10 +542,10 @@ Accepted answers A14–A18 (defaults that the SA chose from the sources and the 
 |---|---|---|---|
 | 1 | `Problem and impact` names the problem, the actors, the outcome, and the success signal | Pass | Problem and impact |
 | 2 | Every coverage category is `Clear` or `N/A` (or "cukup" with `ASSUMPTION` rows) | Pass | Coverage: 13 Clear |
-| 3 | Every `BRn` has at least one `ACn` and passes §2 | Pass | BR1 AC1; BR2 AC2; BR3 AC3; BR4 AC4; BR5 AC5, AC6; BR6 AC7; BR7 AC8; BR8 AC9; BR9 AC10; BR10 AC62; BR11 AC12, AC13; BR12 AC14, AC33; BR13 AC15, AC34; BR14 AC16; BR15 AC17; BR16 AC18; BR17 AC19; BR18 AC20; BR19 AC21; BR20 AC1, AC36; BR21 AC22, AC59; BR22 AC23; BR23 AC24; BR24 AC25; BR26 AC18, AC19; BR27 AC27; BR30 AC22, AC37; BR31 AC17, AC15; BR32 AC39; BR33 AC36, AC63; BR35 AC60; BR36 AC49–AC55, AC61; BR37 AC56–AC58; BR38 AC59, AC65; BR39 AC22; BR40 AC60; BR41 AC64, AC65; BR42 AC65–AC67; BR43 AC68, AC69; BR44 AC65, AC70, AC77; BR45 AC73; BR46 AC71, AC76; BR47 AC72, AC74, AC75 |
+| 3 | Every `BRn` has at least one `ACn` and passes §2 | Pass | BR1 AC1; BR2 AC2; BR3 AC3; BR4 AC4; BR5 AC5, AC6; BR6 AC7; BR7 AC8; BR8 AC9; BR9 AC10; BR10 AC62; BR11 AC12, AC13; BR12 AC14, AC33; BR13 AC15, AC34; BR14 AC16; BR15 AC17; BR16 AC18; BR17 AC19; BR18 AC20; BR19 AC21; BR20 AC1, AC36; BR21 AC22, AC59; BR22 AC23; BR23 AC24; BR24 AC25; BR26 AC18, AC19; BR27 AC27; BR30 AC22, AC37; BR31 AC17, AC15; BR32 AC39; BR33 AC36, AC63; BR35 AC60; BR36 AC49–AC55, AC61; BR37 AC56–AC58; BR38 AC59, AC65; BR39 AC22; BR40 AC60; BR41 AC64, AC65; BR42 AC65–AC67; BR43 AC68, AC69; BR44 AC65, AC70, AC77; BR45 AC73; BR46 AC71, AC76; BR47 AC72, AC74, AC75; BR48 AC78–AC83 |
 | 4 | Every question is answered or is an `ASSUMPTION` row | Pass | Rounds 1–4 and the design Q1–Q4 are answered. The S7d defaults A14–A18 are accepted answers (user, Ready stop re-run) |
 | 5 | Each `Practice:` default has a source, or the question said `[Guessing]` | Pass, with a note | Every `Practice:` line has a URL; sources read as summaries. The one line without a source (month rows) is [Guessing] |
-| 6 | Stock, money, or posted documents → the `Abuse cases` rows exist | Pass | AB1–AB19 (AB4 cross-scope, AB16–AB19 for the import, AC41, AC54, and AC75 for 429) |
+| 6 | Stock, money, or posted documents → the `Abuse cases` rows exist | Pass | AB1–AB20 (AB4 cross-scope, AB16–AB19 for the import, AB20 for the Warehouse guard, AC41, AC54, and AC75 for 429) |
 | 7 | No rule assumes an organization boundary or isolation between deployments (S09) | Pass | No BR names an organization or tenant |
 | 8 | The feature fits the tier; if not, the split is proposed | Pass | Tier Full. The split S7a, S7b, S7d, S7c is in "Slices" |
 
@@ -553,7 +563,7 @@ SA executor: claude:sonnet (Orca worker).
 Self-review, part A (`feature-design` step 6), run on the README and `ui.md` after round 4:
 - Every user answer appears in the docs: the reopen quotes, rounds 1–4, the design answers, and the Ready stop re-run are in Clarifications, and each entry names the rows it changed. Pass.
 - No rule or term is invented: BR34–BR37 and BR41–BR47 trace to a user answer or to an accepted default (A14–A18, accepted). The UI words "Minus", "Terposting", and "Dibalik" and the Indonesian texts in `ui.md` → Messages are SA proposals for the design review. Pass, with those proposals.
-- Each acceptance criterion can be tested or checked as a QA black-box case: AC1–AC77 (removed numbers are not reused). AC41, AC54, and AC75 are QA black box only (L190). Pass.
+- Each acceptance criterion can be tested or checked as a QA black-box case: AC1–AC83 (removed numbers are not reused). AC41, AC54, and AC75 are QA black box only (L190). Pass.
 - Each screen has a Screen flow entry and an `Elements` table: the two item stock screens (Daftar, Ringkasan), the Filter dialog, the Adjust and Reject panels, Riwayat Reject, the document page, the Detail Gudang tab, and the import wizard. No permission matrix cell is empty (13 actions × 7 roles). Pass.
 - `ui.md` has the Screen design decisions table before the first `Elements` table (L326). Pass.
 - README AC rows name their screen (route, panel, or `-`). Pass.
@@ -562,7 +572,6 @@ Open questions for `ARC`: the section "Open questions for ARC" below holds the f
 
 ## Open items
 
-- Proposal BR48 (ARC, 2026-11-30): a Warehouse with item stock history cannot be deleted permanently; Clean Trash skips it with 409 `WAREHOUSE_HAS_ITEM_STOCK`. The design needs it for the Restrict foreign key (SOP 17, `data.md` → Data rules 9). No BR and no AC cover it yet. Owner: SA and the user.
 - The S1 docs still name the SKU as the mapping key: `docs/modules/item/README.md` (BR3, T6, A6, Clarifications 2026-11-27) and `docs/modules/item/slices-todo.md` (S1 expand text, §4 to §8, S0.2, D1, D2, D3, D11, D14) say "SKU = old FG code or RM barcode" and "the later mapping key". The user dropped the mapping key idea on 2026-11-30. These files are not changed here. Owner: ARC and the plan.
 - The slices S3b, S4, S8, S10, S11 were planned to map history through the SKU (item README T6). They now read and post item stock only, with no history map. Owner: ARC and the plan.
 - `docs/modules/item/purchase/README.md` and `docs/modules/item/issuance/README.md` mention the SKU as the mapping key. Same owner.
@@ -570,7 +579,7 @@ Open questions for `ARC`: the section "Open questions for ARC" below holds the f
 ## Open questions for ARC (answered)
 
 ARC answered every question on 2026-11-30. No question went to the user: each answer follows a rule, a precedent in the
-code, or an accepted answer, and none changes what the user sees, except row 17 of SOP decisions (proposal BR48).
+code, or an accepted answer, and none changes what the user sees, except row 17 of SOP decisions. The user decided that one as BR48 (Clarifications → Warehouse guard).
 
 | Question (SA, 2026-11-30) | Answer | Where |
 |---|---|---|
@@ -579,7 +588,7 @@ code, or an accepted answer, and none changes what the user sees, except row 17 
 | The ledger code: copy or generalize | A new file `lib/item-stock-ledger.ts`; the old ledger does not change | `flow.md` → Item ledger; SOP 9 |
 | The lock order and the other writers of `items` | Warehouse `FOR SHARE`, `items` `FOR UPDATE`, balances. The table lists every writer of `items` and `warehouses`. No cycle | `flow.md` → Lock order; SOP 10 |
 | The role check of a Warehouse | The check also reads item stock under the role change lock | `flow.md` → Changes to old code; SOP 12 |
-| The delete guard and the retention job | Restrict FK; 409 `ITEM_HAS_STOCK` (told apart from `ITEM_HAS_ISSUANCE`); retention query skips such an item. A Warehouse gets the same guard (SOP 17) | `flow.md`; SOP 13, 17 |
+| The delete guard and the retention job | Restrict FK; 409 `ITEM_HAS_STOCK` (told apart from `ITEM_HAS_ISSUANCE`); retention query skips such an item. A Warehouse gets the same guard, BR48 (SOP 17) | `flow.md`; SOP 13, 17 |
 | Report endpoints (BR36) | Four `POST` routes per type, strict body without selection, 50,000 cap, shared CSV serializer in `lib/table-report.ts`, `logActivity`, rate limit 30 per minute per account and IP | `api.md`; SOP 16, 22 |
 | Reject pages (BR37) | Routes under `/fg/reject`, read and reject keys together, attachment upload after the create, no delete route, labels "Terposting" and "Dibalik" | `api.md`; SOP 7, 18 |
 | The `locations` lookup | `GET /{T}/locations`: live STANDARD Warehouses, not QC, not in transit, not in Trash | `api.md` |
@@ -607,4 +616,9 @@ Run on 2026-11-30 on the whole folder.
 - [x] L267: no screen of this module signs off on a view, so no fingerprint is needed (`flow.md` → L-rule results).
 - [x] Each cited rule ID was read in its row and each clause is covered (`flow.md` → L-rule results, L226).
 - [x] The lock of each check before a side effect is stated; the attachment upload has a cleanup and a planned test (`flow.md` → Checks before a side effect, L233).
-- [ ] The design part of the `module-documentation` checklist: passes except one open point, the proposal BR48 (a Warehouse with item stock history cannot be deleted permanently). SA and the user decide whether it becomes a rule.
+- [x] The design part of the `module-documentation` checklist passes. The open point of the first run (the proposal BR48) is decided by the user and applied (2026-11-30, Clarifications → Warehouse guard).
+
+Re-run on 2026-11-30 after BR48 (user: "Ya, lindungi gudang"), on the touched lines only:
+
+- Part A: the user answer is in Clarifications → Warehouse guard. BR48 traces to it and to BR19. AC78–AC83 each can be tested or checked as a QA black-box case (AC83 is a UI test). The screen `/warehouse` Sampah has its Screen entry and an `Elements` table in `ui.md`; no permission matrix cell is empty. No ASSUMPTION row was added. Pass.
+- Part B: keys `warehouse:read`, `warehouse:delete`, `warehouse:update`, `warehouse:restore` exist in `permissions.ts`, and no new key is added (L224: grep in the folder agrees). The error code `WAREHOUSE_HAS_ITEM_STOCK` and the fields `deleted` and `skipped` agree in README, `api.md`, `flow.md`, `data.md`, and `ui.md`. Consumer rule: every data name of the new `Elements` table has a source in `api.md` → Changed Warehouse endpoints. SOP row 17 lists BR48 and the rule IDs. L226: D11 (delete strategy per table: `data.md` → Delete strategy), D13 (the foreign key and the named constraints), D14 (the lock of the check is the `FOR UPDATE` of Clean Trash; `flow.md` → Clean Trash of Warehouses), E03 (the foreign key error maps to a business error; the read of step 2 runs under the lock and the foreign key stays the backstop). L233: the check "a trashed Warehouse has item stock history" has its lock in `flow.md` → Checks before a side effect. L346: the restore writer and Clean Trash are in the writers table. Pass.

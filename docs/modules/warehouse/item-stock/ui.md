@@ -50,6 +50,7 @@ Roles: warehouse staff enter by the second flow. Inventory users enter by the fi
 | `/warehouse/item-stock/fg/reject` | Riwayat Reject, list of reject documents | `warehouse:item-stock:fg:read` and `…:fg:reject` | open a document (same keys) | planned (S7b) |
 | `/warehouse/item-stock/fg/reject/$slug` | One reject document | `warehouse:item-stock:fg:read` and `…:fg:reject` | download attachment (same keys); Balik Dokumen (`…:fg:reverse-reject`) | planned (S7b) |
 | `/warehouse/$slug` (existing), tab "Stok" | Stock of one Warehouse, both item types | `warehouse:stock:read` | none (read only) | planned (S7a) |
+| `/warehouse` (existing), the Sampah view | Empty the Warehouse Trash. The result and the confirmation text change (README BR48) | `warehouse:read` | Kosongkan Sampah (`warehouse:delete`) | planned (S7a) |
 
 Side panels (no own route): Adjust (S7a) and Reject (S7b). Dialogs: Filter (S7a), the confirmation of Balik Dokumen (S7b). No item screen changes: the item master stays as it is.
 
@@ -257,6 +258,20 @@ SKU | Nama | Good | Reject | Total @table
 | Table row | `sku`, `name`, `good_qty`, `hold_qty` (when held), `reject_qty`, `total_qty` | list → `GET /api/app/warehouse/:slug/item-stock?item_type&search&period_month&include_zero&page&take&sortBy&sortOrder` (new path; the old `GET /:slug/stock` stays unchanged, ARC SOP 15) | `warehouse:stock:read` | AC1, AC25, AC36 |
 | Month, search, switch | – | filter → the same `GET` | same | AC36 |
 
+### Daftar Gudang, Sampah: "Kosongkan Sampah" `/warehouse` (S7a, BR48)
+
+Floorplan: list report, Sampah view (existing). Only the text of the confirmation and the toast change. The toolbar, the button, and the permission stay as they are.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| "Kosongkan Sampah" button | – | opens the confirmation | `warehouse:delete` | AC83 |
+| Confirmation (`ConfirmDialog`, destructive) | the text below | "Kosongkan Sampah" → `DELETE /api/app/warehouse/clean`; "Batal" | `warehouse:delete` | AC83 |
+| Result toast | `deleted`, `skipped` | shows after the answer | `warehouse:delete` | AC78, AC79, AC83 |
+
+The confirmation text: "Penghapusan permanen mencakup gudang di Sampah, termasuk di luar hasil filter. Gudang yang punya riwayat stok item tetap di Sampah. Proses berhenti jika outlet atau dokumen QC masih merujuk gudang di Sampah. Data yang dihapus tidak bisa dipulihkan."
+
+The toast, by the answer: `skipped` 0: "<n> gudang dihapus permanen". `skipped` above 0: "<n> gudang dihapus permanen. <m> gudang tetap di Sampah karena punya riwayat stok item." With `deleted` 0 and `skipped` above 0: "Tidak ada gudang yang dihapus. <m> gudang tetap di Sampah karena punya riwayat stok item." The toast follows the item module wording (`cleanTrashResultMessage`).
+
 ## Permission matrix
 
 Role × action. Every cell is `allow` or `deny`. Roles come from README → Actors and permissions; each role lists the keys it holds (a write, reject, or reverse key depends on the read key: `permission-dependencies.ts:57-68`; the reject pages need the read key and the reject key together, as the old routes do, `reject.route.ts:39-41`). A system position passes every check and is not listed.
@@ -276,8 +291,9 @@ Role × action. Every cell is `allow` or `deny`. Roles come from README → Acto
 | "Lainnya" menu, import page, template, preview, execute, and status of FG (`fg:write`) | deny | allow | deny | deny | deny | deny | deny |
 | "Lainnya" menu, import page, template, preview, execute, and status of RM (`rm:write`) | deny | deny | deny | deny | deny | allow | deny |
 | Tab "Stok" of Detail Gudang (`warehouse:stock:read`, inside the Warehouse scope of ADR 0008) | deny | deny | deny | deny | deny | deny | allow |
+| "Kosongkan Sampah" on Daftar Gudang (`warehouse:read`, `warehouse:delete`, all-Warehouse access; keys of the Warehouse master role, outside these columns) | deny | deny | deny | deny | deny | deny | deny |
 
-A user holds the keys of several columns at once; each action checks its own key.
+A user holds the keys of several columns at once; each action checks its own key. The last row is `deny` for every column because none of these roles holds `warehouse:delete`; the holders of that key see the new text and toast.
 
 ## List loading mode (user decision, FD04)
 
@@ -341,6 +357,8 @@ Loading, empty, error, and no-permission states of each screen. A state that dif
 | Reject saved, attachment failed | `errorAtom` toast | "Dokumen reject tersimpan, tetapi lampiran gagal diunggah." |
 | Reversal confirmation | `ConfirmDialog` | "Balik dokumen RJ-0001?" with "Balik Dokumen" and "Batal"; the reason field has the label "Alasan" |
 | Close a changed panel | dialog | "Buang perubahan?" with "Buang" and "Batal" |
+| Kosongkan Sampah, some Warehouses kept (BR48) | toast (`notificationAtom`) | "1 gudang dihapus permanen. 1 gudang tetap di Sampah karena punya riwayat stok item." (the numbers come from `deleted` and `skipped`) |
+| Kosongkan Sampah, a delete reaches the foreign key (backstop) | `errorAtom` toast | "Gudang punya riwayat stok item" |
 | Import file over 5 MiB or 10,000 rows | `Alert` in step 1 | "Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris." |
 | Import header wrong | `Alert` in step 1 | "Header harus SKU dan QTY. Kolom lain tidak boleh ada." |
 | Row: unknown SKU | row error | "SKU tidak dikenal." |

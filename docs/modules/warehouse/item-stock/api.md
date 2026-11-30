@@ -43,6 +43,17 @@ Warehouse access scope (ADR 0008).
 | POST | `/{T}/import/execute` | Queue the posting job for a preview (BR44, BR45) | `write` | 202 | 400, 401, 403, 404, 409, 422, 429 | planned (S7d) |
 | GET | `/{T}/import/status/:import_id` | Progress and result (owner only) | `write` | 200 | 401, 403, 404 | planned (S7d) |
 
+### Changed Warehouse endpoints (S7a, BR18, BR48)
+
+These endpoints exist today. Their path and key do not change.
+
+| Method | Path | Change | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| DELETE | `/api/app/warehouse/clean` | Clean Trash keeps a Warehouse with item stock history in Trash. The answer adds `skipped` (the number kept): `{ deleted, skipped }`. A batch with only protected Warehouses answers 200 with `deleted` 0 (AC79). The 409 of the outlet, supply, QC, and transfer references stays and ignores a protected Warehouse | `warehouse:read`, `warehouse:delete`, all-Warehouse access | 200 | 400 (nothing in Trash), 401, 403, 409 (`WAREHOUSE_HAS_ITEM_STOCK` as backstop, and the existing codes) | planned (S7a) |
+| DELETE | `/api/app/warehouse/:slug` | none: the soft delete to Trash stays allowed for a Warehouse with item stock (BR48, AC80) | `warehouse:delete` | 200 | as today | exists |
+| PATCH | `/api/app/warehouse/restore/:slug` | none (AC80) | `warehouse:restore` | 200 | as today | exists |
+| PUT | `/api/app/warehouse/:slug` | the role check also reads item stock history: 400 `WAREHOUSE_STOCK_ROLE_LOCKED` (BR18, AC20) | `warehouse:update` | 200 | as today, plus the new case | planned (S7a) |
+
 Route order in each file: static paths (`/locations`, `/summary`, `/report/*`, `/import/*`, `/reject`) before any
 path with a parameter. The router has no `/{T}/:id`. The module mounts at `/item-stock` in
 `warehouse.route.ts` before the `/:slug` routes. `item-stock` is added to `RESERVED_WAREHOUSE_SLUGS`
@@ -154,7 +165,7 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
 | 409 | `STOCK_WAREHOUSE_FROZEN` | S7c only (an item opname holds the Warehouse, BR8); no S7a, S7b, or S7d code raises it | planned (S7c) |
 | 409 | `IMPORT_IN_PROGRESS` | another execute holds the lock of this Warehouse and type (BR45) | planned |
 | 409 | `ITEM_HAS_STOCK` | a permanent delete of an item that has stock history (BR19) | planned |
-| 409 | `WAREHOUSE_HAS_ITEM_STOCK` | Clean Trash skips a Warehouse with item stock history; a direct permanent delete answers this code | planned |
+| 409 | `WAREHOUSE_HAS_ITEM_STOCK` | a delete of a Warehouse reaches the Restrict foreign key of item stock (the backstop of BR48); message "Gudang punya riwayat stok item". Clean Trash itself skips such a Warehouse and answers 200 | planned |
 | 400 | `WAREHOUSE_STOCK_ROLE_LOCKED` | the role change of a Warehouse that has item stock (BR18, existing code) | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | the import body is above 5 MiB, the file has more than 10,000 rows, a report body is above 16 MiB, or an attachment is above 50 MiB (`DOCUMENT_FILE_TOO_LARGE`) | planned |
 | 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, or `HOLD` in an adjust or reject body (AB8) | planned |
@@ -170,3 +181,4 @@ The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 ther
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-11-30 | New module contract `@erp/shared/warehouse/item-stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/item-stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | not written yet |
+| 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | not written yet |

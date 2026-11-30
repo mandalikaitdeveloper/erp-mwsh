@@ -157,7 +157,7 @@ month row is an input of the read, not a duplicate of another row (BR6 describes
 | `ItemStockConditionDocument` | never deleted; a reversal is a new document (BR15) | none | posted document |
 | `ItemStockDocumentAttachment` | never deleted | none | no delete route (BR37) |
 | `items` (existing) | the existing Trash strategy, plus a stock guard | an item with any stock row or movement is skipped by Clean Trash and by the retention job (BR19) | Restrict FK is the last guard |
-| `warehouses` (existing) | the existing Trash strategy, plus a stock guard | a trashed Warehouse with any item stock row or movement is skipped by Clean Trash with 409 `WAREHOUSE_HAS_ITEM_STOCK` (Data rules 9) | Restrict FK is the last guard; the old stock has no such guard |
+| `warehouses` (existing) | the existing Trash strategy (a Warehouse may go to Trash and be restored), plus a stock guard | a trashed Warehouse with any item stock row or movement is kept in Trash by Clean Trash, which reports `skipped` (BR48, Data rules 9) | Restrict FK is the last guard (409 `WAREHOUSE_HAS_ITEM_STOCK`); the old stock has no such guard |
 
 ## Data rules
 
@@ -189,10 +189,11 @@ rows, so no flag column scopes a rule (L223).
    `item_stock_cd_conditions_check CHECK (from_condition <> to_condition AND from_condition IN ('GOOD','REJECT') AND to_condition IN ('GOOD','REJECT'))` (an FG item has no HOLD);
    `item_stock_cd_reversal_check CHECK ((operation = 'REVERSAL') = (reversal_of_id IS NOT NULL))`;
    `reversal_of_id` unique: a document is reversed once (AC17). The status change uses the expected `version` (D12).
-9. **A Warehouse and an item with stock history cannot be deleted** (BR19): the Restrict foreign keys of rows 1, 2, 4.
-   The service maps the violation to 409 `ITEM_HAS_STOCK` (item) and `WAREHOUSE_HAS_ITEM_STOCK` (Warehouse). The
-   Warehouse rule is not in README: the proposal for SA is "BR48: a Warehouse with item stock history cannot be
-   deleted permanently" (SOP decisions row 17; open for the user).
+9. **A Warehouse and an item with stock history cannot be deleted permanently** (BR19, BR48): the Restrict foreign keys of rows 1, 2, 4.
+   The service maps the violation to 409 `ITEM_HAS_STOCK` (item) and `WAREHOUSE_HAS_ITEM_STOCK` (Warehouse, message
+   "Gudang punya riwayat stok item"). Clean Trash of Warehouses removes a Warehouse with history from its batch first
+   (`flow.md` → Clean Trash of Warehouses), so the foreign key is the backstop. Soft delete (Trash) and restore are not
+   limited (BR48; SOP decisions row 17).
 10. **Warehouse role lock** (BR18): no constraint; the service checks `item_stock_movements` and `item_stock_balances` under the
     Warehouse `FOR UPDATE` lock of the role change (Lock order in `flow.md`).
 
