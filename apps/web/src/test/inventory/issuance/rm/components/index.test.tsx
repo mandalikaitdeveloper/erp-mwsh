@@ -185,7 +185,7 @@ describe("RMIssuanceList", () => {
         } as never);
 
         render(<RMIssuanceList />);
-        const searchInput = screen.getByPlaceholderText("Cari nama produk...");
+        const searchInput = screen.getByPlaceholderText("Cari nama atau barcode...");
         fireEvent.change(searchInput, { target: { value: "alkohol" } });
         expect(setSearch).toHaveBeenCalledWith("alkohol");
     });
