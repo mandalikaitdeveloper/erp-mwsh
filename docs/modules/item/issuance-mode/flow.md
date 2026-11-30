@@ -41,16 +41,27 @@ the value is `false` (a missing row counts as active).
 Lock order in a write: the settings row, then the item rows (`FOR SHARE`), then the
 `item_issuances` rows. The settings save locks only the settings row, so no cycle.
 
+A settings save waits for the shared lock of an open RM write. The settings save runs in a
+Prisma transaction with the default 5 s timeout (`forecast/settings/settings.service.ts:198`).
+When an RM import job holds the lock longer, the settings save fails and the admin saves again
+after the import ends. RM Issuance (Inventory) has the same behavior since #609; this change does
+not alter the settings save. A typical RM item import (one row per RM item and channel) has far
+fewer than 500 entries and holds the lock for less than one second.
+
 ## RM import worker (one transaction)
 
 FG jobs keep the current flow ([../issuance/flow.md](../issuance/flow.md) → Import, step 3: one
 transaction per batch of 500; a failed batch continues). RM jobs change:
 
 1. Plain mode pre-check. Active → `UnrecoverableError` (no retry).
-2. One `prisma.$transaction` with `maxWait` 10 s and `timeout` 120 s (the values of the RM
-   Issuance import, `inventory/issuance/rm/import/bulk/bulk.upsert.ts:6-8`). Its first statement
-   is `assertRmIssuanceEnabled(tx)`. Then every batch of 500 runs steps 3.1–3.4 of the current
-   flow inside it, in order.
+2. One `prisma.$transaction` with `maxWait` 10 s and `timeout` 600 s. Its first statement is
+   `assertRmIssuanceEnabled(tx)`. Then every batch of 500 runs steps 3.1–3.4 of the current flow
+   inside it, in order. Basis of the timeout: an RM job has at most 50,000 entries
+   (`ITEM_ISSUANCE_IMPORT_MAX_ENTRIES`), so at most 100 batches with a fixed number of queries
+   each (D09). The plan measures a 50,000-entry RM job on the test database; the measured time
+   must stay at or below half the timeout (300 s), else the build stops for a design decision.
+   The other limits stay above the timeout: the execute lock is 1,800 s
+   (`issuance-import.worker.ts:33`), and BullMQ renews the job lock while the processor runs.
 3. During the transaction the status shows `processed` only; the result counts (`written`,
    `unchanged`, `skipped_locked`, `failed`) and the warnings go to the status after the commit.
    A batch error rolls back the whole job: the status shows `failed`, counts 0, and the generic
