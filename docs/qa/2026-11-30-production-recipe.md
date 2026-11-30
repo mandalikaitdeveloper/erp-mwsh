@@ -52,6 +52,8 @@ Changes after the QA report commit `2355dbea6` (Q4 and Q5 closed):
 - `b6717bcfa`: merge of `origin/staging` (issuance mode #609 and #610). Our lessons moved from L356, L357, L358 to L363, L364, L365.
 - `459f38ca8`: the shared `escapeLike` and `ESCAPE` on six `ILIKE` predicates. Two tests check a literal `%` and `_`.
 - `e936b2a54`: BE security re-review, section 17.
+- `59ae12f6e`: review records r4 and r5, QA final r1, and the ledger.
+- `3d35f7992`: the API test for AC4 (test only). Scoped `recipe.save` run: 19 of 19 pass. API gate: exit 0.
 
 The CODE review covers the head code: `docs/reviews/2026-11-30-production-recipe-code-branch-r4.md` (REVISE, finding R4-1 rejected with evidence) and `docs/reviews/2026-11-30-production-recipe-code-branch-r5.md` (APPROVED on `e936b2a54`).
 
@@ -78,7 +80,7 @@ How to read the table:
 | BB1 | AC1 | main | Save 2 lines (`FO-AAA` 0.9 flag on, `BTL-30` 1) for `GOR-30` without a recipe | 2 lines in order, one CREATE activity row | as expected; live C03 saved 3 lines and the row moved to "Sudah Ada Resep (1)" | PASS | `P/recipe.save.test.ts` → "AC1: the first save creates the recipe with 2 lines in saved order and one CREATE activity row"; C03 |
 | BB2 | AC2 | main | Save only `FO-AAA` 1.2 over that recipe | 1 line, `BTL-30` gone, one UPDATE row | as expected | PASS | `P/recipe.save.test.ts` → "AC2: a save with one line removes the other line and writes one UPDATE activity row" |
 | BB3 | AC3 | negative | Save with no line | 422 "Resep minimal punya 1 bahan baku", no change | as expected | PASS | `S/production/recipe/recipe.schema.test.ts` → "AC3: an empty items array is refused…"; `P/recipe.save.test.ts` → "AC3: a save without a line answers 422…" |
-| BB4 | AC4 | boundary | Quantity 0.000001 saves. 0.0000001, 0, 1,000,000,000,000, and the string "1" answer 422 | as AC4 | as expected; live C05: 0 and 0.0000001 gave "Kuantitas minimal 0.000001", 0.1234567 gave "Kuantitas maksimal 6 angka desimal" | PASS | `S/…/recipe.schema.test.ts` → "AC4: 0.000001 and 999,999,999,999.9999 are accepted", "AC4: 0.0000001, 0, 1,000,000,000,000, and the string "1" are refused"; `M/production-recipe.migration.test.ts` → "AC4: accepts the smallest and the largest quantity…"; C05 |
+| BB4 | AC4 | boundary | Quantity 0.000001 saves. 0.0000001, 0, 1,000,000,000,000, and the string "1" answer 422 | as AC4 | as expected; live C05: 0 and 0.0000001 gave "Kuantitas minimal 0.000001", 0.1234567 gave "Kuantitas maksimal 6 angka desimal" | PASS | `S/…/recipe.schema.test.ts` → "AC4: 0.000001 and 999,999,999,999.9999 are accepted", "AC4: 0.0000001, 0, 1,000,000,000,000, and the string "1" are refused"; `P/recipe.save.test.ts` → "AC4: quantity 0.000001 saves; 0.0000001, 0, 1,000,000,000,000, and the string \"1\" answer 422 and change no line" (commit `3d35f7992`); `M/production-recipe.migration.test.ts` → "AC4: accepts the smallest and the largest quantity…"; C05 |
 | BB5 | AC5 | main | Save a line without the flag | flag stored off | as expected | PASS | `P/recipe.save.test.ts` → "AC5: a line without the flag is stored with the flag off"; `M/production-recipe.migration.test.ts` → "the flag use_size_calc defaults to false" |
 | BB6 | AC6 | boundary | Description of 500 characters, then 501 | 500 saves and shows in the detail; 501 answers 422 | as expected | PASS | `S/…/recipe.schema.test.ts` → "AC6: a description of 500 characters is accepted and 501 is refused…"; `P/recipe.save.test.ts` → "AC6: a description of 500 characters saves; 501 answers 422"; `W/components/recipe-item-row.test.tsx` → "shows the description, or a dash when the description is empty" |
 | BB7 | AC7 | negative | Save a recipe for `GOR-30` in Trash | 404, no recipe | as expected | PASS | `P/recipe.save.test.ts` → "AC7: a save for an FG item in Trash answers 404 and no recipe exists" |
@@ -262,6 +264,7 @@ CODE review (another model family): `codex:gpt-6-luna` (effort medium).
 | Branch r3 | delta `703d31bbc` | APPROVED | `docs/reviews/2026-11-30-production-recipe-code-branch-r3.md` |
 | Branch r4 | the head code after `2355dbea6` | REVISE (finding R4-1 rejected with evidence) | `docs/reviews/2026-11-30-production-recipe-code-branch-r4.md` |
 | Branch r5 | `e936b2a54` | APPROVED | `docs/reviews/2026-11-30-production-recipe-code-branch-r5.md` |
+| QA final review r2 | `59ae12f6e` | In progress: 4 slices of `codex:gpt-6-luna` (effort medium). The full-scope run stopped without a verdict. Slice A REVISE (AC4 accepted, fixed in `3d35f7992`). Slice B APPROVED (AC41, AC56, AC64, AC77, AC82). Slice C confirmed the rejection of F1 and AC12, AC31, AC84. Slice D APPROVED (AC21, AC43, AC52). Slice E pending (AC4 and CODE r6 of `3d35f7992`) | `docs/reviews/2026-11-30-production-recipe-qa-final-r2.md` (written by the orchestrator) |
 
 Track reviews: `…-code-be-r1.md` (REVISE, then fixed), `…-code-be-r2.md` APPROVED, `…-code-fe-r1.md`, `…-code-fe-r2.md` APPROVED.
 
