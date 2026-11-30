@@ -17,8 +17,9 @@ stateDiagram-v2
 | NoRecipe → HasRecipe | `production:recipe:write` (save, import job) | FG item live, status ACTIVE or DISCONTINUE (BR5); `version` matches (save, BR33); components eligible (BR6); no loop (BR34) | header and lines inserted; item `version` + 1; activity log CREATE | planned |
 | HasRecipe → HasRecipe | same | same | lines replaced (save, Replace) or appended (Append); item `version` + 1; activity log UPDATE | planned |
 | HasRecipe → NoRecipe | `production:recipe:write` | FG item live, status ACTIVE or DISCONTINUE | header deleted, lines by `Cascade`; item `version` + 1; activity log DELETE | planned |
+| HasRecipe → NoRecipe (Trash choice) | `item:fg:delete` and `production:recipe:write` | the FG item is live; the sent `version` matches (BR36) | header deleted, lines by `Cascade`, and the FG item moves to Trash in the same transaction; item `version` + 1 once; one activity log row DELETE that names both | planned |
 
-An FG item in Trash takes no recipe change (BR5). The recipe of a trashed FG item stays, and it blocks the permanent delete (BR26). The way out: restore the FG item, delete its recipe, then move it to Trash again (the 409 text of ui.md says so).
+An FG item in Trash takes no recipe change (BR5), except the recipe delete that the Trash transaction runs itself (BR36). When the user answers "tidak" at the Trash time, the recipe of the trashed FG item stays, and it blocks the permanent delete (BR26). The way out for such an item: restore the FG item, delete its recipe, then move it to Trash again, or answer "ya" at that Trash (the 409 text of ui.md says so).
 
 ## Save
 
@@ -82,6 +83,39 @@ Why a global lock: two saves that each close half of a loop can hold disjoint ro
 
 One transaction: lock the FG item row `FOR UPDATE` (no advisory lock: removing edges cannot close a loop), check it as in the save (404), then `DELETE FROM production_recipes WHERE item_id = <id>` (the lines go by `Cascade`). A count of 0 answers 404 ("Resep belum ada"). The same transaction increments `items.version` without a check (BR33). The controller writes DELETE to the activity log.
 
+## Trash with the recipe (BR36)
+
+`DELETE /api/app/item/fg/:id?delete_recipe=true&version=<n>`. The item feature owns the transaction; the recipe rows are deleted by one write helper of `src/lib/recipe-usage.ts` (`deleteRecipeOfItem(tx, itemId)`, raw tagged SQL on `production_recipes`). The recipe delete of BR10 calls the same helper, so the delete has one writer. The helper imports no module (A02, A08).
+
+```mermaid
+sequenceDiagram
+  participant W as Web (Hapus dialog)
+  participant A as API (item feature)
+  participant D as Postgres
+  W->>A: DELETE /api/app/item/fg/:id?delete_recipe=true&version=3
+  A->>A: requirePerm item:fg:delete, validate query, hasPerm production:recipe:write else 403
+  A->>D: transaction
+  D-->>A: SELECT the FG item FROM items WHERE id AND type FOR UPDATE
+  A->>A: item live (else 409), version equals 3 (else 409 STALE_VERSION)
+  A->>D: DELETE FROM production_recipes WHERE item_id (lines by Cascade)
+  A->>D: UPDATE items SET deleted_at, version = version + 1 WHERE id AND deleted_at IS NULL
+  A-->>W: 200 item (recipe_line_count 0)
+  A->>A: logActivity DELETE: item Trash and recipe deleted (n lines)
+```
+
+Lock order and checks (D14, L233):
+
+1. The 403 check reads the token only, before the transaction. It writes nothing and needs no lock.
+2. The item row `FOR UPDATE` is the first and only lock. The liveness check (a trashed item answers 409 "Item sudah ada di Trash"), the type check (FG), and the `version` check run under it.
+3. The helper then deletes the header. The `Cascade` takes the row locks of the lines. A recipe save of the same FG item needs the same item row `FOR UPDATE` first, so it cannot write lines between steps 2 and 3.
+4. One conditional `UPDATE` sets `deleted_at` and increments `version` once. This is the existing `changeTrashState` write; the recipe delete adds no second increment, and the `version` check of step 2 is the only check (the conditional `UPDATE` keeps `deleted_at IS NULL` as its last guard, D12).
+
+No advisory lock: this path only removes edges of the recipe graph, so it cannot close a loop, and the recipe delete of BR10 takes none either. It does not wait for `PRODUCTION_RECIPE_GRAPH` and holds no item row while it would wait for it, so the order "advisory lock first" of the other writers stays true. A recipe save that holds the advisory lock and waits for this item row finishes after this transaction commits, then answers 404 (the item is in Trash) or `STALE_VERSION`, whichever applies first (AB19).
+
+Without `delete_recipe`, the Trash is the existing `changeTrashState` write with no lock and no check of the recipe (BR26). The recipe stays, and the activity log row is the existing one. The log names the recipe only when the Trash deleted it (S02).
+
+The same path rejects, with a 409, an item that is not live, and answers 404 for an RM item or an unknown id (the route is the FG route). A `NEW_LAUNCHING` FG item can have a hidden recipe (its status changed after the recipe was saved). The Trash with `delete_recipe` deletes it too: the recipe delete is a cleanup and does not read the status.
+
 ## Item write paths: turning "Rencanakan Pembelian" off (BR30)
 
 Every path that can set `plan_purchase` from true to false on an existing FG item calls one helper, `findRecipeUsage(db, itemIds, { liveRecipesOnly: true })` in `src/lib/recipe-usage.ts` (raw SQL on `production_recipe_lines` joined to the FG item with `deleted_at IS NULL`). The helper imports no module (A08), and the item feature calls it, so no service imports another feature's service (A02).
@@ -136,7 +170,7 @@ The recipe save and the import chunk write `items` (the `version` bump) and take
 | Writer | Locks, in order |
 |---|---|
 | Recipe save, import chunk | advisory `PRODUCTION_RECIPE_GRAPH` → `items` rows `FOR UPDATE ORDER BY id` (the FG item and its components) → inserts of lines (`FOR KEY SHARE` on items, already covered) |
-| Recipe delete | `items` FG row `FOR UPDATE` → delete of the header |
+| Recipe delete, and Trash with `delete_recipe` | `items` FG row `FOR UPDATE` → delete of the header (`deleteRecipeOfItem`) → for the Trash: the conditional `UPDATE` of the item |
 | Item edit (`updateItem`) | supplier rows `FOR KEY SHARE ORDER BY id` → item row `FOR UPDATE` |
 | Bulk plan-purchase, others, status | `items` rows `FOR UPDATE ORDER BY id` |
 | Item import batch | supplier rows `FOR SHARE ORDER BY id` → `items` rows `FOR UPDATE ORDER BY id` |
@@ -159,6 +193,7 @@ Cross-module reads and writes:
 |---|---|---|---|
 | `production/recipe` service | `items` (read; write only `version` and `updated_by` through the conditional bump), `item_issuances`, `item_suppliers`, `suppliers`, `item_categories` (read) | Prisma and tagged raw SQL, no service import (A02) | BR9, BR28, BR33 |
 | `item` services (edit, bulk, import, trash, retention) | `production_recipes`, `production_recipe_lines` | the helper `src/lib/recipe-usage.ts` and `EXISTS` / `NOT EXISTS` SQL; the DB FKs | BR26, BR30 |
+| `item` Trash service (`item-trash.shared.ts`) | `production_recipes` (delete) | the write helper `deleteRecipeOfItem` in `src/lib/recipe-usage.ts`; the only write of the item feature into a production table | BR36 |
 | `src/lib/locks.ts` | the new key `PRODUCTION_RECIPE_GRAPH` | `takeDomainLock` | BR34 |
 | `src/lib/planning/recipe-bom.utils.ts` | read by the production service | pure functions, unchanged | BR28 |
 | `forecast/recipe` and its readers | – | none (BR23) | – |
@@ -174,3 +209,4 @@ Cross-module reads and writes:
 | Import request marker and lock | Marker TTL 1 h, lock TTL 60 s, released in `finally` | Expire by themselves; a retry reads the stored result |
 | Enqueue after the marker | The job id is the import id, so a repeat adds no second job | A lost enqueue answers 5xx; the marker keeps the same session from running twice, and the user uploads a new file |
 | Item version bump | In the save transaction | Rolls back with it |
+| Trash with the recipe delete | One transaction: the item row lock, the version check, the header delete, the Trash write. The 403 check comes first and writes nothing | A failure rolls back the recipe delete and the Trash together; no half state |

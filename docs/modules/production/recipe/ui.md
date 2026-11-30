@@ -37,7 +37,7 @@ Entry: the sidebar group "Produksi" shows "Resep (BOM)" with `production:recipe:
 | `/production/recipe` (edit sheet, component state, no URL key) | Create or change the recipe of one FG item | `production:recipe:read` | Buat, Simpan (`production:recipe:write`) | planned |
 | `/production/recipe/materials/$item_id` | Component detail: stock status, component information, allocation to FG items | `production:recipe:read` | none | planned |
 | `/production/recipe/import` | Import CSV wizard | `production:recipe:write` | Mulai Import (`production:recipe:write`) | planned |
-| `/item/fg`, `/item/rm` (delta, BR26 and BR30) | Messages when a recipe blocks a delete, Clean Trash, or turning "Rencanakan Pembelian" off | existing item keys | existing item keys | planned |
+| `/item/fg`, `/item/rm` (delta, BR26, BR30, and BR36) | Messages when a recipe blocks a delete, Clean Trash, or turning "Rencanakan Pembelian" off; the choice "Hapus juga Resep (BOM)" in the FG "Hapus" confirmation | existing item keys; `production:recipe:write` for the choice | existing item keys | planned |
 | Sidebar (`apps/web/src/components/layout/sidebar.config.ts`) | Group "Produksi", relabeled old entry | the keys of each entry | – | planned |
 
 ## Screen design decisions (frontend-design, 2026-11-30)
@@ -69,7 +69,8 @@ These decisions come before the Elements tables (L326). "User" marks a decision 
 | Import page | Stand-alone wizard page (DS-F05), as legacy and the item import pages: "1. Unggah CSV", "2. Tinjau dan pilih mode", "3. Proses Import", "4. Hasil Import". The header action "Kembali ke Resep". The file is picked with the visible `Input` (CSV, 10 MiB, 50,000 rows). The text names the required headers `FG SKU`, `RM SKU`, `QUANTITY`, `USE SIZE CALC`, and says that `DESCRIPTION`, `FG NAME`, `FG UNIT`, `RM NAME`, `RM UNIT` are ignored | DS-F05, M05 |
 | Import page | Step 2: counters "Total FG", "Total baris", "FG valid", "FG dilewati", "Tanpa kode", and the new "Baris pair dilewati"; the preview table "Baris CSV", "FG SKU", "RM SKU", "Quantity", "USE SIZE CALC", "Status" ("Valid", "Peringatan", "Dilewati"), "Masalah". A pair line (README BR29) shows "Peringatan" and the text "Baris pair dilewati. SKU KTB-GOR sama dengan produknya." and its group stays valid. A preview that has errors shows the list "Detail data tidak valid (dilewati)" and, apart from it, the list "Peringatan". The mode is one select with a visible label "Mode Import" and the options "Ganti resep yang ada" and "Tambahkan bahan ke resep yang ada", with no default; "Mulai Import" stays disabled until a mode is chosen. The legacy toggle cards (raw `button`) and the native `<progress>` go away (DS-N02) | DS-O02, N02, G06 |
 | Import page | Step 3 shows a `Progress` with a label and the state ("Menunggu antrean" or "Import sedang diproses"). Step 4 shows the counters "FG dibuat", "FG diganti", "FG ditambahkan", "FG dilewati", "Baris diterapkan", "Baris dilewati", and the new "Resep tidak dibuat (hanya baris pair)"; the list of skipped groups; the buttons "Kembali ke Resep" and "Import File Baru". A failed job says "Import gagal. Sebagian data mungkin sudah diterapkan." | DS-M05, M01 |
-| Item screens (delta) | The item screens keep their layout. Four messages change (table "Item screens (delta of BR26 and BR30)") | DS-M01, W03 |
+| Item screens (delta) | The item screens keep their layout. The messages change, and the "Hapus" confirmation of an FG item that has a recipe gets a choice (table "Item screens (delta of BR26, BR30, and BR36)") | DS-M01, W03 |
+| FG list, "Hapus" confirmation | **User, 2026-11-30 (Trash choice, BR36).** The row action "Hapus" of an FG item keeps its `ConfirmDialog`: title "Hapus produk GOR-30?", the buttons "Hapus" (destructive) and "Batal". When the row has a recipe (`recipe_line_count` above 0) and the user holds `production:recipe:write`, the dialog adds one text "Produk ini punya Resep (BOM) dengan 2 bahan." and one checkbox "Hapus juga Resep (BOM)", unticked at the start (the recipe delete is hard and cannot be undone, so "tidak" is the default). A ticked box shows a warning text under it: "Resep dihapus permanen." The dialog stays one decision with one primary action. A user with `production:recipe:read` only sees the text "Produk ini punya Resep (BOM) dengan 2 bahan. Resep tetap tersimpan karena Anda tidak punya izin menghapusnya." and no box. A user without `production:recipe:read`, and a row without a recipe, see the existing dialog. The RM dialog does not change. The list has no bulk Trash, so there is no bulk wording | DS-M03, O06, W04, B01 |
 | Sidebar | A new group with the label "Produksi" right after the group "PPIC" (user, Q3, 2026-11-30). It holds "Resep (BOM)" (`/production/recipe`, `production:recipe:read`). The old entry in "Forecast FG" becomes "Resep (BOM) (Lama)". The group shows only with `production:recipe:read` | DS-F01 |
 | Messages | Success toasts name the object without "berhasil". An error says what happened and what to do, without a code or an API field name. The server message passes the shared error mapper | DS-M01, W03 |
 | Wording | One term per meaning. In the UI the component is "bahan" ("Baris Bahan", "Tambah Bahan", "Komposisi bahan"): a bought FG can be a component, so "bahan baku" would be wrong. Actions: "Buat Resep" (first recipe), "Ubah Resep", "Hapus Resep", "Simpan", "Buang", "Keluarkan Bahan", "Print PDF" | DS-W01, W02 |
@@ -190,7 +191,7 @@ Progress | Hasil: counters, daftar dilewati, daftar peringatan | Kembali ke Rese
 | Mulai Import | – | `POST /api/app/production/recipe/import/execute` (`import_id`, `mode`) | `production:recipe:write` | AC24, AC31 |
 | Progress and result | state, progress, counters, groups, warnings, `not_created_pair_only` | `GET /api/app/production/recipe/import/status/:import_id` | `production:recipe:write` | AC24, AC47 |
 
-### Item screens (delta of BR26 and BR30)
+### Item screens (delta of BR26, BR30, and BR36)
 
 | Element | Change | Endpoint | AC |
 |---|---|---|---|
@@ -200,6 +201,12 @@ Progress | Hasil: counters, daftar dilewati, daftar peringatan | Kembali ke Rese
 | FG Builder, edit (setting off) | A 409 shows an `Alert` at the top of the panel: "Rencanakan Pembelian tidak bisa dimatikan. KEM-GIF dipakai di resep GS15-B, GS15-B5, GS15-P, dan 2 lainnya. Keluarkan bahan itu dari resep dulu." The panel stays open with the setting on | `PUT /api/app/item/fg/:id` | AC56 |
 | Mass-edit side panel "Rencanakan Pembelian" (setting off) | The refused batch shows the same `Alert` text and lists the blocking SKUs; all selected items keep the setting | `PATCH /api/app/item/fg/plan-purchase` | AC58 |
 | FG item import preview | A row error in the column "Masalah": "Rencanakan Pembelian tidak bisa dimatikan. Item dipakai di resep GS15-B, GS15-B5, dan 3 lainnya." | `POST /api/app/item/fg/import/preview` | AC59 |
+| FG list data for the dialog | The list and detail rows carry `recipe_line_count` (null without `production:recipe:read`) and `version` | `GET /api/app/item/fg`, `GET /api/app/item/fg/:id` | AC80 |
+| "Hapus" confirmation, FG with a recipe, user with `production:recipe:write` | Title "Hapus produk GOR-30?"; text "Produk ini punya Resep (BOM) dengan 2 bahan."; checkbox "Hapus juga Resep (BOM)", unticked; a ticked box adds the text "Resep dihapus permanen."; buttons "Hapus" and "Batal". The box sends `delete_recipe` and the row `version` | `DELETE /api/app/item/fg/:id?delete_recipe=true&version=<n>` (ticked) or `DELETE /api/app/item/fg/:id` (unticked) | AC76, AC77, AC84 |
+| "Hapus" confirmation, FG with a recipe, user with `production:recipe:read` only | The same title; the text "Produk ini punya Resep (BOM) dengan 2 bahan. Resep tetap tersimpan karena Anda tidak punya izin menghapusnya."; no box | `DELETE /api/app/item/fg/:id` | AC79 |
+| "Hapus" confirmation, FG without a recipe, or user without `production:recipe:read` | The existing dialog: "Hapus produk GOR-30?" with the text `"<nama>" pindah ke Sampah. Pulihkan dari Sampah bila perlu.` | `DELETE /api/app/item/fg/:id` | AC78, AC80 |
+| Result toast after "Hapus" | Without the recipe delete: "Produk GOR-30 dipindah ke Sampah" (existing). With it: "Produk GOR-30 dipindah ke Sampah dan resepnya dihapus" | – | AC76 |
+| Errors of the dialog | 409 `STALE_VERSION`: an `Alert` in the dialog "Data produk atau resepnya sudah diubah orang lain. Muat ulang daftar, lalu coba lagi." with the action "Muat Ulang Daftar". 403: an `Alert` "Anda tidak punya izin menghapus resep. Hapus tanpa resep, atau minta izin ke admin." The dialog stays open in both cases | the same `DELETE` | AC79, AC81 |
 | FG Builder save of the existing steps | No screen change. The recipe stays; the item version increments as today | `PUT /api/app/item/fg/:id` | AC74 |
 
 ### Sidebar (BR25)
@@ -213,17 +220,20 @@ The new group sits right after the group "PPIC". The label change of the old ent
 
 ## Permission matrix
 
-| Action (permission) | Recipe editor (`production:recipe:*`) | Recipe viewer (`production:recipe:read`) | Item editor (`item:fg:*`, `item:rm:*`) | No recipe key |
-|---|---|---|---|---|
-| Group "Produksi", list, expanded row, component detail (`production:recipe:read`) | allow | allow | deny | deny |
-| CSV, Print PDF, CSV Terpilih, Print PDF Terpilih (`production:recipe:read`) | allow | allow | deny | deny |
-| Supplier line and "Harga beli" on the component detail (read key of the component type and the supplier keys) | allow with those keys | allow with those keys | allow with those keys | deny |
-| Open the edit sheet to change, "Buat Resep", "Ubah Resep", save (`production:recipe:write`) | allow | deny | deny | deny |
-| Component lookup (`production:recipe:write`) | allow | deny | deny | deny |
-| "Hapus Resep" (`production:recipe:write`) | allow | deny | deny | deny |
-| Import page, preview, execute, status (`production:recipe:write`) | allow | deny | deny | deny |
-| Hapus Permanen, Kosongkan Sampah of items (`item:fg:delete`, `item:rm:delete`) | deny | deny | allow | deny |
-| Turn "Rencanakan Pembelian" off by edit, bulk set, or import (`item:fg:write`) | deny | deny | allow | deny |
+| Action (permission) | Recipe editor (`production:recipe:*`) | Recipe viewer (`production:recipe:read`) | Item editor (`item:fg:*`, `item:rm:*`) | Item editor and recipe viewer | Item editor and recipe editor | No recipe key |
+|---|---|---|---|---|---|---|
+| Group "Produksi", list, expanded row, component detail (`production:recipe:read`) | allow | allow | deny | allow | allow | deny |
+| CSV, Print PDF, CSV Terpilih, Print PDF Terpilih (`production:recipe:read`) | allow | allow | deny | allow | allow | deny |
+| Supplier line and "Harga beli" on the component detail (read key of the component type and the supplier keys) | allow with those keys | allow with those keys | allow with those keys | allow with those keys | allow with those keys | deny |
+| Open the edit sheet to change, "Buat Resep", "Ubah Resep", save (`production:recipe:write`) | allow | deny | deny | deny | allow | deny |
+| Component lookup (`production:recipe:write`) | allow | deny | deny | deny | allow | deny |
+| "Hapus Resep" (`production:recipe:write`) | allow | deny | deny | deny | allow | deny |
+| Import page, preview, execute, status (`production:recipe:write`) | allow | deny | deny | deny | allow | deny |
+| Hapus Permanen, Kosongkan Sampah of items (`item:fg:delete`, `item:rm:delete`) | deny | deny | allow | allow | allow | deny |
+| Turn "Rencanakan Pembelian" off by edit, bulk set, or import (`item:fg:write`) | deny | deny | allow | allow | allow | deny |
+| Move an FG item to Trash (`item:fg:delete`) | deny | deny | allow | allow | allow | deny |
+| See the text about the recipe in the "Hapus" confirmation (`production:recipe:read`, with the row `recipe_line_count`) | deny | deny | deny | allow | allow | deny |
+| Tick "Hapus juga Resep (BOM)" and send `delete_recipe` (`item:fg:delete` and `production:recipe:write`) | deny | deny | deny | deny | allow | deny |
 
 A user holds several keys at once; each action checks its own key. A system position passes every check; do not use it to show a 403 or a hidden control.
 

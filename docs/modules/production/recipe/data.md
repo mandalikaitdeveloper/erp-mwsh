@@ -97,6 +97,7 @@ No new enum. `ItemType` exists. The status filter of the list uses `ITEM_STATUS`
 |---|---|---|---|
 | `ProductionRecipe` | hard delete by the user (BR10), no Trash | none; an FG item with a recipe is never archived (BR26) | Child data of the FG item, as `fg_recipes` today (A3). A new soft-delete table would need `deleted_at`, a partial index, an archive, and a retention job (D11); the recipe has none of them |
 | `ProductionRecipeLine` | dies with its recipe (`Cascade`); a save replaces the set | none | A save replaces the lines, as the legacy save does |
+| `ProductionRecipe` (Trash choice) | the same hard delete, run inside the Trash transaction of the FG item when the user answers "ya" (BR36) | none | No schema change: the delete uses the same FK `Cascade` and the same helper as BR10 |
 | `Item` (changed) | Trash, restore, and the Trash views as before. Permanent delete, Clean Trash, and the retention job refuse or skip an item that has a recipe or is a component | retention archives only unreferenced items ("unreferenced rows", D11) | BR26 |
 
 ## Permission data migration
@@ -110,4 +111,5 @@ The permission editor classifies each key by prefix (`apps/web/src/features/rbac
 - The reads join `items` with `deleted_at IS NULL` for the FG item, and show a line whose component is in Trash with `valid = false` (BR11). A line never disappears from a read because its component changed.
 - The list reads the sales history of the page's FG items with one grouped query on `item_issuances` (`item_id`, `year`, `month`, `SUM(qty)`) (BR28, D09).
 - The recipe tables are written by the `production` service only. The item feature reads them through one helper in `src/lib/` (flow.md → Item write paths).
+- The item list and detail read `recipe_line_count` with one grouped query on `production_recipe_lines` for the page ids, through the helper of `src/lib/recipe-usage.ts` (BR36, D09). No column is added to `items`.
 - Test teardown (L144): `src/test/setup.ts` deletes `production_recipe_lines`, then `production_recipes`, before `items` (the Restrict FKs).
