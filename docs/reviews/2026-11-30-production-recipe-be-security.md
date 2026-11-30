@@ -267,6 +267,13 @@ Commands and their results are recorded in the worker report, not in this file, 
 
 ## Re-review
 
-Re-review: pending
+Re-review: after commit 46b3b31f1 (evidence), this launch ran:
+
+- `bun scripts/check-security-quality.ts --base 564528206 --head HEAD`: 0 BSEC findings. Output: `EVIDENCE Evidence must contain exact Status: PASS`, `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, exit 1. Expected at checkpoint: F1 and F2 are open, so the status is OPEN.
+- `bun run --cwd apps/api test src/test/production src/test/item src/test/lib`: 975 pass, 0 fail, 74 files, exit 0.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: conventions 0 error, arch 76 pass, 0 fail, typecheck exit 0, gate exit 0. Without the heap flag, the gate aborted in `tsc` (SIGABRT, exit 134). The heap flag fixed it.
+- `bun run --cwd apps/api typecheck:heap`: exit 0.
+- `bun run check:parity`: enum-parity 0 error, enum-inline 0 error, module-parity 0 warn, exit 0.
+- No code changed in this launch. The re-review finds no new BSEC finding and no change to F1 to F3.
 
 Status: OPEN
