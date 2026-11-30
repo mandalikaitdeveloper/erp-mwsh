@@ -3,7 +3,9 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { runRmForecast } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
+import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
 import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 const ACTOR = "rm-planning-anchor@test.local";
@@ -78,7 +80,7 @@ async function setForecast(fgId: string, month: number, year: number, value: num
 }
 
 /** Anchor with no recipe line, one ACTIVE member FG (paired RM, recipe line of the member RM only). */
-async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: number; safetyPercentage?: number } = {}) {
+async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: number; safetyPercentage?: number; stockPerAnchorUnit?: number } = {}) {
     const n = next();
     const fg = await prisma.finishGood.create({
         data: { code: `${FG_PREFIX}${n}`, slug: `${FG_PREFIX}${n}`.toLowerCase(), name: `RMAN FG ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
@@ -92,7 +94,7 @@ async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: nu
             name: `${GROUP_NAME} ${n}`,
             anchor_unit_label: "lembar",
             units_per_pack: 100,
-            stock_per_anchor_unit: new Prisma.Decimal(2),
+            stock_per_anchor_unit: new Prisma.Decimal(options.stockPerAnchorUnit ?? 2),
             // 0 by default so the older cases keep their numbers; the BR14 cases pass a percentage.
             safety_percentage: new Prisma.Decimal(options.safetyPercentage ?? 0),
             items: {
@@ -751,5 +753,160 @@ describe("anchor override on the row", () => {
         expect(rows.get(anchor.slug)!.planning!.anchor).toMatchObject({ anchor_overridden: true });
         expect(rows.get(anchor.slug)!.planning!.monthly[0]).toMatchObject({ source_need: 4, override_need: 99, effective_need: 99 });
         expect(rows.get(member.slug)!.planning!.monthly).toEqual(before.items.find((row) => row.rm_slug === member.slug)!.planning!.monthly);
+    });
+});
+
+describe("rm-model-safety: the Model safety line on anchor group reads (FG Forecast active)", () => {
+    const NOV = { month: 11, year: 2026 };
+    const LATER_MONTHS = [{ month: 12, year: 2026 }, { month: 1, year: 2027 }, { month: 2, year: 2027 }];
+    const BOM_BOUND_MESSAGE = "Hasil perhitungan BOM melebihi batas angka yang didukung";
+    const novTesterQuery = () => testerQuery({ start_month: NOV.month, start_year: NOV.year, horizon: 4 });
+
+    beforeEach(async () => { await setMode(true); });
+
+    type ModelM1 = { base: string; final: string; actionable: boolean };
+    type SafetyRow = { quantity: string; ratio: string; additional: string };
+
+    /** A Model (LINEAR_REGRESSION) M1 row of 11/2026, its `fg_safety_stocks` row, and later rows with Base = Final. */
+    async function setModelForecast(fgId: string, m1: ModelM1, safety: SafetyRow | null, later: number[] = []): Promise<void> {
+        await prisma.forecast.create({
+            data: {
+                fg_id: fgId, ...NOV,
+                base_forecast: new Prisma.Decimal(m1.base), final_forecast: new Prisma.Decimal(m1.final),
+                model_used: "LINEAR_REGRESSION", is_actionable: m1.actionable, status: "DRAFT",
+                forecast_for: monthDate(NOV.month, NOV.year), generated_in: monthDate(NOV.month, NOV.year),
+            },
+        });
+        for (const [index, value] of later.entries()) {
+            const period = LATER_MONTHS[index]!;
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fgId, ...period,
+                    base_forecast: new Prisma.Decimal(value), final_forecast: new Prisma.Decimal(value),
+                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    forecast_for: monthDate(period.month, period.year), generated_in: monthDate(NOV.month, NOV.year),
+                },
+            });
+        }
+        if (safety) {
+            await prisma.fGSafetyStock.create({
+                data: {
+                    fg_id: fgId, ...NOV, mean_absolute_error: 0, z_value_used: 1.65,
+                    safety_stock_quantity: new Prisma.Decimal(safety.quantity),
+                    safety_stock_ratio: new Prisma.Decimal(safety.ratio),
+                    additional_ratio: new Prisma.Decimal(safety.additional),
+                },
+            });
+        }
+    }
+
+    /** A regular ACTIVE FG outside every group, with one recipe line of `rmId`. */
+    async function createRecipeFg(suffix: string, rmId: string, quantity: string) {
+        const fg = await prisma.finishGood.create({
+            data: { code: `${FG_PREFIX}${suffix}`, slug: `${FG_PREFIX}${suffix}`.toLowerCase(), name: `RMAN FG ${suffix}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
+        });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rmId, quantity: new Prisma.Decimal(quantity) } });
+        return fg;
+    }
+
+    /**
+     * AC9 c: FG Y of AC7 with stock 0 is the paired FG of member RM M in valid group G with anchor RM A. The recipe of
+     * FG Y holds only RM M (multiplier 1) and RM A, so G stays valid. Member horizon 1, group safety 10%, yield 2, and
+     * anchor conversion 1 (AC19 b). FG Y: Base M1 200, % sistem 35, % manual 0, Final M1 270 on the first month of its
+     * run, M2–M4 100. The Safety FC 50 is not read on the first month (BR4).
+     */
+    async function createModelMemberGroup() {
+        const group = await createTesterGroup({ yieldPerUnit: 2, safetyPercentage: 10, stockPerAnchorUnit: 1 });
+        await prisma.forecast.deleteMany({ where: { fg_id: group.fg.id } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: group.fg.id, rm_id: group.anchor.id, quantity: new Prisma.Decimal(1) } });
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: group.member.id, total_need_horizon: 1 } });
+        await setModelForecast(group.fg.id, { base: "200", final: "270", actionable: true }, { quantity: "50", ratio: "35", additional: "0" }, [100, 100, 100]);
+        return group;
+    }
+
+    test("AC9 c: RM M keeps the gross M1 270 and safety 27 of member FG Y; Komposisi bahan of FG Y reads M1 200 and safety line 70 (before T6: 270 and 0)", async () => {
+        const { fg, member } = await createModelMemberGroup();
+
+        const list = await rmForecastService.get(novTesterQuery());
+        const detail = await rmForecastService.detail(member.slug, NOV.month, NOV.year, 4);
+        const recipes = await recipeService.list({ search: fg.code, start_month: NOV.month, start_year: NOV.year, horizon: 4 } as QueryFGRecipeDTO);
+
+        // RM planning reads FG Y as a member (BR8): gross M1 270 and ROUND(270 × 10 ÷ 100) = 27, the same as before T6.
+        for (const row of [list.items.find((item) => item.rm_slug === member.slug)!, detail]) {
+            expect(row.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" }, safety_stock: 27 });
+            expect(row.planning!.monthly[0]).toMatchObject({ source_need: 270 });
+        }
+        // Recipe passes no member set, so FG Y is a regular Model FG there (BR7): S = 200 × 35 ÷ 100 = 70, M1 read 270 − 70.
+        const calculation = recipes.items.find((item) => item.fg_slug === fg.slug)!.calculation!;
+        expect(calculation.forecast[0]!.amount).toEqual({ available: true, value: 200 });
+        expect(calculation.safety_stock).toEqual({ available: true, value: 70 });
+        const memberLine = calculation.ingredients.find((line) => line.rm_slug === member.slug)!;
+        expect(memberLine.monthly[0]!.amount).toEqual({ available: true, value: 200 });
+        expect(memberLine.safety_stock).toEqual({ available: true, value: 70 });
+    });
+
+    test("AC19 b: sortBy need_produce desc, take 1, no group filter pages RM M (270, safety 27), RM T (230), RM A (135) (before T6: the same)", async () => {
+        const { member, anchor } = await createModelMemberGroup();
+        // RM T: need 230 from a Model FG whose M1 row is not the first month of its run and has no safety row (S = 0).
+        const rmT = await createRm(`T${next()}`);
+        const fgT = await createRecipeFg(`T${next()}`, rmT.id, "1");
+        await setModelForecast(fgT.id, { base: "230", final: "230", actionable: false }, null);
+        // No TESTER group filter; the search narrows the list to the three fixture RM by their code.
+        const query = {
+            visibility: "ALL", start_month: NOV.month, start_year: NOV.year, horizon: 4,
+            search: RM_PREFIX, sortBy: "need_produce", sortOrder: "desc", take: 1,
+        } as QueryForecastRmDTO;
+
+        const pages = await Promise.all([1, 2, 3].map((page) => rmForecastService.get({ ...query, page })));
+
+        // The sort read and the page read both pass the member set, so RM M keeps the gross M1 270 of FG Y.
+        // RM A: the uncovered member M1 270 ÷ yield 2 × conversion 1 = 135.
+        expect(pages.map((page) => page.total)).toEqual([3, 3, 3]);
+        expect(pages.map((page) => page.items.map((row) => row.rm_slug))).toEqual([[member.slug], [rmT.slug], [anchor.slug]]);
+        expect(pages.map((page) => page.items[0]!.need_produce)).toEqual([270, 230, 135]);
+        expect(pages[0]!.items[0]!.planning).toMatchObject({ anchor: { role: "MEMBER" }, safety_stock: 27 });
+    });
+
+    test("AC15: anchor RM R of the non-member Model FG X gets planning.safety_stock 160 and need M1 440 (before T6: 0 and 600)", async () => {
+        const { fg: memberFg, anchor } = await createTesterGroup();
+        // The member FG has no forecast row in the cover horizon 11/2026–2/2027, so the members add no need and no safety.
+        await prisma.forecast.deleteMany({ where: { fg_id: memberFg.id } });
+        // FG X of the common data: Base M1 200, Safety FC 70, % sistem 35, % manual 5, Manual Ratio 10, Final M1 300,
+        // M2 90, M3 95, M4 95, FG stock 0, 2 RM R per FG X. S = 80, M1 read 220, safety line 80.
+        const fgX = await createRecipeFg(`X${next()}`, anchor.id, "2");
+        await setModelForecast(fgX.id, { base: "200", final: "300", actionable: true }, { quantity: "70", ratio: "35", additional: "5" }, [90, 95, 95]);
+
+        const list = await rmForecastService.get(novTesterQuery());
+        const detail = await rmForecastService.detail(anchor.slug, NOV.month, NOV.year, 4);
+
+        for (const row of [list.items.find((item) => item.rm_slug === anchor.slug)!, detail]) {
+            expect(row.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "ANCHOR" }, safety_stock: 160 });
+            expect(row.planning!.monthly[0]).toMatchObject({ source_need: 440 });
+        }
+    });
+
+    test("AC18 b: an RM safety above the bound from a non-member FG of an anchor RM answers 400 with the group prefix on list and detail (before T6: 200, Safety Stock 0)", async () => {
+        const { anchor, groupName } = await createTesterGroup();
+        // Base 1,000, % sistem 35, % manual 999.99, Final 1: S = 10,349.9, safety line 10,350, inside the bound.
+        // × recipe 999,999,999,999 = 10,349,999,999,989,650 > MAX_SAFE_INTEGER, found by the anchor source guard.
+        const fg = await createRecipeFg(`OVB${next()}`, anchor.id, "999999999999");
+        await setModelForecast(fg.id, { base: "1000", final: "1", actionable: true }, { quantity: "1", ratio: "35", additional: "999.99" });
+        const expected = { statusCode: 400, message: `Grup anchor ${groupName}: ${BOM_BOUND_MESSAGE}` };
+
+        await expect(rmForecastService.get(novTesterQuery())).rejects.toMatchObject(expected);
+        await expect(rmForecastService.detail(anchor.slug, NOV.month, NOV.year, 4)).rejects.toMatchObject(expected);
+    });
+
+    test("AC18 d: S above the safe integer on a non-member FG of an anchor RM answers 400 without a prefix on list and detail (before T6: 200, Safety Stock 0)", async () => {
+        const { anchor } = await createTesterGroup();
+        // Base 900,719,925,474,099.50, % sistem 35, % manual 965: S = 9,007,199,254,740,995 > MAX_SAFE_INTEGER. The
+        // projection answers 400 before any number conversion, outside the group guard (BR11).
+        const fg = await createRecipeFg(`OVD${next()}`, anchor.id, "1");
+        await setModelForecast(fg.id, { base: "900719925474099.50", final: "1000", actionable: true }, { quantity: "1", ratio: "35", additional: "965" });
+        const expected = { statusCode: 400, message: BOM_BOUND_MESSAGE };
+
+        await expect(rmForecastService.get(novTesterQuery())).rejects.toMatchObject(expected);
+        await expect(rmForecastService.detail(anchor.slug, NOV.month, NOV.year, 4)).rejects.toMatchObject(expected);
     });
 });
