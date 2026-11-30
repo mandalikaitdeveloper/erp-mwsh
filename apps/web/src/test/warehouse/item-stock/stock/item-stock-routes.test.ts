@@ -1,15 +1,49 @@
 /** @vitest-environment jsdom */
 import type { SearchSchemaInput } from "@tanstack/react-router";
-import { describe, expect, it } from "vitest";
+import { createMemoryHistory, createRouter } from "@tanstack/react-router";
+import { QueryClient } from "@tanstack/react-query";
+import { createStore } from "jotai";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError } from "@/lib/api";
+import { accessTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
+import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { Route as FgRoute } from "@/app/(application)/warehouse/item-stock/fg/index";
 import { Route as RmRoute } from "@/app/(application)/warehouse/item-stock/rm/index";
 
+// The router tests load the real route tree. The shell guard gets its user from the store, so /me is mocked.
+let meUser: AuthUser;
+vi.mock("@/features/auth/auth.queries", () => ({
+    authQueries: { me: (token: string) => ({ queryKey: ["auth", "me", token], queryFn: () => Promise.resolve({ account: meUser }) }) },
+}));
+vi.mock("@/features/auth/auth.service", () => ({
+    refresh: vi.fn(() => Promise.reject(new ApiClientError(401, "No session"))),
+    logout: vi.fn(() => Promise.resolve()),
+}));
+
+import { routeTree } from "@/routeTree.gen";
+
 type ItemStockRoute = typeof FgRoute | typeof RmRoute;
 
-const ROUTES: ReadonlyArray<readonly [string, ItemStockRoute]> = [
-    ["FG", FgRoute],
-    ["RM", RmRoute],
+const ROUTES: ReadonlyArray<readonly [string, ItemStockRoute, PermissionKey, PermissionKey]> = [
+    ["FG", FgRoute, PERMISSIONS.warehouse.itemStockFgRead, PERMISSIONS.warehouse.itemStockRmRead],
+    ["RM", RmRoute, PERMISSIONS.warehouse.itemStockRmRead, PERMISSIONS.warehouse.itemStockFgRead],
 ];
+
+function userWith(permissions: PermissionKey[]): AuthUser {
+    return {
+        id: "u1",
+        email: "a@b.com",
+        status: "ACTIVE",
+        role: "STAFF",
+        permissions,
+        profile: { first_name: "Mika", last_name: null, photo: null },
+    };
+}
+
+beforeEach(() => {
+    meUser = userWith([]);
+});
 
 /** The validateSearch of a route with a raw URL search. The router passes numbers as parsed JSON. */
 function validateSearchOf(route: ItemStockRoute, raw: Record<string, unknown>): Record<string, unknown> {
@@ -75,5 +109,72 @@ describe.each(ROUTES)("%s item stock route validateSearch (FD04)", (_label, rout
 
         expect(search).not.toHaveProperty("foo");
         expect(search).toMatchObject({ search: "GOR" });
+    });
+});
+
+/** Calls the guard of a route as the router does. The guard reads only the store from the context. */
+function runBeforeLoad(route: ItemStockRoute, store: ReturnType<typeof createStore>): void {
+    const beforeLoad = route.options.beforeLoad;
+    if (typeof beforeLoad !== "function") throw new Error("Expected the item stock beforeLoad function");
+    // reason: the router passes a full context; the guard reads only the store, so the other fields are left out.
+    beforeLoad({ context: { store, queryClient: new QueryClient() } } as never);
+}
+
+describe.each(ROUTES)("%s item stock route guard (FQ04)", (_label, route, ownKey, otherKey) => {
+    it("does not throw while no user is loaded, so the bootstrap race does not redirect", () => {
+        expect(() => runBeforeLoad(route, createStore())).not.toThrow();
+    });
+
+    it("redirects a user without any item stock read key", () => {
+        const store = createStore();
+        store.set(currentUserAtom, userWith([]));
+        expect(() => runBeforeLoad(route, store)).toThrow();
+    });
+
+    it("redirects a user who holds only the read key of the other type", () => {
+        const store = createStore();
+        store.set(currentUserAtom, userWith([otherKey]));
+        expect(() => runBeforeLoad(route, store)).toThrow();
+    });
+
+    it("passes a user with the read key of this type", () => {
+        const store = createStore();
+        store.set(currentUserAtom, userWith([ownKey]));
+        expect(() => runBeforeLoad(route, store)).not.toThrow();
+    });
+});
+
+/** Loads the real route tree at the URL. The signed-in user holds both item stock read keys. */
+async function loadItemStockAt(url: string) {
+    const account = userWith([PERMISSIONS.warehouse.itemStockFgRead, PERMISSIONS.warehouse.itemStockRmRead]);
+    meUser = account;
+    const store = createStore();
+    store.set(accessTokenAtom, "session-token");
+    store.set(currentUserAtom, account);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createRouter({
+        routeTree,
+        history: createMemoryHistory({ initialEntries: [url] }),
+        context: { queryClient, store },
+    });
+    await router.load();
+    return router.state.matches.at(-1);
+}
+
+describe("item stock route search through the router (FD04)", () => {
+    it("reads a number-like search as text and keeps the valid keys of the URL", async () => {
+        const leaf = await loadItemStockAt("/warehouse/item-stock/fg?search=30&period_month=2026-11&page=abc");
+
+        expect(leaf?.routeId).toBe("/(application)/warehouse/item-stock/fg/");
+        expect(leaf?.search).toMatchObject({ search: "30", period_month: "2026-11", page: 1 });
+    });
+
+    it("does not let an invalid raw value of a known key reach the search through the parent route", async () => {
+        const leaf = await loadItemStockAt("/warehouse/item-stock/rm?period_month=2026-13&stock_condition=XYZ&tab=arsip");
+
+        expect(leaf?.routeId).toBe("/(application)/warehouse/item-stock/rm/");
+        expect(leaf?.search).toMatchObject({ tab: "daftar" });
+        expect((leaf?.search as Record<string, unknown>).period_month).toBeUndefined();
+        expect((leaf?.search as Record<string, unknown>).stock_condition).toBeUndefined();
     });
 });
