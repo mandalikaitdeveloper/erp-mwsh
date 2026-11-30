@@ -183,7 +183,7 @@ const entityTypesNeedingTypes = (removed: readonly WarehouseType[]): MovementEnt
 ];
 
 // Reserved: the transfer and stock opname routes sit beside /warehouse/:slug, and the migration owns the system slug (api.md).
-const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "stock-opname", "dalam-perjalanan"]);
+const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "stock-opname", "dalam-perjalanan", "item-stock"]);
 
 const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);

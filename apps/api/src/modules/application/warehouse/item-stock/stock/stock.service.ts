@@ -1,0 +1,197 @@
+import { Prisma, type ItemType } from "@prisma/client";
+import { periodMonthDiff } from "@erp/shared/lib/period-month";
+import prisma from "../../../../../config/prisma.js";
+import { ValidationError } from "../../../../../lib/errors.js";
+import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import { formatPeriodMonth, resolvePeriodMonth } from "../../stock/stock.utils.js";
+import type {
+    QueryItemStockDTO,
+    QueryItemStockSummaryDTO,
+    ResponseItemStockDTO,
+    ResponseItemStockLocationsDTO,
+    ResponseItemStockSummaryDTO,
+} from "./stock.schema.js";
+import {
+    countItemStock,
+    countItemStockSummary,
+    readItemStockLastBalances,
+    readItemStockMonths,
+    readItemStockPage,
+    readItemStockPageBalances,
+    readItemStockSummaryPage,
+    type ItemStockBalanceFilter,
+    type ItemStockMonthRow,
+    type ItemStockPageBalanceRow,
+    type ItemStockReadClient,
+} from "./stock-read.shared.js";
+
+// Item stock reads (docs/modules/warehouse/item-stock/api.md, BR7, BR10, BR20, BR35, BR40). They read only the item
+// stock tables and the Warehouse table (BR21). Every money-like value is a Prisma.Decimal until the response (D07).
+
+const SUMMARY_MAX_MONTHS = 12;
+
+const toNumber = (text: string): number => new Prisma.Decimal(text).toNumber();
+
+// The Daftar and Ringkasan views use the Asia/Jakarta month when the request has no month (api.md → Request rules).
+const monthOf = (value: string | undefined): Date => resolvePeriodMonth(value);
+
+const filterOf = (query: QueryItemStockDTO): ItemStockBalanceFilter => ({
+    locationSlug: query.location_slug,
+    condition: query.stock_condition,
+});
+
+type BalanceTotals = { good: Prisma.Decimal; hold: Prisma.Decimal; reject: Prisma.Decimal };
+
+// Groups the page balances by item. The item totals are sums of its Warehouse rows.
+const groupByItem = (rows: ItemStockPageBalanceRow[]): Map<string, ItemStockPageBalanceRow[]> => {
+    const grouped = new Map<string, ItemStockPageBalanceRow[]>();
+    for (const row of rows) {
+        const list = grouped.get(row.item_id) ?? [];
+        list.push(row);
+        grouped.set(row.item_id, list);
+    }
+    return grouped;
+};
+
+const totalsOf = (row: ItemStockPageBalanceRow): BalanceTotals => ({
+    good: new Prisma.Decimal(row.good_txt),
+    hold: new Prisma.Decimal(row.hold_txt),
+    reject: new Prisma.Decimal(row.reject_txt),
+});
+
+const sumBalances = (rows: ItemStockPageBalanceRow[]): BalanceTotals => rows.reduce<BalanceTotals>(
+    (sum, row) => {
+        const next = totalsOf(row);
+        return { good: sum.good.plus(next.good), hold: sum.hold.plus(next.hold), reject: sum.reject.plus(next.reject) };
+    },
+    { good: new Prisma.Decimal(0), hold: new Prisma.Decimal(0), reject: new Prisma.Decimal(0) },
+);
+
+const totalOf = (totals: BalanceTotals): Prisma.Decimal => totals.good.plus(totals.hold).plus(totals.reject);
+
+const bodyOf = (totals: BalanceTotals) => ({
+    good_qty: totals.good.toNumber(),
+    hold_qty: totals.hold.toNumber(),
+    reject_qty: totals.reject.toNumber(),
+    total_qty: totalOf(totals).toNumber(),
+});
+
+// The client parameter defaults to the module client (A05 parameter injection). Tests pass a counting client (D09).
+export async function list(itemType: ItemType, query: QueryItemStockDTO, db: ItemStockReadClient = prisma): Promise<ResponseItemStockDTO> {
+    const period = monthOf(query.period_month);
+    const filter = filterOf(query);
+    const scope = { itemType, period, search: query.search, filter };
+    const { skip } = GetPagination(query.page, query.take);
+
+    const [pageRows, total] = await Promise.all([
+        readItemStockPage(db,{ ...scope, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
+        countItemStock(db,scope),
+    ]);
+    const itemIds = pageRows.map((row) => row.item_id);
+    const [balanceRows, lastRows] = await Promise.all([
+        readItemStockPageBalances(db,period, itemIds, filter),
+        readItemStockLastBalances(db,period, itemIds),
+    ]);
+
+    const balancesByItem = groupByItem(balanceRows);
+    const lastByItem = new Map(lastRows.map((row) => [row.item_id, row]));
+    const items = pageRows.map((item) => {
+        const rows = balancesByItem.get(item.item_id) ?? [];
+        const last = lastByItem.get(item.item_id);
+        const lastBalance = last && !last.has_period_row && last.prev_period && last.prev_total_txt !== null
+            ? { period_month: formatPeriodMonth(last.prev_period), total_qty: toNumber(last.prev_total_txt) }
+            : null;
+        return {
+            item_id: item.item_id,
+            sku: item.sku,
+            name: item.name,
+            balances: rows.map((row) => ({ location_slug: row.location_slug, ...bodyOf(totalsOf(row)) })),
+            ...bodyOf(sumBalances(rows)),
+            last_balance: lastBalance,
+        };
+    });
+
+    // The Warehouses that have stock on the page, in name order (api.md → Response shapes).
+    const locationBySlug = new Map<string, { slug: string; name: string }>();
+    for (const row of balanceRows) locationBySlug.set(row.location_slug, { slug: row.location_slug, name: row.location_name });
+    const locations = [...locationBySlug.values()].sort((left, right) => left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug));
+
+    return {
+        items,
+        locations,
+        period_month: formatPeriodMonth(period),
+        total,
+        page: query.page,
+        take: query.take,
+    };
+}
+
+export async function summary(itemType: ItemType, query: QueryItemStockSummaryDTO, db: ItemStockReadClient = prisma): Promise<ResponseItemStockSummaryDTO> {
+    // A missing month takes the other month of the range, or the current month when neither is given.
+    const from = monthOf(query.period_month ?? query.period_month_to);
+    const to = monthOf(query.period_month_to ?? query.period_month);
+    const months = periodMonthDiff(formatPeriodMonth(from), formatPeriodMonth(to)) + 1;
+    if (months < 1) {
+        throw new ValidationError("Bulan akhir tidak boleh sebelum bulan awal", [{ path: ["period_month_to"], message: "Bulan akhir tidak boleh sebelum bulan awal" }]);
+    }
+    if (months > SUMMARY_MAX_MONTHS) {
+        throw new ValidationError(`Rentang bulan maksimal ${SUMMARY_MAX_MONTHS} bulan`, [{ path: ["period_month_to"], message: `Rentang bulan maksimal ${SUMMARY_MAX_MONTHS} bulan` }]);
+    }
+    const { skip } = GetPagination(query.page, query.take);
+    const search = query.search;
+
+    const [pageRows, total] = await Promise.all([
+        readItemStockSummaryPage(db,{ itemType, search, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
+        countItemStockSummary(db,itemType, search),
+    ]);
+    const monthRows = await readItemStockMonths(db,from, to, pageRows.map((row) => row.item_id));
+
+    const monthKeys = Array.from({ length: months }, (_, index) => {
+        const date = new Date(from);
+        date.setUTCMonth(from.getUTCMonth() + index);
+        return formatPeriodMonth(date);
+    });
+    const monthsByItem = new Map<string, Map<string, ItemStockMonthRow>>();
+    for (const row of monthRows) {
+        const byMonth = monthsByItem.get(row.item_id) ?? new Map<string, ItemStockMonthRow>();
+        byMonth.set(formatPeriodMonth(row.period_month), row);
+        monthsByItem.set(row.item_id, byMonth);
+    }
+
+    return {
+        items: pageRows.map((item) => {
+            const byMonth = monthsByItem.get(item.item_id);
+            return {
+                item_id: item.item_id,
+                sku: item.sku,
+                name: item.name,
+                months: monthKeys.map((period_month) => {
+                    const row = byMonth?.get(period_month);
+                    return {
+                        period_month,
+                        total_qty: row ? toNumber(row.total_txt) : 0,
+                        available_qty: row ? toNumber(row.available_txt) : 0,
+                        good_qty: row ? toNumber(row.good_txt) : 0,
+                        hold_qty: row ? toNumber(row.hold_txt) : 0,
+                        reject_qty: row ? toNumber(row.reject_txt) : 0,
+                    };
+                }),
+            };
+        }),
+        period_month: formatPeriodMonth(from),
+        period_month_to: formatPeriodMonth(to),
+        total,
+        page: query.page,
+        take: query.take,
+    };
+}
+
+// Live STANDARD Warehouses for the filter, the panels, and the import page (api.md → Endpoints).
+export async function locations(): Promise<ResponseItemStockLocationsDTO> {
+    const rows = await prisma.warehouse.findMany({
+        where: { deleted_at: null, stock_role: "STANDARD" },
+        select: { slug: true, name: true },
+        orderBy: [{ name: "asc" }, { slug: "asc" }],
+    });
+    return { locations: rows };
+}
