@@ -35,6 +35,23 @@ describe("Forecast RM prodev_reservation (BR8, H06)", () => {
   });
 });
 
+describe("Forecast RM is_others (issuance-mode BR15, H06)", () => {
+  const field = ResponseForecastRmSchema.shape.is_others;
+
+  test("the field is optional, so old responses still parse", () => {
+    expect(field).toBeDefined();
+    expect(field.safeParse(undefined).success).toBe(true);
+  });
+
+  test("accepts a boolean, rejects null and a string", () => {
+    expect(field.parse(true)).toBe(true);
+    expect(field.parse(false)).toBe(false);
+    for (const bad of [null, "true", 1]) {
+      expect(field.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
 describe("Forecast RM note (rm-notes BR1, H06)", () => {
   const field = ResponseForecastRmSchema.shape.note;
   const note = { text: "Order maju", version: 1, updated_by: "a@b.c", updated_at: "2026-11-11T07:00:00.000Z" };

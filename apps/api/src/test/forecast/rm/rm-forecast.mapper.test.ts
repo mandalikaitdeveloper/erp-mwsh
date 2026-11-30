@@ -325,6 +325,24 @@ describe("buildForecastRmResponse — work order PO gaps", () => {
     });
 });
 
+describe("buildForecastRmResponse — is_others (BR15)", () => {
+    const build = (isOthers: boolean) =>
+        buildForecastRmResponse(
+            {
+                id: "rm-flag", slug: "rm-flag", barcode: null, name: "RM Flag",
+                is_others: isOthers, unit: null, forecast_param: null,
+            },
+            [{ month: 8, year: 2026 }], [], new Map(),
+            [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
+            0, null, 0, 0,
+        );
+
+    test("fills is_others from the RM", () => {
+        expect(build(true).is_others).toBe(true);
+        expect(build(false).is_others).toBe(false);
+    });
+});
+
 describe("buildForecastRmResponse — safety stock Others", () => {
     const othersRm = (safetyPercentage: number | null) => ({
         id: "rm-others-1",
