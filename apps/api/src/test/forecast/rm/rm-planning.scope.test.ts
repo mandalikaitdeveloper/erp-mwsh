@@ -399,3 +399,23 @@ describe("Others RM while FG Forecast is active (BR11)", () => {
         expect(report.items.map((item) => item.rm_slug)).toEqual([q.slug, p.slug, r.slug]);
     });
 });
+
+// BE-SEC-01: a LIKE wildcard in the search term matches literally, as the RM Issuance search does.
+describe("fetchRmPlanningScope search wildcards (BE-SEC-01)", () => {
+    test("a search for a literal % or _ matches only the names that contain it", async () => {
+        const percent = await createRm("WLD-100%");
+        const plainDigits = await createRm("WLD-100X");
+        const underscore = await createRm("WLD_UNDER");
+        const plainLetters = await createRm("WLDXUNDER");
+
+        const percentScope = (await fetchRmPlanningScope(prisma, { ...base, search: "%" })).rmIds;
+        expect(percentScope).toContain(percent.id);
+        expect(percentScope).not.toContain(plainDigits.id);
+        expect(percentScope).not.toContain(underscore.id);
+
+        const underscoreScope = (await fetchRmPlanningScope(prisma, { ...base, search: "_" })).rmIds;
+        expect(underscoreScope).toContain(underscore.id);
+        expect(underscoreScope).not.toContain(plainLetters.id);
+        expect(underscoreScope).not.toContain(percent.id);
+    });
+});

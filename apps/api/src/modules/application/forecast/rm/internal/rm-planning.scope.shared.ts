@@ -99,6 +99,9 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
  */
 export const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
 
+/** Escapes LIKE wildcards and the escape character, so a search term matches literally (use with ESCAPE '\'). */
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+
 /** rm-category-filter BR4: the slugs of `category_slugs`; undefined keeps the filter off (BR1). */
 export const splitRmCategorySlugs = (value: string | undefined): string[] | undefined =>
     value ? value.split(",") : undefined;
@@ -223,8 +226,10 @@ export const fetchRmPlanningScope = async (
     const itemRows = groupItems.length > 0
         ? Prisma.sql`SELECT * FROM unnest(${groupItems.map((item) => item.rm_id)}::text[], ${groupItems.map((item) => item.group_name)}::text[], ${groupItems.map((item) => item.role)}::int[], ${groupItems.map((item) => item.eligible)}::boolean[]) AS t(rm_id, group_name, role, eligible)`
         : Prisma.sql`SELECT NULL::text AS rm_id, NULL::text AS group_name, NULL::int AS role, NULL::boolean AS eligible WHERE false`;
+    // BE-SEC-01: LIKE wildcards in the term match literally (ESCAPE '\'), as the RM Issuance search does.
+    const searchTerm = input.search ? escapeLike(input.search) : "";
     const search = input.search
-        ? Prisma.sql`AND (rm.name ILIKE ${`%${input.search}%`} OR rm.barcode ILIKE ${`${input.search}%`} OR gi.group_name ILIKE ${`%${input.search}%`})`
+        ? Prisma.sql`AND (rm.name ILIKE ${`%${searchTerm}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${searchTerm}%`} ESCAPE '\\' OR gi.group_name ILIKE ${`%${searchTerm}%`} ESCAPE '\\')`
         : Prisma.empty;
     const groupFilter = input.group
         ? Prisma.sql`AND base.planning_group = ${input.group}`
