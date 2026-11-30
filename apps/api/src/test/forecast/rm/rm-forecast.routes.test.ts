@@ -338,6 +338,60 @@ describe("GET /api/app/forecast/rm", () => {
     });
 });
 
+describe("GET /api/app/forecast/rm — BOM bound on the RM safety (rm-model-safety BR11, AC18 b)", () => {
+    const BOM_BOUND_MESSAGE = "Hasil perhitungan BOM melebihi batas angka yang didukung";
+    const RM_CODE = `${RM_PREFIX}BR11`;
+    const nov = new Date(Date.UTC(2026, 10, 1));
+
+    // AC18 b: Base 1,000, % sistem 35, % manual 999.99, Final 1, recipe 999,999,999,999. S = 10,349.9, safety line
+    // 10,350 (inside the bound), RM safety 10,350 × 999,999,999,999 = 10,349,999,999,989,650 > MAX_SAFE_INTEGER.
+    // M1 read 0 and no later rows, so the RM safety is the only value above the bound.
+    async function seedOverflowSafety() {
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: RM_CODE, slug: "rm-model-safety-br11-route", name: "Forecast RM BR11", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+        });
+        const fg = await prisma.finishGood.create({
+            data: { code: `${FG_PREFIX}BR11`, slug: `${FG_PREFIX}BR11`.toLowerCase(), name: "Forecast RM BR11 FG", status: "ACTIVE", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+        });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ROUTE_ACTOR_EMAIL } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal("999999999999"), use_size_calc: false } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 11, year: 2026, base_forecast: 1000, final_forecast: 1,
+                model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT", forecast_for: nov, generated_in: nov,
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, z_value_used: 1.65,
+                safety_stock_quantity: 1, safety_stock_ratio: 35, additional_ratio: new Prisma.Decimal("999.99"),
+            },
+        });
+        return rm;
+    }
+
+    test("GET /forecast/rm answers 400 with the BOM bound message", async () => {
+        await seedOverflowSafety();
+
+        const res = await app.request(
+            `/api/app/forecast/rm?start_month=11&start_year=2026&horizon=4&search=${encodeURIComponent(RM_CODE)}`,
+            { headers: auth(readToken) },
+        );
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ success: false, code: "BAD_REQUEST", message: BOM_BOUND_MESSAGE });
+    });
+
+    test("GET /forecast/rm/:rm_slug answers 400 with the BOM bound message", async () => {
+        const rm = await seedOverflowSafety();
+
+        const res = await app.request(`/api/app/forecast/rm/${rm.slug}?month=11&year=2026&horizon=4`, { headers: auth(readToken) });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ success: false, code: "BAD_REQUEST", message: BOM_BOUND_MESSAGE });
+    });
+});
+
 describe("GET /api/app/forecast/rm/workorders list window (F1, AB1)", () => {
     // The route validates with status 400; the code stays VALIDATION_ERROR.
     test("page 401 without take (window 10025) is rejected on page; page 400 passes", async () => {
