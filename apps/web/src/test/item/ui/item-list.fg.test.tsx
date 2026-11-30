@@ -328,28 +328,35 @@ describe("AC29 list filters and Atur Ulang (BR27)", () => {
     expect(useFgItems).toHaveBeenCalledWith(expect.objectContaining({ size: 30, page: 1 }));
   });
 
-  it("opens the Ukuran list and sends the chosen size value (BR27)", async () => {
+  it("opens the Ukuran list in the filter dialog and sends the chosen size value on Terapkan (BR27)", async () => {
     renderFg();
 
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Ukuran" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.keyDown(dialog.getByRole("combobox", { name: "Ukuran" }), { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("option", { name: "30 ml" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Terapkan" }));
 
+    expect(state.navigate).toHaveBeenCalledTimes(1);
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({ view: "main", sortBy: "updated_at", sortOrder: "desc" })).toEqual({
       view: "main", page: 1, size: 30, sortBy: "updated_at", sortOrder: "desc",
     });
   });
 
-  it("clears the search and every filter and opens page 1 with Atur Ulang", () => {
+  it("clears every filter with Reset Semua in the dialog and keeps the search text (BR1)", () => {
     state.search = { search: "gor", unit_id: "2", is_others: "true", gender: "MEN", size: "30", page: "3" };
     renderFg();
 
-    fireEvent.click(screen.getByRole("button", { name: "Atur Ulang" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter 4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset Semua" }));
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
 
+    expect(state.navigate).toHaveBeenCalledTimes(1);
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({
       view: "main", search: "gor", unit_id: 2, is_others: true, gender: "MEN", size: 30, page: 3, sortBy: "updated_at", sortOrder: "desc",
-    })).toEqual({ view: "main", page: 1, sortBy: "updated_at", sortOrder: "desc" });
+    })).toEqual({ view: "main", search: "gor", page: 1, sortBy: "updated_at", sortOrder: "desc" });
   });
 });
 
@@ -606,12 +613,16 @@ describe("Rencanakan Pembelian column and filter (BR11, AC21)", () => {
     expect(cellUnder("GOR-50", "Rencanakan Pembelian").textContent).toBe("Tidak");
   });
 
-  it("writes the Rencanakan Pembelian filter Ya to the URL and opens page 1", () => {
+  it("writes the Rencanakan Pembelian filter Ya to the URL on Terapkan and opens page 1", async () => {
     renderFg();
 
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Rencanakan Pembelian" }), { key: "ArrowDown" });
-    fireEvent.click(screen.getByRole("option", { name: "Ya" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.keyDown(dialog.getByRole("combobox", { name: "Rencanakan Pembelian" }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Ya" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Terapkan" }));
 
+    expect(state.navigate).toHaveBeenCalledTimes(1);
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({ view: "main", page: 4 })).toEqual({ view: "main", page: 1, plan_purchase: true });
   });
@@ -619,7 +630,8 @@ describe("Rencanakan Pembelian column and filter (BR11, AC21)", () => {
   it("labels the empty option Semua Rencanakan Pembelian, as the other filters do (DS-W01)", () => {
     renderFg();
 
-    const trigger = screen.getByRole("combobox", { name: "Rencanakan Pembelian" });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const trigger = within(screen.getByRole("dialog")).getByRole("combobox", { name: "Rencanakan Pembelian" });
     expect(trigger.textContent).toBe("Semua Rencanakan Pembelian");
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
     expect(screen.getByRole("option", { name: "Semua Rencanakan Pembelian" })).toBeTruthy();
@@ -636,12 +648,15 @@ describe("Rencanakan Pembelian column and filter (BR11, AC21)", () => {
 });
 
 describe("Supplier filter and search (BR12, AC22)", () => {
-  it("writes the supplier filter to the URL and opens page 1 when a supplier is picked", async () => {
+  it("writes the supplier filter to the URL on Terapkan and opens page 1 when a supplier is picked", async () => {
     renderFg();
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Supplier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Supplier" }));
     fireEvent.click(await screen.findByRole("option", { name: /PT Kaca Jaya/ }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Terapkan" }));
 
+    expect(state.navigate).toHaveBeenCalledTimes(1);
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({ view: "main", page: 3 })).toEqual({ view: "main", page: 1, supplier_slug: "pt-kaca-jaya" });
   });
@@ -666,11 +681,11 @@ describe("Supplier filter and search (BR12, AC22)", () => {
     expect(screen.getByRole("textbox", { name: "Cari SKU, nama, satuan, kategori, atau supplier" })).toBeTruthy();
   });
 
-  it("offers Atur Ulang when only the supplier filter narrows the list", () => {
+  it("counts the supplier filter on the Filter button when only it narrows the list (BR1)", () => {
     state.search = { supplier_slug: "pt-kaca-jaya" };
     renderFg();
 
-    expect(screen.getByRole("button", { name: "Atur Ulang" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filter 1" })).toBeTruthy();
   });
 });
 

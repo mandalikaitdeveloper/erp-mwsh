@@ -263,10 +263,12 @@ describe("AC29 RM filters and URL fallback (BR27)", () => {
     expect(query).not.toHaveProperty("size");
   });
 
-  it("shows no Ukuran filter on the RM list (BR27)", () => {
+  it("shows no Ukuran filter in the RM filter dialog (BR27)", () => {
     renderRm();
 
-    expect(screen.queryByRole("combobox", { name: "Ukuran" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+
+    expect(within(screen.getByRole("dialog")).queryByRole("combobox", { name: "Ukuran" })).toBeNull();
   });
 });
 
@@ -371,16 +373,21 @@ describe("Supplier column, filter, and search of the RM list (BR12, AC22, AC23)"
   it("has no Rencanakan Pembelian column or filter, because the setting is FG only (BR11)", () => {
     renderRm();
 
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+
     expect(screen.queryByRole("columnheader", { name: "Rencanakan Pembelian" })).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "Rencanakan Pembelian" })).toBeNull();
+    expect(within(screen.getByRole("dialog")).queryByRole("combobox", { name: "Rencanakan Pembelian" })).toBeNull();
   });
 
-  it("writes the supplier filter to the URL when a supplier is picked", async () => {
+  it("writes the supplier filter to the URL on Terapkan when a supplier is picked", async () => {
     renderRm();
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Supplier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Supplier" }));
     fireEvent.click(await screen.findByRole("option", { name: /Aroma Prima/ }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Terapkan" }));
 
+    expect(state.navigate).toHaveBeenCalledTimes(1);
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({ view: "main", page: 2 })).toEqual({ view: "main", page: 1, supplier_slug: "aroma-prima" });
   });

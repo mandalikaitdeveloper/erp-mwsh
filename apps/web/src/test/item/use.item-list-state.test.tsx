@@ -95,3 +95,47 @@ describe("list state setters for the supplier and Rencanakan Pembelian filters (
     expect(nextSearchOf({ plan_purchase: false })).toEqual({ page: 1, plan_purchase: undefined });
   });
 });
+
+describe("applyFilters, the filter dialog draft (BR1, BR27)", () => {
+  it("writes every filter value in one navigation and opens page 1 (BR1)", () => {
+    const { result } = renderHook(() => useItemListState("fg"));
+
+    result.current.applyFilters({ category_id: 1, unit_id: 2, is_others: true, gender: "WOMEN", size: 30 });
+
+    expect(state.navigate).toHaveBeenCalledTimes(1);
+    expect(nextSearchOf({ search: "gor", page: 3, view: "main" })).toEqual({
+      search: "gor", page: 1, view: "main", category_id: 1, unit_id: 2, is_others: true, gender: "WOMEN", size: 30,
+    });
+  });
+
+  it("drops the FG-only filters of an RM list and keeps the RM filters (BR27)", () => {
+    const { result } = renderHook(() => useItemListState("rm"));
+
+    result.current.applyFilters({ unit_id: 2, plan_purchase: true, size: 30, gender: "WOMEN" });
+
+    expect(nextSearchOf({ size: 30, gender: "WOMEN", plan_purchase: true, page: 2 })).toEqual({ page: 1, unit_id: 2 });
+  });
+});
+
+describe("filterCount, the count on the Filter button (BR1)", () => {
+  it("counts the active FG filters and not the search text (BR1)", () => {
+    state.search = { search: "gor", category_id: "1", gender: "WOMEN" };
+    const { result } = renderHook(() => useItemListState("fg"));
+
+    expect(result.current.filterCount).toBe(2);
+  });
+
+  it("counts an Others value of false as an active filter (BR1)", () => {
+    state.search = { is_others: "false" };
+    const { result } = renderHook(() => useItemListState("rm"));
+
+    expect(result.current.filterCount).toBe(1);
+  });
+
+  it("counts no RM filter for an FG-only value in the URL (BR27)", () => {
+    state.search = { gender: "WOMEN", size: "30" };
+    const { result } = renderHook(() => useItemListState("rm"));
+
+    expect(result.current.filterCount).toBe(0);
+  });
+});
