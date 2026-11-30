@@ -390,3 +390,8 @@ Historical menu search review replies and ledger rows retain their original iden
 | L360 | 2026-11-30 | process | When a design restates an existing rule, quote its path:line and check the polarity of each condition before the review. | design, existing rule, polarity, safety stock, fgForecastActive, module docs, review | active |
 | L361 | 2026-11-30 | backend | A test file that writes a singleton row saves it first and restores it after its tests. | forecast_settings, singleton, preload, serial run, test isolation, restore, afterAll | active |
 | L362 | 2026-11-30 | backend | Do not use mock.module in apps/api tests; it leaks into later files of the run. | bun test, mock.module, leak, serial run, test isolation, BullMQ queue test | active |
+| L363 | 2026-11-30 | process | Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound. | timeout, limit, copy, neighbor, transaction, design | active |
+| L364 | 2026-11-30 | process | Plan one held-lock race test for each write path that takes a mode gate, not one per feature. | race, held-lock, FOR | active |
+| L365 | 2026-11-30 | frontend | When a flag hides a form field, submit its loaded value, not the current form value. | hidden | active |
+| L366 | 2026-11-30 | backend | Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches. | redis, transaction, progress, status, lock, worker, import | active |
+| L367 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |
