@@ -91,6 +91,9 @@ function toLine(row: LineWithComponent): ResponseProductionRecipeLineDTO {
     };
 }
 
+/** A `contains` pattern for ILIKE: the LIKE wildcards of the text match themselves (bound, D04). */
+export const containsPattern = (text: string): string => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+
 // The filter of the list, as SQL. Every value is bound; the sort key comes from a closed set (D04, D05).
 function listConditions(query: RecipeListQuery): Prisma.Sql[] {
     const conditions: Prisma.Sql[] = [
@@ -108,7 +111,7 @@ function listConditions(query: RecipeListQuery): Prisma.Sql[] {
     }
     if (query.search) {
         // BR13: the FG SKU or name, or a component SKU or name. LIKE wildcards in the search text match themselves.
-        const pattern = `%${query.search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+        const pattern = containsPattern(query.search);
         conditions.push(Prisma.sql`(
             i.sku ILIKE ${pattern} OR i.name ILIKE ${pattern}
             OR EXISTS (

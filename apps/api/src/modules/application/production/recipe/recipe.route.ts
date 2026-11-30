@@ -10,11 +10,13 @@ import {
     deleteRecipeHandler,
     getRecipeHandler,
     listRecipesHandler,
+    lookupComponentsHandler,
     saveRecipeHandler,
 } from "./recipe.controller.js";
 import {
     ParamProductionRecipeSchema,
     QueryProductionRecipeComponentSchema,
+    QueryProductionRecipeLookupSchema,
     QueryProductionRecipeSchema,
     RequestSaveProductionRecipeSchema,
 } from "./recipe.schema.js";
@@ -30,6 +32,13 @@ recipeRoute.get("/",
     requirePerm(recipe.recipeRead),
     validate("query", QueryProductionRecipeSchema),
     listRecipesHandler,
+);
+
+// BR6, BR12: the component lookup of the sheet needs the write key (the sheet saves the recipe).
+recipeRoute.get("/lookup/components",
+    requirePerm(recipe.recipeWrite),
+    validate("query", QueryProductionRecipeLookupSchema),
+    lookupComponentsHandler,
 );
 
 recipeRoute.get("/components/:item_id",

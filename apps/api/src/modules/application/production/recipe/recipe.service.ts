@@ -11,6 +11,7 @@ import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../lib/locks.j
 import { countRecipeLines, deleteRecipeOfItem } from "../../../../lib/recipe-usage.js";
 import { readComponentDetail, type ComponentReadAccess } from "./recipe-component.shared.js";
 import { resolvePeriod, type PeriodQuery } from "./recipe-history.shared.js";
+import { findRecipeComponents, type RecipeLookupQuery, type RecipeLookupResult } from "./recipe-lookup.shared.js";
 import { listRecipeItems, readRecipeDetail, type RecipeListQuery } from "./recipe-read.shared.js";
 import { findRecipeLoop, recipeLoopError } from "./recipe-loop.shared.js";
 import {
@@ -99,4 +100,9 @@ export async function getComponentRecipe(
         if (!detail) throw new NotFoundError("Item tidak ditemukan", "ITEM_NOT_FOUND");
         return detail;
     }, READ_OPTIONS);
+}
+
+/** GET lookup: the eligible components of the recipe sheet, one page (BR6, BR12). One statement, no transaction. */
+export async function lookupRecipeComponents(query: RecipeLookupQuery): Promise<RecipeLookupResult> {
+    return findRecipeComponents(prisma, query);
 }

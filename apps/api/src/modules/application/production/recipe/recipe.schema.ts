@@ -2,6 +2,7 @@
 export {
     ParamProductionRecipeSchema,
     QueryProductionRecipeComponentSchema,
+    QueryProductionRecipeLookupSchema,
     QueryProductionRecipeSchema,
     RequestSaveProductionRecipeSchema,
     ResponseProductionRecipeDeleteSchema,

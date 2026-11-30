@@ -6,10 +6,18 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { ComponentReadAccess } from "./recipe-component.shared.js";
+import type { RecipeLookupQuery } from "./recipe-lookup.shared.js";
 import type { PeriodQuery } from "./recipe-history.shared.js";
 import type { RecipeListQuery } from "./recipe-read.shared.js";
 import { describeRecipeDelete, describeRecipeSave } from "./recipe-log.shared.js";
-import { deleteProductionRecipe, getComponentRecipe, getProductionRecipe, listProductionRecipes, saveProductionRecipe } from "./recipe.service.js";
+import {
+    deleteProductionRecipe,
+    getComponentRecipe,
+    getProductionRecipe,
+    listProductionRecipes,
+    lookupRecipeComponents,
+    saveProductionRecipe,
+} from "./recipe.service.js";
 
 // Every write answers through sendSuccess and writes one activity row after the commit (BR24).
 
@@ -46,6 +54,13 @@ export async function componentRecipeHandler(c: Context): Promise<Response> {
     const { item_id } = getValidated<ParamProductionRecipeDTO>(c, "param");
     const query = getValidated<PeriodQuery>(c, "query");
     return sendSuccess(c, await getComponentRecipe(item_id, query, componentReadAccess(c)));
+}
+
+// BR6: the component combobox of the recipe sheet answers the page and its total (api.md → Response bodies).
+export async function lookupComponentsHandler(c: Context): Promise<Response> {
+    const query = getValidated<RecipeLookupQuery>(c, "query");
+    const { items, total } = await lookupRecipeComponents(query);
+    return sendSuccess(c, { items, total, page: query.page, take: query.take });
 }
 
 // BR28, BR8: the commercial block follows the read keys of the actor. The service applies them per item type.
