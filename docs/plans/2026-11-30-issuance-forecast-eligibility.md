@@ -327,3 +327,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | self-review QA | T26 | claude:claude-opus-5-5 | b1cb24177 | `docs/qa/README.md` checklist | pass | every AC1–AC42 has a BB row or a cited test; every BR1–BR14 a WB row; findings Q1–Q4 fixed |
 | sign-off | T27 | user (Mikael Aditya N) | b1cb24177 | black box sign-off (solo) | ya | 2026-11-30 |
 | lessons | close-out | claude:claude-opus-5-5 | – | `lessons.ts check` | ok | L349–L355 (mode gate FOR SHARE, hidden RBAC scope, queued route status, reviewer no git, existing rule polarity, singleton restore, mock.module leak); no lesson for executor speed (user roster choice) |
+| finish | PR | claude:claude-opus-5-5 | e412c5e51 | `git push -u origin bugfix/issuance-forecast-eligibility`; `gh.ts pr create --draft` | 0 | draft PR #609 to `main`; `pr checks`: no check runs (draft, CI pending); readiness Ready for PR |
