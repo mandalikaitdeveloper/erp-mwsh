@@ -116,9 +116,9 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-30-issuance-mode.md` (black box AC1–AC40, white box BR1–BR13)
 - Browser QA (FQ06): `yes` (user, start bundle 2026-11-30; Orca browser, split pane)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `093f0e29b`
+- Fork SHA (track worktrees start here): `093f0e29b`
+- Base commit: `b0c789a3a`
 - Environment per track:
   - contract: feature worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/FIX-BUG-Issuance-Forecast-Settings`; no database (shared tests and type checks only)
   - be: worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/issmode-be`; dev DB `flamboyan_issmode_be`; test DB `flamboyan_issmode_be_test`; test Redis `localhost:6380` index 15 (`REDIS_PORT=6380`, `REDIS_DB=15` in `.env.test`; index empty, 2026-11-30); no API or Vite server
@@ -261,3 +261,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | smoke | O3 | opencode:9inf/deepseek-v4.1-flash-1017 (OpenCode 2.4.2, orca) | – | worker probe (`ctx_c8333e231b38`) | pass | commits a3723999d, b2bcea2b7; same checks; file gone |
 | smoke | O3 | codex:gpt-6-luna (Codex 0.172.0, cli reviewer) | – | existing row `transports.md` §4 2026-11-25 | pass (reused: same CLI version) | `codex exec -s read-only`; slices of at most 5 files (memory: Orca codex reviews stall) |
 | smoke | O3 | antigravity:gemini-4-neon-high (AGY 1.5.20, cli reviewer, fallback) | – | reviewer probe `--mode plan --sandbox` | pass | `write_file` auto-denied, no file, exit 0 |
+| contract | T4 | claude:claude-sonnet-5-5 (orca `ctx_ba71de2bb07c`) | b0c789a3a → 093f0e29b | `bun test src/forecast/rm src/auth` (RED, then GREEN); `packages/shared gate`; `check:parity`; turbo typecheck api+web | 0 (RED 1 by design) | gate 2087 pass; orchestrator rerun: 57 pass, 0 fail; tests assert values |
+| hand-off | T6 | claude:claude-opus-5-5 | 093f0e29b | contract SHA recorded | – | next BE (`issmode-be`), FE (`issmode-fe`) |
