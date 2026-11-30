@@ -166,6 +166,18 @@ describe("SalesAnalyticsPage", () => {
         expect(mocks.exportCsv.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
     });
 
+    it("shows Print PDF Terpilih in the Aksi menu and prints only the selected FG rows (BR4)", async () => {
+        setup({ list: twoRows() });
+
+        selectRow();
+        fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+        expect(await screen.findByRole("menuitem", { name: "CSV Terpilih" })).toBeTruthy();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Print PDF Terpilih" }));
+
+        expect(mocks.printPdf.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
+        expect(mocks.exportCsv.mock.calls).toEqual([]);
+    });
+
     it("hides the report actions and the Aksi menu from a user without forecast:read", () => {
         setup({ list: twoRows(), permissions: [] });
         selectRow();
