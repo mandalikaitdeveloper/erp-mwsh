@@ -183,8 +183,13 @@ threshold unless a row says otherwise.
 - QA report: `docs/qa/2026-11-30-forecast-model-switch-margin.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `23d09a2a4` (approved plan commit)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+  Postgres `127.0.0.1:55440` (Docker `erp-pos-demo-postgres-1`, user `erp`); Redis test `127.0.0.1:6380` (Docker `erp-test-redis`, no persistence).
+  - contract (this worktree `sevengill`): dev `flamboyan_msm_contract` (`REDIS_DB` 11), test `flamboyan_msm_contract_test` (`REDIS_DB` 13); no API or Vite port.
+  - be (`msm-be` worktree, after the contract SHA): dev `flamboyan_msm_be` (`REDIS_DB` 12), test `flamboyan_msm_be_test` (`REDIS_DB` 14); no API or Vite port.
+  - fe (`msm-fe` worktree): Vitest only; no database and no Redis.
+  - O7 full suite: the orchestrator reuses the `be` slot after the track settles; the parallel run uses `REDIS_DB` 1–4 on 6380.
 
 ## Ledger
 
@@ -202,3 +207,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r2 | codex:gpt-6.1-sol (high, orca) | `473bd41d2` | Orca worker `ctx_5cb417e0d67c`; clean before and after | REVISE, 1 medium open → fixed in `abea4e4fa` | `docs/reviews/2026-11-30-forecast-model-switch-margin-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6.1-sol (high, orca) | `abea4e4fa` | Orca worker `ctx_5ca3680fbd18`; clean before and after | APPROVED, 0 open | `docs/reviews/2026-11-30-forecast-model-switch-margin-plan-r3.md` |
 | start-bundle | – | user | `3b8654f27` | start bundle: docs + plan + mode + golden G1–G14 | approved; mode 1; golden approver kujangga | this plan → Execution Context |
+| readiness | O3 | claude:opus (orca, Claude Code 2.1.332, Orca 1.4.283) | `23d09a2a4` | worker probe in `msm-probe-opus` (throwaway branch) | pass: file, bun 1.4.5, pg_isready 55440, Redis 6380 PONG, two commits, `worker_done`; worktree removed | Orca `ctx_d77242ec2d11` |
+| readiness | O3 | claude:sonnet (orca, Claude Code 2.1.332, Orca 1.4.283) | `23d09a2a4` | worker probe in `msm-probe-sonnet` (throwaway branch) | pass: same steps; worktree removed | Orca `ctx_e4809d197c03` |
+| readiness | O3 | antigravity:gemini-4-neon-high (orca, AGY 1.5.20) | `23d09a2a4` | read-only reviewer probe in `msm-review` | pass: `worker_done` with verdict line; `git status` empty before and after | Orca `ctx_cbd10a4f67ff` |
+| readiness | O3 | codex:gpt-6.1-sol (orca, Codex 0.172.0) | – | used for DESIGN r1–r4 and PLAN r1–r3 | pass: every round returned a parsable verdict; review worktree clean | review files |
+| readiness | O3 | orchestrator | `23d09a2a4` | Docker Redis `erp-test-redis` on 6380 started (user approved); 4 track databases created from `template0` with locale C (the container's `template1` has an unknown collation version); contract env written; `migrate deploy` on both contract databases; `prisma generate`; `apps/api` build; scoped tests 39 pass | pass | this plan → Environment per track |
