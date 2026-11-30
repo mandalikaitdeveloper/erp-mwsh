@@ -213,18 +213,19 @@ The user confirms these with the plan. Each one is a derived choice that no user
 
 ## Execution Context
 
-- Execution mode: `PENDING` (asked in the start bundle)
+- Plan approved: 2026-11-30, Mikael (start bundle: docs, plan, and the 8 derived choices 1–8 of "Open for the start bundle")
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
 - Start condition: the contract lock (T4) waits until `feature/item-ui-revisions` merges into `staging`; then `feature/item-stock` rebases on `staging` (same as the recipe plan). The `be` tasks that do not touch the shared UI components may start after the lock; the `fe` tasks T19 to T21 need the rebased components (N13)
 - Transport: `orca`
 - Orchestrator: `claude:opus` (the coordinating session, Orca chat)
 - Doc author: `claude:sonnet` (Orca worker)
 - Doc reviewer: `codex:gpt-6-luna` effort high
 - Main executor: n/a (team mode: contract and be are separate fields)
-- Parallel executors: `be = PENDING; fe = PENDING`
-- Per-position fields: `SA executor = claude:sonnet (doc author, T1 done); Contract executor = PENDING; be run shape = PENDING; fe run shape = PENDING; Code reviewer (branch) = PENDING; QA final reviewer = PENDING`
-- Code reviewer: `PENDING`
-- Review cap: `PENDING`
-- Finish: `PENDING`
+- Parallel executors: `be = claude:haiku; fe = claude:haiku` (user, start bundle 2026-11-30; risk: Haiku FE history in `roster.md` §2; the orchestrator reads every test file and reruns the fe gate)
+- Per-position fields: `SA executor = claude:sonnet (doc author, T1 done); Contract executor = claude:sonnet; be run shape = parallel with fe (one Orca worker per track, own worktree); fe run shape = parallel with be; Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = PENDING (asked at the QA phase start)`
+- Code reviewer: `codex:gpt-6-luna` effort medium, slices of at most 5 files; fallback `agy:gemini-4-neon-high`
+- Review cap: 5 per stage (Full)
+- Finish: push + draft PR + CI check
 - GitHub tracking: yes
 - Team mode: team (`docs/team.md`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
@@ -232,7 +233,12 @@ The user confirms these with the plan. Each one is a derived choice that no user
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track: `PENDING` (orchestrator O3). Smoke tests 2026-11-30 (Claude 2.1.326, Codex 0.172.0, AGY 1.5.20, Orca 1.4.282): orca worker `claude:sonnet` PASS, `claude:haiku` PASS; orca reviewer `codex:gpt-6-luna` high PASS; agy `gemini-4-neon-high` PASS. Proposal for the start bundle: this machine has no free index on Redis 6379; the recipe job uses a dedicated Redis on 6382 indexes 1–4 (`redis-server --port 6382 --save '' --appendonly no --daemonize yes`); this job takes 6382 indexes 5–8: contract dev 5 and test 6, be dev 7 and test 8; fe has no database. Databases `flamboyan_stock_contract`, `flamboyan_stock_contract_test`, `flamboyan_stock_be`, `flamboyan_stock_be_test`. Ports: contract API 3120, be API 3121, Vite 3122. The full parallel suite still uses the test Redis on 6380 (ADR 0011)
+- Environment per track (O3, 2026-11-30; one runner per pair, flow §6.4):
+  - contract (feature worktree `item-stock`): dev DB `flamboyan_stock_contract`, test DB `flamboyan_stock_contract_test`, Redis `127.0.0.1:6382` index 5 (dev) and 6 (test), API port 3120. `.env` and `.env.test` written; both DBs migrated to the base.
+  - be (worktree `item-stock-be`, created at fan-out): dev DB `flamboyan_stock_be`, test DB `flamboyan_stock_be_test`, Redis `127.0.0.1:6382` index 7 (dev) and 8 (test), API port 3121.
+  - fe (worktree `item-stock-fe`): no database, no Redis (Vitest only); Vite port 3122; a browser check uses the be API on 3121.
+  - Deviation from flow §6.4: the dedicated pipeline Redis on 6382 (the user chose it for the recipe job on 2026-11-30; every index of 6379 holds data). The recipe job uses indexes 1–4 of it.
+  Smoke tests 2026-11-30 (Claude 2.1.326, Codex 0.172.0, AGY 1.5.20, Orca 1.4.282): orca worker `claude:sonnet` PASS, `claude:haiku` PASS; orca reviewer `codex:gpt-6-luna` high PASS; agy `gemini-4-neon-high` PASS. Proposal for the start bundle: this machine has no free index on Redis 6379; the recipe job uses a dedicated Redis on 6382 indexes 1–4 (`redis-server --port 6382 --save '' --appendonly no --daemonize yes`); this job takes 6382 indexes 5–8: contract dev 5 and test 6, be dev 7 and test 8; fe has no database. Databases `flamboyan_stock_contract`, `flamboyan_stock_contract_test`, `flamboyan_stock_be`, `flamboyan_stock_be_test`. Ports: contract API 3120, be API 3121, Vite 3122. The full parallel suite still uses the test Redis on 6380 (ADR 0011)
 
 ## Ownership
 
@@ -252,7 +258,7 @@ Item files appear in two code tracks by file, not by path: `be` owns `apps/api/s
 
 - Milestone: #54
 - Phase issues: SA #595 (closed), ARC #596, BE #597, FE #598, QA #599
-- Track issues: `PENDING` (created at plan approval)
+- Track issues: contract #605, be #606, fe #607, docs #608
 - Branch cleanup: ask after merge (repo auto-delete is off; memory note)
 
 ## Ledger
@@ -282,3 +288,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | smoke | – | orchestrator | – | same versions: agy `gemini-4-neon-high` | pass | probe reviewer ran |
 | self-review SA | – | claude:sonnet (Orca worker, SA = Mikael) | 6fa46c6bb | feature-design step 6 part A (README → Ready, SA hand-off note) | pass | every user answer is in Clarifications, no invented rule, every AC testable, every screen has its Elements table, the permission matrix has no empty cell |
 | self-review ARC | – | claude:sonnet (Orca worker, ARC = Mikael) | 0a327e14e | feature-design step 6 part B, then the feature-plan checklist | pass | Part B: keys, delete strategy, contract compatibility, lock per check (L233), SOP rows (README → ARC design check). Plan: every task has Owner, REQUIRED SKILL, Rules, and Verification; groups in hand-off order with a `self-review` and a `hand-off` row; every S7a BR, AC, and AB is in the Coverage map; no `fe` task before T6; no path in two tracks (ownership grep, L228); each cross-job file is in "Cross-job merge points"; the `Execution Context` holds only roster answers and `PENDING` |
+| review PLAN r1 | – | codex:gpt-6-luna high (Orca, 2 slices) | aceab95f9 → 13fd46ef6 | prompt-review PLAN | REVISE | A APPROVED; B 1 medium accepted (AC63 clause): [r1](../reviews/2026-11-30-item-stock-s7a-plan-r1.md)
+| fix PLAN r1 | – | claude:sonnet (Orca worker) | 13fd46ef6 → e6dab84a0 | T9, T19–T22 Verification split per L268 | pass | commit e6dab84a0
+| review PLAN r2 | – | codex:gpt-6-luna high (Orca) | e6dab84a0 → 7c10a33e9 | prompt-review PLAN delta | APPROVED | [r2](../reviews/2026-11-30-item-stock-s7a-plan-r2.md)
+| start bundle | – | user (Mikael) | 7c10a33e9 | flow §5 start bundle | approved | mode 1; contract sonnet, be haiku, fe haiku, be ‖ fe; luna medium + agy fallback, cap 5; push + draft PR; 8 derived choices accepted; wait for item-ui-revisions merge; track issues #605–#608
+| O3 readiness | – | orchestrator | 7c10a33e9 | createdb ×4; Redis 6382 indexes 5–8 empty; contract .env/.env.test; migrate deploy dev+test; prisma generate | pass | Environment per track |
