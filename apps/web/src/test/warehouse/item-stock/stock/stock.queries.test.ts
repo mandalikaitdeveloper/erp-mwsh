@@ -44,7 +44,7 @@ describe("item stock query keys", () => {
     it("runs the list through the service with the type and the query", async () => {
         vi.mocked(stockService.list).mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, locations: [], period_month: "2026-11" });
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        await client.fetchQuery(itemStockQueries.list("acc-a", "rm", { ...query, location_slug: "gfg-sby" }));
+        await client.query(itemStockQueries.list("acc-a", "rm", { ...query, location_slug: "gfg-sby" }));
         expect(stockService.list).toHaveBeenCalledWith("rm", { ...query, location_slug: "gfg-sby" });
     });
 });
