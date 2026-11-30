@@ -43,11 +43,14 @@ export const itemStockAdjustFormSchemas = { fg: ItemStockAdjustFgFormSchema, rm:
 
 export type ItemStockAdjustFormValues = z.input<typeof ItemStockAdjustRmFormSchema>;
 
+// The adjust body without its key: the payload of the outcome layer. The layer owns the key (FS10, FS12).
+type WithoutIdempotencyKey<T> = T extends unknown ? Omit<T, "idempotency_key"> : never;
+export type ItemStockAdjustCommand =
+    | WithoutIdempotencyKey<RequestAdjustItemStockFgDTO>
+    | WithoutIdempotencyKey<RequestAdjustItemStockRmDTO>;
+
 // Sends exactly the wire fields. There is no stock_condition: the server posts GOOD (BR2).
-export function toItemStockAdjustRequest(
-    values: ItemStockAdjustFormValues,
-    idempotencyKey: string,
-): RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO {
+export function toItemStockAdjustCommand(values: ItemStockAdjustFormValues): ItemStockAdjustCommand {
     return {
         item_id: values.item_id,
         location_slug: values.location_slug,
@@ -55,6 +58,12 @@ export function toItemStockAdjustRequest(
         mode: values.mode,
         qty: parseQtyText(values.qty),
         reason: values.reason,
-        idempotency_key: idempotencyKey,
     };
+}
+
+export function toItemStockAdjustRequest(
+    values: ItemStockAdjustFormValues,
+    idempotencyKey: string,
+): RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO {
+    return { ...toItemStockAdjustCommand(values), idempotency_key: idempotencyKey };
 }

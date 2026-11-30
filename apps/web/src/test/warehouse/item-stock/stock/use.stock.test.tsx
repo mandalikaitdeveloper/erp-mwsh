@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 
@@ -23,18 +23,24 @@ vi.mock("@/lib/utils/table-report", async (importOriginal) => ({
 }));
 
 import * as service from "@/features/warehouse/item-stock/stock/stock.service";
-import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { itemStockQueries } from "@/features/warehouse/item-stock/stock/stock.queries";
 import {
     useActionItemStockReport,
     useActionItemStockSummaryReport,
     useFormItemStockAdjust,
     useItemStockList,
     useItemStockTableState,
+    type ItemStockAdjustTarget,
 } from "@/features/warehouse/item-stock/stock/use.stock";
 import { REPORT_RATE_LIMIT_MESSAGE } from "@/features/warehouse/item-stock/stock/stock-report";
-import { toItemStockAdjustRequest, type ItemStockAdjustFormValues } from "@/features/warehouse/item-stock/stock/stock.schema";
+import {
+    toItemStockAdjustCommand,
+    type ItemStockAdjustCommand,
+    type ItemStockAdjustFormValues,
+} from "@/features/warehouse/item-stock/stock/stock.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import { ApiClientError } from "@/lib/api";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";
@@ -113,22 +119,141 @@ describe("item stock list READ", () => {
     });
 });
 
-// The key policy (one key per payload, FS10) is tested with the Adjust panel: stock-adjust-panel.test.tsx.
-describe("item stock adjust WRITE", () => {
-    it("sends the body it gets, treats a replay answer (200, replayed true) as a success, and invalidates the item stock keys", async () => {
-        const { store, client, Wrapper } = setup();
-        store.set(currentUserAtom, user("u1", [FG_READ]));
-        const spy = vi.spyOn(client, "invalidateQueries");
-        vi.mocked(service.adjust).mockResolvedValue(adjustAnswer(true));
-        const hook = renderHook(() => useFormItemStockAdjust("fg"), { wrapper: Wrapper });
-        const body = toItemStockAdjustRequest(formValues, "00000000-0000-4000-8000-0000000000aa");
-        let answer: Awaited<ReturnType<typeof hook.result.current.mutateAsync>> | undefined;
-        await act(async () => {
-            answer = await hook.result.current.mutateAsync(body);
-        });
-        expect(vi.mocked(service.adjust).mock.calls).toEqual([["fg", body]]);
-        expect(answer?.replayed).toBe(true);
-        expect(spy).toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
+// The adjust write runs on the shared outcome layer (ADR 0015, FQ08). The list screen owns the attempt slot; these tests
+// own one the same way. The service mock sees the body, the key, and the identity guard of each send.
+const ROW_KEY = `fg:${ITEM_ID}`;
+const command: ItemStockAdjustCommand = toItemStockAdjustCommand(formValues);
+const emptyList = { items: [], total: 0, page: 1, take: 25, locations: [], period_month: "2026-11" };
+const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("fetch failed"));
+
+function setupAdjust(onRefreshResult?: (fresh: boolean) => void) {
+    const { store, client, Wrapper } = setup();
+    store.set(currentUserAtom, user("u1", [FG_READ]));
+    const hook = renderHook(() => {
+        const slot = useCommandAttemptSlot<ItemStockAdjustCommand, string | null, ItemStockAdjustTarget>();
+        const outcome = useFormItemStockAdjust("fg", { slot, rowKey: ROW_KEY, sku: "GOR-30", onRefreshResult });
+        return { slot, outcome };
+    }, { wrapper: Wrapper });
+    return { store, client, hook };
+}
+type AdjustHook = ReturnType<typeof setupAdjust>["hook"];
+
+/** One send of the outcome layer. It returns the error that the send raised, or null: the slot keeps a refusal too. */
+async function sendOf(hook: AdjustHook, action: "submit" | "resend"): Promise<unknown> {
+    let error: unknown = null;
+    await act(async () => {
+        const { outcome } = hook.result.current;
+        await (action === "submit" ? outcome.submit(command) : outcome.resend()).catch((caught: unknown) => { error = caught; });
+    });
+    return error;
+}
+
+describe("item stock adjust WRITE: the outcome layer (FS12, FQ08)", () => {
+    it("a confirmed rejection is a failure, never an uncertain state", async () => {
+        vi.mocked(service.adjust).mockRejectedValueOnce(new ApiClientError(400, "Saldo kurang", { code: "STOCK_INSUFFICIENT" }));
+        const { hook } = setupAdjust();
+        expect(await sendOf(hook, "submit")).toBeInstanceOf(ApiClientError);
+        expect(hook.result.current.outcome.status).toBe("failure");
+        expect(hook.result.current.outcome.canResend).toBe(false);
+    });
+
+    it("a lost answer stays uncertain; the resend sends the same key and body, gets the replay, and clears the slot", async () => {
+        vi.mocked(service.adjust).mockRejectedValueOnce(lostAnswer()).mockResolvedValueOnce(adjustAnswer(true));
+        const { hook } = setupAdjust();
+        await sendOf(hook, "submit");
+        expect(hook.result.current.outcome.status).toBe("uncertain");
+        expect(hook.result.current.outcome.canResend).toBe(true);
+
+        expect(await sendOf(hook, "resend")).toBeNull();
+        const calls = vi.mocked(service.adjust).mock.calls;
+        expect(calls).toHaveLength(2);
+        expect(calls[1]).toEqual(["fg", calls[0][1], expect.any(Function)]);
+        expect(calls[1][1]).toMatchObject({ item_id: ITEM_ID, qty: 3, idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+        expect(hook.result.current.outcome.status).toBe("success");
+        expect(hook.result.current.slot.attempt).toBeNull();
+    });
+
+    it.each([
+        ["429 RATE_LIMITED", new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" })],
+        ["generic 422 VALIDATION_ERROR", new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" })],
+        ["409 IDEMPOTENCY_CONFLICT", new ApiClientError(409, "Kunci idempotensi sudah dipakai", { code: "IDEMPOTENCY_CONFLICT" })],
+        ["401 without a session", new ApiClientError(401, "Sesi habis", { code: "UNAUTHORIZED" })],
+    ])("a resend refused before the replay check (%s) keeps the uncertain state and the key", async (_name, refused) => {
+        vi.mocked(service.adjust).mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(refused);
+        const { hook } = setupAdjust();
+        await sendOf(hook, "submit");
+        const key = vi.mocked(service.adjust).mock.calls[0][1].idempotency_key;
+
+        await sendOf(hook, "resend");
+        expect(hook.result.current.outcome.status).toBe("uncertain");
+        expect(hook.result.current.outcome.canResend).toBe(refused.status === 401 ? false : true);
+        expect(hook.result.current.slot.attempt?.key).toBe(key);
+    });
+
+    it("a resend refused by a code the service raises after the replay check is a confirmed failure", async () => {
+        vi.mocked(service.adjust)
+            .mockRejectedValueOnce(lostAnswer())
+            .mockRejectedValueOnce(new ApiClientError(400, "Saldo kurang", { code: "STOCK_INSUFFICIENT" }));
+        const { hook } = setupAdjust();
+        await sendOf(hook, "submit");
+        await sendOf(hook, "resend");
+        expect(hook.result.current.outcome.postReplayRejection?.error).toBeInstanceOf(ApiClientError);
+        expect(hook.result.current.outcome.canResend).toBe(false);
+    });
+
+    it("an identity change before the resend sends no request", async () => {
+        vi.mocked(service.adjust).mockRejectedValueOnce(lostAnswer());
+        const { store, hook } = setupAdjust();
+        await sendOf(hook, "submit");
+        act(() => { store.set(currentUserAtom, user("u2", [FG_READ])); });
+        expect(hook.result.current.outcome.canResend).toBe(false);
+
+        await sendOf(hook, "resend");
+        expect(vi.mocked(service.adjust)).toHaveBeenCalledTimes(1);
+        expect(hook.result.current.slot.attempt).toBeNull();
+    });
+
+    it("an offline resend that meets another identity when the network returns sends no request", async () => {
+        vi.mocked(service.adjust).mockRejectedValueOnce(lostAnswer());
+        const { store, hook } = setupAdjust();
+        await sendOf(hook, "submit");
+        onlineManager.setOnline(false);
+        try {
+            await act(async () => { void hook.result.current.outcome.resend().catch(() => undefined); });
+            act(() => { store.set(currentUserAtom, user("u2", [FG_READ])); });
+            act(() => { onlineManager.setOnline(true); });
+            await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        } finally {
+            onlineManager.setOnline(true);
+        }
+        expect(vi.mocked(service.adjust)).toHaveBeenCalledTimes(1);
+    });
+
+    it("a saved adjust refreshes the cached item stock reads after the commit, and reports the refresh as fresh", async () => {
+        const onRefreshResult = vi.fn();
+        const { client, hook } = setupAdjust(onRefreshResult);
+        vi.mocked(service.list).mockResolvedValue(emptyList);
+        await client.fetchQuery(itemStockQueries.list("u1", "fg", query));
+        vi.mocked(service.adjust).mockResolvedValue(adjustAnswer(false));
+
+        expect(await sendOf(hook, "submit")).toBeNull();
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(true));
+        expect(vi.mocked(service.list)).toHaveBeenCalledTimes(2);
+        expect(hook.result.current.outcome.status).toBe("success");
+    });
+
+    it("a refresh that fails after a saved adjust keeps the success and reports a stale read, not an error", async () => {
+        const onRefreshResult = vi.fn();
+        const { client, hook } = setupAdjust(onRefreshResult);
+        vi.mocked(service.list).mockResolvedValueOnce(emptyList).mockRejectedValue(new ApiClientError(500, "Gagal", null));
+        await client.fetchQuery(itemStockQueries.list("u1", "fg", query));
+        vi.mocked(service.adjust).mockResolvedValue(adjustAnswer(false));
+
+        expect(await sendOf(hook, "submit")).toBeNull();
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
+        expect(hook.result.current.outcome.status).toBe("refresh-failed");
+        expect(hook.result.current.outcome.error).toBeNull();
+        expect(hook.result.current.slot.attempt).toBeNull();
     });
 });
 

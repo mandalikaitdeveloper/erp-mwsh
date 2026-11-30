@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
+import type { ItemStockAdjustCommand } from "../stock.schema";
+import { useItemStockReload, type ItemStockAdjustTarget } from "../use.stock";
 import { StockAdjustPanel } from "./stock-adjust-panel";
-import type { AdjustAttempt } from "./stock-adjust-form";
 import { StockDaftar } from "./stock-daftar";
 import { StockRingkasan } from "./stock-ringkasan";
-import { ITEM_STOCK_TABS, stockTitleOf, type ItemStockSearch } from "../stock-state";
+import { ITEM_STOCK_TABS, itemStockObjectOf, stockTitleOf, type ItemStockSearch } from "../stock-state";
 
 export interface StockListScreenProps {
     type: ItemStockType;
@@ -17,31 +20,53 @@ export interface StockListScreenProps {
     onSearchChange: (patch: Partial<ItemStockSearch>) => void;
 }
 
-/** The key of a row's lost answer: one per type and item. */
-function lostKeyOf(type: ItemStockType, row: ResponseItemStockItemDTO): string {
-    return `${type}:${row.item_id}`;
-}
-
-function withoutKey(record: Record<string, AdjustAttempt>, key: string): Record<string, AdjustAttempt> {
-    return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
-}
-
 /** The item stock screen of one type: the title and the two tabs, Daftar and Ringkasan, kept in the URL (`tab`). */
 export function StockListScreen({ type, search, onSearchChange }: StockListScreenProps) {
     // The row whose Adjust panel is open. The panel is local state: it has no URL of its own (ui.md, Side panels).
     const [adjusting, setAdjusting] = useState<ResponseItemStockItemDTO | null>(null);
-    // The attempts of lost answers, per row (type and item). A reopened panel resends the same key and body (FS10, FS12).
-    const [lostAttempts, setLostAttempts] = useState<Record<string, AdjustAttempt>>({});
+    // The Adjust command of this screen, from its send start until it is confirmed. A lost answer keeps it, so a reopened
+    // panel of the same row resends the same key and body (FS10, FS12). It lives in this screen, not in the panel.
+    const slot = useCommandAttemptSlot<ItemStockAdjustCommand, string | null, ItemStockAdjustTarget>();
+    // A saved adjust whose refresh failed (DS-M07): the saved stock stays; the warning stays until "Muat Ulang" is fresh.
+    const [staleAfterSave, setStaleAfterSave] = useState(false);
+    const [reloading, setReloading] = useState(false);
+    const reload = useItemStockReload(type);
     const changeTab = (value: string) => {
         const tab = ITEM_STOCK_TABS.find((item) => item === value);
         if (tab) onSearchChange({ tab });
     };
+    const reloadAfterSave = async () => {
+        setReloading(true);
+        try {
+            setStaleAfterSave(!(await reload()));
+        } finally {
+            setReloading(false);
+        }
+    };
+    // While the panel is closed, an unconfirmed save of a row stays visible: the user checks the stock or sends it again.
+    const pending = slot.attempt;
+    const pendingNotice = pending?.phase === "uncertain" && adjusting === null;
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">{stockTitleOf(type)}</h1>
             </header>
+
+            {staleAfterSave && (
+                <MutationOutcomeNotice
+                    description={`${itemStockObjectOf(type)} tersimpan. Data terbaru gagal dimuat.`}
+                    actionLabel="Muat Ulang"
+                    onAction={() => void reloadAfterSave()}
+                    disabled={reloading}
+                />
+            )}
+            {pendingNotice && pending && (
+                <MutationOutcomeNotice
+                    title="Status penyimpanan belum pasti"
+                    description={`Adjust ${pending.target.sku} belum dipastikan. Buka Adjust item itu untuk memastikan.`}
+                />
+            )}
 
             <Tabs value={search.tab} onValueChange={changeTab}>
                 <TabsList className="h-auto justify-start gap-1 rounded-none border-b border-border bg-transparent p-0">
@@ -69,10 +94,9 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
                 <StockAdjustPanel
                     type={type}
                     row={adjusting}
+                    slot={slot}
                     onClose={() => setAdjusting(null)}
-                    lostAttempt={lostAttempts[lostKeyOf(type, adjusting)] ?? null}
-                    onLostAnswer={(attempt) => setLostAttempts((prev) => ({ ...prev, [lostKeyOf(type, adjusting)]: attempt }))}
-                    onAttemptSettled={() => setLostAttempts((prev) => withoutKey(prev, lostKeyOf(type, adjusting)))}
+                    onRefreshResult={(fresh) => setStaleAfterSave(!fresh)}
                 />
             )}
         </div>

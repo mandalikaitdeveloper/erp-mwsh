@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseItemStockItemDTO, ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { StockListScreen } from "@/features/warehouse/item-stock/stock/components/stock-list-screen";
@@ -10,6 +10,7 @@ import {
     applyStockSearchPatch,
     type ItemStockSearch,
 } from "@/features/warehouse/item-stock/stock/stock-state";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import type { ItemStockType } from "@/features/warehouse/item-stock/stock/stock.service";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiOutcomeUnknownError } from "@/lib/api";
@@ -21,14 +22,21 @@ const api = vi.hoisted(() => ({
     items: [] as ResponseItemStockItemDTO[],
     summaryItems: [] as ResponseItemStockSummaryItemDTO[],
     granted: new Set<string>(),
+    // Makes the read of the Daftar fail on its next refetch (the refresh after a saved adjust).
+    refreshFails: false,
 }));
 
 const hooks = vi.hoisted(() => ({
     useItemStockList: vi.fn(),
     useItemStockSummary: vi.fn(),
     useItemStockLocations: vi.fn(),
-    useFormItemStockAdjust: vi.fn(),
-    adjustMutate: vi.fn(),
+}));
+
+// The Adjust write runs on the real outcome layer. Only its service call is replaced, so the list keeps the real slot.
+const service = vi.hoisted(() => ({ adjust: vi.fn() }));
+vi.mock("@/features/warehouse/item-stock/stock/stock.service", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    adjust: service.adjust,
 }));
 
 // The Adjust panel guards the close and the navigation with the router blocker (ui.md, DS-O05). Idle in these tests.
@@ -121,6 +129,21 @@ function summaryAnswer(query: { page?: number; take?: number; period_month?: str
     };
 }
 
+/**
+ * A cached read of the type that a saved adjust refreshes. Its fetch fails while `api.refreshFails` is set, so the
+ * refresh after a commit can report a stale read (FQ08). The Daftar hook is replaced, so the cache holds this read only.
+ */
+function RefreshProbe({ type }: { type: ItemStockType }) {
+    useQuery({
+        queryKey: [ITEM_STOCK_QUERY_ROOT, "probe", type, "list"],
+        queryFn: () => {
+            if (api.refreshFails) throw new Error("Gagal memuat");
+            return "ok";
+        },
+    });
+    return null;
+}
+
 /** The screen with the URL held in state. Each change writes the URL the way the route does, and reports it. */
 function Harness({ type, initial, onSearch }: {
     type: ItemStockType;
@@ -137,6 +160,7 @@ function Harness({ type, initial, onSearch }: {
     };
     return (
         <QueryClientProvider client={client}>
+            <RefreshProbe type={type} />
             <StockListScreen type={type} search={search} onSearchChange={change} />
         </QueryClientProvider>
     );
@@ -177,9 +201,10 @@ beforeEach(() => {
     api.items = [];
     api.summaryItems = [];
     api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead, PERMISSIONS.warehouse.itemStockFgWrite]);
+    api.refreshFails = false;
     hooks.useItemStockLocations.mockImplementation(() => ({ data: { locations: api.locations }, isError: false }));
-    hooks.adjustMutate.mockReset();
-    hooks.useFormItemStockAdjust.mockImplementation(() => ({ mutateAsync: hooks.adjustMutate, isPending: false }));
+    service.adjust.mockReset();
+    service.adjust.mockResolvedValue({ replayed: false });
     hooks.useItemStockList.mockImplementation((_type: ItemStockType, query: Parameters<typeof listAnswer>[0]) => ({
         data: listAnswer(query), isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
     }));
@@ -300,14 +325,15 @@ describe("Adjust after a lost answer (FS10, FS12)", () => {
     const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
     // The request schema needs a UUID item id; the fixture row id is not one.
     const NEW_01_ID = "00000000-0000-4000-8000-000000000009";
+    const NEW_02 = "NEW-02";
 
     beforeEach(() => {
         api.items = [{ ...stockRow(NEW_01, []), item_id: NEW_01_ID }];
         api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead, PERMISSIONS.warehouse.itemStockFgWrite]);
     });
 
-    function openAdjust() {
-        const row = screen.getByRole("row", { name: new RegExp(NEW_01) });
+    function openAdjust(sku = NEW_01) {
+        const row = screen.getByRole("row", { name: new RegExp(sku) });
         fireEvent.click(within(row).getByRole("button", { name: "Adjust Stok" }));
     }
 
@@ -327,9 +353,11 @@ describe("Adjust after a lost answer (FS10, FS12)", () => {
         expect(screen.queryByRole("heading", { name: "Adjust Stok FG" })).toBeNull();
     }
 
+    const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("fetch failed"));
+
     it("reopens the panel with the lost answer and resends the same key and body", async () => {
-        hooks.adjustMutate.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
-        hooks.adjustMutate.mockResolvedValueOnce({ replayed: false });
+        service.adjust.mockRejectedValueOnce(lostAnswer());
+        service.adjust.mockResolvedValueOnce({ replayed: false });
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
 
         openAdjust();
@@ -340,14 +368,14 @@ describe("Adjust after a lost answer (FS10, FS12)", () => {
         openAdjust();
         expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-        await waitFor(() => expect(hooks.adjustMutate).toHaveBeenCalledTimes(2));
-        expect(hooks.adjustMutate.mock.calls[1][0]).toEqual(hooks.adjustMutate.mock.calls[0][0]);
+        await waitFor(() => expect(service.adjust).toHaveBeenCalledTimes(2));
+        expect(service.adjust.mock.calls[1]).toEqual(["fg", service.adjust.mock.calls[0][1], expect.any(Function)]);
     });
 
     it("clears the lost answer after the resend succeeds, so the next open sends a new key", async () => {
-        hooks.adjustMutate.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
-        hooks.adjustMutate.mockResolvedValueOnce({ replayed: true });
-        hooks.adjustMutate.mockResolvedValueOnce({ replayed: false });
+        service.adjust.mockRejectedValueOnce(lostAnswer());
+        service.adjust.mockResolvedValueOnce({ replayed: true });
+        service.adjust.mockResolvedValueOnce({ replayed: false });
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
 
         openAdjust();
@@ -361,8 +389,59 @@ describe("Adjust after a lost answer (FS10, FS12)", () => {
 
         openAdjust();
         fillAndSave("2");
-        await waitFor(() => expect(hooks.adjustMutate).toHaveBeenCalledTimes(3));
-        expect(hooks.adjustMutate.mock.calls[2][0].idempotency_key).not.toBe(hooks.adjustMutate.mock.calls[0][0].idempotency_key);
+        await waitFor(() => expect(service.adjust).toHaveBeenCalledTimes(3));
+        expect(service.adjust.mock.calls[2][1].idempotency_key).not.toBe(service.adjust.mock.calls[0][1].idempotency_key);
+    });
+
+    it("shows the uncertain row as a notice on the list after the panel closes, so the save is not forgotten", async () => {
+        service.adjust.mockRejectedValueOnce(lostAnswer());
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        openAdjust();
+        fillAndSave("2");
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        await closeUncertain();
+        expect(screen.getByText(`Adjust ${NEW_01} belum dipastikan. Buka Adjust item itu untuk memastikan.`)).toBeTruthy();
+    });
+
+    it("keeps another row's Adjust read-only while the lost answer of a row is open", async () => {
+        const NEW_02_ID = "00000000-0000-4000-8000-00000000000a";
+        api.items = [{ ...stockRow(NEW_01, []), item_id: NEW_01_ID }, { ...stockRow(NEW_02, []), item_id: NEW_02_ID }];
+        service.adjust.mockRejectedValueOnce(lostAnswer());
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        openAdjust();
+        fillAndSave("2");
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        await closeUncertain();
+
+        openAdjust(NEW_02);
+        expect(await screen.findByRole("heading", { name: "Adjust Stok FG" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.getByText(`Adjust ${NEW_01} belum dipastikan. Buka Adjust item itu untuk memastikan lebih dulu.`)).toBeTruthy();
+    });
+
+    it("a saved adjust whose refresh fails keeps the saved stock, shows the stale warning, and no error toast", async () => {
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        api.refreshFails = true;
+
+        openAdjust();
+        fillAndSave("2");
+        expect(await screen.findByText("Stok FG item tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: "Adjust Stok FG" })).toBeNull();
+        expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull();
+    });
+
+    it("Muat Ulang reads the Daftar again and clears the stale warning once the read is fresh", async () => {
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        api.refreshFails = true;
+        openAdjust();
+        fillAndSave("2");
+        expect(await screen.findByText("Stok FG item tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+
+        api.refreshFails = false;
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+        await waitFor(() => expect(screen.queryByText("Stok FG item tersimpan. Data terbaru gagal dimuat.")).toBeNull());
     });
 });
 

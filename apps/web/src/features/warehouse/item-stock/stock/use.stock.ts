@@ -1,28 +1,28 @@
 import { useCallback } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue, useSetAtom } from "jotai";
+import { skipToken, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useAtomValue, useStore } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { notificationAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import type { ApiClientError } from "@/lib/api";
 import type {
     QueryItemStockDTO,
     QueryItemStockSummaryDTO,
-    RequestAdjustItemStockFgDTO,
-    RequestAdjustItemStockRmDTO,
     RequestItemStockReportDTO,
     RequestItemStockSummaryReportDTO,
     ResponseAdjustItemStockDTO,
     ResponseItemStockReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import type { CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { ITEM_STOCK_QUERY_ROOT, itemStockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";
 import type { ItemStockType } from "./stock.service";
+import type { ItemStockAdjustCommand } from "./stock.schema";
 import { withReportRateLimitText } from "./stock-report";
 
 // READ gate: the key of the type (FG or RM). The API is the authority; this only keeps the query idle (UX).
@@ -65,25 +65,79 @@ export function useItemStockTableState(
     return { patch, search: input.value, setSearch: input.setValue };
 }
 
-// 4. WRITE — adjust. The Adjust panel owns the idempotency key (FS10): this hook sends the body it gets and refreshes.
-export function useFormItemStockAdjust(type: ItemStockType) {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
+// 4. WRITE — adjust. The send runs on the shared outcome layer (ADR 0015, FS12). The list screen owns the attempt slot and
+// passes it in; the layer claims it per row, checks the identity at each send, and refreshes the reads after a commit.
+/** The row an attempt belongs to. `sku` names the item in the uncertain notice of the list. */
+export interface ItemStockAdjustTarget {
+    rowKey: string;
+    sku: string;
+}
 
-    const mutation = useMutation<ResponseAdjustItemStockDTO, ApiClientError, RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO>({
-        mutationKey: [ITEM_STOCK_QUERY_ROOT, type, "adjust"],
-        mutationFn: (body) => stockService.adjust(type, body),
-        // A replay answer (replayed: true) is a success too (BR9).
-        onSuccess: async () => {
-            setNotif({ title: type === "fg" ? "Adjust Stok FG Item" : "Adjust Stok RM Item", message: "Stok berhasil diadjust" });
-            await Promise.all([
-                qc.invalidateQueries({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" }),
-                qc.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all" }),
-            ]);
-        },
+export type ItemStockAdjustSlot = CommandAttemptSlot<ItemStockAdjustCommand, string | null, ItemStockAdjustTarget>;
+
+export interface ItemStockAdjustOptions {
+    slot: ItemStockAdjustSlot;
+    rowKey: string;
+    sku: string;
+    /** Reports the refresh after a confirmed save. `false` means the saved stock is stale (DS-M07). */
+    onRefreshResult?: (fresh: boolean) => void;
+}
+
+/**
+ * The codes that the adjust service raises after its replay check (`stock.service.ts` → `adjust`, and the ledger
+ * `lib/item-stock-ledger.ts`). A resend refused with one of them is a confirmed refusal. The replay check raises
+ * IDEMPOTENCY_CONFLICT itself. The permission check, the rate limiter, and the route validator answer before the
+ * replay check: their codes are not listed.
+ */
+export const ITEM_STOCK_ADJUST_POST_REPLAY_CODES = [
+    "STOCK_PERIOD_INVALID",
+    "STOCK_LOCATION_NOT_FOUND",
+    "STOCK_LOCATION_INVALID",
+    "STOCK_ITEM_NOT_FOUND",
+    "STOCK_QTY_INVALID",
+    "STOCK_QTY_OUT_OF_RANGE",
+    "STOCK_INSUFFICIENT",
+    "STOCK_POSTING_CONFLICT",
+] as const;
+
+/** The cached reads of the type that an adjust changes: the enabled Daftar and Ringkasan reads (not the Warehouse lookup). */
+function itemStockReadKeys(queryClient: QueryClient, type: ItemStockType): QueryKey[] {
+    return queryClient
+        .getQueryCache()
+        .findAll({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" })
+        .filter((query) => query.queryKey[2] === type && query.queryKey[3] !== "locations" && !query.isDisabled() && !query.isStatic())
+        .map((query) => query.queryKey);
+}
+
+export function useFormItemStockAdjust(type: ItemStockType, options: ItemStockAdjustOptions) {
+    const queryClient = useQueryClient();
+    const store = useStore();
+    // Subscribes to the session: a change of the identity re-renders the layer, which then drops the attempt of that identity.
+    useAtomValue(currentUserAtom);
+    const readIdentity = useCallback(() => store.get(currentUserAtom)?.id ?? null, [store]);
+    const readKeys = useCallback(() => itemStockReadKeys(queryClient, type), [queryClient, type]);
+    const onCommit = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: [ITEM_STOCK_TAB_QUERY_ROOT], type: "all", refetchType: "none" });
+    }, [queryClient]);
+
+    return useCommandOutcome<ItemStockAdjustCommand, ResponseAdjustItemStockDTO, string | null, ItemStockAdjustTarget>({
+        execute: (command, key, isCurrent) => stockService.adjust(type, { ...command, idempotency_key: key }, isCurrent),
+        readIdentity,
+        slot: options.slot,
+        target: { rowKey: options.rowKey, sku: options.sku },
+        ownsAttempt: (attempt) => attempt.target.rowKey === options.rowKey,
+        postReplayCodes: ITEM_STOCK_ADJUST_POST_REPLAY_CODES,
+        refreshQueryKeys: readKeys,
+        checkQueryKeys: readKeys,
+        onRefreshResult: options.onRefreshResult,
+        onCommit,
     });
+}
 
-    return { mutateAsync: mutation.mutateAsync, isPending: mutation.isPending };
+/** Refetches the cached reads of the type. It resolves true only when every read is fresh ("Muat Ulang"). */
+export function useItemStockReload(type: ItemStockType) {
+    const queryClient = useQueryClient();
+    return useCallback(() => refetchQueryTargetsFresh(queryClient, itemStockReadKeys(queryClient, type)), [queryClient, type]);
 }
 
 // 5. ACTION — report of Daftar (CSV and print). A 429 gets the report text (AC54), never the server text.

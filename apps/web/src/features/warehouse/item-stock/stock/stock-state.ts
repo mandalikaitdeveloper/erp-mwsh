@@ -48,6 +48,16 @@ export function stockTitleOf(type: ItemStockType): string {
     return type === "fg" ? "Stok FG Item" : "Stok RM Item";
 }
 
+/** The object name of a saved adjust in the messages (DS-W03): "Stok FG item diadjust", "Stok FG item tersimpan." */
+export function itemStockObjectOf(type: ItemStockType): string {
+    return type === "fg" ? "Stok FG item" : "Stok RM item";
+}
+
+/** The key of a row's attempt slot: one per type and item. */
+export function itemStockRowKeyOf(type: ItemStockType, itemId: string): string {
+    return `${type}:${itemId}`;
+}
+
 /** The write key of a type. The Adjust action and the Adjust panel need it; the API stays the authority (FS01). */
 export function itemStockWriteKeyOf(type: ItemStockType): PermissionKey {
     return type === "fg" ? PERMISSIONS.warehouse.itemStockFgWrite : PERMISSIONS.warehouse.itemStockRmWrite;

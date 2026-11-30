@@ -1,16 +1,27 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
-import { StockAdjustPanel } from "@/features/warehouse/item-stock/stock/components/stock-adjust-panel";
+import { notificationAtom } from "@/shared/store";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { StockAdjustPanel, type StockAdjustPanelProps } from "@/features/warehouse/item-stock/stock/components/stock-adjust-panel";
+import type { ItemStockAdjustCommand } from "@/features/warehouse/item-stock/stock/stock.schema";
+import type { ItemStockAdjustTarget } from "@/features/warehouse/item-stock/stock/use.stock";
 import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 
-// The panel reads two feature hooks. Both are replaced, so each test checks what the panel sends and shows.
+// The panel reads its write through the outcome layer; the service is replaced, so each test checks what the panel
+// sends and shows. The attempt slot is owned by a host, as the list screen owns it.
 const hooks = vi.hoisted(() => ({
-    mutateAsync: vi.fn(),
+    adjust: vi.fn(),
     locations: [] as Array<{ slug: string; name: string }>,
+    locationsLoading: false,
+    locationsError: false,
+    refetchLocations: vi.fn(),
+    blocked: false,
     granted: new Set<string>(),
 }));
 
@@ -19,14 +30,25 @@ vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: (key: string) => hooks.granted.has(key) }),
 }));
 
-vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({
-    useFormItemStockAdjust: () => ({ mutateAsync: hooks.mutateAsync, isPending: false }),
-    useItemStockLocations: () => ({ data: { locations: hooks.locations }, isLoading: false, isError: false }),
+vi.mock("@/features/warehouse/item-stock/stock/stock.service", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    adjust: hooks.adjust,
 }));
 
-// The panel guards in-app navigation with the router blocker. The blocker stays idle in these tests.
-vi.mock("@tanstack/react-router", () => ({
-    useBlocker: () => ({ status: "idle", proceed: () => undefined, reset: () => undefined }),
+vi.mock("@/features/warehouse/item-stock/stock/use.stock", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useItemStockLocations: () => ({
+        data: { locations: hooks.locations },
+        isLoading: hooks.locationsLoading,
+        isError: hooks.locationsError,
+        refetch: hooks.refetchLocations,
+    }),
+}));
+
+// The panel guards in-app navigation with the router blocker. The test sets whether the blocker holds a navigation.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useBlocker: () => ({ status: hooks.blocked ? "blocked" : "idle", proceed: () => undefined, reset: () => undefined }),
 }));
 
 // The command list of SelectForm (cmdk) needs ResizeObserver, which jsdom lacks (same stub as the other UI tests).
@@ -43,6 +65,7 @@ const SBY = { slug: "gfg-sby", name: "Gudang Surabaya" };
 const PRD = { slug: "grm-prd", name: "Gudang Produksi RM" };
 const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";
 const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
+const DISCARD_TITLE = "Buang perubahan?";
 
 // Fake clock: Asia/Jakarta is December 2026, so the month list runs from 2026-06 to 2026-12.
 const CURRENT_MONTH = "2026-12";
@@ -61,10 +84,24 @@ const FG = itemRow(ID_GOR_30, "GOR-30", "GORGEOUS 30ML");
 const RM = itemRow(ID_FO_AAA, "FO-AAA", "Fragrance AAA");
 const RM_GB2 = itemRow(ID_GB_2, "GB-2", "Botol Kaca");
 
+type HostProps = Omit<StockAdjustPanelProps, "slot">;
+
+/** The list screen owns the slot in the app. The host owns one for the panel under test. */
+function Host(props: HostProps) {
+    const slot = useCommandAttemptSlot<ItemStockAdjustCommand, string | null, ItemStockAdjustTarget>();
+    return <StockAdjustPanel {...props} slot={slot} />;
+}
+
 function renderPanel(row: ResponseItemStockItemDTO, type: "fg" | "rm") {
     const onClose = vi.fn();
-    render(<StockAdjustPanel type={type} row={row} onClose={onClose} lostAttempt={null} onLostAnswer={vi.fn()} onAttemptSettled={vi.fn()} />);
-    return { onClose };
+    const onRefreshResult = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+        <QueryClientProvider client={client}>
+            <Host type={type} row={row} onClose={onClose} onRefreshResult={onRefreshResult} />
+        </QueryClientProvider>,
+    );
+    return { onClose, onRefreshResult };
 }
 
 function trigger(id: string): HTMLElement {
@@ -95,21 +132,36 @@ function save() {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 }
 
+/** The body of one service call: the service takes (type, body, isCurrent). */
 function bodyOf(call: number) {
-    return hooks.mutateAsync.mock.calls[call]?.[0];
+    return hooks.adjust.mock.calls[call]?.[1];
 }
 
-/** Lets the pending form handlers finish before a second click or an assertion on a missing call. */
+/**
+ * Lets the pending form handlers finish before a second click or an assertion on a missing call. The wait runs inside
+ * act, so the state and the effects that a refused send sets off (the slot is freed in an effect) are flushed first.
+ */
 async function settle() {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+}
+
+/** A lost answer of the first send: the form turns uncertain. */
+function loseFirstAnswer() {
+    hooks.adjust.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
 }
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-15T03:00:00+07:00"));
-    hooks.mutateAsync.mockReset();
-    hooks.mutateAsync.mockResolvedValue({ replayed: false });
+    hooks.adjust.mockReset();
+    hooks.adjust.mockResolvedValue({ replayed: false });
+    hooks.refetchLocations.mockReset();
     hooks.locations = [SBY, PRD];
+    hooks.locationsLoading = false;
+    hooks.locationsError = false;
+    hooks.blocked = false;
     hooks.granted = new Set([PERMISSIONS.warehouse.itemStockFgWrite, PERMISSIONS.warehouse.itemStockRmWrite]);
 });
 
@@ -132,7 +184,7 @@ describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () 
         choose("location_slug", SBY.name);
         fill("2");
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(1));
         expect(bodyOf(0)).toEqual({
             item_id: ID_GOR_30,
             location_slug: "gfg-sby",
@@ -150,7 +202,7 @@ describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () 
         choose("location_slug", SBY.name);
         fill("2,50");
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(1));
         expect(bodyOf(0).qty).toBe(2.5);
     });
 
@@ -161,22 +213,23 @@ describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () 
         save();
         expect(await screen.findByText("Qty FG harus bilangan bulat")).toBeTruthy();
         await settle();
-        expect(hooks.mutateAsync).not.toHaveBeenCalled();
+        expect(hooks.adjust).not.toHaveBeenCalled();
     });
 
-    it("AC4: a saved IN 5 closes the panel once", async () => {
+    it("AC4: a saved IN 5 closes the panel once and shows the success toast of the type", async () => {
         const { onClose } = renderPanel(RM, "rm");
         choose("location_slug", PRD.name);
         fill("5");
         save();
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(bodyOf(0)).toMatchObject({ item_id: ID_FO_AAA, location_slug: "grm-prd", mode: "IN", qty: 5, reason: "Adjust" });
+        expect(getDefaultStore().get(notificationAtom)).toEqual({ title: "Adjust Stok RM Item", message: "Stok berhasil diadjust" });
     });
 });
 
 describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", () => {
     it("AC5: OUT 6 in 2026-11 shows STOCK_INSUFFICIENT with the numbers of the response at the Qty field", async () => {
-        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(
             400,
             "Saldo GOOD di gudang ini 4. Jumlah 6 melebihi saldo itu.",
             { code: "STOCK_INSUFFICIENT" },
@@ -194,7 +247,7 @@ describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", (
 
     it("AC6: OUT 11 against 10 shows the refusal at the same Qty field", async () => {
         const message = "Saldo GOOD di gudang ini 10. Jumlah 11 melebihi saldo itu.";
-        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }));
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }));
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
         fireEvent.click(trigger("mode"));
@@ -219,7 +272,7 @@ describe("stock adjust panel: the write key (FS01)", () => {
         fill("2");
         fireEvent.submit(screen.getByLabelText(/^Qty/).closest("form") as HTMLFormElement);
         await settle();
-        expect(hooks.mutateAsync).not.toHaveBeenCalled();
+        expect(hooks.adjust).not.toHaveBeenCalled();
     });
 
     it("checks the write key of the type: the FG key does not allow an RM save", async () => {
@@ -256,7 +309,7 @@ describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC2
         choose("location_slug", SBY.name);
         fill("100");
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(1));
         expect(bodyOf(0)).toMatchObject({ item_id: ID_GB_2, location_slug: "gfg-sby", mode: "IN", qty: 100 });
     });
 
@@ -277,7 +330,7 @@ describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC2
         const { onClose } = renderPanel(RM_GB2, "rm");
         fill("3");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
-        expect(await screen.findByText("Buang perubahan?")).toBeTruthy();
+        expect(await screen.findByText(DISCARD_TITLE)).toBeTruthy();
         expect(onClose).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Buang" }));
         expect(onClose).toHaveBeenCalledTimes(1);
@@ -287,63 +340,79 @@ describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC2
         const { onClose } = renderPanel(RM_GB2, "rm");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(onClose).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText("Buang perubahan?")).toBeNull();
+        expect(screen.queryByText(DISCARD_TITLE)).toBeNull();
     });
 });
 
 describe("stock adjust panel: double submit and the idempotency key (AC10, AC27, FS10, FS12)", () => {
     it("AC10: a double click sends one request", async () => {
-        hooks.mutateAsync.mockReturnValue(new Promise(() => undefined));
+        hooks.adjust.mockReturnValue(new Promise(() => undefined));
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
         fill("2");
         save();
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalled());
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalled());
         await settle();
-        expect(hooks.mutateAsync).toHaveBeenCalledTimes(1);
+        expect(hooks.adjust).toHaveBeenCalledTimes(1);
     });
 
-    it("AC10: a retry after a lost answer reuses the key and the payload", async () => {
-        hooks.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
+    it("AC10: a retry after a lost answer reuses the key and the payload, and offers Periksa Data first", async () => {
+        loseFirstAnswer();
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
         fill("2");
         save();
         expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Periksa Data" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(2));
+        expect(hooks.adjust.mock.calls[1]).toEqual(["fg", bodyOf(0), expect.any(Function)]);
         expect(bodyOf(1)).toEqual(bodyOf(0));
         expect(bodyOf(1).idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
     });
 
+    it("AC10: Periksa Data reads the data again and closes the panel, so the row shows its stock", async () => {
+        loseFirstAnswer();
+        const { onClose } = renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(hooks.adjust).toHaveBeenCalledTimes(1);
+    });
+
     it("FS10: keeps the key while the payload is unchanged, and makes a new key when a refused payload changes", async () => {
-        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(400, "Qty tidak valid.", { code: "VALIDATION_FAILED" }));
+        const refused = () => new ApiClientError(400, "Qty tidak valid.", { code: "VALIDATION_FAILED" });
+        hooks.adjust.mockRejectedValueOnce(refused()).mockRejectedValueOnce(refused());
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
         fill("2");
         save();
         expect(await screen.findByText("Qty tidak valid.")).toBeTruthy();
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(2));
+        await settle();
         fill("3");
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(3));
-        const keys = hooks.mutateAsync.mock.calls.map((call) => call[0].idempotency_key);
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(3));
+        const keys = hooks.adjust.mock.calls.map((call) => call[1].idempotency_key);
         expect(keys[1]).toBe(keys[0]);
         expect(keys[2]).not.toBe(keys[0]);
     });
 
     it("FS10: a 409 IDEMPOTENCY_CONFLICT shows the server text and renews the key on the next submit", async () => {
         const message = "Kunci idempotensi sudah dipakai untuk data lain.";
-        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(409, message, { code: "IDEMPOTENCY_CONFLICT" }));
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(409, message, { code: "IDEMPOTENCY_CONFLICT" }));
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
         fill("2");
         save();
         expect(await screen.findByText(message)).toBeTruthy();
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(2));
         expect(bodyOf(1).idempotency_key).not.toBe(bodyOf(0).idempotency_key);
     });
 
@@ -352,7 +421,7 @@ describe("stock adjust panel: double submit and the idempotency key (AC10, AC27,
         choose("location_slug", SBY.name);
         fill("5");
         save();
-        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(1));
         expect(bodyOf(0)).toMatchObject({ item_id: ID_FO_AAA, location_slug: "gfg-sby", qty: 5 });
     });
 });
