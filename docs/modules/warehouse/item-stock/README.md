@@ -13,25 +13,33 @@ History: round 1 wrote this file as `docs/modules/item/stock/README.md`; `git mv
 
 An item has its own id and no link to `finish_goods` or `raw_materials`. The user enters every FG and RM again as an item, so the old FG and RM records have no relation to items when the item master is finished (user, 2026-11-30). Item stock follows the same rule. It has its own storage and its own ledger, and it starts empty. It has no link to `fg_stocks`, `rm_stocks`, or `stock_movements` of the old records, no old code, no pair rule, and no SKU map.
 
-Stock enters item stock only through item flows and the user's manual input: adjust, reject, and later transfer and opname on items. The old writers (PO receipt, QC, old transfer, old opname, outlet, integration) keep writing the old stock until their own slices move to items. Item stock on staging does not move with them (BR39). Production is not affected: it receives the item master only after the last slice (`docs/modules/item/README.md:179`, `:210`), and the user enters stock fresh then.
+Stock enters item stock only through item flows and the user's manual input: adjust, the opening-balance import "Saldo Awal", reject, and later transfer and opname on items. The old writers (PO receipt, QC, old transfer, old opname, outlet, integration) keep writing the old stock until their own slices move to items. Item stock on staging does not move with them (BR39). Production is not affected: it receives the item master only after the last slice (`docs/modules/item/README.md:179`, `:210`), and the user enters stock fresh then.
 
 The user chose "recipe first, stock discovery in parallel" (S3a on `feature/item-recipe`). RM Recommendation on items (S3b) needs item stock; S3b reads it in its own slice.
 
 ## Slices
 
-Tier: Full. The change adds a module surface under `warehouse`, new tables and a ledger, a new contract in `@erp/shared` used by both apps, stock and data integrity, and cross-module behavior (`docs/ai-development-flow.md` §2).
+Tier: Full. The change adds a module surface under `warehouse`, new tables and a ledger, a new contract in `@erp/shared` used by both apps, an import pipeline, stock and data integrity, and cross-module behavior (`docs/ai-development-flow.md` §2).
 
-The user chose "S7-0 + S7a + S7b" at the Ready stop (2026-11-30). The reopen changes the cut. The proposal below replaces it; the orchestrator shows it at the next Ready stop. One requirement document serves all parts. A row of S7c carries "S7c" in its status or "Covered by" column.
+The user chose "S7-0 + S7a + S7b" at the Ready stop (2026-11-30) and then reopened the model. Round 4 added the import "Saldo Awal" as a new part, S7d (user, round 4, Q1). The cut below replaces the earlier ones. One requirement document serves all parts. A row of S7c carries "S7c" in its status or "Covered by" column, and a row of S7d carries "S7d".
 
-S7-0 (the helper that moves the old stock SQL behind `lib/stock-ledger.ts`, S0.2 of slices-todo) is dropped. It existed so that an item layer could address the old stock tables. Item stock does not touch them now, and the old files stay unchanged, so the helper has no purpose here. The old files change in one place only: the role check of a Warehouse also looks at item stock (BR18).
+S7-0 (the helper that moves the old stock SQL behind `lib/stock-ledger.ts`, S0.2 of slices-todo) is dropped. It existed so that an item layer could address the old stock tables. Item stock does not touch them now, and the old files stay unchanged. The old files change in one place only: the role check of a Warehouse also looks at item stock (BR18).
 
 | Part | Scope | Needs | Rows |
 |---|---|---|---|
 | S7a | Item stock storage and ledger (post, read by month, lock by item), the two screens with "Daftar" and "Ringkasan" and their CSV and Print PDF, the stock tab of Detail Gudang, adjust (side panel), the permission keys and the grant, the menu, the role lock, the delete guard of items | nothing | BR1–BR7, BR9, BR10, BR14, BR18–BR24, BR26, BR27, BR30, BR32, BR33, BR35, BR36, BR38–BR40; AC1–AC8, AC10, AC16, AC18–AC25, AC27, AC36, AC37, AC39, AC41 (adjust), AC49–AC55, AC59–AC63; AB1–AB4, AB6, AB8, AB10, AB13–AB15 |
 | S7b | FG reject: the reject side panel, the pages "Riwayat Reject" and the reject document, the condition documents that hold the item | S7a | BR15, BR31 (condition document), BR37; AC17, AC41 (reject), AC56–AC58 |
-| S7c (later) | Transfer, opname, and carry on items: the in-transit Warehouse, the freeze of a Warehouse during an opname, the item picker, the opname list. A small discovery runs first (it also decides how the first balance enters if Q1 picks the opname) | S7a (S7b is not needed) | BR8, BR11, BR12, BR13, BR31 (transfer, opname); AC9, AC12–AC15, AC33, AC34; AB5, AB9 |
+| S7d | The import "Saldo Awal" per item type and Warehouse: the wizard page (4 steps), the template, preview with row errors, execute in a worker, result | S7a | BR41–BR47; AC64–AC77; AB16–AB19 |
+| S7c (later) | Transfer, opname, and carry on items: the in-transit Warehouse, the freeze of a Warehouse during an opname, the item picker, the opname list. A small discovery runs first | S7a (S7b and S7d are not needed) | BR8, BR11, BR12, BR13, BR31 (transfer, opname); AC9, AC12–AC15, AC33, AC34; AB5, AB9 |
 
-Order: S7a, then S7b and S7c (separate folders, two worktrees). BR16 (QC), BR17 (outlet and integration), and the readers of S3b, S8, S10 move in their own slices and are in no part. Production gets nothing before the last slice (BR22).
+Order: S7a, then S7b and S7d (separate folders, two worktrees), and S7c later. This job holds S7a, S7b, and S7d. BR16 (QC), BR17 (outlet and integration), and the readers of S3b, S8, S10 move in their own slices and are in no part. Production gets nothing before the last slice (BR22).
+
+## Follow-ups
+
+Two planned follow-ups. They are not non-goals: each gets its own discovery before its slice.
+
+1. **Item stock in outlets.** The user: "Sebenernya Outlet ini nanti juga ada hubungannya tapi sekarang skip dulu" (round 4, Q2). Item stock has Warehouses only now (BR1). The follow-up decides how an outlet holds item stock and how it relates to POS and the integration API: the outlet stock view and the Integration API read (S10, S11), the integration stock documents (`integration/stock-document/stock-document.service.ts:200`, FG GOOD may go negative there), the "outlet managed by an integration client" refusal of the old adjust and reject (`stock-ledger.ts:77-103`), and the 33 outlets of the development data.
+2. **Stock opname on items (S7c, with transfer and carry).** The user: "kita bahas nanti" for opname (Ready stop), and "kasih catatan juga seperti opname bahwa follow up terkait stock outlet dan stock opname" (round 4, Q2). The follow-up covers the item opname document, the list rule of BR13, the freeze of a Warehouse (BR8), the in-transit Warehouse and the carry job (BR11), and the transfer documents (BR12). The first balance no longer depends on it: the import "Saldo Awal" (S7d) enters it.
 
 ## Problem and impact
 
@@ -39,15 +47,15 @@ Order: S7a, then S7b and S7c (separate folders, two worktrees). BR16 (QC), BR17 
 - **Who has it.** Warehouse staff and heads (count, transfer, adjust), Inventory Control, planners (RM Recommendation, Forecast), Purchase and QC staff, and the editors who maintain items.
 - **Outcome.** The Warehouse staff can adjust and reject the stock of any item at any Warehouse, read it by month, and export it. The stock is one number per item, location, condition, and month, in storage that belongs to items only. Later slices post to the same storage when they move.
 - **Success signal.** An editor creates an item, adjusts its stock in two Warehouses, and sees the Daftar, the Ringkasan, and the Detail Gudang tab show the same numbers. A CSV and a Print PDF of both tabs match the screen. The old stock tests pass without a change (AC23), and an old stock write never changes an item balance (AC22).
-- **Non-goals.** A link, a map, a sum, or a copy between item stock and the old stock (BR21, BR39). An old code on items (the user rejected it). Release to production before the last slice (BR22). Stock valuation or cost: the old stock tables have no cost column (`schema.prisma:1393-1435`). Outlet stock, until S10 and S11 (Q2). Organization or tenant isolation (AGENTS.md → Open decisions). General items ("Barang Umum", item README Clarifications 2026-11-26). QC, PO, outlet, integration, and forecast paths (round 1, Q4).
-- **Affected modules and data.** In S7a and S7b: `warehouse` (new item stock, the role check of a Warehouse), `item` (the delete guard of items, the retention job), the permission registry and roles (new keys), the sidebar. New tables for item stock. Later: `purchase`, `qc`, `forecast`, `outlet`, `integration`, and S7c.
+- **Non-goals.** A link, a map, a sum, or a copy between item stock and the old stock (BR21, BR39). An old code on items (the user rejected it). Release to production before the last slice (BR22). Stock valuation or cost: the old stock tables have no cost column (`schema.prisma:1393-1435`). Outlet stock for now (planned follow-up 1, user round 4, Q2). Organization or tenant isolation (AGENTS.md → Open decisions). General items ("Barang Umum", item README Clarifications 2026-11-26). QC, PO, outlet, integration, and forecast paths (round 1, Q4).
+- **Affected modules and data.** In S7a, S7b, and S7d: `warehouse` (new item stock, the opening-balance import, the role check of a Warehouse), `item` (the delete guard of items, the retention job), the permission registry and roles (new keys), the sidebar. New tables for item stock. Later: `purchase`, `qc`, `forecast`, `outlet`, `integration`, and S7c.
 
 ### Weak points of the request
 
 1. **Two stocks exist side by side until the last slice.** The old writers keep posting to the old stock. Item stock on staging is manual input and test data until each writer moves. S3b, which reads item stock, sees only what the user entered until S4 moves PO and QC. The user accepts this (reopen). [Certain]
-2. **The first balance needs a path.** The fresh start empties item stock. The dev master has 374 FG and 451 RM, and about 1,122 item and Warehouse pairs hold a balance in 2026-11 (141 to 285 items in each of six Warehouses). An adjust per pair is a lot of manual work. Q1 asks how the first stock enters. [Certain, development data]
+2. **The first balance needs a path.** The fresh start empties item stock. The dev master has 374 FG and 451 RM, and about 1,122 item and Warehouse pairs hold a balance in 2026-11 (141 to 285 items in each of six Warehouses). An adjust per pair is a lot of manual work. The user chose an opening-balance CSV import per Warehouse (S7d, round 4, Q1). [Certain, development data]
 3. **The S1 docs still name the SKU as the mapping key.** `docs/modules/item/README.md` (BR3, T6, A6) and `slices-todo.md` say SKU = old FG code or RM barcode, "the later mapping key". The user dropped that idea on 2026-11-30. Those files are not changed here; this is an open item for ARC and the plan. [Certain]
-4. **Outlets.** The old FG adjust and reject accept an outlet, and 33 outlets exist in the dev data. Outlet stock is S10 and S11. Q2 asks whether outlets are item stock locations now. [Certain]
+4. **Outlets.** The old FG adjust and reject accept an outlet, and 33 outlets exist in the dev data. The user skipped outlets for now: item stock has Warehouses only (BR1). The relation of outlet stock to POS and integration (S10, S11) is a planned follow-up (Follow-ups). [Certain]
 5. **The data is from the development database.** It holds no transfer, no opname document, and no HOLD or REJECT stock. Production volume is unknown, and the user enters it fresh. [Certain]
 6. **The research has limits.** The sources are vendor documents and practitioner posts, read as search result summaries. No source says that mainstream ERP stores one balance row per month. The monthly rows are a local choice (user decision, 2026-11-13). [Guessing]
 
@@ -150,7 +158,7 @@ Each old behavior from the code below becomes a rule (BR) in item stock, moves t
 - The old FG list shows every FG, with or without stock (`inventory/fg/stock/stock.service.ts:236-290`). → BR35.
 - In-transit stock, the carry job, the opname freeze, the transfer rules, and the opname list (ADR 0009, `transfer.shared.ts`, `count.service.ts`). → S7c (BR8, BR11, BR12, BR13).
 - PO receipt, QC, handover, outlet, integration, and forecast posting and reading. → their own slices (BR16, BR17, BR20).
-- The stock CSV import was removed because it set a balance with no count document and no second check (commit `79ae8a3cc`; opname README → Problem and impact). → Q1 weighs it.
+- The stock CSV import was removed because it set a balance with no count document and no second check (commit `79ae8a3cc`; opname README → Problem and impact). → BR43 (S7d): the opening-balance import refuses a row when the item already has stock at the Warehouse.
 
 ### Not found
 
@@ -182,7 +190,7 @@ Each source below was read as a search result summary on 2026-11-30. No page was
 - Practice: a product with stock moves cannot be deleted; the system advises to archive it. Source: Odoo forum, "Unable to delete product due to stock move constraints", <https://www.odoo.com/forum/help-1/unable-to-delete-product-due-to-stock-move-constraints-in-odoo-281285> (search result summary; cited in `docs/modules/item/issuance/README.md:49`). → BR19.
 - Practice: one balance row per item, location, and month. [Guessing] No source found. ERPNext keeps a running "quantity after transaction" per ledger entry. The monthly rows follow the user decision of 2026-11-13.
 
-The four opening-stock sources agree on the shape: the first stock is a posted document or a counted adjustment per location, never a silent overwrite of a balance. Q1 uses this.
+The four opening-stock sources agree on the shape: the first stock is a posted document or a counted adjustment per location, never a silent overwrite of a balance. S7d (BR41–BR47) follows this.
 
 ### Effect of "any item in any warehouse" on the new storage
 
@@ -205,9 +213,9 @@ The user answered that any item type may hold stock in any warehouse (round 2, Q
 
 Build item stock as new tables and new ledger code that repeat the behavior of the old ledger (the BR list above) and read nothing from the old stock. Leave every old stock file unchanged, except the role check of a Warehouse (BR18). Reasons: the user starts the item master fresh and drops the old records; an unchanged old stock keeps production safe (BR22); and the old ledger code has no item parameter, so a copy of its algorithm is cheaper than a shared layer (ARC decides whether to share code).
 
-For Q1 (the first stock): adjust IN per item and Warehouse with the reason "Saldo awal", and let the first item opname (S7c) set the counted balances. This adds no new feature in S7a. The four opening-stock sources use a posted adjustment or a count, and the repo removed a direct balance import for lack of a second check.
+The first stock (user, round 4, Q1): an opening-balance CSV import "Saldo Awal" per Warehouse (S7d). It posts IN through the item ledger, never overwrites a balance, and refuses an item that already has stock at the Warehouse (BR43). The four opening-stock sources use a posted document or a counted adjustment; the repo removed the old direct balance import for lack of a second check. Adjust (S7a) stays for single corrections.
 
-For Q2 (outlets): Warehouses only until S10 and S11. The outlet stock is POS-managed (BR17), and 33 outlets would add 33 columns to the list.
+Outlets (user, round 4, Q2): Warehouses only for now. Outlet stock and the stock opname on items are planned follow-ups (Follow-ups).
 
 ## Actors and permissions
 
@@ -216,10 +224,10 @@ Keys follow the module `warehouse` (round 1, Q2) and the names accepted in round
 | Actor | Can | Permission key | Level | Scope (S05) | Status |
 |---|---|---|---|---|---|
 | Inventory user | Read FG item stock (Daftar, Ringkasan, reports) | `warehouse:item-stock:fg:read` (old `inventory:fg-stock:read`) | view | all Warehouses | decided |
-| Inventory user | Adjust FG item stock | `warehouse:item-stock:fg:write` (old `inventory:fg-stock:write`) | manage | all Warehouses | decided |
+| Inventory user | Adjust FG item stock, import "Saldo Awal" of FG items | `warehouse:item-stock:fg:write` (old `inventory:fg-stock:write`) | manage | all Warehouses | decided; import ASSUMPTION A15 |
 | Inventory user | Reject FG item stock and reverse it | `warehouse:item-stock:fg:reject`, `warehouse:item-stock:fg:reverse-reject` | full | all Warehouses | decided |
 | Inventory user | Read RM item stock (Daftar, Ringkasan, reports) | `warehouse:item-stock:rm:read` (old `inventory:rm-stock:read`) | view | all Warehouses | decided |
-| Inventory user | Adjust RM item stock | `warehouse:item-stock:rm:write` (old `inventory:rm-stock:write`) | manage | all Warehouses | decided |
+| Inventory user | Adjust RM item stock, import "Saldo Awal" of RM items | `warehouse:item-stock:rm:write` (old `inventory:rm-stock:write`) | manage | all Warehouses | decided; import ASSUMPTION A15 |
 | Warehouse staff | Read stock of a Warehouse (the tab, now items) | `warehouse:stock:read` with `warehouse:read:<slug>` scope (ADR 0008) | view | own Warehouse or all | exists |
 | Warehouse staff and head | Transfer stock, count stock (S7c) | `warehouse:transfer:*`, `warehouse:opname:*` | per key | per Warehouse | exists |
 | Outlet user, integration client, forecast user, QC staff | Keep their keys and paths | `outlet:stock:read`, `integration:*`, `forecast:*`, `qc:*` | - | unchanged | exists |
@@ -237,14 +245,15 @@ In scope (user, 2026-11-30):
 - Adjust, as a side panel (S7a).
 - The role lock and the delete guard of items, and the retention job skip (S7a).
 - FG reject with its two pages (S7b).
-- Transfer, opname, and carry on items (S7c, later, with its own small discovery).
+- The opening-balance import "Saldo Awal" per item type and Warehouse, with its wizard (S7d).
+- Transfer, opname, and carry on items (S7c, later, with its own small discovery; Follow-ups).
 
 Out of scope:
 - Any link, map, sum, or copy between item stock and the old stock, and any old code on items.
 - Release to production before the last slice (BR22).
 - Changes to the old stock screens, keys, writers, and readers (BR30), except the role check (BR18).
 - QC incoming, issue, handover, and the PO receipt reversal (S4); outlet and integration (S10, S11); forecast and RM Recommendation readers (S3b, S8). They move in their own slices (BR26).
-- Outlets as item stock locations (Q2 recommends this).
+- Outlets as item stock locations (planned follow-up 1, user round 4, Q2).
 - Stock valuation and cost.
 - A change of the exact-month rule (user decision 2026-11-13; ARC may still pick the row structure).
 
@@ -254,7 +263,7 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Item stock is kept per item, location, condition, and month. A location is a Warehouse. Outlets follow Q2. | old model (`schema.prisma:1393-1435`); rm-stock README BR1; user, reopen 2026-11-30 | DB unique key | carried; outlets pending (Q2) |
+| BR1 | Item stock is kept per item, location, condition, and month. A location is a Warehouse. Outlets are not item stock locations for now (planned follow-up 1). | old model (`schema.prisma:1393-1435`); rm-stock README BR1; user, reopen 2026-11-30 | DB unique key | carried; outlets skipped (user round 4, Q2) |
 | BR2 | The conditions are GOOD, HOLD, and REJECT. Adjust writes GOOD. Reject moves GOOD to REJECT. Only QC writes HOLD (S4), so no item holds HOLD before S4. Any item type may hold any condition. | old CHECKs (old tables); QC README; S4 | service | decided |
 | BR3 | The quantity of an FG item is a whole number. The quantity of an RM item has at most 2 decimals. | user round 1, Q3 (precision part, kept); `stock-ledger.ts:128-130` | service + CHECK | decided |
 | BR4 | Every item stock change is one posting through the item ledger: a signed delta, one movement row with qty before and after, a reason, and the actor. No writer sets a balance directly. | `stock-ledger.ts:270-332`; opname README | service | carried |
@@ -287,9 +296,16 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | BR35 | The item stock lists show every live item of the screen type, also an item with no stock. An item with no stock shows 0. | `inventory/fg/stock/stock.service.ts:236-290` (the old list shows every FG); user, design Q2 (reopened: no old code, so no "Belum dipetakan") | API + UI | decided |
 | BR36 | The Daftar tab and the Ringkasan tab each have two direct buttons, "CSV" and "Print PDF". Each exports every row that matches the search, the filters, and the month or the month range, with the visible columns in table order. A report is refused above 50,000 rows. A CSV cell that starts with a formula character is escaped. Each report writes the activity log, needs the read key of the screen type, and has a rate limit. | user, design Q3 (option 2) and A13 ("Ya, Ringkasan juga", user 2026-11-30); export-csv skill (S18) | report endpoints + UI | decided |
 | BR37 | FG reject documents have two pages. The button "Riwayat Reject" in the header of the FG screen opens the list at `/warehouse/item-stock/fg/reject`. A row opens the document page at `/warehouse/item-stock/fg/reject/$slug`: the document data, the balance change of GOOD and REJECT, the reversal links, the attachments (download), and the action "Balik Dokumen" (reason required, with a confirmation). The reject form stays a side panel. The old UI has no attachment delete; the page adds none. | user, design Q4 (option 1); old behavior of `reject-history-dialog.tsx` and `reject-detail.tsx` (L327); `reject.route.ts:33-65` | UI + route | decided; S7b |
-| BR38 | Item stock starts empty. Stock enters only through item flows (adjust, reject, and in S7c transfer and opname) and the user's manual input. How the first stock enters follows Q1. | user, reopen 2026-11-30 ("Nanti saya input baru dengan ITEMS") | design | decided; the entry path pending (Q1) |
+| BR38 | Item stock starts empty. Stock enters only through item flows (adjust, the opening-balance import, reject, and in S7c transfer and opname) and the user's manual input. The first stock enters by the import "Saldo Awal" (BR41–BR47) or by adjust. | user, reopen 2026-11-30 ("Nanti saya input baru dengan ITEMS"); user, round 4, Q1 | design | decided |
 | BR39 | An old writer (PO receipt, QC, old transfer, old opname, outlet, integration, old adjust) changes only the old stock. Until its slice moves to items, item stock does not follow it, and no reconciliation exists. | user, reopen 2026-11-30; BR21 | design | decided (a non-goal: no sync) |
 | BR40 | A trashed item is hidden from the item stock lists and the stock tab. Its rows stay, and a restore shows them again. | `warehouse/stock/stock.service.ts:31-37` (the old tab hides a trashed item) | read | carried |
+| BR41 | S7d adds the import "Saldo Awal" per item type and per Warehouse. One CSV file has the columns SKU and QTY (header exact, upper case). It loads into one live STANDARD Warehouse that the user picks on the first step. The file posts GOOD only. REJECT stock enters through the reject flow (S7b). The template has every live SKU of the type with an empty QTY. | user, round 4, Q1 (option 2); issuance import template precedent (issuance README BR8); A16 | contract + service + UI | decided; shape ASSUMPTION A16 (S7d) |
+| BR42 | A row is an error when its SKU is unknown, belongs to the other item type, belongs to a trashed item, or appears on two or more rows (every such row is an error). QTY follows BR3 and is above 0; zero, negative, and non-numeric are errors. A row with an empty QTY is skipped without error. A SKU that starts with a formula character is unknown (item BR4), so it never runs. | item README BR4, BR10, BR24; issuance README BR9; `stock-ledger.ts:127` (a delta is never zero) | import preview and worker | decided (S7d) |
+| BR43 | A row is refused when the item already has any balance row or any movement at that Warehouse, in any month and condition. An opening balance never overwrites a balance and never adds to one: a later correction uses Adjust. Execute checks again under lock and skips a row that gained stock after the preview. | commit `79ae8a3cc` (the old stock import was removed); opname README → Problem and impact (a balance set with no second check); ERPNext "Accounting migration overview" (a double load counts twice); A14 | import preview and worker | ASSUMPTION A14 (S7d) |
+| BR44 | Each valid row posts one IN of GOOD through the item ledger (BR4) in the month fixed at the preview, the current Asia/Jakarta month, with the reason "Saldo awal". The import is idempotent: a stored key per import and row means a repeated execute of one `import_id`, or a worker retry, posts nothing twice. | BR4, BR9; `stock-ledger.ts:380-434` (S11); A17 | worker + ledger | decided; month ASSUMPTION A17 (S7d) |
+| BR45 | The import refuses a Warehouse that is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash. One execute runs at a time per Warehouse and item type (Redis lock). From S7c, a Warehouse with an active item opname refuses the import (BR8). | BR14; import-pipeline skill (Redis lock); BR8 | service | decided (S7d) |
+| BR46 | The import is the pipeline preview → execute → status. It accepts CSV only, a body of at most 5 MiB checked before parsing, and at most 10,000 data rows. The headers SKU and QTY are required and no other column is allowed. Preview keeps the result per owner. Execute runs in a worker, posts the valid rows, and leaves the error rows. The result counts rows posted, skipped, and failed, with a reason per row. | item README S06 (`docs/modules/item/api.md:19`: 5 MiB, 10,000 rows); import-pipeline skill; item README BR10 (valid rows run, error rows stay); A18 | import service + worker | ASSUMPTION A18 (S7d) |
+| BR47 | Template, preview, execute, and status need `warehouse:item-stock:{fg,rm}:write` of the screen type. No new key. Only the owner reads a preview or a status; a foreign `import_id` answers 404. Preview and execute write the activity log. The endpoints have a rate limit. | item README → Codebase findings ("Import runs under `write`", `docs/modules/item/README.md:36`); issuance README line 41 (activity log); S01; A15 | route + controller | ASSUMPTION A15 (S7d) |
 
 Removed on reopen (2026-11-30), with the reason:
 - BR25 (the old code and the map), BR28 (the sum of two old records), BR29 (the posting target by Warehouse type), and BR34 (the field "Kode Lama"): there are no old records to map or add.
@@ -349,8 +365,22 @@ Removed on reopen (2026-11-30), with the reason:
 | AC61 | BR36 | Given the Ringkasan tab, when "Print PDF" is pressed, then the print window shows the same rows and the month columns of the screen | `/warehouse/item-stock/fg` Ringkasan | route + UI test |
 | AC62 | BR10 | Given RM item `FO-AAA` with GOOD 8 and REJECT 3 at `grm-prd` in 2026-11, when the Ringkasan opens, then the month cell shows Fisik 11, Tersedia 8, Good 8, and Reject 3. A GOOD balance at the QC Warehouse would not count in Tersedia (it exists only after S4) | `/warehouse/item-stock/rm` Ringkasan | route + UI test |
 | AC63 | BR33, BR1 | Given FG item `GOR-30` with GOOD 10 at `gfg-sby` and GOOD 4 at `gfg-cbb`, and FG item `ABC-10` with REJECT 2 at `gfg-cbb` (2026-11), when the Filter dialog applies Lokasi `gfg-sby` and "Terapkan", then only `GOR-30` shows with 10 and the URL holds `location_slug`. When Kondisi REJECT applies alone, then only `ABC-10` shows. "Reset Semua" clears both and the page returns to 1 | `/warehouse/item-stock/fg` Daftar | route + UI test |
+| AC64 | BR41 | Given 374 live FG items, when the user opens "Import Saldo Awal" on the FG screen and presses "Unduh Template", then the file has the header `SKU,QTY` and one row per live FG item with an empty QTY. A trashed item and an RM item are not in it. The file holds no formula cell | `/warehouse/item-stock/fg/import` | route + UI test (S7d) |
+| AC65 | BR41, BR42, BR44 | Given live FG items `GOR-30`, `KTB-OTB`, and `NEW-1` with no stock, and a file with rows `GOR-30,12`, `KTB-OTB,8`, `NEW-1,` for Warehouse `gfg-sby`, when the preview runs, then 2 rows are valid and `NEW-1` is skipped (empty QTY). When the user executes, then IN GOOD 12 and IN GOOD 8 post at `gfg-sby` in the current month with the reason "Saldo awal" and qty before 0. The result shows 2 posted, 1 skipped, 0 failed. The Daftar shows 12 and 8, and `NEW-1` shows 0 | `/warehouse/item-stock/fg/import` | route + job test (S7d) |
+| AC66 | BR42 | Given a file for the FG screen with rows `ZZZ-9,5` (unknown SKU), `FO-AAA,5` (an RM item), `X-01,5` (an item in Trash), `GOR-30,5` on rows 2 and 5, and `=SUM(A1),5`, when the preview runs, then each of these rows has its own row error, both `GOR-30` rows are errors, and the other rows stay valid. Execute posts no error row | `/warehouse/item-stock/fg/import` | import test (S7d) |
+| AC67 | BR42, BR3 | Given the same screens, when `GOR-30` has QTY 2.5 on the FG screen, then the row is an error. QTY 0, -3, and `abc` are errors. On the RM screen, `FO-AAA` with 2.50 is valid and with 2.505 is an error | `/warehouse/item-stock/{fg,rm}/import` | import test (S7d) |
+| AC68 | BR43 | Given `GOR-30` with GOOD 10 at `gfg-sby` (from an adjust) and `KTB-OTB` with an IN 5 and an OUT 5 at `gfg-sby` (balance 0, two movements), when the preview runs for `gfg-sby`, then both rows are errors with "Item sudah punya stok di gudang ini. Pakai Adjust." For `gfg-cbb`, where `GOR-30` has no stock, the same row is valid | `/warehouse/item-stock/fg/import` | import test (S7d) |
+| AC69 | BR43 | Given a valid preview for `gfg-sby`, when an adjust IN 5 for `GOR-30` posts at `gfg-sby` before the execute, then the execute skips the `GOR-30` row with the reason "Item sudah punya stok di gudang ini", posts the other rows, and `GOR-30` stays at 5 | `/warehouse/item-stock/fg/import` | race test (S7d) |
+| AC70 | BR44 | Given a preview, when the same `import_id` executes twice, then one job runs and each balance is posted once. When the worker stops after the first chunk and the job retries, then no row posts twice. When the same file is uploaded again after a success, then every row is refused by BR43 and no balance changes | - | job + race test (S7d) |
+| AC71 | BR46 | Given a file of 5 MiB plus 1 byte, when it is uploaded, then the answer is 413 before parsing. A file of 10,001 data rows answers 413. A `.xlsx` file answers 400. The header `SKU,QTY,NOTE` answers 400 and names `NOTE`. A header without `QTY` answers 400 | `/warehouse/item-stock/fg/import` | route test (S7d) |
+| AC72 | BR47 | Given a user with only `warehouse:item-stock:fg:read`, when the user calls the template, preview, execute, or status endpoint of FG, then each answers 403 and the entry button is hidden. A user with only `rm:write` calling the FG endpoints gets 403. A second user who asks for the preview or the status of the first user's `import_id` gets 404 | - | route test (S7d) |
+| AC73 | BR45 | Given `gudang-qc`, `dalam-perjalanan`, and a Warehouse in Trash, when a user picks the Warehouse on the first step, then none is offered. A request that names one answers 400. Given two executes for `gfg-sby` and FG at the same time, then the second answers 409 while the lock is held | `/warehouse/item-stock/fg/import` | route + race test (S7d) |
+| AC74 | BR47 | Given a preview and an execute, when each runs, then each writes one activity log row | - | route test (S7d) |
+| AC75 | BR47 | Given one user and the preview or execute endpoint, when the user sends requests above the rate limit, then the answer is 429 and the screen shows "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." | `/warehouse/item-stock/fg/import` | QA black box (S7d) |
+| AC76 | BR46 | Given the import page, when the user walks the wizard, then it shows the steps "1. Unggah", "2. Pratinjau", "3. Jalankan", and "4. Hasil". "Jalankan Import" is disabled while no row is valid. A page reload with `import_id` in the URL loads the preview again. The result step shows "Saldo awal selesai. 2 diposting, 1 dilewati, 0 gagal." and "Kembali ke Daftar" | `/warehouse/item-stock/fg/import` | UI test (S7d) |
+| AC77 | BR44 | Given a preview made on 2026-11-30 and an execute on 2026-12-01, when the import runs, then the IN rows post in 2026-11, the month fixed at the preview | - | service test (S7d) |
 
-QA scope: black box AC1–AC63 (removed numbers are not reused); white box BR1–BR40 (removed numbers are not reused). AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC77 (removed numbers are not reused); white box BR1–BR47 (removed numbers are not reused). AC75 is a QA black box case only, like AC41 and AC54. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
 
 Removed on reopen: AC11 (moves to S3b), AC26, AC28, AC29, AC30, AC31, AC32, AC35, AC38, AC40, AC42–AC48 (the old code, the map, the pill, and the filter "Pemetaan").
 
@@ -372,6 +402,10 @@ The module touches stock, so the section is required.
 | AB13 | Report bypass | A user without the read key of the type, or a body that names ids or columns outside the screen, calls a report endpoint | 403 without the key. A strict body refuses unknown fields with 422. The server picks the columns it allows | BR36, S01, S10 | route test | planned |
 | AB14 | Oversize and flood | A filter that matches more than 50,000 rows, or one user that sends reports without pause | 400 over the cap with no file. 429 over the rate limit | BR36, S18, S06 | service test, QA black box | planned |
 | AB15 | Old stock spoof | A client posts item stock with an old FG or RM id, or reads old stock through an item route | Refused: the item routes accept item ids only, and read item stock tables only | BR21, S10 | route test | planned |
+| AB16 | Opening balance overwrite | A file for a Warehouse that already holds stock tries to set or raise balances | Every row of an item with a balance or a movement there is refused. No balance changes. Adjust is the only way to correct | BR43, S11 | import test | planned (S7d) |
+| AB17 | Double or parallel import | The same `import_id` executes twice, two imports for one Warehouse and type run in parallel, or a worker retries a half-done job | One effect per row. The second parallel execute answers 409. A retry posts no row twice | BR44, BR45, S11, D14 | race test | planned (S7d) |
+| AB18 | Hostile file | A non-CSV file, a file over 5 MiB or 10,000 rows, a header with an extra column, a SKU or QTY cell that starts with `=`, `+`, `-`, or `@`, or a file with a huge quantity | 400 or 413 before any write. A formula cell is a row error and runs nowhere. A quantity above the range of BR3 is a row error | BR42, BR46, S06 | import test | planned (S7d) |
+| AB19 | Import by the wrong user | A user without the write key, or with the key of the other type, calls an import endpoint, or asks for the preview of another user | 403 for the key. 404 for a foreign `import_id` (S09). A trashed, QC, or in-transit Warehouse is refused | BR45, BR47, S01, S09 | route test | planned (S7d) |
 
 Removed on reopen: AB7 (wrong old record), AB11 (map hijack), AB12 (two records, one overdraw).
 
@@ -385,19 +419,19 @@ None yet. The storage shape of item stock goes to `ARC` (Open questions for ARC)
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | user, reopen 2026-11-30; Problem and impact (problem, actors, outcome, success signal) |
 | C2 | Actors, permissions, scope | Clear | Existing keys (`permissions.ts:52-63`, `:134-146`). Six new keys, levels, and grant: user round 3, Q4 (A3). Row scope: ADR 0008 (BR24) |
-| C3 | Scope and non-goals | Clear | user, reopen 2026-11-30; rounds 1–3; Scope; Slices. Outlets pending (Q2) |
-| C4 | Rules and examples | Clear | BR1–BR40 (removed rows listed), each with at least one of AC1–AC63 (check in "Definition of Ready check"); outlets and the first entry pending (Q1, Q2) |
-| C5 | Data, lifecycle, delete strategy | Partial | New tables, no link to old data (BR21); the delete guard (BR19); trash (BR40). The first-entry path waits for Q1; the table shape is for ARC |
+| C3 | Scope and non-goals | Clear | user, reopen 2026-11-30; rounds 1–4; Scope; Slices; Follow-ups (outlet stock and opname, user round 4, Q2) |
+| C4 | Rules and examples | Clear | BR1–BR40 (removed rows listed), each with at least one of AC1–AC77 (check in "Definition of Ready check"); five ASSUMPTION rows (A14–A18) for the defaults of S7d |
+| C5 | Data, lifecycle, delete strategy | Clear | New tables, no link to old data (BR21); the delete guard (BR19); trash (BR40); the first entry by the import "Saldo Awal" or adjust (BR38, BR41–BR44, user round 4, Q1). The table shape is for ARC |
 | C6 | States and transitions | Clear | Opname, transfer, QC, and condition document states stay as they are (their module docs) |
 | C7 | UX flow and list mode | Clear | user round 2, Q5; round 1, Q4; design Q2–Q4; the screens, states, and messages are in `ui.md` |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB15 (removed rows listed); AC5, AC6, AC22, AC37 |
 | C9 | Integrations and background work | Clear | The carry job is S7c; QC, outlet, integration, and forecast keep their paths (BR16, BR17, BR39); the retention job skips items with stock history (BR19) |
 | C10 | Non-functional, privacy, compliance | Clear | Development scale (Data); production starts fresh (user, reopen); export cap 50,000 (S18, BR36); no personal data |
 | C11 | Impact on modules and the contract | Clear | Writers, readers, slices, and the table "Effect of any item in any warehouse". Contract: routes under `/api/app/warehouse/item-stock`, DTOs in `packages/shared/src/warehouse/item-stock/`, six keys, two report endpoints per type, the reject routes |
-| C12 | Terminology | Clear | "stok item" and the screen names "Stok FG Item" and "Stok RM Item" are approved (user round 3, Q4, A7); "Saldo awal" is the reason text of Q1 |
-| C13 | Completion signal | Clear | AC1–AC63 (removed rows listed); each is an automated test, a UI test, or a QA black box case (AC41, AC54) |
+| C12 | Terminology | Clear | "stok item" and the screen names "Stok FG Item" and "Stok RM Item" are approved (user round 3, Q4, A7); "Saldo Awal" (the import and its reason text) comes from the user (round 4, Q1); the import words of the wizard follow the item import page |
+| C13 | Completion signal | Clear | AC1–AC77 (removed rows listed); each is an automated test, a UI test, or a QA black box case (AC41, AC54, AC75) |
 
-C5 is Partial until Q1 is answered. The coverage rule for Ready allows "cukup" with an ASSUMPTION row (Definition of Ready check).
+All 13 categories are Clear. The defaults of S7d that the user did not answer are ASSUMPTION rows A14–A18 (Clarifications).
 
 ## Clarifications
 
@@ -426,7 +460,7 @@ Earlier answers and their status after the reopen:
 | Round 1, Q2: module `warehouse` | Kept |
 | Round 1, Q3: integer quantity for an FG item (the "FG bought in FG, RM, QC" part) | Precision kept (BR3). The warehouse part was replaced by round 2, Q3 |
 | Round 1, Q4: core scope; QC, PO, outlet, integration, forecast in their own slices | Kept (BR16, BR17, BR20, BR26) |
-| Round 1, Q5: no opening balance | Re-opened as Q1 below (a fresh start needs a first entry) |
+| Round 1, Q5: no opening balance | Re-opened and answered in round 4, Q1: the import "Saldo Awal" (S7d) |
 | Round 2, Q1: the sum of the old records, any warehouse | The sum is replaced; "any warehouse" kept (BR27) |
 | Round 2, Q2: the old code | Replaced: no old code |
 | Round 2, Q3: any item type in any warehouse | Kept (BR27) |
@@ -446,41 +480,39 @@ Accepted answers still in force (formerly round 3, Q4): A2 (the stock condition 
 
 Plan note for ARC (orchestrator, 2026-11-30): S7a uses components of `feature/item-ui-revisions` (the filter dialog, `ListReportToolbar`, the quantity side panel). They are not merged into `staging` yet. S7a waits for that merge or reuses the existing components.
 
-ASSUMPTION rows: none open. Q1 and Q2 below are questions; an unanswered question becomes an ASSUMPTION row with its recommended default on "cukup".
+Round 4 (answers of the user, 2026-11-30):
 
-## Round 4 questions (waiting for the user)
+- Q1 (the first stock) → A: option 2, "Import CSV 'Saldo Awal' (S7d baru)". A new part S7d: an import CSV "Saldo Awal" per Warehouse. Many items in one file, with a preview, posted as IN through the item ledger, idempotent per file (user). Applied: Slices (S7d), BR41–BR47, AC64–AC77, AB16–AB19, the wizard in `ui.md`, ASSUMPTION A14–A18.
+- Q2 (outlets) → A: "Sebenernya Outlet ini nanti juga ada hubungannya tapi sekarang skip dulu, kasih catatan juga seperti opname bahwa follow up terkait stock outlet dan stock opname" (user). Outlets are not item stock locations in S7a, S7b, and S7d (Warehouses only). Two planned follow-ups, not non-goals: item stock in outlets, and the stock opname on items (S7c). Applied: BR1, Follow-ups, Scope, weak point 4, `ui.md` (no outlet field in the Reject panel).
 
-**Q1 — Saldo awal: Bagaimana stok pertama sebuah item masuk setelah stok item mulai dari nol?**
-Kenapa penting: stok item kosong, dan data dev menunjukkan sekitar 1.122 pasangan item dan gudang yang punya saldo di 2026-11 (141 sampai 285 item di masing-masing dari enam gudang). Jawaban ini menentukan apakah S7a punya fitur impor, dan urutan S7b dan S7c. Repo menghapus impor CSV stok lama karena impor itu mengatur saldo tanpa dokumen hitung dan tanpa pemeriksaan kedua.
-1. Adjust IN per item dan gudang dengan alasan "Saldo awal"; opname item pertama (S7c) mengatur saldo hitungan (rekomendasi) — tidak ada fitur baru di S7a. Opname memberi dokumen hitung, penghitung, dan persetujuan. Pekerjaan awal banyak sampai S7c jadi. [opname README → Problem and impact; Odoo "Set your Initial Stock", Business Central item journal, ERPNext Stock Reconciliation: saldo awal lewat penyesuaian atau hitungan yang diposting] [Kemungkinan Besar]
-2. Tambah impor CSV "Saldo Awal" per gudang sebagai bagian S7d — satu berkas mengisi banyak item, diposting sebagai IN lewat ledger (bukan menimpa saldo), dengan pratinjau dan kunci idempoten per berkas. Pekerjaan BE dan FE bertambah satu bagian. [Odoo: ekspor, isi, impor, validasi; SAP migration cockpit mendukung simulasi sebelum muat]
-3. Opname dulu: bangun S7c tepat setelah S7a dan tunda reject (S7b) — saldo awal masuk lewat opname per gudang yang menghitung semua item. Urutan slice berubah; reject datang terakhir. [keputusan user 2026-11-13: hitung stok tiap awal bulan; opname README] [Menebak]
+ASSUMPTION rows (defaults that the SA chose without a user answer, from the sources and the repo's import pattern; the Ready stop shows them). They belong to S7d.
 
-**Q2 — Outlet: Apakah outlet menjadi lokasi stok item di S7a dan S7b?**
-Kenapa penting: adjust dan reject FG lama menerima outlet, dan 33 outlet ada di data dev. Stok outlet dikelola POS (S11, S10 membaca). Outlet menambah kolom lokasi di daftar dan satu aturan "outlet dikelola client integrasi" di adjust dan reject.
-1. Tidak: hanya gudang sampai S10 dan S11 (rekomendasi) — layar lebih ringkas, panel Reject tanpa pilihan jenis lokasi, dan stok outlet masuk saat slice outlet dan integrasi berpindah ke item. [BR17; `stock-ledger.ts:77-103`; item README T6] [Kemungkinan Besar]
-2. Ya: adjust dan reject FG di outlet seperti layar lama — tambah kolom outlet, pilihan jenis lokasi di panel Reject, dan penolakan untuk outlet yang dikelola client integrasi. [`inventory/fg/stock/stock.service.ts:227`, `reject.service.ts:102`; `integrationManagedLocationError`, `stock-ledger.ts:81`]
+- ASSUMPTION A14: a row is refused when the item already has any balance row or any movement at that Warehouse (any month, any condition). The opening balance never overwrites and never adds. Source: the old stock CSV import was removed because it set balances with no second check (commit `79ae8a3cc`; opname README → Problem and impact); ERPNext warns that a double load counts a balance twice. Applied: BR43, AC68, AC69, AB16.
+- ASSUMPTION A15: the import steps need the write key of the type (`warehouse:item-stock:{fg,rm}:write`), with no new key. Source: the item import runs under `write` (`docs/modules/item/README.md:36`) and the six keys of A3 are accepted. The item issuance import has its own `import` key (`docs/modules/item/issuance/README.md:61`); this default does not add one because an opening balance posts stock as adjust does. The preview needs write too, unlike the item import preview (`item:{type}:read`), because the file posts stock. Applied: BR47, AC72, AB19.
+- ASSUMPTION A16: one file loads one Warehouse of one item type, the Warehouse is picked on the first step, the columns are SKU and QTY, and the file posts GOOD only. The template has every live SKU of the type with an empty QTY, and a row with an empty QTY is skipped. Source: the issuance import chooses its period and channel on step 1 and its template lists every eligible SKU (issuance README BR8); the old stock import had one column per Warehouse and was removed. Applied: BR41, BR42, AC64, AC65.
+- ASSUMPTION A17: the IN rows post in the current Asia/Jakarta month, fixed at the preview. There is no month choice. Source: adjust accepts the current month and the 6 months before it (BR14), and an opening balance is entered now. Applied: BR44, AC77.
+- ASSUMPTION A18: the limits are 5 MiB checked before parsing and 10,000 data rows, and execute posts the valid rows and leaves the error rows. Source: the item import (`docs/modules/item/api.md:19`, S06; item README BR10). Applied: BR46, AC71.
 
 ## Definition of Ready check
 
-`feature-discovery/references/coverage.md` §4, checked on 2026-11-30 after the reopen.
+`feature-discovery/references/coverage.md` §4, checked on 2026-11-30 after round 4.
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
 | 1 | `Problem and impact` names the problem, the actors, the outcome, and the success signal | Pass | Problem and impact |
-| 2 | Every coverage category is `Clear` or `N/A` (or "cukup" with `ASSUMPTION` rows) | Fail until Q1 is answered | C5 is Partial. On "cukup", Q1 becomes ASSUMPTION A14 with the default of option 1 |
-| 3 | Every `BRn` has at least one `ACn` and passes §2 | Pass | BR1 AC1; BR2 AC2; BR3 AC3; BR4 AC4; BR5 AC5, AC6; BR6 AC7; BR7 AC8; BR8 AC9; BR9 AC10; BR10 AC62; BR11 AC12, AC13; BR12 AC14, AC33; BR13 AC15, AC34; BR14 AC16; BR15 AC17; BR16 AC18; BR17 AC19; BR18 AC20; BR19 AC21; BR20 AC1, AC36; BR21 AC22, AC59; BR22 AC23; BR23 AC24; BR24 AC25; BR26 AC18, AC19; BR27 AC27; BR30 AC22, AC37; BR31 AC17, AC15; BR32 AC39; BR33 AC36, AC63; BR35 AC60; BR36 AC49–AC55, AC61; BR37 AC56–AC58; BR38 AC59; BR39 AC22; BR40 AC60 |
-| 4 | Every question is answered or is an `ASSUMPTION` row | Fail until Q1 and Q2 are answered | Rounds 1–3 and the design Q1–Q4 are answered. Q1 and Q2 of round 4 are open |
+| 2 | Every coverage category is `Clear` or `N/A` (or "cukup" with `ASSUMPTION` rows) | Pass | Coverage: 13 Clear |
+| 3 | Every `BRn` has at least one `ACn` and passes §2 | Pass | BR1 AC1; BR2 AC2; BR3 AC3; BR4 AC4; BR5 AC5, AC6; BR6 AC7; BR7 AC8; BR8 AC9; BR9 AC10; BR10 AC62; BR11 AC12, AC13; BR12 AC14, AC33; BR13 AC15, AC34; BR14 AC16; BR15 AC17; BR16 AC18; BR17 AC19; BR18 AC20; BR19 AC21; BR20 AC1, AC36; BR21 AC22, AC59; BR22 AC23; BR23 AC24; BR24 AC25; BR26 AC18, AC19; BR27 AC27; BR30 AC22, AC37; BR31 AC17, AC15; BR32 AC39; BR33 AC36, AC63; BR35 AC60; BR36 AC49–AC55, AC61; BR37 AC56–AC58; BR38 AC59, AC65; BR39 AC22; BR40 AC60; BR41 AC64, AC65; BR42 AC65–AC67; BR43 AC68, AC69; BR44 AC65, AC70, AC77; BR45 AC73; BR46 AC71, AC76; BR47 AC72, AC74, AC75 |
+| 4 | Every question is answered or is an `ASSUMPTION` row | Pass | Rounds 1–4 and the design Q1–Q4 are answered. The S7d defaults are ASSUMPTION A14–A18 |
 | 5 | Each `Practice:` default has a source, or the question said `[Guessing]` | Pass, with a note | Every `Practice:` line has a URL; sources read as summaries. The one line without a source (month rows) is [Guessing] |
-| 6 | Stock, money, or posted documents → the `Abuse cases` rows exist | Pass | AB1–AB15 (AB4 cross-scope, AC41 and AC54 for 429) |
+| 6 | Stock, money, or posted documents → the `Abuse cases` rows exist | Pass | AB1–AB19 (AB4 cross-scope, AB16–AB19 for the import, AC41, AC54, and AC75 for 429) |
 | 7 | No rule assumes an organization boundary or isolation between deployments (S09) | Pass | No BR names an organization or tenant |
-| 8 | The feature fits the tier; if not, the split is proposed | Pass, with a proposal | Tier Full. The split S7a, S7b, S7c is in "Slices" (S7-0 dropped) |
+| 8 | The feature fits the tier; if not, the split is proposed | Pass | Tier Full. The split S7a, S7b, S7d, S7c is in "Slices" |
 
-Result: the Definition of Ready holds once Q1 and Q2 are answered (or the user says "cukup"). The orchestrator runs the Ready stop again.
+Result: the Definition of Ready holds with five ASSUMPTION rows (A14–A18, all of S7d). The orchestrator runs the Ready stop again.
 
 ## Ready
 
-Not signed. The Ready line of 2026-11-30 and the SA hand-off note held for the earlier model and are void. The orchestrator runs the Ready stop again after Q1 and Q2.
+Not signed. The Ready line of 2026-11-30 and the SA hand-off note held for the earlier model and are void. The orchestrator runs the Ready stop again.
 
 ## Open items
 
@@ -498,10 +530,15 @@ Not signed. The Ready line of 2026-11-30 and the SA hand-off note held for the e
 - The item delete guard and the retention job (BR19): the Restrict FK maps to a 409 as `ITEM_HAS_ISSUANCE` does (`item-trash.shared.ts:66`); the retention job of `items` skips an item with stock history.
 - Report endpoints (BR36): `POST /report/csv` and `POST /report/print` per item type for Daftar and for Ringkasan, before `/:slug`. Strict body with the filter fields only, the columns the server allows, `REPORT_MAX_ROWS` 50,000, UTF-8 BOM, CRLF, formula escape, `logActivity`, and the rate limit values (AB13, AB14). Per `export-csv`, a new report schema makes this Full.
 - Reject pages (BR37): the list and document routes under `warehouse/item-stock/fg/reject`, the read and reject keys required together (as `reject.route.ts:39-41`), the attachment upload after create, the attachment delete route (no UI), and the status words "Terposting" and "Dibalik" for POSTED and REVERSED.
-- The lookup `locations` (Filter dialog, Adjust panel, Reject panel). Outlets follow Q2.
+- The lookup `locations` (Filter dialog, Adjust panel, Reject panel, the import page): live STANDARD Warehouses only; outlets are a follow-up (Follow-ups).
+- The import "Saldo Awal" (S7d, BR41–BR47). Contract: `packages/shared/src/warehouse/item-stock/import/import.schema.ts` with the headers `SKU` and `QTY`, the row schema (no `z.coerce`, H02), the preview, execute, param, state, and status schemas. Queue name in `QUEUES`, job payload (J04), the Redis key prefix, `IMPORT_MAX_ROWS` 10,000, and the Redis lock per Warehouse and type. Per `import-pipeline`, an import with its wizard is Full.
+- The idempotency of the import (BR44, AC70, AB17): a stored key per import and row (derive it from `import_id` and the row number, or a document header with a unique key), so a worker retry cannot post twice. Decide how the key reaches the ledger movement key (`idempotency_scope`, `idempotency_key`; S11, L245).
+- The "any balance or movement" check of BR43 in the preview and again at execute under the Warehouse and item lock (L346): one batched query per 500 rows (D09), no query per row.
+- The import keys (A15): the write keys are the default. Decide whether `import` keys are better (the item issuance import has them, `docs/modules/item/issuance/README.md:61`).
+- The reason text "Saldo awal" of the IN rows, and the activity log of the preview and the execute.
 - Dependency (orchestrator, 2026-11-30): S7a uses the filter dialog, `ListReportToolbar`, and the quantity side panel of `feature/item-ui-revisions`, which are not merged into `staging`. S7a waits for that merge or reuses the existing components.
 - Route segment `item-stock` is a new static sibling of `/warehouse/$slug`; add it to the active-menu exclusion (`sidebar.config.ts:681-683`) and check the warehouse slug rule.
 - Permission keys (A3): add the six keys to `permissions.ts`, `permission-levels.ts`, and `permission-dependencies.ts`, and write the grant migration (L243).
 - Note for S4: QC incoming and handover still read the Warehouse type for the destination kind and the QC rule (`warehouse-destination.ts:10-13`, `incoming.service.ts:419-422`, `handover.service.ts:274-281`). S4 decides how they use the type once any item may sit anywhere, and writes HOLD to item stock.
-- S7c, for its own discovery: in-transit stock and the carry job on the new tables, the opname freeze (`stock_opnames` is an old table; the item opname needs its own document tables or a shared one), the transfer documents that hold the item (the exactly-one-of CHECK of `stock_transfer_items` does not carry over), and how the first balance enters if Q1 picks the opname.
+- S7c, for its own discovery: in-transit stock and the carry job on the new tables, the opname freeze (`stock_opnames` is an old table; the item opname needs its own document tables or a shared one), the transfer documents that hold the item (the exactly-one-of CHECK of `stock_transfer_items` does not carry over). The first balance no longer depends on S7c (the import S7d). The follow-up for outlet stock is separate (Follow-ups).
 - The retention and stale-row topics of the old model (the 40 old RM rows in FG Warehouses, the production recount script) no longer apply: the old stock is not read.
