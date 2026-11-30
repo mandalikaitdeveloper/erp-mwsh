@@ -200,9 +200,9 @@ The user confirms these with the plan. Each one is a derived rule that no user a
 - Team mode: team (`docs/team.md`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-30-production-recipe.md` (S3a-1: black box AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; white box BR1–BR26, BR28–BR36)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `564528206` (T4, 2026-11-30)
+- Fork SHA (track worktrees start here): `564528206`
+- Base commit: `98686a0db` (feature/item-recipe rebased on origin/staging 3c77fabf7, after PR #604)
 - Environment per track (O3, 2026-11-30; one runner per pair, flow §6.4):
   - contract (feature worktree `item-recipe`): dev DB `flamboyan_recipe_contract`, test DB `flamboyan_recipe_contract_test`, Redis `127.0.0.1:6382` index 1 (dev) and 2 (test), API port 3110. `.env` and `.env.test` written; both DBs migrated to the base.
   - be (worktree `item-recipe-be`, created at fan-out): dev DB `flamboyan_recipe_be`, test DB `flamboyan_recipe_be_test`, Redis `127.0.0.1:6382` index 3 (dev) and 4 (test), API port 3111.
@@ -258,3 +258,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review PLAN r2 | – | codex:gpt-6-luna high (Orca) | 4119f7e04 → a88a17dbe | prompt-review PLAN delta | APPROVED | [r2](../reviews/2026-11-30-production-recipe-plan-r2.md)
 | start bundle | – | user (Mikael) | a88a17dbe | flow §5 start bundle | approved | mode 1; be ‖ fe; wait for item-ui-revisions merge; 7 derived choices and 3 deviations accepted; track issues #600–#603
 | O3 readiness | – | orchestrator | a75585f14 | createdb ×4; redis-server 6382; contract .env/.env.test; migrate deploy dev+test; prisma generate | pass | Environment per track |
+| rebase | – | orchestrator | 055c17a09 → 98686a0db | git rebase origin/staging (3c77fabf7, PR #604); PRD rows kept both; lesson renumbered L356 | pass | `lessons.ts check` ok (356) |
+| T4 phase A | T4 | claude:sonnet (Orca worker) | 98686a0db → (uncommitted) | schema.prisma; `bunx prisma validate` | checkpoint | ProductionRecipe, ProductionRecipeLine, back relations on Item |
+| T4 migration | T4 | orchestrator | – | `prisma migrate diff --from-config-datasource --to-schema` on flamboyan_recipe_contract (non-interactive, L085) | 0 | migrations/20261130072720_production_recipe; 3 unintended DROP INDEX flagged for phase B |
+| T4 phase B | T4 | claude:sonnet (Orca worker) | → 564528206 | migrate deploy dev+test; migrate status; generate; test:migration 482 pass; shared gate 2371 pass; check:parity 0; turbo typecheck api+web pass | 0 | contract SHA 564528206; report /private/tmp/item-recipe/t4-phase-b-report.md |
+| T4 verify | T4 | orchestrator | 564528206 | grep DROP (0); shasum vs _prisma_migrations dev+test (equal 838150af…); bun test src/production src/rbac (218 pass) | 0 | accepted |
