@@ -331,3 +331,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | sign-off | T27 | user (Mikael Aditya N) | b1cb24177 | black box sign-off (solo) | ya | 2026-11-30 |
 | lessons | close-out | claude:claude-opus-5-5 | – | `lessons.ts check` | ok | L349–L355 (mode gate FOR SHARE, hidden RBAC scope, queued route status, reviewer no git, existing rule polarity, singleton restore, mock.module leak); no lesson for executor speed (user roster choice) |
 | finish | PR | claude:claude-opus-5-5 | e412c5e51 | `git push -u origin bugfix/issuance-forecast-eligibility`; `gh.ts pr create --draft` | 0 | draft PR #609 to `main`; `pr checks`: no check runs (draft, CI pending); readiness Ready for PR |
+| be-build | T29 | claude:claude-sonnet-5-5 (orca `ctx_deff2cd2d407`) | 154874a87 → 8588d3a28 | shared test (RED 2, GREEN); api tests (RED 7, GREEN); shared gate 2089; api gate; forecast/rm + reports + candidates 961 pass; turbo typecheck api+web; parity | 0 | `is_others` on the response; run selects `is_others = false`; two AC35 expectations replaced by AC43 (BR15) |
+| merge | be → branch | claude:claude-opus-5-5 | 8588d3a28 → 5f48eab6b | `git merge --no-ff` | 0 | – |
+| fe-launch | T30 | claude:claude-sonnet-5-5 (orca, issmode-fe) | 5f48eab6b → – | AC44 | – | `/tmp/issuance-mode/spec-fe-T30.md` |
