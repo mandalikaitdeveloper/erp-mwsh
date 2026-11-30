@@ -12,6 +12,7 @@ import { StockAdjustPanel, type StockAdjustPanelProps } from "@/features/warehou
 import type { ItemStockAdjustCommand } from "@/features/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockAdjustTarget } from "@/features/warehouse/item-stock/stock/use.stock";
 import { formatPeriodMonthLabel } from "@/shared/period-month-options";
+import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 
 // The panel reads its write through the outcome layer; the service is replaced, so each test checks what the panel
 // sends and shows. The attempt slot is owned by a host, as the list screen owns it.
@@ -93,10 +94,13 @@ function Host(props: HostProps) {
     return <StockAdjustPanel {...props} slot={slot} />;
 }
 
-function renderPanel(row: ResponseItemStockItemDTO, type: "fg" | "rm") {
+function newClient(): QueryClient {
+    return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+}
+
+function renderPanel(row: ResponseItemStockItemDTO, type: "fg" | "rm", client: QueryClient = newClient()) {
     const onClose = vi.fn();
     const onRefreshResult = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(
         <QueryClientProvider client={client}>
             <Host type={type} row={row} onClose={onClose} onRefreshResult={onRefreshResult} />
@@ -153,9 +157,26 @@ function loseFirstAnswer() {
     hooks.adjust.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
 }
 
+// The cached Daftar read of a type, as the list screen holds it. "Periksa Data" and the refresh after a commit refetch
+// it. `hang` keeps that refetch running, `fail` makes it fail.
+const readGate = { hang: false, fail: false };
+
+async function seedItemStockRead(client: QueryClient, type: "fg" | "rm") {
+    await client.fetchQuery({
+        queryKey: [ITEM_STOCK_QUERY_ROOT, "", type, "list", {}],
+        queryFn: () => {
+            if (readGate.hang) return new Promise<never>(() => undefined);
+            if (readGate.fail) return Promise.reject(new Error("Gagal memuat"));
+            return Promise.resolve("ok");
+        },
+    });
+}
+
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-15T03:00:00+07:00"));
+    readGate.hang = false;
+    readGate.fail = false;
     hooks.adjust.mockReset();
     hooks.adjust.mockResolvedValue({ replayed: false });
     hooks.refetchLocations.mockReset();
@@ -500,5 +521,29 @@ describe("stock adjust panel: double submit and the idempotency key (AC10, AC27,
         expect(await screen.findByText(UNCERTAIN_CLOSE_TITLE)).toBeTruthy();
         expect(screen.queryByText(DISCARD_TITLE)).toBeNull();
         expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
+    });
+});
+
+describe("stock adjust panel: the lock while Periksa Data runs (FS12, DS-M07)", () => {
+    it("locks Batal, the close, and the fields while the check reads the data", async () => {
+        loseFirstAnswer();
+        const client = newClient();
+        await seedItemStockRead(client, "fg");
+        const { onClose } = renderPanel(FG, "fg", client);
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+
+        readGate.hang = true;
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        await settle();
+
+        expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByLabelText(/^Qty/) as HTMLInputElement).disabled).toBe(true);
+        fireEvent.keyDown(document, { key: "Escape" });
+        await settle();
+        expect(screen.queryByText(UNCERTAIN_CLOSE_TITLE)).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
     });
 });

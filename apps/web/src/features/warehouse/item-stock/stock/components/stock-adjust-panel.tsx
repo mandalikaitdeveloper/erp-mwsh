@@ -152,7 +152,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
     };
 
     const resend = async () => {
-        if (!canSave || !outcome.canResend) return;
+        if (!canSave || !outcome.canResend || checking) return;
         setPageMessage(null);
         try {
             const sent = await outcome.resend();
@@ -182,7 +182,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
 
     return (
         <>
-            <Sheet open onOpenChange={(open) => { if (!open && !saving) closePanel(); }}>
+            <Sheet open onOpenChange={(open) => { if (!open && !saving && !checking) closePanel(); }}>
                 <SheetContent className="sm:max-w-md">
                     <SheetHeader>
                         <SheetTitle>{title}</SheetTitle>
@@ -284,10 +284,10 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                         </div>
 
                         <SheetFooter className="flex-row justify-end">
-                            <Button type="button" variant="outline" disabled={saving} onClick={closePanel}>Batal</Button>
+                            <Button type="button" variant="outline" disabled={saving || checking} onClick={closePanel}>Batal</Button>
                             {canSave && (uncertain ? (
                                 outcome.canResend && (
-                                    <Button type="button" variant="success" disabled={saving} onClick={() => void resend()}>
+                                    <Button type="button" variant="success" disabled={saving || checking} onClick={() => void resend()}>
                                         {saving ? "Menyimpan..." : "Kirim Ulang"}
                                     </Button>
                                 )
