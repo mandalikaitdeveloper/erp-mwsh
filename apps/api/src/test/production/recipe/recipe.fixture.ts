@@ -84,13 +84,80 @@ export const storedRecipeCount = (itemId: string) =>
 export const writerActivity = (activity: "CREATE" | "UPDATE" | "DELETE") =>
     prisma.loggingActivity.findMany({ where: { email: WRITER_EMAIL, activity } });
 
+// Read tests (T9): channels and issuance rows give the "Sales" history; suppliers give the commercial block.
+export async function seedChannels(): Promise<void> {
+    await prisma.issuanceChannel.createMany({
+        data: [
+            { code: `${PREFIX}SHOPEE`, name: "Shopee", created_by: SEED_EMAIL },
+            { code: `${PREFIX}TOKO`, name: "Tokopedia", created_by: SEED_EMAIL },
+        ],
+    });
+}
+
+export async function seedIssuance(itemId: string, channelCode: string, year: number, month: number, qty: number): Promise<void> {
+    const channel = await prisma.issuanceChannel.findUniqueOrThrow({ where: { code: `${PREFIX}${channelCode}` } });
+    await prisma.itemIssuance.create({
+        data: { item_id: itemId, item_type: "FG", channel_id: channel.id, year, month, qty, created_by: SEED_EMAIL },
+    });
+}
+
+export async function seedPreferredSupplier(
+    itemId: string,
+    options: { code: string; name: string; price: number; is_fragrance?: boolean },
+): Promise<void> {
+    const supplier = await prisma.supplier.create({
+        data: {
+            code: `${PREFIX}${options.code}`,
+            name: options.name,
+            slug: `${PREFIX}${options.code}`.toLowerCase(),
+            is_fragrance: options.is_fragrance ?? false,
+            updated_by: SEED_EMAIL,
+        },
+    });
+    await prisma.itemSupplier.create({
+        data: { item_id: itemId, supplier_id: supplier.id, unit_price: options.price, currency: "IDR", is_preferred: true },
+    });
+}
+
+// Legacy tables (fg_recipes, finish_goods, forecast) are the current data that the new module must not touch (BR23).
+export async function seedLegacyFg(code: string): Promise<string> {
+    const fg = await prisma.finishGood.create({
+        data: { code: `${PREFIX}${code}`, slug: `${PREFIX}${code}`.toLowerCase(), name: `${code} lama`, updated_by: SEED_EMAIL },
+    });
+    return fg.id;
+}
+
+export async function seedLegacyRecipe(legacyFgId: string, legacyRmSlug: string): Promise<void> {
+    const rm = await prisma.rawMaterial.create({ data: { name: `${PREFIX} lama`, slug: `prd-leg-${legacyRmSlug}` } });
+    await prisma.fGRecipe.create({
+        data: {
+            fg_id: legacyFgId,
+            description: "Lama",
+            updated_by: SEED_EMAIL,
+            items: { create: [{ rm_id: rm.id, quantity: 0.5, use_size_calc: true }] },
+        },
+    });
+}
+
 export async function cleanup(): Promise<void> {
+    // Issuance rows and the supplier rows go before the items they point to (Restrict FKs).
+    await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PREFIX } } });
     // Lines go before the recipes and the recipes before the items (Restrict FKs, L144).
     await prisma.productionRecipeLine.deleteMany({
         where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
     });
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    // Legacy rows: the recipe items go before their raw materials (Restrict), forecasts before finish goods.
+    const legacyFg = await prisma.finishGood.findMany({ where: { code: { startsWith: PREFIX } }, select: { id: true } });
+    const legacyIds = legacyFg.map((row) => row.id);
+    await prisma.fGRecipeItem.deleteMany({ where: { fg_id: { in: legacyIds } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg_id: { in: legacyIds } } });
+    await prisma.forecast.deleteMany({ where: { fg_id: { in: legacyIds } } });
+    await prisma.finishGood.deleteMany({ where: { id: { in: legacyIds } } });
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "prd-leg-" } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
     await prisma.finishGoodSize.deleteMany({ where: { size: SIZE } });

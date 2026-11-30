@@ -1,8 +1,17 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import type { RequestSaveProductionRecipeDTO, ResponseProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
+import type {
+    RequestSaveProductionRecipeDTO,
+    ResponseProductionRecipeComponentDTO,
+    ResponseProductionRecipeDTO,
+    ResponseProductionRecipeListDTO,
+} from "@erp/shared/production/recipe/recipe.schema";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../lib/locks.js";
 import { countRecipeLines, deleteRecipeOfItem } from "../../../../lib/recipe-usage.js";
+import { readComponentDetail, type ComponentReadAccess } from "./recipe-component.shared.js";
+import { resolvePeriod, type PeriodQuery } from "./recipe-history.shared.js";
+import { listRecipeItems, readRecipeDetail, type RecipeListQuery } from "./recipe-read.shared.js";
 import { findRecipeLoop, recipeLoopError } from "./recipe-loop.shared.js";
 import {
     bumpItemVersion,
@@ -64,4 +73,30 @@ export async function deleteProductionRecipe(itemId: string, actorEmail: string)
         await bumpItemVersion(tx, itemId, null, actorEmail);
         return { sku: fg.sku, lineCount };
     }, TX_OPTIONS);
+}
+
+// The reads run in one REPEATABLE READ transaction, so a page and its counts show one state (flow.md → Reads).
+const READ_OPTIONS = { ...TX_OPTIONS, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
+
+/** GET list: one page of FG items with their recipes and the "Sales" history (BR13, BR28). */
+export async function listProductionRecipes(query: RecipeListQuery): Promise<ResponseProductionRecipeListDTO> {
+    return prisma.$transaction((tx) => listRecipeItems(tx, query), READ_OPTIONS);
+}
+
+/** GET detail: one recipe for the edit sheet (BR9, BR11, BR33). */
+export async function getProductionRecipe(itemId: string): Promise<ResponseProductionRecipeDTO> {
+    return prisma.$transaction((tx) => readRecipeDetail(tx, itemId), READ_OPTIONS);
+}
+
+/** GET component: the component detail page of one item (BR28). */
+export async function getComponentRecipe(
+    itemId: string,
+    query: PeriodQuery,
+    access: ComponentReadAccess,
+): Promise<ResponseProductionRecipeComponentDTO> {
+    return prisma.$transaction(async (tx) => {
+        const detail = await readComponentDetail(tx, itemId, resolvePeriod(query), access);
+        if (!detail) throw new NotFoundError("Item tidak ditemukan", "ITEM_NOT_FOUND");
+        return detail;
+    }, READ_OPTIONS);
 }

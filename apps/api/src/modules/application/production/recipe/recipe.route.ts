@@ -5,14 +5,45 @@ import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { deleteRecipeHandler, saveRecipeHandler } from "./recipe.controller.js";
-import { ParamProductionRecipeSchema, RequestSaveProductionRecipeSchema } from "./recipe.schema.js";
+import {
+    componentRecipeHandler,
+    deleteRecipeHandler,
+    getRecipeHandler,
+    listRecipesHandler,
+    saveRecipeHandler,
+} from "./recipe.controller.js";
+import {
+    ParamProductionRecipeSchema,
+    QueryProductionRecipeComponentSchema,
+    QueryProductionRecipeSchema,
+    RequestSaveProductionRecipeSchema,
+} from "./recipe.schema.js";
 
 // S06: a save body over 512 KiB answers 413 before the JSON is parsed (api.md → Body limits).
 const SAVE_MAX_BODY_BYTES = 512 * 1024;
 
 const recipeRoute = new Hono<{ Variables: { user: RequestUser } }>();
 const recipe = PERMISSIONS.production;
+
+// The reads (T9): every route takes production:recipe:read (BR12). Static paths come before `/:item_id`.
+recipeRoute.get("/",
+    requirePerm(recipe.recipeRead),
+    validate("query", QueryProductionRecipeSchema),
+    listRecipesHandler,
+);
+
+recipeRoute.get("/components/:item_id",
+    requirePerm(recipe.recipeRead),
+    validate("param", ParamProductionRecipeSchema),
+    validate("query", QueryProductionRecipeComponentSchema),
+    componentRecipeHandler,
+);
+
+recipeRoute.get("/:item_id",
+    requirePerm(recipe.recipeRead),
+    validate("param", ParamProductionRecipeSchema),
+    getRecipeHandler,
+);
 
 recipeRoute.put("/:item_id",
     requirePerm(recipe.recipeWrite),
