@@ -23,6 +23,7 @@ import {
 } from "./engine-settings-section";
 import { OperationalSettingsSection } from "./operational-settings-section";
 import {
+  FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
   RequestForecastSettingSchema,
   type RequestForecastSettingDTO,
   type ResponseForecastSettingDTO,
@@ -40,6 +41,9 @@ function settingValues(setting: ResponseForecastSettingDTO): RequestForecastSett
     warehouse_safety_stock_percentage: setting.warehouse_safety_stock_percentage,
     auto_selection_metric: setting.auto_selection_metric,
     auto_mape_threshold: setting.auto_mape_threshold,
+    // A response without the margin reads as the default; the form always sends it (BR8).
+    auto_switch_margin:
+      setting.auto_switch_margin ?? FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
   };
 }
 
@@ -139,6 +143,7 @@ export function GlobalSettingsPanel({
       warehouse_safety_stock_percentage: 0,
       auto_selection_metric: "MAE",
       auto_mape_threshold: null,
+      auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
     },
   });
   const fgForecastActive = form.watch("fg_forecast_active");
@@ -212,6 +217,11 @@ export function GlobalSettingsPanel({
         auto_mape_threshold: values.fg_forecast_active
           ? null
           : values.auto_mape_threshold,
+        // Always sent; a cleared field falls back to the stored margin (BR8, AC25).
+        auto_switch_margin:
+          values.auto_switch_margin ??
+          setting.auto_switch_margin ??
+          FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
       },
       {
         onSuccess: (saved) => {

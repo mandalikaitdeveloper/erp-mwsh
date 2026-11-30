@@ -34,6 +34,7 @@ const mockSetting: {
     warehouse_safety_stock_percentage: number;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: number | null;
+    auto_switch_margin?: number;
     updated_by: string;
     updated_at: Date;
 } = {
@@ -179,6 +180,7 @@ describe("GlobalSettingsPanel", () => {
         mockSetting.fg_forecast_active = true;
         mockSetting.auto_selection_metric = "MAE";
         mockSetting.auto_mape_threshold = null;
+        mockSetting.auto_switch_margin = 2;
     });
 
     test("renders MODEL as active (pressed) by default", () => {
@@ -552,5 +554,89 @@ describe("GlobalSettingsPanel method scope (BR7-BR9)", () => {
             outlet_service_level: 90,
             warehouse_safety_stock_percentage: 30,
         });
+    });
+});
+
+describe("GlobalSettingsPanel auto switch margin (AC15, AC25)", () => {
+    beforeEach(() => {
+        updateGlobalSettingsMock.mockReset();
+        permissionState.permissions = new Set(["forecast:settings:manage", "forecast:settings"]);
+        globalQueryState.setting = undefined;
+        mockSetting.forecast_method = "MODEL";
+        mockSetting.fg_forecast_active = false;
+        mockSetting.auto_selection_metric = "MAPE";
+        mockSetting.auto_mape_threshold = null;
+        mockSetting.auto_switch_margin = 2;
+    });
+
+    test("shows the margin input with its help text only while FG Forecast is inactive", () => {
+        const { unmount } = render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.getByLabelText(/margin ganti model/i)).toBeTruthy();
+        expect(screen.getByText(/model terbaik lebih akurat lebih dari margin ini/i)).toBeTruthy();
+        expect(screen.getByText(/model periode lalu langsung diganti bila mape-nya di atas ambang/i)).toBeTruthy();
+        unmount();
+        mockSetting.fg_forecast_active = true;
+        mockSetting.auto_selection_metric = "MAE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.queryByLabelText(/margin ganti model/i)).toBeNull();
+    });
+
+    test("starts from the stored margin and always sends it", async () => {
+        mockSetting.auto_switch_margin = 7;
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect((screen.getByLabelText(/margin ganti model/i) as HTMLInputElement).value).toBe("7");
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ auto_switch_margin: 7 });
+    });
+
+    test("falls back to the default 2 when the response has no margin", async () => {
+        mockSetting.auto_switch_margin = undefined;
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect((screen.getByLabelText(/margin ganti model/i) as HTMLInputElement).value).toBe("2");
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ auto_switch_margin: 2 });
+    });
+
+    test("sends the edited margin, and 0 turns the rule off", async () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByLabelText(/margin ganti model/i), { target: { value: "0" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ auto_switch_margin: 0 });
+    });
+
+    test("keeps the stored margin in the payload while FG Forecast is active", async () => {
+        mockSetting.fg_forecast_active = true;
+        mockSetting.auto_selection_metric = "MAE";
+        mockSetting.auto_switch_margin = 7;
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ auto_switch_margin: 7 });
+    });
+
+    test("rejects a margin below 0 on the client and does not call the API", async () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByLabelText(/margin ganti model/i), { target: { value: "-1" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(screen.getByText("Margin harus 0 sampai 100, maksimal 2 desimal.")).toBeTruthy());
+        expect(updateGlobalSettingsMock).not.toHaveBeenCalled();
+    });
+
+    test("maps a 422 on auto_switch_margin to the field", async () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        const options = updateGlobalSettingsMock.mock.calls[0]?.[1] as { onError: (error: ApiClientError) => void };
+        act(() =>
+            options.onError(
+                new ApiClientError(422, "Validation failed", {
+                    details: [{ path: ["auto_switch_margin"], message: "Number must be less than or equal to 100" }],
+                }),
+            ),
+        );
+        await waitFor(() => expect(screen.getByText("Margin harus 0 sampai 100, maksimal 2 desimal.")).toBeTruthy());
     });
 });

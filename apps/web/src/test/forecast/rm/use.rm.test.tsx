@@ -8,6 +8,7 @@ const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
 const saveWorkOrderMock = vi.fn();
 const getWorkOrderHistoryMock = vi.fn();
+const getModelHistoryMock = vi.fn();
 vi.mock("@/features/forecast/rm/rm.service", () => ({
   run: (...args: unknown[]) => runMock(...args),
   list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
@@ -15,6 +16,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
   saveWorkOrder: (...args: unknown[]) => saveWorkOrderMock(...args),
   resetWorkOrder: vi.fn(),
   getWorkOrderHistory: (...args: unknown[]) => getWorkOrderHistoryMock(...args),
+  getModelHistory: (...args: unknown[]) => getModelHistoryMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("jotai")>();
@@ -35,6 +37,7 @@ import {
   useForecastRmTableState,
   useActionForecastRmWorkOrder,
   useForecastRmWorkOrderHistory,
+  useForecastRmModelHistory,
 } from "@/features/forecast/rm/use.rm";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
@@ -232,5 +235,36 @@ describe("useForecastRmWorkOrderHistory", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.items).toHaveLength(1);
     expect(getWorkOrderHistoryMock).toHaveBeenCalledWith("rm-a", { month: 8, year: 2026 });
+  });
+});
+
+describe("useForecastRmModelHistory", () => {
+  beforeEach(() => getModelHistoryMock.mockReset());
+
+  test("loads the model history of one RM", async () => {
+    getModelHistoryMock.mockResolvedValue({ rm_slug: "rm-a", rm_code: "RM-001", rm_name: "RM A", items: [] });
+    const { result } = renderHook(() => useForecastRmModelHistory("rm-a"), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(getModelHistoryMock).toHaveBeenCalledWith("rm-a");
+    expect(result.current.data?.rm_name).toBe("RM A");
+  });
+
+  test("does not fetch while disabled or without a slug", async () => {
+    const { result: closed } = renderHook(() => useForecastRmModelHistory("rm-a", false), { wrapper });
+    const { result: empty } = renderHook(() => useForecastRmModelHistory(""), { wrapper });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(getModelHistoryMock).not.toHaveBeenCalled();
+    expect(closed.current.fetchStatus).toBe("idle");
+    expect(empty.current.fetchStatus).toBe("idle");
+  });
+
+  test("a run invalidation of forecastRmKeys.all marks an open dialog query stale (N5)", async () => {
+    getModelHistoryMock.mockResolvedValue({ rm_slug: "rm-a", rm_code: null, rm_name: "RM A", items: [] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const w = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useForecastRmModelHistory("rm-a"), { wrapper: w });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await qc.invalidateQueries({ queryKey: forecastRmKeys.all });
+    await waitFor(() => expect(getModelHistoryMock).toHaveBeenCalledTimes(2));
   });
 });
