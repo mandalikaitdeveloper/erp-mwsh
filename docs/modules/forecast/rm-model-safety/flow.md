@@ -8,7 +8,7 @@ change. Each caller passes its member set as today (`grossFgIds`):
 
 | Caller | Member set passed | Reads that follow |
 |---|---|---|
-| `rm/internal/rm-planning.source.shared.ts:123` | members of the valid groups the requested RM touch | Forecast RM list, detail, planning report, CSV and print, Recommendation, anchor preview (planning path, `anchor-group.service.ts:171-177`). The `need_produce` sort calls it for the whole candidate batch; the page read calls it again for the page RM, so the two member sets can differ (README AC19 b) |
+| `rm/internal/rm-planning.source.shared.ts:123` | members of the valid groups the requested RM touch | Forecast RM list, detail, planning report, CSV and print, Recommendation, anchor preview (planning path, `anchor-group.service.ts:171-177`). The `need_produce` sort calls it per candidate batch of at most 1,000; the page read calls it again for the page RM. A valid group's member FG has lines only on group RM, so both reads see the same member lines (README Codebase findings, AC19 b) |
 | `rm/anchor-group/anchor-group.service.ts:181-187` | every member of the group | anchor preview member rows (BR8, unchanged) |
 | `recipe/recipe.service.ts:136`, `:278` | none | Recipe BOM, Komposisi bahan, Recipe reports |
 | `recipe/materials/materials.service.ts:75` | none | Materials |
