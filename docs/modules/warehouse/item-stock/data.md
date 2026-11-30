@@ -68,6 +68,8 @@ erDiagram
         uuid id PK
         uuid document_id FK
         string file_key
+        uuid idempotency_key
+        string request_hash
     }
 ```
 
