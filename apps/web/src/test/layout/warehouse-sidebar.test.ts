@@ -8,6 +8,9 @@ const cases: Array<[string, PermissionKey[], string[] | undefined]> = [
   ["opname reader", [PERMISSIONS.warehouse.opnameRead], ["Stock Opname"]],
   ["warehouse reader", [PERMISSIONS.warehouse.read], ["Daftar Gudang"]],
   ["all warehouse readers", [PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead], ["Daftar Gudang", "Transfer Stok", "Stock Opname"]],
+  ["FG item stock reader", [PERMISSIONS.warehouse.itemStockFgRead], ["Stok FG Item"]],
+  ["RM item stock reader", [PERMISSIONS.warehouse.itemStockRmRead], ["Stok RM Item"]],
+  ["FG item stock write key alone", [PERMISSIONS.warehouse.itemStockFgWrite], undefined],
   ["user without either key", [], undefined],
 ];
 
@@ -27,6 +30,12 @@ describe("warehouse sidebar group", () => {
     expect(isPathActive("/warehouse/transfer", "/warehouse/transfer")).toBe(true);
     expect(isPathActive("/warehouse/stock-opname", "/warehouse")).toBe(false);
     expect(isPathActive("/warehouse/stock-opname", "/warehouse/stock-opname")).toBe(true);
+  });
+
+  it("does not activate Daftar Gudang on the item stock screens (N16)", () => {
+    expect(isPathActive("/warehouse/item-stock/fg", "/warehouse")).toBe(false);
+    expect(isPathActive("/warehouse/item-stock/rm", "/warehouse")).toBe(false);
+    expect(isPathActive("/warehouse/item-stock/fg", "/warehouse/item-stock/fg")).toBe(true);
   });
 });
 

@@ -262,3 +262,35 @@ describe("Stock Opname scope before Gudang (BR26, N4, AC36)", () => {
         expect(gudangScope?.items.some((item) => item.key.startsWith("warehouse:opname:"))).toBe(false);
     });
 });
+
+describe("Gudang — Stok Item scope before the Gudang catch-all (N4, BR33)", () => {
+    const ITEM_STOCK_KEYS = [
+        "warehouse:item-stock:fg:read",
+        "warehouse:item-stock:fg:write",
+        "warehouse:item-stock:fg:reject",
+        "warehouse:item-stock:fg:reverse-reject",
+        "warehouse:item-stock:rm:read",
+        "warehouse:item-stock:rm:write",
+    ];
+
+    test("one scope 'Gudang — Stok Item' holds the six item stock keys and no other key", () => {
+        const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("warehouse:item-stock:")));
+        expect(scopes.map((scope) => scope.id)).toEqual(["warehouse-item-stock"]);
+        expect(scopes[0]).toMatchObject({ label: "Gudang — Stok Item", module: "warehouse" });
+        expect(scopes[0]?.items.map((item) => item.key).sort()).toEqual([...ITEM_STOCK_KEYS].sort());
+    });
+
+    test.each(ITEM_STOCK_KEYS)("classifies %s in the item stock scope, not in unknown or the Gudang catch-all", (key) => {
+        const scope = classifyPermission(permission(key));
+        expect(scope.id).toBe("warehouse-item-stock");
+        expect(scope.kind).toBeUndefined();
+    });
+
+    test("the Gudang catch-all keeps every other warehouse key and no item stock key", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("warehouse:"));
+        const gudang = getPermissionScopes(items).find((scope) => scope.kind === "warehouse");
+        const keys = gudang?.items.map((item) => item.key) ?? [];
+        expect(keys).toEqual(expect.arrayContaining(["warehouse:read", "warehouse:stock:read", "warehouse:update"]));
+        expect(keys.some((key) => key.startsWith("warehouse:item-stock:"))).toBe(false);
+    });
+});
