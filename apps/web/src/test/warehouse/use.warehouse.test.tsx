@@ -23,7 +23,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 import * as warehouseService from "@/features/warehouse/warehouse.service";
-import { parseWarehouseListSearch, useWarehouseForm, useWarehouseSupplyOptions, useWarehouseTableState } from "@/features/warehouse/use.warehouse";
+import { parseWarehouseListSearch, useWarehouseActions, useWarehouseForm, useWarehouseSupplyOptions, useWarehouseTableState } from "@/features/warehouse/use.warehouse";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
@@ -106,5 +106,24 @@ describe("warehouse list default sort (AC1, BR1)", () => {
     it("AC1: the route search parser fills name A–Z and keeps a sort from the URL", () => {
         expect(parseWarehouseListSearch({})).toMatchObject({ sortBy: "name", sortOrder: "asc" });
         expect(parseWarehouseListSearch({ sortBy: "updated_at", sortOrder: "desc" })).toMatchObject({ sortBy: "updated_at", sortOrder: "desc" });
+    });
+});
+
+describe("warehouse clean result toast (AC83, BR48)", () => {
+    it.each([
+        [{ deleted: 1, skipped: 1 }, "1 gudang dihapus permanen. 1 gudang tetap di Sampah karena punya riwayat stok item."],
+        [{ deleted: 1, skipped: 0 }, "1 gudang dihapus permanen"],
+        [{ deleted: 0, skipped: 2 }, "Tidak ada gudang yang dihapus. 2 gudang tetap di Sampah karena punya riwayat stok item."],
+    ])("AC83: the toast of the answer %o reads the kept count", async (answer, message) => {
+        vi.mocked(warehouseService.clean).mockResolvedValue(answer);
+        const { wrapper, store } = makeWrapper();
+        const { result } = renderHook(() => useWarehouseActions(), { wrapper });
+
+        await act(async () => {
+            await result.current.clean.mutateAsync();
+        });
+
+        expect(warehouseService.clean).toHaveBeenCalledTimes(1);
+        expect(store.get(notificationAtom).message).toBe(message);
     });
 });

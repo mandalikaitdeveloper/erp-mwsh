@@ -13,8 +13,20 @@ import {
     type UpdateWarehouseDTO,
     type ResponseWarehouseDTO,
     type QueryWarehouseDTO,
+    type ResponseCleanWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
+
+/**
+ * The toast of Kosongkan Sampah (BR48, AC83). The kept count shows only when item stock history kept a Warehouse.
+ * Wording follows `cleanTrashResultMessage` in the item feature, with the Warehouse reason.
+ */
+function cleanWarehouseResultMessage({ deleted, skipped = 0 }: ResponseCleanWarehouseDTO): string {
+    const removed = `${deleted} gudang dihapus permanen`;
+    if (skipped === 0) return removed;
+    const kept = `${skipped} gudang tetap di Sampah karena punya riwayat stok item.`;
+    return deleted === 0 ? `Tidak ada gudang yang dihapus. ${kept}` : `${removed}. ${kept}`;
+}
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -133,12 +145,12 @@ export function useWarehouseActions() {
         },
     });
 
-    const clean = useMutation<{ deleted: number }, ApiClientError, void>({
+    const clean = useMutation<ResponseCleanWarehouseDTO, ApiClientError, void>({
         mutationFn: () => warehouseService.clean(),
         onSuccess: (data) => {
             setNotif({
                 title: "Kosongkan Sampah",
-                message: `${data.deleted} gudang dihapus permanen`,
+                message: cleanWarehouseResultMessage(data),
             });
             invalidate();
         },

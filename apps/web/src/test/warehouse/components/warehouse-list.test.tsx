@@ -205,6 +205,15 @@ describe("WarehouseList columns and rows (BR1, BR2, AC1–AC3)", () => {
     });
 });
 
+describe("WarehouseList Kosongkan Sampah confirmation (AC83, BR48)", () => {
+    it("AC83: the confirmation says that a Warehouse with item stock history stays in Sampah", () => {
+        hooks.isTrashMode = true;
+        render(<WarehouseList />);
+        fireEvent.click(screen.getByRole("button", { name: /kosongkan sampah/i }));
+        expect(screen.getByText(/Gudang yang punya riwayat stok item tetap di Sampah\./)).toBeDefined();
+    });
+});
+
 describe("WarehouseList master actions (BR5, BR6, BR7)", () => {
     it("hides Tambah Gudang and the row actions with only Warehouse keys and every master key (AC7, AC9)", () => {
         perms.held = new Set(["warehouse:read:gudang-pusat", "warehouse:stock:read", ...MASTER_KEYS]);

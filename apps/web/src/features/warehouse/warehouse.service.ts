@@ -4,6 +4,7 @@ import type {
     UpdateWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
+    ResponseCleanWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
 
 const BASE = "/warehouse";
@@ -66,5 +67,6 @@ export const restore = (slug: string): Promise<{ restored: boolean }> =>
     apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });
 
 // Permanently delete every trashed warehouse (purge). Gated `warehouse:delete`.
-export const clean = (): Promise<{ deleted: number }> =>
+// The answer counts the deleted Warehouses and the kept ones (`skipped`, BR48).
+export const clean = (): Promise<ResponseCleanWarehouseDTO> =>
     apiFetch(`${BASE}/clean`, { method: "DELETE" });
