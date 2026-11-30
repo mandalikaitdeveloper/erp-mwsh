@@ -200,3 +200,5 @@ Notes:
 | review-QA final | r1 | codex:gpt-6-luna (medium) | d6ef775fb | QA report, ledger, review records (Orca) | BLOCKED, 1 medium (report head wording) accepted, fixed 2491fc8f8 | `docs/reviews/2026-11-30-item-issuance-mode-qa-final-r1.md` |
 | review-QA final | r2 | codex:gpt-6-luna (medium) | 2491fc8f8 | same, delta | APPROVED, 0 open | `docs/reviews/2026-11-30-item-issuance-mode-qa-final-r2.md` |
 | self-review QA | T26 | claude:claude-opus-5-5 | 2491fc8f8 | docs/qa/README.md checklist | 0 | every AC1–AC17 has a BB case, every BR1–BR6 a WB row, every finding a status (Q1 low open for the user); QA final review APPROVED |
+| finish gate | – | claude:claude-opus-5-5 | 59e6eb6b9 | check-protected-branch (staging); check-commit-msg (34 ok); check:plan-gate; check:golden; lessons check; check:bun; postman:validate; check:security (80 files) PASS; check-parity --strict; test:migration 462 pass | 0 each | verify reused from the O7 baseline rows (e5998dce5; later commits docs only) |
+| end stop | T27 | user | 59e6eb6b9 | black box sign-off; Q1 decision | 0 | "ya, OK"; Q1 accepted as #609 (2026-12-01); QA Result PASS; PRD row implemented |

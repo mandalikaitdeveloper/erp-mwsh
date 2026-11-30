@@ -3,7 +3,7 @@
 Date: 2026-11-30 · Branch: `feature/item-issuance-mode` · Plan: [2026-11-30-item-issuance-mode](../plans/2026-11-30-item-issuance-mode.md)
 Modules: [item/issuance-mode](../modules/item/issuance-mode/README.md)
 Tested code: `e5998dce5` (the last commit that changes `apps/` or `packages/`; later commits add only review records, ledger rows, and this report: `git diff --stat e5998dce5..HEAD -- apps packages` is empty) · Team mode: solo · QA holder: Mikael Aditya N (agent claude:claude-opus-5-5)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N, 2026-12-01
 
 ## Environment
 
@@ -71,7 +71,7 @@ CODE review (another model family): `codex:gpt-6-luna` medium — fe r1 APPROVED
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB19 | Observation: the read-only "HAK AKSES" summary of the position sheet (behind the editor) still lists "Item — RM Issuance 1/5" while FG Forecast is active. BR6 and #609 BR4 cover the role editor only; RM Issuance (Inventory) behaves the same since #609. No write path. | FE | open — user decision (hide in the summary for both prefixes, or keep as #609) |
+| Q1 | low | BB19 | Observation: the read-only "HAK AKSES" summary of the position sheet (behind the editor) still lists "Item — RM Issuance 1/5" while FG Forecast is active. BR6 and #609 BR4 cover the role editor only; RM Issuance (Inventory) behaves the same since #609. No write path. | FE | accepted by the user, 2026-12-01 (keep as #609) |
 
 ## Sign-off
 
@@ -79,4 +79,4 @@ CODE review (another model family): `codex:gpt-6-luna` medium — fe r1 APPROVED
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent), 2026-11-30. Black box sign-off (solo mode): pending (user).
+QA sign-off: Mikael Aditya N (agent), 2026-11-30. Black box sign-off (solo mode): Mikael Aditya N, 2026-12-01 (end stop: "ya, OK").
