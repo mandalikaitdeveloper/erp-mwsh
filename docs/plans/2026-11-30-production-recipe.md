@@ -203,7 +203,11 @@ The user confirms these with the plan. Each one is a derived rule that no user a
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (O3, 2026-11-30; one runner per pair, flow §6.4):
+  - contract (feature worktree `item-recipe`): dev DB `flamboyan_recipe_contract`, test DB `flamboyan_recipe_contract_test`, Redis `127.0.0.1:6382` index 1 (dev) and 2 (test), API port 3110. `.env` and `.env.test` written; both DBs migrated to the base.
+  - be (worktree `item-recipe-be`, created at fan-out): dev DB `flamboyan_recipe_be`, test DB `flamboyan_recipe_be_test`, Redis `127.0.0.1:6382` index 3 (dev) and 4 (test), API port 3111.
+  - fe (worktree `item-recipe-fe`): no database, no Redis (Vitest only); Vite port 3112; a browser check uses the be API on 3111.
+  - Deviation from flow §6.4 ("REDIS_HOST, REDIS_PORT stay the same"): every index 0–15 of the Redis on 6379 holds data (other apps included), and 6381 belongs to another process. The user chose a dedicated Redis for this pipeline on port 6382 without persistence (`redis-server --port 6382 --save '' --appendonly no --daemonize yes`, started 2026-11-30). The full parallel suite still uses the test Redis on 6380 (ADR 0011).
 
 ## Ownership
 
@@ -253,3 +257,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix PLAN r1 | – | claude:sonnet (Orca worker) | a52417a73 → 4119f7e04 | ui.md:64, AC65, T21 | pass | commit 4119f7e04
 | review PLAN r2 | – | codex:gpt-6-luna high (Orca) | 4119f7e04 → a88a17dbe | prompt-review PLAN delta | APPROVED | [r2](../reviews/2026-11-30-production-recipe-plan-r2.md)
 | start bundle | – | user (Mikael) | a88a17dbe | flow §5 start bundle | approved | mode 1; be ‖ fe; wait for item-ui-revisions merge; 7 derived choices and 3 deviations accepted; track issues #600–#603
+| O3 readiness | – | orchestrator | a75585f14 | createdb ×4; redis-server 6382; contract .env/.env.test; migrate deploy dev+test; prisma generate | pass | Environment per track |
