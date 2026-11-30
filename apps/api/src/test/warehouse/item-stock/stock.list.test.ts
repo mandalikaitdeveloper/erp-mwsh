@@ -333,7 +333,9 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, legacy stock rows, AC59)
     test("AC59: the old FG stock row stays unchanged after the screen opens", async () => {
         const before = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: legacyId } });
 
-        await get(`${PATH}?${query({ search: G, period_month: "2026-11" })}`, token);
+        const res = await get(`${PATH}?${query({ search: G, period_month: "2026-11" })}`, token);
+        expect(res.status).toBe(200);
+        ResponseItemStockSchema.parse((await res.json()).data);
 
         const after = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: legacyId } });
         expect(await prisma.fGStock.count({ where: { fg_id: legacyId } })).toBe(1);

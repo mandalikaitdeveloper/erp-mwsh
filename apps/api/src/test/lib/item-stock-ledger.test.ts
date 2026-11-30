@@ -235,8 +235,7 @@ describe("AB2: the same key sent in parallel gives one movement", () => {
 
         const first = post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
         const second = post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
-        await waitForLockWaiters(2);
-        await held.release();
+        await releaseWhenWaiting(held, 2, [first, second]);
         const [a, b] = await Promise.all([first, second]);
 
         expect(a[0]!.movement_id).toBe(b[0]!.movement_id);
@@ -268,8 +267,7 @@ describe("AB1: parallel OUT calls against one unit of stock: one succeeds", () =
         });
 
         const pending = Array.from({ length: 5 }, () => post([entry(rm, "RM", -1)]));
-        await waitForLockWaiters(5);
-        await held.release();
+        await releaseWhenWaiting(held, 5, pending);
         const results = await Promise.allSettled(pending);
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
@@ -316,6 +314,19 @@ async function countStatements(itemIds: string[]): Promise<number> {
     return calls;
 }
 
+/**
+ * Waits until `count` racers queue on the held lock, then releases it. The release runs in `finally`,
+ * so a failed wait never leaves the lock held (T07). Racers settle before return; callers assert afterwards.
+ */
+async function releaseWhenWaiting(held: { release: () => Promise<void> }, count: number, racers: Promise<unknown>[]): Promise<void> {
+    try {
+        await waitForLockWaiters(count);
+    } finally {
+        await held.release();
+        await Promise.allSettled(racers);
+    }
+}
+
 describe("L354: a trashed item or Warehouse is refused after the lock", () => {
     test("L354: an item trashed while a posting waits is refused with STOCK_ITEM_NOT_FOUND", async () => {
         const rm = await newItem("RM");
@@ -324,8 +335,7 @@ describe("L354: a trashed item or Warehouse is refused after the lock", () => {
         });
 
         const pending = post([entry(rm, "RM", 5)]);
-        await waitForLockWaiters(1);
-        await held.release();
+        await releaseWhenWaiting(held, 1, [pending]);
 
         await expect(pending).rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
         expect(await movementsOf(rm)).toEqual([]);
@@ -342,8 +352,7 @@ describe("L354: a trashed item or Warehouse is refused after the lock", () => {
         });
 
         const pending = post([entry(rm, "RM", 5, { warehouseId: trashed.id })]);
-        await waitForLockWaiters(1);
-        await held.release();
+        await releaseWhenWaiting(held, 1, [pending]);
 
         await expect(pending).rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
         expect(await prisma.itemStockMovement.count({ where: { warehouse_id: trashed.id } })).toBe(0);
@@ -433,8 +442,7 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         });
         // The posting skips the item lock on purpose. Its raw INSERT then waits on the held row and fails with 23505.
         const pending = prisma.$transaction((tx) => postItemStockEntries(tx, [entry(rm, "RM", 5)], ctx()), TX);
-        await waitForLockWaiters(1);
-        await held.release();
+        await releaseWhenWaiting(held, 1, [pending]);
 
         await expect(pending).rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
 
@@ -467,8 +475,7 @@ describe("ledger refusals: targets, range, replay, and conflicts", () => {
         const pending = post([entry(second, "RM", 5, { key })], ctx("Adjust", {
             idempotency: { scope: "ist-adjust", request_hash: "f".repeat(64) },
         }));
-        await waitForLockWaiters(1);
-        await held.release();
+        await releaseWhenWaiting(held, 1, [pending]);
 
         await expect(pending).rejects.toMatchObject({ code: "P2002" });
 
