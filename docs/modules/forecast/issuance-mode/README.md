@@ -114,6 +114,7 @@ Out of scope:
 | BR12 | A settings save itself changes no issuance row and no stored forecast. Stored forecasts change only on the next RM run, which never overwrites FINALIZED rows. | `settings.service.ts:187-258`; `rm-forecast.run.shared.ts:492`; user D4 | service | implemented |
 | BR13 | An RM with BR8 usage 0 in the anchor month is skipped with `NO_ANCHOR_ISSUANCE`. No other source fills missing history. | Task brief; `rm-forecast.run.shared.ts:126-131` | service | implemented |
 | BR14 | With FG Forecast active, the RM master (Inventory → RM) hides the Others checkbox in the create and edit forms and the bulk "Others" action in the RM list. A save keeps the stored `is_others` value. The Others column stays visible. | User, 2026-11-30 (during execution) | web | implemented |
+| BR15 | An Others RM is forecast by hand only, like an Others FG: no RM run (global or targeted) computes it. A global run leaves it out; a targeted run of it answers like a missing RM. Its usage history and safety still show, and the planner edits its forecast by hand (inactive mode). | User, 2026-11-30 (after QA): "RM ataupun FG others itu fungsinya untuk manualy forecast" | service, web | implemented |
 
 ## Acceptance criteria
 
@@ -159,6 +160,8 @@ FINALIZED row, unless stated.
 | AC40 | BR9 | Given FG Forecast inactive, the read period 2026-11, the `is_others=true` list without `sortBy` and without `status`, three Others RM `E`, `F`, `G` with no RM Issuance and no BOM usage in 2026-10 (RM Issuance exists in 2026-08), `E` and `F` with the same `updated_at`, and `G` with a later `updated_at` but a lower `rm.id` than `E` and `F`, when a client reads pages of size 1, then the pages follow the existing fallback field and direction with `rm.id ASC` only between `E` and `F`, each RM appears once, and the report lists the same full order | `/forecast/rm` | service test |
 | AC41 | BR14 | Given FG Forecast active and RM `OTH-TAPE` (`is_others = true`), when the user opens the create form and the edit form of `OTH-TAPE`, then neither shows the Others checkbox; saving the edit form sends `is_others: true` unchanged; with FG Forecast inactive both forms show the checkbox | `/inventory/rm` | UI test |
 | AC42 | BR14 | Given FG Forecast active and two selected RM, when the user opens the RM list selection bar, then the bulk "Others" action is absent; with FG Forecast inactive it shows; the Others column shows in both modes | `/inventory/rm` | UI test |
+| AC43 | BR15 | Given FG Forecast inactive and `OTH-TAPE` with RM Issuance 40 in 2026-10, when a global RM run starts 2026-11, then no `rm_forecasts` row of `OTH-TAPE` is written and it is not in `skipped_rms`; a targeted run of `OTH-TAPE` ends `failed` (job status) like a missing RM; a manual edit of its 2026-11 forecast succeeds | - | service test, route test |
+| AC44 | BR15 | Given FG Forecast inactive, when the planner opens Forecast RM, then the Run action shows on a regular RM row and not on an Others RM row | `/forecast/rm` | UI test |
 | AC32 | BR3 | Given FG Forecast active, when a client calls RM Issuance rekap, report print, and report CSV, then each answers 200 | - | route test |
 | AC33 | BR12 | Given a FINALIZED RM forecast for 2026-11, when an RM run for 2026-11 runs again with new usage, then the FINALIZED row keeps its values | - | service test |
 | AC34 | BR11 | Given FG Forecast active, Others RM `OTH-REC` in the recipe of ACTIVE FG `FG-B` (2 per unit, FG Issuance 2026-10 of 50), and Others RM `OTH-DISC` only in the recipe of a DISCONTINUE FG, when the planner reads Forecast RM for 2026-11, then `OTH-REC` shows usage 100 for 2026-10 and `OTH-DISC` is not listed | `/forecast/rm` | service test |
@@ -168,7 +171,7 @@ FINALIZED row, unless stated.
 | AC38 | BR4 | Given FG Forecast inactive, admin 1 loads a role editor, admin 2 grants `inventory:rm-issuance:lock` to that role, and FG Forecast then turns active, when admin 1 saves a change to `inventory:fg-issuance:read`, then the role holds `inventory:rm-issuance:lock` before and after the save | role editor | route test |
 | AC39 | BR9, BR12 | Given `FG-A` FG Issuance 10, 10, 10, 11 in 2026-07..2026-10 (so `PKG-BOX-50` BOM usage is the same in both modes), no RM Issuance and no earlier usage, Z 1.65, no preferred supplier lead time, and the model SIMPLE_MOVING_AVERAGE, when an RM run starts 2026-11 with FG Forecast active, then M1 `base_forecast` is 10, `absolute_error` is 0.33, `safety_stock_quantity` is 0.55, and `safety_stock_ratio` is 5.50; with FG Forecast inactive the stored quantity and ratio are 0 | - | service test |
 
-QA scope: report needed: black box AC1–AC42, white box BR1–BR14.
+QA scope: report needed: black box AC1–AC44, white box BR1–BR15.
 
 ## Abuse cases
 
@@ -235,6 +238,12 @@ QA scope: report needed: black box AC1–AC42, white box BR1–BR14.
 
 - Q: Where does BR14 apply? → A: RM master on `main` now; the Item master RM form (staging only) in a second branch from `staging` right after this PR (user).
 - Q: Which Others controls hide while active? → A: The form checkbox and the bulk action; the column stays (user).
+
+### Session 2026-11-30 (after QA)
+
+- Q: RM Others while inactive: engine plus manual, or manual only? → A: Manual only, like FG Others (BR15).
+- Q: RM Others while active? → A: Still excluded (D3c holds).
+- Q: BR14? → A: Keep it.
 
 ### Design review r1 2026-11-30
 

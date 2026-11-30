@@ -47,6 +47,10 @@ is an internal fallback, not a sort a client can send), the Others precedence ab
 name or anchor-first order of the FP_IMPORT, FP_LOCAL, and TESTER groups
 (`rm-planning.scope.shared.ts:120-134`).
 
+## Others RM and the run (BR15)
+
+The RM run selects only RM with `is_others = false` (as the FG run does, `forecast.run.shared.ts:1025`, `:1033`). A targeted run of an Others RM answers like a missing RM. An Others RM keeps its usage history (BR8) and its safety, and the planner sets its forecast by hand (`updateManualRmForecast` accepts an Others RM without a stored run row).
+
 ## Run snapshot
 
 The RM run reads `fg_forecast_active` once, before it selects the RM. That one value decides
