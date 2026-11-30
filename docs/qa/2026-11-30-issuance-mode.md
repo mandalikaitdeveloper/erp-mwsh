@@ -2,7 +2,7 @@
 
 Date: 2026-11-30 · Branch: `bugfix/issuance-forecast-eligibility` · Plan: [2026-11-30-issuance-forecast-eligibility](../plans/2026-11-30-issuance-forecast-eligibility.md)
 Modules: [forecast/issuance-mode](../modules/forecast/issuance-mode/README.md)
-Head commit: `0e8714260` (live QA); QA fixes follow in this report · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session, claude-opus-5-5; live run by a claude-sonnet-5-5 worker)
+Head commit: `0e8714260` (live QA BB1–BB11), `63f875687` (QA fix re-check BB28–BB29), merged as `68d0897bb` · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session, claude-opus-5-5; live run by a claude-sonnet-5-5 worker)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -42,6 +42,8 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | BB25 | AC30, AC38 | Integration test (no browser) | Copy role and concurrent hidden grant keep RM keys while active | see test run 2026-11-30 (api 8574 pass) | PASS | `apps/api/src/test/rbac/role.service.test.ts`, `role.route.test.ts`; web `apps/web/src/test/rbac/use.permission-editor.test.tsx`, `permissions-dialog.test.tsx` |
 | BB26 | AC31, AC40 | Integration test (no browser) | Default demand order B, D, A, C (D once); Others fallback with `rm.id` across pages | see test run 2026-11-30 (api 8574 pass) | PASS | `rm-issuance-order.test.ts`, `rm-planning.scope.test.ts` |
 | BB27 | AB2, BE-SEC-04 | Integration test (no browser) | Held-lock races: save vs settings save; RM writes vs settings save | see test run 2026-11-30 (api 8574 pass) | PASS | `issuance.service.test.ts` (held-lock races), `rm-write-eligibility.race.test.ts` |
+| BB28 | Q2, Q4 | Worktree issmode-qa at `63f875687`, FG Forecast inactive, open `/inventory/issuance/rm` at about 570 px | Toolbar wraps, Catat visible, search box inside the card, placeholder "Cari nama atau barcode..." | As expected | PASS | `/tmp/issuance-mode/qa/BB28-toolbar.png` |
+| BB29 | Q3 | Open Catat on the same page | Channel labels show in full ("Semua Channel", "GOOGLE REVIEW") | As expected | PASS | `/tmp/issuance-mode/qa/BB29-catat-dialog.png` |
 
 ## Notes from the live run
 
@@ -93,10 +95,10 @@ CODE review (another model family): `codex:gpt-6-luna` medium. fe: r3 APPROVED (
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB4, note 2 | Others checkbox label "dapat digunakan untuk RM Issuance" is stale after BR1 | FE | user decision 2026-11-30: "Others — tanpa resep; pemakaian dari RM Issuance"; fix pending |
-| Q2 | low | BB11 | RM Issuance toolbar overflows at about 570 px (Catat cut, search box overflows the card); existed before this branch | FE | user decision: fix on this branch; fix pending |
-| Q3 | low | BB11 | Catat dialog truncates channel labels; existed before this branch | FE | user decision: fix on this branch; fix pending |
-| Q4 | low | BB5 | Search placeholder "Cari nama produk..." is stale (search matches the barcode too) | FE | fix pending |
+| Q1 | low | BB4, note 2 | Others checkbox label "dapat digunakan untuk RM Issuance" is stale after BR1 | FE | fixed in `63f875687` (user wording "Others — tanpa resep; pemakaian dari RM Issuance") |
+| Q2 | low | BB11 | RM Issuance toolbar overflows at about 570 px (Catat cut, search box overflows the card); existed before this branch | FE | fixed in `63f875687` (RM and FG list and rekap); BB28 |
+| Q3 | low | BB11 | Catat dialog truncates channel labels; existed before this branch | FE | fixed in `63f875687` (RM and FG dialogs); BB29 |
+| Q4 | low | BB5 | Search placeholder "Cari nama produk..." is stale (search matches the barcode too) | FE | fixed in `63f875687` ("Cari nama atau barcode..."); BB28 |
 
 ## Sign-off
 
