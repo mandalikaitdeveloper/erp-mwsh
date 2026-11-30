@@ -119,7 +119,11 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track:
+  - contract: feature worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/FIX-BUG-Issuance-Forecast-Settings`; no database (shared tests and type checks only)
+  - be: worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/issmode-be`; dev DB `flamboyan_issmode_be`; test DB `flamboyan_issmode_be_test`; test Redis `localhost:6380` index 15 (`REDIS_PORT=6380`, `REDIS_DB=15` in `.env.test`; index empty, 2026-11-30); no API or Vite server
+  - fe: worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/issmode-fe`; no database, no Redis (Vitest only)
+  - O7 baseline: the orchestrator reuses the be slot after the be track settles
 
 ## GitHub
 
@@ -253,3 +257,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r3 | codex:gpt-6.2-sol high | e1649e5c0 | delta (Orca `ctx_bf6ae1d1171d`) | REVISE, 0 high / 6 medium | `docs/reviews/2026-11-30-issuance-mode-plan-r3.md` |
 | review-PLAN | r4 | codex:gpt-6.2-sol high | 40ff7afe9 | delta (Orca `ctx_f8e14a11794c`) | REVISE, 0 high / 2 medium | `docs/reviews/2026-11-30-issuance-mode-plan-r4.md` |
 | review-PLAN | r5 | codex:gpt-6.2-sol high | ffdb4f860 | delta, cap (Orca `ctx_153269fb6dfb`) | APPROVED, 0 high / 0 medium (P32 low → T10 spec) | `docs/reviews/2026-11-30-issuance-mode-plan-r5.md` |
+| smoke | O3 | claude:sonnet (Claude Code 2.1.326, orca) | – | worker probe (`ctx_4bb73894de25`) | pass | commits 48c4bf32b, 741a9dff7; bun 1.4.5, pg_isready 0, redis 6380 PONG; file gone |
+| smoke | O3 | opencode:9inf/deepseek-v4.1-flash-1017 (OpenCode 2.4.2, orca) | – | worker probe (`ctx_c8333e231b38`) | pass | commits a3723999d, b2bcea2b7; same checks; file gone |
+| smoke | O3 | codex:gpt-6-luna (Codex 0.172.0, cli reviewer) | – | existing row `transports.md` §4 2026-11-25 | pass (reused: same CLI version) | `codex exec -s read-only`; slices of at most 5 files (memory: Orca codex reviews stall) |
+| smoke | O3 | antigravity:gemini-4-neon-high (AGY 1.5.20, cli reviewer, fallback) | – | reviewer probe `--mode plan --sandbox` | pass | `write_file` auto-denied, no file, exit 0 |
