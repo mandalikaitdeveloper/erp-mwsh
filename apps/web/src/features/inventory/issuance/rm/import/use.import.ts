@@ -63,7 +63,8 @@ export function useRMIssuanceImportStatus(importId: string | undefined) {
     const disabledImportId = useRef<string | undefined>(undefined);
     // BR3, AC36: the worker rejected the job because FG Forecast turned active. The status says so with HTTP 200, so the answer is
     // handled in the query function, bound to the session that started the request: the flag turns false once per import,
-    // whatever it was before (an authoritative false, N6). No effect reads the status to fetch.
+    // whatever it was before (an authoritative false, N6). No effect reads the status to fetch. The query function is the only
+    // handler, so every mount must run it: a cached failed status of an earlier mount or session never skips it (FT05).
     const statusQuery = importId ? rmImportQueries.status(importId) : undefined;
     const query = useQuery({
         ...(importId && statusQuery
@@ -83,6 +84,8 @@ export function useRMIssuanceImportStatus(importId: string | undefined) {
                   queryKey: ["rm-issuance-import", "status", "idle"],
                   queryFn: skipToken,
               }),
+        staleTime: 0,
+        refetchOnMount: "always",
         refetchInterval: (query) => {
             const state = query.state.data?.state;
             return state && TERMINAL_STATES.has(state) ? false : 1500;

@@ -24,6 +24,7 @@ vi.mock("@/features/inventory/issuance/rm/issuance.service", () => ({
 
 import * as issuanceService from "@/features/inventory/issuance/rm/issuance.service";
 import * as authService from "@/features/auth/auth.service";
+import { authQueries } from "@/features/auth/auth.queries";
 import { applyMeAnswerAtom, clearSessionAtom, rmIssuanceEnabledAtom, setSessionAtom, startMeRequestAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
@@ -53,7 +54,7 @@ function makeWrapper() {
             <JotaiProvider store={store}>{children}</JotaiProvider>
         </QueryClientProvider>
     );
-    return { store, wrapper };
+    return { store, wrapper, queryClient: qc };
 }
 
 afterEach(() => {
@@ -226,9 +227,9 @@ describe("409 RM_ISSUANCE_DISABLED on save, lock, and unlock (BR3, BR4, AC28)", 
     const disabled = () => new ApiClientError(409, "RM Issuance nonaktif karena FG Forecast aktif", { success: false, code: "RM_ISSUANCE_DISABLED" });
 
     function signedInWrapper(enabled = true) {
-        const { store, wrapper } = makeWrapper();
+        const { store, wrapper, queryClient } = makeWrapper();
         seedRmIssuance(store, enabled);
-        return { store, wrapper };
+        return { store, wrapper, queryClient };
     }
 
     afterEach(() => {
@@ -278,13 +279,14 @@ describe("409 RM_ISSUANCE_DISABLED on save, lock, and unlock (BR3, BR4, AC28)", 
         expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
     });
 
-    it("N6: a 409 of session A that answers after session B is live leaves B's flag alone and sends no refetch", async () => {
-        const { store, wrapper } = signedInWrapper();
+    it("N6: a 409 and a /me answer of session A that arrive after session B is live leave B's flag and /me cache alone and send no refetch", async () => {
+        const { store, wrapper, queryClient } = signedInWrapper();
         const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
         let rejectSave: (error: unknown) => void = () => undefined;
         saveBulkMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSave = reject; }));
         const { result } = renderHook(() => useFormRMIssuance(), { wrapper });
 
+        const ticketOfA = store.set(startMeRequestAtom); // a /me request of session A starts before the switch
         const pending = result.current.saveBulk.mutateAsync(saveBody); // session A starts the write
         await waitFor(() => expect(saveBulkMock).toHaveBeenCalledTimes(1));
         act(() => {
@@ -292,12 +294,23 @@ describe("409 RM_ISSUANCE_DISABLED on save, lock, and unlock (BR3, BR4, AC28)", 
             store.set(setSessionAtom, { user: makeIssuanceUser(true), tokens: { accessToken: "TOKEN-OF-b", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 } });
             store.set(applyMeAnswerAtom, { ticket: store.set(startMeRequestAtom), account: makeIssuanceUser(true), replaceUser: true });
         });
+        const cacheKeyOfB = authQueries.me("TOKEN-OF-b").queryKey;
+        queryClient.setQueryData(cacheKeyOfB, { account: makeIssuanceUser(true) } as never);
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+        let applied = true;
+        act(() => {
+            // the answer of the /me request of A arrives now, after B is live
+            applied = store.set(applyMeAnswerAtom, { ticket: ticketOfA, account: makeIssuanceUser(false), replaceUser: true });
+        });
+        expect(applied).toBe(false);
         expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
 
         rejectSave(disabled()); // the 409 of A arrives now
         await expect(pending).rejects.toBeInstanceOf(ApiClientError);
 
         expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(queryClient.getQueryData(cacheKeyOfB)).toEqual({ account: makeIssuanceUser(true) });
         expect(me).not.toHaveBeenCalled();
     });
 
