@@ -108,7 +108,8 @@ export async function readRecipeReport(tx: Tx, request: RecipeReportRequest): Pr
     if (selected) assertSelectedMembership(selected, ids);
 
     const keys: readonly ReportKey[] = request.columns ?? PRODUCTION_RECIPE_REPORT_COLUMN_KEYS;
-    const batches = await Promise.all(chunk(ids, ID_BATCH).map(async (batch) => {
+    // F3: the batches run one after another, so a report holds two reads at a time (its items and its lines).
+    const readBatch = async (batch: string[]) => {
         const [items, lines] = await Promise.all([
             tx.item.findMany({ where: { id: { in: batch } }, include: { unit: true } }),
             tx.productionRecipeLine.findMany({
@@ -118,7 +119,9 @@ export async function readRecipeReport(tx: Tx, request: RecipeReportRequest): Pr
             }),
         ]);
         return { items, lines };
-    }));
+    };
+    const batches: Awaited<ReturnType<typeof readBatch>>[] = [];
+    for (const batch of chunk(ids, ID_BATCH)) batches.push(await readBatch(batch));
     const itemById = new Map(batches.flatMap((batch) => batch.items).map((item) => [item.id, item]));
     const linesById = new Map<string, LineRow[]>();
     for (const line of batches.flatMap((batch) => batch.lines)) {
