@@ -230,9 +230,9 @@ The user confirms these with the plan. Each one is a derived choice that no user
 - Team mode: team (`docs/team.md`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-30-item-stock-s7a.md` (S7a: black box AC1–AC8, AC10, AC16, AC18–AC25, AC27, AC36, AC37, AC39, AC41 (adjust), AC49–AC55, AC59–AC63, AC78–AC83; white box BR1–BR7, BR9, BR10, BR14, BR18–BR24, BR26, BR27, BR30, BR32, BR33, BR35, BR36, BR38–BR40, BR48)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `53de0af41`
+- Fork SHA (track worktrees start here): the T6 hand-off commit (the records commit after `53de0af41`)
+- Base commit: `c33162f2a` (rebased on `origin/staging` `eda7ae8f0`)
 - Environment per track (O3, 2026-11-30; one runner per pair, flow §6.4):
   - contract (feature worktree `item-stock`): dev DB `flamboyan_stock_contract`, test DB `flamboyan_stock_contract_test`, Redis `127.0.0.1:6382` index 5 (dev) and 6 (test), API port 3120. `.env` and `.env.test` written; both DBs migrated to the base.
   - be (worktree `item-stock-be`, created at fan-out): dev DB `flamboyan_stock_be`, test DB `flamboyan_stock_be_test`, Redis `127.0.0.1:6382` index 7 (dev) and 8 (test), API port 3121.
@@ -293,3 +293,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review PLAN r2 | – | codex:gpt-6-luna high (Orca) | e6dab84a0 → 7c10a33e9 | prompt-review PLAN delta | APPROVED | [r2](../reviews/2026-11-30-item-stock-s7a-plan-r2.md)
 | start bundle | – | user (Mikael) | 7c10a33e9 | flow §5 start bundle | approved | mode 1; contract sonnet, be haiku, fe haiku, be ‖ fe; luna medium + agy fallback, cap 5; push + draft PR; 8 derived choices accepted; wait for item-ui-revisions merge; track issues #605–#608
 | O3 readiness | – | orchestrator | 7c10a33e9 | createdb ×4; Redis 6382 indexes 5–8 empty; contract .env/.env.test; migrate deploy dev+test; prisma generate | pass | Environment per track |
+| rebase | – | orchestrator | 8c369fc54 → c33162f2a | git rebase onto origin/staging eda7ae8f0 (#609, #610); the design commit 07793a57a → 91bc7ba4c without its docs/product-context.md change (plan-gate, L366; T28 adds the two vocabulary rows) | pass | `check:plan-gate` ok; SHAs above this row are from before the rebase |
+| contract T4 phase A | T4 | claude:sonnet (Orca worker, contract) | c33162f2a | prisma validate; format on a scratch copy | checkpoint | models ItemStockBalance, ItemStockMovement; posting_group_id NOT NULL, reason VarChar(500), actor and reason NOT NULL accepted (data.md:48,64,78,99; api.md:77) |
+| migrate diff | T4 | orchestrator | c33162f2a | prisma migrate diff --from-config-datasource on flamboyan_stock_contract | 0 | `20261130215634_item_stock_s7a`; three known partial-index DROPs for phase B to remove |
+| contract T4 phase B | T4 | claude:sonnet (Orca worker, contract) | 53de0af41 | migrate deploy dev + test; migrate status; generate; test:migration 483 pass 0 fail (item-stock 21: RED 20/21 before deploy); shared src/warehouse src/rbac 377 pass (RED 9 + 2 missing modules); shared gate 2384; parity 0; turbo typecheck api + web 0 | 0 | contract lock; 3 DROP INDEX removed; 7 CHECKs; 6 grants; checksum of the dev DB row = shasum of the file (e615ccb5…); no caller type error (N5) |
+| hand-off ARC → BE, FE | T6 | orchestrator | this commit | contract SHA recorded; PRD row contract-locked, Next BE, FE | – | caller list: none (N5); permission-scopes.test.ts passes now (the keys sit in group "Gudang — Stok Item"); T25 still adds the scope |
