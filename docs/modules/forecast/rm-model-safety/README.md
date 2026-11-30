@@ -284,6 +284,7 @@ The change raises or lowers RM purchase quantities. It adds no input.
 - Q11: Final M1 below the safety part? → A: the safety line keeps the full value (user).
 - Q12 (DESIGN review r1, F2): anchor membership global or per read? → A: per read, the member set the caller passes, as for Toko and Gudang today (user).
 - Q13 (DESIGN review r6, F11 and F30 on help texts): exhaustive or short tooltips? → A: short. T1–T3 state the changed case with its scope and say the other cases keep their rule; one more review round (user).
+- Q14 (DESIGN review r7): another DESIGN round or move to PLAN? → A: move to PLAN; PLAN review r1 also checks the r7 wording fixes (user).
 - ASSUMPTION: values are live on read, also for a FINALIZED period; stored Work Order quantities do not change (BR9). Default from fg-safety-stock BR6 and the live RM read; the start bundle shows it.
 - ASSUMPTION: a negative sum of % sistem and % manual stays inside M1 (S = 0), so that sum is not moved (BR2, AC8). Follows from Q7.
 - ASSUMPTION: the safety line rounds half up to whole FG units, as BR8a. S and the M1 read are not rounded; the net months keep their rounding. Rounding can change the total (AC17).
