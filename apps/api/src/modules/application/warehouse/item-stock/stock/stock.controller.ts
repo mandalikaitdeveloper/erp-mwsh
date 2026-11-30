@@ -2,6 +2,7 @@ import type { ItemType } from "@prisma/client";
 import type { Context } from "hono";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import { csvResponse, sendSuccess } from "../../../../../lib/api.response.js";
+import { withoutControlChars } from "../../../../../lib/log-text.js";
 import { serializeTableReportCsv } from "../../../../../lib/table-report.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -23,8 +24,9 @@ export const createStockHandlers = (itemType: ItemType) => ({
         const { data, item_sku } = await stockService.adjust(itemType, body, { id: user.id, email: user.email });
         // An identical retry returns the first result without a second activity log (AC24, BR23).
         if (data.replayed) return sendSuccess(c, data, 200);
+        // S26, L139: the reason is user text; the log line keeps none of its control characters.
         await logActivity(c, "CREATE",
-            `Stok item ${itemType} ${item_sku} @${data.movement.location_slug} bulan ${data.movement.period_month}: ${body.mode} ${body.qty} (${body.reason})`);
+            `Stok item ${itemType} ${item_sku} @${data.movement.location_slug} bulan ${data.movement.period_month}: ${body.mode} ${body.qty} (${withoutControlChars(body.reason)})`);
         return sendSuccess(c, data, 201);
     },
     list: async (c: Context) => {

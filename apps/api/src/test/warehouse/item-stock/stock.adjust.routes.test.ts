@@ -110,6 +110,23 @@ for (const route of ROUTES) {
             expect(await prisma.loggingActivity.count({ where: { activity: "CREATE", description: { contains: sku } } })).toBe(1);
         });
 
+        test("L139, S26: a reason with a line break and a bell character is logged without them; the movement keeps the trimmed reason", async () => {
+            const itemId = await freshItem(route.type);
+            const sku = (await prisma.item.findUniqueOrThrow({ where: { id: itemId }, select: { sku: true } })).sku;
+            const token = await tokenWith([route.own]);
+
+            const res = await post(route.path, body(itemId, route.slug, { reason: "  Koreksi\nstok\u0007  " }), token);
+
+            expect(res.status).toBe(201);
+            const row = await prisma.loggingActivity.findFirstOrThrow({
+                where: { activity: "CREATE", description: { contains: sku } },
+            });
+            expect(row.description).toContain("(Koreksistok)");
+            expect(row.description).not.toMatch(/[\u0000-\u001f\u007f]/u);
+            const movement = await prisma.itemStockMovement.findFirstOrThrow({ where: { item_id: itemId } });
+            expect(movement.reason).toBe("Koreksi\nstok\u0007");
+        });
+
         test("AB8: a body with stock_condition HOLD answers 422 and changes no balance", async () => {
             const itemId = await freshItem(route.type);
             const before = await movementCount();
