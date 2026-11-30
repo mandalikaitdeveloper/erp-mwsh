@@ -1,4 +1,4 @@
-# L356 — A per-write version bump leaves no same-version replay
+# L363 — A per-write version bump leaves no same-version replay
 
 Date: 2026-11-30 · Area: docs · Source: review · Status: active
 Keywords: replay, version, idempotency, S11, STALE_VERSION, SOP, D12

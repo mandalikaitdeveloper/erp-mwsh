@@ -82,6 +82,11 @@ export type SidebarItemConfig = {
   orActAsStart?: boolean;
   /** The item also shows when the caller holds one scoped key of this base, without `perm` (ADR 0008, UX only). */
   orScoped?: ScopedKeyBase;
+  /**
+   * The item shows only while the RM Issuance flag of `/api/auth/me` is true, in addition to `perm` (BR4, UX only). Not even a
+   * super-admin sees it while FG Forecast is active: the mode hides the menu, not the permission. A missing flag counts as false.
+   */
+  requiresRmIssuance?: boolean;
   items?: SidebarItemConfig[];
 };
 
@@ -526,6 +531,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/inventory/issuance/rm",
             icon: Recycle,
             perm: PERMISSIONS.inventory.rmIssuanceRead,
+            requiresRmIssuance: true,
           },
           {
             title: "Channel",
@@ -740,9 +746,12 @@ export interface SidebarFilterOptions {
   canStartActAs?: boolean;
   /** True when the caller holds a scoped key of `base`: opens items marked `orScoped`. */
   holdsScoped?: (base: ScopedKeyBase) => boolean;
+  /** `account.features.rm_issuance_enabled` of `/api/auth/me`: opens items marked `requiresRmIssuance`. Missing means false. */
+  rmIssuanceEnabled?: boolean;
 }
 
 function isItemAllowed(item: SidebarItemConfig, can: PermPredicate, options: SidebarFilterOptions): boolean {
+  if (item.requiresRmIssuance === true && options.rmIssuanceEnabled !== true) return false;
   return (
     (item.perm === undefined ||
       can(item.perm) ||

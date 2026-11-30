@@ -4,6 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
+import { RMIssuanceDisabled } from "../../components/rm-issuance-disabled";
 import { RMUploadPanel } from "./upload-panel";
 import { RMPreviewTable } from "./preview-table";
 import { RMProgressPanel } from "./progress-panel";
@@ -71,6 +73,7 @@ function StepHeader({ current }: { current: Step }) {
 
 export function RMIssuanceImport() {
     usePageTitle("Import Pengeluaran RM");
+    const enabled = useRmIssuanceEnabled();
     const navigate = useNavigate();
     const [step, setStep] = useState<Step>("upload");
     const [preview, setPreview] = useState<ResponseRMIssuanceImportPreviewDTO | null>(null);
@@ -101,6 +104,10 @@ export function RMIssuanceImport() {
             search: { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" },
         });
     }, [navigate]);
+
+    // BR4, AC12: while FG Forecast is active the page is the info page. An import that was already queued keeps its read-only
+    // progress panel, and its final result stays until the user leaves (AC36).
+    if (!enabled && !importId) return <RMIssuanceDisabled />;
 
     return (
         <div className="flex w-full flex-col gap-6 py-4">

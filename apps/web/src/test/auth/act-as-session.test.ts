@@ -35,6 +35,7 @@ import {
   endActAsAtom,
   isActAsAtom,
   permissionsAtom,
+  rmIssuanceEnabledAtom,
 } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { useActAsLifecycle, useActAsSession } from "@/features/me/act-as/use.act-as-session";
@@ -340,5 +341,100 @@ describe("useActAsLifecycle", () => {
     expect(qc.getQueryData(["po.list"])).toBeUndefined();
     expect(store.get(notificationAtom).message).toBe("Sesi act-as berakhir");
     expect(actAsService.endSession).not.toHaveBeenCalled();
+  });
+});
+
+// BR5 web side (N6): the RM Issuance flag follows the user shown, so act-as start, resume, and end replace it.
+describe("the RM Issuance flag during act-as", () => {
+  const withFlag = (user: AuthUser, flag: boolean): AuthUser => ({ ...user, features: { rm_issuance_enabled: flag } });
+  const targetAnswer = (flag?: boolean) => ({
+    account: { ...(flag === undefined ? TARGET_USER : withFlag(TARGET_USER, flag)), created_at: "x" },
+  });
+
+  it("start shows the flag of the target, not the flag of the own user", async () => {
+    vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
+    vi.spyOn(authService, "me").mockResolvedValueOnce(targetAnswer(false));
+    const store = ownSessionStore();
+    store.set(currentUserAtom, withFlag(OWN_USER, true));
+    const { wrapper } = makeWrapper(store);
+
+    const { result } = renderHook(() => useActAsSession(), { wrapper });
+    await act(() => result.current.start(TARGET.id));
+
+    expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+  });
+
+  it("start reads a missing flag of the target as false", async () => {
+    vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
+    vi.spyOn(authService, "me").mockResolvedValueOnce(targetAnswer());
+    const store = ownSessionStore();
+    store.set(currentUserAtom, withFlag(OWN_USER, true));
+    const { wrapper } = makeWrapper(store);
+
+    const { result } = renderHook(() => useActAsSession(), { wrapper });
+    await act(() => result.current.start(TARGET.id));
+
+    expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+  });
+
+  it("start shows a true flag of the target", async () => {
+    vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
+    vi.spyOn(authService, "me").mockResolvedValueOnce(targetAnswer(true));
+    const { store, wrapper } = makeWrapper();
+
+    const { result } = renderHook(() => useActAsSession(), { wrapper });
+    await act(() => result.current.start(TARGET.id));
+
+    expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+  });
+
+  it("resume after a reload shows the flag of the target", async () => {
+    vi.mocked(actAsService.status).mockResolvedValue({
+      can_start: true,
+      session: { target: TARGET, started_at: STARTED_AT, expires_at: EXPIRES_AT },
+    });
+    vi.mocked(actAsService.resumeSession).mockResolvedValueOnce(SESSION_RESPONSE);
+    vi.spyOn(authService, "me").mockResolvedValue(targetAnswer(true));
+    const { store, wrapper } = makeWrapper();
+
+    renderHook(() => useActAsLifecycle(), { wrapper });
+
+    await waitFor(() => expect(store.get(rmIssuanceEnabledAtom)).toBe(true));
+  });
+
+  it("end restores the own user with a false flag until /me answers again", () => {
+    const store = ownSessionStore();
+    store.set(currentUserAtom, withFlag(OWN_USER, true));
+    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, true), token: "ACT-TOKEN", session: STATE });
+    expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+    store.set(endActAsAtom);
+
+    expect(store.get(currentUserAtom)?.id).toBe("own");
+    expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+  });
+
+  it("an end reads /me with the own token and shows the own flag", async () => {
+    const me = vi.spyOn(authService, "me").mockResolvedValue({ account: { ...withFlag(OWN_USER, true), created_at: "x" } });
+    const { store, wrapper } = makeWrapper();
+    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, false), token: "ACT-TOKEN", session: STATE });
+    renderHook(() => useActAsLifecycle(), { wrapper });
+
+    act(() => store.set(endActAsAtom));
+
+    await waitFor(() => expect(store.get(rmIssuanceEnabledAtom)).toBe(true));
+    expect(me.mock.calls).toEqual([["OWN-TOKEN"]]);
+  });
+
+  it("an end whose /me read fails keeps the flag false and does not break the end", async () => {
+    vi.spyOn(authService, "me").mockRejectedValue(new Error("boom"));
+    const { store, wrapper } = makeWrapper();
+    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, true), token: "ACT-TOKEN", session: STATE });
+    renderHook(() => useActAsLifecycle(), { wrapper });
+
+    act(() => store.set(endActAsAtom));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/user" }));
+    expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
   });
 });

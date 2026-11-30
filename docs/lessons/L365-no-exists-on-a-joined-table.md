@@ -1,4 +1,4 @@
-# L358 — Do not probe a table with EXISTS when the query already joins it
+# L365 — Do not probe a table with EXISTS when the query already joins it
 
 Date: 2026-11-30 · Area: backend · Source: verify · Status: active
 Keywords: EXISTS, semi join, JOIN, COUNT, report, stale statistics, dead tuples, planner, parallel suite, flaky

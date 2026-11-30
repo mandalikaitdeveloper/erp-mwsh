@@ -1,4 +1,4 @@
-# L357 — Free a Redis marker by compare-and-delete
+# L364 — Free a Redis marker by compare-and-delete
 
 Date: 2026-11-30 · Area: backend · Source: review · Status: active
 Keywords: SET NX, marker, enqueue, compare-and-delete, import, J03, retry, BullMQ

@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { useActionIssuanceReport, buildIssuanceReportRequest } from "../use.issuance";
 import { useMemo, useState } from "react";
@@ -25,11 +26,18 @@ import {
 import { RMIssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
+import { RMIssuanceDisabled } from "./rm-issuance-disabled";
 import { defaultFormPeriod, defaultListRange } from "../../issuance-period";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
+/** The list screen, or the info page while FG Forecast is active (BR4, AC12). The screen's queries run only when it renders. */
 export function RMIssuanceList() {
+    const enabled = useRmIssuanceEnabled();
+    return enabled ? <RMIssuanceListScreen /> : <RMIssuanceDisabled />;
+}
+
+function RMIssuanceListScreen() {
     usePageTitle("Pengeluaran RM");
     const table = useRMIssuanceTableState();
     const { options: channelOptions } = useActiveChannels();
@@ -111,7 +119,7 @@ export function RMIssuanceList() {
                         Forecasting pengeluaran Raw Material per tipe channel.
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button
                         variant="ghost"
                         size="sm"
@@ -191,19 +199,19 @@ export function RMIssuanceList() {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="space-y-3 p-4 md:p-6">
-                    <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
-                        <InputGroup className="w-full md:w-72 bg-card">
+                    <div className="flex min-w-0 flex-col md:flex-row gap-3 md:items-center md:justify-between">
+                        <InputGroup className="w-full min-w-0 md:w-72 bg-card">
                             <InputGroupAddon>
                                 <Search className="h-4 w-4 text-muted-foreground" />
                             </InputGroupAddon>
                             <InputGroupInput
-                                placeholder="Cari nama produk..."
+                                placeholder="Cari nama atau barcode..."
                                 value={table.search}
                                 className="h-9 text-xs font-medium"
                                 onChange={(e) => table.setSearch(e.target.value)}
                             />
                         </InputGroup>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <MonthPicker value={startValue} onChange={({ year, month }) => table.setStartPeriod(year, month)} placeholder="Dari Bulan" className="w-36" />
                             <span className="text-xs text-muted-foreground">s/d</span>
                             <MonthPicker value={endValue} onChange={({ year, month }) => table.setEndPeriod(year, month)} placeholder="Sampai Bulan" className="w-36" />

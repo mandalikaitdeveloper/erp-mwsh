@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../lib/validator.js";
+import { logActivity } from "../../../../../lib/activity-logger.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { z } from "zod";
 import { RequestForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -13,6 +14,12 @@ export async function enqueueHandler(c: Context) {
     >(c, "json");
     const user = c.get("user") as RequestUser;
     const result = await runService.enqueue(body, user.email, user.act?.email);
+    // BE-SEC-05 (S02): the enqueue is logged here; the worker logs the finished run.
+    await logActivity(
+        c,
+        "CREATE",
+        `Forecast RM Run Enqueue: ${body.rm_slug ?? "semua RM"} untuk ${body.start_month}/${body.start_year}`,
+    );
     return sendSuccess(c, result, 202);
 }
 

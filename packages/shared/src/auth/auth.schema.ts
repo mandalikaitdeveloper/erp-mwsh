@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STATUS } from "../enums.js";
 
 export const RequestLoginSchema = z.object({
   email: z.string().email().max(100).transform(v => v.toLowerCase()),
@@ -10,3 +11,35 @@ export const RequestRefreshSchema = z.object({
   refreshToken: z.string().min(1).optional(),
 });
 export type RequestRefreshDTO = z.infer<typeof RequestRefreshSchema>;
+
+const AuthProfileSchema = z.object({
+  first_name: z.string(),
+  last_name: z.string().nullable(),
+  photo: z.string().nullable(),
+});
+
+const AuthMasterRefSchema = z.object({ name: z.string(), slug: z.string() });
+
+/** Feature flags of the bootstrap response. Additive: the API always fills them, the web treats a missing value as `false`. */
+const AuthFeaturesSchema = z.object({
+  rm_issuance_enabled: z.boolean().optional(),
+});
+
+const ResponseAuthMeAccountSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  status: z.enum(STATUS),
+  /** Slug of the account's Role. Same value as the token claim `role`. */
+  role: z.string(),
+  /** Optional: sessions cached before these fields shipped omit them. */
+  position: AuthMasterRefSchema.optional(),
+  division: AuthMasterRefSchema.optional(),
+  permissions: z.array(z.string()),
+  is_system: z.boolean().optional(),
+  profile: AuthProfileSchema,
+  created_at: z.string(),
+  features: AuthFeaturesSchema.optional(),
+});
+
+export const ResponseAuthMeSchema = z.object({ account: ResponseAuthMeAccountSchema });
+export type ResponseAuthMeDTO = z.infer<typeof ResponseAuthMeSchema>;

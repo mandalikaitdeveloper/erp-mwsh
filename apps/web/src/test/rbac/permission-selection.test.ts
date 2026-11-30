@@ -1,5 +1,29 @@
 import { describe, expect, test } from "vitest";
-import { permissionDiff, replacePermissionSelection, togglePermissionScope } from "@/features/rbac/role/permission-selection";
+import { isRmIssuanceKey, permissionDiff, pinRmIssuanceKeys, replacePermissionSelection, togglePermissionScope } from "@/features/rbac/role/permission-selection";
+
+describe("RM Issuance keys while the scope is hidden (BR4)", () => {
+    test("isRmIssuanceKey matches only the inventory:rm-issuance: prefix", () => {
+        expect(isRmIssuanceKey("inventory:rm-issuance:write")).toBe(true);
+        expect(isRmIssuanceKey("inventory:rm-issuance:lock")).toBe(true);
+        expect(isRmIssuanceKey("inventory:fg-issuance:read")).toBe(false);
+        expect(isRmIssuanceKey("inventory:rm:read")).toBe(false);
+        expect(isRmIssuanceKey("inventory:rm-issuance")).toBe(false);
+    });
+
+    test("pinRmIssuanceKeys keeps the loaded RM Issuance keys and drops every other RM Issuance key", () => {
+        const loaded = new Set(["a", "inventory:rm-issuance:read", "inventory:rm-issuance:write"]);
+        const selected = new Set(["a", "b", "inventory:rm-issuance:read", "inventory:rm-issuance:lock"]);
+        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["a", "b", "inventory:rm-issuance:read", "inventory:rm-issuance:write"]);
+    });
+
+    test("pinRmIssuanceKeys takes no non-RM key from the loaded set and does not change its inputs", () => {
+        const loaded = new Set(["a", "inventory:rm-issuance:read"]);
+        const selected = new Set(["b"]);
+        expect([...pinRmIssuanceKeys(selected, loaded)].sort()).toEqual(["b", "inventory:rm-issuance:read"]);
+        expect([...loaded].sort()).toEqual(["a", "inventory:rm-issuance:read"]);
+        expect([...selected]).toEqual(["b"]);
+    });
+});
 
 describe("permission selection", () => {
     test("toggles an all-selected scope off and an incomplete scope on", () => {

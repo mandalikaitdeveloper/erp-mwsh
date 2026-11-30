@@ -12,6 +12,8 @@ import { FGRecipeImportRowSchema } from "@erp/shared/forecast/recipe/import/impo
 const PREFIX = "REPORT-C-";
 const period = { start_month: 1, start_year: 2026, horizon: 4 };
 async function cleanup() {
+    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: PREFIX } } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
     await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { slug: { startsWith: PREFIX } } } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
     await prisma.forecast.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
@@ -93,6 +95,39 @@ test("RM ALL full scope and selected rows retain the full query order", async ()
         expect(all.total).toBe(200);
         const selected = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [0, 1, 2, 3, 4].reverse().map(i => `${PREFIX}${String(i).padStart(3, "0")}`), query, columns: ["rm_code"] });
         expect(selected.rows.map(row => row.rm_code)).toEqual([0, 1, 2, 3, 4].map(i => `${PREFIX}${String(i).padStart(3, "0")}`));
+    } finally {
+        if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: originalSetting.fg_forecast_active } });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
+});
+
+test("AC18 (BR10): the Forecast RM report shows one total per month; print and CSV carry no parts", async () => {
+    // FG Forecast inactive: the 2026-10 usage of the RM is RM Issuance 300 (two channels) plus BOM 700 = 1,000.
+    const originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: false }, update: { fg_forecast_active: false } });
+    try {
+        const rm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}AC18`, slug: `${PREFIX}ac18`, name: `${PREFIX}AC18`, is_others: false } });
+        const fg = await prisma.finishGood.create({ data: { code: `${PREFIX}AC18FG`, slug: `${PREFIX}ac18fg`, name: `${PREFIX}AC18FG`, status: "ACTIVE" } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: { rm_id: rm.id, quantity: 1 } } } });
+        const [all, offline] = await Promise.all([
+            prisma.issuanceChannel.create({ data: { code: `${PREFIX}ALL`, name: "AC18 all", created_by: "report-c@test.local" } }),
+            prisma.issuanceChannel.create({ data: { code: `${PREFIX}OFF`, name: "AC18 offline", created_by: "report-c@test.local" } }),
+        ]);
+        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: all.id, year: 2026, month: 10, qty: 700, created_by: "report-c@test.local" } });
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: all.id, year: 2026, month: 10, qty: 100, created_by: "report-c@test.local" } });
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: offline.id, year: 2026, month: 10, qty: 200, created_by: "report-c@test.local" } });
+        const query = { search: rm.name, start_month: 11, start_year: 2026, horizon: 2, sales_history_view: 3 };
+        const columns = ["rm_code", "sales-history:2026:10"] as const;
+
+        const print = await rmForecast.reportRows({ scope: "ALL", query, columns: [...columns] });
+        expect(print.rows).toHaveLength(1);
+        expect(print.rows[0]?.["sales-history:2026:10"]).toBe(1000);
+        expect(Object.keys(print.rows[0] ?? {}).join(" ")).not.toMatch(/rm_issuance|bom_usage/);
+
+        const csv = parse(await rmForecast.reportCsv({ scope: "ALL", query, columns: [...columns] }), { columns: true, bom: true, skip_empty_lines: true });
+        expect(csv).toHaveLength(1);
+        expect(Object.values(csv[0] ?? {})).toContain("1000");
+        expect(Object.keys(csv[0] ?? {}).join(" ")).not.toMatch(/RM ISSUANCE|BOM/i);
     } finally {
         if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: originalSetting.fg_forecast_active } });
         else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
