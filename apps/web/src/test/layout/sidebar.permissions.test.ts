@@ -617,14 +617,15 @@ describe("sidebar permission filtering", () => {
     describe("RM Issuance flag false (AC11, BR4)", () => {
         const rmReader = canFrom([PERMISSIONS.inventory.rmIssuanceRead]);
 
-        it("hides Raw Material and the Issuance group for an RM-only reader", () => {
+        // "Raw Material" is also the item master title, so the legacy RM Issuance entry is found by its URL.
+        it("hides Raw Material (Lama) and the Issuance group for an RM-only reader", () => {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, rmReader, true, { rmIssuanceEnabled: false });
-            expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
+            expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(0);
             expect(itemsOf(groups, "Issuance")).toHaveLength(0);
         });
 
         it("reads a missing flag as false", () => {
-            expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, rmReader), "Raw Material")).toHaveLength(0);
+            expect(itemsByUrl(filterSidebarGroups(SIDEBAR_GROUPS, rmReader), "/inventory/issuance/rm")).toHaveLength(0);
             expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, rmReader, false, {}), "Issuance")).toHaveLength(0);
         });
 
@@ -635,21 +636,21 @@ describe("sidebar permission filtering", () => {
             expect(issuance[0]!.items!.map((i) => i.url)).toEqual(["/inventory/issuance/fg"]);
         });
 
-        it("hides Raw Material from a super-admin too: the mode, not the permission, hides it", () => {
+        it("hides Raw Material (Lama) from a super-admin too: the mode, not the permission, hides it", () => {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), false, { rmIssuanceEnabled: false });
-            expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
-            expect(itemsOf(groups, "Finished Good")).toHaveLength(1);
+            expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(0);
+            expect(itemsByUrl(groups, "/inventory/issuance/fg")).toHaveLength(1);
         });
 
-        it("shows Raw Material to a super-admin when the flag is true", () => {
+        it("shows Raw Material (Lama) to a super-admin when the flag is true", () => {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), false, { rmIssuanceEnabled: true });
-            expect(itemsOf(groups, "Raw Material")).toHaveLength(1);
+            expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(1);
         });
     });
 
-    it("keeps Raw Material hidden with the flag true when the user lacks inventory:rm-issuance:read", () => {
+    it("keeps Raw Material (Lama) hidden with the flag true when the user lacks inventory:rm-issuance:read", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgIssuanceRead]), false, { rmIssuanceEnabled: true });
-        expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
+        expect(itemsByUrl(groups, "/inventory/issuance/rm")).toHaveLength(0);
     });
 
     it("shows Channel Issuance child only with channel-manage permission", () => {
