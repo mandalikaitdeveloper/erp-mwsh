@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -12,6 +13,7 @@ import type { ItemStockType } from "../stock.service";
 import { getStockDaftarColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterDialog } from "./stock-filter-dialog";
+import { StockDaftarReportButtons } from "./stock-report-buttons";
 import { countStockFilters, currentPeriodMonth, sortPatchOf, toDaftarQuery, type ItemStockSearch } from "./stock-state";
 
 interface StockDaftarProps {
@@ -40,6 +42,8 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
     const list = useItemStockList(type, query);
     const locations = useItemStockLocations(type);
     const table = useItemStockTableState(query, (next) => onSearchChange(next));
+    // The visible column ids in table order: the report body follows them (BR36). Undefined until the table reports them.
+    const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
 
     const rows = list.data?.items ?? [];
     const total = list.data?.total ?? 0;
@@ -95,6 +99,7 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
                             total={total}
                             selectedCount={0}
                             columnSettings={columnSettings}
+                            reports={<StockDaftarReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
                             showTableTools
                             reloadLabel="Muat Ulang Daftar"
                             onClearSelection={() => undefined}
@@ -110,6 +115,7 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
                     onPageChange={(page) => onSearchChange({ page })}
                     onPageSizeChange={(take) => onSearchChange({ take, page: 1 })}
                     virtualize={false}
+                    onVisibleColumnIdsChange={setVisibleColumnIds}
                     getRowId={(row: ResponseItemStockItemDTO) => row.item_id}
                 />
             )}

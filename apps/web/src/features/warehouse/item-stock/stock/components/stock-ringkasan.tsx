@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -10,6 +11,7 @@ import { useItemStockSummary } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
 import { getStockRingkasanColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
+import { StockRingkasanReportButtons } from "./stock-report-buttons";
 import { currentPeriodMonth, monthsInRange, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "./stock-state";
 
 interface StockRingkasanProps {
@@ -31,6 +33,8 @@ function periodOf(value: { month: number; year: number }): string {
 export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanProps) {
     const query = toRingkasanQuery(search);
     const summary = useItemStockSummary(type, query);
+    // The visible column ids in table order: the report body follows them (BR36). Undefined until the table reports them.
+    const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", (value) => {
         onSearchChange({ search: value.trim() || undefined, page: 1 });
     });
@@ -99,6 +103,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
                             total={total}
                             selectedCount={0}
                             columnSettings={columnSettings}
+                            reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
                             showTableTools
                             reloadLabel="Muat Ulang Daftar"
                             onClearSelection={() => undefined}
@@ -114,6 +119,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
                     onPageChange={(page) => onSearchChange({ page })}
                     onPageSizeChange={(take) => onSearchChange({ take, page: 1 })}
                     virtualize={false}
+                    onVisibleColumnIdsChange={setVisibleColumnIds}
                     getRowId={(row: ResponseItemStockSummaryItemDTO) => row.item_id}
                 />
             )}

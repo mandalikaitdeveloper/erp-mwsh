@@ -1,10 +1,34 @@
 import { Can } from "@/components/auth/can";
 import { ReportButtons } from "@/components/ui/table/report-buttons";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { PERMISSIONS } from "@/shared/permissions";
+import type {
+    RequestItemStockReportDTO,
+    RequestItemStockSummaryReportDTO,
+    ResponseItemStockReportDTO,
+} from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import * as stockService from "../stock.service";
 import type { ItemStockType } from "../stock.service";
-import { useActionItemStockReport, useActionItemStockSummaryReport } from "../use.stock";
-import { daftarReportBody, summaryReportBody } from "../stock-report";
+import { daftarReportBody, summaryReportBody, withReportRateLimitText } from "../stock-report";
 import type { ItemStockSearch } from "./stock-state";
+
+// The report actions of the two tabs. Each call maps a 429 to the report text (AC54). The action hooks of
+// use.stock.ts do not map it, so these two hooks call useActionTableReport directly with the same filenames.
+function useDaftarReport(type: ItemStockType) {
+    return useActionTableReport<RequestItemStockReportDTO, ResponseItemStockReportDTO>({
+        csv: (body) => withReportRateLimitText(() => stockService.reportCsv(type, body)),
+        report: (body) => withReportRateLimitText(() => stockService.report(type, body)),
+        filename: `stok-item-${type}.csv`,
+    });
+}
+
+function useRingkasanReport(type: ItemStockType) {
+    return useActionTableReport<RequestItemStockSummaryReportDTO, ResponseItemStockReportDTO>({
+        csv: (body) => withReportRateLimitText(() => stockService.summaryReportCsv(type, body)),
+        report: (body) => withReportRateLimitText(() => stockService.summaryReport(type, body)),
+        filename: `ringkasan-stok-item-${type}.csv`,
+    });
+}
 
 interface StockReportButtonsProps {
     type: ItemStockType;
@@ -21,7 +45,7 @@ const READ_KEY = {
 
 /** The "CSV" and "Print PDF" buttons of Daftar. They report every row of the filter (BR36). Hidden without the read key. */
 export function StockDaftarReportButtons({ type, search, visibleColumnIds }: StockReportButtonsProps) {
-    const report = useActionItemStockReport(type);
+    const report = useDaftarReport(type);
     if (!visibleColumnIds) return null;
     const columns = visibleColumnIds;
     return (
@@ -38,7 +62,7 @@ export function StockDaftarReportButtons({ type, search, visibleColumnIds }: Sto
 
 /** The "CSV" and "Print PDF" buttons of Ringkasan. They report the range and the month columns (BR36). Hidden without the read key. */
 export function StockRingkasanReportButtons({ type, search, visibleColumnIds }: StockReportButtonsProps) {
-    const report = useActionItemStockSummaryReport(type);
+    const report = useRingkasanReport(type);
     if (!visibleColumnIds) return null;
     const columns = visibleColumnIds;
     return (

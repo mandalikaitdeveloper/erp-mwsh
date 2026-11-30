@@ -5,7 +5,13 @@ import {
     type ResponseItemStockReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stock/components/stock-state";
-import { daftarReportBody, summaryReportBody } from "@/features/warehouse/item-stock/stock/stock-report";
+import {
+    REPORT_RATE_LIMIT_MESSAGE,
+    daftarReportBody,
+    summaryReportBody,
+    withReportRateLimitText,
+} from "@/features/warehouse/item-stock/stock/stock-report";
+import { ApiClientError } from "@/lib/api";
 import { renderTableReport } from "@/lib/utils/table-report";
 
 // The report body comes from the URL state of the screen and the columns the table shows (BR36).
@@ -97,6 +103,25 @@ describe("summaryReportBody", () => {
         const body = summaryReportBody(search, ["sku"]);
 
         expect(body.query?.sortBy).toBe("sku");
+    });
+});
+
+describe("withReportRateLimitText", () => {
+    it("shows the report rate-limit text for a 429, whatever the server message (AC54)", async () => {
+        const refused = withReportRateLimitText(() => Promise.reject(new ApiClientError(429, "Too many requests")));
+
+        await expect(refused).rejects.toMatchObject({ status: 429, message: REPORT_RATE_LIMIT_MESSAGE });
+        expect(REPORT_RATE_LIMIT_MESSAGE).toBe("Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.");
+    });
+
+    it("keeps the server text of any other error (AC51)", async () => {
+        const error = new ApiClientError(400, "Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+
+        await expect(withReportRateLimitText(() => Promise.reject(error))).rejects.toBe(error);
+    });
+
+    it("returns the answer of a call that succeeds", async () => {
+        await expect(withReportRateLimitText(async () => 7)).resolves.toBe(7);
     });
 });
 

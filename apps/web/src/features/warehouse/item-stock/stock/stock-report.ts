@@ -4,7 +4,11 @@ import {
     type RequestItemStockReportDTO,
     type RequestItemStockSummaryReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { ApiClientError } from "@/lib/api";
 import { currentPeriodMonth, toRingkasanQuery, type ItemStockSearch } from "./components/stock-state";
+
+/** The text of a report that the rate limit refuses (ui.md → Messages). It replaces the server message. */
+export const REPORT_RATE_LIMIT_MESSAGE = "Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.";
 
 // The table column ids of the two tabs. A Warehouse column is `location-<slug>`; a month column is `month-<YYYY-MM>`.
 const LOCATION_COLUMN_PREFIX = "location-";
@@ -28,6 +32,18 @@ export function summaryReportColumns(visibleColumnIds: readonly string[]): strin
         }
         return SUMMARY_COLUMN_KEYS.includes(id) ? [id] : [];
     });
+}
+
+/** Runs one report call. A 429 gets the report text; every other error keeps its server text (AC51, AC54). */
+export async function withReportRateLimitText<T>(call: () => Promise<T>): Promise<T> {
+    try {
+        return await call();
+    } catch (error) {
+        if (error instanceof ApiClientError && error.status === 429) {
+            throw new ApiClientError(429, REPORT_RATE_LIMIT_MESSAGE, error.body);
+        }
+        throw error;
+    }
 }
 
 /** The body of a Daftar report: the filters of the URL and the visible columns. No window, no tab (BR36, AB13). */

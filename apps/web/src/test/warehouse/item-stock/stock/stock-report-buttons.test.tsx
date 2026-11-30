@@ -4,7 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ResponseItemStockReportDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import type {
+    ResponseItemStockItemDTO,
+    ResponseItemStockReportDTO,
+    ResponseItemStockSummaryItemDTO,
+} from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { StockDaftar } from "@/features/warehouse/item-stock/stock/components/stock-daftar";
+import { StockRingkasan } from "@/features/warehouse/item-stock/stock/components/stock-ringkasan";
 import {
     StockDaftarReportButtons,
     StockRingkasanReportButtons,
@@ -37,6 +43,18 @@ vi.mock("@/features/auth/use.permissions", () => ({
 vi.mock("@/features/warehouse/item-stock/stock/stock.service", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     ...service,
+}));
+
+// The tab screens read the list through these hooks. The report hooks stay real, so the buttons send the body.
+const hooks = vi.hoisted(() => ({
+    useItemStockList: vi.fn(),
+    useItemStockSummary: vi.fn(),
+    useItemStockLocations: vi.fn(),
+}));
+
+vi.mock("@/features/warehouse/item-stock/stock/use.stock", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    ...hooks,
 }));
 
 const DAFTAR_REPORT: ResponseItemStockReportDTO = {
@@ -160,9 +178,9 @@ describe("Daftar report buttons", () => {
         await waitFor(() => expect(store.get(errorAtom).message).toBe(text));
     });
 
-    it("shows the 429 text of the report rate limit in an error toast (AC54)", async () => {
+    it("shows the report rate-limit text for any 429, whatever the server message (AC54)", async () => {
         const text = "Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.";
-        service.report.mockRejectedValueOnce(new ApiClientError(429, text));
+        service.report.mockRejectedValueOnce(new ApiClientError(429, "Too many requests", { code: "RATE_LIMIT_EXCEEDED" }));
         renderDaftar({ period_month: "2026-11" }, ["sku"]);
 
         fireEvent.click(screen.getByRole("button", { name: /^Print PDF/ }));
@@ -210,5 +228,86 @@ describe("Ringkasan report buttons", () => {
         expect(html).toContain("<th>SKU</th><th>Nama</th><th>Fisik Okt 2026</th>");
         expect(html).toContain("GOR-30");
         expect(html).toContain(">12</td>");
+    });
+});
+
+// The tab screens mount the buttons in the toolbar. The body follows the columns the real table shows, in table order.
+describe("tab screens mount the report buttons", () => {
+    const LOCATION = { slug: "gfg-sby", name: "Gudang Surabaya" };
+
+    function daftarItem(sku: string, good: number): ResponseItemStockItemDTO {
+        return {
+            item_id: `id-${sku}`,
+            sku,
+            name: `Nama ${sku}`,
+            balances: [{ location_slug: LOCATION.slug, good_qty: good, hold_qty: 0, reject_qty: 0, total_qty: good }],
+            good_qty: good,
+            hold_qty: 0,
+            reject_qty: 0,
+            total_qty: good,
+            last_balance: null,
+        };
+    }
+
+    // The state of a settled query: the table renders, nothing loads or fails.
+    function queryAnswer() {
+        return { isLoading: false, isError: false, isFetching: false, error: null, refetch: vi.fn() };
+    }
+
+    it("puts CSV and Print PDF in the Daftar toolbar and sends the visible columns in table order (AC49)", async () => {
+        hooks.useItemStockList.mockReturnValue({
+            ...queryAnswer(),
+            data: { items: [daftarItem("GOR-30", 12)], total: 1, page: 1, take: 25, locations: [LOCATION], period_month: "2026-11" },
+        });
+        hooks.useItemStockLocations.mockReturnValue({ ...queryAnswer(), data: { locations: [LOCATION] } });
+
+        render(withProviders(
+            <StockDaftar type="fg" search={ItemStockRouteSearchSchema.parse({ period_month: "2026-11" })} onSearchChange={vi.fn()} />,
+        ));
+
+        fireEvent.click(await screen.findByRole("button", { name: /^CSV/ }));
+
+        await waitFor(() => expect(service.reportCsv).toHaveBeenCalledTimes(1));
+        expect(service.reportCsv).toHaveBeenCalledWith("fg", {
+            query: { period_month: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            columns: ["sku", "name", "location_gfg-sby", "good_qty", "reject_qty", "total_qty"],
+        });
+        expect(screen.getByRole("button", { name: /^Print PDF/ })).toBeDefined();
+    });
+
+    it("puts CSV in the Ringkasan toolbar and sends the range and the month columns (AC55)", async () => {
+        const item: ResponseItemStockSummaryItemDTO = {
+            item_id: "id-GOR-30",
+            sku: "GOR-30",
+            name: "Nama GOR-30",
+            months: [
+                { period_month: "2026-10", total_qty: 12, available_qty: 12, good_qty: 12, hold_qty: 0, reject_qty: 0 },
+                { period_month: "2026-11", total_qty: 12, available_qty: 12, good_qty: 12, hold_qty: 0, reject_qty: 0 },
+            ],
+        };
+        hooks.useItemStockSummary.mockReturnValue({
+            ...queryAnswer(),
+            data: { items: [item], total: 1, page: 1, take: 25, period_month: "2026-10", period_month_to: "2026-11" },
+        });
+
+        render(withProviders(
+            <StockRingkasan
+                type="fg"
+                search={ItemStockRouteSearchSchema.parse({ tab: "ringkasan", period_month: "2026-10", period_month_to: "2026-11" })}
+                onSearchChange={vi.fn()}
+            />,
+        ));
+
+        fireEvent.click(await screen.findByRole("button", { name: /^CSV/ }));
+
+        await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
+        expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
+            query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            columns: [
+                "sku", "name",
+                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_hold", "period_2026-10_reject",
+                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
+            ],
+        });
     });
 });

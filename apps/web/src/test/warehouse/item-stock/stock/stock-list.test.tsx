@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseItemStockItemDTO, ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { StockListScreen } from "@/features/warehouse/item-stock/stock/components/stock-list-screen";
@@ -118,12 +119,18 @@ function Harness({ type, initial, onSearch }: {
     onSearch: (next: ItemStockSearch) => void;
 }) {
     const [search, setSearch] = useState<ItemStockSearch>(() => ItemStockRouteSearchSchema.parse(initial));
+    // The report buttons of the tabs use a mutation hook, so the screen needs a QueryClient (stock-report-buttons.tsx).
+    const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }));
     const change = (patch: Partial<ItemStockSearch>) => {
         const next = applyStockSearchPatch(search, patch);
         onSearch(next);
         setSearch(next);
     };
-    return <StockListScreen type={type} search={search} onSearchChange={change} onAdjust={vi.fn()} />;
+    return (
+        <QueryClientProvider client={client}>
+            <StockListScreen type={type} search={search} onSearchChange={change} onAdjust={vi.fn()} />
+        </QueryClientProvider>
+    );
 }
 
 function lastSearch(onSearch: ReturnType<typeof vi.fn>): ItemStockSearch {
