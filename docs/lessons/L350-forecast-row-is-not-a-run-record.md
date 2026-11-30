@@ -6,8 +6,8 @@ Keywords: design, previous run, rm_forecasts, model_used, reset, horizon, skip, 
 ## Symptom
 
 The model-switch-margin design read "the model of the previous run" from `rm_forecasts.model_used` of month M−1.
-The DESIGN reviewer showed three gaps: a short horizon or a skipped RM leaves no M−1 row, Reset Forecast deletes
-the rows of a period, and a later run of M−1 changes the row that a rerun of M reads.
+The DESIGN reviewer showed three gaps. A short horizon or a skipped RM leaves no M−1 row. Reset Forecast deletes
+the rows of a period. A later run of M−1 changes the row that a rerun of M reads.
 
 ## Cause
 
