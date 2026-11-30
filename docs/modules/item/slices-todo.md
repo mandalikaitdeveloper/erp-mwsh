@@ -222,9 +222,10 @@ Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, 
 - [ ] Out of scope: item stock, RM Recommendation on items (S3b), PO and QC on items (S4).
 - [ ] Components (user, 2026-11-30): an RM item, or an FG item with "Rencanakan Pembelian" on (a bought FG item plays the RM role). The old pair line (FG X holds RM X) is skipped with a warning on import.
 - [ ] Import headers `FG SKU` and `RM SKU`. Item Trash, permanent delete, and retention skip items that have a recipe or are components. `NEW_LAUNCHING` FG items stay hidden until Prodev moves (S9).
-- [ ] The recipe screen shows the sales history (item issuance, 4 months) only. Forecast, safety stock, and stock columns wait for S8 and S7.
-- [ ] The item FG Builder gets a "Resep" step. FG item, recipe, and new RM items save together.
-- [ ] Open at discovery (round 2): collision guard for the own-item skip, a bought FG with a recipe, the setting turned off under a recipe, the history columns, the builder step details.
+- [ ] The recipe screen has the layout and columns of the legacy "Resep (BOM)", with a quick edit sheet and the material detail page (user, 2026-11-30; to confirm). "Sales" reads item issuance. Forecast, safety stock, and stock show "belum tersedia" until S8 and S7, and read no old table.
+- [ ] The item FG Builder gets an optional "Resep" step with inline new RM items (SKU, Nama, Kategori, Satuan). FG item, recipe, and new RM items save together.
+- [ ] A bought FG item may have a recipe. Turning "Rencanakan Pembelian" off on an FG item that is a component of a live recipe answers 409 (edit, bulk set, FG item import, FG Builder).
+- [ ] Open at discovery (round 3): the empty columns, duplicate lines of one component, list mode, loop depth between bought FG items, the stale save between the Builder and the sheet.
 
 ### S3b — RM Recommendation reads items (migrate)
 
