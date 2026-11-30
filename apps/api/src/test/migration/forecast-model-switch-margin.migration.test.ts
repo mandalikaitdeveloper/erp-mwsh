@@ -5,9 +5,14 @@ import { env } from "../../config/env.js";
 // Run only this path (the preload skips shared DB/Redis resets for migration tests):
 //   bun test src/test/migration/forecast-model-switch-margin.migration.test.ts
 // Fixtures live only in a uniquely named schema; public tables are never touched.
-// Covers T4a of docs/plans/2026-11-30-forecast-model-switch-margin.md (data.md → Data rules).
+// Covers T4a and T8b of docs/plans/2026-11-30-forecast-model-switch-margin.md (data.md → Data rules).
 const MIGRATION = new URL(
   "../../../prisma/migrations/20261130080058_forecast_model_switch_margin/migration.sql",
+  import.meta.url,
+);
+// T8b: widens the three decision MAPE columns to DECIMAL(14,2).
+const MAPE_WIDTH_MIGRATION = new URL(
+  "../../../prisma/migrations/20261130084623_forecast_model_decision_mape_width/migration.sql",
   import.meta.url,
 );
 
@@ -99,6 +104,7 @@ beforeAll(async () => {
     `INSERT INTO "raw_materials" ("id", "slug", "name") VALUES ('rm-1', 'rm-1', 'RM 1'), ('rm-2', 'rm-2', 'RM 2')`,
   );
   await client.query(await Bun.file(MIGRATION).text());
+  await client.query(await Bun.file(MAPE_WIDTH_MIGRATION).text());
 });
 
 afterAll(async () => {
@@ -227,5 +233,29 @@ describe("20261130080058_forecast_model_switch_margin", () => {
         }),
       ),
     ).toBeNull();
+  });
+});
+
+describe("20261130084623_forecast_model_decision_mape_width", () => {
+  test("accepts a previous, best, and chosen MAPE of 99999999999.99", async () => {
+    const large = "99999999999.99";
+
+    expect(
+      await violation(insertDecision({ year: 2027, month: 1, previous_mape: large, best_mape: large, chosen_mape: large })),
+    ).toBeNull();
+
+    const { rows } = await client.query<{ previous_mape: string; best_mape: string; chosen_mape: string }>(
+      `SELECT "previous_mape"::TEXT AS previous_mape, "best_mape"::TEXT AS best_mape, "chosen_mape"::TEXT AS chosen_mape
+         FROM "rm_forecast_model_decisions" WHERE "rm_id" = 'rm-1' AND "year" = 2027 AND "month" = 1`,
+    );
+    expect(rows).toEqual([{ previous_mape: large, best_mape: large, chosen_mape: large }]);
+  });
+
+  test("still rejects a negative MAPE with the named CHECK", async () => {
+    const mape = checkViolation("rm_forecast_model_decisions_mape_check");
+
+    expect(await violation(insertDecision({ year: 2027, month: 2, previous_mape: -0.01 }))).toEqual(mape);
+    expect(await violation(insertDecision({ year: 2027, month: 2, best_mape: -1 }))).toEqual(mape);
+    expect(await violation(insertDecision({ year: 2027, month: 2, chosen_mape: -1 }))).toEqual(mape);
   });
 });

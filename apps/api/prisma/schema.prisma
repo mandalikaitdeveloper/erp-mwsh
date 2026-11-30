@@ -2522,11 +2522,11 @@ model RmForecastModelDecision {
   year           Int                         @db.SmallInt
   month          Int                         @db.SmallInt
   previous_model ForecastModel?
-  previous_mape  Decimal?                    @db.Decimal(9, 2)
+  previous_mape  Decimal?                    @db.Decimal(14, 2)
   best_model     ForecastModel?
-  best_mape      Decimal?                    @db.Decimal(9, 2)
+  best_mape      Decimal?                    @db.Decimal(14, 2)
   chosen_model   ForecastModel
-  chosen_mape    Decimal?                    @db.Decimal(9, 2)
+  chosen_mape    Decimal?                    @db.Decimal(14, 2)
   reason         ForecastModelDecisionReason
   margin_used    Decimal                     @db.Decimal(5, 2)
   threshold_used Decimal?                    @db.Decimal(7, 2)
