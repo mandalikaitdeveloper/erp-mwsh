@@ -247,3 +247,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN | r5 | codex:gpt-6.2-sol high | ffec6dafa | delta round, cap (Orca `ctx_3fce1a30a280`) | REVISE, 0 high / 2 medium | `docs/reviews/2026-11-30-issuance-mode-design-r5.md` |
 | review-DESIGN | r6 | codex:gpt-6.2-sol high | c11ee5b6a | fix-only (Orca `ctx_a6b31b72c551`) | REVISE, 0 high / 1 medium (F48, AC40 fixed in 03369af58; user: re-check in PLAN review) | `docs/reviews/2026-11-30-issuance-mode-design-r6.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | ce45eafd5 → plan commit | `feature-plan` checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; AC1–AC40 and BR1–BR13 mapped to T7–T19 Verifications; no path in two tracks; no §6.3 file; fe tasks depend on T6 |
+| review-PLAN | r1 | codex:gpt-6.2-sol high | eaf025e32 | `.agents/prompt-review.md` PLAN (Orca `ctx_48500aaa2c5e`) | REVISE, 1 high / 13 medium | `docs/reviews/2026-11-30-issuance-mode-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6.2-sol high | e662f8266 | delta (Orca `ctx_9d05723def30`) | REVISE, 0 high / 6 medium | `docs/reviews/2026-11-30-issuance-mode-plan-r2.md` |
+| review-PLAN | r3 | codex:gpt-6.2-sol high | e1649e5c0 | delta (Orca `ctx_bf6ae1d1171d`) | REVISE, 0 high / 6 medium | `docs/reviews/2026-11-30-issuance-mode-plan-r3.md` |
+| review-PLAN | r4 | codex:gpt-6.2-sol high | 40ff7afe9 | delta (Orca `ctx_f8e14a11794c`) | REVISE, 0 high / 2 medium | `docs/reviews/2026-11-30-issuance-mode-plan-r4.md` |
+| review-PLAN | r5 | codex:gpt-6.2-sol high | ffdb4f860 | delta, cap (Orca `ctx_153269fb6dfb`) | APPROVED, 0 high / 0 medium (P32 low → T10 spec) | `docs/reviews/2026-11-30-issuance-mode-plan-r5.md` |
