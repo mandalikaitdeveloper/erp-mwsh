@@ -183,14 +183,16 @@ The user confirms these with the plan. Each one is a derived rule that no user a
 
 ## Execution Context
 
-- Execution mode: `PENDING` (asked in the start bundle)
+- Plan approved: 2026-11-30, Mikael (start bundle: docs, plan, the 7 derived choices, and the 3 plan deviations of "Open for the start bundle")
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
+- Start condition: the contract lock waits until `feature/item-ui-revisions` merges into `staging`; then `feature/item-recipe` rebases on `staging` (user, start bundle 2026-11-30). The local lesson L355 gets a new number at that rebase (the revisions branch also adds an L355)
 - Transport: `orca` (all agents)
 - Orchestrator: `claude:opus` (the coordinating session, Orca chat)
 - Doc author: `claude:sonnet` (Orca worker)
 - Doc reviewer: `codex:gpt-6-luna` effort high (slices of at most 5 files)
 - Main executor: n/a (team mode: contract and be are separate fields)
 - Parallel executors: `be = claude:haiku; fe = claude:haiku` (risk recorded: Haiku FE history in `roster.md` §2; the orchestrator reads every test file and reruns the fe gate)
-- Per-position fields: `SA executor = claude:sonnet (doc author, T1 done); Contract executor = claude:sonnet; be run shape = PENDING; fe run shape = PENDING; Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = PENDING`
+- Per-position fields: `SA executor = claude:sonnet (doc author, T1 done); Contract executor = claude:sonnet; be run shape = parallel with fe (one Orca worker per track, own worktree); fe run shape = parallel with be (user, start bundle 2026-11-30); Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = PENDING (asked at the QA phase start)`
 - Code reviewer: `codex:gpt-6-luna` effort medium, slices of at most 5 files; fallback `agy:gemini-4-neon-high`
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR + CI check
@@ -221,7 +223,7 @@ Item files appear in two code tracks by file, not by path: `be` owns `apps/api/s
 
 - Milestone: #52
 - Phase issues: SA #585 (closed), ARC #586, BE #587, FE #588, QA #589
-- Issues: contract = `PENDING`, be = `PENDING`, fe = `PENDING`, docs = `PENDING` (created at plan approval)
+- Issues: contract #600, be #601, fe #602, docs #603
 - Branch cleanup: ask after merge (repo auto-delete is off; memory note)
 
 ## Ledger
@@ -243,3 +245,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | smoke | – | orchestrator | – | same versions: orca reviewer `codex:gpt-6-luna` high | pass | probe reviewer ran |
 | smoke | – | orchestrator | – | same versions: orca reviewer `agy:gemini-4-neon-high` | pass | probe reviewer ran |
 | self-review ARC | – | claude:sonnet (Orca worker, ARC = Mikael) | 5a58555d3 | feature-design step 6 part B, then the feature-plan checklist | pass | Part B: keys, delete strategy, contract compatibility, lock per check (L233), SOP rows. Plan: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order; every S3a-1 BR, AC, and AB is in the Coverage map; no fe task before T6; no path in two tracks; the `Execution Context` holds only roster answers |
+| review DESIGN r1 | – | codex:gpt-6-luna high (Orca, 3 slices) | 3256c9cac → c37e5e99a | prompt-review DESIGN | REVISE | 2 medium accepted (S11 replay, AC22 picker): [r1](../reviews/2026-11-30-production-recipe-design-r1.md)
+| fix DESIGN r1 | – | claude:sonnet (Orca worker) | c37e5e99a → 39022b742 | README S11, AC22, lesson | pass | commit 39022b742
+| review DESIGN r2 | – | codex:gpt-6-luna high (Orca) | 39022b742 → 5a58555d3 | prompt-review DESIGN delta | APPROVED | [r2](../reviews/2026-11-30-production-recipe-design-r2.md)
+| plan | – | claude:sonnet (Orca worker, ARC) | 5a58555d3 → 2a2ed267f | feature-plan | – | this file
+| review PLAN r1 | – | codex:gpt-6-luna high (Orca, 2 slices) | 2a2ed267f → a52417a73 | prompt-review PLAN | REVISE | 2 high rejected with evidence, 1 medium accepted: [r1](../reviews/2026-11-30-production-recipe-plan-r1.md)
+| fix PLAN r1 | – | claude:sonnet (Orca worker) | a52417a73 → 4119f7e04 | ui.md:64, AC65, T21 | pass | commit 4119f7e04
+| review PLAN r2 | – | codex:gpt-6-luna high (Orca) | 4119f7e04 → a88a17dbe | prompt-review PLAN delta | APPROVED | [r2](../reviews/2026-11-30-production-recipe-plan-r2.md)
+| start bundle | – | user (Mikael) | a88a17dbe | flow §5 start bundle | approved | mode 1; be ‖ fe; wait for item-ui-revisions merge; 7 derived choices and 3 deviations accepted; track issues #600–#603
