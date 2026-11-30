@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -15,7 +15,7 @@ vi.mock("@/features/inventory/issuance/rm/import/import.service", () => ({
 
 import * as importService from "@/features/inventory/issuance/rm/import/import.service";
 import * as authService from "@/features/auth/auth.service";
-import { rmIssuanceEnabledAtom } from "@/features/auth/auth.store";
+import { applyMeAnswerAtom, clearSessionAtom, rmIssuanceEnabledAtom, setSessionAtom, startMeRequestAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api";
 import { makeIssuanceUser, seedRmIssuance } from "../rm-issuance-flag";
 import {
@@ -180,6 +180,28 @@ describe("RM_ISSUANCE_DISABLED in the import flow (BR3, BR4, AC36)", () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(invalidate).not.toHaveBeenCalled();
         expect(me).toHaveBeenCalledTimes(1);
+    });
+
+    it("N6: a status of session A that answers RM_ISSUANCE_DISABLED after session B is live leaves B's flag alone", async () => {
+        const { store, wrapper } = signedIn();
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        let answerStatus: (value: unknown) => void = () => undefined;
+        getStatusMock.mockImplementation(() => new Promise((resolve) => { answerStatus = resolve; }) as never);
+        const { result } = renderHook(() => useRMIssuanceImportStatus("x"), { wrapper });
+        await waitFor(() => expect(getStatusMock).toHaveBeenCalledTimes(1)); // the request of session A started
+        act(() => {
+            store.set(clearSessionAtom);
+            store.set(setSessionAtom, { user: makeIssuanceUser(true), tokens: { accessToken: "TOKEN-OF-b", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 } });
+            store.set(applyMeAnswerAtom, { ticket: store.set(startMeRequestAtom), account: makeIssuanceUser(true), replaceUser: true });
+        });
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+        answerStatus({ import_id: "x", state: "failed", progress: 0, failedReason: "RM_ISSUANCE_DISABLED", attemptsMade: 1 });
+        await waitFor(() => expect(result.current.data?.failedReason).toBe("RM_ISSUANCE_DISABLED"));
+
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(me).not.toHaveBeenCalled();
     });
 
     it("a status failed for another reason leaves the flag alone", async () => {

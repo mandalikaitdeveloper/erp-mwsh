@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -24,7 +24,7 @@ vi.mock("@/features/inventory/issuance/rm/issuance.service", () => ({
 
 import * as issuanceService from "@/features/inventory/issuance/rm/issuance.service";
 import * as authService from "@/features/auth/auth.service";
-import { rmIssuanceEnabledAtom } from "@/features/auth/auth.store";
+import { applyMeAnswerAtom, clearSessionAtom, rmIssuanceEnabledAtom, setSessionAtom, startMeRequestAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { makeIssuanceUser, seedRmIssuance } from "./rm-issuance-flag";
@@ -276,6 +276,29 @@ describe("409 RM_ISSUANCE_DISABLED on save, lock, and unlock (BR3, BR4, AC28)", 
 
         await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
         expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+    });
+
+    it("N6: a 409 of session A that answers after session B is live leaves B's flag alone and sends no refetch", async () => {
+        const { store, wrapper } = signedInWrapper();
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        let rejectSave: (error: unknown) => void = () => undefined;
+        saveBulkMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSave = reject; }));
+        const { result } = renderHook(() => useFormRMIssuance(), { wrapper });
+
+        const pending = result.current.saveBulk.mutateAsync(saveBody); // session A starts the write
+        await waitFor(() => expect(saveBulkMock).toHaveBeenCalledTimes(1));
+        act(() => {
+            store.set(clearSessionAtom);
+            store.set(setSessionAtom, { user: makeIssuanceUser(true), tokens: { accessToken: "TOKEN-OF-b", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 } });
+            store.set(applyMeAnswerAtom, { ticket: store.set(startMeRequestAtom), account: makeIssuanceUser(true), replaceUser: true });
+        });
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+        rejectSave(disabled()); // the 409 of A arrives now
+        await expect(pending).rejects.toBeInstanceOf(ApiClientError);
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(me).not.toHaveBeenCalled();
     });
 
     it("another 409 (a locked row) and a 500 leave the flag alone and do not refetch", async () => {

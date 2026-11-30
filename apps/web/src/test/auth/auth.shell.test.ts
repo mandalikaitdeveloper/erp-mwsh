@@ -6,6 +6,7 @@ import { ApiClientError } from "@/lib/api";
 import { bootstrapShell, decideShell, disableRmIssuance, refreshMeFeatures } from "@/features/auth/auth.shell";
 import { authQueries } from "@/features/auth/auth.queries";
 import { enqueueCookieRequest } from "@/features/auth/auth.refresh-lock";
+import { currentRefreshSession } from "@/features/auth/auth.refresh-session";
 import * as authService from "@/features/auth/auth.service";
 import {
   accessTokenAtom,
@@ -345,7 +346,7 @@ describe("the RM Issuance flag (N6)", () => {
       const store = signedIn("a");
       vi.spyOn(authService, "me").mockResolvedValue(answer("a", true) as never);
       await bootstrapShell(store as never, newClient());
-      disableRmIssuance(store as never, newClient());
+      disableRmIssuance(store as never, newClient(), currentRefreshSession(store));
       expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
     });
 
@@ -355,7 +356,7 @@ describe("the RM Issuance flag (N6)", () => {
       const qc = newClient();
       const pendingTrue = refreshMeFeatures(store as never, qc); // started before the 409
       await vi.waitFor(() => expect(held.pending).toHaveLength(1));
-      disableRmIssuance(store as never, qc);
+      disableRmIssuance(store as never, qc, currentRefreshSession(store));
       const failing = refreshMeFeatures(store as never, qc).catch(() => undefined); // started after the 409, then fails
       await vi.waitFor(() => expect(held.pending).toHaveLength(2));
       held.pending[1]?.reject(new ApiClientError(500, "boom"));
@@ -369,7 +370,7 @@ describe("the RM Issuance flag (N6)", () => {
       const store = signedIn("a");
       const held = heldAnswers();
       const qc = newClient();
-      disableRmIssuance(store as never, qc);
+      disableRmIssuance(store as never, qc, currentRefreshSession(store));
       const after = refreshMeFeatures(store as never, qc);
       await vi.waitFor(() => expect(held.pending).toHaveLength(1));
       held.pending[0]?.resolve(answer("a", true));
@@ -381,8 +382,32 @@ describe("the RM Issuance flag (N6)", () => {
       const store = signedIn("a");
       const qc = newClient();
       qc.setQueryData(authQueries.me("TOKEN-OF-a").queryKey, answer("a", true));
-      disableRmIssuance(store as never, qc);
+      disableRmIssuance(store as never, qc, currentRefreshSession(store));
       expect(qc.getQueryData(authQueries.me("TOKEN-OF-a").queryKey)).toEqual(answer("a", false));
+    });
+
+    it("a 409 of session A handled after session B is live leaves B's flag and B's /me cache alone", async () => {
+      const store = signedIn("a");
+      const qc = newClient();
+      const sessionA = currentRefreshSession(store); // captured when the write of A started
+      store.set(clearSessionAtom);
+      store.set(setSessionAtom, { user: user("b"), tokens: tokens("TOKEN-OF-b") });
+      vi.spyOn(authService, "me").mockResolvedValue(answer("b", true) as never);
+      await refreshMeFeatures(store as never, qc);
+      expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+      const applied = disableRmIssuance(store as never, qc, sessionA); // the 409 of A arrives now
+
+      expect(applied).toBe(false);
+      expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+      expect(qc.getQueryData(authQueries.me("TOKEN-OF-b").queryKey)).toEqual(answer("b", true));
+    });
+
+    it("a 409 of a session that is still live is applied", () => {
+      const store = signedIn("a");
+      const applied = disableRmIssuance(store as never, newClient(), currentRefreshSession(store));
+      expect(applied).toBe(true);
+      expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
     });
   });
 });

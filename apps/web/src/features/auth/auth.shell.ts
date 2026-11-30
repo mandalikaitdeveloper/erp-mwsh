@@ -138,14 +138,20 @@ export async function refreshMeFeatures(store: Store, queryClient: QueryClient):
 /**
  * An authoritative false (a 409 `RM_ISSUANCE_DISABLED` or a worker status of the same name): sets the flag false and drops every
  * `/me` answer of a request that started before now (N6). The cached `/me` answer follows, so a later bootstrap keeps it.
+ *
+ * `requestedBy` is the session that started the write or the status request (`currentRefreshSession` read when it started).
+ * The rejection belongs to that session: when it was replaced meanwhile (a sign-out, a new login, an act-as start or end), the
+ * flag and the cache of the live session stay as they are. Returns whether the rejection was applied.
  */
-export function disableRmIssuance(store: Store, queryClient: QueryClient): void {
+export function disableRmIssuance(store: Store, queryClient: QueryClient, requestedBy: RefreshSession): boolean {
+  if (!requestedBy.isCurrent()) return false;
   store.set(rmIssuanceDisabledAtom);
   const token = store.get(effectiveTokenAtom);
-  if (!token) return;
+  if (!token) return true;
   queryClient.setQueryData(authQueries.me(token).queryKey, (cached) =>
     cached
       ? { ...cached, account: { ...cached.account, features: { ...cached.account.features, rm_issuance_enabled: false } } }
       : cached,
   );
+  return true;
 }

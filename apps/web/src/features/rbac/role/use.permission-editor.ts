@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
@@ -32,6 +32,34 @@ const NO_WAREHOUSE_DRAFT: WarehouseDraft = { scope: "none", level: "view" };
 
 const ALWAYS_DELEGABLE = () => true;
 
+/**
+ * The selected keys, the last RM Issuance mode they saw, and how many times the mode changed (BR4). One reducer holds them
+ * together, so a copy that answers late sees the change counter as it is at that moment, and a mode change resets the
+ * pending RM Issuance keys in the render that sees it.
+ */
+type SelectionState = { selected: Set<string>; seenRmScopeHidden: boolean; modeChanges: number };
+type SelectionAction =
+    | { type: "set"; next: Set<string> | ((current: Set<string>) => Set<string>) }
+    | { type: "mode"; hidden: boolean; loaded: ReadonlySet<string> }
+    | { type: "copied"; withoutRetired: Set<string>; loaded: ReadonlySet<string>; startedHidden: boolean; startModeChanges: number };
+
+const initialSelection = (hidden: boolean): SelectionState => ({ selected: new Set(), seenRmScopeHidden: hidden, modeChanges: 0 });
+
+function selectionReducer(state: SelectionState, action: SelectionAction): SelectionState {
+    switch (action.type) {
+        case "set":
+            return { ...state, selected: typeof action.next === "function" ? action.next(state.selected) : action.next };
+        case "mode":
+            return { selected: pinRmIssuanceKeys(state.selected, action.loaded), seenRmScopeHidden: action.hidden, modeChanges: state.modeChanges + 1 };
+        case "copied": {
+            // BR4: a copy that started hidden, or whose mode changed before the answer, keeps the loaded RM Issuance keys.
+            const keepLoadedRmKeys = action.startedHidden || state.modeChanges !== action.startModeChanges;
+            const next = keepLoadedRmKeys ? pinRmIssuanceKeys(action.withoutRetired, action.loaded) : action.withoutRetired;
+            return { ...state, selected: normalizeWarehouseAccess(next).selected };
+        }
+    }
+}
+
 export function usePermissionEditor({
     open,
     role,
@@ -57,8 +85,16 @@ export function usePermissionEditor({
     const setError = useSetAtom(errorAtom);
     const [copiedFrom, setCopiedFrom] = useState<ResponseRoleDTO | null>(null);
     const [isCopying, setIsCopying] = useState(false);
-    const [selected, setSelected] = useState<Set<string>>(new Set());
+    // BR4 (issuance mode): while FG Forecast is active the RM Issuance scope is hidden. The editor then keeps the
+    // RM Issuance keys at the keys the Role loaded with; the server keeps them too (flow.md -> Role editor).
+    const rmScopeHidden = !useRmIssuanceEnabled();
+    const [selection, dispatchSelection] = useReducer(selectionReducer, rmScopeHidden, initialSelection);
+    const selected = selection.selected;
+    const setSelected = useCallback((next: Set<string> | ((current: Set<string>) => Set<string>)) => dispatchSelection({ type: "set", next }), []);
     const [initial, setInitial] = useState<Set<string>>(new Set());
+    // BR4: on each mode change the pending RM Issuance changes go back to the loaded keys. The reset runs during render, in the
+    // same pass that sees the new mode (no effect): the selection keeps the last mode it saw and a change counter.
+    if (selection.seenRmScopeHidden !== rmScopeHidden) dispatchSelection({ type: "mode", hidden: rmScopeHidden, loaded: initial });
     const [activeScope, setActiveScope] = useState("all");
     const [search, setSearch] = useState("");
     // #111 BR3/BR4: keys the last selection added automatically, and a clear that waits for a confirm.
@@ -72,12 +108,6 @@ export function usePermissionEditor({
     const [warehouseAdjusted, setWarehouseAdjusted] = useState<string[]>([]);
     const initializedKey = useRef<string | null>(null);
     const sessionKey = open && role ? role.id : null;
-    // BR4 (issuance mode): while FG Forecast is active the RM Issuance scope is hidden. The editor then keeps the
-    // RM Issuance keys at the keys the Role loaded with; the server keeps them too (flow.md -> Role editor).
-    const rmScopeHidden = !useRmIssuanceEnabled();
-    const rmScopeHiddenRef = useRef(rmScopeHidden);
-    const modeChangeCount = useRef(0);
-    const loadedRef = useRef(initial);
 
     useEffect(() => {
         if (!open) {
@@ -104,19 +134,6 @@ export function usePermissionEditor({
             initializedKey.current = sessionKey;
         }
     }, [catalog.data, detail.data, open, sessionKey]);
-
-    useEffect(() => {
-        loadedRef.current = initial;
-    }, [initial]);
-
-    // BR4: on each mode change the pending RM Issuance changes go back to the loaded keys. A copy that is still
-    // waiting for its source answer reads the change count to see that the mode moved meanwhile.
-    useEffect(() => {
-        if (rmScopeHiddenRef.current === rmScopeHidden) return;
-        rmScopeHiddenRef.current = rmScopeHidden;
-        modeChangeCount.current += 1;
-        setSelected((current) => pinRmIssuanceKeys(current, loadedRef.current));
-    }, [rmScopeHidden]);
 
     // Level, prerequisites, and retired state come from the API items, static and catalog keys alike (BR29).
     const meta = useMemo(() => buildPermissionMeta(catalog.data ?? []), [catalog.data]);
@@ -218,8 +235,9 @@ export function usePermissionEditor({
     const copyFrom = useCallback(async (sourceId: string) => {
         if (!role || sourceId === role.id || initializedKey.current !== role.id) return;
         // BR4: a copy that starts while the scope is hidden, or whose mode changes before the answer, never takes a source RM Issuance key.
-        const startedHidden = rmScopeHiddenRef.current;
-        const startModeChanges = modeChangeCount.current;
+        // The reducer compares the change counter at the answer with the one at the start.
+        const startedHidden = rmScopeHidden;
+        const startModeChanges = selection.modeChanges;
         setIsCopying(true);
         try {
             const source = await qc.fetchQuery(roleQueries.detail(sourceId));
@@ -229,11 +247,10 @@ export function usePermissionEditor({
             }
             // BR29: a retired key the source holds and the target lacks must not be added.
             const copied = replacePermissionSelection(initial, source.permissions);
-            const keepLoadedRmKeys = startedHidden || modeChangeCount.current !== startModeChanges;
             const withoutRetired = withoutNewRetired(initial, copied.selected, meta);
-            const normalized = normalizeWarehouseAccess(keepLoadedRmKeys ? pinRmIssuanceKeys(withoutRetired, initial) : withoutRetired);
-            setSelected(normalized.selected);
-            setWarehouseAdjusted(normalized.removed);
+            // The removed warehouse keys do not depend on the RM Issuance keys, so the mark is the same for both outcomes.
+            dispatchSelection({ type: "copied", withoutRetired, loaded: initial, startedHidden, startModeChanges });
+            setWarehouseAdjusted(normalizeWarehouseAccess(withoutRetired).removed);
             setWarehouseDraft(NO_WAREHOUSE_DRAFT);
             setCopiedFrom(source);
         } catch (error) {
@@ -241,7 +258,7 @@ export function usePermissionEditor({
         } finally {
             setIsCopying(false);
         }
-    }, [initial, meta, qc, role, setError]);
+    }, [initial, meta, qc, rmScopeHidden, role, selection.modeChanges, setError]);
 
     return {
         catalog: catalog.data ?? [],
