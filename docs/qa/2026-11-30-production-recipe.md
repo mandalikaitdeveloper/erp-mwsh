@@ -3,7 +3,7 @@
 Date: 2026-11-30 · Branch: `feature/item-recipe` · Plan: [2026-11-30-production-recipe](../plans/2026-11-30-production-recipe.md)
 Modules: [production → recipe](../modules/production/recipe/README.md)
 Head commit: `e936b2a54` (final code and docs commit before this report) · Team mode: team · QA holder: Mikael
-Result: PASS · Sign-off: pending (Mikael)
+Result: PASS · Sign-off: Mikael Aditya N, 2026-11-30
 
 ## Summary
 
@@ -282,8 +282,8 @@ Items that were not run live (the automated tests cover each one): the empty "Be
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
-- [ ] No high or medium finding is open.
-- [ ] No password, token, cookie, or reset link appears in the evidence.
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open.
+- [x] No password, token, cookie, or reset link appears in the evidence. The tester's scratch login, token, and cookie files under `/private/tmp/item-recipe/qa/` were deleted before the sign-off.
 
-QA sign-off: PENDING (Mikael). The QA final review (plan T35) and the hand-off (T36) follow after the sign-off.
+QA sign-off: Mikael Aditya N, 2026-11-30 (end stop answer "Sign-off, lanjut S7a", after QA final review r2 APPROVED, head `1d47d9d6d`).
