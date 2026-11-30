@@ -321,3 +321,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | merge | fe QA fix → branch | claude:claude-opus-5-5 | 63f875687 → 68d0897bb | `git merge --no-ff` | 0 | – |
 | review-CODE branch | r2 | codex:gpt-6-luna medium (cli, 3 slices) | 63f875687 | QA fix delta | APPROVED, 0 open | `docs/reviews/2026-11-30-issuance-mode-code-branch-r2.md` |
 | qa | BB28–BB29 | claude:claude-opus-5-5 | 63f875687 | orca browser re-check at 570 px | PASS | screenshots BB28, BB29 |
+| verify-final | fe | claude:claude-opus-5-5 | 68d0897bb | check:bun; web gate; web test:ui; web build; greps; parity --strict; fetch; check:security | 0 (all 8) | logic 4180; security-quality PASS (153 files, 2 scopes); backend unchanged since the O7 baseline (reused) |
+| review-QA final | r1 | codex:gpt-6-luna medium (cli) | 22bfaffd6 | `docs/qa` checklist | REVISE, 0 high / 1 medium (QF1 accepted → BB30 PASS; QF2 accepted; QF3, QF4 rejected with evidence) | `docs/reviews/2026-11-30-issuance-mode-qa-final-r1.md` |

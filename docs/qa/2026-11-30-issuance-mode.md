@@ -9,6 +9,7 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 - API: `:3000` · Web: `:3001` (worktree `issmode-qa`) · Database: `flamboyan_issmode_qa` (clone of the local development database; never production) · Redis `localhost:6380` index 13
 - Accounts per role: developer (system position). Permission-limited cases run in integration tests.
+- Evidence: screenshots in `.design-board/qa/issuance-mode/` (`docs/qa/README.md`; local, gitignored); raw run notes `.design-board/qa/issuance-mode/results.md`.
 - Tools: Orca embedded browser (pane about 570 px, user watching), curl against the API, `bun test`, Vitest.
 
 ## Black box
@@ -42,8 +43,9 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | BB25 | AC30, AC38 | Integration test (no browser) | Copy role and concurrent hidden grant keep RM keys while active | see test run 2026-11-30 (api 8574 pass) | PASS | `apps/api/src/test/rbac/role.service.test.ts`, `role.route.test.ts`; web `apps/web/src/test/rbac/use.permission-editor.test.tsx`, `permissions-dialog.test.tsx` |
 | BB26 | AC31, AC40 | Integration test (no browser) | Default demand order B, D, A, C (D once); Others fallback with `rm.id` across pages | see test run 2026-11-30 (api 8574 pass) | PASS | `rm-issuance-order.test.ts`, `rm-planning.scope.test.ts` |
 | BB27 | AB2, BE-SEC-04 | Integration test (no browser) | Held-lock races: save vs settings save; RM writes vs settings save | see test run 2026-11-30 (api 8574 pass) | PASS | `issuance.service.test.ts` (held-lock races), `rm-write-eligibility.race.test.ts` |
-| BB28 | Q2, Q4 | Worktree issmode-qa at `63f875687`, FG Forecast inactive, open `/inventory/issuance/rm` at about 570 px | Toolbar wraps, Catat visible, search box inside the card, placeholder "Cari nama atau barcode..." | As expected | PASS | `/tmp/issuance-mode/qa/BB28-toolbar.png` |
-| BB29 | Q3 | Open Catat on the same page | Channel labels show in full ("Semua Channel", "GOOGLE REVIEW") | As expected | PASS | `/tmp/issuance-mode/qa/BB29-catat-dialog.png` |
+| BB30 | AC41 (QF1) | FG Forecast active; Inventory → RM master; search `A10M-MAG` (Others, `is_others = true`); Pilih Aksi → Edit Bahan Baku; Simpan without changes | No Others checkbox; save keeps `is_others = true` | Edit form has no Others checkbox; toast "Raw material diperbarui"; database: `A10M-MAG` `is_others = t`, `updated_at` changed | PASS | `.design-board/qa/issuance-mode/BB30-edit-others-active.png`, `BB30-after-save.png` |
+| BB28 | Q2, Q4 | Worktree issmode-qa at `63f875687`, FG Forecast inactive, open `/inventory/issuance/rm` at about 570 px | Toolbar wraps, Catat visible, search box inside the card, placeholder "Cari nama atau barcode..." | As expected | PASS | `.design-board/qa/issuance-mode/BB28-toolbar.png` |
+| BB29 | Q3 | Open Catat on the same page | Channel labels show in full ("Semua Channel", "GOOGLE REVIEW") | As expected | PASS | `.design-board/qa/issuance-mode/BB29-catat-dialog.png` |
 
 ## Notes from the live run
 
