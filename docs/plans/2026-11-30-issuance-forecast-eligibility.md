@@ -334,3 +334,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | be-build | T29 | claude:claude-sonnet-5-5 (orca `ctx_deff2cd2d407`) | 154874a87 → 8588d3a28 | shared test (RED 2, GREEN); api tests (RED 7, GREEN); shared gate 2089; api gate; forecast/rm + reports + candidates 961 pass; turbo typecheck api+web; parity | 0 | `is_others` on the response; run selects `is_others = false`; two AC35 expectations replaced by AC43 (BR15) |
 | merge | be → branch | claude:claude-opus-5-5 | 8588d3a28 → 5f48eab6b | `git merge --no-ff` | 0 | – |
 | fe-launch | T30 | claude:claude-sonnet-5-5 (orca, issmode-fe) | 5f48eab6b → – | AC44 | – | `/tmp/issuance-mode/spec-fe-T30.md` |
+| fe-build | T30 | claude:claude-sonnet-5-5 (orca `ctx_71e92691f928`) | 5f48eab6b → a4f284bb6 | columns test (RED 1, GREEN 205); web gate (4180); greps; parity | 0 | AC44 |
+| merge | fe → branch | claude:claude-opus-5-5 | a4f284bb6 → 57de4f4b4 | `git merge --no-ff` | 0 | – |
+| review-CODE branch | r3 | codex:gpt-6-luna medium (cli, 3 slices) | 57de4f4b4 | BR15 delta | APPROVED after disposition (BR3-CONTRA-1 rejected with evidence) | `docs/reviews/2026-11-30-issuance-mode-code-branch-r3.md` |
