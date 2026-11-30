@@ -23,6 +23,8 @@ import {
     rekapItemIssuance,
     saveItemIssuance,
 } from "../../../modules/application/item/issuance/issuance.service.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../forecast/rm/forecast-setting.snapshot.js";
+import { setFgForecastActive } from "./issuance-mode.fixture.js";
 
 // T6: item issuance service (BR1-BR7, BR12, BR20; AC1-AC8, AC10, AC18, AC28; AB4; D09; N2).
 
@@ -62,12 +64,21 @@ async function cleanup(): Promise<void> {
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PREFIX } } });
 }
 
-beforeAll(cleanup);
+// RM writes need FG Forecast inactive (BR3). The settings row is a singleton: save it, restore it after (L361).
+let settingBefore: ForecastSettingSnapshot | undefined;
+beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+    await cleanup();
+    await setFgForecastActive(false);
+});
 beforeEach(async () => {
     await cleanup();
     await seedChannels();
 });
-afterAll(cleanup);
+afterAll(async () => {
+    await cleanup();
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+});
 
 const save = (type: Type, itemId: string, channels: Array<[string, number]>, period = CLOSED) =>
     saveItemIssuance(

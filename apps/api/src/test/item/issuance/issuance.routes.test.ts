@@ -13,7 +13,9 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../forecast/rm/forecast-setting.snapshot.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { setFgForecastActive } from "./issuance-mode.fixture.js";
 
 // T7: item issuance routes (BR2, BR6, BR14, BR17; AC9, AC22, AC23, AC26; AB1).
 
@@ -50,7 +52,11 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [WRITER_EMAIL, LOCKER_EMAIL] } } });
 }
 
+// RM writes need FG Forecast inactive (BR3). The settings row is a singleton: save it, restore it after (L361).
+let settingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+    await setFgForecastActive(false);
     tokens.fgRead = await mint(["item:fg-issuance:read"], "item-iss-reader@test.local");
     tokens.fgWrite = await mint(["item:fg-issuance:read", "item:fg-issuance:write"], WRITER_EMAIL);
     tokens.fgWriteOnly = await mint(["item:fg-issuance:write"], WRITER_EMAIL);
@@ -64,7 +70,10 @@ beforeEach(async () => {
     await cleanup();
     await prisma.issuanceChannel.create({ data: { code: SHOPEE, name: "Shopee", created_by: "seed@test.local" } });
 });
-afterAll(cleanup);
+afterAll(async () => {
+    await cleanup();
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+});
 
 const saveBody = (itemId: string, qty = 5) => ({ item_id: itemId, ...PERIOD, channels: [{ channel_code: SHOPEE, qty }] });
 const lockBody = (itemId: string, action: "lock" | "unlock") => ({ item_id: itemId, ...PERIOD, action });

@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { assertRmIssuanceEnabled, assertRmIssuanceEnabledPlain } from "./internal/rm-issuance-mode.shared.js";
 import { assertIssuancePeriodClosed, resolveListPeriodRange } from "./issuance-period.shared.js";
 import type {
     QueryItemIssuanceDTO,
@@ -333,12 +334,16 @@ export const listEligibleIssuanceItems = async (type: IssuanceType, query: Query
 };
 
 // ---- Save (BR1, BR2, BR3, BR4, BR6, BR7; N2, D14) ------------------------------------------
+// RM only (mode BR3): the plain read answers first, so a client in active mode never learns which other
+// check would fail. The shared lock on the settings row is the first statement of the write transaction,
+// so a settings save waits for the write (D12, L356). Lock order: settings, items, item_issuances.
 
 export const saveItemIssuance = async (
     type: IssuanceType,
     data: RequestSaveItemIssuanceFgDTO,
     actorEmail: string,
 ): Promise<ResponseSaveItemIssuanceFgDTO> => {
+    if (type === "RM") await assertRmIssuanceEnabledPlain(prisma);
     const codes = data.channels.map((channel) => channel.channel_code);
     const duplicate = codes.find((code, index) => codes.indexOf(code) !== index);
     if (duplicate !== undefined) {
@@ -348,6 +353,7 @@ export const saveItemIssuance = async (
 
     try {
         return await prisma.$transaction(async (tx) => {
+            if (type === "RM") await assertRmIssuanceEnabled(tx);
             // FOR SHARE: a parallel Trash or permanent delete waits for this save (D14).
             const [locked] = await tx.$queryRaw<CheckedItem[]>`
                 SELECT id, sku, name FROM items
@@ -405,6 +411,7 @@ export const lockItemIssuance = async (
     data: RequestItemIssuanceLockDTO,
     actorEmail: string,
 ): Promise<ResponseItemIssuanceLockDTO> => {
+    if (type === "RM") await assertRmIssuanceEnabledPlain(prisma);
     assertIssuancePeriodClosed(data.year, data.month);
     await readLiveItem(type, data.item_id, prisma);
     // An inactive channel can still be locked or unlocked: the record keeps its channel.
@@ -414,17 +421,20 @@ export const lockItemIssuance = async (
     if (data.channel_code !== undefined && !channel) throw channelNotFound();
 
     try {
-        const result = await prisma.itemIssuance.updateMany({
-            where: {
-                item_id: data.item_id,
-                item_type: type,
-                year: data.year,
-                month: data.month,
-                ...(channel && { channel_id: channel.id }),
-            },
-            data: data.action === "lock"
-                ? { locked_at: new Date(), locked_by: actorEmail }
-                : { locked_at: null, locked_by: null },
+        const result = await prisma.$transaction(async (tx) => {
+            if (type === "RM") await assertRmIssuanceEnabled(tx);
+            return tx.itemIssuance.updateMany({
+                where: {
+                    item_id: data.item_id,
+                    item_type: type,
+                    year: data.year,
+                    month: data.month,
+                    ...(channel && { channel_id: channel.id }),
+                },
+                data: data.action === "lock"
+                    ? { locked_at: new Date(), locked_by: actorEmail }
+                    : { locked_at: null, locked_by: null },
+            });
         });
         return { affected: result.count };
     } catch (error) {

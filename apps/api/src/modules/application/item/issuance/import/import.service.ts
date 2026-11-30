@@ -6,6 +6,7 @@ import { assertReportSize } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import { escapeCell } from "../../shared/item-report.shared.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
+import { assertRmIssuanceEnabledPlain } from "../internal/rm-issuance-mode.shared.js";
 import { assertIssuancePeriodClosed } from "../issuance-period.shared.js";
 import {
     createIssuanceImportStatus,
@@ -104,6 +105,8 @@ export const preview = async (
     fields: ItemIssuanceImportPreviewFields,
     ownerEmail: string,
 ): Promise<ResponseItemIssuanceImportPreviewDTO> => {
+    // BR3: an RM preview in active mode answers 409 before any other check. The worker decides again under the lock.
+    if (type === "RM") await assertRmIssuanceEnabledPlain(prisma);
     if (buffer.length > ITEM_ISSUANCE_IMPORT_MAX_BYTES) throw new PayloadTooLargeError("File import melebihi 10 MiB");
     assertIssuancePeriodClosed(fields.year, fields.month);
     const { cells, sourceRows } = parseCsv(buffer);
@@ -254,6 +257,8 @@ const enqueued = (importId: string): ResponseEnqueueItemIssuanceImportDTO => ({ 
 // AB5: the first execute creates the status with `SET NX` and queues the job. A repeat, while the job runs
 // or after it ended, finds the status and answers with the same job. `jobId` = `import_id` is the second guard (J03).
 export const execute = async (type: ItemTypeValue, importId: string, actorEmail: string): Promise<ResponseEnqueueItemIssuanceImportDTO> => {
+    // BR3: an RM execute in active mode answers 409 before the status, the preview, and the queue are touched.
+    if (type === "RM") await assertRmIssuanceEnabledPlain(prisma);
     const payload = { import_id: importId, type, actorEmail };
     const stored = await readIssuanceImportStatus(importId, actorEmail);
     if (stored) {

@@ -13,7 +13,9 @@ import { itemIssuanceImportQueue } from "../../../../modules/application/item/is
 import { processItemIssuanceImportJob } from "../../../../modules/application/item/issuance/import/queue/issuance-import.worker.js";
 import { rekapItemIssuance, saveItemIssuance } from "../../../../modules/application/item/issuance/issuance.service.js";
 import { createItem } from "../../../../modules/application/item/shared/item.shared.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { setFgForecastActive } from "../issuance-mode.fixture.js";
 
 // T9: item issuance import routes and worker (BR3, BR4, BR6, BR8, BR9, BR11, BR17, BR19; AC11-AC17, AC26; AB3, AB5; D09; S06).
 
@@ -59,7 +61,11 @@ async function cleanup(): Promise<void> {
     for (const job of await itemIssuanceImportQueue.getJobs(["waiting", "active", "completed", "failed", "delayed"])) await job.remove();
 }
 
+// RM writes need FG Forecast inactive (BR3). The settings row is a singleton: save it, restore it after (L361).
+let settingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+    await setFgForecastActive(false);
     for (const type of ["FG", "RM"] as const) {
         const key = LOWER[type];
         tokens[`${key}Import`] = await mint([`item:${key}-issuance:import`], ACTOR);
@@ -79,7 +85,10 @@ beforeEach(async () => {
     });
 });
 // The queue connection stays open: the other test files of this folder share the queue module.
-afterAll(cleanup);
+afterAll(async () => {
+    await cleanup();
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+});
 
 const upload = (type: Type, content: string | Uint8Array<ArrayBuffer>, token: string | null, fields: Record<string, string> = { year: "2026", month: "10" }) => {
     const form = new FormData();
