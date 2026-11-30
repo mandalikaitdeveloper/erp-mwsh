@@ -100,15 +100,16 @@ Notes (only decisions a skill template cannot show):
   the Recipe conversion guard (`recipe/recipe.service.ts:67`, T9), and the materials guards (T9). The
   materials allocation guard (`recipe/materials/materials.service.ts:105`) cannot fail alone through
   the API: the total adds every allocation, all values are at least 0, so the total guard (`:109-110`)
-  fires for the same input with the same message. The materials mutation bypasses both guards
-  together; the `bomValueToAmount` unit test proves the allocation helper alone. Record the failing
+  fires for the same input with the same message, and so does the safety total in `bomTotalsToWire`
+  (`lib/planning/recipe-bom.utils.ts:138`, called at `materials.service.ts:127`). The materials mutation
+  bypasses all three together and must turn the AC18 b HTTP 400 test red; the `bomValueToAmount` unit test proves the allocation helper alone. Record the failing
   test of each mutation in the ledger. Never commit a mutation.
 - N7: AB1 needs no new test: `apps/api/src/test/forecast/forecast.routes.test.ts:53` and `:277-295`
   (the permission matrix case for PATCH `/safety-ratio`), `:876-935` (activity log) and `packages/shared/src/forecast/forecast.schema.test.ts:232-241` (bound
   999.99 and 1000) prove it. T9 reruns both.
 - N8: The golden set needs active cases with the tags `boundary`, `missing_data`, `rounding`, and
   `large_value` (`apps/api/src/test/arch/golden-fixtures.arch.test.ts:10`, `:97-101`). Map them as README
-  SOP T13 says: boundary AC4 and AC17 b, missing_data AC18 c, rounding AC17 a, large_value AC18 b.
+  SOP T13 says: boundary AC4 and AC17 b, missing_data AC18 c, rounding AC17 a and c, large_value AC18 b.
 
 ## Ownership
 
@@ -167,3 +168,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r2 | codex:gpt-6.2-sol high | `2b46a3f5f` | Orca `worker-start`, dispatch `ctx_300c8fc38ebe`, delta `7fe4afce0..2b46a3f5f` | REVISE, 6 medium open | `docs/reviews/2026-11-30-rm-model-safety-plan-r2.md`: all 9 accepted |
 | review-PLAN | r3 | codex:gpt-6.2-sol high | `302c9dcbc` | Orca `worker-start`, dispatch `ctx_46844c7aafe5`, delta `2b46a3f5f..302c9dcbc` | REVISE, 3 medium open | `docs/reviews/2026-11-30-rm-model-safety-plan-r3.md`: all 3 accepted |
 | review-PLAN | r4 | codex:gpt-6.2-sol high | `a589c4423` | Orca `worker-start`, dispatch `ctx_5342cd13c5eb`, delta `302c9dcbc..a589c4423` | REVISE, 2 medium open | `docs/reviews/2026-11-30-rm-model-safety-plan-r4.md`: P25 accepted; P26 accepted in part, the separate API failure rejected with evidence |
+| review-PLAN | r5 (cap) | codex:gpt-6.2-sol high | `68d3c952c` | Orca `worker-start`, dispatch `ctx_fde9aa2bfa14`, delta `a589c4423..68d3c952c` | REVISE, 1 medium open; the P26 rejection accepted by the reviewer | `docs/reviews/2026-11-30-rm-model-safety-plan-r5.md`: both accepted and fixed; next: one `fix-only` round r6 |
