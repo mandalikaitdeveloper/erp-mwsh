@@ -197,3 +197,6 @@ Notes:
 | review-CODE branch | r1 | codex:gpt-6-luna (medium) | e5998dce5 | 3 integration slices (Orca) | APPROVED, 0 open | `docs/reviews/2026-11-30-item-issuance-mode-code-branch-r1.md` |
 | qa | T24 | claude:claude-opus-5-5 (QA) | 1928bb7ad | Orca browser live (split right) on the worktree stack (API :3000, worker, web :3001, db flamboyan_itemmode, Redis 6380/13); curl scripts in `.design-board/qa/item-issuance-mode/` | 0 | BB1–BB22 PASS (BB11, BB22 by test); Q1 low observation (role sheet summary) |
 | qa | T25 | claude:claude-opus-5-5 (QA) | 1928bb7ad | white box per BR1–BR6 against the merged code and tests | 0 | WB1–WB11 PASS |
+| review-QA final | r1 | codex:gpt-6-luna (medium) | d6ef775fb | QA report, ledger, review records (Orca) | BLOCKED, 1 medium (report head wording) accepted, fixed 2491fc8f8 | `docs/reviews/2026-11-30-item-issuance-mode-qa-final-r1.md` |
+| review-QA final | r2 | codex:gpt-6-luna (medium) | 2491fc8f8 | same, delta | APPROVED, 0 open | `docs/reviews/2026-11-30-item-issuance-mode-qa-final-r2.md` |
+| self-review QA | T26 | claude:claude-opus-5-5 | 2491fc8f8 | docs/qa/README.md checklist | 0 | every AC1–AC17 has a BB case, every BR1–BR6 a WB row, every finding a status (Q1 low open for the user); QA final review APPROVED |
