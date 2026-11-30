@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { parse } from "csv-parse/sync";
 import type { ResponseProductionRecipeImportPreviewDTO } from "@erp/shared/production/recipe/import/import.schema";
 import app from "../../../../app.js";
-import { PREFIX, READ_PERMS, RECIPE_URL, WRITE_PERMS, bearer, cleanup, mint, seedFg, seedRecipe, seedRm } from "../recipe.fixture.js";
+import { PREFIX, READ_PERMS, RECIPE_URL, WRITE_PERMS, bearer, cleanup, mint, seedTwoRecipes } from "../recipe.fixture.js";
 
 // AC21 (docs/modules/production/recipe/README.md): the CSV export of two recipes, uploaded as its exact body
 // to the import preview. The preview has no header error, both groups are valid, and the quantities and
@@ -23,26 +23,6 @@ beforeAll(async () => {
 beforeEach(async () => {
     await cleanup();
 });
-
-// Two recipes: GOR-30 with 2 lines, LAV-50 with 3 lines (the BR15 example of AC21).
-async function seedTwoRecipes(): Promise<void> {
-    const gor = await seedFg(`${PREFIX}GOR-30`);
-    const lav = await seedFg(`${PREFIX}LAV-50`);
-    const foA = await seedRm(`${PREFIX}FO-AAA`);
-    const btl = await seedRm(`${PREFIX}BTL-100`);
-    const foB = await seedRm(`${PREFIX}FO-BBB`);
-    const cap = await seedRm(`${PREFIX}CAP-200`);
-    const lbl = await seedRm(`${PREFIX}LBL-300`);
-    await seedRecipe(gor.id, [
-        { component_item_id: foA.id, quantity: 0.9, use_size_calc: true },
-        { component_item_id: btl.id, quantity: 1 },
-    ]);
-    await seedRecipe(lav.id, [
-        { component_item_id: foB.id, quantity: 2 },
-        { component_item_id: cap.id, quantity: 1 },
-        { component_item_id: lbl.id, quantity: 1, use_size_calc: true },
-    ]);
-}
 
 describe("AC21: the exported CSV previews as 2 valid groups with the same quantities and flags", () => {
     test("AC21: the export of the default columns, uploaded as its exact body, has no header error and 2 valid groups", async () => {

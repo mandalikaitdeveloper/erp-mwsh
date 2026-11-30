@@ -57,6 +57,27 @@ export async function seedRecipe(itemId: string, lines: Array<{ component_item_i
     });
 }
 
+// Two recipes: GOR-30 with 2 lines (one with the size flag), LAV-50 with 3 lines (BR15 example, AC21).
+export async function seedTwoRecipes(): Promise<{ gor: Fixture; lav: Fixture; foA: Fixture; btl: Fixture; foB: Fixture; cap: Fixture; lbl: Fixture }> {
+    const gor = await seedFg(`${PREFIX}GOR-30`);
+    const lav = await seedFg(`${PREFIX}LAV-50`);
+    const foA = await seedRm(`${PREFIX}FO-AAA`);
+    const btl = await seedRm(`${PREFIX}BTL-100`);
+    const foB = await seedRm(`${PREFIX}FO-BBB`);
+    const cap = await seedRm(`${PREFIX}CAP-200`);
+    const lbl = await seedRm(`${PREFIX}LBL-300`);
+    await seedRecipe(gor.id, [
+        { component_item_id: foA.id, quantity: 0.9, use_size_calc: true },
+        { component_item_id: btl.id, quantity: 1 },
+    ]);
+    await seedRecipe(lav.id, [
+        { component_item_id: foB.id, quantity: 2 },
+        { component_item_id: cap.id, quantity: 1 },
+        { component_item_id: lbl.id, quantity: 1, use_size_calc: true },
+    ]);
+    return { gor, lav, foA, btl, foB, cap, lbl };
+}
+
 export const lineOf = (component_item_id: string, quantity: number, use_size_calc?: boolean) => ({
     component_item_id,
     quantity,

@@ -13,6 +13,7 @@ import {
     seedFg,
     seedRecipe,
     seedRm,
+    seedTwoRecipes,
     writerActivity,
 } from "./recipe.fixture.js";
 
@@ -62,27 +63,6 @@ async function csvLines(response: Response): Promise<{ bom: boolean; lines: stri
     const bom = bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
     const text = bytes.subarray(bom ? 3 : 0).toString("utf8");
     return { bom, lines: text.split("\r\n").filter((line) => line.length > 0) };
-}
-
-// Two recipes: GOR-30 with 2 lines (one with the size flag), LAV-50 with 3 lines (BR15 example, AC21).
-async function seedTwoRecipes() {
-    const gor = await seedFg(`${PREFIX}GOR-30`);
-    const lav = await seedFg(`${PREFIX}LAV-50`);
-    const foA = await seedRm(`${PREFIX}FO-AAA`);
-    const btl = await seedRm(`${PREFIX}BTL-100`);
-    const foB = await seedRm(`${PREFIX}FO-BBB`);
-    const cap = await seedRm(`${PREFIX}CAP-200`);
-    const lbl = await seedRm(`${PREFIX}LBL-300`);
-    await seedRecipe(gor.id, [
-        { component_item_id: foA.id, quantity: 0.9, use_size_calc: true },
-        { component_item_id: btl.id, quantity: 1 },
-    ]);
-    await seedRecipe(lav.id, [
-        { component_item_id: foB.id, quantity: 2 },
-        { component_item_id: cap.id, quantity: 1 },
-        { component_item_id: lbl.id, quantity: 1, use_size_calc: true },
-    ]);
-    return { gor, lav, foA, btl, foB, cap, lbl };
 }
 
 // 50,001 lines on one recipe: the cap is on emitted rows, not on recipes (BR15, AB7). The insert is one statement.
