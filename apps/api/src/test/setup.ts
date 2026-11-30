@@ -133,6 +133,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rawMatCategories.deleteMany();
   // Item issuance restricts its item and its channel (L144): it goes before both.
   await prisma.itemIssuance.deleteMany();
+  // Recipe lines restrict their component item, and a recipe restricts its FG item (L144): lines, then recipes, then items.
+  await prisma.productionRecipeLine.deleteMany();
+  await prisma.productionRecipe.deleteMany();
   // Item module (L144): items restrict their category, unit, and size, so they go before those parents.
   await prisma.item.deleteMany();
   await prisma.itemArchive.deleteMany();
