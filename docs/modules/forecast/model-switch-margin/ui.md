@@ -12,6 +12,7 @@ existing list. It adds no route.
 ```mermaid
 flowchart LR
   settings["/forecast/settings · Engine Forecast · Auto"] -->|"Simpan"| settings
+  settings -->|"Riwayat (existing)"| cfghist["/forecast/settings · Riwayat Pengaturan"]
   rm["/forecast/rm · Master RM (FG Forecast tidak aktif)"] -->|"Riwayat Model (baris)"| history{{"Dialog Riwayat Model"}}
   history -->|"Tutup"| rm
 ```
@@ -23,7 +24,7 @@ Entry points: the Forecast admin enters at `/forecast/settings`. The planner ent
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/settings` (`app/(application)/forecast/settings.tsx`) | Forecast Settings; the Auto card gets the margin input | `forecast:read` | save settings (`forecast:settings`) | planned |
+| `/forecast/settings` (`app/(application)/forecast/settings.tsx`) | Forecast Settings; the Auto card gets the margin input; Riwayat Pengaturan shows margin changes | `forecast:read` | save settings (`forecast:settings`) | planned |
 | `/forecast/rm` (`app/(application)/forecast/rm.tsx`) | Forecast RM, Master RM view; each row gets "Riwayat Model" | `forecast:rm:read` | open the model history (`forecast:rm:read`) | planned |
 
 ## Elements
@@ -48,7 +49,7 @@ Simpan @primary
 |---|---|---|---|---|
 | Batas Ambang MAPE (%) | `auto_mape_threshold` (empty = "Tanpa batas") | save → `PUT /api/app/forecast/settings` | `forecast:settings` | AC4, AC5 |
 | Help text under the threshold | – | – | – | AC4 |
-| Margin Ganti Model (poin %) | `auto_switch_margin` (0–100, 2 decimals) | save → `PUT /api/app/forecast/settings` | `forecast:settings` | AC8, AC15 |
+| Margin Ganti Model (poin %) | `auto_switch_margin` (0–100, 2 decimals; the form starts from the stored value and always sends it) | save → `PUT /api/app/forecast/settings` | `forecast:settings` | AC8, AC15, AC25 |
 | Help text under the margin | – | – | – | AC1, AC3 |
 | Simpan (existing) | – | `PUT /api/app/forecast/settings` | `forecast:settings` | AC15 |
 
@@ -57,6 +58,18 @@ UI text (DS-W):
 - Threshold help: "Forecast RM Auto: model periode lalu langsung diganti bila MAPE-nya di atas ambang. Kosongkan untuk mematikan."
 - Margin help: "Forecast RM Auto: model periode lalu tetap dipakai, kecuali model terbaik lebih akurat lebih dari margin ini. Isi 0 untuk mematikan."
 - Field error from a 422 on `auto_switch_margin`: "Margin harus 0 sampai 100, maksimal 2 desimal."
+
+The form keeps the margin while FG Forecast is active and the field is hidden: it sends the
+stored value, so a save in that mode does not change it.
+
+### Riwayat Pengaturan entry (existing, `/forecast/settings`)
+
+Floorplan: existing history panel. A `SETTINGS` entry gets one more before → after row
+(`history-snapshot-diff.tsx:49-62` lists the fields explicitly).
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Row "Margin Ganti Model" | `before.auto_switch_margin` → `after.auto_switch_margin`; absent shows "–" | existing history read | `forecast:read` | AC26 |
 
 A user without `forecast:settings` sees both values read-only, as the other fields of the form.
 
@@ -80,24 +93,27 @@ Tutup
 |---|---|---|---|---|
 | Riwayat Model (row button) | – | open → `GET /api/app/forecast/rm/:rm_slug/model-history` | `forecast:rm:read` | AC16 |
 | Dialog title | `rm_name`, `rm_code` | – | `forecast:rm:read` | AC16 |
-| Table row, newest period first | `year`, `month`, `previous_model`, `previous_mape`, `best_model`, `best_mape`, `chosen_model`, `reason`, `margin_used`, `threshold_used` | – | `forecast:rm:read` | AC1–AC10, AC16, AC17 |
+| Table row, newest period first | `year`, `month`, `previous_model`, `previous_mape`, `best_model`, `best_mape`, `chosen_model`, `chosen_mape`, `reason`, `margin_used`, `threshold_used` | – | `forecast:rm:read` | AC1–AC10, AC16–AC24 |
 | Tutup | – | close | – | – |
 
 Display rules:
 
 - Model names use the existing Model label text (`apps/web/src/features/forecast/model-label.ts`).
-- MAPE shows with 2 decimals and "%"; null shows "–". Numbers align right (DS-T02).
+- MAPE shows the stored value with 2 decimals and "%": the value the run compared (BR13). Null
+  shows "–". Numbers align right (DS-T02).
+- "Model Dipakai" shows `chosen_model` with `chosen_mape`.
 - `threshold_used` null shows "–" (guard off).
 - Reason labels: `NEW` "RM baru, belum ada model periode lalu"; `THRESHOLD` "MAPE model lama di
   atas ambang"; `MARGIN` "Selisih MAPE melewati margin"; `KEPT` "Model lama dipertahankan";
-  `NO_MAPE` "MAPE tidak dapat dihitung".
+  `NO_MAPE` "MAPE tidak dapat dihitung"; `MARGIN_OFF` "Margin 0, model MAPE terendah";
+  `MANUAL` "Model dipilih manual".
 
 States:
 
 | State | Shown |
 |---|---|
 | Loading | Skeleton rows in the dialog table; the trigger is not blocked |
-| Empty | "Belum ada riwayat model untuk RM ini. Riwayat tercatat saat Forecast RM dijalankan dengan model Auto." |
+| Empty | "Belum ada riwayat model untuk RM ini. Riwayat tercatat saat Forecast RM dijalankan dengan FG Forecast tidak aktif." |
 | Error | `Alert` in the dialog: "Riwayat model gagal dimuat. Tutup dialog lalu coba lagi." |
 | 404 | `Alert`: "RM tidak ditemukan atau sudah dihapus." |
 
@@ -105,7 +121,7 @@ States:
 
 | Action (permission) | Forecast admin | Planner | Reader without `forecast:rm:read` |
 |---|---|---|---|
-| read Forecast Settings (`forecast:read`) | allow | allow | allow |
+| read Forecast Settings and Riwayat Pengaturan (`forecast:read`) | allow | allow | allow |
 | save margin and threshold (`forecast:settings`) | allow | deny | deny |
 | run Forecast RM (`forecast:rm:run`) | allow | allow | deny |
 | open Riwayat Model (`forecast:rm:read`) | allow | allow | deny |

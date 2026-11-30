@@ -358,3 +358,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L347 | 2026-11-28 | process | Commit the approved plan mini alone before the first commit that changes code. | plan-gate, approved, plan-mini, commit, order, bug-fix | active |
 | L348 | 2026-11-29 | backend | Before widening an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and Record indexes. | contract lock, union, enum, widen, Record index, TS7053, apps/api, status_group, L115 | active |
 | L349 | 2026-11-30 | process | Before an option names a run or item type, cite its source and trace its planning path. | discovery, scope, option, FG, RM, FG_BOM, RM_ENGINE, unsourced, feature-discovery, question | active |
+| L350 | 2026-11-30 | docs | Before a design reads "the previous run" from a result table, list what overwrites or deletes its rows. | design, previous run, rm_forecasts, model_used, reset, horizon, skip, run record, provenance | active |

@@ -19,7 +19,7 @@ erDiagram
         string rm_id FK
         int year
         int month
-        enum model_used "read as the previous model at month M-1"
+        enum model_used "fallback previous model at month M-1 (data before this change)"
         decimal mape
     }
     RM_FORECAST_MODEL_DECISION {
@@ -44,21 +44,27 @@ erDiagram
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `ForecastSetting` (`forecast_settings`) | Adds `auto_switch_margin`, Decimal(5,2), default 2 | CHECK `forecast_settings_auto_switch_margin_check`: 0 ≤ value ≤ 100 (migration SQL) | – | planned |
-| `RmForecastModelDecision` (`rm_forecast_model_decisions`) | One Auto decision per RM and run start period (BR9) | `@@unique([rm_id, year, month])`; FK `rm_id` → `raw_materials` `onDelete: Cascade`; CHECK `month BETWEEN 1 AND 12`, `year BETWEEN 2000 AND 2100`, `margin_used` 0–100 (migration SQL) | the unique index serves the read by RM, newest first | planned |
+| `RmForecastModelDecision` (`rm_forecast_model_decisions`) | One decision per RM and run start period, Auto or manual, in the RM mode (BR9); the source of the previous model (BR3) | `@@unique([rm_id, year, month])`; FK `rm_id` → `raw_materials` `onDelete: Cascade`; CHECK `month BETWEEN 1 AND 12`, `year BETWEEN 2000 AND 2100`, `margin_used` 0–100 (migration SQL) | the unique index serves the read by RM, newest first | planned |
 
-`RMForecast` (`rm_forecasts`) does not change. The run reads `model_used` of month M−1 as the
-previous model (BR3) and keeps writing `model_used` and `mape` as today.
+`RMForecast` (`rm_forecasts`) does not change. The run reads `model_used` of month M−1 only when
+the RM has no decision before M (data before this change, BR3). It keeps writing `model_used`
+and `mape` as today.
 
 ## Enums
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `ForecastModelDecisionReason` | `FORECAST_MODEL_DECISION_REASONS` in `packages/shared/src/enums.ts` | `NEW`, `THRESHOLD`, `MARGIN`, `KEPT`, `NO_MAPE` | planned |
+| `ForecastModelDecisionReason` | `FORECAST_MODEL_DECISION_REASONS` in `packages/shared/src/enums.ts` | `NEW`, `THRESHOLD`, `MARGIN`, `KEPT`, `NO_MAPE`, `MARGIN_OFF`, `MANUAL` | planned |
 
 `bun run check:parity` fails when the two lists differ.
 
 Reason per rule: `NEW` BR4 (no previous model, or a previous model without a MAPE); `THRESHOLD`
-BR5; `MARGIN` BR6; `KEPT` BR7 (also when the previous model is the best); `NO_MAPE` BR12.
+BR5; `MARGIN` BR6; `KEPT` BR7 (also when the previous model is the best); `NO_MAPE` BR12;
+`MARGIN_OFF` BR8 (margin 0); `MANUAL` a run with a chosen model (BR9).
+
+Columns by case: `previous_model` and `previous_mape` are null without a previous model.
+`best_model` and `best_mape` are null for `MANUAL` and `NO_MAPE`. `chosen_mape` is null for
+`NO_MAPE`. Every MAPE column holds the value rounded to 2 decimals that the run compared (BR13).
 
 ## Normalization
 
@@ -70,11 +76,11 @@ BR5; `MARGIN` BR6; `KEPT` BR7 (also when the previous model is the best); `NO_MA
 
 | Model | Strategy | Archive / retention | Reason |
 |---|---|---|---|
-| `RmForecastModelDecision` | hard delete only by cascade from `raw_materials` | kept without a time limit (ASSUMPTION, README) | An audit row of a run; RM soft delete keeps the rows, and the read returns 404 for a soft-deleted RM |
+| `RmForecastModelDecision` | hard delete only by cascade from `raw_materials` | kept without a time limit (ASSUMPTION, README) | A run record and the BR3 source; RM soft delete keeps the rows, and the read returns 404 for a soft-deleted RM |
 | `ForecastSetting.auto_switch_margin` | never deleted; changed by PUT settings | audited in `forecast_config_histories` (entity `SETTINGS`) | Singleton settings row |
 
-A period reset of Forecast RM does not delete decisions. A later run of that period replaces
-its row (BR9).
+Reset Forecast of a period does not delete decisions. A later run of that period replaces the
+values of its row and keeps the frozen previous model (BR3, BR9, AC19).
 
 ## Data rules
 
@@ -86,3 +92,5 @@ its row (BR9).
   (`20261114102523_rm_forecast_period_check`).
 - `chosen_model`, `previous_model`, and `best_model` never hold `AUTO` or `PERCENTAGE`: CHECK
   `rm_forecast_model_decisions_concrete_model_check` (migration SQL).
+- MAPE columns are Decimal(9,2) and not negative: CHECK
+  `rm_forecast_model_decisions_mape_check` (migration SQL).

@@ -8,9 +8,9 @@ and error cases. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | GET | `/api/app/forecast/settings` | Global Forecast Settings; the response adds `auto_switch_margin` | `forecast:read` or `forecast:rm:read` (existing) | 200 | 401, 403 | planned |
-| PUT | `/api/app/forecast/settings` | Save the settings; the request adds `auto_switch_margin` | `forecast:settings` (existing) | 200 | 401, 403, 422 | planned |
+| PUT | `/api/app/forecast/settings` | Save the settings; the request adds optional `auto_switch_margin` (absent keeps the stored value, BR8) | `forecast:settings` (existing) | 200 | 401, 403, 422 | planned |
 | GET | `/api/app/forecast/rm/:rm_slug/model-history` | Model decisions of one RM, newest period first, at most 36 | `forecast:rm:read` (existing) | 200 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/forecast/rm/run` (existing, also the queued global run) | Runs Forecast RM; in the BR1 mode the Auto pick follows BR2–BR7 and writes the decisions (BR9) | `forecast:rm:run` (existing) | unchanged | unchanged | planned |
+| POST | `/api/app/forecast/rm/run` (existing) | Queues a global or targeted Forecast RM run (202, existing status polling). In the RM mode the worker follows BR2–BR9 and BR13 | `forecast:rm:run` (existing) | 202 (unchanged) | unchanged | planned |
 
 The run request and response do not change. The client never sends a decision, a MAPE, or a
 previous model; the server computes all of them (S10).
@@ -22,7 +22,7 @@ One object: `rm_slug`, `rm_code`, `rm_name`, and `items`. Each item: `year`, `mo
 (nullable), `chosen_model`, `chosen_mape` (nullable), `reason`, `margin_used`,
 `threshold_used` (nullable), `updated_at`. Models use the existing `ForecastModel` enum without
 `AUTO` and `PERCENTAGE`. `reason` uses the new `ForecastModelDecisionReason` enum (`data.md`).
-MAPE values are percentages with at most 4 decimals, as `rm_forecasts.mape`.
+MAPE values are percentages with 2 decimals: the values the run compared (BR13).
 
 ## Error cases
 
@@ -36,7 +36,8 @@ MAPE values are percentages with at most 4 decimals, as `rm_forecasts.mape`.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-30 | `RequestForecastSettingSchema`: add `auto_switch_margin` (number 0–100, 2 decimals, default 2) | no (additive with a default) | pending |
-| 2026-11-30 | `ResponseForecastSettingSchema`: add `auto_switch_margin` | no (additive) | pending |
+| 2026-11-30 | `RequestForecastSettingSchema`: add optional `auto_switch_margin` (number 0–100, 2 decimals, no default; absent keeps the stored value) | no (additive, optional) | pending |
+| 2026-11-30 | `ResponseForecastSettingSchema`: add `auto_switch_margin` (optional in the lock, always filled by the server) | no (additive) | pending |
+| 2026-11-30 | `@erp/shared`: export `FORECAST_AUTO_SWITCH_MARGIN_DEFAULT = 2` (migration default and form display) | no (new) | pending |
 | 2026-11-30 | Settings history snapshot: add optional `auto_switch_margin`; snapshots written before it read as absent | no | pending |
 | 2026-11-30 | New `ResponseRmModelHistorySchema` and `ForecastModelDecisionReason` enum in `@erp/shared` | no (new) | pending |
