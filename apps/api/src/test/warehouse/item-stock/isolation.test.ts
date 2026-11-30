@@ -1,0 +1,340 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { ResponseItemStockSchema } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { cleanupIntegrationClients, createIntegrationClientWithKey } from "../../integration/integration.fixture.js";
+import { rawStockDocument, stockLine } from "../../integration/stock-document/stock-document.fixture.js";
+import { cleanupQcIncoming } from "../../qc/incoming/incoming.fixture.js";
+import { seedCountedLot } from "../../qc/qc-flow.fixture.js";
+import { flushRedis } from "../../setup.js";
+import {
+    ACTOR, cleanupItemStock, get, monthDate, monthKey, newItem, newWarehouse, post, postStock, query, tokenWith,
+} from "./stock.fixture.js";
+
+// Isolation between the old stock and the item stock (BR21, BR30, BR32, BR39; AC18, AC19, AC22, AC37, AC39, AB15).
+// The old stock is written through its own routes and the QC and integration paths; the item stock through its routes.
+// Each side is read from its own tables, so a write on one side that moves the other side fails the test.
+
+const P = "iso-";
+const SBY = `${P}gfg-sby`;
+const RM_WH = `${P}grm-prd`;
+const OUTLET_CODE = "ISO-OUT-1";
+const PERIOD = monthKey(0);
+const PERIOD_DATE = monthDate(PERIOD);
+const OLD_FG = "/api/app/inventory/fg/stock/adjust";
+const OLD_RM = "/api/app/inventory/rm/stock/adjust";
+const ITEM = "/api/app/warehouse/item-stock";
+const OLD_FG_WRITE = "inventory:fg-stock:write";
+const OLD_RM_WRITE = "inventory:rm-stock:write";
+const ITEM_FG_WRITE = "warehouse:item-stock:fg:write";
+const ITEM_RM_WRITE = "warehouse:item-stock:rm:write";
+const ITEM_FG_READ = "warehouse:item-stock:fg:read";
+const WAREHOUSE_EXACT = ["warehouse:read", "warehouse:update", "outlet:update"];
+
+type ApiBody = { data?: unknown; code?: string; message?: string };
+type OutletStockBody = { data: { items: Array<{ fg_code: string; qty: number }> } };
+
+let sbyId = "";
+let rmWhId = "";
+
+// Old FG rows of this file. The old code and the item SKU share the text, and nothing else (BR21).
+async function oldFg(code: string): Promise<string> {
+    const fg = await prisma.finishGood.create({
+        data: {
+            code, slug: code.toLowerCase(), name: `ISO Lama ${code}`,
+            category: { connectOrCreate: { where: { slug: "iso-kategori" }, create: { slug: "iso-kategori", name: "ISO Kategori" } } },
+            size: { connectOrCreate: { where: { size: 9932 }, create: { size: 9932 } } },
+            unit: { connectOrCreate: { where: { slug: "pcs" }, create: { slug: "pcs", name: "PCS" } } },
+        },
+    });
+    return fg.id;
+}
+
+async function oldRm(slug: string): Promise<void> {
+    await prisma.rawMaterial.create({ data: { slug, name: `ISO Lama ${slug}`, updated_by: ACTOR } });
+}
+
+// The latest GOOD row of the old stock at a location. The old ledger keeps one running row per month.
+async function oldQty(fgId: string, locationId: string): Promise<number> {
+    const row = await prisma.fGStock.findFirst({
+        where: { fg_id: fgId, location_id: locationId, stock_condition: "GOOD" },
+        orderBy: { period_month: "desc" },
+        select: { qty: true },
+    });
+    return row ? Number(row.qty) : 0;
+}
+
+// The latest GOOD row of the item stock at a Warehouse. The item ledger keeps one running row per month.
+async function itemQty(itemId: string, warehouseId: string): Promise<number> {
+    const row = await prisma.itemStockBalance.findFirst({
+        where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: "GOOD" },
+        orderBy: { period_month: "desc" },
+        select: { qty: true },
+    });
+    return row ? Number(row.qty) : 0;
+}
+
+// Totals of both ledgers. A write that moves the other side changes these numbers.
+async function itemTotals(): Promise<{ qty: number; movements: number }> {
+    const [sum, movements] = await Promise.all([
+        prisma.itemStockBalance.aggregate({ _sum: { qty: true } }),
+        prisma.itemStockMovement.count(),
+    ]);
+    return { qty: Number(sum._sum.qty ?? 0), movements };
+}
+
+const oldMovements = (): Promise<number> => prisma.stockMovement.count();
+
+const oldFgBody = (code: string, mode: "IN" | "OUT", qty: number) => ({
+    fg_slug: code.toLowerCase(),
+    location_slug: SBY,
+    period_month: PERIOD,
+    mode,
+    qty,
+    reason: "ISO uji",
+    idempotency_key: randomUUID(),
+});
+
+const itemBody = (itemId: string, warehouseSlug: string, mode: "IN" | "OUT", qty: number) => ({
+    item_id: itemId,
+    location_slug: warehouseSlug,
+    period_month: PERIOD,
+    mode,
+    qty,
+    reason: "ISO uji",
+    idempotency_key: randomUUID(),
+});
+
+const oldRmBody = (slug: string, qty: number) => ({
+    rm_slug: slug,
+    location_slug: SBY,
+    period_month: PERIOD,
+    mode: "IN",
+    qty,
+    reason: "ISO uji",
+    idempotency_key: randomUUID(),
+});
+
+async function cleanup(): Promise<void> {
+    const fgs = await prisma.finishGood.findMany({ where: { code: { startsWith: P } }, select: { id: true } });
+    const warehouses = await prisma.warehouse.findMany({ where: { slug: { startsWith: P } }, select: { id: true } });
+    const outlets = await prisma.outlet.findMany({ where: { slug: { startsWith: P } }, select: { id: true } });
+    await cleanupQcIncoming();
+    await cleanupIntegrationClients();
+    await prisma.stockMovement.deleteMany({
+        where: { OR: [{ entity_id: { in: fgs.map((row) => row.id) } }, { location_id: { in: [...warehouses, ...outlets].map((row) => row.id) } }] },
+    });
+    await cleanupItemStock(P);
+    await prisma.warehouse.deleteMany({ where: { name: { startsWith: "ISO " } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: P } } });
+    await prisma.outlet.deleteMany({ where: { slug: { startsWith: P } } });
+}
+
+beforeAll(async () => {
+    await cleanup();
+    sbyId = await newWarehouse({ slug: SBY, name: "ISO Gudang FG", types: ["FINISH_GOODS"] });
+    rmWhId = await newWarehouse({ slug: RM_WH, name: "ISO Gudang RM", types: ["RAW_MATERIAL"] });
+});
+
+afterAll(cleanup);
+
+describe("AC22: item stock and old FG stock keep separate balances (BR21, BR30, BR39)", () => {
+    test("an old IN 5 makes old 12 and item 10; an item IN 3 makes item 13 and old 12", async () => {
+        const code = `${P}GOR-30`;
+        const fgId = await oldFg(code);
+        const itemId = await newItem("FG", code, "ISO Gor 30");
+        const oldToken = await tokenWith([OLD_FG_WRITE]);
+        const itemToken = await tokenWith([ITEM_FG_WRITE]);
+        expect((await post(OLD_FG, oldFgBody(code, "IN", 7), oldToken)).status).toBe(201);
+        await postStock(sbyId, [{ itemId, itemType: "FG", period: PERIOD_DATE, delta: 10 }]);
+
+        const oldIn = await post(OLD_FG, oldFgBody(code, "IN", 5), oldToken);
+
+        expect(oldIn.status).toBe(201);
+        expect(await oldQty(fgId, sbyId)).toBe(12);
+        expect(await itemQty(itemId, sbyId)).toBe(10);
+
+        const itemIn = await post(`${ITEM}/fg/adjust`, itemBody(itemId, SBY, "IN", 3), itemToken);
+
+        expect(itemIn.status).toBe(201);
+        expect(await itemQty(itemId, sbyId)).toBe(13);
+        expect(await oldQty(fgId, sbyId)).toBe(12);
+    });
+
+    test("a PO receipt and a QC posting leave item stock unchanged and post old stock (AC18, AC22)", async () => {
+        const itemsBefore = await itemTotals();
+        const oldBefore = await oldMovements();
+
+        await seedCountedLot({ qty: 10, good: 6, reject: 2 });
+
+        expect(await oldMovements()).toBeGreaterThan(oldBefore);
+        expect(await itemTotals()).toEqual(itemsBefore);
+    });
+});
+
+describe("AC37: the old RM adjust keeps its type check; the item adjust takes the same Warehouse", () => {
+    test("the old RM adjust at an FG Warehouse answers 404 and posts nothing", async () => {
+        const slug = `${P}gb-2`;
+        await oldRm(slug);
+        const before = await oldMovements();
+
+        const res = await post(OLD_RM, oldRmBody(slug, 2.5), await tokenWith([OLD_RM_WRITE]));
+        const body = (await res.json()) as ApiBody;
+
+        expect(res.status).toBe(404);
+        expect(body.message).toBe("Lokasi tidak ditemukan");
+        expect(await oldMovements()).toBe(before);
+    });
+
+    test("the item RM adjust at the same FG Warehouse succeeds and old stock does not change", async () => {
+        const rmItem = await newItem("RM", `${P}GB-2`, "ISO Gb 2");
+        const before = await oldMovements();
+
+        const res = await post(`${ITEM}/rm/adjust`, itemBody(rmItem, SBY, "IN", 2.5), await tokenWith([ITEM_RM_WRITE]));
+
+        expect(res.status).toBe(201);
+        expect(await itemQty(rmItem, sbyId)).toBe(2.5);
+        expect(await oldMovements()).toBe(before);
+    });
+});
+
+describe("AC39: the Warehouse type keeps its other jobs (BR32)", () => {
+    test("an RM-type Warehouse still refuses outlet supply", async () => {
+        const outlet = await prisma.outlet.create({ data: { slug: `${P}outlet`, code: "ISO-OUT-2", name: "ISO Outlet Supply" } });
+
+        const res = await app.request(`/api/app/warehouse/${RM_WH}/outlet-supplies`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${await tokenWith(WAREHOUSE_EXACT)}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ outlet_slugs: [outlet.slug] }),
+        });
+        const body = (await res.json()) as ApiBody;
+
+        expect(res.status).toBe(400);
+        expect(body.code).toBe("WAREHOUSE_OUTLET_SUPPLY_INVALID");
+    });
+
+    test("QC_INCOMING needs the RAW_MATERIAL type; with it the Warehouse is created", async () => {
+        const token = await tokenWith(["warehouse:read", "warehouse:create"]);
+        const create = (type: "FINISH_GOODS" | "RAW_MATERIAL", name: string) => app.request("/api/app/warehouse", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ name, type: [type], stock_role: "QC_INCOMING" }),
+        });
+
+        const refused = await create("FINISH_GOODS", "ISO Gudang QC FG");
+        const refusedBody = (await refused.json()) as ApiBody;
+        const accepted = await create("RAW_MATERIAL", "ISO Gudang QC RM");
+
+        expect(refused.status).toBe(400);
+        expect(refusedBody.code).toBe("WAREHOUSE_STOCK_ROLE_INVALID");
+        expect(accepted.status).toBe(201);
+    });
+
+    test("the Warehouse list filter by type returns only RAW_MATERIAL Warehouses", async () => {
+        const token = await tokenWith(["warehouse:read"]);
+
+        const res = await get(`/api/app/warehouse?${query({ search: "ISO", type: "RAW_MATERIAL" })}`, token);
+        const body = (await res.json()) as { data: { items: Array<{ slug: string; type: string[] }> } };
+        const slugs = body.data.items.map((row) => row.slug);
+
+        expect(res.status).toBe(200);
+        expect(body.data.items.every((row) => row.type.includes("RAW_MATERIAL"))).toBe(true);
+        expect(slugs).toContain(RM_WH);
+        expect(slugs).not.toContain(SBY);
+    });
+});
+
+describe("AC18, AC19: the outlet stock read and the integration posting use the old stock (BR17, BR21)", () => {
+    const OUT_FG = `${P}OUT-FG`;
+    let outletId = "";
+    let fgId = "";
+    let readAuth: { Authorization: string } = { Authorization: "" };
+    let writeAuth: { Authorization: string } = { Authorization: "" };
+
+    const readOutlet = async (): Promise<OutletStockBody> => {
+        const res = await app.request(`/api/integration/v1/outlets/${encodeURIComponent(OUTLET_CODE)}/stock`, { headers: readAuth });
+        expect(res.status).toBe(200);
+        return (await res.json()) as OutletStockBody;
+    };
+    const qtyOf = (body: OutletStockBody, fgCode: string): number | undefined =>
+        body.data.items.find((row) => row.fg_code === fgCode)?.qty;
+
+    beforeAll(async () => {
+        await flushRedis();
+        const outlet = await prisma.outlet.create({ data: { slug: `${P}outlet-read`, code: OUTLET_CODE, name: "ISO Outlet Baca" } });
+        outletId = outlet.id;
+        fgId = await oldFg(OUT_FG);
+        await prisma.fGStock.create({
+            data: { fg_id: fgId, location_id: outletId, period_month: PERIOD_DATE, qty: 12, stock_condition: "GOOD", updated_at: new Date() },
+        });
+        readAuth = (await createIntegrationClientWithKey({ code: "iso_read", scopes: ["integration:outlet-stock:read"] })).authHeader;
+        const writer = await createIntegrationClientWithKey({ code: "iso_write", scopes: ["integration:stock:write"] });
+        writeAuth = writer.authHeader;
+        await prisma.integrationStockLocation.create({
+            data: { client_id: writer.clientId, outlet_id: outletId, created_by: "fixture@test.local" },
+        });
+    });
+
+    test("AC19: the outlet read shows old 12, and an item adjust at a Warehouse leaves it at 12", async () => {
+        const baseline = await readOutlet();
+        const itemId = await newItem("FG", `${P}OUT-ITEM`, "ISO Item Outlet");
+
+        const res = await post(`${ITEM}/fg/adjust`, itemBody(itemId, SBY, "IN", 3), await tokenWith([ITEM_FG_WRITE]));
+        const after = await readOutlet();
+
+        expect(qtyOf(baseline, OUT_FG)).toBe(12);
+        expect(res.status).toBe(201);
+        expect(after.data.items).toEqual(baseline.data.items);
+    });
+
+    test("AC18: an integration sale of 2 posts to the old outlet stock, which reads 10", async () => {
+        const body = rawStockDocument({
+            location: { type: "outlet", code: OUTLET_CODE },
+            occurred_at: new Date().toISOString(),
+            lines: [stockLine(OUT_FG, -2)],
+        });
+        const text = JSON.stringify(body);
+
+        const res = await app.request("/api/integration/v1/stock-documents", {
+            method: "POST",
+            headers: {
+                "content-type": "application/json",
+                "content-length": String(Buffer.byteLength(text)),
+                ...writeAuth,
+                "Idempotency-Key": String(body.document_id),
+            },
+            body: text,
+        });
+
+        expect(res.status).toBe(200);
+        expect(qtyOf(await readOutlet(), OUT_FG)).toBe(10);
+        expect(await oldQty(fgId, outletId)).toBe(10);
+    });
+});
+
+describe("AB15: an old stock id never reaches item stock", () => {
+    test("the item Daftar lists no row for an old FG that has no item", async () => {
+        const code = `${P}OLD-ONLY`;
+        await oldFg(code);
+        const token = await tokenWith([ITEM_FG_READ]);
+
+        const res = await get(`${ITEM}/fg?${query({ search: code, period_month: PERIOD })}`, token);
+
+        expect(res.status).toBe(200);
+        expect(ResponseItemStockSchema.parse((await res.json()).data).items).toHaveLength(0);
+    });
+
+    test("the item FG adjust answers 404 for an old FG id and changes no balance", async () => {
+        const oldId = await oldFg(`${P}OLD-SPOOF`);
+        const before = await itemTotals();
+
+        const res = await post(`${ITEM}/fg/adjust`, itemBody(oldId, SBY, "IN", 1), await tokenWith([ITEM_FG_WRITE]));
+        const body = (await res.json()) as ApiBody;
+
+        expect(res.status).toBe(404);
+        expect(body.code).toBe("STOCK_ITEM_NOT_FOUND");
+        expect(await itemTotals()).toEqual(before);
+    });
+});
