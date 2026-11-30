@@ -123,9 +123,9 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #53
+- Issues: contract #590, be #591, fe #592, docs #593, qa #594
+- Branch cleanup: ask after merge (repo auto-delete is off; `branch-finish` asks `hapus branch?`)
 
 ## Diagnosis (bug input, 2026-11-30)
 
