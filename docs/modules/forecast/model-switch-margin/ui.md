@@ -34,7 +34,7 @@ Entry points: the Forecast admin enters at `/forecast/settings`. The planner ent
 Floorplan: object page (existing global settings form). The change adds one field to the Auto
 card of "Engine Forecast" and changes one help text. Both fields show only while FG Forecast is
 inactive, as the threshold does today (`engine-settings-section.tsx:292`). The form keeps its
-one primary action "Simpan".
+one primary action "Simpan Pengaturan".
 
 ```wireframe
 Engine Forecast @muted

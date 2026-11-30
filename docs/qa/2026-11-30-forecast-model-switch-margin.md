@@ -16,14 +16,14 @@ The settings contract rejects Percentage with FG Forecast off. Enabling Model al
 
 ## Evidence and environment
 
-- Product HEAD: `0fbcdf174`, verified in the clean local `sevengill` checkout. The CODE branch slices reviewed `4c9c11273`. The intervening edits corrected three module documentation findings and added review records and ledger evidence.
+- The clean original `sevengill` checkout was at `0fbcdf174`. QA ran the acceptance checks in `stingaree` on identical product code. The CODE branch slices reviewed `4c9c11273`. The intervening edits corrected three module documentation findings and added review records and ledger evidence.
 - Local fixtures only. Bun 1.4.5, PostgreSQL 17.12 on 5432, and private Redis instances on loopback. HTTP used `flamboyan_fed908_http_test` and Redis index 10. The full suite used four separate QA worker databases and four private worker indices.
 - **HTTP** means an actual loopback request to the integrated Hono app. The client queued targeted and global jobs through the public run endpoints. Real BullMQ workers wrote forecasts. The client polled their status and read the history, details, and settings through HTTP.
 - Fixture setup supplied monthly issuance, active test accounts, and legacy timestamps. Only the race fixture used a held SQL lock. The reader had `forecast:rm:read` without adjustment rights. Separate test claims covered administrative operations, denied requests, and anonymous requests.
 - The regular raw material **QA-BIBIT** used a one-unit FG recipe with actual FG issuance. It switched to WMA at margin 0.01 and kept THETA at 100. Other fixtures used direct RM issuance. The Master RM list returned QA-BIBIT, QA-MARGIN and QA-BRIDGE.
 - **G1–G14** are the unchanged, owner-approved numerical examples. They ran through the engine test entry points. HTTP used actual issuance and independently varied margin and threshold. Its scores can differ from the workbook examples.
-- **UI** means Vitest/Testing Library with jsdom and mocked data hooks. No interactive browser session or screenshot is claimed. The preview smoke test used HTTP through the web proxy.
-- Local artifacts under `.design-board/qa/forecast-model-switch-margin/` include `http.ts`, `http-results.json`, `focused-ui.log`, and `focused-api.log`. The tables below preserve the observations in Git.
+- **UI** means Vitest/Testing Library with jsdom and mocked data hooks. No interactive browser session or screenshot is claimed. The preview smoke test used HTTP through the web proxy in both worktrees.
+- Local artifacts under `.design-board/qa/forecast-model-switch-margin/` include `http.ts`, `http-results.json`, `focused-ui.log`, and `focused-api.log`. QA copied the local evidence to `sevengill` and checked the copies. The tables below preserve the observations in Git.
 
 ## Black box
 
@@ -78,17 +78,17 @@ A G reference names the test “G<n> matches its hand-computed values” in `api
 | ID | Rule | Source and branch | Test evidence | Result |
 |---|---|---|---|---|
 | WB1 | BR1 | RM run:175 and :892 select the six-point window in RM mode and pass the incumbent for Auto. Engine:481 returns directly for a concrete model. `packages/shared/src/forecast/settings/settings.schema.ts:43` rejects Percentage with FG off. | RM tests “FG Forecast active keeps the current pick and window and returns no decision”, AC13 and AC23. HTTP MODE returned 422 on `forecast_method`. | PASS |
-| WB2 | BR2 | RM run:164 trims pre-usage months. Engine:348 and :362 limit one-step errors before excluding zero actuals. Both Auto and manual use that window. | Engine AC11, AC12, both AC27 cases, and “a manual model without the window keeps every point and an unrounded MAPE”. G11–G14. | PASS |
+| WB2 | BR2 | RM run:168 trims pre-usage months. Engine:348 and :362 limit one-step errors before excluding zero actuals. Both Auto and manual use that window. | Engine AC11, AC12, both AC27 cases, and “a manual model without the window keeps every point and an unrounded MAPE”. G11–G14. | PASS |
 | WB3 | BR3 | RM run:287 resolves the current frozen previous model, latest prior choice, then the pre-cutoff M−1 row. The conflict update at :520 omits `previous_model`. | RM tests AC9/17, AC10, AC18–AC21, AC28 and “reads the previous models of 1 and of 500 RM with one query each”. | PASS |
-| WB4 | BR4 | Engine:429 finds the prior score. At :459 an absent prior model or missing prior MAPE selects the best candidate. | G6, RM AC6 and engine “treats a previous model without a MAPE as no previous model”. | PASS |
+| WB4 | BR4 | Engine:430 finds the prior score. At :459 an absent prior model or missing prior MAPE selects the best candidate. | G6, RM AC6 and engine “treats a previous model without a MAPE as no previous model”. | PASS |
 | WB5 | BR5 | Engine:460 checks the rounded prior score strictly above a non-null threshold before the margin. | G4, G5, G10 and engine “rounds the previous MAPE before the threshold check”. HTTP BB1 exercised the null threshold. | PASS |
 | WB6 | BR6 | Engine:461 compares the gain in whole hundredths with a strict greater-than operation. | G1 and G3. Engine AC1 and AC3 exercised both sides. | PASS |
 | WB7 | BR7 | Engine:462 retains the previous model. At :489 the engine returns that model’s forecast and score. | G2 and G3. Engine AC2 checks the previous forecast and MAPE. RM AC2 checks persistence. | PASS |
-| WB8 | BR8 | Engine:458 bypasses the margin at zero. `packages/shared/src/forecast/settings/settings.schema.ts:20` bounds the value. `api/modules/application/forecast/settings/settings.service.ts:218` preserves an omitted value. | G8, settings route AC15/AB2 and AC25, feature migration default test, and “falls back to the default 2 when the response has no margin” in the settings panel suite. | PASS |
+| WB8 | BR8 | Engine:458 bypasses the margin at zero. `packages/shared/src/forecast/settings/settings.schema.ts:21` bounds the value. `api/modules/application/forecast/settings/settings.service.ts:218` preserves an omitted value. | G8, settings route AC15/AB2 and AC25, feature migration default test, and “falls back to the default 2 when the response has no margin” in the settings panel suite. | PASS |
 | WB9 | BR9 | RM run:250 builds the manual record. At :561 it checks the frozen value under lock. At :747 only a returned month-M forecast permits the transactional decision upsert. | RM tests AC17, AC22, AC23, AC29, both AB5 tests, and feature migration uniqueness, cascade and constraint cases. | PASS |
 | WB10 | BR10 | `api/modules/application/forecast/rm/rm-forecast.route.ts:249` gates reads. `api/modules/application/forecast/rm/model-history/model-history.service.ts:16` checks the active RM, scopes the query, orders descending and limits to 36. `web/features/forecast/rm/components/columns.tsx:338` gates the action. | `rm-model-history.routes.test.ts` tests AC16, 401, AB3, both AB4 cases, empty, length validation and cap. `columns.test.tsx` tests the reader action. | PASS |
 | WB11 | BR11 | RM run:183 uses the original options while FG is active. `api/modules/application/forecast/internal/forecast.run.shared.ts:167` and `api/modules/application/prodev/forecast/forecast.service.ts:108` omit the RM incumbent. | RM AC13, engine AC14, HTTP BB14 and `api/test/prodev/forecast/forecast.service.test.ts` “defaults to AUTO and stores the concrete model the engine chose”. Prodev was also checked by source inspection. | PASS |
-| WB12 | BR12 | Engine:435 handles an empty score pool before checking the margin. Engine:399 selects the fallback by nonzero usage count. | G7, engine AC7 and “keeps the previous model in the decision when no candidate has a MAPE”. HTTP BB7 used one usage month. | PASS |
+| WB12 | BR12 | Engine:436 handles an empty score pool before checking the margin. Engine:399 selects the fallback by nonzero usage count. | G7, engine AC7 and “keeps the previous model in the decision when no candidate has a MAPE”. HTTP BB7 used one usage month. | PASS |
 | WB13 | BR13 | Engine:339 rounds to hundredths before ranking and comparisons. The history service from WB10 at :38 serializes stored decimals. `web/features/forecast/rm/components/model-history-dialog.tsx:43` displays the scores. | G9, engine AC24, history route AC16 and dialog AC24. G10 and G14 exercised approved large values. | PASS |
 
 Settings writes and snapshots share a transaction. The pre-existing finalize and reset services retain their authorization. Review B2 checked the run lock, atomic writes, and conflicting periods. The separate forecast-output column retains the width limitation listed below.
@@ -100,7 +100,7 @@ Settings writes and snapshots share a transaction. The pre-existing finalize and
 | Feature suites on integrated code | 218 API/golden tests across seven files, 15 migration cases, and 101 UI component tests across four files passed. All approved G1–G14 passed. |
 | Full API and contract | 8,518/8,518 API tests passed with four workers. The API gate, API build, shared gate and all 2,115 shared tests passed. |
 | Frontend | Web gate passed, including 4,123 logic tests. All 3,108 UI tests passed. Web build passed. |
-| Repository | Bun pin, strict parity, security scan, plan gate, golden fixture check, frontend verification greps and Postman validation passed. Prisma validation and migration status passed on the contract development and QA test databases. The local diff uses cached `origin/main` at `248b98294`. Fetch failed with SSH public-key authentication. |
+| Repository | Bun pin, strict parity, security scan, plan gate, golden fixture check, frontend verification greps and Postman validation passed. Prisma validation and migration status passed on the contract development and QA test databases. SSH authentication failed. An HTTPS fetch verified `origin/main` at `248b98294`. |
 | Full migration suite | PostgreSQL 17.12 locally and 16.15 with the CI port, database and user each gave **440 pass, 3 fail, 3 skip**. The purchase index-plan suite declares the three skips. |
 | Same failures on the merge base | The unmodified three test files at `248b98294` gave 24 pass and the same three failures on each server. Each expected `23001` and observed `23503` for a restricted delete. |
 | Earlier O7 baseline at `7aa649447` | Earlier evidence only. The recorded API result was 8,517/8,518 without shared Redis on 6379. Migration was 358 pass, eight failures, including five connection-target guards. |
@@ -115,15 +115,17 @@ The three failing migration tests cover forecast discontinue anchors, warehouse 
 | Backend | [Backend security review](../reviews/2026-11-30-forecast-model-switch-margin-be-security.md) | 0 | PASS |
 | Frontend | [Frontend security review](../reviews/2026-11-30-forecast-model-switch-margin-fe-security.md) | 0 | PASS |
 
-The backend CODE slices A, B1 and B2 were approved. The frontend CODE review closed at round 2. Both integrated CODE slices were approved. The three low documentation corrections landed at `0fbcdf174`. [Branch S1](../reviews/2026-11-30-forecast-model-switch-margin-code-branch-S1-r1.md) · [Branch S2](../reviews/2026-11-30-forecast-model-switch-margin-code-branch-S2-r1.md)
+The backend CODE slices A, B1 and B2 were approved. The frontend CODE review closed at round 2. Both integrated CODE slices were approved. Commit `0fbcdf174` addressed three low documentation findings. Final QA review found two remaining wording corrections in the module UI and sequence diagram. [Branch S1](../reviews/2026-11-30-forecast-model-switch-margin-code-branch-S1-r1.md) · [Branch S2](../reviews/2026-11-30-forecast-model-switch-margin-code-branch-S2-r1.md)
 
 | ID | Severity / owner | Finding and disposition |
 |---|---|---|
 | Q1 | Release gate / tooling | Open baseline failure. Three RESTRICT assertions fail on the CI database version. L351 records the evidence. |
-| Q2 | Low / backend | During one fast poll, a completed RM run briefly reported failed. Reading the same job again returned completed with one record written. The job status reader fetches its job payload and state separately. Its implementation matches `248b98294`. Follow-up for the existing status reader. |
+| Q2 | Low / backend | Three fast polls briefly reported failed. Rereading those jobs returned completed, with processed counts of 1, 1 and 13. The job status reader fetches its job payload and state separately. The same HTTP observation reproduced at `248b98294`, attempt 15, with one record written. The UI stops polling on a failed status. Backend follow-up. |
 | Q3 | Low / backend | Existing settings response exposes `id` and `use_size_calc_default`. Existing `rm_forecasts.mape` has limited width. Both remain follow-ups from BE security. |
 | Q4 | Low / backend | The prior review recorded the misleading targeted concurrent-skip error and the missing query-count helper. Batch query counts and execution plans are in the T8/T10 ledger. |
 | Q5 | Low / frontend | Forecast RM cache cleanup at logout remains the existing FE security follow-up. |
+
+The independent [QA final review](../reviews/2026-11-30-forecast-model-switch-margin-qa-final-r1.md) approved the evidence with five low documentation findings. The dispositions record the corrections.
 
 ## Owner check and sign-off
 

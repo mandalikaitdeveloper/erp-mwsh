@@ -72,13 +72,13 @@ sequenceDiagram
     participant DB as Postgres
     U->>W: Run Forecast RM (Auto or a model)
     W->>A: POST /api/app/forecast/rm/run
-    A->>Q: enqueue (global: Redis lock; targeted: own job id)
+    A->>Q: enqueue (global: Redis lock, targeted: own job id)
     A-->>W: 202, status polling as today
     Q->>DB: read settings, RM history, previous models (one query)
     Q->>Q: engine: score, pick, decision per RM (pure, no IO)
     loop chunk of RM
         Q->>DB: transaction: lock RM rows FOR UPDATE
-        Q->>DB: read previous models of the chunk again; skip an RM whose previous model changed
+        Q->>DB: read previous models of the chunk again, then skip an RM whose previous model changed
         Q->>DB: upsert rm_forecasts (FINALIZED rows skipped) RETURNING rows
         Q->>DB: upsert decisions of RM whose month-M row was returned
     end
