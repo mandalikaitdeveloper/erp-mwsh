@@ -2,6 +2,8 @@
 
 Delta on the item screens of slice 1 ([../ui.md](../ui.md)) and slice S2 ([../purchase/ui.md](../purchase/ui.md)). S2B changes the import page, the "Ekspor" column picker, the print output, and the supplier section of the FG Builder and the RM side panel form. Every other element stays. Status of every row: implemented ([plan](../../../plans/2026-11-29-item-purchase-csv.md)).
 
+> **Update 2026-11-30 ([ui-revisions](../ui-revisions/ui.md)):** DESCRIPTION is no longer an item CSV or print column (an old file with it still imports; the column is ignored). The "Ekspor" column picker is gone: reports use the visible table columns, and the CSV always keeps the required import columns.
+
 ## Screen flow
 
 ```mermaid

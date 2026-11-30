@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { fgPrintKeys, itemCsvKeys, rmPrintKeys } from "@/features/item/components/item-report-keys";
+
+// The visible column ids of the item tables, in table order (components/table/columns.tsx).
+const FG_ALL = ["sku", "name", "category", "unit", "size", "gender", "others", "supplier", "plan_purchase", "status", "updated_at", "actions"];
+const RM_ALL = ["sku", "name", "category", "unit", "min_stock", "others", "supplier", "status", "updated_at", "actions"];
+const SUPPLIER_KEYS = ["supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time"];
+
+describe("FG print keys (BR5, AC13, AC16)", () => {
+  it("AC13 holds no category and no supplier key when Kategori and Supplier are hidden", () => {
+    const visible = FG_ALL.filter((id) => id !== "category" && id !== "supplier");
+
+    expect(fgPrintKeys(visible)).toEqual(["sku", "name", "unit", "size", "gender", "is_others", "plan_purchase", "status"]);
+  });
+
+  it("maps the Supplier column to the six supplier keys, in table order", () => {
+    expect(fgPrintKeys(FG_ALL)).toEqual([
+      "sku", "name", "category", "unit", "size", "gender", "is_others", ...SUPPLIER_KEYS, "plan_purchase", "status",
+    ]);
+  });
+
+  it("AC16 holds no updated_at and no action column", () => {
+    expect(fgPrintKeys(FG_ALL)).not.toContain("updated_at");
+    expect(fgPrintKeys(FG_ALL.filter((id) => id === "updated_at" || id === "actions"))).toEqual([]);
+  });
+});
+
+describe("RM print keys (BR5, AC16)", () => {
+  it("maps Others to is_others and drops the Diperbarui and action columns", () => {
+    expect(rmPrintKeys(RM_ALL)).toEqual([
+      "sku", "name", "category", "unit", "min_stock", "is_others", ...SUPPLIER_KEYS, "status",
+    ]);
+  });
+});
+
+describe("item CSV keys (BR5, AC14, AC15)", () => {
+  it("AC14 keeps CATEGORY when Kategori is hidden, and holds no supplier key", () => {
+    const visible = FG_ALL.filter((id) => id !== "category" && id !== "supplier");
+
+    expect(itemCsvKeys("fg", fgPrintKeys(visible))).toEqual([
+      "sku", "name", "category", "unit", "size", "gender", "is_others", "plan_purchase", "status",
+    ]);
+  });
+
+  it("AC15 places the six supplier keys after the visible columns before them", () => {
+    expect(itemCsvKeys("rm", rmPrintKeys(RM_ALL))).toEqual([
+      "sku", "name", "category", "unit", "min_stock", "is_others", ...SUPPLIER_KEYS, "status",
+    ]);
+  });
+
+  it("holds the required keys of the type when no column is visible", () => {
+    expect(itemCsvKeys("rm", [])).toEqual(["sku", "name", "category", "unit"]);
+    expect(itemCsvKeys("fg", [])).toEqual(["sku", "name", "category", "unit", "size", "gender"]);
+  });
+
+  it("lists a required key once when it is also visible", () => {
+    expect(itemCsvKeys("fg", fgPrintKeys(FG_ALL))).toEqual([
+      "sku", "name", "category", "unit", "size", "gender", "is_others", ...SUPPLIER_KEYS, "plan_purchase", "status",
+    ]);
+  });
+});

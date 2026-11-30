@@ -386,6 +386,57 @@ describe("AC14 import half: an exported file imports again", () => {
     });
 });
 
+// BR7: the import never reads DESCRIPTION. An old file may still hold the header (AC18, AC19, AB6).
+describe.each(["FG", "RM"] as const)("BR7: %s import and the DESCRIPTION column", (type) => {
+    const withDescription = (cellOfDescription: string, sku: string): string => {
+        const header = [...ITEM_CSV_COLUMNS[type], "DESCRIPTION"];
+        const cells = row(type, sku, `${PREFIX}New name`);
+        const filled = [...cells, ...Array<string>(ITEM_CSV_COLUMNS[type].length - cells.length).fill("")];
+        return [header.join(","), [...filled, cellOfDescription].map(cell).join(",")].join("\n");
+    };
+
+    test("AC18: the template header has no DESCRIPTION, and a file with exactly those headers imports", async () => {
+        expect(ITEM_CSV_COLUMNS[type]).not.toContain("DESCRIPTION");
+
+        const { status } = await run(type, csv(type, [row(type, `${PREFIX}T1`)]));
+
+        expect(status).toMatchObject({ state: "completed", created: 1, failed: 0 });
+        expect((await bySku(`${PREFIX}T1`)).description).toBeNull();
+    });
+
+    test("AC19: an old file with DESCRIPTION imports, and the stored description stays", async () => {
+        const live = await seed(type, `${PREFIX}D1`);
+        await prisma.item.update({ where: { id: live.id }, data: { description: "Botol kaca" } });
+
+        const { preview, status } = await run(type, withDescription("Lain", live.sku));
+
+        expect(preview).toMatchObject({ invalid: 0, update: 1 });
+        expect(status).toMatchObject({ state: "completed", updated: 1, failed: 0 });
+        expect(await bySku(live.sku)).toMatchObject({ name: `${PREFIX}New name`, description: "Botol kaca" });
+    });
+
+    test("an old file with DESCRIPTION creates a new item without a description", async () => {
+        const { status } = await run(type, withDescription("Lain", `${PREFIX}D2`));
+
+        expect(status).toMatchObject({ state: "completed", created: 1, failed: 0 });
+        expect((await bySku(`${PREFIX}D2`)).description).toBeNull();
+    });
+
+    test.each([
+        ["a formula", "=HYPERLINK(\"http://x\")"],
+        ["10,000 characters", "x".repeat(10_000)],
+    ])("AB6: a DESCRIPTION cell with %s is ignored", async (_label, value) => {
+        const live = await seed(type, `${PREFIX}D3`);
+        await prisma.item.update({ where: { id: live.id }, data: { description: "Botol kaca" } });
+
+        const { preview, status } = await run(type, withDescription(value, live.sku));
+
+        expect(preview).toMatchObject({ invalid: 0, update: 1, rows: [{ errors: [] }] });
+        expect(status).toMatchObject({ state: "completed", updated: 1, failed: 0 });
+        expect((await bySku(live.sku)).description).toBe("Botol kaca");
+    });
+});
+
 describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (type) => {
     const record = (sku: string, index: number): ItemImportRecord => ({
         sku,
@@ -393,7 +444,6 @@ describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (t
         category: `${PREFIX}Cat${index % 3}`,
         unit: `${UNIT}`,
         status: "ACTIVE",
-        description: null,
         size: type === "FG" ? SIZE + (index % 2) : null,
         gender: type === "FG" ? "UNISEX" : null,
         min_stock: type === "RM" ? 1 : null,

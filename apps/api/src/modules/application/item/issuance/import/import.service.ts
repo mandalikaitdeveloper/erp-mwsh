@@ -1,7 +1,10 @@
+import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
 import prisma from "../../../../../config/prisma.js";
 import { ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
+import { assertReportSize } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
+import { escapeCell } from "../../shared/item-report.shared.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
 import { assertIssuancePeriodClosed } from "../issuance-period.shared.js";
 import {
@@ -24,6 +27,7 @@ import {
     type ItemIssuanceImportCache,
     type ItemIssuanceImportCachedEntry,
     type ItemIssuanceImportPreviewFields,
+    type QueryItemIssuanceImportTemplateDTO,
     type ResponseEnqueueItemIssuanceImportDTO,
     type ResponseItemIssuanceImportPreviewDTO,
     type ResponseItemIssuanceImportStatusDTO,
@@ -296,4 +300,27 @@ export const getStatus = async (type: ItemTypeValue, importId: string, requester
     const stored = await readIssuanceImportStatus(importId, requesterEmail);
     if (!stored || stored.type !== type) throw new NotFoundError("Status import tidak ditemukan atau sudah kedaluwarsa", "NOT_FOUND");
     return stored.status;
+};
+
+// BR13, S18: the template lists one row per eligible item of the type (issuance BR3), sorted by SKU, with empty
+// quantity cells. The count runs first: more than REPORT_MAX_ROWS answers 400 before any row is read (S18).
+// A read: no activity log (A04). Cells pass through the issuance CSV escape (AB4); the BOM is the escape (L187).
+export const buildImportTemplate = async (
+    type: ItemTypeValue,
+    mode: QueryItemIssuanceImportTemplateDTO["mode"],
+): Promise<Buffer> => {
+    const where = { type, deleted_at: null, ...(type === "RM" && { is_others: true }) };
+    assertReportSize(await prisma.item.count({ where }));
+    const [items, channels] = await Promise.all([
+        prisma.item.findMany({ where, select: { sku: true }, orderBy: { sku: "asc" }, take: REPORT_MAX_ROWS }),
+        mode === "multi"
+            ? prisma.issuanceChannel.findMany({ where: { is_active: true }, select: { code: true }, orderBy: [{ code: "asc" }, { id: "asc" }] })
+            : Promise.resolve([]),
+    ]);
+    const quantityColumns = mode === "multi" ? channels.map((channel) => channel.code) : ["QTY"];
+    const lines = [
+        ["SKU", ...quantityColumns].map(escapeCell).join(","),
+        ...items.map((item) => [item.sku, ...quantityColumns.map(() => null)].map(escapeCell).join(",")),
+    ];
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };

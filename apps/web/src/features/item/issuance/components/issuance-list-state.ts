@@ -7,6 +7,9 @@ import {
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import type { ItemIssuanceType } from "../issuance.service";
+import {
+  catatTargetOf, closeCatatSearch, listSearchOf, openCatatSearch, type CatatOpenTarget, type CatatPanelSearch,
+} from "../issuance-search";
 
 /** The route ids of the two tabs. The route validates the search (`issuance-search.ts`), so a value here is valid (FU06). */
 const LIST_ROUTE_ID = { fg: "/(application)/item/issuance/fg/", rm: "/(application)/item/issuance/rm/" } as const;
@@ -26,7 +29,8 @@ function useSearchBox(urlValue: string | undefined, patch: Patch<{ search?: stri
 
 /** Filter, sort, and page state of the tab "Per Periode". The URL holds it and the API applies it. */
 export function useIssuanceListState(type: ItemIssuanceType) {
-  const state: QueryItemIssuanceDTO = useSearch({ from: LIST_ROUTE_ID[type] });
+  const search: QueryItemIssuanceDTO & CatatPanelSearch = useSearch({ from: LIST_ROUTE_ID[type] });
+  const state = listSearchOf(search);
   const navigateFg = useNavigate({ from: "/item/issuance/fg/" });
   const navigateRm = useNavigate({ from: "/item/issuance/rm/" });
   const navigate = type === "fg" ? navigateFg : navigateRm;
@@ -37,6 +41,10 @@ export function useIssuanceListState(type: ItemIssuanceType) {
 
   return {
     query: state,
+    /** The Catat panel entry, or null while the panel is closed (ui.md → Catat side panel). */
+    catat: catatTargetOf(search),
+    openCatat: (target?: CatatOpenTarget) => { void navigate({ search: (prev) => openCatatSearch(target)(prev) }); },
+    closeCatat: () => { void navigate({ search: closeCatatSearch }); },
     search: box.value,
     setSearch: box.setValue,
     hasFilters: Boolean(
@@ -64,7 +72,8 @@ export function useIssuanceListState(type: ItemIssuanceType) {
 
 /** Filter, sort, and page state of the tab "Rekap Bulanan". */
 export function useIssuanceRekapState(type: ItemIssuanceType) {
-  const state: QueryItemIssuanceRekapDTO = useSearch({ from: REKAP_ROUTE_ID[type] });
+  const search: QueryItemIssuanceRekapDTO & CatatPanelSearch = useSearch({ from: REKAP_ROUTE_ID[type] });
+  const state = listSearchOf(search);
   const navigateFg = useNavigate({ from: "/item/issuance/fg/rekap" });
   const navigateRm = useNavigate({ from: "/item/issuance/rm/rekap" });
   const navigate = type === "fg" ? navigateFg : navigateRm;
@@ -75,6 +84,10 @@ export function useIssuanceRekapState(type: ItemIssuanceType) {
 
   return {
     query: state,
+    /** The Catat panel entry, or null while the panel is closed. The rekap period keys stay untouched (ARC decision). */
+    catat: catatTargetOf(search),
+    openCatat: (target?: CatatOpenTarget) => { void navigate({ search: (prev) => openCatatSearch(target)(prev) }); },
+    closeCatat: () => { void navigate({ search: closeCatatSearch }); },
     search: box.value,
     setSearch: box.setValue,
     hasFilters: Boolean(state.search),

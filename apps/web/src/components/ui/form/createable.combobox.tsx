@@ -29,6 +29,10 @@ type EnhancedCreatableComboboxProps = {
     /** Callback ketika user mengetik di search input — untuk server-side search */
     onSearchChange?: (value: string) => void;
     allowCreate?: boolean;
+    /** Decides whether the typed text may become a new value. Without it every text may (BR9). */
+    canCreate?: (text: string) => boolean;
+    /** Shown in the list when no option matches the typed text exactly and `canCreate` refuses it. */
+    emptyText?: string;
     valueParser?: (value: string) => string | number;
     disabled?: boolean;
     hideUnresolvedValue?: boolean;
@@ -47,6 +51,8 @@ export function EnhancedCreatableCombobox({
     required = false,
     onSearchChange,
     allowCreate = true,
+    canCreate,
+    emptyText,
     valueParser,
     disabled = false,
     hideUnresolvedValue = false,
@@ -91,9 +97,18 @@ export function EnhancedCreatableCombobox({
         }
     };
 
+    // With canCreate, only an exact option value or label blocks Buat baru (BR9).
+    // Without canCreate, a substring match blocks it, as before.
+    const exactSearch = searchValue.trim().toLowerCase();
     const hasMatchingOption = options.some((option) =>
-        option.label.toLowerCase().includes(searchValue.toLowerCase()),
+        canCreate
+            ? option.label.toLowerCase() === exactSearch || String(option.value).toLowerCase() === exactSearch
+            : option.label.toLowerCase().includes(searchValue.toLowerCase()),
     );
+    // With canCreate, the list shows only the options whose label contains the typed text.
+    const visibleOptions = canCreate
+        ? options.filter((option) => option.label.toLowerCase().includes(exactSearch))
+        : options;
 
     return (
         <div className={cn("w-full space-y-1.5", className)}>
@@ -137,7 +152,7 @@ export function EnhancedCreatableCombobox({
                                 onSearchChange?.(val);
                             }}
                         />
-                        {allowCreate && searchValue && !hasMatchingOption && (
+                        {allowCreate && searchValue && !hasMatchingOption && (canCreate?.(searchValue) ?? true) && (
                             <CommandGroup>
                                 <CommandItem value={searchValue} onSelect={handleCreate}>
                                     <Plus className="mr-2 h-4 w-4" />
@@ -145,9 +160,12 @@ export function EnhancedCreatableCombobox({
                                 </CommandItem>
                             </CommandGroup>
                         )}
-                        {options.length > 0 && (
+                        {emptyText && canCreate && searchValue && !hasMatchingOption && !canCreate(searchValue) && visibleOptions.length === 0 && (
+                            <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>
+                        )}
+                        {visibleOptions.length > 0 && (
                             <CommandGroup>
-                                {options.map((option) => (
+                                {visibleOptions.map((option) => (
                                     <CommandItem
                                         key={option.value}
                                         value={option.value}

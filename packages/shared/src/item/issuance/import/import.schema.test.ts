@@ -3,7 +3,7 @@ import {
   checkItemIssuanceImportHeaders, ITEM_ISSUANCE_IMPORT_HEADERS, ItemIssuanceImportFgRowSchema, ItemIssuanceImportFgQtySchema,
   ItemIssuanceImportRmQtySchema, ItemIssuanceImportRmRowSchema, ItemIssuanceImportSkuSchema,
   RequestExecuteItemIssuanceImportSchema, RequestPreviewItemIssuanceImportSchema, ResponseEnqueueItemIssuanceImportSchema,
-  ResponseItemIssuanceImportPreviewSchema, ResponseItemIssuanceImportStatusSchema, ParamItemIssuanceImportSchema,
+  QueryItemIssuanceImportTemplateSchema, ResponseItemIssuanceImportPreviewSchema, ResponseItemIssuanceImportStatusSchema, ParamItemIssuanceImportSchema,
 } from "./import.schema.ts";
 
 const importId = "4b6c2f0e-6d5c-4f43-9a52-0c2f1f1d9a10";
@@ -141,5 +141,18 @@ describe("execute, enqueue, param, and status", () => {
     expect(ResponseItemIssuanceImportStatusSchema.safeParse({ ...status, state: "waiting" }).success).toBe(false);
     const many = Array.from({ length: 101 }, () => status.warnings[0]);
     expect(ResponseItemIssuanceImportStatusSchema.safeParse({ ...status, warnings: many }).success).toBe(false);
+  });
+});
+
+describe("template query (BR13)", () => {
+  test("accepts single and multi", () => {
+    expect(QueryItemIssuanceImportTemplateSchema.parse({ mode: "single" })).toEqual({ mode: "single" });
+    expect(QueryItemIssuanceImportTemplateSchema.parse({ mode: "multi" })).toEqual({ mode: "multi" });
+  });
+  test("refuses a missing mode, another value, and an extra key", () => {
+    expect(QueryItemIssuanceImportTemplateSchema.safeParse({}).success).toBe(false);
+    expect(QueryItemIssuanceImportTemplateSchema.safeParse({ mode: "all" }).success).toBe(false);
+    expect(QueryItemIssuanceImportTemplateSchema.safeParse({ mode: "SINGLE" }).success).toBe(false);
+    expect(QueryItemIssuanceImportTemplateSchema.safeParse({ mode: "single", extra: 1 }).success).toBe(false);
   });
 });

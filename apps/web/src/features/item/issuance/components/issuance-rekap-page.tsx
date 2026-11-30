@@ -7,8 +7,8 @@ import { IssuanceRekapFilterRow } from "./issuance-filter-row";
 import { ISSUANCE_TITLE, periodLabel } from "./issuance-labels";
 import { useIssuanceRekapState } from "./issuance-list-state";
 import { IssuanceListScreen } from "./issuance-list-screen";
-import { useOpenIssuanceCatat } from "./issuance-navigation";
-import { channelColumnKey, rekapReportRequest } from "./issuance-report";
+import { rekapReportRequest } from "./issuance-report";
+import { CatatPanel } from "../catat/catat-panel";
 
 /** Tab "Rekap Bulanan" (BR10, BR20): the quantity per channel of one month, paged. */
 export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
@@ -17,7 +17,6 @@ export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
   const { query } = state;
   const list = useItemIssuanceRekap(type, query);
   const report = useActionItemIssuanceRekapReport(type);
-  const openCatat = useOpenIssuanceCatat(type);
   const rows = list.data?.items ?? [];
   // One column per channel of the lookup, in code order, so the column set does not change from page to page (ui.md).
   const { channels: channelLookup } = useItemIssuanceAllChannels();
@@ -26,8 +25,6 @@ export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
     [channelLookup],
   );
   const period = { year: query.year, month: query.month };
-  const channelKeys = channels.map((channel) => channelColumnKey(channel.code));
-  const withDynamic = (columns: string[] | undefined) => (columns ? [...columns, ...channelKeys] : undefined);
 
   return (
     <IssuanceListScreen
@@ -50,14 +47,15 @@ export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
       reportQuery={{ ...query }}
       report={{
         isPending: report.isPending,
-        exportCsv: (scope, columns) => report.exportCsv(rekapReportRequest(query, scope, withDynamic(columns))),
-        printPdf: (scope, columns) => report.printPdf(rekapReportRequest(query, scope, withDynamic(columns))),
+        exportCsv: (scope) => report.exportCsv(rekapReportRequest(query, scope, undefined)),
+        printPdf: (scope, columns) => report.printPdf(rekapReportRequest(query, scope, columns)),
       }}
-      dynamicColumnKeys={channelKeys}
       buildColumns={(actions) => IssuanceRekapColumns({
         type, channels, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort: state.onSort, ...actions,
       })}
-      onCatat={(row) => openCatat(row.item_id, period)}
+      onCatat={(row) => state.openCatat({ itemId: row.item_id, period })}
+      onOpenCatat={() => state.openCatat()}
+      catatPanel={state.catat && <CatatPanel type={type} target={state.catat} onClose={state.closeCatat} />}
       lockPeriod={period}
     />
   );

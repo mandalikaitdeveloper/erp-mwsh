@@ -26,14 +26,15 @@ const state = vi.hoisted(() => ({
   navigate: vi.fn(),
   create: vi.fn(async (_body: unknown) => ({})),
   update: vi.fn(async (_input: unknown) => ({})),
+  // The panel guard reads the router blocker. A test sets "blocked" to act as a sidebar link click.
+  blocker: { status: "idle" as "idle" | "blocked", proceed: vi.fn(), reset: vi.fn() },
 }));
 
 // The router returns the search after the route's validateSearch, so the mock does the same.
 vi.mock("@tanstack/react-router", () => ({
   useSearch: () => validateFgListSearch(state.search),
   useNavigate: () => state.navigate,
-  // The panel guard reads the router blocker. No navigation is blocked in these tests.
-  useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+  useBlocker: () => state.blocker,
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => <a href={to} {...rest}>{children}</a>,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -122,6 +123,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   state.search = {};
+  state.blocker = { status: "idle", proceed: vi.fn(), reset: vi.fn() };
   state.permissions = ALL_KEYS;
   state.create.mockResolvedValue(itemRow());
   state.update.mockResolvedValue(itemRow({ version: 4 }));
@@ -465,6 +467,100 @@ describe("DS-O01 required marks on the Identitas step", () => {
 
     expect(screen.getByRole("textbox", { name: "SKU*" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Nama*" })).toBeTruthy();
+  });
+});
+
+describe("BR8 one field per row in every FG Builder step (DS-O01)", () => {
+  it("puts each Detail field in a one-column grid (AC22)", async () => {
+    renderCreate();
+    fillIdentitas();
+    await goNext("Detail");
+
+    const section = screen.getByRole("region", { name: "Detail" });
+    expect(section.className).toMatch(/\bgrid-cols-1\b/);
+    expect(section.className).not.toMatch(/grid-cols-2/);
+  });
+
+  it("puts each Identitas field in a one-column grid", () => {
+    renderCreate();
+
+    const section = screen.getByRole("region", { name: "Identitas" });
+    expect(section.className).toMatch(/\bgrid-cols-1\b/);
+    expect(section.className).not.toMatch(/grid-cols-2/);
+  });
+});
+
+describe("BR9 size combobox offers Buat baru for a whole number above 0 (AC24, AC25)", () => {
+  async function openSizeDetail() {
+    renderCreate();
+    fillIdentitas();
+    await goNext("Detail");
+    fireEvent.click(screen.getByRole("combobox", { name: "Ukuran" }));
+  }
+
+  it("offers Buat baru: 45 when no size 45 is in the list (AC24)", async () => {
+    await openSizeDetail();
+
+    fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "45" } });
+
+    expect(screen.getByRole("option", { name: "Buat baru: 45" })).toBeTruthy();
+  });
+
+  it("offers no Buat baru for XL and shows that no size matches (AC25)", async () => {
+    await openSizeDetail();
+
+    fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "XL" } });
+
+    expect(screen.queryByRole("option", { name: /^Buat baru/ })).toBeNull();
+    expect(screen.getByText("Ukuran tidak ditemukan")).toBeTruthy();
+  });
+
+  it("offers no Buat baru for 0, because a size must be above 0 (BR9)", async () => {
+    // The default labels contain "0" ("30 ml"), so the list would match the text and hide the rule. This list has no 0.
+    vi.mocked(useSizeSelector).mockReturnValue(
+      { ...queryStub(null), options: [{ value: "1", label: "Kecil" }] } as unknown as ReturnType<typeof useSizeSelector>,
+    );
+    await openSizeDetail();
+
+    fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "0" } });
+
+    expect(screen.queryByRole("option", { name: /^Buat baru/ })).toBeNull();
+  });
+});
+
+describe("BR10 the FG Builder form shows no browser message (DS-N02)", () => {
+  it("sets noValidate on the form", () => {
+    renderCreate();
+
+    expect((document.querySelector("form") as HTMLFormElement).noValidate).toBe(true);
+  });
+});
+
+describe("BR11 leave with a changed SKU asks Buang perubahan? (AC27, AC28)", () => {
+  it("asks Buang perubahan? with Buang and Batal when a sidebar link leaves with a changed SKU (AC27)", async () => {
+    const { rerender } = renderCreate();
+    typeInto(SKU_LABEL, "GOR-30");
+
+    // The router blocks the link click: the blocker status changes, and the panel renders again.
+    state.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() };
+    rerender(<FgBuilderPanelHost onSavedRefreshFailed={vi.fn()} />);
+
+    const question = await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    expect(within(question).getByRole("button", { name: "Buang" })).toBeTruthy();
+    expect(within(question).getByRole("button", { name: "Batal" })).toBeTruthy();
+  });
+
+  it("keeps the panel with the changed SKU when the user chooses Batal (AC28)", async () => {
+    const { rerender } = renderCreate();
+    typeInto(SKU_LABEL, "GOR-30");
+    state.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() };
+    rerender(<FgBuilderPanelHost onSavedRefreshFailed={vi.fn()} />);
+
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Batal" }));
+
+    expect(state.blocker.reset).toHaveBeenCalledTimes(1);
+    expect(state.blocker.proceed).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("SKU", { exact: false }) as HTMLInputElement).value).toBe("GOR-30");
   });
 });
 

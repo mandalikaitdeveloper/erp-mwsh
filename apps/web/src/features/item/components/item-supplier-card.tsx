@@ -120,7 +120,7 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
       </div>
 
       {row.new_supplier && (
-        <div className="grid grid-cols-1 gap-3 rounded-md bg-muted/50 p-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 rounded-md bg-muted/50 p-3">
           <InputForm
             name={`suppliers.${index}.new_supplier.name`}
             control={form.control}
@@ -165,7 +165,7 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3">
         <div className="space-y-1.5">
           <InputForm
             name={`suppliers.${index}.unit_price`}
@@ -198,7 +198,7 @@ export function ItemSupplierCard({ index, options, readOnly, onRemove }: ItemSup
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3">
         <InputForm
           name={`suppliers.${index}.min_buy`}
           control={form.control}

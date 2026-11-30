@@ -159,6 +159,15 @@ describe("FG list bulk-write permission gate", () => {
         queryState.mixedOthers = false;
     });
 
+    test("shows CSV and Print PDF as buttons and no Ekspor popover on the FG list (AC9)", () => {
+        permissionState.permissions = new Set(["inventory:fg:read"]);
+        render(<FGList />);
+
+        expect(screen.getByRole("button", { name: "CSV" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
+    });
+
     test("read-only users can select reports and see no bulk write actions", () => {
         permissionState.permissions = new Set(["inventory:fg:read"]);
         render(<FGList />);
@@ -166,7 +175,7 @@ describe("FG list bulk-write permission gate", () => {
         expect(multiSelectState.enabled).toBe(true);
         expect(screen.getByTestId("datatable").dataset.tableId).toBe("fg-table");
         fireEvent.click(screen.getByRole("button", { name: "Select report row" }));
-        fireEvent.click(screen.getByRole("button", { name: /^Ekspor$/ }));
+        expect(screen.getByRole("button", { name: "CSV" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Ubah Others" })).toBeNull();

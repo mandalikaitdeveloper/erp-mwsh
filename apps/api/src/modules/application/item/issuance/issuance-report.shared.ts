@@ -1,10 +1,11 @@
 import { Prisma } from "@prisma/client";
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
 import { yearMonthRange, type YearMonth } from "@erp/shared/lib/period-month";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { rateLimiter } from "../../../../middleware/rate.limit.js";
 import { escapeCell } from "../shared/item-report.shared.js";
 import { resolveListPeriodRange } from "./issuance-period.shared.js";
 import {
@@ -38,6 +39,15 @@ export const clientIpIdentity = (c: Context): string => {
         if (address) ip = address;
     } catch { /* No connection info (for example in a unit test): use the shared fallback bucket. */ }
     return `ip:${ip}`;
+};
+
+// Security F2, S15: each report reads up to 50,000 rows; 30 per account per minute and 30 per client IP per minute
+// (rules.md S15: per account and per IP). The import template download shares both limiters (T9, N3).
+// NODE_ENV=test skips both (L190).
+const limitReportsPerAccount = rateLimiter({ namespace: "item-issuance-report", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
+const limitReportsPerIp = rateLimiter({ namespace: "item-issuance-report-ip", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false, identify: clientIpIdentity });
+export const limitReports: MiddlewareHandler = async (c, next) => {
+    await limitReportsPerAccount(c, async () => { await limitReportsPerIp(c, next); });
 };
 
 export type IssuancePeriodReportRequest = RequestItemIssuanceReportFgDTO | RequestItemIssuanceReportRmDTO;

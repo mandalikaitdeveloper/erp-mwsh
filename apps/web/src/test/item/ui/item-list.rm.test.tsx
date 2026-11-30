@@ -130,39 +130,39 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("print and column picker, RM (BR25, AC27)", () => {
-  it("prints all RM rows with the RM columns: min_stock in, size and gender out", () => {
+// The RM report columns of the default table, in table order (BR5). Diperbarui and Aksi have no key.
+const RM_REPORT_COLUMNS = [
+  "sku", "name", "category", "unit", "min_stock", "is_others",
+  "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time", "status",
+];
+
+describe("print and CSV of the visible columns, RM (BR5, AC15, AC16)", () => {
+  it("prints the visible RM columns, with min_stock and no size, gender, or Diperbarui column", () => {
     const rmReport = { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false };
     vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF semua hasil filter" }));
 
-    expect(screen.getByRole("checkbox", { name: "Stok Minimum" })).toBeTruthy();
-    expect(screen.queryByRole("checkbox", { name: "Ukuran" })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "Gender" })).toBeNull();
-    fireEvent.click(within(screen.getByRole("group", { name: "Semua Hasil Filter" })).getByRole("button", { name: "Cetak" }));
     expect(rmReport.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: [
-        "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
-        "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
-      ],
+      columns: RM_REPORT_COLUMNS,
       query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
     });
   });
 
-  it("AC22 lists the RM columns in CSV order and holds every column on by default", () => {
+  it("AC15 CSV lists the six supplier columns after the visible columns before them", () => {
+    const rmReport = { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false };
+    vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    const boxes = within(screen.getByRole("group", { name: "Pilih Kolom" })).getAllByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "CSV semua hasil filter" }));
 
-    expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual([
-      "SKU", "Nama", "Kategori", "Satuan", "Status", "Stok Minimum", "Others", "Deskripsi",
-      "Kode Supplier", "Nama Supplier", "Harga", "Mata Uang", "MOQ", "Lead Time",
-    ]);
-    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(boxes.map(() => "true"));
+    expect(rmReport.exportCsv).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: RM_REPORT_COLUMNS,
+      query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
+    });
   });
 });
 
@@ -203,7 +203,8 @@ describe("AC24 bulk Others (BR22)", () => {
     rows.forEach((_row, index) => {
       fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[index]);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Others" }));
     const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Others" }));
     fireEvent.click(await screen.findByRole("option", { name: "Aktif" }));
@@ -217,7 +218,8 @@ describe("AC24 bulk Others (BR22)", () => {
     renderRm();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Others" }));
     const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Others" }));
     fireEvent.click(await screen.findByRole("option", { name: "Nonaktif" }));
@@ -261,10 +263,12 @@ describe("AC29 RM filters and URL fallback (BR27)", () => {
     expect(query).not.toHaveProperty("size");
   });
 
-  it("shows no Ukuran filter on the RM list (BR27)", () => {
+  it("shows no Ukuran filter in the RM filter dialog (BR27)", () => {
     renderRm();
 
-    expect(screen.queryByRole("combobox", { name: "Ukuran" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+
+    expect(within(screen.getByRole("dialog")).queryByRole("combobox", { name: "Ukuran" })).toBeNull();
   });
 });
 
@@ -369,16 +373,21 @@ describe("Supplier column, filter, and search of the RM list (BR12, AC22, AC23)"
   it("has no Rencanakan Pembelian column or filter, because the setting is FG only (BR11)", () => {
     renderRm();
 
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+
     expect(screen.queryByRole("columnheader", { name: "Rencanakan Pembelian" })).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "Rencanakan Pembelian" })).toBeNull();
+    expect(within(screen.getByRole("dialog")).queryByRole("combobox", { name: "Rencanakan Pembelian" })).toBeNull();
   });
 
-  it("writes the supplier filter to the URL when a supplier is picked", async () => {
+  it("writes the supplier filter to the URL on Terapkan when a supplier is picked", async () => {
     renderRm();
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Supplier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Supplier" }));
     fireEvent.click(await screen.findByRole("option", { name: /Aroma Prima/ }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Terapkan" }));
 
+    expect(state.navigate).toHaveBeenCalledTimes(1);
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({ view: "main", page: 2 })).toEqual({ view: "main", page: 1, supplier_slug: "aroma-prima" });
   });

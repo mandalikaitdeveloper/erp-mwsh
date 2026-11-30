@@ -1,14 +1,16 @@
 import {
+  QueryItemIssuanceImportTemplateSchema,
   RequestExecuteItemIssuanceImportSchema,
   ResponseEnqueueItemIssuanceImportSchema,
   ResponseItemIssuanceImportPreviewSchema,
   ResponseItemIssuanceImportStatusSchema,
+  type QueryItemIssuanceImportTemplateDTO,
   type RequestPreviewItemIssuanceImportDTO,
   type ResponseEnqueueItemIssuanceImportDTO,
   type ResponseItemIssuanceImportPreviewDTO,
   type ResponseItemIssuanceImportStatusDTO,
 } from "@erp/shared/item/issuance/import/import.schema";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { ItemIssuanceType } from "../issuance.service";
 
 // `/api/app/item/issuance/{type}/import/...` (docs/modules/item/issuance/api.md → CSV and import format).
@@ -43,3 +45,7 @@ export const execute = async (type: ItemIssuanceType, importId: string): Promise
 
 export const getStatus = async (type: ItemIssuanceType, importId: string): Promise<ResponseItemIssuanceImportStatusDTO> =>
   ResponseItemIssuanceImportStatusSchema.parse(await apiFetch<unknown>(`${base(type)}/status/${importId}`));
+
+// The client saves the CSV under a name built from constants (import-view.ts → issuanceImportTemplateFileName). The server sends the same name in Content-Disposition.
+export const template = (type: ItemIssuanceType, mode: QueryItemIssuanceImportTemplateDTO["mode"]): Promise<Blob> =>
+  apiFetchBlob(`${base(type)}/template`, { searchParams: QueryItemIssuanceImportTemplateSchema.parse({ mode }) });

@@ -8,13 +8,22 @@ import { ItemSupplierLeadTimeSchema, ItemSupplierMinBuySchema } from "../item-su
 // One column set per type for the template, the import, and the export (BR11).
 export const ITEM_CSV_COLUMNS = {
   FG: [
-    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION",
+    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS",
     "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
   ],
   RM: [
-    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION",
+    "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS",
     "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
   ],
+} as const;
+
+// BR7: an old file may still hold these headers. The import accepts them and never reads their cells.
+export const ITEM_CSV_IGNORED_COLUMNS = ["DESCRIPTION"] as const;
+
+// BR5: SKU, NAME, CATEGORY, and UNIT, plus the columns that have no default (FG: SIZE and GENDER).
+export const ITEM_CSV_REQUIRED_COLUMNS = {
+  FG: ["SKU", "NAME", "CATEGORY", "UNIT", "SIZE", "GENDER"],
+  RM: ["SKU", "NAME", "CATEGORY", "UNIT"],
 } as const;
 
 // Reversible marker for a text cell that a spreadsheet would run as a formula (BR11, AB4). The export
@@ -58,7 +67,6 @@ const commonColumns = {
   UNIT: z.string().trim().min(1, "UNIT wajib diisi").max(100),
   STATUS: upperEnum(ITEM_STATUS, "ACTIVE"),
   OTHERS: importBool,
-  DESCRIPTION: csvText.pipe(z.string().max(2000)).optional().transform((value) => (value === "" ? undefined : value)),
 };
 
 // S2B purchase columns (BR1). Every one is optional: a blank cell gives no value, so a slice 1 file imports as before.

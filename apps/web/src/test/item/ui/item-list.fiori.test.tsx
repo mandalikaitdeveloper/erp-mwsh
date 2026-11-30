@@ -176,15 +176,18 @@ describe("DS-G04 row menu", () => {
 });
 
 describe("DS-B06 Sampah view", () => {
-  it("hides Tambah, Ekspor, Kolom, Lainnya and the routine reload", () => {
+  it("hides Tambah, CSV, Print PDF, Kolom, Lainnya, Aksi and the routine reload", () => {
     state.search = { view: "trash" };
     renderFg();
 
     expect(screen.queryByRole("button", { name: "Tambah" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Tambah" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Ekspor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "CSV semua hasil filter" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Print PDF semua hasil filter" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Kolom" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lainnya" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Muat Ulang/ })).toBeNull();
   });
 
@@ -272,29 +275,29 @@ describe("B05 clear-search control", () => {
   });
 });
 
-describe("B02 Ekspor menu groups", () => {
-  it("keeps Pilih Kolom outside the Baris Terpilih and Semua Hasil Filter groups", () => {
+describe("BR3 and BR5 report buttons without a column picker", () => {
+  it("shows direct CSV and Print PDF buttons, no Ekspor popover, and no Pilih Kolom group", () => {
     renderFg();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-
-    expect(screen.queryByRole("group", { name: "Baris Terpilih" })).toBeNull();
-    const allGroup = screen.getByRole("group", { name: "Semua Hasil Filter" });
-    expect(within(allGroup).getByRole("button", { name: "CSV" })).toBeTruthy();
-    expect(within(allGroup).getByRole("button", { name: "Cetak" })).toBeTruthy();
-    expect(within(allGroup).queryByRole("group", { name: "Pilih Kolom" })).toBeNull();
-    expect(screen.getByRole("group", { name: "Pilih Kolom" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "CSV semua hasil filter" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Print PDF semua hasil filter" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Pilih Kolom" })).toBeNull();
   });
+});
 
-  it("shows the Baris Terpilih group with CSV and Cetak only with a selection", () => {
+describe("BR4 selected-row reports in the toolbar, none in the Aksi menu", () => {
+  it("shows the selected-row reports as CSV (1) and Print PDF (1) and no report item in Aksi", async () => {
     renderFg();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
 
-    const selectedGroup = screen.getByRole("group", { name: "Baris Terpilih" });
-    expect(within(selectedGroup).getByRole("button", { name: "CSV" })).toBeTruthy();
-    expect(within(selectedGroup).getByRole("button", { name: "Cetak" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" }).textContent?.trim()).toBe("CSV (1) baris terpilih");
+    expect(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }).textContent?.trim()).toBe("Print PDF (1) baris terpilih");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent?.trim())).not.toContain("CSV Terpilih");
+    expect(items.map((item) => item.textContent?.trim())).not.toContain("Print PDF Terpilih");
   });
 });
 

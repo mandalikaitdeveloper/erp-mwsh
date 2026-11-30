@@ -2,6 +2,8 @@
 
 Two screen sets with the flow of the current issuance screens (BR10): one for FG items, one for RM items. They are one component set with a type parameter. Labels below name the FG text first, the RM text second. Requirements: [README.md](README.md).
 
+> **Update 2026-11-30 ([ui-revisions](../ui-revisions/ui.md)):** "Catat" is a side panel over the list and the rekap (`?panel=catat&catat_item_id&catat_year&catat_month`); the `/catat` page is gone. The toolbar shows "CSV" (import format) and "Print PDF" (visible columns, no "Pilih Kolom"). "Unduh Template" downloads the server CSV with every eligible SKU. Where this file says otherwise, the ui-revisions file wins.
+
 Task: issuance staff enter, import, lock, and check the monthly quantity per channel of each item, once a month after the period closes; planners read the totals.
 
 ## Screen flow

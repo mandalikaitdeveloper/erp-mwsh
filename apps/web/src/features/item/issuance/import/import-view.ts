@@ -1,9 +1,10 @@
 import {
-  ITEM_ISSUANCE_IMPORT_HEADERS,
+  type QueryItemIssuanceImportTemplateDTO,
   type ResponseItemIssuanceImportPreviewDTO,
   type ResponseItemIssuanceImportPreviewRowDTO,
   type ResponseItemIssuanceImportStatusDTO,
 } from "@erp/shared/item/issuance/import/import.schema";
+import type { ItemIssuanceType } from "@/features/item/issuance/issuance.service";
 
 /** The "Hasil" text of a preview row (api.md → CSV and import format). */
 export const ISSUANCE_IMPORT_RESULT_LABEL: Record<ResponseItemIssuanceImportPreviewRowDTO["result"], string> = {
@@ -13,13 +14,14 @@ export const ISSUANCE_IMPORT_RESULT_LABEL: Record<ResponseItemIssuanceImportPrev
   error: "Eror",
 };
 
-/** Single: `SKU,QTY`. Multi: `SKU` plus the codes of the active channels (ui.md → Unduh Template). Header row only. */
-export function buildIssuanceImportTemplateCsv(channelCodes: readonly string[] | null): string {
-  const columns = channelCodes === null
-    ? [ITEM_ISSUANCE_IMPORT_HEADERS.sku, ITEM_ISSUANCE_IMPORT_HEADERS.qty]
-    : [ITEM_ISSUANCE_IMPORT_HEADERS.sku, ...channelCodes];
-  return `${columns.join(",")}\n`;
-}
+const TEMPLATE_MODE_NAME: Record<QueryItemIssuanceImportTemplateDTO["mode"], string> = {
+  single: "satu-channel",
+  multi: "semua-channel",
+};
+
+/** The file name of an "Unduh Template" download. The client sets it from constants; the server sends the same name in Content-Disposition (api.md → template). */
+export const issuanceImportTemplateFileName = (type: ItemIssuanceType, mode: QueryItemIssuanceImportTemplateDTO["mode"]): string =>
+  `template-import-issuance-${type}-${TEMPLATE_MODE_NAME[mode]}.csv`;
 
 /** The first line of CSV text, without its line break. */
 export const firstCsvLine = (text: string): string => text.split(/\r?\n/, 1)[0] ?? "";

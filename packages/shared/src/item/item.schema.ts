@@ -12,13 +12,18 @@ export const ITEM_SORT_KEYS = ["sku", "name", "category", "status", "updated_at"
 // N7, N8, BR6: the report keys split by type. Order = the import column order (BR11).
 // S2B BR1, BR10: the purchase keys come after the slice 1 keys; the supplier keys show the preferred row.
 export const ITEM_FG_REPORT_COLUMN_KEYS = [
-  "sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description",
+  "sku", "name", "category", "unit", "status", "size", "gender", "is_others",
   "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
 ] as const;
 export const ITEM_RM_REPORT_COLUMN_KEYS = [
-  "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
+  "sku", "name", "category", "unit", "status", "min_stock", "is_others",
   "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
 ] as const;
+// BR5: the report keys of `ITEM_CSV_REQUIRED_COLUMNS` (`import/import.schema.ts`). A report always holds them.
+export const ITEM_REQUIRED_REPORT_COLUMN_KEYS = {
+  FG: ["sku", "name", "category", "unit", "size", "gender"],
+  RM: ["sku", "name", "category", "unit"],
+} as const;
 
 // BR4: required, at most 100 characters, trimmed, no spreadsheet formula prefix.
 // The guard runs before and after the trim: trim alone would hide a leading tab or CR.

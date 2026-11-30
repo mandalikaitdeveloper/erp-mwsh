@@ -2,13 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssuanceImportPage } from "@/features/item/issuance/import/components/issuance-import-page";
-import { readFileHead } from "@/features/item/issuance/import/import-view";
 import {
   useActionItemIssuanceImport, useItemIssuanceImportPreview, useItemIssuanceImportStatus,
 } from "@/features/item/issuance/import/use.import";
 import { useIssuanceImportSearch } from "@/features/item/issuance/import/use.import-search";
 import { ApiClientError } from "@/lib/api";
-import { downloadBlob } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { mutationStub } from "../../fixtures";
 import { IMPORT_ID, previewOf, statusOf } from "../import/fixtures";
@@ -27,10 +25,9 @@ vi.mock("@/features/item/issuance/import/use.import-search", () => ({ useIssuanc
 vi.mock("@/features/item/issuance/use.issuance", () => ({
   useItemIssuanceActiveChannels: () => ({ options: [{ value: "SHOPEE", label: "Shopee" }, { value: "TOKOPEDIA", label: "Tokopedia" }] }),
 }));
-vi.mock("@/lib/utils", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/utils")>()), downloadBlob: vi.fn() }));
-
 const previewMutate = vi.fn();
 const executeMutate = vi.fn();
+const templateMutate = vi.fn();
 const setImportId = vi.fn();
 
 const csv = (text: string) => new File([text], "issuance.csv", { type: "text/csv" });
@@ -65,6 +62,7 @@ beforeEach(() => {
   vi.mocked(useActionItemIssuanceImport).mockReturnValue({
     preview: mutationStub(previewMutate),
     execute: mutationStub(executeMutate),
+    template: { mutate: templateMutate, isPending: false },
   } as unknown as ReturnType<typeof useActionItemIssuanceImport>);
   // The status query stays idle until an import id is set (skipToken in the real query).
   vi.mocked(useItemIssuanceImportStatus).mockImplementation((_type, importId) => ({
@@ -289,24 +287,26 @@ describe("a new file while a preview shows (FU04)", () => {
   });
 });
 
-describe("templates (BR8)", () => {
-  async function download(name: string) {
+describe("templates (BR8, BR13)", () => {
+  async function pickTemplate(name: string) {
     fireEvent.keyDown(screen.getByRole("button", { name: "Unduh Template" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name }));
-    const [blob, filename] = vi.mocked(downloadBlob).mock.calls[0];
-    return { text: await readFileHead(blob as File), filename };
   }
 
-  it("Template Satu Channel is SKU,QTY", async () => {
+  it("Template Satu Channel asks the template action for mode single", async () => {
     render(<IssuanceImportPage type="fg" />);
 
-    expect(await download("Template Satu Channel")).toEqual({ text: "SKU,QTY\n", filename: "template-import-issuance-fg-satu-channel.csv" });
+    await pickTemplate("Template Satu Channel");
+
+    expect(templateMutate.mock.calls).toEqual([["single"]]);
   });
 
-  it("Template Semua Channel is SKU plus every active channel code", async () => {
+  it("Template Semua Channel asks the template action for mode multi", async () => {
     render(<IssuanceImportPage type="rm" />);
 
-    expect(await download("Template Semua Channel")).toEqual({ text: "SKU,SHOPEE,TOKOPEDIA\n", filename: "template-import-issuance-rm-semua-channel.csv" });
+    await pickTemplate("Template Semua Channel");
+
+    expect(templateMutate.mock.calls).toEqual([["multi"]]);
   });
 });
 

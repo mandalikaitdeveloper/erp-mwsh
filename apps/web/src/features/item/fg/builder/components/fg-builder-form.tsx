@@ -188,7 +188,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   return (
     <>
       <FgBuilderPanelShell title={title} onRequestClose={closePanel}>
-        <Form methods={form} onSubmit={form.handleSubmit((values) => save(values, false), onInvalid)} className="flex min-h-0 flex-1 flex-col">
+        <Form methods={form} noValidate onSubmit={form.handleSubmit((values) => save(values, false), onInvalid)} className="flex min-h-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4">
             {uncertain && (
               <MutationOutcomeNotice

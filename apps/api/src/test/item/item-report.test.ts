@@ -127,8 +127,8 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         // S2B: the purchase cells are blank for an item without supplier rows; FG adds PLAN PURCHASE (FALSE here).
         expect(data[0]).toEqual(
             type === "FG"
-                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "", "FALSE", "", "", "", "", "", ""]
-                : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", "", "", "", "", "", "", ""],
+                ? [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Parfum`, UNIT, "ACTIVE", String(SIZE), "WOMEN", "FALSE", "FALSE", "", "", "", "", "", ""]
+                : [`${PREFIX}A`, `${PREFIX}Item ${PREFIX}A`, `${PREFIX}Botol`, UNIT, "ACTIVE", "2.5", "TRUE", "", "", "", "", "", ""],
         );
         expect(rows.some((row) => row[0] === `${PREFIX}OTHER`)).toBe(false);
     });
@@ -145,7 +145,7 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         expect(rows.slice(1).every((row) => !/^[=+\-@\t\r]/.test(row[1]!))).toBe(true);
     });
 
-    test("BR11 round trip: a name, category, and description with a formula prefix come back unchanged", async () => {
+    test("BR11 round trip: a name and a category with a formula prefix come back unchanged", async () => {
         const created =
             type === "FG"
                 ? await createItem({ type: "FG", data: { sku: `${PREFIX}RT`, name: "=SUM(A1)", category: "@cat", unit: UNIT, size: SIZE, gender: "MEN", description: "-note" } }, "seed@test.local")
@@ -156,7 +156,20 @@ describe.each(["FG", "RM"] as const)("%s item report CSV", (type) => {
         expect(rows).toHaveLength(2);
         const schema = type === "FG" ? ItemImportFgRowSchema : ItemImportRmRowSchema;
         const parsed = schema.parse(Object.fromEntries(columns.map((column, index) => [column, rows[1]![index]!])));
-        expect(parsed).toMatchObject({ SKU: created.sku, NAME: "=SUM(A1)", CATEGORY: "@cat", DESCRIPTION: "-note" });
+        expect(parsed).toMatchObject({ SKU: created.sku, NAME: "=SUM(A1)", CATEGORY: "@cat" });
+    });
+
+    test("AC20: the file has no DESCRIPTION column and holds no stored description, and a body with `description` answers 422 (validator status)", async () => {
+        await seed(type, `${PREFIX}D1`);
+        await prisma.item.update({ where: { sku: `${PREFIX}D1` }, data: { description: "Botol kaca" } });
+
+        const { text, rows } = await readCsv(await post(type, { scope: "ALL", query: { search: `${PREFIX}D1` } }));
+
+        expect(rows[0]).toEqual([...columns]);
+        expect(rows[0]).not.toContain("DESCRIPTION");
+        expect(text).not.toContain("Botol kaca");
+        const refused = await post(type, { scope: "ALL", columns: ["sku", "description"] });
+        expect(refused.status).toBe(422);
     });
 
     test("ALL applies the list filters: view and search", async () => {
@@ -302,6 +315,18 @@ describe.each(["FG", "RM"] as const)("%s item report print", (type) => {
         expect(logs).toHaveLength(1);
         expect(logs[0]!).toMatchObject({ activity: "CREATE", description: `Report ${key} item: print, scope=SELECTED, columns=2` });
         expect(logs[0]!.description).not.toContain(PREFIX);
+    });
+
+    test("AC20: the print has no description column and no stored description, and a body with `description` answers 422 (validator status)", async () => {
+        await seed(type, `${PREFIX}P-D1`);
+        await prisma.item.update({ where: { sku: `${PREFIX}P-D1` }, data: { description: "Botol kaca" } });
+
+        const response = await printPost(type, { scope: "ALL", query: { search: `${PREFIX}P-D1` } });
+
+        const report = await dataOf(response);
+        expect(report.columns.map((column) => column.key)).not.toContain("description");
+        expect(JSON.stringify(report)).not.toContain("Botol kaca");
+        expect((await printPost(type, { scope: "ALL", columns: ["sku", "description"] })).status).toBe(422);
     });
 
     test("ALL prints the import columns of the type by default, with the list filters, and writes the print log text", async () => {

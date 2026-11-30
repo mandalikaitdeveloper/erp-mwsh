@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildIssuanceImportTemplateCsv, firstCsvLine, importExecutableCount, importFileHeaders, importProgressPercent,
-  importResultMessage, ISSUANCE_IMPORT_RESULT_LABEL,
+  firstCsvLine, importExecutableCount, importFileHeaders, importProgressPercent,
+  importResultMessage, ISSUANCE_IMPORT_RESULT_LABEL, issuanceImportTemplateFileName,
 } from "@/features/item/issuance/import/import-view";
 import { previewOf, statusOf } from "./fixtures";
 
-describe("issuance import templates (BR8)", () => {
-  it("the single-channel template is SKU,QTY", () => {
-    expect(buildIssuanceImportTemplateCsv(null)).toBe("SKU,QTY\n");
+describe("issuance import template file names (BR13)", () => {
+  it("names the single-channel template with the server name of its type", () => {
+    expect(issuanceImportTemplateFileName("fg", "single")).toBe("template-import-issuance-fg-satu-channel.csv");
   });
 
-  it("the all-channel template is SKU plus every channel code in the given order", () => {
-    expect(buildIssuanceImportTemplateCsv(["ALL", "ONLINE", "SHOPEE"])).toBe("SKU,ALL,ONLINE,SHOPEE\n");
+  it("names the all-channel template of rm with the server name", () => {
+    expect(issuanceImportTemplateFileName("rm", "multi")).toBe("template-import-issuance-rm-semua-channel.csv");
   });
 });
 

@@ -7,16 +7,30 @@ import {
 } from "@/features/item/import/import-view";
 
 describe("buildItemImportTemplateCsv (AC14)", () => {
-  it("writes the FG header row with the purchase columns after DESCRIPTION (BR1)", () => {
+  it("writes the FG header row with the purchase columns after OTHERS (BR1, BR7)", () => {
     expect(buildItemImportTemplateCsv("fg")).toBe(
-      "SKU,NAME,CATEGORY,UNIT,STATUS,SIZE,GENDER,OTHERS,DESCRIPTION,PLAN PURCHASE,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME\n",
+      "SKU,NAME,CATEGORY,UNIT,STATUS,SIZE,GENDER,OTHERS,PLAN PURCHASE,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME\n",
     );
   });
 
-  it("writes the RM header row with MIN STOCK, no SIZE or GENDER, and the purchase columns without PLAN PURCHASE (BR1)", () => {
+  it("writes the RM header row with MIN STOCK, no SIZE or GENDER, and the purchase columns without PLAN PURCHASE (BR1, BR7)", () => {
     expect(buildItemImportTemplateCsv("rm")).toBe(
-      "SKU,NAME,CATEGORY,UNIT,STATUS,MIN STOCK,OTHERS,DESCRIPTION,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME\n",
+      "SKU,NAME,CATEGORY,UNIT,STATUS,MIN STOCK,OTHERS,SUPPLIER,SUPPLIER NAME,PRICE,CURRENCY,MOQ,LEAD TIME\n",
     );
+  });
+});
+
+describe("buildItemImportTemplateCsv (AC18, BR7)", () => {
+  it("AC18 writes an RM header with no DESCRIPTION column", () => {
+    const header = buildItemImportTemplateCsv("rm").split("\n")[0]?.split(",") ?? [];
+
+    expect(header).not.toContain("DESCRIPTION");
+  });
+
+  it("AC18 writes an FG header with no DESCRIPTION column", () => {
+    const header = buildItemImportTemplateCsv("fg").split("\n")[0]?.split(",") ?? [];
+
+    expect(header).not.toContain("DESCRIPTION");
   });
 });
 

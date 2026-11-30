@@ -5,6 +5,8 @@ Route: `apps/web/src/app/(application)/forecast/sales-analytics.tsx`. QA report 
 AC): `docs/qa/<YYYY-MM-DD>-forecast-sales-analytics.md`. Endpoints: [api.md](api.md). Rules:
 [README.md](README.md).
 
+> **Update 2026-11-30 ([item ui-revisions](../../item/ui-revisions/ui.md)):** the shared table toolbar shows "CSV" and "Print PDF" as direct buttons for the filtered rows; "CSV Terpilih" sits in the "Aksi" menu with selected rows. The report logic is unchanged.
+
 ## Screen flow
 
 ```mermaid
