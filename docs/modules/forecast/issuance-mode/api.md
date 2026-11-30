@@ -42,6 +42,12 @@ Eligible RM in both modes: `deleted_at IS NULL`. `is_others` never filters.
 | `GET /api/app/forecast/rm/export` | both modes unchanged: legacy row-per-month CSV (no usage column) and `export_mode=table` (column `sales-history` = `actual_sales` total, `rm-planning.report.shared.ts:145-151`) | `forecast:rm:read` | export button | BR10 |
 | RM run (`POST /api/app/forecast/rm/run` → 202, `GET /api/app/forecast/rm/run/:jobId` → 200; `rm-forecast.route.ts:62`, `run.route.ts:23-27`, web `rm.service.ts:93-94`) | request and status contract unchanged. Global run: an RM with anchor usage 0 (an excluded Others RM in active mode included) is listed in `result.skipped_rms`. Targeted run of such an RM: 202, then the status answers 200 with `state: "failed"` and the existing generic `error` (the service throws `BadRequestError` at `rm-forecast.run.shared.ts:304`; a missing RM keeps its `NotFoundError`) | `forecast:rm:run` | Run dialog (inactive mode only) | BR9, BR11, BR13 |
 
+## RBAC
+
+| Method and path | Change | Permission | Consumer | Rules |
+|---|---|---|---|---|
+| Role permission update (`role.route.ts:20-27`) | request and response unchanged; while RM Issuance is off the server keeps the role's current `inventory:rm-issuance:*` keys and ignores submitted ones (flow.md → Role editor) | `system:role:manage` | role editor `PermissionsDialog` | BR4 |
+
 ## Error cases
 
 | Code | Status | When |
