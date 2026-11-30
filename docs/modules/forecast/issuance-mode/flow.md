@@ -37,10 +37,11 @@ Callers (each one stops choosing a source by `is_others`):
 | List and detail history `fetchSalesHistory` (`rm-forecast.read.shared.ts:257-268`, `:528`, `:747`) | same split | `resolveRmUsageMap`, parts kept for the tooltip |
 | Safety average `fetchRmAvgSales` (`rm-forecast.read.shared.ts:281`) | same split | `resolveRmUsageMap` |
 | Default demand order, scope list `LATEST_DEMAND_JOIN` (`rm-planning.scope.shared.ts:145-171`, used only without a sort and outside FP_IMPORT, FP_LOCAL, TESTER, `:285`) | latest FG month + latest RM month, Others only | one reference month; inactive: both parts summed per RM; active: BOM only; one row per `rm_id` |
-| Demand order, `is_others=true` list and report (`rm-forecast.read.shared.ts:386-396`, `:419-472`) | latest RM issuance month; it applies whenever that month exists, also with `sortBy=code` | precedence unchanged (demand first, also with `sortBy=code`); only the demand value changes: the reference month and the mode usage |
+| Order of the `is_others=true` list and report (`rm-forecast.read.shared.ts:386-396`, `:419-503`) | `sortBy=need_produce` → by `need_produce`; else, when any RM issuance month exists → demand of the latest month, also with `sortBy=code`; else → barcode or `updated_at` fallback | the same three steps; step 2 uses the reference month and the mode usage, and applies when the reference month has usage for any listed RM; step 3 is unchanged |
 
-Reference month of a default demand order: the month before the read period (the run anchor).
-An RM with no usage in that month sorts after the others, by `rm.id`. No other month fills it.
+Reference month of a demand order: the month before the read period (the run anchor). In the
+scope list, an RM with no usage in that month sorts after the others, by `rm.id`. No other month
+fills it.
 Unchanged: the accepted sorts `code` and `need_produce` (`rm-forecast.schema.ts:39`; `updated_at`
 is an internal fallback, not a sort a client can send), the Others precedence above, and the
 name or anchor-first order of the FP_IMPORT, FP_LOCAL, and TESTER groups
@@ -51,7 +52,8 @@ name or anchor-first order of the FP_IMPORT, FP_LOCAL, and TESTER groups
 The RM run reads `fg_forecast_active` once, before it selects the RM. That one value decides
 the usage source, the Others scope, the accuracy metric (MAE or MAPE), and the persisted run safety stock. The persisted rule is
 unchanged: while active, `rm_safety_stocks.safety_stock_quantity` = Z × MAE × lead-time factor,
-and `safety_stock_ratio` = quantity ÷ M1 forecast × 100 when M1 > 0, else 0
+and `safety_stock_ratio` = quantity ÷ the rounded M1 `base_forecast` × 100 when it is > 0, else 0;
+both use the unrounded MAE and are rounded to 2 decimals only when stored (`schema.prisma:2489`, `:2515`)
 (`forecast.formula.utils.ts:32-36`, `:47-53`); while inactive both are stored as 0 (`rm-forecast.run.shared.ts:160-162`, `:429-431`,
 `:507-508`). The read-side safety of BR9 (window average) is a separate value. Settings changed
 during the run apply to the next run.

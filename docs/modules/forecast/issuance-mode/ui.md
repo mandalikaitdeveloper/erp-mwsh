@@ -38,7 +38,7 @@ Floorplans stay as they are (known deviations kept); only the elements below cha
 | `/inventory/issuance/fg` | list report | `inventory:fg-issuance:read` | FG picker without PENDING | planned |
 | `/forecast/rm` | list report (filter row above the table, `features/forecast/rm/components/index.tsx:243-246`) | `forecast:rm:read` | usage tooltip; FormulaHint text | planned |
 | `/forecast/settings` | object page (form sections) | `forecast:read` (save: `forecast:settings`) | refetch the flag after save | planned |
-| Role list + editor (RBAC) | list report; the editor is a sheet over it | any RBAC read key (`role.route.ts:17-18`); save `system:role:manage` | RM Issuance scope hidden while the flag is false; the server keeps the role's RM Issuance keys | planned |
+| Struktur Organisasi (RBAC) | existing org chart (desktop `OrgChartCanvas`, mobile `OrgTreeList`, `org-chart-panel.tsx:87-109`) → position sheet (`role-sheet.tsx`) → `PermissionsDialog` (`role-sheet.tsx:143-149`); known deviation kept: chart, not a DS-F01 floorplan | any RBAC read key (`role.route.ts:17-18`); save `system:role:manage` | RM Issuance scope hidden while the flag is false; the server keeps the role's RM Issuance keys | planned |
 
 The route guard runs first; the info page shows only to a user who passes it.
 
@@ -76,7 +76,7 @@ Floorplan: initial page with one info `Alert`, no table, no toolbar (DS-M01).
 | RM picker | `rm_slug`, `rm_barcode`, `rm_name`, `rm_unit` | search → `GET /api/app/inventory/issuance/rm?search&take=50&sortBy=rm_name&sortOrder=asc` | `inventory:rm-issuance:read` | AC3, AC29 |
 | Periode, channel qty | `year`, `month`, `channels[].channel_code`, `channels[].qty` | Simpan → `PUT /api/app/inventory/issuance/rm` | `inventory:rm-issuance:write` | AC3, AC5, AC6 |
 | Saving | – | existing busy button (DS-M04) | – | – |
-| Save answer lost (network) | error text in the dialog (existing, `bulk-save-dialog.tsx:115-123`) | known deviation kept: no DS-M07 uncertain-outcome state. Resubmitting the same values is safe: the save is an upsert per RM, channel, and month | – | – |
+| Save answer lost (network) | error text in the dialog (existing, `bulk-save-dialog.tsx:115-123`) | known deviation kept: no DS-M07 uncertain-outcome state. A resubmit cannot create a second row (unique key per RM, channel, month); it overwrites the qty again, including a change made by another user meanwhile, and writes another activity log entry | – | – |
 | Save error 409 `RM_ISSUANCE_DISABLED` | toast "RM Issuance nonaktif karena FG Forecast aktif" | set the flag false, close the dialog, show the info page, refetch the flag | – | AC28 |
 
 ### RM Issuance dialog Kunci (flag true)
@@ -126,13 +126,14 @@ Print and CSV keep the total only (BR10).
 |---|---|---|---|---|
 | Scope "Inventory — RM Issuance" | keys `inventory:rm-issuance:*` | hidden while the flag is false; left out of the diff | any RBAC read key | AC13 |
 | Simpan role | visible selection | existing role update; the server keeps the role's current RM Issuance keys while off | `system:role:manage` | AC13, AC38 |
-| Salin dari role | source keys | the copy may include hidden keys; the server ignores them while off | `system:role:manage` | AC30 |
+| Salin dari role | source keys | while the scope is hidden, the copy drops the source's RM Issuance keys and keeps the target's loaded ones; the payload never carries a source RM Issuance key, also when the save happens after the mode turned inactive | `system:role:manage` | AC30 |
 
 ## Known deviations kept
 
 | Rule | Where | Reason |
 |---|---|---|
-| DS-M07 | RM Issuance dialog Catat has no uncertain-outcome state (`bulk-save-dialog.tsx:115-123`) | Existing; this change does not touch the save flow; the save is an idempotent upsert |
+| DS-M07 | RM Issuance dialog Catat has no uncertain-outcome state (`bulk-save-dialog.tsx:115-123`) | Existing; this change does not touch the save flow. One row per RM, channel, and month holds; a resubmit is not free of effects (see Catat) |
+| DS-F01 | Struktur Organisasi is an org chart with a sheet and a dialog | Existing RBAC screen |
 | DS-F01 | RM Issuance import page is wizard-like without the DS-F05 summary step | Existing import page |
 
 ## Permission matrix
