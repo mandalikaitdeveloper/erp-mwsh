@@ -1,6 +1,6 @@
 # Item stock — API
 
-Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d rows stay planned. S7c is out.
+Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d planned. S7c is out.
 
 After the contract lock, the source of truth is `@erp/shared`
 (`packages/shared/src/warehouse/item-stock/`) and the route files in
