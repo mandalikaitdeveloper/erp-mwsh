@@ -436,7 +436,7 @@ describe("AC13 T3: Safety Stock FC (Model) hint", () => {
 const T6_SENTENCES = [
     "Safety Stock RM = Safety Stock FC × resep BOM untuk FG dengan baris M1 Percentage.",
     "Saat FG Forecast aktif, FG Model biasa pada bulan pertama run dengan baris Safety Stock FC memakai bagian safety M1, yaitu Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0.",
-    "Pada bulan lain, FG Model memakai Safety Stock FC.",
+    "Pada bulan lain, FG Model biasa memakai Safety Stock FC.",
     "Kasus lain memakai aturan yang sudah ada.",
 ];
 

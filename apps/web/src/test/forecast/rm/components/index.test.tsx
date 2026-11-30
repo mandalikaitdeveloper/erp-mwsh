@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -107,6 +107,9 @@ function renderList() {
 }
 
 describe("ForecastRmList", () => {
+    // Restores the ResizeObserver stubs even when an assertion fails.
+    afterEach(() => { vi.unstubAllGlobals(); });
+
     test.each([false, true])("shows the Master RM model in Model with FG active = %s (AC2)", async (fgActive) => {
         planningMocks.search = { start_month: 1, start_year: 2026 };
         planningMocks.fgActive = fgActive;
