@@ -207,6 +207,7 @@ Out of scope:
 - Execution T8 (2026-11-30): a report body with `description` is refused with 422 by the existing validator (the API answers 422 for a key of the other type too), not 400. api.md is corrected; BR7 is unchanged.
 - Execution T13 (2026-11-30, ARC): the old FG and RM screens keep their bulk dialogs and selected-row reports as buttons through the toolbar slot `legacySelectedActions`, with the shared label "Cetak / PDF Terpilih". Their dialogs embed their own triggers, and Scope limits old screens to the toolbar layout. Known Deviation in ui.md; BR4 holds for the item, issuance, and sales analytics screens.
 - CODE review r1 (2026-11-30, s03-F1): S18 asks a `count()` check through the existing `assertReportSize` (400), not a cap + 1 read with 422. AB3 now follows S18 and reuses the primitive (DRY); the protection (no file above the cap) is unchanged. Cause: the design did not read the S18 rule row (lesson L355).
+- Live QA (2026-11-30, user): the one-column filter dialog looked poor. The dialog is wider (`sm:max-w-2xl`) and shows the filters in two columns from `md`. BR1 is unchanged.
 - Applied without a question: the issuance CSV keeps its import format (issuance BR11), so BR6 changes only the print; the selection menu of BR4 follows the Forecast selection labels (`report-actions.tsx:15-21`), with "Print PDF" as the user's term.
 
 ## Ready
