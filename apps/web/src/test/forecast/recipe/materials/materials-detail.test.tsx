@@ -4,7 +4,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
 import { MaterialSummary } from "@/features/forecast/recipe/materials/components/material-summary";
 import { MaterialAllocations } from "@/features/forecast/recipe/materials/components/material-allocations";
-import { tabTo } from "../../keyboard";
+import { simulateTabOrderFocus } from "../../keyboard";
 
 class ResizeObserverMock {
     observe() {}
@@ -75,7 +75,7 @@ describe("BOM material decisions", () => {
   it("AC13 T5: the Total kebutuhan hint is in the tab order and states the FORECAST text in full", async () => {
     render(<MaterialSummary data={{ ...fixture, complete: true, safety_source: "FORECAST" }} />);
     const trigger = screen.getByRole("button", { name: "Rumus total kebutuhan" });
-    await tabTo(trigger);
+    await simulateTabOrderFocus(trigger);
     const text = (await screen.findByRole("tooltip")).textContent ?? "";
     expect(text).toBe(
       "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. "
@@ -90,7 +90,7 @@ describe("BOM material decisions", () => {
   it("AC13 T5: the Total kebutuhan hint states the AVG_SALES text in full with the window of 7 months", async () => {
     render(<MaterialSummary data={{ ...fixture, complete: true, safety_source: "AVG_SALES", safety_window_months: 7 }} />);
     const trigger = screen.getByRole("button", { name: "Rumus total kebutuhan" });
-    await tabTo(trigger);
+    await simulateTabOrderFocus(trigger);
     const text = (await screen.findByRole("tooltip")).textContent ?? "";
     expect(text).toBe(
       "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. "

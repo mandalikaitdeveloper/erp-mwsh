@@ -5,7 +5,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tan
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
-import { tabTo } from "../../keyboard";
+import { simulateTabOrderFocus } from "../../keyboard";
 
 class ResizeObserverMock {
     observe() {}
@@ -490,7 +490,7 @@ async function expectSafetyHint(group?: string) {
     permission.adjust = true;
     render(<Table group={group} />);
     const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock" });
-    await tabTo(trigger);
+    await simulateTabOrderFocus(trigger);
     const tooltip = await screen.findByRole("tooltip");
     const text = tooltip.textContent ?? "";
     expect(within(tooltip).getByText("FG Forecast aktif: Kontribusi resep = Σ (safety FG × resep BOM)")).toBeTruthy();

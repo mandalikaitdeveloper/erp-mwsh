@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { simulateTabOrderFocus } from "../../keyboard";
 
 const planningMocks = vi.hoisted(() => ({
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
@@ -230,6 +231,21 @@ describe("ForecastRmList", () => {
         expect(screen.queryByRole("button", { name: /^Ubah kebutuhan/ })).toBeNull();
         expect(screen.queryByLabelText("Horizon Open PO")).toBeNull();
         expect((await screen.findAllByRole("button", { name: /^NEED BUY Forecast/ })).length).toBeGreaterThan(0);
+    });
+    test("AC13 T2: the Safety Stock hint opens through ForecastRmList with FG Forecast active", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.fgActive = true;
+        // The tooltip popper measures itself; jsdom has no ResizeObserver.
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        renderList();
+        await screen.findByText("RM-001");
+        const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock" });
+        await simulateTabOrderFocus(trigger);
+        const text = (await screen.findByRole("tooltip")).textContent ?? "";
+        expect(text).toContain("Aturan ini berlaku saat FG Forecast aktif untuk FG Model biasa");
+        expect(text).toContain("Pada bulan lain, safety FG memakai Safety Stock FC bulan itu.");
+        expect(text).toContain("Nilai berasal dari backend.");
+        await act(async () => { trigger.blur(); });
     });
     test("recommendations follow legacy column order and per-row horizon targets only that RM", async () => {
         planningMocks.search = { group: "FFO" };

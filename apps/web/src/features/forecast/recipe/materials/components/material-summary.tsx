@@ -10,7 +10,7 @@ import { bomSafetySummary } from "../../bom-safety-text";
 
 function FormulaHint({ label, children }: { label: string; children: string }) {
   return <Tooltip>
-    <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label={`Rumus ${label}`} className="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-transparent hover:text-primary"><Info className="size-3.5" aria-hidden /></Button></TooltipTrigger>
+    <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label={`Rumus ${label}`} className="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-transparent hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"><Info className="size-3.5" aria-hidden /></Button></TooltipTrigger>
     <TooltipContent variant="light" className="p-3">{children}</TooltipContent>
   </Tooltip>;
 }

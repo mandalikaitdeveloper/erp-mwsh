@@ -7,7 +7,7 @@ import { getPlanningColumns } from "@/features/forecast/rm/components/planning-c
 import { getForecastRmColumns } from "@/features/forecast/rm/components/columns";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { tabTo } from "../../keyboard";
+import { simulateTabOrderFocus } from "../../keyboard";
 
 class ResizeObserverMock {
     observe() {}
@@ -403,7 +403,7 @@ const T1_SENTENCES = [
 test("AC13 T1: the Master RM Safety Stock hint is in the tab order and states the Model rule in full sentences", async () => {
     render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive /></QueryClientProvider>);
     const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock" });
-    await tabTo(trigger);
+    await simulateTabOrderFocus(trigger);
     const tooltip = await screen.findByRole("tooltip");
     const text = tooltip.textContent ?? "";
     expect(within(tooltip).getByText("Kontribusi resep = Σ (safety FG × resep BOM)")).toBeTruthy();
