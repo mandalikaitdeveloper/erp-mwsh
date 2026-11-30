@@ -7,26 +7,48 @@ for the M1 period (the start month and year of the opened period).
 
 | Model (table) | Column | Use |
 |---|---|---|
-| `Forecast` (`forecasts`) | `model_used` | BR1: `MODEL` rows only (not `PERCENTAGE`) |
+| `Forecast` (`forecasts`) | `model_used` | BR1: a Model row has a value other than `PERCENTAGE` (`packages/shared/src/enums.ts:33-44`) |
 | `Forecast` (`forecasts`) | `is_actionable` | BR2, BR4: the first month of its run |
 | `Forecast` (`forecasts`) | `base_forecast` | BR2: Base M1 |
 | `Forecast` (`forecasts`) | `final_forecast` | BR3: stored Final M1, formula or planner value |
 | `FGSafetyStock` (`fg_safety_stocks`) | `safety_stock_ratio` | BR2: % sistem |
 | `FGSafetyStock` (`fg_safety_stocks`) | `additional_ratio` | BR2: % manual |
 | `FGSafetyStock` (`fg_safety_stocks`) | `safety_stock_quantity` | BR4: Safety FC when M1 is not the first month of its run |
-| `FinishGood` (`finish_goods`) | `is_others` | BR1: regular FG only |
+| `FinishGood` (`finish_goods`) | `is_others` | BR1: Others FG are out |
 | `ForecastSetting` (`forecast_settings`) | `fg_forecast_active` | BR1: FG Forecast active only |
+
+The `fg_safety_stocks` query stays one batch for all FG of a call (`recipe/recipe-bom.shared.ts:112-118`).
+It selects two more columns.
 
 ## Derived values
 
-The formulas of S, the M1 read, and the safety line are README BR2–BR4. Only S and the M1 read
-stay unrounded. The safety line rounds half up to whole FG units.
+The formulas of S, the M1 read, and the safety line are README BR2–BR4. S and the M1 read stay
+unrounded. The safety line rounds half up to whole FG units. The net months keep the rounding of
+`allocateBomForecast` (`lib/planning/recipe-bom.utils.ts:142-143`), and the recipe conversion keeps
+its own rounding.
 
-A missing `fg_safety_stocks` row gives S = 0 and a safety line of 0. A MODEL run writes one row
-for every month of the run (`internal/forecast.run.shared.ts:595-611`), so a missing row means
-no run, as today.
+## Data states
+
+- A forecast row without an `fg_safety_stocks` row can exist: a run writes safety rows only for the
+  rows it writes (`internal/forecast.run.shared.ts:564-573`, `:595-611`), and a manual edit can meet
+  a row without one (`internal/forecast.mutation.shared.ts:594-616`). Then S = 0 and the safety
+  line is 0 (BR2, BR4).
+- A legacy row can hold a negative Final. The M1 read is then 0, as the allocation already clamps
+  it today (`recipe-bom.shared.ts:148-150`, AC18).
 
 ## Invariants
 
-No new database invariant. The read keeps three numeric invariants, checked by tests (AC8, AB2):
-S ≥ 0, M1 read ≤ stored Final M1, safety line ≥ 0.
+No new database invariant. The read keeps three numeric invariants, checked by tests (AC8, AC18):
+S ≥ 0, 0 ≤ M1 read ≤ max(0, stored Final M1), safety line ≥ 0.
+
+The existing BOM guard answers 400 "Hasil perhitungan BOM melebihi batas angka yang didukung" when
+a converted value exceeds `Number.MAX_SAFE_INTEGER` (`lib/planning/recipe-bom.utils.ts:9`, `:24-25`).
+With the safety line, the guard can now fire for a read that passed before. Example: Base 1,000,
+% sistem 35, % manual 999.99, recipe 999,999,999,999 (AC18). Both inputs pass their schemas
+(`packages/shared/src/forecast/forecast.schema.ts:41`, `packages/shared/src/forecast/recipe/recipe.schema.ts:8-15`).
+
+## Shared comment
+
+`packages/shared/src/forecast/recipe/recipe.schema.ts:58-59` describes `safety_source: FORECAST` as
+"FC Safety of Forecast FG". The comment changes to name the Model case of BR2–BR4. The schema does
+not change.
