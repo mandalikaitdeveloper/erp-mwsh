@@ -177,8 +177,7 @@ describe("tab Per Periode", () => {
     openMenu("Lainnya");
     expect(screen.queryByRole("link", { name: "Import" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Kunci atau Buka Kunci" })).toBeNull();
-    openMenu(/Ekspor/);
-    expect(await screen.findByRole("button", { name: "Cetak" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Print PDF" })[0]).toBeTruthy();
     expect(screen.queryByRole("button", { name: "CSV" })).toBeNull();
   });
 
@@ -265,8 +264,8 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
     fireEvent.click(screen.getByRole("checkbox", { name: label }));
   };
-  const reportOf = (action: "CSV" | "Cetak") => within(screen.getByRole("group", { name: "Semua Hasil Filter" }))
-    .getByRole("button", { name: action });
+  /** The direct report button of the toolbar (BR3). */
+  const reportOf = (action: "CSV" | "Print PDF") => screen.getAllByRole("button", { name: action })[0]!;
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -280,8 +279,7 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     render(<IssuanceListPage type="fg" />);
 
     hideColumn(periodShortLabel({ year: 2026, month: 9 }));
-    fireEvent.click(screen.getAllByRole("button", { name: /Ekspor/ })[0]!);
-    fireEvent.click(reportOf("Cetak"));
+    fireEvent.click(reportOf("Print PDF"));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -295,8 +293,7 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     render(<IssuanceRekapPage type="fg" />);
 
     hideColumn("SHOPEE");
-    fireEvent.click(screen.getAllByRole("button", { name: /Ekspor/ })[0]!);
-    fireEvent.click(reportOf("Cetak"));
+    fireEvent.click(reportOf("Print PDF"));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -310,11 +307,21 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     render(<IssuanceRekapPage type="fg" />);
 
     hideColumn("SHOPEE");
-    fireEvent.click(screen.getAllByRole("button", { name: /Ekspor/ })[0]!);
     fireEvent.click(reportOf("CSV"));
 
     expect(report.exportCsv).toHaveBeenCalledTimes(1);
     expect(report.exportCsv.mock.calls[0]?.[0]?.scope).toBe("ALL");
     expect(report.exportCsv.mock.calls[0]?.[0]?.columns).toBeUndefined();
+  });
+
+  it("AC17 the Aksi menu of a selected row holds CSV Terpilih and Print PDF Terpilih only", async () => {
+    env.search = {};
+    render(<IssuanceListPage type="fg" />);
+
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]!);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["CSV Terpilih", "Print PDF Terpilih"]);
   });
 });

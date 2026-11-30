@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
-import { ChevronDown, Download, Ellipsis, RefreshCw, X } from "lucide-react";
+import { createContext, useContext, useRef, type MutableRefObject, type ReactNode } from "react";
+import { ChevronDown, Ellipsis, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn, formatNumber } from "@/lib/utils";
@@ -11,13 +12,12 @@ interface Props {
     total?: number;
     selectedCount: number;
     columnSettings?: ReactNode;
-    selectedActions?: ReactNode;
-    selectedReports?: ReactNode;
-    allReports: ReactNode;
+    /** The direct "CSV" and "Print PDF" buttons of the caller. They report all rows of the filter (BR3). */
+    reports?: ReactNode;
+    /** The items of the "Aksi" menu: bulk actions, a separator, "CSV Terpilih", "Print PDF Terpilih" (BR4). Falsy hides "Aksi". */
+    selectionMenu?: ReactNode;
     manageData?: ReactNode;
     trashAction?: ReactNode;
-    /** Options that apply to both export scopes, shown after the scope groups. */
-    exportOptions?: ReactNode;
     /** Label of the routine reload. Defaults to "Muat Ulang" with the entity label. */
     reloadLabel?: string;
     showTableTools?: boolean;
@@ -26,12 +26,34 @@ interface Props {
     onRefresh: () => void;
 }
 
+type AfterMenuCloseRef = MutableRefObject<(() => void) | null>;
+
+const AfterMenuCloseContext = createContext<AfterMenuCloseRef | null>(null);
+
+/**
+ * An "Aksi" item that opens a sheet or dialog. The action runs after the menu closes, so the focus
+ * return of the menu does not take focus from the sheet (row-actions pattern).
+ */
+export function ToolbarMenuItem({ afterMenuClose, children }: { afterMenuClose: () => void; children: ReactNode }) {
+    const pending = useContext(AfterMenuCloseContext);
+    return (
+        <DropdownMenuItem onSelect={() => {
+            if (pending) pending.current = afterMenuClose;
+            else afterMenuClose();
+        }}>
+            {children}
+        </DropdownMenuItem>
+    );
+}
+
 export function ListReportToolbar({
-    entityLabel, title, total, selectedCount, columnSettings, selectedActions, selectedReports,
-    allReports, manageData, trashAction, exportOptions, reloadLabel, showTableTools = true, isFetching,
+    entityLabel, title, total, selectedCount, columnSettings, reports, selectionMenu,
+    manageData, trashAction, reloadLabel, showTableTools = true, isFetching,
     onClearSelection, onRefresh,
 }: Props) {
     const reloadText = reloadLabel ?? `Muat Ulang ${entityLabel}`;
+    const pendingAfterClose = useRef<(() => void) | null>(null);
+    const showSelectionMenu = showTableTools && selectedCount > 0 && Boolean(selectionMenu);
     return (
         <div role="group" aria-label={`Toolbar Daftar ${entityLabel}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -56,7 +78,26 @@ export function ListReportToolbar({
                                 </TooltipTrigger>
                                 <TooltipContent>Batalkan pilihan</TooltipContent>
                             </Tooltip>
-                            {selectedActions}
+                            {showSelectionMenu && (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="outline" size="sm" className="gap-1 px-2 sm:px-3">
+                                            Aksi <ChevronDown aria-hidden="true" className="size-3" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
+                                        const action = pendingAfterClose.current;
+                                        if (!action) return;
+                                        event.preventDefault();
+                                        pendingAfterClose.current = null;
+                                        action();
+                                    }}>
+                                        <AfterMenuCloseContext.Provider value={pendingAfterClose}>
+                                            {selectionMenu}
+                                        </AfterMenuCloseContext.Provider>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
                         </>
                     )}
                 </div>
@@ -79,26 +120,7 @@ export function ListReportToolbar({
                             <TooltipContent>Muat ulang {entityLabel.toLowerCase()}</TooltipContent>
                         </Tooltip>
                         {columnSettings}
-                        <Popover>
-                            <PopoverTrigger asChild>
-                                <Button variant="outline" size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3">
-                                    <Download aria-hidden="true" className="hidden sm:block" /> Ekspor <ChevronDown aria-hidden="true" className="size-3" />
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent align="end" aria-label={`Ekspor dan Cetak ${entityLabel}`} className="grid w-64 gap-3 p-3">
-                                {selectedCount > 0 && (
-                                    <div role="group" aria-label="Baris Terpilih" className="grid gap-2 border-b border-border pb-3 [&>div>button]:w-full [&>div>button]:justify-start">
-                                        <p className="text-xs font-semibold text-muted-foreground">Baris Terpilih ({formatNumber(selectedCount)})</p>
-                                        {selectedReports}
-                                    </div>
-                                )}
-                                <div role="group" aria-label="Semua Hasil Filter" className="grid gap-2">
-                                    <p className="text-xs font-semibold text-muted-foreground">Semua Hasil Filter</p>
-                                    {allReports}
-                                </div>
-                                {exportOptions}
-                            </PopoverContent>
-                        </Popover>
+                        {reports}
                         <Popover>
                             <Tooltip>
                                 <TooltipTrigger asChild>

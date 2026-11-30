@@ -99,6 +99,12 @@ function simpanOf(dialog: HTMLElement) {
   return within(dialog).getByRole("button", { name: "Simpan" }) as HTMLButtonElement;
 }
 
+/** Opens the Aksi menu of the selection and clicks one bulk action (BR4). */
+async function chooseSelectionAction(name: string) {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
 beforeAll(() => {
   Element.prototype.hasPointerCapture = () => false;
   Element.prototype.releasePointerCapture = () => undefined;
@@ -140,7 +146,7 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    await chooseSelectionAction("Ubah Status");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
     const combobox = within(dialog).getByRole("combobox", { name: "Status baru" });
 
@@ -156,7 +162,7 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    await chooseSelectionAction("Ubah Status");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
 
     expect(within(dialog).getByText("Perubahan berlaku untuk 2 item.")).toBeTruthy();
@@ -167,7 +173,7 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    await chooseSelectionAction("Ubah Status");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
     await chooseOption(dialog, "Status baru", "Discontinue");
     expect(simpanOf(dialog).disabled).toBe(false);
@@ -184,7 +190,7 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
     selectRows(2);
     expect(screen.getByText("2 terpilih")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    await chooseSelectionAction("Ubah Status");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
     await chooseOption(dialog, "Status baru", "Discontinue");
     fireEvent.click(simpanOf(dialog));
@@ -201,7 +207,7 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    await chooseSelectionAction("Ubah Status");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
 
     expect(within(dialog).getByRole("combobox", { name: "Status baru" }).textContent).toBe("Active");
@@ -224,7 +230,7 @@ describe("DS-O02 mass edit, Ubah Status (AC8)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    await chooseSelectionAction("Ubah Status");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
     await chooseOption(dialog, "Status baru", "Discontinue");
     fireEvent.click(simpanOf(dialog));
@@ -240,7 +246,7 @@ describe("DS-O02 mass edit, Ubah Others (AC24)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    await chooseSelectionAction("Ubah Others");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
 
     expect(within(dialog).getByRole("combobox", { name: "Others" }).textContent).toBe("Pertahankan Nilai");
@@ -251,7 +257,7 @@ describe("DS-O02 mass edit, Ubah Others (AC24)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    await chooseSelectionAction("Ubah Others");
     const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
     await chooseOption(dialog, "Others", "Aktif");
     fireEvent.click(simpanOf(dialog));
@@ -327,20 +333,23 @@ describe("DS-O03 max 500 items per change", () => {
 const REFUSED_TEXT = "Rencanakan Pembelian tidak bisa dimatikan. Produk ini masih punya supplier: GOR-30, GOR-50. Hapus suppliernya dulu.";
 
 describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
-  it("offers the Rencanakan Pembelian action beside Ubah Others for an editor of FG items", () => {
+  it("offers the Rencanakan Pembelian action beside Ubah Others for an editor of FG items", async () => {
     render(<ItemListPage type="fg" />);
     selectRows(1);
 
-    expect(screen.getByRole("button", { name: "Ubah Others" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Rencanakan Pembelian" })).toBeTruthy();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: "Ubah Others" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Rencanakan Pembelian" })).toBeTruthy();
   });
 
-  it("hides the Rencanakan Pembelian action without item:fg:write", () => {
+  it("hides the Rencanakan Pembelian action without item:fg:write", async () => {
     state.permissions = [PERMISSIONS.item.fgRead];
     render(<ItemListPage type="fg" />);
     selectRows(1);
 
-    expect(screen.queryByRole("button", { name: "Rencanakan Pembelian" })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: "CSV Terpilih" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Rencanakan Pembelian" })).toBeNull();
   });
 
   it("opens the panel with Pertahankan Nilai first and preselected for mixed values", async () => {
@@ -348,7 +357,7 @@ describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Rencanakan Pembelian" }));
+    await chooseSelectionAction("Rencanakan Pembelian");
     const dialog = await screen.findByRole("dialog", { name: "Rencanakan Pembelian" });
     expect(within(dialog).getByRole("combobox", { name: "Rencanakan Pembelian" }).textContent).toContain("Pertahankan Nilai");
 
@@ -361,7 +370,7 @@ describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Rencanakan Pembelian" }));
+    await chooseSelectionAction("Rencanakan Pembelian");
     const dialog = await screen.findByRole("dialog", { name: "Rencanakan Pembelian" });
     await chooseOption(dialog, "Rencanakan Pembelian", "Ya");
     fireEvent.click(simpanOf(dialog));
@@ -384,7 +393,7 @@ describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
     render(<ItemListPage type="fg" />);
     selectRows(2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Rencanakan Pembelian" }));
+    await chooseSelectionAction("Rencanakan Pembelian");
     const dialog = await screen.findByRole("dialog", { name: "Rencanakan Pembelian" });
     await chooseOption(dialog, "Rencanakan Pembelian", "Tidak");
     fireEvent.click(simpanOf(dialog));

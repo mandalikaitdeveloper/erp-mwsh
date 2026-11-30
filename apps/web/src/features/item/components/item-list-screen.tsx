@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
+import { Download, Printer } from "lucide-react";
 import {
   type BulkOthersItemDTO, type BulkPlanPurchaseItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
@@ -9,8 +10,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/table/data";
-import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
+import { ListReportToolbar, ToolbarMenuItem } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -215,26 +217,33 @@ export function ItemListScreen({
       showTableTools={!isTrash}
       reloadLabel="Muat Ulang Daftar"
       onClearSelection={selection.clearSelection}
-      selectedActions={canWrite && !isTrash && (
+      reports={(
+        <Can perm={perms.read}>
+          <Button variant="outline" size="sm" disabled={csvDisabled} onClick={exportAll}>
+            <Download aria-hidden="true" /> CSV
+          </Button>
+          <Button variant="outline" size="sm" disabled={printDisabled} onClick={printAll}>
+            <Printer aria-hidden="true" /> Print PDF
+          </Button>
+        </Can>
+      )}
+      selectionMenu={(canWrite || has(perms.read)) && (
         <>
-          <Button size="sm" variant="outline" onClick={() => openStatus(selection.selectedIds)}>Ubah Status</Button>
-          <Button size="sm" variant="outline" onClick={() => openOthers(selection.selectedIds)}>Ubah Others</Button>
-          {bulkPlanPurchase && (
-            <Button size="sm" variant="outline" onClick={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</Button>
+          {canWrite && !isTrash && (
+            <>
+              <ToolbarMenuItem afterMenuClose={() => openStatus(selection.selectedIds)}>Ubah Status</ToolbarMenuItem>
+              <ToolbarMenuItem afterMenuClose={() => openOthers(selection.selectedIds)}>Ubah Others</ToolbarMenuItem>
+              {bulkPlanPurchase && (
+                <ToolbarMenuItem afterMenuClose={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</ToolbarMenuItem>
+              )}
+            </>
           )}
+          {canWrite && has(perms.read) && <DropdownMenuSeparator />}
+          <Can perm={perms.read}>
+            <DropdownMenuItem disabled={csvDisabled} onSelect={exportSelected}>CSV Terpilih</DropdownMenuItem>
+            <DropdownMenuItem disabled={printDisabled} onSelect={printSelected}>Print PDF Terpilih</DropdownMenuItem>
+          </Can>
         </>
-      )}
-      selectedReports={(
-        <Can perm={perms.read}>
-          <Button size="sm" variant="outline" disabled={csvDisabled} onClick={exportSelected}>CSV</Button>
-          <Button size="sm" variant="outline" disabled={printDisabled} onClick={printSelected}>Cetak</Button>
-        </Can>
-      )}
-      allReports={(
-        <Can perm={perms.read}>
-          <Button size="sm" variant="outline" disabled={csvDisabled} onClick={exportAll}>CSV</Button>
-          <Button size="sm" variant="outline" disabled={printDisabled} onClick={printAll}>Cetak</Button>
-        </Can>
       )}
       manageData={has(perms.read) && !isTrash && (
         <Button variant="ghost" size="sm" className="justify-start" asChild>

@@ -90,9 +90,24 @@ function openRowMenu(sku: string) {
   fireEvent.pointerDown(screen.getByRole("button", { name: `Pilih aksi untuk ${sku}` }), { button: 0, ctrlKey: false });
 }
 
-/** The CSV or Cetak action of one export scope in the Ekspor menu. */
-function exportAction(scope: "Semua Hasil Filter" | "Baris Terpilih", name: "CSV" | "Cetak") {
-  return within(screen.getByRole("group", { name: scope })).getByRole("button", { name });
+/** Opens the Aksi menu of the selection with a pointer press, as the Radix menu opens. */
+function openSelectionMenu() {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+}
+
+/** The buttons of the table tools by accessible name, in DOM order (BR3). */
+function toolNames() {
+  return within(screen.getByRole("group", { name: "Alat Tabel" })).getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim());
+}
+
+const THREE_ROW_IDS = [GOR_ID, BTL_ID, "00000000-0000-4000-8000-000000000203"];
+
+/** Selects the first three rows on screen, querying the checkboxes again after each click. */
+function selectThreeRows() {
+  for (let index = 0; index < 3; index += 1) {
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[index]!);
+  }
 }
 
 beforeAll(() => {
@@ -164,7 +179,8 @@ describe("AC8 bulk status (BR7)", () => {
     renderFg();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Status" }));
+    openSelectionMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Status" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Status baru" }));
     fireEvent.click(await screen.findByRole("option", { name: "Discontinue" }));
@@ -398,8 +414,7 @@ describe("export actions (export-csv)", () => {
   it("exports all rows of the filter with scope ALL and the visible columns, no paging fields", () => {
     renderFg();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(exportAction("Semua Hasil Filter", "CSV"));
+    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
@@ -408,12 +423,12 @@ describe("export actions (export-csv)", () => {
     });
   });
 
-  it("exports the selected row with scope SELECTED and the visible columns", () => {
+  it("exports the selected row with scope SELECTED and the visible columns", async () => {
     renderFg();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(exportAction("Baris Terpilih", "CSV"));
+    openSelectionMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "CSV Terpilih" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -427,8 +442,7 @@ describe("export actions (export-csv)", () => {
     renderFg();
 
     hideColumns(["Kategori", "Supplier"]);
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(exportAction("Semua Hasil Filter", "CSV"));
+    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
@@ -443,8 +457,7 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     renderFg();
 
     hideColumns(["Kategori", "Supplier"]);
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(exportAction("Semua Hasil Filter", "Cetak"));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -453,7 +466,7 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     });
   });
 
-  it("prints the 2 selected rows with the visible columns and scope SELECTED", () => {
+  it("prints the 2 selected rows with the visible columns and scope SELECTED", async () => {
     vi.mocked(useFgItems).mockReturnValue(
       queryStub(pageOf([itemRow(), itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" })])) as unknown as ReturnType<typeof useFgItems>,
     );
@@ -462,8 +475,8 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
     // Query again after the first click: the toolbar changes when a row is selected.
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1]);
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(exportAction("Baris Terpilih", "Cetak"));
+    openSelectionMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Print PDF Terpilih" }));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -477,14 +490,66 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     state.search = { search: "GOR" };
     renderFg();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(exportAction("Semua Hasil Filter", "Cetak"));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
       columns: FG_REPORT_COLUMNS,
       query: { ...LIST_QUERY, search: "GOR" },
     });
+  });
+});
+
+describe("list toolbar and selection menu (BR3, BR4, AC7, AC8, AC10, AC12)", () => {
+  it("AC7 shows reload, Kolom, CSV, Print PDF, and Lainnya in that order, and no Ekspor", () => {
+    renderFg();
+
+    expect(toolNames()).toEqual(["Muat Ulang Daftar", "Kolom", "CSV", "Print PDF", "Lainnya"]);
+    expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
+  });
+
+  it("AC8 holds Import in Lainnya and no CSV or print action", async () => {
+    renderFg();
+
+    fireEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+    const menu = await screen.findByRole("dialog", { name: "Aksi Lainnya" });
+
+    expect(within(menu).getByRole("link", { name: "Import" }).getAttribute("href")).toBe("/item/fg/import");
+    expect(within(menu).queryByRole("button", { name: "CSV" })).toBeNull();
+    expect(within(menu).queryByRole("button", { name: "Print PDF" })).toBeNull();
+  });
+
+  it("AC10 lists the bulk actions and the two reports in the Aksi menu of three selected rows", async () => {
+    showFgRows([
+      itemRow(),
+      itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" }),
+      itemRow({ id: THREE_ROW_IDS[2], sku: "GOR-50", name: "GORGEOUS 50ML" }),
+    ]);
+    renderFg();
+
+    selectThreeRows();
+    openSelectionMenu();
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      "Ubah Status", "Ubah Others", "Rencanakan Pembelian", "CSV Terpilih", "Print PDF Terpilih",
+    ]);
+  });
+
+  it("AC12 holds only the two report items in Aksi for a user with item:fg:read", async () => {
+    state.permissions = [PERMISSIONS.item.fgRead];
+    showFgRows([
+      itemRow(),
+      itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" }),
+      itemRow({ id: THREE_ROW_IDS[2], sku: "GOR-50", name: "GORGEOUS 50ML" }),
+    ]);
+    renderFg();
+
+    selectThreeRows();
+    openSelectionMenu();
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["CSV Terpilih", "Print PDF Terpilih"]);
   });
 });
 

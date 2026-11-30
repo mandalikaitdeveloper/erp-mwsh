@@ -2,9 +2,11 @@ import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Download, Printer } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -95,20 +97,24 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
       columnSettings={columnSettings}
       reloadLabel="Muat Ulang Daftar"
       onClearSelection={selection.clearSelection}
-      selectedReports={(
+      reports={(
         <>
           <Can perm={perms.export}>
-            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(selectedScope())}>CSV</Button>
+            <Button variant="outline" size="sm" disabled={report.isPending} onClick={() => void report.exportCsv(allScope)}>
+              <Download aria-hidden="true" /> CSV
+            </Button>
           </Can>
-          <Button size="sm" variant="outline" disabled={printDisabled} onClick={printSelected}>Cetak</Button>
+          <Button variant="outline" size="sm" disabled={printDisabled} onClick={printAll}>
+            <Printer aria-hidden="true" /> Print PDF
+          </Button>
         </>
       )}
-      allReports={(
+      selectionMenu={(
         <>
           <Can perm={perms.export}>
-            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(allScope)}>CSV</Button>
+            <DropdownMenuItem disabled={report.isPending} onSelect={() => void report.exportCsv(selectedScope())}>CSV Terpilih</DropdownMenuItem>
           </Can>
-          <Button size="sm" variant="outline" disabled={printDisabled} onClick={printAll}>Cetak</Button>
+          <DropdownMenuItem disabled={printDisabled} onSelect={printSelected}>Print PDF Terpilih</DropdownMenuItem>
         </>
       )}
       manageData={(has(perms.import) || (canLock && canWrite)) && (

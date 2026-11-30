@@ -142,8 +142,7 @@ describe("print and CSV of the visible columns, RM (BR5, AC15, AC16)", () => {
     vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Semua Hasil Filter" })).getByRole("button", { name: "Cetak" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
 
     expect(rmReport.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -157,8 +156,7 @@ describe("print and CSV of the visible columns, RM (BR5, AC15, AC16)", () => {
     vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Semua Hasil Filter" })).getByRole("button", { name: "CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
 
     expect(rmReport.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
@@ -205,7 +203,8 @@ describe("AC24 bulk Others (BR22)", () => {
     rows.forEach((_row, index) => {
       fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[index]);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Others" }));
     const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Others" }));
     fireEvent.click(await screen.findByRole("option", { name: "Aktif" }));
@@ -219,7 +218,8 @@ describe("AC24 bulk Others (BR22)", () => {
     renderRm();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Others" }));
     const dialog = await screen.findByRole("dialog", { name: "Ubah Others" });
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Others" }));
     fireEvent.click(await screen.findByRole("option", { name: "Nonaktif" }));
