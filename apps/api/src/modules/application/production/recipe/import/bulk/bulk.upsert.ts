@@ -13,7 +13,8 @@ import {
     type LockedItem,
     type RecipeLineReason,
 } from "../../recipe-write.shared.js";
-import { cycleThrough, isOverLineLimit, lineLimitMessage } from "../import-classify.shared.js";
+import { appendLineLimitMessage, cycleThrough, isOverAppendLimit, isOverLineLimit, lineLimitMessage } from "../import-classify.shared.js";
+import { markedGroupIds } from "../import-marker.service.js";
 import type { ProductionRecipeImportJobPayloadDTO, ProductionRecipeImportSnapshotGroupDTO } from "../import.schema.js";
 
 // Writes of one import chunk (docs/modules/production/recipe/flow.md → Import, step 3). One transaction per chunk:
@@ -116,6 +117,19 @@ const refusalsOf = (group: WritableGroup, locked: Map<string, LockedItem>): Issu
     });
 };
 
+// BR19 under the lock: an Append group whose stored lines and file lines exceed the limit is a row error (the file group
+// alone is checked in refusalsOf, F2). Replace drops the stored lines, so it has no total to check.
+const appendLimitOf = (
+    mode: ProductionRecipeImportJobPayloadDTO["mode"],
+    group: WritableGroup,
+    lineCounts: ReadonlyMap<string, number>,
+): Issue[] => {
+    if (mode !== "append" || isOverLineLimit(group)) return [];
+    return isOverAppendLimit(lineCounts.get(group.fg_item_id) ?? 0, group)
+        ? group.row_numbers.map((row) => issueAt(row, appendLineLimitMessage))
+        : [];
+};
+
 const outcomeOf = (mode: ProductionRecipeImportJobPayloadDTO["mode"], existingLines: number): ImportGroupResult["outcome"] => {
     if (existingLines === 0) return "created";
     return mode === "replace" ? "replaced" : "appended";
@@ -165,7 +179,7 @@ const decideGroups = (
     const results: ImportGroupResult[] = [];
     const accepted: WritableGroup[] = [];
     for (const group of groups) {
-        const refusals = refusalsOf(group, locked);
+        const refusals = [...refusalsOf(group, locked), ...appendLimitOf(payload.mode, group, lineCounts)];
         if (refusals.length > 0) {
             results.push(resultOf(group, "skipped", refusals));
             continue;
@@ -228,15 +242,6 @@ const insertLines = async (tx: Tx, accepted: readonly WritableGroup[]): Promise<
             INSERT INTO "production_recipe_lines" (id, recipe_item_id, component_item_id, quantity, use_size_calc, created_at, updated_at)
             VALUES ${Prisma.join(batch)}`);
     }
-};
-
-// F1: the groups of this import that an earlier run already wrote. The marker rows come from the same transaction as the lines.
-const markedGroupIds = async (tx: Tx, importId: string, fgIds: string[]): Promise<Set<string>> => {
-    const rows = await tx.productionRecipeImportGroup.findMany({
-        where: { import_id: importId, fg_item_id: { in: fgIds } },
-        select: { fg_item_id: true },
-    });
-    return new Set(rows.map((row) => row.fg_item_id));
 };
 
 // Writes the accepted groups: Replace deletes their old lines, then the headers, the lines, and one version bump (BR33, no check).

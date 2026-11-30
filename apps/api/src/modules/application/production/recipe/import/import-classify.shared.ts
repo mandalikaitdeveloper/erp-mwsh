@@ -11,6 +11,12 @@ import type { ProductionRecipeImportSnapshotGroupDTO } from "./import.schema.js"
 export const lineLimitMessage = `Resep maksimal ${PRODUCTION_RECIPE_MAX_LINES} bahan`;
 export const isOverLineLimit = (group: { items: readonly unknown[] }): boolean => group.items.length > PRODUCTION_RECIPE_MAX_LINES;
 
+// BR19: Append keeps the stored lines, so the recipe after the import holds both. The worker checks this under the lock,
+// because only the execute knows the mode (the preview does not).
+export const appendLineLimitMessage = `Resep maksimal ${PRODUCTION_RECIPE_MAX_LINES} bahan termasuk bahan yang sudah ada`;
+export const isOverAppendLimit = (existingLines: number, group: { items: readonly unknown[] }): boolean =>
+    existingLines + group.items.length > PRODUCTION_RECIPE_MAX_LINES;
+
 // Pure rules of the recipe import preview (README BR17, BR18, BR29, BR34). This file reads no database:
 // the service reads the items and the stored graph, then calls these functions (flow.md → Import).
 

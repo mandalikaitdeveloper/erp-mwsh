@@ -109,12 +109,18 @@ describe("F1: a retry after a Redis failure does not write a chunk twice", () =>
     });
 
     test("the chunk writes one marker per FG group, in the same transaction as its lines", async () => {
+        // A failed Redis write keeps the markers (a successful job deletes them, see import.markers.test.ts).
         const importId = await queueImport([[GOR, FO, "1", "FALSE"], [MYS, BTL, "2", "TRUE"]], "replace");
-
-        await runWorker(importId);
+        const restore = failFirstGroupsWrite();
+        try {
+            await expect(runWorker(importId)).rejects.toThrow("redis unavailable");
+        } finally {
+            restore();
+        }
 
         const markers = await prisma.productionRecipeImportGroup.findMany({ where: { import_id: importId }, orderBy: { fg_item_id: "asc" } });
         expect(markers.map((marker) => marker.fg_item_id).sort()).toEqual([gor, mys].sort());
+        expect(await linesOf(mys)).toEqual([2]);
     });
 
     test("a marker of another import does not skip the group", async () => {

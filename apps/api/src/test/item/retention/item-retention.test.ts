@@ -302,7 +302,7 @@ describe("item retention: job processor (J03)", () => {
 
         const result = await processItemRetentionJob(fakeJob, NOW);
 
-        expect(result).toEqual({ archived: 1, purged: 1, skipped: false });
+        expect(result).toEqual({ archived: 1, purged: 1, markers_purged: 0, skipped: false });
         expect(await archivedSkus()).toEqual([`${PREFIX}OLD`]);
         expect(await redisClient.get(ITEM_RETENTION_LOCK_KEY)).toBeNull();
         const logs = await prisma.loggingActivity.findMany({ where: { email: "system@system.local", activity: "CLEAN", description: { contains: "Retensi item" } } });
@@ -315,7 +315,7 @@ describe("item retention: job processor (J03)", () => {
 
         const result = await processItemRetentionJob(fakeJob, NOW);
 
-        expect(result).toEqual({ archived: 0, purged: 0, skipped: true });
+        expect(result).toEqual({ archived: 0, purged: 0, markers_purged: 0, skipped: true });
         expect(await archivedSkus()).toEqual([]);
         expect(await redisClient.get(ITEM_RETENTION_LOCK_KEY)).toBe("other-run");
     });
@@ -323,7 +323,7 @@ describe("item retention: job processor (J03)", () => {
     test("an empty run moves nothing and writes no log", async () => {
         const result = await processItemRetentionJob(fakeJob, NOW);
 
-        expect(result).toEqual({ archived: 0, purged: 0, skipped: false });
+        expect(result).toEqual({ archived: 0, purged: 0, markers_purged: 0, skipped: false });
         const logs = await prisma.loggingActivity.count({ where: { email: "system@system.local", description: { contains: "Retensi item" } } });
         expect(logs).toBe(0);
     });

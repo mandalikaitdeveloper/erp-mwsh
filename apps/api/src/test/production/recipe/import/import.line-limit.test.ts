@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../../config/prisma.js";
 import { applyProductionRecipeChunk } from "../../../../modules/application/production/recipe/import/bulk/bulk.upsert.js";
 import { getImportSnapshot } from "../../../../modules/application/production/recipe/import/import-cache.shared.js";
 import { execute, preview } from "../../../../modules/application/production/recipe/import/import.service.js";
 import { productionRecipeImportQueue } from "../../../../modules/application/production/recipe/import/queue/recipe-import.queue.js";
-import { PREFIX, cleanup, seedFg, seedRm, storedLines } from "../recipe.fixture.js";
+import { processProductionRecipeImportJob } from "../../../../modules/application/production/recipe/import/queue/recipe-import.worker.js";
+import { PREFIX, cleanup, seedFg, seedRecipe, seedRm, storedLines } from "../recipe.fixture.js";
 
 // F2 (security review 2026-11-30): a recipe holds at most 100 lines (README S22, the save schema). A file group
 // with more lines is a row error on that group. The execute re-checks it, for a preview made before the check.
@@ -13,6 +15,7 @@ const HEADERS = ["FG SKU", "RM SKU", "QUANTITY", "USE SIZE CALC"];
 const GOR = `${PREFIX}GOR-30`;
 const FO = `${PREFIX}FO-AAA`;
 const MESSAGE = "Resep maksimal 100 bahan";
+const APPEND_MESSAGE = "Resep maksimal 100 bahan termasuk bahan yang sudah ada";
 
 const csv = (rows: string[][]): Buffer =>
     Buffer.from([HEADERS.join(","), ...rows.map((row) => row.join(","))].join("\r\n"), "utf8");
@@ -29,6 +32,53 @@ beforeEach(async () => {
 afterEach(async () => {
     await productionRecipeImportQueue.drain(true);
     await cleanup();
+});
+
+// The worker runs a job the way BullMQ does: the job data is read from the queue, and the processor runs under the lock.
+async function queueAndRun(rows: string[][], mode: "replace" | "append"): Promise<Awaited<ReturnType<typeof processProductionRecipeImportJob>>> {
+    const saved = await preview(csv(rows), ACTOR);
+    await execute(saved.import_id, ACTOR, mode);
+    const job = await productionRecipeImportQueue.getJob(saved.import_id);
+    if (!job) throw new Error("the job is queued");
+    return processProductionRecipeImportJob({ data: job.data, updateProgress: async () => undefined });
+}
+
+const idOf = async (sku: string): Promise<string> =>
+    (await prisma.item.findUniqueOrThrow({ where: { sku }, select: { id: true } })).id;
+
+describe("F2 (b): an Append group counts its existing lines toward the limit", () => {
+    test("Append: 90 existing lines and 11 file lines skip the group with the append message; the lines stay", async () => {
+        const gor = await idOf(GOR);
+        const fo = await idOf(FO);
+        await seedRecipe(gor, Array.from({ length: 90 }, () => ({ component_item_id: fo, quantity: 1 })));
+
+        const result = await queueAndRun(linesOfGroup(11), "append");
+
+        const group = result.groups.find((item) => item.fg_sku === GOR);
+        expect(group?.outcome).toBe("skipped");
+        expect(group?.reasons.some((reason) => reason.message === APPEND_MESSAGE)).toBe(true);
+        expect(await storedLines(gor)).toHaveLength(90);
+    });
+
+    test("Append: 90 existing lines and 10 file lines reach exactly 100 and apply", async () => {
+        const gor = await idOf(GOR);
+        const fo = await idOf(FO);
+        await seedRecipe(gor, Array.from({ length: 90 }, () => ({ component_item_id: fo, quantity: 1 })));
+
+        await queueAndRun(linesOfGroup(10), "append");
+
+        expect(await storedLines(gor)).toHaveLength(100);
+    });
+
+    test("Replace: the same 11 file lines apply, because Replace drops the existing lines", async () => {
+        const gor = await idOf(GOR);
+        const fo = await idOf(FO);
+        await seedRecipe(gor, Array.from({ length: 90 }, () => ({ component_item_id: fo, quantity: 1 })));
+
+        await queueAndRun(linesOfGroup(11), "replace");
+
+        expect(await storedLines(gor)).toHaveLength(11);
+    });
 });
 
 describe("F2: a file group over 100 lines is a row error", () => {

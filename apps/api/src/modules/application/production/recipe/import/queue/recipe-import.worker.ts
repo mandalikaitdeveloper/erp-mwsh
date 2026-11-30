@@ -1,8 +1,10 @@
 import { Job, Worker } from "bullmq";
 import type { ResponseProductionRecipeImportResultDTO } from "@erp/shared/production/recipe/import/import.schema";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
+import { logger } from "../../../../../../lib/logger.js";
 import { applyProductionRecipeChunk, chunkRecipeGroups, isWritableGroup, settledWithoutWrite } from "../bulk/bulk.upsert.js";
 import { extendImportSnapshot, getImportSnapshot } from "../import-cache.shared.js";
+import { deleteImportMarkers } from "../import-marker.service.js";
 import {
     ProductionRecipeImportJobPayloadSchema,
     type ProductionRecipeImportJobPayloadDTO,
@@ -56,8 +58,21 @@ export const processProductionRecipeImportJob = async (job: ProcessorJob): Promi
     if (groups.length !== payload.total_fg) throw new Error("Import belum menyelesaikan seluruh grup FG");
     const result = await getImportResult(payload, snapshot.orphan_errors);
     await saveImportResult(payload, result);
+    await deleteMarkersBestEffort(payload.import_id);
     await job.updateProgress(100);
     return result;
+};
+
+// The result is stored, so the markers are not needed for a retry. A failed delete is logged; the daily purge removes them.
+const deleteMarkersBestEffort = async (importId: string): Promise<void> => {
+    try {
+        await deleteImportMarkers(importId);
+    } catch (error) {
+        logger.warn("Recipe import: gagal menghapus penanda grup setelah sukses", {
+            importId,
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
 };
 
 export const createProductionRecipeImportWorker = (): Worker<ProductionRecipeImportJobPayloadDTO, ResponseProductionRecipeImportResultDTO> =>
