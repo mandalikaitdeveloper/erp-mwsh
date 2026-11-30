@@ -31,6 +31,9 @@ middleware, dan test yang relevan tersedia.
 | Item | Satu barang dengan satu tipe, FG atau RM, di modul `item` (`docs/modules/item/`). Menggantikan master FG dan RM slice demi slice; selama transisi, master FG dan RM lama tetap berjalan. |
 | Tipe item (item type) | FG atau RM; ditetapkan saat item dibuat dan tidak bisa diubah. |
 | SKU | Kode unik satu item, lintas FG dan RM, termasuk item di Sampah; tidak bisa diubah setelah dibuat. Untuk barang yang sudah ada di FG atau RM, SKU = kode FG atau barcode RM lama (kunci pemetaan slice berikutnya). |
+| Produksi (production) | Domain target untuk resep (BOM) dan, kelak, proses produksi. Modul pertamanya `production` dengan menu grup "Produksi" → "Resep (BOM)" (planned, `docs/modules/production/recipe/`). Hanya BOM yang direncanakan; belum ada fitur produksi lain. |
+| Resep (BOM) | Daftar bahan satu item FG dengan kuantitas per baris dan flag "use size calc". Resep item ada di modul `production`; resep FG lama di `forecast/recipe` tetap berjalan selama transisi. |
+| Bahan (komponen resep) | Istilah UI untuk satu baris resep (di kode: component). Bahan adalah item RM, atau item FG yang bisa dibeli (setting "Rencanakan Pembelian" aktif). Kolom CSV-nya `RM SKU`: "bahan dengan peran RM". |
 | Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
 | Transfer Stok | Dokumen pemindahan stok RM atau FG dari satu Warehouse ke Warehouse lain: draft, packing list, siapkan, persetujuan, kirim, terima, selisih (`docs/modules/warehouse/transfer/`). |
 | Dalam Perjalanan | Gudang sistem (`stock_role` `IN_TRANSIT`) yang menampung stok antara Kirim dan Terima; tidak bisa dipilih atau diubah user (ADR 0009). |
@@ -180,7 +183,11 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 ### Target or unverified domains
 
 - Sales dan produksi: belum ada modul application/shared yang memverifikasi
-  capability ini sebagai implemented pada saat dokumen ini ditulis.
+  capability ini sebagai implemented pada saat dokumen ini ditulis. Pengecualian yang
+  direncanakan: Resep (BOM) item akan menjadi fitur pertama domain produksi di modul
+  `production` (slice S3a-1 dari master item, status planned, belum landed;
+  `docs/modules/production/recipe/`). Work order, production order, dan fitur produksi
+  lain belum ada dan belum direncanakan.
 - Batas organisasi/deployment, kepemilikan data, dan isolasi lintas organisasi:
   harus dispesifikasikan dan diimplementasikan secara eksplisit bila diperlukan.
 - Capability lintas domain lain yang belum memiliki module, contract, spec, dan

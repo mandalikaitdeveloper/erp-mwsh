@@ -228,7 +228,7 @@ Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, 
 - [ ] The recipe screen has the layout and columns of the legacy "Resep (BOM)", with a quick edit sheet, infinite scroll, and the material detail page (user, 2026-11-30). "Sales" reads item issuance. Forecast, safety stock, and stock show "belum tersedia" until S8 and S7, and read no old table.
 - [ ] A bought FG item may have a recipe. Turning "Rencanakan Pembelian" off on an FG item that is a component of a live recipe answers 409 on every item write path: the edit (`PUT /item/fg/:id`, also used by the existing FG Builder), the bulk set, and the FG item import.
 - [ ] Decided at discovery: repeated component lines are allowed; every recipe loop is refused; a recipe save sends and increments the FG item `version`; a recipe delete and an import increment it without a check.
-- [ ] Open for ARC at design: the item delete and write paths that must see the recipe lines, production reads of item issuance and suppliers, and the other questions of the requirement document (Open questions for ARC, 2–10).
+- [ ] Open for ARC at design: the item delete and write paths that must see the recipe lines, production reads of item issuance and suppliers, and the other questions of the requirement document (README → Answers of ARC, 2–10; all answered).
 - [ ] Out of S3a-1: the FG Builder step "Resep" (S3a-2).
 
 #### S3a-2 — "Resep" step in the item FG Builder · after S3a-1 merges to `staging`

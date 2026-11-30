@@ -8,7 +8,7 @@ Task: PPIC keep the BOM of each FG item. They create, change, check, import, and
 
 The FG Builder step "Resep" is S3a-2. Its UI is designed when S3a-2 starts, against the merged S3a-1 components. This file does not cover it.
 
-Endpoint paths below are the legacy recipe paths moved under `/api/app/production/recipe`. They are proposals. ARC fixes the paths in `api.md`.
+Endpoint paths below are the paths of `api.md` (ARC, 2026-11-30), under `/api/app/production/recipe`.
 
 ## Screen flow
 
@@ -35,7 +35,7 @@ Entry: the sidebar group "Produksi" shows "Resep (BOM)" with `production:recipe:
 |---|---|---|---|---|
 | `/production/recipe` (`app/(application)/production/recipe/index.tsx`) | List report with the tabs "Sudah Ada Resep" and "Belum Ada Resep" | `production:recipe:read` | Import CSV, Ubah Resep, Buat Resep, Hapus Resep (`production:recipe:write`); CSV, Print PDF (`production:recipe:read`) | planned |
 | `/production/recipe` (edit sheet, component state, no URL key) | Create or change the recipe of one FG item | `production:recipe:read` | Buat, Simpan (`production:recipe:write`) | planned |
-| `/production/recipe/materials/$sku` | Component detail: stock status, component information, allocation to FG items | `production:recipe:read` | none | planned |
+| `/production/recipe/materials/$item_id` | Component detail: stock status, component information, allocation to FG items | `production:recipe:read` | none | planned |
 | `/production/recipe/import` | Import CSV wizard | `production:recipe:write` | Mulai Import (`production:recipe:write`) | planned |
 | `/item/fg`, `/item/rm` (delta, BR26 and BR30) | Messages when a recipe blocks a delete, Clean Trash, or turning "Rencanakan Pembelian" off | existing item keys | existing item keys | planned |
 | Sidebar (`apps/web/src/components/layout/sidebar.config.ts`) | Group "Produksi", relabeled old entry | the keys of each entry | – | planned |
@@ -49,7 +49,7 @@ These decisions come before the Elements tables (L326). "User" marks a decision 
 | List | Task: PPIC find an FG item and keep its recipe. Floorplan: list report. Order: h1 "Resep (BOM)" with one header action "Import CSV" (the page's one primary action, only with write), the line "Periode 11/2026 · Horizon 4 bulan · Riwayat 4 bulan" (legacy; the route adds `start_month`, `start_year`, `horizon` to the URL), tabs, filter row, table | DS-F01, F02, F06, B01 |
 | List | Tabs "Sudah Ada Resep (n)" and "Belum Ada Resep (n)": text only, with the count of each tab (both lists load at route entry, as legacy). The active tab, and the search, filter, and sort of each tab, live in the URL with the prefixes `recipes_` and `missing_` | DS-G01, `list-and-table.md` → Views and tabs |
 | List | Filter row: the search box (live, debounced) and one "Filter" button with the count of active filters. The button opens the dialog "Filter Produk": Kategori, Ukuran, Status FG ("Semua status", "Active", "Discontinue"; NEW_LAUNCHING is never offered), footer "Reset Semua", "Batal", "Terapkan". The dialog edits a draft and writes the URL on "Terapkan". Legacy and the item lists of `feature/item-ui-revisions` do the same; DS-G01 carries an ERP note for it there | DS-G01 (ERP note), O01 |
-| List, tab "Sudah Ada Resep" | **User, Q2 (2026-11-30): keep the legacy combined cell "Produk".** One cell: the FG name on top, bold, upper case; below it small pills: the SKU (monospace), "Discontinue" only for a DISCONTINUE FG, and the unit. The header "Produk" sorts by name. Reason: parity with the legacy BOM screen. This breaks DS-G02 (the identifier must be the first data column). `docs/DESIGN.md` → Known Deviations needs a row for it (Open questions for ARC) | DS-G02 (deviation), G03 |
+| List, tab "Sudah Ada Resep" | **User, Q2 (2026-11-30): keep the legacy combined cell "Produk".** One cell: the FG name on top, bold, upper case; below it small pills: the SKU (monospace), "Discontinue" only for a DISCONTINUE FG, and the unit. The header "Produk" sorts by name. Reason: parity with the legacy BOM screen. This breaks DS-G02 (the identifier must be the first data column). `docs/DESIGN.md` → Known Deviations needs a row for it (README → Answers of ARC, 12: a plan task) | DS-G02 (deviation), G03 |
 | List, tab "Sudah Ada Resep" | Columns after the checkbox: "Produk"; "Materials" (a button "n bahan" with a chevron that expands the row); "Sales" (4 months before the anchor month); "Forecast"; "Safety Stock"; the row menu. Header captions as legacy: "4 bulan terakhir" and "n bulan ke depan" | DS-G03 |
 | List, tab "Belum Ada Resep" | Copy of the legacy tab: SKU (monospace, bold, first data column, sortable), "Nama" (with the pill "Discontinue"), "Satuan", "Baris Bahan" (a pill "Belum Ada Resep"), "Terakhir Update" (sortable), row menu. No expand column and no BOM columns. The legacy header "Kode FG" becomes "SKU" (README BR21) | DS-G02, G03 |
 | List, BOM cells | **User, Q1 (2026-11-30): one label per column.** "Sales" shows the four month pills (history style, "7/26 120"; 0 for a month without rows). "Forecast" and "Safety Stock" show one pill "Belum tersedia" in place of the month pills, because items have no forecast or safety stock yet. When the data exists, the legacy month pills return. An FG item that is not ACTIVE shows the pill "FG tidak memenuhi syarat" in the three BOM columns, as legacy (README BR28) | DS-G06, M01 |
@@ -58,7 +58,7 @@ These decisions come before the Elements tables (L326). "User" marks a decision 
 | List, row actions | One menu "Pilih aksi" (accessible name with the SKU), because a row has three actions (DS-G04). Tab "Sudah Ada Resep": "Ubah Resep", "Print PDF" (this one recipe), separator, "Hapus Resep" (destructive). Tab "Belum Ada Resep": "Buat Resep". Hide what the user cannot use; a user with read only sees "Print PDF" only. Legacy shows icon buttons with `title` text; this removes them (DS-N02) | DS-G04, N02, W04 |
 | List, loading | **User, Q13 (2026-11-30): infinite scroll on both tabs** (mode 2). The footer is `LoadMoreStatus` (`apps/web/src/components/ui/table/load-more-status.tsx`): a sentinel loads the next batch, "Menampilkan N dari total" shows the loaded rows, and "Muat lagi" is the fallback for keyboard users. Batch 50 rows, `maxPages` 20 (1,000 rows). At the cap the footer asks the user to narrow the filter. `page` and `take` are not in the URL; a reload starts at the first rows | FD04, FU04, `list-modes.md` |
 | List, empty states | Four cases per tab, in sentence case: no recipe yet ("Belum ada resep", "Buat resep dari tab Belum Ada Resep atau import CSV.", with "Import CSV" when allowed), no FG without recipe ("Semua produk sudah punya resep"), no result ("Resep tidak ditemukan", "Ubah pencarian atau filter.", "Atur Ulang"), load failed ("Resep tidak dapat dimuat", "Muat Ulang Daftar") | DS-G06, W05 |
-| Edit sheet | **User, Q10 (2026-11-30): a quick edit sheet like the legacy `recipe-dialog.tsx`.** A right `Sheet`, wide (`sm:max-w-3xl`, `lg:max-w-4xl`), one column. It holds line items with add and remove, so it breaks the side-panel test of DS-F04 (no line items). It is a user decision, as the "Catat" panel of `feature/item-ui-revisions`; `docs/DESIGN.md` DS-F04 needs a note (Open questions for ARC). Title "Resep — <nama>" with the SKU below it. Header "Buat Resep" for an FG item without recipe | DS-F04 (deviation), O01 |
+| Edit sheet | **User, Q10 (2026-11-30): a quick edit sheet like the legacy `recipe-dialog.tsx`.** A right `Sheet`, wide (`sm:max-w-3xl`, `lg:max-w-4xl`), one column. It holds line items with add and remove, so it breaks the side-panel test of DS-F04 (no line items). It is a user decision, as the "Catat" panel of `feature/item-ui-revisions`; `docs/DESIGN.md` DS-F04 needs a note (README → Answers of ARC, 12: a plan task). Title "Resep — <nama>" with the SKU below it. Header "Buat Resep" for an FG item without recipe | DS-F04 (deviation), O01 |
 | Edit sheet | Body: "Keterangan" (textarea, 500-character counter, optional); "Bahan (n)" with the button "Tambah Bahan" (outline); one row per line: the component combobox (server search; options show SKU, name, and a pill "RM" or "FG"; it lists RM items and bought FG items only), "Kuantitas" (right-aligned number, up to 6 decimals), the switch "Size-Calc" (legacy label), and a "Keluarkan Bahan" icon button. The same component may appear in two rows (README BR35). The wrapper renders the required marks. A line whose component is no longer eligible keeps its row with the pill "Tidak valid" and a text under the row that names the reason ("Bahan ini ada di Sampah.", "Bahan ini bertanda Others.", "Produk ini tidak lagi direncanakan dibeli."); "Simpan" stays enabled and the server answers 400 until the user removes the row (BR11) | DS-O01, O02, O03, W01 |
 | Edit sheet | Footer: "Batal" and the finishing action "Buat" (first recipe) or "Simpan" (change), success variant, the one primary action. A user without write sees the lines read-only and no footer action. With changed data, a close ("Batal", Esc, outside click, navigation) asks "Buang perubahan?" ("Buang", "Batal"). The sheet saves with the FG item `version` that it loaded. The success toast reads "Resep GOR-30 disimpan" and the list refreshes. A server message on a field shows at the row; a loop message shows in an `Alert` at the top of the body: "Resep berputar: KTB-GOR → KEM-GIF → KTB-GOR. Keluarkan salah satu bahan." | DS-B01, B02, O05, M01, W03 |
 | Edit sheet | A stale save (409 `STALE_VERSION`) keeps the sheet open with an `Alert`: "Resep sudah diubah orang lain. Muat ulang untuk melihat versi terbaru." and the action "Muat Ulang". A lost answer shows the uncertain outcome with `components/ui/mutation-outcome-notice.tsx`: fields read-only, the warning "Status penyimpanan belum pasti", the footer primary "Kirim Ulang". The save writes the whole line list, so a resend gives the same result. A load failure of the detail shows an `Alert` with "Muat Ulang" | DS-M07, G06 |
@@ -101,15 +101,15 @@ Menampilkan 30 dari 30 @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Tabs | tab names, count per tab | filter → `GET /api/app/production/recipe?recipe_state=with_recipe` and `without_recipe` | `production:recipe:read` | AC16 |
-| Search, Filter dialog | `search`; Kategori, Ukuran, Status FG; item categories and sizes from the existing lookups | filter → `GET /api/app/production/recipe?search&category&size&fg_status` | `production:recipe:read` | AC17 |
-| Table row (tab "Sudah Ada Resep") | `sku`, `name`, `unit`, `status`, `item_count` | – | `production:recipe:read` | AC16, AC44 |
-| Table row (tab "Belum Ada Resep") | `sku`, `name`, `unit`, `status`, `item_count` (0), `updated_at` | – | `production:recipe:read` | AC16 |
+| Search, Filter dialog | `search`; Kategori, Ukuran, Status FG; item categories and sizes from the existing lookups | filter → `GET /api/app/production/recipe?search&category_id&size&status` | `production:recipe:read` | AC17 |
+| Table row (tab "Sudah Ada Resep") | `sku`, `name`, `unit`, `status`, `line_count` | – | `production:recipe:read` | AC16, AC44 |
+| Table row (tab "Belum Ada Resep") | `sku`, `name`, `unit`, `status`, `line_count` (0), `updated_at` | – | `production:recipe:read` | AC16 |
 | Cells "Sales" | the four months of FG item issuance: `month`, `year`, `amount` | – | `production:recipe:read` | AC49, AC50 |
 | Cells "Forecast", "Safety Stock" | one pill "Belum tersedia", or "FG tidak memenuhi syarat" | – | `production:recipe:read` | AC52, AC53 |
 | Sort headers | – | sort → `sortBy`, `sortOrder` | `production:recipe:read` | AC19 |
 | Footer "Muat lagi" | `total`, loaded count | next batch → `GET …?page=n&take=50` (page is state, not URL) | `production:recipe:read` | AC18 |
 | Expanded row | `description`, lines: `component sku`, `component name`, `unit`, `type`, `quantity`, `use_size_calc`, `valid` | – | `production:recipe:read` | AC10, AC13, AC20 |
-| Component link | – | → `/production/recipe/materials/$sku` | `production:recipe:read` | AC62 |
+| Component link | – | → `/production/recipe/materials/$item_id` | `production:recipe:read` | AC62 |
 | Import CSV | – | → `/production/recipe/import` | `production:recipe:write` | AC24 |
 | Row menu "Ubah Resep", "Buat Resep" | – | → edit sheet | `production:recipe:write` | AC1, AC73 |
 | Row menu "Hapus Resep" | `sku`, `name` | → delete confirm → `DELETE /api/app/production/recipe/:item_id` | `production:recipe:write` | AC12 |
@@ -147,7 +147,7 @@ Batal @muted | Simpan @primary
 
 `ConfirmDialog`, destructive. Text and buttons in the decisions table. Endpoint `DELETE /api/app/production/recipe/:item_id` (`production:recipe:write`, AC12).
 
-### Component detail `/production/recipe/materials/$sku`
+### Component detail `/production/recipe/materials/$item_id`
 
 Floorplan: object page, display mode.
 
@@ -163,7 +163,7 @@ Total alokasi material | totals of the history months only
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Page load | `sku`, `name`, `unit`, `category`, `affected_fg_count`, allocations, history totals, period | `GET /api/app/production/recipe/materials/:sku?start_month&start_year&horizon` | `production:recipe:read` | AC62 |
+| Page load | `sku`, `name`, `unit`, `category`, `affected_fg_count`, allocations, history totals, period | `GET /api/app/production/recipe/components/:item_id?start_month&start_year&horizon` | `production:recipe:read` | AC62 |
 | Supplier line, "Harga beli" | preferred supplier `name`, `unit_price`, `currency`, `category` | – (in the same response, only with commercial access) | `production:recipe:read` and the read key of the component type and the supplier keys (README BR28) | AC62, AC69 |
 | Card "Status persediaan" | one info strip | – | `production:recipe:read` | AC62 |
 | Allocation table | per FG item: `sku`, `name`, four history months; the pills "Belum tersedia" | – | `production:recipe:read` | AC62 |
@@ -194,7 +194,7 @@ Progress | Hasil: counters, daftar dilewati, daftar peringatan | Kembali ke Rese
 
 | Element | Change | Endpoint | AC |
 |---|---|---|---|
-| Hapus Permanen error (FG) | The 409 message in a toast: "Produk GOR-30 punya resep, jadi tidak bisa dihapus permanen. Hapus resepnya dulu." | `DELETE /api/app/item/fg/:id/permanent` | AC41 |
+| Hapus Permanen error (FG) | The 409 message in a toast: "Produk GOR-30 punya resep, jadi tidak bisa dihapus permanen. Pulihkan produk, hapus resepnya, lalu hapus lagi." | `DELETE /api/app/item/fg/:id/permanent` | AC41 |
 | Hapus Permanen error (FG or RM that is a component) | "Item KA-0.4MM dipakai di resep KTB-GOR, KTB-HOL, dan 2 lainnya, jadi tidak bisa dihapus permanen." (RM: "Bahan baku …"). At most 3 SKUs, then "dan n lainnya" | `DELETE /api/app/item/{fg,rm}/:id/permanent` | AC42 |
 | Kosongkan Sampah confirm and result | The confirm adds "Item yang punya resep atau dipakai di resep tetap di Sampah." The result toast adds the line "n produk tetap di Sampah karena punya data issuance atau resep." (RM: "karena punya data issuance atau dipakai di resep"). One count for all reasons | `DELETE /api/app/item/{fg,rm}/trash` | AC42 |
 | FG Builder, edit (setting off) | A 409 shows an `Alert` at the top of the panel: "Rencanakan Pembelian tidak bisa dimatikan. KEM-GIF dipakai di resep GS15-B, GS15-B5, GS15-P, dan 2 lainnya. Keluarkan bahan itu dari resep dulu." The panel stays open with the setting on | `PUT /api/app/item/fg/:id` | AC56 |
@@ -243,12 +243,12 @@ The API stays offset-based with the ADR 0013 list window (`page × take` at most
 | `tab` | tabs | `recipes` |
 | `recipes_search`, `missing_search` | search input | empty |
 | `recipes_sortBy`, `recipes_sortOrder`, `missing_sortBy`, `missing_sortOrder` | sort headers | last update, newest first |
-| `recipes_category`, `missing_category` | filter dialog | all |
+| `recipes_category_id`, `missing_category_id` | filter dialog | all |
 | `recipes_size`, `missing_size` | filter dialog | all |
-| `recipes_fg_status`, `missing_fg_status` | filter dialog | all |
+| `recipes_status`, `missing_status` | filter dialog | all |
 | `start_month`, `start_year`, `horizon` | none (set by the route, or by a link from a forecast screen later) | current month, 4 |
 
-Names follow the legacy keys; ARC fixes the final names in the contract. `page` and `take` are not in the URL.
+The query names are those of `api.md` and the item lists. `page` and `take` are not in the URL.
 
 ## Forms
 
