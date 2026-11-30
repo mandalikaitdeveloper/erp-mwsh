@@ -37,19 +37,22 @@ Callers (each one stops choosing a source by `is_others`):
 | List and detail history `fetchSalesHistory` (`rm-forecast.read.shared.ts:257-268`, `:528`, `:747`) | same split | `resolveRmUsageMap`, parts kept for the tooltip |
 | Safety average `fetchRmAvgSales` (`rm-forecast.read.shared.ts:281`) | same split | `resolveRmUsageMap` |
 | Default demand order, scope list `LATEST_DEMAND_JOIN` (`rm-planning.scope.shared.ts:145-171`, used only without a sort and outside FP_IMPORT, FP_LOCAL, TESTER, `:285`) | latest FG month + latest RM month, Others only | one reference month; inactive: both parts summed per RM; active: BOM only; one row per `rm_id` |
-| Default order, `is_others=true` branch without a sort (`rm-forecast.read.shared.ts:270-278`, `:386-395`, `:440-472`) | latest RM issuance month | the same reference month and usage |
+| Demand order, `is_others=true` list and report (`rm-forecast.read.shared.ts:386-396`, `:419-472`) | latest RM issuance month; it applies whenever that month exists, also with `sortBy=code` | precedence unchanged (demand first, also with `sortBy=code`); only the demand value changes: the reference month and the mode usage |
 
 Reference month of a default demand order: the month before the read period (the run anchor).
 An RM with no usage in that month sorts after the others, by `rm.id`. No other month fills it.
-Unchanged: explicit sorts (`code`, `need_produce`, `updated_at`), and the name or anchor-first
-order of the FP_IMPORT, FP_LOCAL, and TESTER groups (`rm-planning.scope.shared.ts:120-134`).
+Unchanged: the accepted sorts `code` and `need_produce` (`rm-forecast.schema.ts:39`; `updated_at`
+is an internal fallback, not a sort a client can send), the Others precedence above, and the
+name or anchor-first order of the FP_IMPORT, FP_LOCAL, and TESTER groups
+(`rm-planning.scope.shared.ts:120-134`).
 
 ## Run snapshot
 
 The RM run reads `fg_forecast_active` once, before it selects the RM. That one value decides
 the usage source, the Others scope, the accuracy metric (MAE or MAPE), and the persisted run safety stock. The persisted rule is
-unchanged: `rm_safety_stocks` quantity and ratio are computed (Z × MAE × lead-time factor) while
-active and stored as 0 while inactive (`rm-forecast.run.shared.ts:160-162`, `:429-431`,
+unchanged: while active, `rm_safety_stocks.safety_stock_quantity` = Z × MAE × lead-time factor,
+and `safety_stock_ratio` = quantity ÷ M1 forecast × 100 when M1 > 0, else 0
+(`forecast.formula.utils.ts:32-36`, `:47-53`); while inactive both are stored as 0 (`rm-forecast.run.shared.ts:160-162`, `:429-431`,
 `:507-508`). The read-side safety of BR9 (window average) is a separate value. Settings changed
 during the run apply to the next run.
 
@@ -74,11 +77,20 @@ today releases it only after the last attempt). The status endpoint maps the rej
 
 ## Role editor while RM Issuance is off
 
-`role.service.ts` update (`:198-217`) reads the mode in its locked transaction. While RM Issuance
-is off, the saved set = the submitted keys without `inventory:rm-issuance:*`, plus the role's
-current `inventory:rm-issuance:*` keys read under the role row lock. So a stale editor, a copy
-from another role, or a concurrent grant never adds or drops an RM Issuance key. The web hides
-the scope and leaves those keys out of the diff.
+`role.service.ts` update (`:198-217`) reads the mode with `SELECT fg_forecast_active FROM
+forecast_settings WHERE id = 1 FOR SHARE` after the role row lock. Lock order: `RBAC_GRANT`, the
+role row, then the settings row. The settings save locks only the settings row, so no cycle.
+
+- Off: saved set = the submitted keys without `inventory:rm-issuance:*`, plus the role's current
+  `inventory:rm-issuance:*` keys read under the role row lock. A concurrent grant made while
+  on survives a later save made while off.
+- On: unchanged full-set replace.
+
+The web, while the scope is hidden: leaves RM Issuance keys out of the diff; sends the target
+role's loaded RM Issuance keys unchanged in the payload; drops the source role's RM Issuance keys
+at copy time. An editor loaded while off and saved after the mode turned on therefore sends the
+keys it loaded. A grant made by another admin in that window can be lost: that is the existing
+lost-update behavior of every role key (the update has no version check), not a new one.
 
 ## Settings change
 
