@@ -292,8 +292,8 @@ describe("BR4 selected-row reports in the toolbar, none in the Aksi menu", () =>
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
 
-    expect(screen.getByRole("button", { name: "CSV 1 baris terpilih" }).textContent?.trim()).toBe("CSV (1)");
-    expect(screen.getByRole("button", { name: "Print PDF 1 baris terpilih" }).textContent?.trim()).toBe("Print PDF (1)");
+    expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" }).textContent?.trim()).toBe("CSV (1) baris terpilih");
+    expect(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }).textContent?.trim()).toBe("Print PDF (1) baris terpilih");
     fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((item) => item.textContent?.trim())).not.toContain("CSV Terpilih");

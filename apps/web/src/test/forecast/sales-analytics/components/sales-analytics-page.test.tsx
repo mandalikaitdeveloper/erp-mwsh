@@ -161,8 +161,8 @@ describe("SalesAnalyticsPage", () => {
         selectRow();
         expect(screen.getByText("1 terpilih")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
-        expect(screen.getByRole("button", { name: "CSV 1 baris terpilih" }).textContent?.trim()).toBe("CSV (1)");
-        fireEvent.click(screen.getByRole("button", { name: "CSV 1 baris terpilih" }));
+        expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" }).textContent?.trim()).toBe("CSV (1) baris terpilih");
+        fireEvent.click(screen.getByRole("button", { name: "CSV (1) baris terpilih" }));
 
         expect(mocks.exportCsv.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
     });
@@ -171,8 +171,8 @@ describe("SalesAnalyticsPage", () => {
         setup({ list: twoRows() });
 
         selectRow();
-        expect(screen.getByRole("button", { name: "Print PDF 1 baris terpilih" }).textContent?.trim()).toBe("Print PDF (1)");
-        fireEvent.click(screen.getByRole("button", { name: "Print PDF 1 baris terpilih" }));
+        expect(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }).textContent?.trim()).toBe("Print PDF (1) baris terpilih");
+        fireEvent.click(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }));
 
         expect(mocks.printPdf.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
         expect(mocks.exportCsv.mock.calls).toEqual([]);
@@ -183,8 +183,8 @@ describe("SalesAnalyticsPage", () => {
         selectRow();
 
         expect(screen.queryByRole("button", { name: "CSV semua hasil filter" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "CSV 1 baris terpilih" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Print PDF 1 baris terpilih" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "CSV (1) baris terpilih" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Print PDF (1) baris terpilih" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
     });
 

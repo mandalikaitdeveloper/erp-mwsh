@@ -439,7 +439,7 @@ describe("export actions (export-csv)", () => {
     renderFg();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "CSV 1 baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV (1) baris terpilih" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -486,7 +486,7 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
     // Query again after the first click: the toolbar changes when a row is selected.
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1]);
-    fireEvent.click(screen.getByRole("button", { name: "Print PDF 2 baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF (2) baris terpilih" }));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -542,8 +542,8 @@ describe("list toolbar and selection menu (BR3, BR4, AC7, AC8, AC10, AC12)", () 
     renderFg();
 
     selectThreeRows();
-    expect(screen.getByRole("button", { name: "CSV 3 baris terpilih" }).textContent?.trim()).toBe("CSV (3)");
-    expect(screen.getByRole("button", { name: "Print PDF 3 baris terpilih" }).textContent?.trim()).toBe("Print PDF (3)");
+    expect(screen.getByRole("button", { name: "CSV (3) baris terpilih" }).textContent?.trim()).toBe("CSV (3) baris terpilih");
+    expect(screen.getByRole("button", { name: "Print PDF (3) baris terpilih" }).textContent?.trim()).toBe("Print PDF (3) baris terpilih");
     openSelectionMenu();
     const items = await screen.findAllByRole("menuitem");
 
@@ -555,7 +555,7 @@ describe("list toolbar and selection menu (BR3, BR4, AC7, AC8, AC10, AC12)", () 
     renderFg();
 
     selectThreeRows();
-    fireEvent.click(screen.getByRole("button", { name: "CSV 3 baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV (3) baris terpilih" }));
     expect(report.exportCsv).toHaveBeenLastCalledWith(expect.objectContaining({
       scope: "SELECTED", columns: FG_REPORT_COLUMNS, query: LIST_QUERY,
     }));
@@ -574,8 +574,8 @@ describe("list toolbar and selection menu (BR3, BR4, AC7, AC8, AC10, AC12)", () 
 
     selectThreeRows();
     expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "CSV 3 baris terpilih" }));
-    fireEvent.click(screen.getByRole("button", { name: "Print PDF 3 baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV (3) baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF (3) baris terpilih" }));
 
     expect(report.exportCsv).toHaveBeenLastCalledWith(expect.objectContaining({ scope: "SELECTED" }));
     expect(lastSelectedIds(report.exportCsv)).toEqual(expect.arrayContaining(THREE_ROW_IDS));

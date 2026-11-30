@@ -382,8 +382,8 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]!);
 
     expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
-    expect(screen.getByRole("button", { name: "CSV 1 baris terpilih" }).textContent?.trim()).toBe("CSV (1)");
-    expect(screen.getByRole("button", { name: "Print PDF 1 baris terpilih" }).textContent?.trim()).toBe("Print PDF (1)");
+    expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" }).textContent?.trim()).toBe("CSV (1) baris terpilih");
+    expect(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }).textContent?.trim()).toBe("Print PDF (1) baris terpilih");
   });
 
   it("AC17 CSV (1) sends scope SELECTED with the id of the selected item", () => {
@@ -391,7 +391,7 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     render(<IssuanceListPage type="fg" />);
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]!);
-    fireEvent.click(screen.getByRole("button", { name: "CSV 1 baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV (1) baris terpilih" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith(expect.objectContaining({ scope: "SELECTED", selected_ids: [GOR_ID] }));
   });

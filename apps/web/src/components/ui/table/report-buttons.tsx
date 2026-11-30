@@ -30,21 +30,21 @@ export function ReportButtons({
     const selected = scope === "SELECTED";
     const csvLabel = selected ? `CSV (${count})` : "CSV";
     const printLabel = selected ? `Print PDF (${count})` : "Print PDF";
-    const csvName = selected ? `CSV ${count} baris terpilih` : "CSV semua hasil filter";
-    const printName = selected ? `Print PDF ${count} baris terpilih` : "Print PDF semua hasil filter";
+    // The sr-only text completes the name. The name starts with the visible label (WCAG 2.5.3).
+    const suffix = selected ? "baris terpilih" : "semua hasil filter";
 
     return (
         <>
             {canCsv && (
-                <Button type="button" variant="outline" size="sm" aria-label={csvName} disabled={isPending}
-                    onClick={() => onCsv(scope)}>
-                    <Download aria-hidden="true" /> {csvLabel}
+                <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={() => onCsv(scope)}>
+                    <Download aria-hidden="true" /> {csvLabel}{" "}
+                    <span className="sr-only">{suffix}</span>
                 </Button>
             )}
             {canPrint && (
-                <Button type="button" variant="outline" size="sm" aria-label={printName}
-                    disabled={isPending || printDisabled} onClick={() => onPrint(scope)}>
-                    <Printer aria-hidden="true" /> {printLabel}
+                <Button type="button" variant="outline" size="sm" disabled={isPending || printDisabled} onClick={() => onPrint(scope)}>
+                    <Printer aria-hidden="true" /> {printLabel}{" "}
+                    <span className="sr-only">{suffix}</span>
                 </Button>
             )}
         </>

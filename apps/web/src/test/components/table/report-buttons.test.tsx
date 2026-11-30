@@ -9,15 +9,15 @@ describe("ReportButtons (BR4)", () => {
   it("reads CSV and Print PDF for all filtered rows with no selection", () => {
     render(<ReportButtons selectedCount={0} isPending={false} onCsv={vi.fn()} onPrint={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "CSV semua hasil filter" }).textContent?.trim()).toBe("CSV");
-    expect(screen.getByRole("button", { name: "Print PDF semua hasil filter" }).textContent?.trim()).toBe("Print PDF");
+    expect(screen.getByRole("button", { name: "CSV semua hasil filter" }).textContent?.trim()).toBe("CSV semua hasil filter");
+    expect(screen.getByRole("button", { name: "Print PDF semua hasil filter" }).textContent?.trim()).toBe("Print PDF semua hasil filter");
   });
 
-  it("reads the count in the visible label and in the aria-label with 25 selected", () => {
+  it("starts the accessible name with the visible label, with 25 selected", () => {
     render(<ReportButtons selectedCount={25} isPending={false} onCsv={vi.fn()} onPrint={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "CSV 25 baris terpilih" }).textContent?.trim()).toBe("CSV (25)");
-    expect(screen.getByRole("button", { name: "Print PDF 25 baris terpilih" }).textContent?.trim()).toBe("Print PDF (25)");
+    expect(screen.getByRole("button", { name: "CSV (25) baris terpilih" }).textContent?.trim()).toBe("CSV (25) baris terpilih");
+    expect(screen.getByRole("button", { name: "Print PDF (25) baris terpilih" }).textContent?.trim()).toBe("Print PDF (25) baris terpilih");
   });
 
   it("sends scope SELECTED with rows selected and scope ALL without", () => {
@@ -25,8 +25,8 @@ describe("ReportButtons (BR4)", () => {
     const onPrint = vi.fn();
     const view = render(<ReportButtons selectedCount={25} isPending={false} onCsv={onCsv} onPrint={onPrint} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "CSV 25 baris terpilih" }));
-    fireEvent.click(screen.getByRole("button", { name: "Print PDF 25 baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV (25) baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF (25) baris terpilih" }));
     expect(onCsv).toHaveBeenCalledWith("SELECTED");
     expect(onPrint).toHaveBeenCalledWith("SELECTED");
 
@@ -47,8 +47,8 @@ describe("ReportButtons (BR4)", () => {
   it("hides Print PDF without canPrint and keeps CSV", () => {
     render(<ReportButtons selectedCount={3} isPending={false} canPrint={false} onCsv={vi.fn()} onPrint={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "CSV 3 baris terpilih" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Print PDF 3 baris terpilih" })).toBeNull();
+    expect(screen.getByRole("button", { name: "CSV (3) baris terpilih" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Print PDF (3) baris terpilih" })).toBeNull();
   });
 
   it("disables both buttons while a report is pending", () => {

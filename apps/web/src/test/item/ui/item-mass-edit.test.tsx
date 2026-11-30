@@ -360,7 +360,7 @@ describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
     selectRows(1);
 
     expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
-    expect(screen.getByRole("button", { name: "CSV 1 baris terpilih" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" })).toBeTruthy();
   });
 
   it("opens the panel with Pertahankan Nilai first and preselected for mixed values", async () => {
