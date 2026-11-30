@@ -18,7 +18,7 @@ import type {
     ResponseItemStockLocationsDTO,
     ResponseItemStockSummaryDTO,
 } from "./stock.schema.js";
-import { ITEM_STOCK_SUMMARY_REPORT_FIELDS } from "./stock.schema.js";
+import { ITEM_STOCK_SUMMARY_MAX_MONTHS, ITEM_STOCK_SUMMARY_REPORT_FIELDS } from "./stock.schema.js";
 import {
     chunkIds,
     daftarColumns,
@@ -53,8 +53,6 @@ import {
 
 // Item stock reads (docs/modules/warehouse/item-stock/api.md, BR7, BR10, BR20, BR35, BR40). They read only the item
 // stock tables and the Warehouse table (BR21). Every money-like value is a Prisma.Decimal until the response (D07).
-
-const SUMMARY_MAX_MONTHS = 12;
 
 const toNumber = (text: string): number => new Prisma.Decimal(text).toNumber();
 
@@ -138,9 +136,7 @@ export async function list(itemType: ItemType, query: QueryItemStockDTO, db: Ite
     });
 
     // The Warehouses that have stock on the page, in name order (api.md → Response shapes).
-    const locationBySlug = new Map<string, { slug: string; name: string }>();
-    for (const row of balanceRows) locationBySlug.set(row.location_slug, { slug: row.location_slug, name: row.location_name });
-    const locations = [...locationBySlug.values()].sort((left, right) => left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug));
+    const locations = locationsOf(balanceRows);
 
     return {
         items,
@@ -152,6 +148,11 @@ export async function list(itemType: ItemType, query: QueryItemStockDTO, db: Ite
     };
 }
 
+/**
+ * Ringkasan: the page of live items of one type, with one cell per month of the range (BR7, BR10).
+ * A missing month takes the other month of the range, or the current month when neither is given.
+ * @throws ValidationError when the range ends before it starts, or spans more than ITEM_STOCK_SUMMARY_MAX_MONTHS months.
+ */
 export async function summary(itemType: ItemType, query: QueryItemStockSummaryDTO, db: ItemStockReadClient = prisma): Promise<ResponseItemStockSummaryDTO> {
     // A missing month takes the other month of the range, or the current month when neither is given.
     const from = monthOf(query.period_month ?? query.period_month_to);
@@ -160,8 +161,9 @@ export async function summary(itemType: ItemType, query: QueryItemStockSummaryDT
     if (months < 1) {
         throw new ValidationError("Bulan akhir tidak boleh sebelum bulan awal", [{ path: ["period_month_to"], message: "Bulan akhir tidak boleh sebelum bulan awal" }]);
     }
-    if (months > SUMMARY_MAX_MONTHS) {
-        throw new ValidationError(`Rentang bulan maksimal ${SUMMARY_MAX_MONTHS} bulan`, [{ path: ["period_month_to"], message: `Rentang bulan maksimal ${SUMMARY_MAX_MONTHS} bulan` }]);
+    if (months > ITEM_STOCK_SUMMARY_MAX_MONTHS) {
+        const message = `Rentang bulan maksimal ${ITEM_STOCK_SUMMARY_MAX_MONTHS} bulan`;
+        throw new ValidationError(message, [{ path: ["period_month_to"], message }]);
     }
     const { skip } = GetPagination(query.page, query.take);
     const search = query.search;
@@ -211,7 +213,10 @@ export async function summary(itemType: ItemType, query: QueryItemStockSummaryDT
 // S22, D10: the most live STANDARD Warehouses the lookup holds. Over the bound it refuses; a cut list would hide Warehouses.
 export const ITEM_STOCK_LOCATIONS_MAX = 500;
 
-// Live STANDARD Warehouses for the filter, the panels, and the import page (api.md → Endpoints).
+/**
+ * Live STANDARD Warehouses for the filter, the panels, and the import page (api.md → Endpoints).
+ * @throws BadRequestError with code STOCK_LOCATIONS_TOO_MANY when more than ITEM_STOCK_LOCATIONS_MAX Warehouses are live.
+ */
 export async function locations(): Promise<ResponseItemStockLocationsDTO> {
     // One row more than the bound proves the bound is passed (take has a hard maximum, D10).
     const rows = await prisma.warehouse.findMany({

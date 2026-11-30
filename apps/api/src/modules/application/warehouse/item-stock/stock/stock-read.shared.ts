@@ -134,7 +134,9 @@ export type ItemStockLastBalanceRow = {
     prev_total_txt: string | null;
 };
 
-// For each page item: whether the month has any row, and the latest earlier month whose total is above 0 (AC8, BR7).
+// For each page item: whether the month has a row in a live Warehouse, and the carried balance of the earlier months.
+// Each row holds the balance of its month, carried forward by the ledger. The latest row of each Warehouse and
+// condition before the month gives that carried balance. The sum of those rows is the last balance (AC8, BR7, BR48).
 export async function readItemStockLastBalances(
     client: ItemStockReadClient,
     period: Date,
@@ -145,20 +147,22 @@ export async function readItemStockLastBalances(
         SELECT i.id AS item_id,
                EXISTS (
                    SELECT 1 FROM item_stock_balances x
+                   JOIN warehouses xw ON xw.id = x.warehouse_id AND xw.deleted_at IS NULL
                    WHERE x.item_id = i.id AND x.period_month = ${period}::date
                ) AS has_period_row,
                prev.period_month AS prev_period,
                prev.total_txt AS prev_total_txt
         FROM items i
         LEFT JOIN LATERAL (
-            SELECT b.period_month, SUM(b.qty)::text AS total_txt
-            FROM item_stock_balances b
-            JOIN warehouses w ON w.id = b.warehouse_id AND w.deleted_at IS NULL
-            WHERE b.item_id = i.id AND b.period_month < ${period}::date
-            GROUP BY b.period_month
-            HAVING SUM(b.qty) > 0
-            ORDER BY b.period_month DESC
-            LIMIT 1
+            SELECT MAX(l.period_month) AS period_month, SUM(l.qty)::text AS total_txt
+            FROM (
+                SELECT DISTINCT ON (b.warehouse_id, b.stock_condition) b.period_month, b.qty
+                FROM item_stock_balances b
+                JOIN warehouses w ON w.id = b.warehouse_id AND w.deleted_at IS NULL
+                WHERE b.item_id = i.id AND b.period_month < ${period}::date
+                ORDER BY b.warehouse_id, b.stock_condition, b.period_month DESC
+            ) l
+            HAVING SUM(l.qty) > 0
         ) prev ON TRUE
         WHERE i.id IN (${Prisma.join(itemIds)})`;
 }

@@ -4,7 +4,7 @@ import prisma from "../../../config/prisma.js";
 import * as stockService from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
-    NOV, OCT, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
+    ACTOR, NOV, OCT, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
     restoreItem, tokenWith, trashItem, type StockLine,
 } from "./stock.fixture.js";
 
@@ -217,6 +217,129 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, query count D09)", () =>
         expect(many.rows).toBe(100);
         expect(one.statements).toBeGreaterThan(0);
         expect(many.statements).toBe(one.statements);
+    });
+});
+
+describe("GET /api/app/warehouse/item-stock/fg (Daftar, last balance BR7 and BR48)", () => {
+    const L = "ilb-";
+    const SBY = `${L}gfg-sby`;
+    const CBB = `${L}gfg-cbb`;
+    const TRASH = `${L}gfg-trash`;
+    const AUG = new Date("2026-08-01T00:00:00.000Z");
+    const SEP = new Date("2026-09-01T00:00:00.000Z");
+    const SKU = { zero: `${L}ZERO-01`, two: `${L}TWO-01`, trash: `${L}TRASH-01` };
+    let token = "";
+
+    beforeAll(async () => {
+        await cleanupItemStock(L);
+        const sby = await newWarehouse({ slug: SBY, name: "ILB Sidoarjo", types: ["FINISH_GOODS"] });
+        const cbb = await newWarehouse({ slug: CBB, name: "ILB Cibubur", types: ["FINISH_GOODS"] });
+        const trash = await newWarehouse({ slug: TRASH, name: "ILB Sampah", types: ["FINISH_GOODS"] });
+        const zero = await newItem("FG", SKU.zero, `${L}Zero 01`);
+        const two = await newItem("FG", SKU.two, `${L}Two 01`);
+        const trashed = await newItem("FG", SKU.trash, `${L}Trash 01`);
+        // The ledger carries each month's balance forward. ZERO-01 has 5 in August and 0 in September (5 out).
+        await postStock(sby, [{ itemId: zero, itemType: "FG", period: AUG, delta: 5 }]);
+        await postStock(sby, [{ itemId: zero, itemType: "FG", period: SEP, delta: -5 }]);
+        // TWO-01 carries 5 at SBY from August and 2 at CBB from September.
+        await postStock(sby, [{ itemId: two, itemType: "FG", period: AUG, delta: 5 }]);
+        await postStock(cbb, [{ itemId: two, itemType: "FG", period: SEP, delta: 2 }]);
+        // TRASH-01 has 4 at SBY in August and 3 in October at a Warehouse that goes to Trash.
+        await postStock(sby, [{ itemId: trashed, itemType: "FG", period: AUG, delta: 4 }]);
+        await postStock(trash, [{ itemId: trashed, itemType: "FG", period: OCT, delta: 3 }]);
+        await prisma.warehouse.update({ where: { slug: TRASH }, data: { deleted_at: new Date() } });
+        token = await tokenWith([FG_READ]);
+    });
+
+    afterAll(() => cleanupItemStock(L));
+
+    const october = async (sku: string) => {
+        const res = await get(`${PATH}?${query({ search: L, period_month: "2026-10" })}`, token);
+        expect(res.status).toBe(200);
+        return findRow(ResponseItemStockSchema.parse((await res.json()).data).items, sku);
+    };
+
+    test("BR7: a latest month that ends at zero gives no last balance, not the month before", async () => {
+        const row = await october(SKU.zero);
+
+        expect(row.total_qty).toBe(0);
+        expect(row.last_balance).toBeNull();
+    });
+
+    test("BR7: the last balance sums the latest row of each Warehouse, not the latest month of one Warehouse", async () => {
+        const row = await october(SKU.two);
+
+        expect(row.total_qty).toBe(0);
+        expect(row.last_balance).toEqual({ period_month: "2026-09", total_qty: 7 });
+    });
+
+    test("BR48: a row of a trashed Warehouse in the month does not hide the live last balance", async () => {
+        const row = await october(SKU.trash);
+
+        expect(row.total_qty).toBe(0);
+        expect(row.balances).toEqual([]);
+        expect(row.last_balance).toEqual({ period_month: "2026-08", total_qty: 4 });
+    });
+});
+
+describe("GET /api/app/warehouse/item-stock/fg (Daftar, legacy stock rows, AC59)", () => {
+    const G = "iag-";
+    const SKU_NEW = `${G}NEW-01`;
+    const LEGACY_CODE = `${G}LEG-01`;
+    let token = "";
+    let legacyId = "";
+
+    beforeAll(async () => {
+        await cleanupItemStock(G);
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: G } } });
+        await newWarehouse({ slug: `${G}gfg-sby`, name: "IAG Sidoarjo", types: ["FINISH_GOODS"] });
+        await newItem("FG", SKU_NEW, `${G}New 01`);
+        const legacy = await prisma.finishGood.create({
+            data: { code: LEGACY_CODE, slug: LEGACY_CODE.toLowerCase(), name: `${G}Leg 01`, updated_by: ACTOR },
+        });
+        legacyId = legacy.id;
+        await prisma.fGStock.create({
+            data: { fg_id: legacy.id, location_id: `${G}gfg-sby`, period_month: NOV, qty: 9, qty_before: 4, updated_by: ACTOR },
+        });
+        token = await tokenWith([FG_READ]);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(G);
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: G } } });
+    });
+
+    // Item stock rows of this prefix: balances and movements. The screen must not add any.
+    const itemStockRows = async (): Promise<number> => {
+        const [balances, movements] = await Promise.all([
+            prisma.itemStockBalance.count({ where: { item: { sku: { startsWith: G } } } }),
+            prisma.itemStockMovement.count({ where: { item: { sku: { startsWith: G } } } }),
+        ]);
+        return balances + movements;
+    };
+
+    test("AC59: a live item without item stock shows 0 and the first open creates no item stock row", async () => {
+        expect(await itemStockRows()).toBe(0);
+
+        const res = await get(`${PATH}?${query({ search: G, period_month: "2026-11" })}`, token);
+        expect(res.status).toBe(200);
+        const row = findRow(ResponseItemStockSchema.parse((await res.json()).data).items, SKU_NEW);
+
+        expect(row.total_qty).toBe(0);
+        expect(row.balances).toEqual([]);
+        expect(await itemStockRows()).toBe(0);
+    });
+
+    test("AC59: the old FG stock row stays unchanged after the screen opens", async () => {
+        const before = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: legacyId } });
+
+        await get(`${PATH}?${query({ search: G, period_month: "2026-11" })}`, token);
+
+        const after = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: legacyId } });
+        expect(await prisma.fGStock.count({ where: { fg_id: legacyId } })).toBe(1);
+        expect(after.qty).toBe(9);
+        expect(after.qty_before).toBe(4);
+        expect(after.updated_at.getTime()).toBe(before.updated_at.getTime());
     });
 });
 

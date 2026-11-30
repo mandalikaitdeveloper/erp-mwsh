@@ -69,7 +69,9 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan)", () => {
     test("BR10: a GOOD balance at the QC Warehouse is not in Tersedia", async () => {
         const body = await summary("rm", { period_month: "2026-11", period_month_to: "2026-11" });
 
-        expect(findRow(body.items, SKU.foQc).months[0]?.available_qty).toBe(0);
+        expect(findRow(body.items, SKU.foQc).months).toEqual([
+            { period_month: "2026-11", total_qty: 5, available_qty: 0, good_qty: 5, hold_qty: 0, reject_qty: 0 },
+        ]);
     });
 
     test("BR7 and BR20: a month without a row reads 0 in that month only", async () => {
@@ -88,6 +90,18 @@ describe("GET /api/app/warehouse/item-stock/summary (Ringkasan)", () => {
 
         expect(neu.months[0]).toMatchObject({ total_qty: 0, available_qty: 0 });
         expect(body.items.map((item) => item.sku)).not.toContain(SKU.del);
+    });
+
+    test("api.md: a range of exactly 12 months answers 200 with 12 month cells", async () => {
+        const body = await summary("fg", { period_month: "2026-01", period_month_to: "2026-12" });
+
+        expect(findRow(body.items, SKU.oct).months).toHaveLength(12);
+    });
+
+    test("api.md: a range of 13 months answers 422", async () => {
+        const res = await get(`/api/app/warehouse/item-stock/fg/summary?${query({ period_month: "2026-01", period_month_to: "2027-01" })}`, fgToken);
+
+        expect(res.status).toBe(422);
     });
 
     test("api.md: a range above 12 months answers 422", async () => {
