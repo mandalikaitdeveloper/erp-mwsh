@@ -11,6 +11,7 @@ import {
 } from "../../../modules/application/item/retention/item-retention.service.js";
 import { ITEM_RETENTION_LOCK_KEY } from "../../../modules/application/item/retention/item-retention.queue.js";
 import { processItemRetentionJob } from "../../../modules/application/item/retention/item-retention.worker.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 
 // T12: retention of items in Trash (BR2, BR9, AC11, D11, D14, J03).
@@ -187,6 +188,33 @@ describe("item retention: items of a recipe (BR26, AC42)", () => {
         expect(await prisma.itemArchive.count({ where: { id: plain } })).toBe(1);
         expect(await prisma.productionRecipeLine.count({ where: { component_item_id: component } })).toBe(1);
         expect(await prisma.productionRecipe.count({ where: { item_id: gift } })).toBe(1);
+    });
+});
+
+// F2 (BR26, D14): a recipe save that commits while retention waits for the lock is seen; the item is skipped.
+describe("item retention: a recipe save during the lock wait (BR26, D14)", () => {
+    test("the save holds the RM component and adds a line; retention waits, then skips it without an error", async () => {
+        const component = await seedTrashed(`${PREFIX}RACE-K1`, 91);
+        const gift = await createItem(
+            { type: "FG", data: { sku: `${PREFIX}GS-R`, name: `${PREFIX}Parfum`, category: `${PREFIX}Parfum`, unit: UNIT, size: SIZE, gender: "WOMEN" } },
+            ACTOR,
+        );
+        await seedRecipe(gift.id, []);
+        const save = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${component} FOR UPDATE`;
+            await tx.productionRecipeLine.create({ data: { recipe_item_id: gift.id, component_item_id: component, quantity: 1 } });
+        });
+        try {
+            const retention = archiveTrashedItems(NOW);
+            await waitForLockWaiters(1);
+            await save.release();
+
+            expect(await retention).toBe(0);
+        } finally {
+            await save.release();
+        }
+        expect(await liveIds()).toEqual([`${PREFIX}GS-R`, `${PREFIX}RACE-K1`]);
+        expect(await prisma.productionRecipeLine.count({ where: { component_item_id: component } })).toBe(1);
     });
 });
 

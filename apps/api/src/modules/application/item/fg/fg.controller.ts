@@ -76,8 +76,8 @@ export const restoreFGItemHandler = async (c: Context) => {
 };
 
 export const cleanFGItemTrashHandler = async (c: Context) => {
-    const { count, skipped, skus } = await cleanItemTrash("FG");
-    await logActivity(c, "CLEAN", describeCleanTrash("FG", count, skus, skipped));
+    const { count, skipped, skips, skus } = await cleanItemTrash("FG");
+    await logActivity(c, "CLEAN", describeCleanTrash("FG", count, skus, skips));
     return sendSuccess(c, { count, skipped }, 200);
 };
 

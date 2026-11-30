@@ -3,6 +3,7 @@ import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError } from "../../../../lib/errors.js";
 import { findRecipeUsage } from "../../../../lib/recipe-usage.js";
+import type { CleanTrashSkips } from "./item-log.shared.js";
 import { ITEM_INCLUDE, itemNotFound, mapItem, type ItemTypeValue } from "./item.shared.js";
 
 // Trash, restore, and Clean Trash of items (BR9). Controllers own the activity log (A04).
@@ -124,31 +125,43 @@ export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promis
     }
 };
 
-export type CleanTrashResult = { count: number; skipped: number; skus: string[] };
+export type CleanTrashResult = { count: number; skipped: number; skus: string[]; skips: CleanTrashSkips };
 
-// N6, D14: locks the Trash rows of the type in id order, counts the rows with issuance, a recipe, or a use as
-// component as `skipped` (BR26, one classification query for the batch), and deletes the other locked ids in
-// one statement (its RETURNING gives `count` and the SKUs for the log).
+// N6, D14, F2 (BR26): lock every Trash row of the type in id order first. Then read the three reasons in a new
+// statement: a statement sees only the commits made before it starts, so a save that commits during the wait is
+// seen. A protected row is counted in `skips` (once, under its first reason), never refused with a 409.
+// The rows that are not protected are deleted in one statement (its RETURNING gives `count` and the SKUs).
 // A restore of a locked row waits for the commit: it then finds the row gone (404), or restores a skipped
-// row after the answer. The answer describes the locked snapshot. A new issuance row for a trashed item is
-// impossible (BR3); the FK refuses a row that slipped through (409 CONFLICT, mapped by the caller).
+// row after the answer. The FK stays the last guard; no writer can add a reference to a locked row (each needs its row lock).
 export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemTypeValue): Promise<CleanTrashResult> {
-    const locked = await tx.$queryRaw<Array<{ id: string; in_use: boolean }>>`
-        SELECT id, (
-            EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id)
-            OR EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id)
-            OR EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id)
-        ) AS in_use
-        FROM items
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM items
         WHERE type = ${type}::"ItemType" AND deleted_at IS NOT NULL
         ORDER BY id
         FOR UPDATE`;
-    const skipped = locked.filter((row) => row.in_use).length;
-    const ids = locked.filter((row) => !row.in_use).map((row) => row.id);
-    if (ids.length === 0) return { count: 0, skipped, skus: [] };
+    const lockedIds = locked.map((row) => row.id);
+    const skips: CleanTrashSkips = { issuance: 0, recipe: 0, component: 0 };
+    if (lockedIds.length === 0) return { count: 0, skipped: 0, skus: [], skips };
+    const reasons = await tx.$queryRaw<Array<{ id: string; has_issuance: boolean; has_recipe: boolean; is_component: boolean }>>`
+        SELECT id,
+            EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
+            EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
+            EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
+        FROM items
+        WHERE id = ANY(${lockedIds}::text[])
+        ORDER BY id`;
+    const ids: string[] = [];
+    for (const row of reasons) {
+        if (row.has_issuance) skips.issuance += 1;
+        else if (row.has_recipe) skips.recipe += 1;
+        else if (row.is_component) skips.component += 1;
+        else ids.push(row.id);
+    }
+    const skipped = skips.issuance + skips.recipe + skips.component;
+    if (ids.length === 0) return { count: 0, skipped, skus: [], skips };
     const rows = await tx.$queryRaw<Array<{ sku: string }>>`
         DELETE FROM items WHERE id = ANY(${ids}::text[]) RETURNING sku`;
-    return { count: rows.length, skipped, skus: rows.map((row) => row.sku).sort() };
+    return { count: rows.length, skipped, skus: rows.map((row) => row.sku).sort(), skips };
 }
 
 // The SKU is free again afterwards (BR2). Other types and live items stay.

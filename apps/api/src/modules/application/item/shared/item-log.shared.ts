@@ -167,8 +167,19 @@ export const describeBulkOthers = (type: ResponseItemDTO["type"], isOthers: bool
 export const describeBulkPlanPurchase = (type: ResponseItemDTO["type"], planPurchase: boolean, skus: string[]): string =>
     withSkus(`Set Rencanakan Pembelian ${planPurchase ? "on" : "off"} on ${skus.length} ${type} items`, skus);
 
-export const describeCleanTrash = (type: ResponseItemDTO["type"], count: number, skus: string[], skipped = 0): string =>
-    withSkus(`Cleaned ${count} ${type} items from Trash${skipped > 0 ? `, skipped ${skipped} with issuance` : ""}`, skus);
+// BR26, F4: each skipped Trash item counts once, under its first reason in this order: issuance, recipe, component.
+export type CleanTrashSkips = { issuance: number; recipe: number; component: number };
+
+export const describeCleanTrash = (
+    type: ResponseItemDTO["type"],
+    count: number,
+    skus: string[],
+    skips: CleanTrashSkips = { issuance: 0, recipe: 0, component: 0 },
+): string => {
+    const skipped = skips.issuance + skips.recipe + skips.component;
+    const note = skipped > 0 ? `, skipped ${skipped} (issuance ${skips.issuance}, recipe ${skips.recipe}, component ${skips.component})` : "";
+    return withSkus(`Cleaned ${count} ${type} items from Trash${note}`, skus);
+};
 
 export const describeBulkStatus = (
     type: ResponseItemDTO["type"],
