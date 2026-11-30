@@ -14,7 +14,7 @@ import { readComponentDetail, type ComponentReadAccess } from "./recipe-componen
 import { resolvePeriod, type PeriodQuery } from "./recipe-history.shared.js";
 import { findRecipeComponents, type RecipeLookupQuery, type RecipeLookupResult } from "./recipe-lookup.shared.js";
 import { listRecipeItems, readRecipeDetail, type RecipeListQuery } from "./recipe-read.shared.js";
-import { serializeTableReportCsv } from "../../../../lib/table-report.js";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, serializeTableReportCsv } from "../../../../lib/table-report.js";
 import { readRecipeReport, type RecipeReportRequest } from "./recipe-report.shared.js";
 import { findRecipeLoop, recipeLoopError } from "./recipe-loop.shared.js";
 import {
@@ -110,12 +110,19 @@ export async function lookupRecipeComponents(query: RecipeLookupQuery): Promise<
     return findRecipeComponents(prisma, query);
 }
 
+// The report bounds are the table report bounds (lib/table-report.ts, S22): the 50,000 row cap reads more than a page.
+const REPORT_OPTIONS = {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    maxWait: REPORT_TX_MAX_WAIT_MS,
+    timeout: REPORT_TX_TIMEOUT_MS,
+};
+
 /** POST report: the recipe lines of the filter or of the selection, one read-only snapshot (BR15, AC21–AC23). */
 export async function reportProductionRecipe(request: RecipeReportRequest): Promise<ResponseProductionRecipeReportDTO> {
     return prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         return readRecipeReport(tx, request);
-    }, READ_OPTIONS);
+    }, REPORT_OPTIONS);
 }
 
 /** POST report/csv: the same rows as the print, as CSV bytes (BR15, AB2). */

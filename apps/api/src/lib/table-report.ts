@@ -3,6 +3,13 @@ import { getConnInfo } from "hono/bun";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import { BadRequestError, ConflictError } from "./errors.js";
 
+// S22: the request timeout in `app.ts` is 60 s. Wait for a connection at most 10 s and run at most
+// 45 s: 10 + 45 = 55 s, so the transaction ends before Hono answers 408 and nothing keeps running
+// after the client got its answer. The 50,000 row cap and the `count()` first keep a normal run far below 45 s.
+// Every table report uses these bounds (item, recipe).
+export const REPORT_TX_MAX_WAIT_MS = 10_000;
+export const REPORT_TX_TIMEOUT_MS = 45_000;
+
 export const assertReportSize = (count: number): void => {
     if (!Number.isInteger(count) || count < 0 || count > REPORT_MAX_ROWS) {
         throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");

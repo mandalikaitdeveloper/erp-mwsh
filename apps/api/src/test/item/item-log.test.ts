@@ -5,7 +5,7 @@ import {
     describeBulkStatus,
     describeCleanTrash,
 } from "../../modules/application/item/shared/item-log.shared.js";
-import { ITEM_REPORT_TX_MAX_WAIT_MS, ITEM_REPORT_TX_TIMEOUT_MS } from "../../modules/application/item/shared/item-report.shared.js";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../lib/table-report.js";
 
 // T13 F4 (S02): a bulk description stays within the 255-character column and keeps its count.
 
@@ -13,7 +13,7 @@ const skus = (count: number) => Array.from({ length: count }, (_, index) => `ITE
 
 describe("report transaction bounds (T13 F6, S22)", () => {
     test("wait plus run stays below the 60 s request timeout", () => {
-        expect(ITEM_REPORT_TX_MAX_WAIT_MS + ITEM_REPORT_TX_TIMEOUT_MS).toBeLessThan(60_000);
+        expect(REPORT_TX_MAX_WAIT_MS + REPORT_TX_TIMEOUT_MS).toBeLessThan(60_000);
     });
 });
 

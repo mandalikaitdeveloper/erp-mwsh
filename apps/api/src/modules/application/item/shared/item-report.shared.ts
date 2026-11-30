@@ -10,7 +10,7 @@ import {
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
-import { serializeTableReportCsv } from "../../../../lib/table-report.js";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, serializeTableReportCsv } from "../../../../lib/table-report.js";
 import { buildOrderBy, buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
 import { canReadSupplier, unrestrictedSupplierAccess, type SupplierReadAccess } from "./item-supplier.shared.js";
 
@@ -20,12 +20,6 @@ import { canReadSupplier, unrestrictedSupplierAccess, type SupplierReadAccess } 
 export type ItemReportRequest = RequestReportFgItemDTO | RequestReportRmItemDTO;
 
 const ID_BATCH = 1_000;
-
-// S22: the request timeout in `app.ts` is 60 s. Wait for a connection at most 10 s and run at most
-// 45 s: 10 + 45 = 55 s, so the transaction ends before Hono answers 408 and nothing keeps running
-// after the client got its answer. The 50,000 row cap and the `count()` first keep a normal run far below 45 s.
-export const ITEM_REPORT_TX_MAX_WAIT_MS = 10_000;
-export const ITEM_REPORT_TX_TIMEOUT_MS = 45_000;
 
 const COLUMN_KEYS = { FG: ITEM_FG_REPORT_COLUMN_KEYS, RM: ITEM_RM_REPORT_COLUMN_KEYS } as const;
 
@@ -152,8 +146,8 @@ export const reportItemRows = async (
         },
         {
             isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-            maxWait: ITEM_REPORT_TX_MAX_WAIT_MS,
-            timeout: ITEM_REPORT_TX_TIMEOUT_MS,
+            maxWait: REPORT_TX_MAX_WAIT_MS,
+            timeout: REPORT_TX_TIMEOUT_MS,
         },
     );
 

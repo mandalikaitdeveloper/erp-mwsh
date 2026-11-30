@@ -72,25 +72,47 @@ async function readOrderedItemIds(tx: Tx, query: RecipeReportQuery, where: Prism
     return rows.map((row) => row.id);
 }
 
+// One report line with the names of its FG item and its component (the report columns only).
 type LineRow = {
+    recipe_item_id: string;
+    fg_sku: string;
+    fg_name: string;
+    fg_unit: string;
+    rm_sku: string;
+    rm_name: string;
+    rm_unit: string;
     quantity: Prisma.Decimal;
     use_size_calc: boolean;
-    component: { sku: string; name: string; unit: { name: string } };
 };
 
-function toRow(fg: { sku: string; name: string; unit: { name: string } }, line: LineRow, keys: readonly ReportKey[]): Record<string, ReportCellDTO> {
+function toRow(line: LineRow, keys: readonly ReportKey[]): Record<string, ReportCellDTO> {
     const cells: Record<ReportKey, ReportCellDTO> = {
-        fg_sku: fg.sku,
-        fg_name: fg.name,
-        fg_unit: fg.unit.name,
-        rm_sku: line.component.sku,
-        rm_name: line.component.name,
-        rm_unit: line.component.unit.name,
+        fg_sku: line.fg_sku,
+        fg_name: line.fg_name,
+        fg_unit: line.fg_unit,
+        rm_sku: line.rm_sku,
+        rm_name: line.rm_name,
+        rm_unit: line.rm_unit,
         quantity: Number(line.quantity),
         use_size_calc: line.use_size_calc,
     };
     return Object.fromEntries(keys.map((key) => [key, cells[key]]));
 }
+
+// One read per id batch: the lines of the batch, joined to their FG item and component (with their units).
+// Ordered by the line id; the caller keeps the item order (D04, one statement per batch).
+const readLineBatch = (tx: Tx, batch: string[]): Promise<LineRow[]> => tx.$queryRaw<LineRow[]>`
+    SELECT l.recipe_item_id,
+           fg.sku AS fg_sku, fg.name AS fg_name, fg_unit.name AS fg_unit,
+           rm.sku AS rm_sku, rm.name AS rm_name, rm_unit.name AS rm_unit,
+           l.quantity, l.use_size_calc
+    FROM production_recipe_lines l
+    JOIN items fg ON fg.id = l.recipe_item_id
+    JOIN units fg_unit ON fg_unit.id = fg.unit_id
+    JOIN items rm ON rm.id = l.component_item_id
+    JOIN units rm_unit ON rm_unit.id = rm.unit_id
+    WHERE l.recipe_item_id = ANY(${batch}::text[])
+    ORDER BY l.id ASC`;
 
 /**
  * The report rows of one request, in one read-only snapshot. The cap and the selection are checked before
@@ -108,31 +130,16 @@ export async function readRecipeReport(tx: Tx, request: RecipeReportRequest): Pr
     if (selected) assertSelectedMembership(selected, ids);
 
     const keys: readonly ReportKey[] = request.columns ?? PRODUCTION_RECIPE_REPORT_COLUMN_KEYS;
-    // F3: the batches run one after another, so a report holds two reads at a time (its items and its lines).
-    const readBatch = async (batch: string[]) => {
-        const [items, lines] = await Promise.all([
-            tx.item.findMany({ where: { id: { in: batch } }, include: { unit: true } }),
-            tx.productionRecipeLine.findMany({
-                where: { recipe_item_id: { in: batch } },
-                orderBy: { id: "asc" },
-                include: { component: { include: { unit: true } } },
-            }),
-        ]);
-        return { items, lines };
-    };
-    const batches: Awaited<ReturnType<typeof readBatch>>[] = [];
-    for (const batch of chunk(ids, ID_BATCH)) batches.push(await readBatch(batch));
-    const itemById = new Map(batches.flatMap((batch) => batch.items).map((item) => [item.id, item]));
+    // F3: the batches run one after another, one read per batch (a batch holds whole items, so its lines group by item).
     const linesById = new Map<string, LineRow[]>();
-    for (const line of batches.flatMap((batch) => batch.lines)) {
-        const list = linesById.get(line.recipe_item_id) ?? [];
-        list.push(line);
-        linesById.set(line.recipe_item_id, list);
+    for (const batch of chunk(ids, ID_BATCH)) {
+        for (const line of await readLineBatch(tx, batch)) {
+            const list = linesById.get(line.recipe_item_id) ?? [];
+            list.push(line);
+            linesById.set(line.recipe_item_id, list);
+        }
     }
-    const rows = ids.flatMap((id) => {
-        const fg = itemById.get(id);
-        return fg ? (linesById.get(id) ?? []).map((line) => toRow(fg, line, keys)) : [];
-    });
+    const rows = ids.flatMap((id) => (linesById.get(id) ?? []).map((line) => toRow(line, keys)));
     return {
         title: RECIPE_REPORT_TITLE,
         columns: keys.map((key) => ({ key, label: LABELS[key] })),
