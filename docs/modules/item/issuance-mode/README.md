@@ -1,10 +1,10 @@
 # Item issuance mode: RM item issuance follows FG Forecast
 
-Status: ready (branch `feature/item-issuance-mode`, from `origin/staging` eda7ae8f0)
+Status: designed (branch `feature/item-issuance-mode`, from `origin/staging` eda7ae8f0)
 Owner modules: backend `apps/api/src/modules/application/item/issuance/`; frontend `apps/web/src/features/item/issuance/`, `apps/web/src/features/item/` (RM list and form), `apps/web/src/components/layout/`, `apps/web/src/features/rbac/role/`; backend `apps/api/src/modules/application/rbac/role/` (key prefix)
 Base path: `/api/app/item/issuance/rm`
 Parent: [item issuance README](../issuance/README.md) (BR3 changes). Pattern: [forecast/issuance-mode](../../forecast/issuance-mode/README.md) (#609, BR1–BR5, BR14)
-Plans: pending
+Design: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md) (2026-11-30). Plans: pending
 
 ## Purpose
 
@@ -107,7 +107,7 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | With FG Forecast inactive, RM item issuance lists, rekap, report, CSV export, picker, entry, and import template include every live RM item; `is_others` has no effect. | User, 2026-11-30 (BRIEF goal 1); forecast/issuance-mode BR1 | service | planned |
 | BR2 | With FG Forecast inactive, RM item issuance save, lock, unlock, and import accept every live RM item. Permissions, the closed-period rule, locks, and active channels still apply. | User, 2026-11-30; forecast/issuance-mode BR2; item issuance BR4, BR6, BR7 | service, worker | planned |
-| BR3 | With FG Forecast active, RM item issuance save, lock, unlock, import preview, and import execute answer 409 `RM_ISSUANCE_DISABLED`, and the import worker fails an RM job without retry; none writes a row. Each write decides on the mode under a shared lock on the settings row. Reads stay allowed. FG item issuance is not affected. | User, 2026-11-30; forecast/issuance-mode BR3; L356 | service, worker | planned |
+| BR3 | With FG Forecast active, RM item issuance save, lock, unlock, import preview, and import execute answer 409 `RM_ISSUANCE_DISABLED`, and the import worker fails an RM job without retry; none writes a row. Each write decides on the mode under a shared lock on the settings row. An RM import job writes all its entries or none. Reads stay allowed. FG item issuance is not affected. | User, 2026-11-30 (design D1); forecast/issuance-mode BR3; L356 | service, worker | planned |
 | BR4 | With FG Forecast active, the web hides the sidebar menu "Raw Material" (`/item/issuance/rm`) and shows "RM Issuance nonaktif karena FG Forecast aktif." without actions on its URLs. | User, 2026-11-30; forecast/issuance-mode BR4 | web | planned |
 | BR5 | With FG Forecast active, the RM item form hides the Others checkbox and the RM item list hides the selection action "Ubah Others". A save keeps the stored `is_others`. The Others column and filter stay. The FG item list and form do not change. The API (bulk Others, item import `OTHERS`) is not gated. | User, 2026-11-30 (BRIEF goal 2; Q2); forecast/issuance-mode BR14 | web | planned |
 | BR6 | With FG Forecast active, the role editor hides the `item:rm-issuance:*` keys, as it hides the `inventory:rm-issuance:*` keys. A role update keeps the stored `item:rm-issuance:*` keys of the role and drops the submitted ones; the grants stay. | User, 2026-11-30 (Q1); forecast/issuance-mode BR4; L357 | web, service | planned |
@@ -174,6 +174,13 @@ QA scope: report needed: black box AC1–AC17, white box BR1–BR6.
 - Q: Does item issuance feed a forecast today? → A: No (codebase: no reader outside `item`; item issuance BR18).
 - Q1: Hide the `item:rm-issuance:*` keys in the role editor while FG Forecast is active? → A: Yes, as #609; the server keeps the stored keys (user). Applied: BR6, AC16, AC17, AB3.
 - Q2: BR5 enforcement depth? → A: Web only, as #609 BR14 (user). Applied: BR5, Scope → Out of scope.
+
+### Design session 2026-11-30
+
+- D1: Gate of the RM import worker? → A: One transaction for every batch of an RM job, gate first; all or nothing (user; L356). FG jobs keep one transaction per batch. Applied: BR3, flow.md → RM import worker.
+- D2: Place of the backend mode gate? → A: The `item` module's own copy (user; A02, A08). Applied: flow.md → RM item issuance write gate.
+- D3: Place of the shared web pieces of #609? → A: Move them to `features/auth/`; both features import them (user; DRY). Applied: flow.md → Web flag handling.
+- D4: How does the web see a mode rejection of a job? → A: New optional nullable `failed_code` in the import status (user). Applied: api.md → Import status.
 
 ## Ready
 
