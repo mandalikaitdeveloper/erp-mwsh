@@ -7783,12 +7783,12 @@
                     {
                       "key": "fg_status",
                       "value": "DISCONTINUE",
-                      "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER.",
+                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
                       "disabled": true
                     }
                   ]
                 },
-                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
@@ -7850,12 +7850,12 @@
                     {
                       "key": "fg_status",
                       "value": "DISCONTINUE",
-                      "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER.",
+                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
                       "disabled": true
                     }
                   ]
                 },
-                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
