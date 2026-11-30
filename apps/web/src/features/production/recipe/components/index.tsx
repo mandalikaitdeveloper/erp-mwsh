@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { FileUp } from "lucide-react";
 import { Can } from "@/components/auth/can";
@@ -6,8 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatNumber } from "@/lib/utils";
+import type { ResponseProductionRecipeListItemDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { RecipePageSearchSchema, recipePeriod } from "../recipe-search";
 import { useRecipeList, useRecipeTableState } from "../use.recipe";
+import { DeleteRecipeDialog } from "./delete-recipe-dialog";
+import { RecipeSheet, type RecipeSheetTarget } from "./recipe-sheet";
 import { RecipeTable } from "./recipe-table";
 
 /** The list of the recipe (BOM) screen: header, the two tabs, and both tables (ui.md, List). Both lists load at entry. */
@@ -20,6 +24,11 @@ export function RecipeList() {
   const missingState = useRecipeTableState("missing");
   const recipesList = useRecipeList(recipesState.query);
   const missingList = useRecipeList(missingState.query);
+  // The row actions open the sheet and the delete confirm (ui.md, List, row actions).
+  const [editTarget, setEditTarget] = useState<RecipeSheetTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ResponseProductionRecipeListItemDTO | null>(null);
+  const onEdit = (row: ResponseProductionRecipeListItemDTO) => setEditTarget(row);
+  const onDelete = (row: ResponseProductionRecipeListItemDTO) => setDeleteTarget(row);
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
@@ -52,12 +61,17 @@ export function RecipeList() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="recipes" className="mt-0">
-          <RecipeTable scope="recipes" state={recipesState} list={recipesList} horizon={period.horizon} />
+          <RecipeTable scope="recipes" state={recipesState} list={recipesList} horizon={period.horizon} onEdit={onEdit} onDelete={onDelete} />
         </TabsContent>
         <TabsContent value="missing" className="mt-0">
-          <RecipeTable scope="missing" state={missingState} list={missingList} horizon={period.horizon} />
+          <RecipeTable scope="missing" state={missingState} list={missingList} horizon={period.horizon} onEdit={onEdit} onDelete={onDelete} />
         </TabsContent>
       </Tabs>
+
+      <RecipeSheet target={editTarget} open={editTarget !== null} onOpenChange={(open) => { if (!open) setEditTarget(null); }} />
+      {deleteTarget && (
+        <DeleteRecipeDialog item={deleteTarget} open onOpenChange={(open) => { if (!open) setDeleteTarget(null); }} />
+      )}
     </div>
   );
 }

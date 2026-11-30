@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import type { ResponseProductionRecipeListItemDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { Can } from "@/components/auth/can";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -53,11 +54,13 @@ function EmptyState({ scope, filtered, onReset }: { scope: RecipeTableScope; fil
 }
 
 /** One tab of the list: its filter row, the toolbar, and the infinite table (BR13, BR14, BR28). */
-export function RecipeTable({ scope, state, list, horizon }: {
+export function RecipeTable({ scope, state, list, horizon, onEdit, onDelete }: {
   scope: RecipeTableScope;
   state: RecipeTableState;
   list: RecipeListState;
   horizon: number;
+  onEdit: (row: ResponseProductionRecipeListItemDTO) => void;
+  onDelete: (row: ResponseProductionRecipeListItemDTO) => void;
 }) {
   const report = useRecipeReport(state.query, scope);
   const missing = scope === "missing";
@@ -69,7 +72,7 @@ export function RecipeTable({ scope, state, list, horizon }: {
       sortOrder: state.query.sortOrder ?? "desc",
       onSort: state.onSort,
     },
-    actions: { onPrintOne: report.printSingle, printDisabled: report.isPending },
+    actions: { onPrintOne: report.printSingle, printDisabled: report.isPending, onEdit, onDelete },
     horizon,
   });
   const loadMore = {

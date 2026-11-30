@@ -10,7 +10,7 @@ import {
 import { NotAvailablePill, bomQuantity } from "./bom-amount";
 
 // BR11: the text under a line whose component is no longer eligible (ui.md, Edit sheet).
-const INVALID_REASON_TEXT: Record<(typeof PRODUCTION_RECIPE_INVALID_REASONS)[number], string> = {
+export const INVALID_REASON_TEXT: Record<(typeof PRODUCTION_RECIPE_INVALID_REASONS)[number], string> = {
   TRASHED: "Bahan ini ada di Sampah.",
   OTHERS: "Bahan ini bertanda Others.",
   NOT_BOUGHT: "Produk ini tidak lagi direncanakan dibeli.",

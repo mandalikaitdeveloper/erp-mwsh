@@ -1,10 +1,10 @@
 import { useCallback, useRef } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import type { ApiClientError } from "@/lib/api";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { notificationAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import {
     type QueryProductionRecipeComponentDTO,
     type QueryProductionRecipeDTO,
@@ -12,6 +12,7 @@ import {
     type RequestSaveProductionRecipeDTO,
     type ResponseProductionRecipeDeleteDTO,
     type ResponseProductionRecipeDTO,
+    type ResponseProductionRecipeListDTO,
 } from "@erp/shared/production/recipe/recipe.schema";
 import { PRODUCTION_RECIPE_KEY, productionRecipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
@@ -77,14 +78,33 @@ export function useRecipeComponentLookup(params: QueryProductionRecipeLookupDTO)
     return useQuery(productionRecipeQueries.lookupComponents(params));
 }
 
+export type SaveRecipeVariables = { itemId: string; sku: string; body: RequestSaveProductionRecipeDTO };
+export type DestroyRecipeVariables = { itemId: string; sku: string };
+
+// L130: the confirmed row values reach every cached list row before the invalidation refetches them.
+function patchRecipeListRows(qc: QueryClient, saved: ResponseProductionRecipeDTO) {
+    qc.setQueriesData<InfiniteData<ResponseProductionRecipeListDTO>>({ queryKey: [PRODUCTION_RECIPE_KEY, "list"] }, (data) => {
+        if (!data) return data;
+        return {
+            ...data,
+            pages: data.pages.map((page) => ({
+                ...page,
+                items: page.items.map((row) => (row.item_id === saved.item_id ? { ...row, ...saved } : row)),
+            })),
+        };
+    });
+}
+
 export function useFormRecipe() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
 
-    const save = useMutation<ResponseProductionRecipeDTO, ApiClientError, { itemId: string; body: RequestSaveProductionRecipeDTO }>({
+    const save = useMutation<ResponseProductionRecipeDTO, ApiClientError, SaveRecipeVariables>({
         mutationFn: ({ itemId, body }) => recipeService.save(itemId, body),
-        onSuccess: () => {
-            setNotif({ title: "Simpan Resep", message: "Resep berhasil disimpan" });
+        onSuccess: (saved, { itemId, sku }) => {
+            setNotif({ title: "Simpan Resep", message: `Resep ${sku} disimpan` });
+            qc.setQueryData(productionRecipeQueries.detail(itemId).queryKey, saved);
+            patchRecipeListRows(qc, saved);
             void qc.invalidateQueries({ queryKey: [PRODUCTION_RECIPE_KEY], type: "all" });
         },
     });
@@ -94,14 +114,17 @@ export function useFormRecipe() {
 
 export function useActionRecipe() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
 
-    const destroy = useMutation<ResponseProductionRecipeDeleteDTO, ApiClientError, string>({
-        mutationFn: (itemId) => recipeService.destroy(itemId),
-        onSuccess: () => {
-            setNotif({ title: "Hapus Resep", message: "Resep berhasil dihapus" });
+    const destroy = useMutation<ResponseProductionRecipeDeleteDTO, ApiClientError, DestroyRecipeVariables>({
+        mutationFn: ({ itemId }) => recipeService.destroy(itemId),
+        onSuccess: (_data, { sku }) => {
+            setNotif({ title: "Hapus Resep", message: `Resep ${sku} dihapus` });
             void qc.invalidateQueries({ queryKey: [PRODUCTION_RECIPE_KEY], type: "all" });
         },
+        // The dialog stays open on a failure; the server message goes to the error toast (FF07).
+        onError: (error) => setError({ message: error.message }),
     });
 
     return { destroy };

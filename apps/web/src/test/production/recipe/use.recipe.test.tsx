@@ -164,7 +164,7 @@ describe("production recipe WRITE save (BR33)", () => {
         const body = { version: 3, description: null, items: [{ component_item_id: RM_ID, quantity: 1.5, use_size_calc: false }] };
 
         const { result } = renderHook(() => useFormRecipe(), { wrapper });
-        act(() => { result.current.save.mutate({ itemId: FG_ID, body }); });
+        act(() => { result.current.save.mutate({ itemId: FG_ID, sku: "GOR-30", body }); });
         await waitFor(() => expect(result.current.save.isSuccess).toBe(true));
 
         expect(vi.mocked(recipeService.save).mock.calls).toEqual([[FG_ID, body]]);
@@ -179,7 +179,7 @@ describe("production recipe ACTION delete", () => {
         const { wrapper, qc, store } = makeWrapper();
 
         const { result } = renderHook(() => useActionRecipe(), { wrapper });
-        act(() => { result.current.destroy.mutate(FG_ID); });
+        act(() => { result.current.destroy.mutate({ itemId: FG_ID, sku: "GOR-30" }); });
         await waitFor(() => expect(result.current.destroy.isSuccess).toBe(true));
 
         expect(vi.mocked(recipeService.destroy).mock.calls).toEqual([[FG_ID]]);
