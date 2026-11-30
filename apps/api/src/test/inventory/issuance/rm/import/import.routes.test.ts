@@ -1,16 +1,9 @@
-import { beforeAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { beforeAll, beforeEach, afterEach, describe, expect, test } from "bun:test";
 import app from "../../../../../app.js";
 import { encryptAccess } from "../../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../setup.js";
-
-mock.module("../../../../../modules/application/inventory/issuance/rm/import/queue/issuance-import.queue.js", () => ({
-    enqueueRMIssuanceImport: mock(() => Promise.resolve()),
-    rmIssuanceImportQueue: {
-        getJob: mock(() => Promise.resolve(null)),
-        add: mock(() => Promise.resolve({ id: "mock" })),
-    },
-}));
+import { setFgForecastActive } from "../rm-issuance.fixture.js";
 
 const BASE = "/api/app/inventory/issuance/rm/import";
 let superToken: string;
@@ -36,8 +29,13 @@ beforeAll(async () => {
     });
 });
 
-afterEach(() => {
-    mock.restore();
+beforeEach(async () => {
+    // Default for this file: FG Forecast inactive, so the import routes accept requests (BR2).
+    await setFgForecastActive(false);
+});
+
+afterEach(async () => {
+    await setFgForecastActive(true);
 });
 
 describe("RM issuance import routes", () => {
@@ -76,5 +74,32 @@ describe("RM issuance import routes", () => {
     test("status requires auth", async () => {
         const res = await app.request(`${BASE}/status/00000000-0000-4000-8000-000000000000`);
         expect(res.status).toBe(401);
+    });
+});
+
+describe("RM issuance import routes while FG Forecast is active", () => {
+    beforeEach(async () => {
+        await setFgForecastActive(true);
+    });
+
+    test("preview answers 409 RM_ISSUANCE_DISABLED (AC8)", async () => {
+        const form = new FormData();
+        form.append("file", new File(["BARCODE,QTY\nRM-001,1"], "import.csv", { type: "text/csv" }));
+        const res = await app.request(`${BASE}/preview`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${importToken}` },
+            body: form,
+        });
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe("RM_ISSUANCE_DISABLED");
+    });
+
+    test("execute answers 409 RM_ISSUANCE_DISABLED (AC8)", async () => {
+        const res = await app.request(`${BASE}/execute`, {
+            method: "POST", headers: { ...json(importToken), "Content-Type": "application/json" },
+            body: JSON.stringify({ import_id: "00000000-0000-4000-8000-000000000000", year: 2026, month: 7, channel_code: "ONLINE" }),
+        });
+        expect(res.status).toBe(409);
+        expect((await res.json()).code).toBe("RM_ISSUANCE_DISABLED");
     });
 });

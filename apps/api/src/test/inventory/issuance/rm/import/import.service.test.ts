@@ -1,22 +1,16 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { redisClient } from "../../../../../config/redis.js";
 import prisma from "../../../../../config/prisma.js";
 import * as importService from "../../../../../modules/application/inventory/issuance/rm/import/import.service.js";
-import { enqueueRMIssuanceImport } from "../../../../../modules/application/inventory/issuance/rm/import/queue/issuance-import.queue.js";
+import { setFgForecastActive } from "../rm-issuance.fixture.js";
 
-mock.module("../../../../../modules/application/inventory/issuance/rm/import/queue/issuance-import.queue.js", () => ({
-    enqueueRMIssuanceImport: mock(() => Promise.resolve()),
-    rmIssuanceImportQueue: {
-        getJob: mock(() => Promise.resolve(null)),
-        add: mock(() => Promise.resolve({ id: "mock" })),
-    },
-}));
+// The real BullMQ queue runs here. A module mock would leak into import.queue.test.ts in the same process.
 
 const ACTOR = "import-svc@test.local";
 const HEADERS = "BARCODE,QTY\n";
 
-async function createRM(suffix: string) {
+async function createRM(suffix: string, isOthers = true) {
     const cat = await prisma.rawMatCategories.upsert({
         where: { slug: "imp-svc-cat" }, update: {}, create: { slug: "imp-svc-cat", name: "Imp Svc Cat" },
     });
@@ -26,13 +20,15 @@ async function createRM(suffix: string) {
     return prisma.rawMaterial.create({
         data: {
             slug: `imp-svc-rm-${suffix}`, barcode: `IMP-RM-${suffix}`,
-            name: `Import RM ${suffix}`, is_others: true,
+            name: `Import RM ${suffix}`, is_others: isOthers,
             raw_mat_categories_id: cat.id, unit_id: unit.id, updated_by: ACTOR,
         },
     });
 }
 
 beforeEach(async () => {
+    // Default for this file: FG Forecast inactive, so RM Issuance import accepts writes (BR2).
+    await setFgForecastActive(false);
     await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "imp-svc-rm-" } } } });
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "imp-svc-rm-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "IMP-" } } });
@@ -42,6 +38,7 @@ afterEach(async () => {
     await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "imp-svc-rm-" } } } });
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "imp-svc-rm-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "IMP-" } } });
+    await setFgForecastActive(true);
 });
 
 describe("rmIssuanceImport.preview", () => {
@@ -55,6 +52,20 @@ describe("rmIssuanceImport.preview", () => {
         expect(result.import_id).toBeTruthy();
         expect(result.rows[0]?.barcode).toBe("IMP-RM-Prev");
         expect(result.rows[0]?.qty).toBe(1.25);
+    });
+
+    test("accepts a regular RM with is_others false while FG Forecast is inactive (AC4)", async () => {
+        await createRM("Regular", false);
+        const result = await importService.preview(Buffer.from(`${HEADERS}IMP-RM-Regular,50`, "utf8"), ACTOR);
+        expect(result).toMatchObject({ total: 1, valid: 1, invalid: 0 });
+        expect(result.rows[0]).toMatchObject({ barcode: "IMP-RM-Regular", qty: 50, errors: [] });
+    });
+
+    test("answers 409 RM_ISSUANCE_DISABLED while FG Forecast is active and keeps no preview (AC8)", async () => {
+        await createRM("ModeOn");
+        await setFgForecastActive(true);
+        const csv = Buffer.from(`${HEADERS}IMP-RM-ModeOn,1`, "utf8");
+        await expect(importService.preview(csv, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
     });
 
     test("skips rows whose QTY cell is empty", async () => {
@@ -150,5 +161,22 @@ describe("rmIssuanceImport.execute", () => {
             data: { code: "IMP-INACT-CH", name: "Imp Inact Ch", is_active: false, created_by: ACTOR, updated_by: ACTOR },
         });
         await expect(importService.execute(preview.import_id, ACTOR, 2026, 7, ch.code)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("answers 409 RM_ISSUANCE_DISABLED with a closed period and takes no lock while FG Forecast is active (AC8)", async () => {
+        await createRM("ModeExec");
+        const preview = await importService.preview(Buffer.from(`${HEADERS}IMP-RM-ModeExec,1`, "utf8"), ACTOR);
+        await setFgForecastActive(true);
+        await expect(importService.execute(preview.import_id, ACTOR, 2026, 7, "X"))
+            .rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+        expect(await redisClient.exists(`rm:issuance:import:lock:${preview.import_id}`)).toBe(0);
+    });
+
+    test("the mode reason wins over the open period while FG Forecast is active (AC8, mode priority)", async () => {
+        const latest = latestClosedPeriod();
+        const index = latest.year * 12 + latest.month;
+        await setFgForecastActive(true);
+        await expect(importService.execute(crypto.randomUUID(), ACTOR, Math.floor(index / 12), (index % 12) + 1, "X"))
+            .rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
     });
 });

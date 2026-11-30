@@ -3,6 +3,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 
 const BASE = "/api/app/inventory/issuance/rm";
 
@@ -21,7 +22,12 @@ const makeToken = (perms: string[]) => encryptAccess({
     sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "rbac@test.local",
 });
 
+// T06: the settings singleton outlives this file. The row saved in beforeAll is restored in afterAll.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
+    forecastSettingBefore = await snapshotForecastSetting();
+    // RM Issuance accepts writes only while FG Forecast is inactive.
+    await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
     systemToken = await encryptAccess({
         sub: TEST_SUPERADMIN_ID, role: "superadmin",
         perms: [], is_system: true, email: "sys@test.local",
@@ -33,6 +39,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
     await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "rbac-rm-" } } } });
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "rbac-rm-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RBAC-RM-" } } });

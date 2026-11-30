@@ -1,10 +1,12 @@
-import { Worker, type Job } from "bullmq";
+import { UnrecoverableError, Worker, type Job } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../../../config/queue.js";
 import prisma from "../../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../../config/redis.js";
+import { ConflictError } from "../../../../../../../lib/errors.js";
 import { logger } from "../../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
 import { assertIssuancePeriodClosed } from "../../../internal/issuance-period.shared.js";
+import { assertRmIssuanceEnabledPlain, RM_ISSUANCE_DISABLED } from "../../../internal/rm-issuance-mode.shared.js";
 import { applyRMIssuanceImport, type BulkRMIssuanceRow } from "../bulk/bulk.upsert.js";
 import {
     RMIssuanceImportJobPayloadSchema,
@@ -20,10 +22,10 @@ type ImportJob = {
     updateProgress: Job<RMIssuanceImportJobPayload>["updateProgress"];
 };
 
-export const processRMIssuanceImportJob = async (
-    job: ImportJob,
-): Promise<ResponseRMIssuanceImportResultDTO> => {
+const runRMIssuanceImport = async (job: ImportJob): Promise<ResponseRMIssuanceImportResultDTO> => {
     const payload = RMIssuanceImportJobPayloadSchema.parse(job.data);
+    // The mode gate comes first: a job queued while inactive fails once FG Forecast is active (BR3).
+    await assertRmIssuanceEnabledPlain(prisma);
     // A job queued under an older rule must not write a period that is not closed now.
     assertIssuancePeriodClosed(payload.year, payload.month);
     await job.updateProgress(10);
@@ -38,7 +40,7 @@ export const processRMIssuanceImportJob = async (
     const barcodes = [...new Set(cache.rows.filter((r) => r.errors.length === 0).map((r) => r.barcode))];
     const [rawMaterials, channel] = await Promise.all([
         prisma.rawMaterial.findMany({
-            where: { barcode: { in: barcodes }, deleted_at: null, is_others: true },
+            where: { barcode: { in: barcodes }, deleted_at: null },
             select: { id: true, barcode: true },
         }),
         prisma.issuanceChannel.findUnique({ where: { code: payload.channel_code } }),
@@ -80,6 +82,20 @@ export const processRMIssuanceImportJob = async (
     };
 };
 
+// A mode rejection is final: BullMQ must not retry it, and the status shows RM_ISSUANCE_DISABLED (BR3, J05).
+const toFinalFailure = (error: unknown): unknown =>
+    error instanceof ConflictError && error.code === RM_ISSUANCE_DISABLED
+        ? new UnrecoverableError(RM_ISSUANCE_DISABLED)
+        : error;
+
+export const processRMIssuanceImportJob = async (job: ImportJob): Promise<ResponseRMIssuanceImportResultDTO> => {
+    try {
+        return await runRMIssuanceImport(job);
+    } catch (error) {
+        throw toFinalFailure(error);
+    }
+};
+
 export const createRMIssuanceImportWorker = (): Worker<RMIssuanceImportJobPayload, ResponseRMIssuanceImportResultDTO> => {
     const worker = new Worker<RMIssuanceImportJobPayload, ResponseRMIssuanceImportResultDTO>(
         QUEUES.RM_ISSUANCE_IMPORT,
@@ -102,7 +118,9 @@ export const createRMIssuanceImportWorker = (): Worker<RMIssuanceImportJobPayloa
             attemptsMade: job.attemptsMade,
             failedReason: job.failedReason,
         });
-        if (job.attemptsMade < (job.opts.attempts ?? 1)) return;
+        // A mode rejection is final at once; any other failure keeps the lock until the last attempt.
+        const isFinal = job.failedReason === RM_ISSUANCE_DISABLED || job.attemptsMade >= (job.opts.attempts ?? 1);
+        if (!isFinal) return;
         const parsed = RMIssuanceImportJobPayloadSchema.safeParse(job.data);
         if (!parsed.success) return;
         await redisClient.del(`${PREFIX}:lock:${parsed.data.import_id}`).catch((error: unknown) => {

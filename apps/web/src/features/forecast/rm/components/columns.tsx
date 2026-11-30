@@ -3,6 +3,8 @@ import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell"
 import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { ForecastModelSummary } from "../../components/forecast-model-summary";
@@ -18,6 +20,38 @@ import type { OpenPoPeriod } from "./open-po-columns";
 import { isMasterRmColumn } from "../master-columns";
 
 type Period = { month: number; year: number };
+type SalesHistoryItem = ResponseForecastRmDTO["sales_history"][number];
+
+// BR10: one total per month; a hover shows the RM Issuance part and the BOM part.
+// Without both parts the cell shows the total alone: no tooltip, no invented value.
+function UsageHistoryValue({ item }: { item: SalesHistoryItem }) {
+  const total = (
+    <span className="text-[10px] font-bold tabular-nums text-info">{formatQty(item.actual_sales)}</span>
+  );
+  if (item.rm_issuance === undefined || item.bom_usage === undefined) {
+    return <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">{total}</div>;
+  }
+  const period = formatForecastPeriod(item.month, item.year);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label={`Rincian pemakaian ${period}`}
+          className="h-9 w-full rounded-md border border-info/25 bg-info/10 px-0 hover:bg-info/15"
+        >
+          {total}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent variant="light" side="top" className="space-y-1 p-2">
+        <p className="text-[10px] font-bold uppercase text-primary">{period}</p>
+        <p className="font-mono text-[10px] tabular-nums">{`RM Issuance ${formatQty(item.rm_issuance)}`}</p>
+        <p className="font-mono text-[10px] tabular-nums">{`BOM ${formatQty(item.bom_usage)}`}</p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function getForecastRmColumns({
   periods,
@@ -71,7 +105,13 @@ export function getForecastRmColumns({
           <SortableHeader label="Kode" sortKey="code" {...sortProps} />
         </span>
       ),
-      cell: ({ row }) => <SkuCell row={row.original} onRun={readOnly || fgForecastActive ? undefined : onRunRow} />,
+      // BR15: an Others RM is forecast by hand; no run computes it, so its row has no Run action.
+      cell: ({ row }) => (
+        <SkuCell
+          row={row.original}
+          onRun={readOnly || fgForecastActive || row.original.is_others === true ? undefined : onRunRow}
+        />
+      ),
     },
     {
       id: "rm_name",
@@ -125,11 +165,7 @@ export function getForecastRmColumns({
               <span className="text-[9px] font-medium text-muted-foreground">
                 {formatForecastPeriod(h.month, h.year)}
               </span>
-              <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
-                <span className="text-[10px] font-bold tabular-nums text-info">
-                  {formatQty(h.actual_sales)}
-                </span>
-              </div>
+              <UsageHistoryValue item={h} />
             </div>
           ))}
         </div>
@@ -313,8 +349,8 @@ export function getForecastRmColumns({
                 Safety Stok (Avg {safetyWindowMonths}Bln)
                 <FormulaHint
                   title={`Safety Stock — Avg ${safetyWindowMonths} Bulan`}
-                  formula={`Safety Stock = AVG(penjualan RM dari BOM, ${safetyWindowMonths} bulan terakhir)`}
-                  description={`Safety Stock dasar — rata-rata kebutuhan RM ${safetyWindowMonths} bulan terakhir yang diturunkan dari pemakaian FG melalui resep (BOM). RM grup anchor memakai Safety Stock dari resep BOM: anggota memakai % safety grup; FG lain pada RM anchor memakai rata-rata pengeluaran FG ${safetyWindowMonths} bulan terakhir × %Safety FG.`}
+                  formula={`Safety Stock = AVG(pemakaian RM: RM Issuance + BOM, ${safetyWindowMonths} bulan terakhir)`}
+                  description={`Safety Stock dasar — rata-rata pemakaian RM ${safetyWindowMonths} bulan terakhir: pengeluaran RM (RM Issuance) ditambah kebutuhan RM yang diturunkan dari pemakaian FG melalui resep (BOM). RM grup anchor memakai Safety Stock dari resep BOM: anggota memakai % safety grup; FG lain pada RM anchor memakai rata-rata pengeluaran FG ${safetyWindowMonths} bulan terakhir × %Safety FG.`}
                 />
               </span>
             ),

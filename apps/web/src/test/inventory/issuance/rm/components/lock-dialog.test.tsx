@@ -4,8 +4,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 
-vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
-    RmPicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
+vi.mock("@/features/inventory/issuance/rm/components/form/rm-issuance-picker", () => ({
+    RmIssuancePicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
         <select aria-label="Material RM" value={value} onChange={(event) => onChange(event.target.value)}>
             <option value="rm-alkohol-01">RM-001 - Alkohol 96%</option>
         </select>
@@ -126,5 +126,26 @@ describe("RMLockDialog", () => {
 
         expect(await screen.findByText(message)).toBeTruthy();
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test.each(["lock", "unlock"] as const)("AC28: a 409 RM_ISSUANCE_DISABLED on %s closes the dialog and shows no dialog alert", async (action) => {
+        mutateAsync.mockRejectedValueOnce(
+            new ApiClientError(409, "RM Issuance nonaktif karena FG Forecast aktif", { success: false, code: "RM_ISSUANCE_DISABLED" }),
+        );
+        render(
+            <LockDialog
+                open={true}
+                onOpenChange={onOpenChange}
+                presetRmSlug="rm-alkohol-01"
+                defaultPeriod={{ year: 2026, month: 7 }}
+            />,
+        );
+
+        if (action === "unlock") fireEvent.click(screen.getByRole("button", { name: /Buka Kunci/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ action }));
+        expect(screen.queryByText("RM Issuance nonaktif karena FG Forecast aktif")).toBeNull();
     });
 });

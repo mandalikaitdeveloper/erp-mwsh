@@ -182,8 +182,8 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
                                     const channel = displayedChannels[i];
                                     return (
                                     <div key={field.id} className="flex items-center gap-2">
-                                        <div className="flex w-24 min-w-0 items-center gap-1">
-                                            <span className="truncate text-[10px] font-bold text-muted-foreground">
+                                        <div className="flex w-24 shrink-0 items-center gap-1">
+                                            <span className="break-words text-[10px] font-bold leading-tight text-muted-foreground">
                                                 {channel?.label ?? field.channel_code}
                                             </span>
                                             {channel && !channel.isActive && (

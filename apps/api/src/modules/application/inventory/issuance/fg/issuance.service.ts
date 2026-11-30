@@ -4,6 +4,7 @@ import { assertReportSize, assertSelectedMembership } from "../../../../../lib/t
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import { escapeLike } from "../../../../../lib/sql-like.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { assertIssuancePeriodClosed, resolveDefaultIssuanceRange } from "../internal/issuance-period.shared.js";
@@ -121,8 +122,6 @@ const resolveListPeriodRange = (query: QueryFGIssuanceDTO) => {
         endMonth: query.end_month ?? (query.end_year ? 12 : fallback.endMonth),
     };
 };
-
-const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
 
 const LIST_ORDER_EXPR: Record<string, Prisma.Sql> = {
     fg_code: Prisma.sql`fg.code`,

@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
+import { useSetAtom, useStore } from "jotai";
 import { z } from "zod";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { errorAtom, notificationAtom } from "@/shared/store";
@@ -42,6 +42,8 @@ import {
 } from "@erp/shared/forecast/rm/buffer.schema";
 import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
+import { refreshMeFeatures } from "@/features/auth/auth.shell";
+import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuance.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
@@ -216,6 +218,21 @@ export function useFormSettingsGlobal() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
+    const store = useStore();
+    // BR4, BR5: FG Forecast decides the RM Issuance menu. The flag comes from `/api/auth/me`, so a confirmed save reads it again.
+    // A failed read is not a failed save (DS-M07): the success toast stays, no error toast shows, and the panel offers "Muat Ulang".
+    const [menuRefreshFailed, setMenuRefreshFailed] = useState(false);
+    const latestRefresh = useRef(0);
+
+    const reloadMenu = useCallback(async (): Promise<void> => {
+        const attempt = ++latestRefresh.current;
+        try {
+            await refreshMeFeatures(store, qc);
+            if (attempt === latestRefresh.current) setMenuRefreshFailed(false);
+        } catch {
+            if (attempt === latestRefresh.current) setMenuRefreshFailed(true);
+        }
+    }, [store, qc]);
 
     const mutation = useMutation<ResponseForecastSettingDTO, ApiClientError, RequestForecastSettingDTO>({
         mutationFn: (body) => settingsService.updateGlobalSettings(body),
@@ -224,11 +241,14 @@ export function useFormSettingsGlobal() {
             qc.invalidateQueries({ queryKey: settingsKeys.global(), type: "all" });
             invalidateForecastData(qc);
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+            // The RM Issuance list and rekap of the other mode must not show again from the cache.
+            qc.invalidateQueries({ queryKey: [...RM_ISSUANCE_QUERY_ROOT], type: "all" });
+            void reloadMenu();
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan global" }),
     });
 
-    return mutation;
+    return { ...mutation, menuRefreshFailed, reloadMenu };
 }
 
 /* ─── WRITE: GROUP FORM (create/update/delete) ─────────────────────────────── */
