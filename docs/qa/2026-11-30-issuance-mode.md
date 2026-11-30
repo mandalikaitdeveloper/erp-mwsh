@@ -3,7 +3,7 @@
 Date: 2026-11-30 · Branch: `bugfix/issuance-forecast-eligibility` · Plan: [2026-11-30-issuance-forecast-eligibility](../plans/2026-11-30-issuance-forecast-eligibility.md)
 Modules: [forecast/issuance-mode](../modules/forecast/issuance-mode/README.md)
 Head commit: `0e8714260` (live QA BB1–BB11), `63f875687` (QA fix re-check BB28–BB29), merged as `68d0897bb` · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session, claude-opus-5-5; live run by a claude-sonnet-5-5 worker)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N, 2026-11-30 (black box, solo)
 
 ## Environment
 
@@ -104,8 +104,8 @@ CODE review (another model family): `codex:gpt-6-luna` medium. fe: r3 APPROVED (
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
-- [ ] No high or medium finding is open.
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending. Black box sign-off (solo mode): pending (user).
+QA sign-off: Mikael Aditya N, 2026-11-30 (QA final review r2 APPROVED, `docs/reviews/2026-11-30-issuance-mode-qa-final-r2.md`). Black box sign-off (solo mode): Mikael Aditya N, 2026-11-30.

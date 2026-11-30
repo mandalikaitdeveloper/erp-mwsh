@@ -324,3 +324,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | verify-final | fe | claude:claude-opus-5-5 | 68d0897bb | check:bun; web gate; web test:ui; web build; greps; parity --strict; fetch; check:security | 0 (all 8) | logic 4180; security-quality PASS (153 files, 2 scopes); backend unchanged since the O7 baseline (reused) |
 | review-QA final | r1 | codex:gpt-6-luna medium (cli) | 22bfaffd6 | `docs/qa` checklist | REVISE, 0 high / 1 medium (QF1 accepted → BB30 PASS; QF2 accepted; QF3, QF4 rejected with evidence) | `docs/reviews/2026-11-30-issuance-mode-qa-final-r1.md` |
 | review-QA final | r2 | codex:gpt-6-luna medium (cli) | 686e18221 | delta | APPROVED, 0 open | `docs/reviews/2026-11-30-issuance-mode-qa-final-r2.md` |
+| self-review QA | T26 | claude:claude-opus-5-5 | b1cb24177 | `docs/qa/README.md` checklist | pass | every AC1–AC42 has a BB row or a cited test; every BR1–BR14 a WB row; findings Q1–Q4 fixed |
+| sign-off | T27 | user (Mikael Aditya N) | b1cb24177 | black box sign-off (solo) | ya | 2026-11-30 |
+| lessons | close-out | claude:claude-opus-5-5 | – | `lessons.ts check` | ok | L349–L355 (mode gate FOR SHARE, hidden RBAC scope, queued route status, reviewer no git, existing rule polarity, singleton restore, mock.module leak); no lesson for executor speed (user roster choice) |
