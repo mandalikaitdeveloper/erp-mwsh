@@ -25,6 +25,9 @@ const ROW_STATUS_LABEL: Record<ProductionRecipeImportRowStatusDTO, string> = {
 };
 
 export const RECIPE_IMPORT_SIZE_MESSAGE = "File melebihi 10 MiB atau 50.000 baris. Pecah file, lalu unggah lagi.";
+// A start whose answer was lost: the job may be queued. The same import id answers with the same job (FS12).
+export const RECIPE_IMPORT_UNCERTAIN_TITLE = "Status import belum pasti";
+export const RECIPE_IMPORT_UNCERTAIN_DESCRIPTION = "Import mungkin sudah diproses. Tekan Mulai Import lagi untuk memastikan statusnya.";
 const UPLOAD_FAILED_MESSAGE = "File belum bisa diproses. Periksa format file lalu unggah lagi.";
 
 // The step index of the wizard: 0 upload, 1 review and mode, 2 process, 3 result.

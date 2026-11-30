@@ -5,7 +5,7 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import * as importService from "@/features/production/recipe/import/import.service";
 import { useActionRecipeImport, useRecipeImportStatus } from "@/features/production/recipe/import/use.import";
 import { PRODUCTION_RECIPE_KEY } from "@/features/production/recipe/recipe.queries";
@@ -112,6 +112,18 @@ describe("useActionRecipeImport", () => {
         });
 
         expect(store.get(errorAtom).message).toBe(EXECUTE_FAILED_MESSAGE);
+    });
+
+    it("shows no failure toast when the answer of execute is lost, because the job may be queued (FS12)", async () => {
+        const store = createStore();
+        vi.mocked(importService.execute).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+        const { result } = renderHook(() => useActionRecipeImport(), { wrapper: wrapperWith(freshClient(), store) });
+
+        await act(async () => {
+            await result.current.execute.mutateAsync({ importId: IMPORT_ID, mode: "append" }).catch(() => undefined);
+        });
+
+        expect(store.get(errorAtom).message).toBe("");
     });
 });
 

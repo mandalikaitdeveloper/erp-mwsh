@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { ApiClientError } from "@/lib/api";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type {
     ProductionRecipeImportModeDTO,
@@ -27,7 +28,10 @@ export function useActionRecipeImport() {
     const execute = useMutation<ResponseEnqueueProductionRecipeImportDTO, ApiClientError, { importId: string; mode: ProductionRecipeImportModeDTO }>({
         mutationFn: ({ importId, mode }) => importService.execute(importId, mode),
         onSuccess: () => setNotif({ title: "Import", message: "Import diproses di latar belakang" }),
-        onError: () => setError({ message: EXECUTE_FAILED_MESSAGE }),
+        // A lost answer shows the uncertain notice on the page, not a failure toast (FS12).
+        onError: (error) => {
+            if (classifyMutationOutcome(error) !== "uncertain") setError({ message: EXECUTE_FAILED_MESSAGE });
+        },
     });
 
     return { preview, execute };

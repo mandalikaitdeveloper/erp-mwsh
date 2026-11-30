@@ -5,7 +5,7 @@ import { printTableReportInHost } from "@/lib/utils/print-host";
 import { renderItemReport } from "@/features/item/item-print";
 import type { ApiClientError } from "@/lib/api";
 import {
-  cleanTrashResultMessage, componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashRecipeRefusalText,
+  cleanTrashResultMessage, componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashRecipeOutcomeText,
 } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
@@ -102,8 +102,8 @@ export function useActionFgItem() {
   const setError = useSetAtom(errorAtom);
   const invalidate = useInvalidateItemFg();
 
-  // A single-row action takes the SKU for its toast. Only the id and the recipe version reach the service.
-  // A recipe delete answers 409 STALE_VERSION or 403 in the Hapus dialog, so it raises no toast (BR36, AC79, AC81).
+  // A single-row action takes the SKU for its toast. Only the id and the item version reach the service.
+  // A recipe delete answers 409 STALE_VERSION or 403, or its answer is lost, in the Hapus dialog: no toast (BR36, AC79, AC81, FS12).
   const trash = useMutation<ResponseItemDTO, ApiClientError, { id: string; sku: string; recipe?: { version: number } }>({
     mutationFn: ({ id, recipe }) => (recipe ? fgService.trash(id, recipe) : fgService.trash(id)),
     onSuccess: (_item, { sku, recipe }) => {
@@ -114,7 +114,7 @@ export function useActionFgItem() {
       invalidate();
     },
     onError: (error, { recipe }) => {
-      if (recipe && trashRecipeRefusalText(error) !== undefined) return;
+      if (recipe && trashRecipeOutcomeText(error) !== undefined) return;
       setError({ message: "Produk belum dipindah ke Sampah. Coba lagi." });
     },
   });

@@ -27,7 +27,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import * as recipeService from "@/features/production/recipe/recipe.service";
 import { useActionRecipe, useFormRecipe, useRecipeDetail, useRecipeList, useRecipeTableState } from "@/features/production/recipe/use.recipe";
 import { buildRecipeReportRequest } from "@/features/production/recipe/use.recipe-report";
-import { notificationAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { ApiOutcomeUnknownError } from "@/lib/api";
 import { PRODUCTION_RECIPE_REPORT_COLUMN_KEYS, ResponseProductionRecipeListSchema, ResponseProductionRecipeSchema } from "@erp/shared/production/recipe/recipe.schema";
 
 const FG_ID = "11111111-1111-4111-8111-111111111111";
@@ -185,6 +186,17 @@ describe("production recipe ACTION delete", () => {
         expect(vi.mocked(recipeService.destroy).mock.calls).toEqual([[FG_ID]]);
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [PRODUCTION_RECIPE_KEY], type: "all" });
         expect(store.get(notificationAtom).title).toBe("Hapus Resep");
+    });
+
+    it("shows no failure toast when the answer of the delete is lost, so the dialog shows the uncertain notice (FS12)", async () => {
+        vi.mocked(recipeService.destroy).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+        const { wrapper, store } = makeWrapper();
+
+        const { result } = renderHook(() => useActionRecipe(), { wrapper });
+        act(() => { result.current.destroy.mutate({ itemId: FG_ID, sku: "GOR-30" }); });
+        await waitFor(() => expect(result.current.destroy.isError).toBe(true));
+
+        expect(store.get(errorAtom).message).toBe("");
     });
 });
 

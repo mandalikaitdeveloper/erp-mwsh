@@ -9,7 +9,7 @@ import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
   BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink,
@@ -351,6 +351,21 @@ describe("Hapus of an FG item with a recipe (BR36, AC76–AC80, AC84)", () => {
     // The Alert also holds the action Muat Ulang Daftar, so the text is checked as a part of its content.
     expect((await within(dialog).findByRole("alert")).textContent)
       .toContain("Data produk atau resepnya sudah diubah orang lain. Muat ulang daftar, lalu coba lagi.");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the dialog open with the uncertain Alert when the answer of the recipe delete is lost (FS12)", async () => {
+    state.permissions = [...ALL_FG_KEYS, RECIPE_READ, RECIPE_WRITE];
+    withRecipeLines(2);
+    vi.mocked(actions.trash.mutateAsync).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+    renderFg();
+
+    const dialog = await openHapus();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus juga Resep (BOM)" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent)
+      .toContain("Status pemindahan belum pasti. Muat ulang daftar untuk memastikan status produk dan resepnya.");
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });

@@ -5,7 +5,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Label } from "@/components/ui/label";
 import { apiErrorCode } from "@/lib/api";
-import { recipeNoteText, trashRecipeRefusalText } from "@/features/item/item-messages";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
+import { recipeNoteText, trashRecipeOutcomeText } from "@/features/item/item-messages";
 import type { ItemRowTarget } from "./table/row-actions";
 
 /** The recipe question of an FG row. Null means the dialog asks nothing about a recipe (BR36, AC78, AC80). */
@@ -20,7 +21,7 @@ interface ItemTrashConfirmProps {
   noun: string;
   row: ItemRowTarget;
   recipe: TrashRecipeNote | null;
-  /** Sends the Trash. A recipe delete passes the version the row shows (BR36, AC84). */
+  /** Sends the Trash. A recipe delete passes the item version the row shows (BR36, AC84). */
   onTrash: (recipe?: { version: number }) => Promise<unknown>;
   onReload: () => void;
   onClose: () => void;
@@ -28,7 +29,7 @@ interface ItemTrashConfirmProps {
 
 interface Notice {
   text: string;
-  /** A stale version needs a fresh list before a retry (BR33, AC81). */
+  /** A stale version or a lost answer needs a fresh list before a retry (BR33, AC81, FS12). */
   reload: boolean;
 }
 
@@ -48,8 +49,9 @@ export function ItemTrashConfirm({ noun, row, recipe, onTrash, onReload, onClose
     try {
       await onTrash(withRecipe ? { version: row.version } : undefined);
     } catch (error) {
-      const text = withRecipe ? trashRecipeRefusalText(error) : undefined;
-      if (text !== undefined) setNotice({ text, reload: apiErrorCode(error) === "STALE_VERSION" });
+      const text = withRecipe ? trashRecipeOutcomeText(error) : undefined;
+      const reload = apiErrorCode(error) === "STALE_VERSION" || classifyMutationOutcome(error) === "uncertain";
+      if (text !== undefined) setNotice({ text, reload });
       // The dialog stays open on any failure; the action hook shows the toast of the other errors.
       throw error;
     }

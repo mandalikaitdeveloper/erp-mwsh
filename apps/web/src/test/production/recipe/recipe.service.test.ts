@@ -90,7 +90,7 @@ describe("production recipe service paths and query strings (api.md)", () => {
 
         await recipeService.destroy(FG_ID);
 
-        expect(apiFetchMock.mock.calls).toEqual([[`/production/recipe/${FG_ID}`, { method: "DELETE" }]]);
+        expect(apiFetchMock.mock.calls).toEqual([[`/production/recipe/${FG_ID}`, { method: "DELETE", throwOnUnknownOutcome: true }]]);
     });
 
     it("looks up components with search, page, take, and the excluded FG item", async () => {

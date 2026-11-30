@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import {
   cleanTrashDescription, cleanTrashResultMessage, componentUsedMessage, componentUsedRefusal, DISCARD_CANCEL_LABEL,
   DISCARD_CONFIRM_LABEL, DISCARD_TITLE, itemHasRecipeMessage, itemHasSuppliersSkus, itemInRecipeDetails,
-  itemInRecipeMessage, recipeNoteText, SIZE_NOT_FOUND_MESSAGE, trashRecipeRefusalText,
+  itemInRecipeMessage, recipeNoteText, SIZE_NOT_FOUND_MESSAGE, trashRecipeOutcomeText, trashRecipeRefusalText,
 } from "@/features/item/item-messages";
 
 const conflict = (body: unknown) => new ApiClientError(409, "Conflict", body);
@@ -132,6 +132,18 @@ describe("the Hapus confirmation with a recipe (BR36, AC76, AC79, AC80)", () => 
 
   it("shows the permission Alert text for a 403 of the recipe delete (AC79)", () => {
     expect(trashRecipeRefusalText(new ApiClientError(403, "Forbidden", { code: "FORBIDDEN" }))).toBe(
+      "Anda tidak punya izin menghapus resep. Hapus tanpa resep, atau minta izin ke admin.",
+    );
+  });
+
+  it("shows the uncertain-outcome Alert text when the answer of the recipe delete is lost (FS12)", () => {
+    expect(trashRecipeOutcomeText(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))).toBe(
+      "Status pemindahan belum pasti. Muat ulang daftar untuk memastikan status produk dan resepnya.",
+    );
+  });
+
+  it("keeps the refusal text ahead of the uncertain text for a refused recipe delete", () => {
+    expect(trashRecipeOutcomeText(new ApiClientError(403, "Forbidden", { code: "FORBIDDEN" }))).toBe(
       "Anda tidak punya izin menghapus resep. Hapus tanpa resep, atau minta izin ke admin.",
     );
   });

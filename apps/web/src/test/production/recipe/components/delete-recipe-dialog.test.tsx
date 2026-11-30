@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, createStore } from "jotai";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { DeleteRecipeDialog } from "@/features/production/recipe/components/delete-recipe-dialog";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
@@ -57,6 +57,17 @@ describe("delete recipe dialog (AC12, DS-O06, DS-W04)", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(service.destroy.mock.calls).toEqual([[GOR_ID]]);
     expect(store.get(notificationAtom).message).toBe("Resep GOR-30 dihapus");
+  });
+
+  it("shows the uncertain notice and no failure toast when the answer of the delete is lost (FS12)", async () => {
+    service.destroy.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+    const { store, onOpenChange } = renderDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
+    expect(await screen.findByText("Status penghapusan belum pasti")).toBeTruthy();
+    expect(store.get(errorAtom).message).toBe("");
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
   it("keeps the dialog open and shows the server message when the delete fails", async () => {

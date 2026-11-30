@@ -1,15 +1,24 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Stepper } from "@/components/ui/stepper";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { RecipePageSearchSchema } from "@/features/production/recipe/recipe-search";
 import type {
     ProductionRecipeImportModeDTO,
     ResponseProductionRecipeImportPreviewDTO,
 } from "@erp/shared/production/recipe/import/import.schema";
 import { useActionRecipeImport, useRecipeImportStatus } from "../use.import";
-import { RECIPE_IMPORT_STEPS, canStartRecipeImport, importStepOf, uploadErrorMessage } from "../import-view";
+import {
+    RECIPE_IMPORT_STEPS,
+    RECIPE_IMPORT_UNCERTAIN_DESCRIPTION,
+    RECIPE_IMPORT_UNCERTAIN_TITLE,
+    canStartRecipeImport,
+    importStepOf,
+    uploadErrorMessage,
+} from "../import-view";
 import { ImportExecuteSection } from "./import-execute-section";
 import { ImportPreviewSection } from "./import-preview-section";
 import { ImportResultSection } from "./import-result-section";
@@ -25,6 +34,10 @@ export function RecipeImportPage() {
     const [mode, setMode] = useState<ProductionRecipeImportModeDTO | undefined>(undefined);
     // The import id of the started job. The status poll stays idle until it is set.
     const [submittedId, setSubmittedId] = useState("");
+    // The start whose answer was lost. The user starts again: the same import id answers with the same job.
+    const [startUncertain, setStartUncertain] = useState(false);
+    // Set before the first request is sent, so a second click before the next render sends nothing (FS10).
+    const starting = useRef(false);
     const status = useRecipeImportStatus(submittedId);
     const step = importStepOf({
         hasPreview: uploaded !== null,
@@ -38,15 +51,25 @@ export function RecipeImportPage() {
     };
 
     const onExecute = async () => {
-        if (!uploaded || !mode) return;
-        const job = await execute.mutateAsync({ importId: uploaded.import_id, mode }).catch(() => null);
-        if (job) setSubmittedId(job.import_id);
+        if (!uploaded || !mode || starting.current) return;
+        starting.current = true;
+        setStartUncertain(false);
+        try {
+            const job = await execute.mutateAsync({ importId: uploaded.import_id, mode }).catch((error: unknown) => {
+                if (classifyMutationOutcome(error) === "uncertain") setStartUncertain(true);
+                return null;
+            });
+            if (job) setSubmittedId(job.import_id);
+        } finally {
+            starting.current = false;
+        }
     };
 
     const restart = () => {
         setUploaded(null);
         setMode(undefined);
         setSubmittedId("");
+        setStartUncertain(false);
     };
 
     return (
@@ -68,6 +91,9 @@ export function RecipeImportPage() {
             {uploaded && submittedId === "" && (
                 <>
                     <ImportPreviewSection preview={uploaded} onChangeFile={restart} />
+                    {startUncertain && (
+                        <MutationOutcomeNotice title={RECIPE_IMPORT_UNCERTAIN_TITLE} description={RECIPE_IMPORT_UNCERTAIN_DESCRIPTION} />
+                    )}
                     <ImportExecuteSection
                         mode={mode}
                         onModeChange={setMode}

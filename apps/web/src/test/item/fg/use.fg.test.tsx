@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { useFgItems, useFgItem, useFormFgItem, useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase } from "@/features/item/fg/use.fg";
 import { itemFgQueries, ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
@@ -298,6 +298,15 @@ describe("useActionFgItem", () => {
         const { result, store } = setup(() => useActionFgItem());
 
         await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30", recipe: { version: 3 } })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("a lost answer of the trash with the recipe raises no toast, because the dialog shows the uncertain notice (FS12)", async () => {
+        vi.mocked(fgService.trash).mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30", recipe: { version: 3 } })).rejects.toThrow(); });
 
         expect(store.get(errorAtom).message).toBe("");
     });

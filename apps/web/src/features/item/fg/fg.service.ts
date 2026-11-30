@@ -38,11 +38,16 @@ export const update = (id: string, body: RequestUpdateFgItemDTO): Promise<Respon
 
 // ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
 // Trash and restore answer with the item. Clean Trash and bulk status answer with a changed count (N7).
-// BR36, AC84: a Trash that also deletes the recipe sends delete_recipe and the version the screen saw.
+// BR36, AC84: a Trash that also deletes the recipe sends delete_recipe and the item version the screen saw.
+// A lost answer of that Trash throws ApiOutcomeUnknownError (FS12).
 export const trash = (id: string, recipe?: { version: number }): Promise<ResponseItemDTO> =>
   recipe === undefined
     ? apiFetch(`${BASE}/${id}`, { method: "DELETE" })
-    : apiFetch(`${BASE}/${id}`, { method: "DELETE", searchParams: { delete_recipe: true, version: recipe.version } });
+    : apiFetch(`${BASE}/${id}`, {
+      method: "DELETE",
+      searchParams: { delete_recipe: true, version: recipe.version },
+      throwOnUnknownOutcome: true,
+    });
 
 export const restore = (id: string): Promise<ResponseItemDTO> =>
   apiFetch(`${BASE}/${id}/restore`, { method: "PATCH" });

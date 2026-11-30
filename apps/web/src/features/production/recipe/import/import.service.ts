@@ -22,9 +22,14 @@ export const getPreview = async (importId: string): Promise<ResponseProductionRe
     ResponseProductionRecipeImportPreviewSchema.parse(await apiFetch<unknown>(`${BASE}/preview/${importId}`));
 
 // The job starts in the worker. The answer holds the job state, and the page polls the status after it.
+// A lost answer throws ApiOutcomeUnknownError: the job may be queued already (FS12).
 export const execute = async (importId: string, mode: ProductionRecipeImportModeDTO): Promise<ResponseEnqueueProductionRecipeImportDTO> => {
     const body: RequestProductionRecipeImportDTO = { import_id: importId, mode };
-    return ResponseEnqueueProductionRecipeImportSchema.parse(await apiFetch<unknown>(`${BASE}/execute`, { method: "POST", json: body }));
+    return ResponseEnqueueProductionRecipeImportSchema.parse(await apiFetch<unknown>(`${BASE}/execute`, {
+        method: "POST",
+        json: body,
+        throwOnUnknownOutcome: true,
+    }));
 };
 
 export const getStatus = async (importId: string): Promise<ResponseProductionRecipeImportStatusDTO> =>

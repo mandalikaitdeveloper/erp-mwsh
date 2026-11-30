@@ -36,8 +36,9 @@ export const save = async (itemId: string, body: RequestSaveProductionRecipeDTO)
         throwOnUnknownOutcome: true,
     }));
 
+// A lost answer throws ApiOutcomeUnknownError, so the dialog shows the uncertain state (FS12).
 export const destroy = async (itemId: string): Promise<ResponseProductionRecipeDeleteDTO> =>
-    ResponseProductionRecipeDeleteSchema.parse(await apiFetch<unknown>(`${BASE}/${itemId}`, { method: "DELETE" }));
+    ResponseProductionRecipeDeleteSchema.parse(await apiFetch<unknown>(`${BASE}/${itemId}`, { method: "DELETE", throwOnUnknownOutcome: true }));
 
 export const lookupComponents = async (params: QueryProductionRecipeLookupDTO = {}): Promise<ResponseProductionRecipeLookupListDTO> =>
     ResponseProductionRecipeLookupListSchema.parse(await apiFetch<unknown>(`${BASE}/lookup/components`, { searchParams: params }));

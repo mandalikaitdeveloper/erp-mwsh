@@ -113,7 +113,7 @@ describe("fgService Trash lifecycle", () => {
         await fgService.trash(ITEM_ID, { version: 3 });
 
         expect(apiFetchMock.mock.calls).toEqual([
-            [`/item/fg/${ITEM_ID}`, { method: "DELETE", searchParams: { delete_recipe: true, version: 3 } }],
+            [`/item/fg/${ITEM_ID}`, { method: "DELETE", searchParams: { delete_recipe: true, version: 3 }, throwOnUnknownOutcome: true }],
         ]);
     });
 

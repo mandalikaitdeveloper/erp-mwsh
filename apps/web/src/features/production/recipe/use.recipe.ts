@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import type { ApiClientError } from "@/lib/api";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import {
@@ -124,7 +125,14 @@ export function useActionRecipe() {
             void qc.invalidateQueries({ queryKey: [PRODUCTION_RECIPE_KEY], type: "all" });
         },
         // The dialog stays open on a failure; the server message goes to the error toast (FF07).
-        onError: (error) => setError({ message: error.message }),
+        // A lost answer shows the uncertain notice in the dialog instead, and the list reloads (FS12).
+        onError: (error) => {
+            if (classifyMutationOutcome(error) === "uncertain") {
+                void qc.invalidateQueries({ queryKey: [PRODUCTION_RECIPE_KEY], type: "all" });
+                return;
+            }
+            setError({ message: error.message });
+        },
     });
 
     return { destroy };

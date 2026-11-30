@@ -102,6 +102,7 @@ describe("production recipe import service", () => {
         expect(apiFetchMock.mock.calls).toEqual([[`${BASE}/execute`, {
             method: "POST",
             json: { import_id: IMPORT_ID, mode: "replace" },
+            throwOnUnknownOutcome: true,
         }]]);
         expect(job).toEqual({ import_id: IMPORT_ID, state: "queued" });
     });

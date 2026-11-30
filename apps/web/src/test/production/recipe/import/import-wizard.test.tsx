@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import {
     ResponseProductionRecipeImportPreviewSchema,
     ResponseProductionRecipeImportStatusSchema,
@@ -181,6 +181,37 @@ describe("recipe import wizard", () => {
         fireEvent.click(screen.getByRole("button", { name: "Mulai Import" }));
 
         expect(hooks.execute.mutateAsync.mock.calls).toEqual([[{ importId: IMPORT_ID, mode: "replace" }]]);
+    });
+
+    it("sends one execute request when Mulai Import is clicked twice before the first answer (FS10)", async () => {
+        hooks.preview.mutateAsync.mockResolvedValueOnce(previewOf(DEFAULT_ROWS));
+        hooks.execute.mutateAsync.mockReturnValue(new Promise(() => undefined));
+        const { container } = render(<RecipeImportPage />);
+        uploadFile(container);
+        await screen.findByRole("button", { name: "Mulai Import" });
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Mode Import" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Ganti resep yang ada" }));
+        const start = screen.getByRole("button", { name: "Mulai Import" });
+        fireEvent.click(start);
+        fireEvent.click(start);
+
+        expect(hooks.execute.mutateAsync.mock.calls).toHaveLength(1);
+    });
+
+    it("shows the uncertain notice when the answer of execute is lost, and keeps Mulai Import for a check (FS12)", async () => {
+        hooks.preview.mutateAsync.mockResolvedValueOnce(previewOf(DEFAULT_ROWS));
+        hooks.execute.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+        const { container } = render(<RecipeImportPage />);
+        uploadFile(container);
+        await screen.findByRole("button", { name: "Mulai Import" });
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Mode Import" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Ganti resep yang ada" }));
+        fireEvent.click(screen.getByRole("button", { name: "Mulai Import" }));
+
+        expect(await screen.findByText("Status import belum pasti")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Mulai Import" })).toBeTruthy();
     });
 
     it("shows the result counters, including the recipes not created for a pair-only group (AC47)", async () => {

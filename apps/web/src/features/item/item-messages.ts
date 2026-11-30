@@ -167,6 +167,16 @@ export function trashRecipeRefusalText(error: unknown): string | undefined {
   return undefined;
 }
 
+/** The Alert text of a recipe delete whose answer was lost: the Trash may have run (FS12). */
+export const TRASH_RECIPE_UNCERTAIN_MESSAGE = "Status pemindahan belum pasti. Muat ulang daftar untuk memastikan status produk dan resepnya.";
+
+/** The Alert text of a recipe delete from the Hapus confirm: a refusal, a lost answer, or undefined for other errors. */
+export function trashRecipeOutcomeText(error: unknown): string | undefined {
+  const refusal = trashRecipeRefusalText(error);
+  if (refusal !== undefined) return refusal;
+  return classifyMutationOutcome(error) === "uncertain" ? TRASH_RECIPE_UNCERTAIN_MESSAGE : undefined;
+}
+
 /** The warning of a save whose answer was lost (DS-M07, `docs/DESIGN.md`). */
 export const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
 export const UNCERTAIN_MESSAGE = "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
