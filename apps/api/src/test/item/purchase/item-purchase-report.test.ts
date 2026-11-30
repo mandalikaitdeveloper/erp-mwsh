@@ -387,19 +387,18 @@ describe("formula and LF neutralization of the export (AC23, AC24, AB1)", () => 
         ]);
     });
 
-    test("AC24: a stored description that starts with LF exports without a leading LF, and the import reads it back trimmed", async () => {
+    test("AC24, AC20: a stored description with a leading LF is not in the export, and the re-import keeps it unchanged", async () => {
         const item = await seedRm(BTL30);
         await prisma.item.update({ where: { id: item.id }, data: { description: "\nBotol kaca" } });
 
         const exported = await exportCsv("RM", ALL, tokens.editor);
-        const cell = rowFor(exported.rows, BTL30).DESCRIPTION!;
-        expect(cell.startsWith("\n")).toBe(false);
-        expect(cell).toBe(`${ITEM_CSV_TEXT_MARKER}\nBotol kaca`);
+        expect(exported.rows[0]).not.toContain("DESCRIPTION");
+        expect(exported.text).not.toContain("Botol kaca");
 
         const preview = await previewFile("RM", exported.text, tokens.editor);
         expect(preview.invalid).toBe(0);
         await executeImport("RM", preview.import_id, tokens.editor);
-        expect((await prisma.item.findUniqueOrThrow({ where: { sku: BTL30 } })).description).toBe("Botol kaca");
+        expect((await prisma.item.findUniqueOrThrow({ where: { sku: BTL30 } })).description).toBe("\nBotol kaca");
     });
 
     test("AC24: escapeCell gives a text cell that starts with LF the formula prefix, so the cell starts with the prefix and not with LF", () => {

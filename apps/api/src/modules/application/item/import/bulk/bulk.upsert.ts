@@ -166,7 +166,6 @@ export const bulkUpsertItemBatch = async (
         categoryIds: list.map((item) => categories.get(normalizeSlug(item.record.category.trim()))!.id),
         unitIds: list.map((item) => units.get(normalizeSlug(item.record.unit.trim()))!),
         statuses: list.map((item) => item.record.status),
-        descriptions: list.map((item) => item.record.description),
         sizeIds: list.map((item) => (item.record.size === null ? null : sizes.get(item.record.size)!)),
         genders: list.map((item) => item.record.gender),
         minStocks: list.map((item) => item.record.min_stock),
@@ -180,10 +179,10 @@ export const bulkUpsertItemBatch = async (
     if (toCreate.length > 0) {
         const c = columns(toCreate);
         const inserted = await tx.$queryRaw<Array<{ sku: string }>>`
-            INSERT INTO items (id, sku, type, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, plan_purchase, version, updated_by, created_at, updated_at)
-            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.description, t.size_id, t.gender::"GENDER", t.min_stock, COALESCE(t.is_others, false), COALESCE(t.plan_purchase, false), 1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
-            FROM unnest(${c.ids}::text[], ${c.skus}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
-                AS t(id, sku, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, plan_purchase)
+            INSERT INTO items (id, sku, type, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase, version, updated_by, created_at, updated_at)
+            SELECT t.id, t.sku, ${type}::"ItemType", t.name, t.category_id, t.unit_id, t.status::"ItemStatus", t.size_id, t.gender::"GENDER", t.min_stock, COALESCE(t.is_others, false), COALESCE(t.plan_purchase, false), 1, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+            FROM unnest(${c.ids}::text[], ${c.skus}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
+                AS t(id, sku, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase)
             ON CONFLICT (sku) DO NOTHING
             RETURNING sku`;
         const insertedSkus = new Set(inserted.map((row) => row.sku));
@@ -199,19 +198,19 @@ export const bulkUpsertItemBatch = async (
         }
     }
 
-    // 5. One update for the update and the restore rows. `type` and `sku` never change (BR1). A blank setting keeps the stored one (BR7).
+    // 5. One update for the update and the restore rows. `type` and `sku` never change (BR1). A blank setting keeps the stored one (BR7). The description is never written (BR7).
     let updated = 0;
     if (toUpdate.length > 0) {
         const c = columns(toUpdate);
         await tx.$executeRaw`
             UPDATE items AS i SET
                 name = t.name, category_id = t.category_id, unit_id = t.unit_id, status = t.status::"ItemStatus",
-                description = t.description, size_id = t.size_id, gender = t.gender::"GENDER",
+                size_id = t.size_id, gender = t.gender::"GENDER",
                 min_stock = t.min_stock, is_others = COALESCE(t.is_others, i.is_others),
                 plan_purchase = COALESCE(t.plan_purchase, i.plan_purchase),
                 deleted_at = NULL, version = i.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM unnest(${c.ids}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.descriptions}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
-                AS t(id, name, category_id, unit_id, status, description, size_id, gender, min_stock, is_others, plan_purchase)
+            FROM unnest(${c.ids}::text[], ${c.names}::text[], ${c.categoryIds}::int[], ${c.unitIds}::int[], ${c.statuses}::text[], ${c.sizeIds}::int[], ${c.genders}::text[], ${c.minStocks}::numeric[], ${c.others}::boolean[], ${c.planPurchases}::boolean[])
+                AS t(id, name, category_id, unit_id, status, size_id, gender, min_stock, is_others, plan_purchase)
             WHERE i.id = t.id`;
         updated = toUpdate.length - restored;
     }

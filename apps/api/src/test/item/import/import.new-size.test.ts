@@ -15,8 +15,8 @@ const NEW_SIZE = 9951;
 const ACTOR = "item-import-size@test.local";
 
 const fgRow = (sku: string): string =>
-    // The header has 16 FG columns (S2B); the 7 purchase cells after DESCRIPTION are blank.
-    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", "", "", "", "", "", "", "", ""].join(",");
+    // The header has 15 FG columns; the 7 cells after OTHERS (PLAN PURCHASE and the supplier cells) are blank.
+    [sku, `${PREFIX}Item`, `${PREFIX}Cat`, UNIT, "ACTIVE", String(NEW_SIZE), "WOMEN", "FALSE", "", "", "", "", "", "", ""].join(",");
 
 async function cleanup(): Promise<void> {
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });

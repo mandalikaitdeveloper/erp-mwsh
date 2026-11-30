@@ -62,7 +62,6 @@ const toReportRow = (row: ItemDetailRow, access: SupplierReadAccess): ReportRow 
 const cellOf = ({ item, preferred }: ReportRow, key: string): ReportCellDTO => {
     switch (key) {
         case "category": return encodeItemCsvText(item.category.name);
-        case "description": return encodeItemCsvText(item.description ?? "");
         case "size": return item.size;
         case "gender": return item.gender;
         case "min_stock": return item.min_stock;
@@ -163,7 +162,7 @@ export const describeItemPrint = (
     request: { scope: "ALL" | "SELECTED"; columns?: readonly string[] | undefined },
 ): string => `Report ${type.toLowerCase()} item: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`;
 
-// Name, category, and description carry the reversible marker (BR11, `encodeItemCsvText`). Any other
+// Name and category carry the reversible marker (BR11, `encodeItemCsvText`). Any other
 // text cell that starts with a formula character, a full-width formula character, or a leading LF gets a `'` prefix
 // (S18, AB4, BR12; security review L4). A number is not escaped.
 export const escapeCell = (value: ReportCellDTO): string => {
