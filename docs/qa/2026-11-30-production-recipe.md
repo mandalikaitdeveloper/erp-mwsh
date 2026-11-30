@@ -2,7 +2,7 @@
 
 Date: 2026-11-30 · Branch: `feature/item-recipe` · Plan: [2026-11-30-production-recipe](../plans/2026-11-30-production-recipe.md)
 Modules: [production → recipe](../modules/production/recipe/README.md)
-Head commit: `064711871` · Team mode: team · QA holder: Mikael
+Head commit: `b2e933dff` · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: pending (Mikael)
 
 ## Summary
@@ -20,17 +20,17 @@ Scope of this report: S3a-1 only. Black box AC1–AC44, AC46–AC53, AC56–AC70
 | Live cases run | 15 (C01–C15) and 3 re-checks (R03, R08, R11) |
 | Live FAIL (9 cases: C02, C03, C05, C06, C07, C08, C10, C11, C14), real defect, fixed | 3 defects in 5 cases: D1 (C03, C05, C06), D2 (C11), D3 (C08), all fixed in `703d31bbc` |
 | Live FAIL, not a defect | 4 cases (C02, C07, C10, C14). C06 and C11 also held a QA spec error |
-| Open findings | 2, both low (Q4, Q5) |
-| Black box case not run | 1 (C2-BB2, second account) |
+| Open findings | 0 (Q1–Q5 closed) |
+| Black box case not run | 0 (C2-BB2 ran live on 2026-11-30 after the first version of this report) |
 
-Result rule (`docs/qa/README.md`): every in-scope AC has evidence, and no high or medium finding is open. Two low findings stay open. Q5 is a case that was not run (BB113). The user decides at the end stop to accept them or to ask for a fix.
+Result rule (`docs/qa/README.md`): every in-scope AC has evidence, and no high or medium finding is open. No finding is open. The first version of this report (`92969db39`) held two open low findings. Q4 is closed by a new route test (BB21). Q5 is closed by the live run of C2-BB2 (BB113).
 
-Evidence status: the automated rows rest on the orchestrator baseline run on `f19000e24..e62d5481d`. QA ran no test in this phase (read-only greps only). The later commit `703d31bbc` changed three web components and three web test files. `branch-finish` §2 runs the full verify once on the final commit.
+Evidence status: the automated rows rest on the orchestrator baseline run on `f19000e24..e62d5481d`. QA ran no test (read-only greps only). Code changed after that baseline: `703d31bbc` (live-QA fix: three web components and three web test files), `a059f522f` (round-trip route test, AC21), and `b2e933dff` (shared two-recipe fixture). The orchestrator ran the import folder (60 of 60 pass) and the recipe folder (152 of 152 pass) after the last two commits. The baseline numbers do not cover these three commits. `branch-finish` §2 runs the full verify once on the final commit.
 
 ## Environment
 
 - API: `localhost:3000` · Web: `localhost:3001` (Vite dev from this branch, proxy `/api` to the API) · Database: the local development database behind that API, never production. The live run did not record its name. The development database had users, roles, categories, units, and warehouses, and no items. The run created the items `QA-RM-ALK`, `QA-RM-FO`, `QA-RM-BOX`, `QA-RM-OLD`, `QA-FG-1`, `QA-FG-2`, `QA-FG-BUY`, and `QA-FG-NEW`.
-- Accounts per role: one account with the system role (developer, every key). A second account did not exist. The role cases (401, 403, hidden action) run in the automated suites.
+- Accounts per role: one account with the system role (developer, every key). A second account did not exist in the first live run. BB113 used a second account (role kepala-purchasing) on the database `flamboyan_recipe_contract`, with the read key granted for that case only and removed after. The role cases (401, 403, hidden action) run in the automated suites.
 - Tools: Orca browser in a 570 px pane (live QA by a `claude:haiku` worker, 2026-11-30); `curl` for the rate limit case; `bun test` and Vitest for the automated rows. The orchestrator wrote the disposition of each live FAIL.
 - Live evidence: `.design-board/qa/production-recipe/` (local, gitignored): `shots/` C01–C15, `recheck/` R03, R08, R11, `results.json`, `summary.md`, the two CSV exports, the import file, and the rate limit status codes (`c15-codes.txt`). The first copy of every file is under `/private/tmp/item-recipe/qa/` (a restart can delete it, L208). No password, token, or cookie is in the files above.
 
@@ -67,7 +67,7 @@ How to read the table:
 | BB18 | AC18 | boundary | 120 recipes: open, press "Muat lagi" twice | 50, then 100, then 120 rows, button gone, no page in the URL; the second tab loads the same way | as expected; live C02 had 3 rows only: "Menampilkan 3 dari 3" | PASS | `P/recipe.list.test.ts` → "AC18: the list loads in offset batches of 50 with a total"; `W/components/recipe-list.test.tsx` → "AC18 BR13 infinite scroll: 50 rows per batch, Muat lagi, no page in the URL"; `W/use.recipe.test.tsx` → "loads the first batch of 50 and the next batch by page, never by URL" |
 | BB19 | AC19 | main | Default sort with `GOR-30` saved today and `MYS-50` last week | `GOR-30` first | as expected | PASS | `P/recipe.list.test.ts` → "AC19: the default sort is the newest update first" |
 | BB20 | AC20 | main | Expand a row with `FO-AAA` then `BTL-30` | lines in this order | as expected; live C07 showed the 3 lines in saved order | PASS | `W/components/recipe-item-row.test.tsx` → "AC20 BR14 the lines show in saved order and the count with its last update"; `W/components/recipe-list.test.tsx` → "AC20 BR14 an expanded row lists the lines in saved order, with their unit (AC10)"; C07 |
-| BB21 | AC21 | main | Export the default CSV of 2 recipes (2 and 3 lines). Preview the same file | 5 data rows, BR15 header, no DESCRIPTION; preview shows 2 valid groups and no error | CSV part as expected; live C10: header `FG SKU,FG NAME,FG UNIT,RM SKU,RM NAME,RM UNIT,QUANTITY,USE SIZE CALC`, 3 data rows. The preview of the exported file has no single test: it rests on the header tests (Q4) | PASS | `P/recipe.report.test.ts` → "AC21: the CSV of two recipes with 2 and 3 lines has the 5 data rows and the BR15 header, with no DESCRIPTION"; `S/production/recipe/import/import.schema.test.ts` → "BR15: the export headers are the eight columns…", "ignores the accepted extra columns (DESCRIPTION, names, units)"; C10 |
+| BB21 | AC21 | main | Export the default CSV of 2 recipes (2 and 3 lines). Preview the same file | 5 data rows, BR15 header, no DESCRIPTION; preview shows 2 valid groups and no error | CSV part as expected; live C10: header `FG SKU,FG NAME,FG UNIT,RM SKU,RM NAME,RM UNIT,QUANTITY,USE SIZE CALC`, 3 data rows. The same bytes of the export, uploaded to the preview, answer 201 with no header error, 2 valid groups, 5 rows, and the same quantities and flags (new test, Q4 closed) | PASS | `P/recipe.report.test.ts` → "AC21: the CSV of two recipes with 2 and 3 lines has the 5 data rows and the BR15 header, with no DESCRIPTION"; `P/import/import.roundtrip.test.ts` → "AC21: the export of the default columns, uploaded as its exact body, has no header error and 2 valid groups", "AC21: every exported line has the same quantity and USE SIZE CALC flag in the preview" (commit `a059f522f`, fixture in `b2e933dff`); `S/production/recipe/import/import.schema.test.ts` → "BR15: the export headers are the eight columns…"; C10 |
 | BB22 | AC22 | main | CSV and print with the default columns. Preview an old file with `DESCRIPTION` | columns of BR15, no DESCRIPTION; the old column is ignored | as expected; live C10: CSV has no DESCRIPTION. The print content was not read in the live run (the Orca tab stopped answering) | PASS | `P/recipe.report.test.ts` → "AC22: the print of the default columns has the BR15 keys in order, no description, and 5 rows", "AC22, BR13, BR5: the print rows equal the list rows…"; `W/recipe-print.test.ts` → "prints the eight BR15 headers in order and no DESCRIPTION column"; `P/import/import.preview.test.ts` → "AC26: the DESCRIPTION cells are ignored…"; C10 |
 | BB23 | AC23 | negative + boundary | Print 2 selected recipes after one is deleted. Export 50,001 rows | 409 and the user selects again; 400 for 50,001 rows | as expected; live C10 only checked "CSV (1)" with one selected row | PASS | `P/recipe.report.test.ts` → "AC23: a selected recipe deleted before the request answers 409 on the print and on the CSV", "AB7: 50,001 emitted rows answer 400 on the %s report before any row is sent"; `W/recipe-report-selection.test.ts` → "recipe report selection after a changed selection (AC23)" |
 | BB24 | AC24 | main | Preview and execute a file of 3 valid groups | result "3 created", the recipes exist | as expected; live C11: result "FG dibuat 1", QA-FG-2 listed in "Sudah Ada Resep" | PASS | `P/import/import.worker.test.ts` → "AC24: a file of 3 valid groups creates 3 recipes and reports 3 created groups"; C11 |
@@ -138,7 +138,9 @@ How to read the table:
 | BB110 | AC22 | visual | Press "Print PDF" and read the print output | print window shows the recipe table with the eight columns | Live: the print tab opened ("Resep (BOM) - ERP") but the Orca tab stopped answering, so the content was not read. The content is proven by the automated print tests | PASS (automated only) | `W/recipe-print.test.ts` → "production recipe print path (AC22, L057)" → "prints all rows through the print host with the recipe renderer and the eight columns"; `P/recipe.report.test.ts` → "AC22: the print of the default columns…"; C10 |
 | BB111 | S15, BR15 | rate limit | C2-BB1: 31 CSV reports from one account in 60 s | requests 1–30 answer 200, the 31st answers 429 `RATE_LIMIT_EXCEEDED` with `Retry-After: 60` | live C15: 30 × 200, then 429; header `retry-after: 60`; body code `RATE_LIMIT_EXCEEDED`, message "Too many requests" | PASS | C15 (`c15-codes.txt`, `c15-body-31.json`, `c15-headers-31.txt`); BE security review section 10 |
 | BB112 | S15, BR15 | rate limit | C2-BB3: a report request with no token | 401, no quota used | live C15: 401 "Bearer token required", code `UNAUTHORIZED` | PASS | C15; BE security review section 10 |
-| BB113 | S15, BR15 | rate limit | C2-BB2: a second account on the same client IP after the 30 requests | 429 (the IP bucket) | NOT RUN: the dev database has one account only. The limiter skips `NODE_ENV=test` (L190), so no automated test covers the IP bucket | NOT RUN | Finding Q5 |
+| BB113 | S15, BR15 | rate limit | C2-BB2: a second account on the same client IP after the 30 requests | 429 (the IP bucket) | Live run of 2026-11-30 (API `:3000` of this worktree, database `flamboyan_recipe_contract`, limiter on). Account A sent 30 reports: 28 × 200, then 429. Account B (role kepala-purchasing, `production:recipe:read` granted for this case only and removed after) sent one report from the same IP: 429 `RATE_LIMIT_EXCEEDED`, `Retry-After: 60`. The first run (C15) could not do this: one account only | PASS | `.design-board/qa/production-recipe/c2-bb2.txt`; BE security review section 10 |
+
+Note on BB113 (not a finding): two requests of account B with a bad body (422) earlier in the same minute used the IP bucket, so account A reached 429 at request 29. A request with an invalid token (401) did not use it. This agrees with BB112 (C2-BB3).
 
 Live FAIL dispositions (the 9 FAIL of the live run, `summary.md`). The orchestrator wrote each disposition. QA checked each one against the module docs and the re-check files.
 
@@ -231,14 +233,14 @@ CODE review (another model family): `codex:gpt-6-luna` (effort medium). Branch r
 | Q1 | medium | BB106 (C03, C05, C06) | The sheet lines showed no visible labels "Kuantitas" and "Size-Calc" at 570 px (QA rating) | FE | fixed in `703d31bbc` (re-check R03 PASS, CODE review r3 APPROVED) |
 | Q2 | low | BB108 (C11) | The import upload step did not name the required headers and the ignored columns | FE | fixed in `703d31bbc` (re-check R11 PASS) |
 | Q3 | medium | BB107 (C08) | The component detail page overflowed at 570 px (`main` scroll width 806) | FE | fixed in `703d31bbc` (re-check R08 PASS) |
-| Q4 | low | BB21 (AC21) | No single test imports the exported CSV into the preview. The two halves are proven apart: the export headers match the import headers, and the import ignores the extra columns. No behavior defect found | BE | open (a test can close it; the user can accept it) |
-| Q5 | low | BB113 (C2-BB2) | The rate limit case for a second account on the same IP was not run. Only one account exists in the live database. The limiter skips `NODE_ENV=test`, so no automated test covers the IP bucket. BB111 and BB112 passed | QA | open (needs a second account on a server with the limiter on; the user can accept it) |
+| Q4 | low | BB21 (AC21) | No single test imported the exported CSV into the preview. No behavior defect found | BE | fixed in `a059f522f` (route test `import.roundtrip.test.ts`; fixture in `b2e933dff`) |
+| Q5 | low | BB113 (C2-BB2) | The rate limit case for a second account on the same IP was not run (one account only) | QA | closed: run live on 2026-11-30, PASS (BB113, `c2-bb2.txt`) |
 
 Items that were not run live (the automated tests cover each one): the empty "Belum Ada Resep" tab; the print output content (BB110); the permanent delete of an FG item with a recipe (C14 used an RM item); the old page `/forecast/recipe` (AC38 rests on the full suites and on the empty `forecast` diff); the request body of the ticked Trash box.
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. (BB113 is NOT RUN: Q5.)
+- [ ] Every BB and WB row is PASS.
 - [ ] No high or medium finding is open.
 - [ ] No password, token, cookie, or reset link appears in the evidence.
 
