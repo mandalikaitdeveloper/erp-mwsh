@@ -19,7 +19,7 @@ import {
 } from "@/features/item/item-messages";
 import { useCheckItemData } from "@/features/item/use-check-item-data";
 import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
-import { useItemPanelGuard } from "@/features/item/use-item-panel-guard";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { canEditItemSuppliers } from "@/features/item/item-supplier-form";
 import { useFormFgItem } from "../../use.fg";
 import { FgBuilderFormSchema, type FgBuilderFormValues } from "../builder.schema";
@@ -79,7 +79,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   const supplierFields = useFieldArray({ control: form.control, name: "suppliers" }).fields;
   // F-3: an uncertain save keeps the guard on, even with no changed field, so Back asks first (DS-M07, DS-O05).
   const uncertain = outcome.status === "uncertain";
-  const guard = useItemPanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
+  const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
 
   const pending = create.isPending || update.isPending;
   const canEditSuppliers = canEditItemSuppliers(loadedItem);

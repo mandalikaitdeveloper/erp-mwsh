@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ItemPanelGuardDialogs } from "@/features/item/components/item-panel-guard-dialogs";
-import { useItemPanelGuard } from "@/features/item/use-item-panel-guard";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 
 const state = vi.hoisted(() => ({
   blockerOptions: undefined as undefined | {
@@ -43,7 +43,7 @@ afterEach(cleanup);
 /** A side panel that uses the guard the way the item panels do: close asks, the save path does not. */
 function PanelHarness({ dirty, onClose }: { dirty: boolean; onClose: () => void }) {
   const [open, setOpen] = useState(true);
-  const guard = useItemPanelGuard({ dirty, onClose: () => { setOpen(false); onClose(); } });
+  const guard = usePanelGuard({ dirty, onClose: () => { setOpen(false); onClose(); } });
   return (
     <>
       <Sheet open={open} onOpenChange={(next) => { if (!next) guard.requestClose(); }}>
@@ -152,7 +152,7 @@ describe("in-app navigation and tab close (DS-O05, useBlocker)", () => {
 
   it("lets the save navigation through after allowLeave", () => {
     function SaveHarness() {
-      const guard = useItemPanelGuard({ dirty: true, onClose: vi.fn() });
+      const guard = usePanelGuard({ dirty: true, onClose: vi.fn() });
       return <button type="button" onClick={guard.allowLeave}>Simpan</button>;
     }
     render(<SaveHarness />);

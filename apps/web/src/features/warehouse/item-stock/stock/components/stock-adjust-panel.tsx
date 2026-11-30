@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useBlocker } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,6 +10,7 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
@@ -57,30 +57,11 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
 
     const [uncertain, setUncertain] = useState(false);
     const [pageMessage, setPageMessage] = useState<string | null>(null);
-    const [askDiscard, setAskDiscard] = useState(false);
     const [askUncertainClose, setAskUncertainClose] = useState(false);
     const attemptRef = useRef<AdjustAttempt | null>(null);
-    const allowLeaveRef = useRef(false);
-    const dirty = form.formState.isDirty || uncertain;
-    const dirtyRef = useRef(dirty);
-    dirtyRef.current = dirty;
-
-    // In-app navigation and a tab close ask as well (DS-O05). A saved adjust lifts the guard for that leave.
-    const blocker = useBlocker({
-        shouldBlockFn: () => dirtyRef.current && !allowLeaveRef.current,
-        enableBeforeUnload: () => dirtyRef.current && !allowLeaveRef.current,
-        withResolver: true,
-    });
-
-    const closeNow = () => {
-        allowLeaveRef.current = true;
-        onClose();
-    };
-    const requestClose = () => {
-        if (uncertain) setAskUncertainClose(true);
-        else if (dirty) setAskDiscard(true);
-        else onClose();
-    };
+    // The close and the navigation questions (DS-O05). A lost answer adds its own question on top (DS-M07).
+    const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
+    const closePanel = () => (uncertain ? setAskUncertainClose(true) : guard.requestClose());
 
     const showFailure = (error: unknown) => {
         // A lost answer is not a failure: the save may have committed (DS-M07, FS12).
@@ -105,7 +86,9 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
         attemptRef.current = attempt;
         try {
             await adjust.mutateAsync(attempt.body);
-            closeNow();
+            // The save is ours: the guard must not ask about the data it just saved.
+            guard.allowLeave();
+            onClose();
         } catch (error) {
             showFailure(error);
         }
@@ -123,7 +106,7 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
 
     return (
         <>
-            <Sheet open onOpenChange={(open) => { if (!open && !busy) requestClose(); }}>
+            <Sheet open onOpenChange={(open) => { if (!open && !busy) closePanel(); }}>
                 <SheetContent className="sm:max-w-md">
                     <SheetHeader>
                         <SheetTitle>{title}</SheetTitle>
@@ -183,7 +166,7 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
                         </div>
 
                         <SheetFooter className="flex-row justify-end">
-                            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>Batal</Button>
+                            <Button type="button" variant="outline" disabled={busy} onClick={closePanel}>Batal</Button>
                             {uncertain ? (
                                 <Button type="button" variant="success" disabled={busy} onClick={onResend}>
                                     {busy ? "Menyimpan..." : "Kirim Ulang"}
@@ -197,17 +180,14 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
             </Sheet>
 
             <ConfirmDialog
-                open={askDiscard}
-                onOpenChange={setAskDiscard}
+                open={guard.discard.open}
+                onOpenChange={guard.discard.onOpenChange}
                 title={DISCARD_TITLE}
                 description={DISCARD_DESCRIPTION}
                 confirmLabel="Buang"
                 cancelLabel="Batal"
                 variant="destructive"
-                onConfirm={() => {
-                    setAskDiscard(false);
-                    closeNow();
-                }}
+                onConfirm={guard.discard.onConfirm}
             />
             <ConfirmDialog
                 open={askUncertainClose}
@@ -218,21 +198,19 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
                 cancelLabel="Batal"
                 onConfirm={() => {
                     setAskUncertainClose(false);
-                    closeNow();
+                    guard.allowLeave();
+                    onClose();
                 }}
             />
             <ConfirmDialog
-                open={blocker.status === "blocked"}
-                onOpenChange={(open) => { if (!open) blocker.reset?.(); }}
+                open={guard.leave.open}
+                onOpenChange={guard.leave.onOpenChange}
                 title={DISCARD_TITLE}
                 description={DISCARD_DESCRIPTION}
                 confirmLabel="Buang"
                 cancelLabel="Batal"
                 variant="destructive"
-                onConfirm={() => {
-                    allowLeaveRef.current = true;
-                    blocker.proceed?.();
-                }}
+                onConfirm={guard.leave.onConfirm}
             />
         </>
     );

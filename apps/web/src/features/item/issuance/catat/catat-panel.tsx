@@ -16,7 +16,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { ItemPanelGuardDialogs } from "../../components/item-panel-guard-dialogs";
 import { UNCERTAIN_MESSAGE, UNCERTAIN_TITLE } from "../../item-messages";
-import { useItemPanelGuard } from "../../use-item-panel-guard";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { IssuanceItemPicker, type IssuanceItemChoice } from "../components/issuance-item-picker";
 import { ISSUANCE_TITLE, type IssuancePeriod } from "../components/issuance-labels";
 import type { ItemIssuanceType } from "../issuance.service";
@@ -90,7 +90,7 @@ function CatatPanelBody({ type, target, onClose }: CatatPanelProps) {
   const watched = form.watch();
   const dirty = form.formState.isDirty;
 
-  const guard = useItemPanelGuard({ dirty: dirty || uncertain, onClose });
+  const guard = usePanelGuard({ dirty: dirty || uncertain, onClose });
   const closePanel = () => (uncertain ? setAskUncertainClose(true) : guard.requestClose());
 
   const applyChange = (next: Partial<Selection>, choice?: IssuanceItemChoice) => {
