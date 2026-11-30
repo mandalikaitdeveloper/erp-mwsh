@@ -120,3 +120,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus-5-5 | 115af945c | – | 0 | SA hand-off note (README → Ready): every user answer in the docs, no ASSUMPTION row, every AC testable, every changed screen with a flow entry and an Elements table, permission matrix without an empty cell, Screen design decisions before the Elements tables |
+| review PLAN r1 | – | codex:gpt-6-luna (medium) | 3bd17da37 | `codex exec -s read-only` slices w1, w2 | 0 | REVISE: w1 F1 rejected (T5, N2), F2 accepted; w2 F1–F4 accepted; fixed in 209c269cd ([r1](../reviews/2026-11-30-item-ui-revisions-plan-r1.md)) |
+| review PLAN r2 | – | codex:gpt-6-luna (medium) | 209c269cd | `codex exec -s read-only` delta | 0 | APPROVED, no findings ([r2](../reviews/2026-11-30-item-ui-revisions-plan-r2.md)) |
+| self-review ARC | – | claude:opus-5-5 | 209c269cd | – | 0 | Plan checklist pass: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group with black box, white box, sign-off; BR1–BR13 and AC1–AC38 map to Verifications (AC21 existing test, AC38 QA); no path in two tracks; the template endpoint has a consumer (api.md → Consumers); contract lock caller errors listed (N1) |
