@@ -13,7 +13,7 @@ import {
     type LockedItem,
     type RecipeLineReason,
 } from "../../recipe-write.shared.js";
-import { cycleThrough } from "../import-classify.shared.js";
+import { cycleThrough, isOverLineLimit, lineLimitMessage } from "../import-classify.shared.js";
 import type { ProductionRecipeImportJobPayloadDTO, ProductionRecipeImportSnapshotGroupDTO } from "../import.schema.js";
 
 // Writes of one import chunk (docs/modules/production/recipe/flow.md → Import, step 3). One transaction per chunk:
@@ -104,6 +104,8 @@ const refusalsOf = (group: WritableGroup, locked: Map<string, LockedItem>): Issu
     if (!fg || fg.type !== "FG" || fg.deleted_at !== null || fg.status === "NEW_LAUNCHING") {
         return group.row_numbers.map((row) => issueAt(row, `FG '${group.fg_sku}' tidak lagi tersedia`));
     }
+    // F2: a snapshot made before the line limit still refuses the group at execute.
+    if (isOverLineLimit(group)) return group.row_numbers.map((row) => issueAt(row, lineLimitMessage));
     if (group.warnings.length > 0 && !fg.plan_purchase) {
         return group.warnings.map((warning) =>
             issueAt(warning.row_number, `Baris pasangan '${group.fg_sku}' tidak boleh dipakai: Rencanakan Pembelian tidak aktif`));
@@ -228,6 +230,15 @@ const insertLines = async (tx: Tx, accepted: readonly WritableGroup[]): Promise<
     }
 };
 
+// F1: the groups of this import that an earlier run already wrote. The marker rows come from the same transaction as the lines.
+const markedGroupIds = async (tx: Tx, importId: string, fgIds: string[]): Promise<Set<string>> => {
+    const rows = await tx.productionRecipeImportGroup.findMany({
+        where: { import_id: importId, fg_item_id: { in: fgIds } },
+        select: { fg_item_id: true },
+    });
+    return new Set(rows.map((row) => row.fg_item_id));
+};
+
 // Writes the accepted groups: Replace deletes their old lines, then the headers, the lines, and one version bump (BR33, no check).
 const writeAccepted = async (tx: Tx, payload: ProductionRecipeImportJobPayloadDTO, accepted: readonly WritableGroup[]): Promise<void> => {
     const fgIds = accepted.map((group) => group.fg_item_id);
@@ -236,6 +247,10 @@ const writeAccepted = async (tx: Tx, payload: ProductionRecipeImportJobPayloadDT
         await tx.productionRecipeLine.deleteMany({ where: { recipe_item_id: { in: fgIds } } });
     }
     await insertLines(tx, accepted);
+    // F1: one marker per written group. A retry after a failed Redis write skips these groups (applyProductionRecipeChunk).
+    await tx.productionRecipeImportGroup.createMany({
+        data: accepted.map((group) => ({ import_id: payload.import_id, fg_item_id: group.fg_item_id })),
+    });
     await tx.item.updateMany({
         where: { id: { in: fgIds } },
         data: { version: { increment: 1 }, updated_by: payload.actor_email },
@@ -260,9 +275,29 @@ export const applyProductionRecipeChunk = async (
         const locked = await lockItemsInOrder(tx, unique([...fgIds, ...componentIds]));
         const stored = await readReachableLoopEdges(tx, unique([...fgIds, ...componentIds]));
         const lineCounts = await countLinesOf(tx, fgIds);
-        const decision = decideGroups(payload, groups, locked, stored, lineCounts);
-        results = decision.results;
+        // F1: a group with a marker is already written by an earlier run. It is not decided and not written again.
+        const done = await markedGroupIds(tx, payload.import_id, fgIds);
+        const decision = decideGroups(payload, groups.filter((group) => !done.has(group.fg_item_id)), locked, stored, lineCounts);
+        results = mergeInFileOrder(payload.mode, groups, done, decision.results);
         if (decision.accepted.length > 0) await writeAccepted(tx, payload, decision.accepted);
     }, TRANSACTION_OPTIONS);
     return results;
+};
+
+// The results in file order. A done group reports its write; the outcome is the mode, because the first run's split
+// of created and appended is not stored (the marker holds no outcome). Decided results come in the order of the input.
+const mergeInFileOrder = (
+    mode: ProductionRecipeImportJobPayloadDTO["mode"],
+    groups: readonly WritableGroup[],
+    done: ReadonlySet<string>,
+    decided: readonly ImportGroupResult[],
+): ImportGroupResult[] => {
+    let next = 0;
+    return groups.map((group) => {
+        if (done.has(group.fg_item_id)) return resultOf(group, mode === "replace" ? "replaced" : "appended", []);
+        const result = decided[next];
+        next += 1;
+        if (!result) throw new Error("Hasil keputusan grup tidak lengkap");
+        return result;
+    });
 };

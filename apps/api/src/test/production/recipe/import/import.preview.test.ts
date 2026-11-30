@@ -240,7 +240,7 @@ describe("AB6, D09: the snapshot owner and the fixed query count", () => {
         await expect(getPreview(saved.import_id, "prd-other@test.local")).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    test("D09: the preview sends the same number of SQL statements for 2 rows and for 300 rows", async () => {
+    test("D09: the preview sends the same number of SQL statements for 2 rows and for 200 rows", async () => {
         await seedFg(GOR);
         await seedFg(MYS);
         await seedRm(FO);
@@ -251,7 +251,8 @@ describe("AB6, D09: the snapshot owner and the fixed query count", () => {
             const small = statements.mock.calls.length;
             statements.mockClear();
 
-            const many = Array.from({ length: 150 }, () => [[GOR, FO, "1", "FALSE"], [MYS, FO, "2", "FALSE"]]).flat();
+            // 100 lines per group: a group over the line limit (F2) is refused before the loop check, so it changes the statements.
+            const many = Array.from({ length: 100 }, () => [[GOR, FO, "1", "FALSE"], [MYS, FO, "2", "FALSE"]]).flat();
             await preview(csv(many), ACTOR);
             const large = statements.mock.calls.length;
 

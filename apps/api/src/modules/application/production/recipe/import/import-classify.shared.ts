@@ -3,8 +3,13 @@ import {
     type ProductionRecipeImportIssueDTO,
     type ProductionRecipeImportPreviewRowDTO,
 } from "@erp/shared/production/recipe/import/import.schema";
+import { PRODUCTION_RECIPE_MAX_LINES } from "@erp/shared/production/recipe/recipe.schema";
 import type { ParsedProductionRecipeCsvRow } from "./import-parse.shared.js";
 import type { ProductionRecipeImportSnapshotGroupDTO } from "./import.schema.js";
+
+// README S22 and the save schema: a recipe holds at most PRODUCTION_RECIPE_MAX_LINES lines (F2).
+export const lineLimitMessage = `Resep maksimal ${PRODUCTION_RECIPE_MAX_LINES} bahan`;
+export const isOverLineLimit = (group: { items: readonly unknown[] }): boolean => group.items.length > PRODUCTION_RECIPE_MAX_LINES;
 
 // Pure rules of the recipe import preview (README BR17, BR18, BR29, BR34). This file reads no database:
 // the service reads the items and the stored graph, then calls these functions (flow.md → Import).
@@ -182,6 +187,10 @@ export const classifyImportRows = (
             if (decision.warning) entry.row.warnings.push(issueAt(entry.row.row_number, decision.warning));
             if (decision.line) group.items.push(decision.line);
             group.rows.push(entry.row);
+        }
+        // F2: a group over the line limit is a row error on each of its rows, so the group is skipped as a whole (BR17).
+        if (isOverLineLimit(group)) {
+            for (const row of group.rows) row.errors.push(issueAt(row.row_number, lineLimitMessage));
         }
         groups.push(group);
     }
