@@ -105,6 +105,10 @@ export function EnhancedCreatableCombobox({
             ? option.label.toLowerCase() === exactSearch || String(option.value).toLowerCase() === exactSearch
             : option.label.toLowerCase().includes(searchValue.toLowerCase()),
     );
+    // With canCreate, the list shows only the options whose label contains the typed text.
+    const visibleOptions = canCreate
+        ? options.filter((option) => option.label.toLowerCase().includes(exactSearch))
+        : options;
 
     return (
         <div className={cn("w-full space-y-1.5", className)}>
@@ -156,12 +160,12 @@ export function EnhancedCreatableCombobox({
                                 </CommandItem>
                             </CommandGroup>
                         )}
-                        {emptyText && canCreate && searchValue && !hasMatchingOption && !canCreate(searchValue) && (
+                        {emptyText && canCreate && searchValue && !hasMatchingOption && !canCreate(searchValue) && visibleOptions.length === 0 && (
                             <div className="px-2 py-1.5 text-sm text-muted-foreground">{emptyText}</div>
                         )}
-                        {options.length > 0 && (
+                        {visibleOptions.length > 0 && (
                             <CommandGroup>
-                                {options.map((option) => (
+                                {visibleOptions.map((option) => (
                                     <CommandItem
                                         key={option.value}
                                         value={option.value}
