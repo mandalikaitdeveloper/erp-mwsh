@@ -1,0 +1,158 @@
+# Plan: forecast model switch margin
+
+Date: 2026-11-30 · Branch: `feature/forecast-model-switch-margin` (flow §2.0) · Tier: Full
+Modules: [forecast / model-switch-margin](../modules/forecast/model-switch-margin/README.md)
+
+## Change brief
+
+With FG Forecast inactive, the Forecast RM run with model Auto changes the model of a bibit
+almost every month, because it always takes the lowest backtest MAPE. This change makes Auto in
+that mode keep the previous model unless the previous MAPE is above the threshold (BR5) or the
+best MAPE is more than the margin lower (BR6). MAPE uses the last 6 one-step points (BR2), as
+the user's workbook does, compared at 2 decimals (BR13). Every run in that mode stores one
+decision per RM and run period, Auto or manual (BR9). The decisions are the previous-model
+source, frozen at the first run of a period (BR3), and show in a "Riwayat Model" dialog on
+Forecast RM (BR10). Forecast Settings gets the margin (default 2; 0 = current pick, BR8).
+
+- Rules and examples: [README → Business rules, Acceptance criteria](../modules/forecast/model-switch-margin/README.md)
+- Screens: [ui.md](../modules/forecast/model-switch-margin/ui.md); API: [api.md](../modules/forecast/model-switch-margin/api.md);
+  data: [data.md](../modules/forecast/model-switch-margin/data.md); flow: [flow.md](../modules/forecast/model-switch-margin/flow.md)
+- Non-goals: tiers A/B/C and a threshold per tier (Fitur 3), WMAPE, event log, Lebaran calendar,
+  data cleanup, the sheet's candidate models; the FG run, the Prodev run, and the RM run with FG
+  Forecast active keep their pick (BR11).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). Solo
+mode: one developer holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | kujangga | T1–T3 | Ready stop passed (2026-11-30); SA self-review copied as the `self-review SA` row | ARC (kujangga) |
+| ARC | kujangga | T4–T6, T18–T19 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared` gate green. Records: module docs `implemented`, PRD row, Postman | BE (kujangga), FE (kujangga); after T18: QA (kujangga) |
+| BE | kujangga | T7–T12 | `be` tasks in the ledger, affected tests and API type check green, security evidence, track merged into the branch | ARC (kujangga) for records |
+| FE | kujangga | T13–T17 | `fe` tasks in the ledger, affected tests and web type check green, security evidence, track merged into the branch | ARC (kujangga) for records |
+| QA | kujangga | T20–T23 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/model-switch-margin/README.md`, `ui.md` (Screen flow, Elements) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-30 (commit `cc53a2c39`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting rule has a negative or boundary AC, every `ui.md` element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off: DESIGN review `APPROVED` r4 at `69eb3eb44`, next ARC (kujangga). Solo: same session continues | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_forecast_model_switch_margin/migration.sql`, `packages/shared/src/enums.ts`, `packages/shared/src/forecast/settings/settings.schema.ts`, `settings.schema.test.ts`, `packages/shared/src/forecast/settings/history.schema.ts`, `packages/shared/src/forecast/rm/rm-model-history.schema.ts`, `rm-model-history.schema.test.ts` | `backend-database`, `backend-endpoint` | D01, D11, D13, H01, H06, H07 | One contract-lock commit (L111), two phases (`orchestrator` O4; see N1). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `bun run --cwd packages/shared test src/forecast/settings src/forecast/rm/rm-model-history.schema.test.ts` (fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every endpoint has a consumer, every BR and AC maps to a Verification | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; next BE and FE (kujangga) | T4, T5 |
+| T7 | be | BE | engine | `apps/api/src/lib/planning/forecast.engine.ts`, `apps/api/src/test/forecast/forecast.engine.test.ts` | `backend-dev-flow`, `backend-testing` | A08, C01, T01 | AC1–AC8, AC11, AC12, AC14, AC24, AC27 as engine cases, plus the manual 6-point score (see N2): `bun run --cwd apps/api test src/test/forecast/forecast.engine.test.ts` (new cases fail first); existing engine cases stay green; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts`, `apps/api/src/test/forecast/rm/rm-forecast.run.shared.test.ts` | `backend-database`, `backend-jobs`, `backend-testing` | D09, D13, D14, T07, J01 | AC1, AC2, AC6, AC9, AC10, AC13, AC17–AC23, AC28, AC29, AB5 (held-lock race: a decision of M−1 committed between read and lock skips the RM) against the test database (see N3, N4): `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.run.shared.test.ts` (new cases fail first); `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | service, endpoint | `apps/api/src/modules/application/forecast/settings/settings.service.ts`, `apps/api/src/test/forecast/settings/settings.service.test.ts`, `apps/api/src/test/forecast/settings/settings.routes.test.ts` | `backend-endpoint`, `backend-testing` | S01, S02, H06, E01 | AC15, AC25 (absent keeps the stored margin), AB1, AB2; margin returned and in the history snapshot: `bun run --cwd apps/api test src/test/forecast/settings/settings.service.test.ts src/test/forecast/settings/settings.routes.test.ts` (new cases fail first); `bun run --cwd apps/api typecheck` | T6 |
+| T10 | be | BE | endpoint | `apps/api/src/modules/application/forecast/rm/model-history/model-history.{schema,service,controller}.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts`, `apps/api/src/test/forecast/rm/rm-model-history.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S09, D10, E01 | AC16, AC23 data, AB3, AB4, 401, 422 on an empty slug, newest first, at most 36: `bun run --cwd apps/api test src/test/forecast/rm/rm-model-history.routes.test.ts` (401/403/404 fail first); `bun run --cwd apps/api typecheck` | T8 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-30-forecast-model-switch-margin-be-security.md`; ledger row `self-review BE` | T9, T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/forecast-model-switch-margin-be` settled; CODE track review loop; merged; next ARC (kujangga) | T11 |
+| T13 | fe | FE | api-client | `apps/web/src/features/forecast/rm/rm.service.ts`, `rm.queries.ts`, `use.rm.ts`, `apps/web/src/test/forecast/rm/rm.service.test.ts`, `rm.queries.test.ts`, `use.rm.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FQ01, FT02 | Exact `apiFetch` call for `GET /forecast/rm/:rm_slug/model-history`, query key under `forecastRmKeys.all` (see N5): `bun run --cwd apps/web test:logic src/test/forecast/rm/rm.service.test.ts src/test/forecast/rm/rm.queries.test.ts src/test/forecast/rm/use.rm.test.tsx` (fails first); `bun run --cwd apps/web typecheck` | T6 |
+| T14 | fe | FE | form, ui | `apps/web/src/features/forecast/settings/components/engine-settings-section.tsx`, `global-settings-panel.tsx`, `history-snapshot-diff.tsx`, `apps/web/src/test/forecast/settings/components/global-settings-panel.test.tsx`, `history-snapshot-diff.test.tsx` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FF03, FU08, DS-W01 | AC15, AC25, AC26 on screen: margin input shown only with FG Forecast inactive, starts from the stored value and is always sent, 422 mapped to the field, new help texts; snapshot diff shows "Margin Ganti Model" and "–" for an old snapshot: `bun run --cwd apps/web test:ui src/test/forecast/settings/components/global-settings-panel.test.tsx src/test/forecast/settings/components/history-snapshot-diff.test.tsx` (fails first); `bun run --cwd apps/web typecheck` | T6 |
+| T15 | fe | FE | ui | `apps/web/src/features/forecast/rm/components/model-history-dialog.tsx`, `column-cells.tsx`, `columns.tsx`, `index.tsx`, `apps/web/src/test/forecast/rm/components/model-history-dialog.test.tsx`, `columns.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU01, FU04, DS-G04, DS-M01, DS-W01 | AC16, AC23, AC24, AC29 on screen (rows newest first, all seven reason labels, 2-decimal MAPE, "–" for null), empty, error, and 404 states, button only with FG Forecast inactive in Master RM and for a reader without `forecast:rm:adjust`: `bun run --cwd apps/web test:ui src/test/forecast/rm/components/model-history-dialog.test.tsx src/test/forecast/rm/components/columns.test.tsx` (fails first); each `ui.md` Elements row and permission matrix line checked against the component (L230); `bun run check:parity`; `bun run --cwd apps/web typecheck` | T13 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-11-30-forecast-model-switch-margin-fe-security.md`; ledger row `self-review FE` | T14, T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/forecast-model-switch-margin-fe` settled; CODE track review loop; merged; next ARC (kujangga) | T16 |
+| T18 | docs | ARC | docs | `docs/modules/forecast/model-switch-margin/`, `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; status `implemented`; PRD row `qa` with `Next: QA`; Postman has the model-history request and the settings body field: `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T12, T17 |
+| T19 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (kujangga) | T18 |
+| T20 | qa | QA | black box | `docs/qa/2026-11-30-forecast-model-switch-margin.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box testing: one case per AC1–AC29 and AB1–AB5, with the boundaries AC3, AC5, AC24; every row PASS | T19 |
+| T21 | qa | QA | white box | `docs/qa/2026-11-30-forecast-model-switch-margin.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | Per `docs/qa/README.md` → White box testing: one row per BR1–BR13 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T19 |
+| T22 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a black box case, every BR a white box row, every finding a status; QA final review round `APPROVED` | T20, T21 |
+| T23 | qa | QA | hand-off | `docs/qa/2026-11-30-forecast-model-switch-margin.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user | T22 |
+
+Notes (only decisions a skill template cannot show):
+
+- N1 (T4): Prisma: `ForecastSetting.auto_switch_margin` Decimal(5,2) default 2 and
+  `ForecastSetting.model_decisions_since` timestamp, not null, default the migration time; model
+  `RmForecastModelDecision` (`rm_forecast_model_decisions`) and enum
+  `ForecastModelDecisionReason` (seven values) as `data.md`; relation on `RawMaterial` with
+  `onDelete: Cascade`. The migration SQL adds the CHECK constraints that `data.md` names
+  (`schema.prisma` cannot express them). `@erp/shared`: export
+  `FORECAST_AUTO_SWITCH_MARGIN_DEFAULT = 2` (migration default, form display); the request
+  field is optional without a default (absent keeps the stored value, BR8); the response field
+  is optional in the lock (L212) and T9 fills it; the history snapshot field is optional. `ResponseForecastSettingSchema` is not `.strict()`
+  (`packages/shared/src/forecast/settings/settings.schema.ts:54`). Web fixtures typed as the
+  response DTO (`apps/web/src/test/forecast/rm/components/index.test.tsx:52`,
+  `prodev-reservation.test.tsx:34`, `apps/web/src/test/inventory/fg/use.fg-ungrouped-label.test.tsx:32`,
+  `apps/web/src/test/forecast/settings/use.settings.test.tsx:96`) still compile with an optional field.
+- N2 (T7): Present: `runForecastEngine` (`apps/api/src/lib/planning/forecast.engine.ts:344-371`)
+  scores every candidate with `rollingMetrics` over the whole history (`:271-292`) and takes the
+  lowest score of `pool`. Change: two optional options, a scoring window in points and an
+  incumbent (previous model or none, margin, threshold). With the window, every scored model
+  keeps only its last N one-step points (also a manual model). With the incumbent, the Auto pick
+  follows `flow.md` → Auto pick, including margin 0 and `NO_MAPE`; MAPE values are rounded to
+  2 decimals before each comparison (BR13); the result carries the decision (previous model and
+  MAPE, best model and MAPE, reason). Without the options, behavior is unchanged (AC14 and every
+  existing case).
+- N3 (T8): Present: `prepareRmRunCandidates` (`rm-forecast.run.shared.ts:107-200`) calls the
+  engine with `selectionMetric` and `mapeThreshold` only. Change: in the RM mode
+  (`fg_forecast_active = false`) pass the 6-point window; with model `AUTO` also pass the
+  incumbent. The previous model of every RM comes from one read before scoring, in the order of
+  `flow.md` → Previous model: the RM's decision of period M (frozen `previous_model`), else its
+  latest decision before M (`chosen_model`), else `rm_forecasts.model_used` at M−1 when concrete
+  and its `updated_at` is before `forecast_settings.model_decisions_since` (D-2, AC28). A
+  manual decision stores no previous MAPE (AC29). `resetDatabase` recreates the settings row
+  (`apps/api/src/test/setup.ts:121-122`), so `model_decisions_since` is the reset time in tests;
+  the AC20 and AC28 cases set it explicitly. Deleting `rawMaterial` in the reset (`:129`)
+  cascades to the decisions. `getRunSetting` (`:557`) also reads `auto_switch_margin`.
+- N4 (T8): Present: `processRmRunChunk` locks the chunk's RM rows `FOR UPDATE`
+  (`rm-forecast.run.shared.ts:360-398`), upserts `rm_forecasts` with `RETURNING`
+  (`:470-498`), and skips concurrently changed RM. Change: after the lock, read the chunk's
+  previous models again with the same order; an RM whose value differs from the prepared one
+  joins the concurrent-skip list (AB5). After the forecast upsert, upsert the decisions of the RM
+  whose month-M row was returned (D-4), with one statement (`INSERT … ON CONFLICT
+  (rm_id, year, month) DO UPDATE`, rows passed with `unnest`; no `await` per row, D09). The
+  update never sets `previous_model` (BR3 freeze).
+- N5 (T13): the model-history query key sits under `forecastRmKeys.all`
+  (`apps/web/src/features/forecast/rm/rm.queries.ts:19`), so the existing run invalidation also
+  refreshes an open dialog. The dialog reads the response with the `@erp/shared` DTO; no local
+  mirror (FT02).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus (main executor) | `feature/forecast-model-switch-margin` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/forecast/settings/`, `packages/shared/src/forecast/rm/rm-model-history.schema*.ts`, `packages/shared/src/enums.ts` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
+| be | claude:opus | `feature/forecast-model-switch-margin-be` | `apps/api/src/lib/planning/forecast.engine.ts`, `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/modules/application/forecast/settings/settings.service.ts`, `apps/api/src/test/forecast/`; after the lock, the contract paths above (solo) | `apps/web/` |
+| fe | claude:sonnet | `feature/forecast-model-switch-margin-fe` | `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/settings/components/`, `apps/web/src/test/forecast/rm/`, `apps/web/src/test/forecast/settings/` | `apps/api/`, `packages/` |
+| docs | orchestrator (claude:opus, this session) | `feature/forecast-model-switch-margin`, after the tracks merge | `docs/modules/forecast/model-switch-margin/`, `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (kujangga) | `feature/forecast-model-switch-margin`, after the records commit | `docs/qa/2026-11-30-forecast-model-switch-margin.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (Orca 1.4.283; this session is an Orca terminal)
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6.1-sol`, effort `high`
+- Main executor (contract; solo: also runs `be`): `claude:opus`
+- Parallel executors: `be = claude:opus; fe = claude:sonnet`
+- Code reviewer: `codex:gpt-6.1-sol`, effort `medium`; fallback `antigravity:gemini-4-neon-high`
+- Review cap: `5` (Full)
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Positions: `SA=kujangga; ARC=kujangga; BE=kujangga; FE=kujangga; QA=kujangga`
+- QA report: `docs/qa/2026-11-30-forecast-model-switch-margin.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `cc53a2c39` | `feature-discovery` Definition of Ready | pass | README → Coverage, Ready |
+| review-DESIGN | r1 | codex:gpt-6.1-sol (high, orca) | `bb0caecc0` | Orca worker `ctx_a5bfaae9f237`; review worktree clean before and after | REVISE, 1 high, 7 medium open → fixed in `d390e0b16` | `docs/reviews/2026-11-30-forecast-model-switch-margin-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6.1-sol (high, orca) | `091f48f73` | Orca worker `ctx_b70f38d5f487`; clean before and after | REVISE, 2 medium open → fixed in `5ad9ca2db` | `docs/reviews/2026-11-30-forecast-model-switch-margin-design-r2.md` |
+| review-DESIGN | r3 | codex:gpt-6.1-sol (high, orca) | `5ad9ca2db` | Orca worker `ctx_ba3811ca8953`; clean before and after | REVISE, 1 medium open → fixed in `69eb3eb44` | `docs/reviews/2026-11-30-forecast-model-switch-margin-design-r3.md` |
+| review-DESIGN | r4 | codex:gpt-6.1-sol (high, orca) | `69eb3eb44` | Orca worker `ctx_d37b7269dea6`; clean before and after | APPROVED, 0 open | `docs/reviews/2026-11-30-forecast-model-switch-margin-design-r4.md` |
+| self-review ARC | – | claude:claude-opus-5-5 | `69eb3eb44` → plan commit | `feature-plan` checklist | pass | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; AC1–AC29 and AB1–AB5 map to T7–T10, T14, T15 Verifications, BR1–BR13 to T7–T10 and T21; no `fe` task before T6; no shared path between tracks; no §6.3 wiring file touched (no new route folder or permission key). Note: AC1–AC10 show on the existing Model label and MAPE cells, which do not change; their screen check is QA black box (T20) |
