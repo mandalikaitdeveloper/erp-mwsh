@@ -1,9 +1,10 @@
 # Forecast — RM safety for Model FG
 
-Status: ready (discovery done 2026-11-30)
+Status: planned (`docs/plans/2026-11-30-rm-model-safety.md`); discovery Ready 2026-11-30
 Owner modules: backend `apps/api/src/modules/application/forecast/` (Recipe BOM projection, RM planning), frontend `apps/web/src/features/forecast/` (help texts)
 Base path: `/api/app/forecast`
-Plans: none yet (`feature-plan` writes `docs/plans/2026-11-30-rm-model-safety.md`)
+Plans: [2026-11-30-rm-model-safety](../../../plans/2026-11-30-rm-model-safety.md)
+Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 
 ## Purpose
 
@@ -54,6 +55,14 @@ Safety Stock line, so that it shows and reduces Net Stock. Forecast FG does not 
   (`rm/internal/rm-planning.source.shared.ts:123`), Recipe BOM / Komposisi bahan
   (`recipe/recipe.service.ts:136`, `:278`), materials (`recipe/materials/materials.service.ts:75`),
   anchor groups (`rm/anchor-group/anchor-group.service.ts:181`).
+- Not affected. The anchor group preview passes every paired FG as a member
+  (`anchor-group.service.ts:181-187`), so BR1 excludes it. The recipe detail and the recipe
+  exports do not read the projection (`recipe/recipe.service.ts:150-157`, `recipe/recipe-export.service.ts`).
+- Not affected. The Forecast FG mapper has its own MODEL rule for Total Demand
+  (`internal/forecast.mapper.utils.ts:185`). It stays, because Forecast FG does not change (BR7).
+- Inventory (L259). Help texts that name Model and safety: `components/columns.tsx:223-401`
+  (Forecast FG), `rm/components/columns.tsx:242`, `rm/components/recommendation-columns.tsx:189`.
+  Only the three of BR10 become false. The others describe Forecast FG and stay true.
 - Affected. A PS1 paired FG also returns the gross forecast for its paired line, and the safety
   line stays shared (`recipe-bom.shared.ts:156-158`, paired-fg-stock PS4a).
 - Exists. RM mode `FG_BOM` takes Safety Stock from the projection
@@ -102,7 +111,8 @@ In scope:
 - The BOM projection for a regular FG with a MODEL M1 row while FG Forecast is active: M1
   without its safety part, and the safety line.
 - Every caller of the projection: Forecast RM, Recommendation, Komposisi bahan, materials,
-  anchor group non-members, the PS1 paired line.
+  anchor group non-members in RM planning, the PS1 paired line. The anchor group preview reads
+  members only, so its values stay.
 - Help texts that state the old rule.
 
 Out of scope:
@@ -131,8 +141,11 @@ read for the M1 period (the start month of the opened period).
 | BR9 | The values are live on read, also for a FINALIZED period. Existing Work Orders do not change. | ASSUMPTION (see Clarifications); fg-safety-stock BR6 | RM planning | planned |
 | BR10 | Help texts on Forecast RM, Recommendation, and Forecast FG state that the Model safety counts in the RM Safety Stock, not in the RM M1 need. | Follows from Q2 and Q3 | web | planned |
 
+BR3 changes only the gross M1. The FG opening stock allocation then runs over the new gross months,
+so a net month after M1 can also change when the FG has stock (AC14).
+
 BR4 to BR7 replace the second sentence of fg-safety-stock BR8a ("A non-Others FG with a MODEL M1
-row gives 0") and the "A MODEL row gives 0" part of its AC5. `feature-design` updates those rows.
+row gives 0") and the "A MODEL row gives 0" part of its AC5. Both rows now link here.
 
 ## Acceptance criteria
 
@@ -156,8 +169,9 @@ and no other FG. Stok fisik of RM R 1,000.
 | AC11 | BR7 | Given the common data, when Forecast FG is read, then M1, Safety Stock FC 70, Total Demand, and Need Produce of FG X do not change, and no stored row changes. | `/forecast` | API test (planned) |
 | AC12 | BR9 | Given AC1 on a FINALIZED period with an existing Work Order of RM R, then the read shows Safety Stock 160 and the Work Order quantities do not change. | `/forecast/rm` | QA black box |
 | AC13 | BR10 | Given the help texts on Forecast RM, Recommendation, and Forecast FG, then none says that the Model safety is left out of the RM Safety Stock. | `/forecast/rm`, `/forecast` | UI test (planned); visual |
+| AC14 | BR3, BR5 | Given the common data with FG opening stock 250, then RM R need = 0, 120, 190, 190 and Safety Stock = 160. Before: 100, 180, 190, 190 and 0. Both sums are 660. | `/forecast/rm` | API test (planned) |
 
-QA scope: report needed: black box AC1–AC13, white box BR1–BR10.
+QA scope: report needed: black box AC1–AC14, white box BR1–BR10.
 
 ## Abuse cases
 
@@ -170,6 +184,16 @@ The change raises or lowers RM purchase quantities. It adds no input.
 | AB3 | Final cut to drop the buffer | A planner sets Final M1 to 0 to remove the RM safety | The M1 read is 0 and the safety line keeps the full S | BR4 | AC4 | planned |
 | AB4 | Cross-scope read | Not applicable: forecasts and recipes have no warehouse, outlet, or client scope | — | S09 | N/A | N/A |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | No request or response shape change. Only values change ([api.md](api.md)) | The fields already carry the safety line and the monthly need |
+| — | The rule lives in `loadBomProjection`, not in the shared `buildForecastResponse` ([flow.md](flow.md)) | One place for every RM caller. Forecast FG must not change (BR7) |
+| D07 | S and the safety line use float arithmetic and half-up `Math.round`, as the projection does today | D07 exception for recipe BOM and forecast formulas (ADR 0016) |
+| D01 | No migration and no stored value ([data.md](data.md)) | The projection is computed on every read |
+| D09 | The `fg_safety_stocks` read selects two more columns in the same query | No extra query per FG (no N+1) |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -177,7 +201,7 @@ The change raises or lowers RM purchase quantities. It adds no input.
 | C1 | Problem and outcome | Clear | User screenshots 2026-11-30; `recipe-bom.shared.ts:163-172` |
 | C2 | Actors, permissions, scope | Clear | No key change; existing keys above |
 | C3 | Scope and non-goals | Clear | User, 2026-11-30 (Q4, Q6) |
-| C4 | Rules and examples | Clear | BR1–BR10, AC1–AC13; numbers checked against BR2–BR5 |
+| C4 | Rules and examples | Clear | BR1–BR10, AC1–AC14; numbers checked against BR2–BR5 and the stock allocation |
 | C5 | Data, lifecycle, delete strategy | N/A | Read-only change; no schema, no stored value |
 | C6 | States and transitions | Clear | BR9 (ASSUMPTION, shown at the Ready stop) |
 | C7 | UX flow and list mode | Clear | No new screen or list; help texts only (BR10) |
@@ -186,7 +210,7 @@ The change raises or lowers RM purchase quantities. It adds no input.
 | C10 | Non-functional, privacy, compliance | Clear | The projection already reads `fg_safety_stocks` per FG; two more columns, same query count |
 | C11 | Impact on modules and the contract | Clear | `forecast` only; callers listed above; no `@erp/shared` change expected [Likely], `feature-design` confirms |
 | C12 | Terminology | Clear | Existing UI terms: Safety Stock, Safety Stock FC, % Safety, Manual Ratio, Final Forecast, Net Stock, Stok fisik |
-| C13 | Completion signal | Clear | AC1–AC11 as API tests, AC13 as a UI test, AC12 by QA |
+| C13 | Completion signal | Clear | AC1–AC11 and AC14 as API tests, AC13 as a UI test, AC12 by QA |
 
 ## Clarifications
 
