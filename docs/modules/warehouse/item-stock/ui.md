@@ -91,7 +91,7 @@ SKU | Nama | gfg-sby | gfg-cbb | Kondisi | Total | Aksi @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `sku`, `name`, per Warehouse `qty`, `good_qty`, `hold_qty`, `reject_qty`, `total`, `last_balance` | list → `GET /api/app/warehouse/item-stock/{fg,rm}?search&period_month&location_slug&stock_condition&page&take&sortBy&sortOrder` | `warehouse:item-stock:{fg,rm}:read` | AC1, AC8, AC27, AC59, AC60 |
+| Table row | `sku`, `name`, per Warehouse (`locations[]`, `balances[]` with `good_qty`, `hold_qty`, `reject_qty`, `total_qty`), `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `last_balance` | list → `GET /api/app/warehouse/item-stock/{fg,rm}?search&period_month&location_slug&stock_condition&page&take&sortBy&sortOrder` | `warehouse:item-stock:{fg,rm}:read` | AC1, AC8, AC27, AC59, AC60 |
 | Search, month | – | filter → the same `GET` | read | AC1, AC8 |
 | "Filter" button, dialog | Lokasi, Kondisi | "Terapkan", "Reset Semua", "Batal" → the same `GET`; the lookup of Warehouses → `GET /api/app/warehouse/item-stock/{fg,rm}/locations` | read | AC63 |
 | "CSV" | the visible columns, all filtered rows | download → `POST /api/app/warehouse/item-stock/{fg,rm}/report/csv` | read | AC49, AC51, AC52, AC53, AC54 |
@@ -254,7 +254,7 @@ SKU | Nama | Good | Reject | Total @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Tabs "Item FG", "Item RM" | – | switch → the same `GET` with `item_type` | `warehouse:stock:read` | AC36 |
-| Table row | `sku`, `name`, `good_qty`, `hold_qty` (when held), `reject_qty`, `total_qty` | list → `GET /api/app/warehouse/:slug/stock?item_type&search&period_month&include_zero&page&take` (existing path, new source: item stock) | `warehouse:stock:read` | AC1, AC25, AC36 |
+| Table row | `sku`, `name`, `good_qty`, `hold_qty` (when held), `reject_qty`, `total_qty` | list → `GET /api/app/warehouse/:slug/item-stock?item_type&search&period_month&include_zero&page&take&sortBy&sortOrder` (new path; the old `GET /:slug/stock` stays unchanged, ARC SOP 15) | `warehouse:stock:read` | AC1, AC25, AC36 |
 | Month, search, switch | – | filter → the same `GET` | same | AC36 |
 
 ## Permission matrix

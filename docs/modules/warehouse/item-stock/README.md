@@ -1,12 +1,12 @@
 # Item stock
 
-Status: discovery REOPENED on 2026-11-30 (user: the item master is a fresh start). The Ready line of the earlier model is void. Not Ready; the orchestrator runs the Ready stop again. No plan yet.
+Status: Ready on 2026-11-30 (SA, after the reopen and the Ready stop re-run). Designed on 2026-11-30 by ARC for S7a, S7b, and S7d (`data.md`, `api.md`, `flow.md`, SOP decisions below). S7c is not designed. No plan yet.
 Owner modules (proposed; the module `warehouse` is decided, round 1, Q2): backend `apps/api/src/modules/application/warehouse/item-stock/`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`. Item stock has its own tables and its own ledger code (BR21).
 Base path: `/api/app/warehouse/item-stock` (`/fg` and `/rm` per type). Web route: `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`.
 Plans: none.
 Parent: [item module README](../../item/README.md), [slices-todo](../../item/slices-todo.md) §6 "S7 — Stock, stock ledger, and warehouse" (its expand text no longer applies, Clarifications → Reopen).
 Neighbors: [transfer](../transfer/README.md), [stock opname](../stock-opname/README.md), [ux-flow](../ux-flow/README.md), [access scope](../access-scope/README.md).
-Position: SA (requirements only). The storage shape is for `ARC` (Open questions for ARC).
+Position: SA wrote the requirements (this file and `ui.md`). ARC wrote the technical design: [data](data.md), [api](api.md), [flow](flow.md), and the SOP decisions below. Next: the plan (`feature-plan`).
 History: round 1 wrote this file as `docs/modules/item/stock/README.md`; `git mv` moved it here (round 1, Q2). Rounds 1–3 and the design answers built a model that kept the stock in the old tables and mapped items to old records. The user dropped that model on 2026-11-30 (Clarifications → Reopen). This version replaces it.
 
 ## Purpose
@@ -411,7 +411,36 @@ Removed on reopen: AB7 (wrong old record), AB11 (map hijack), AB12 (two records,
 
 ## SOP decisions
 
-None yet. The storage shape of item stock goes to `ARC` (Open questions for ARC).
+ARC, 2026-11-30, for S7a, S7b, and S7d. Each row names the rule IDs: `BRn` of this file and the rule IDs of
+`backend-dev-flow/references/rules.md`. The details are in `data.md`, `api.md`, and `flow.md`.
+
+| # | Decision | Rule IDs | Where |
+|---|---|---|---|
+| 1 | Own tables. One balance table and one movement table serve both item types. Each row holds `item_type`, and a composite foreign key `(item_id, item_type)` → `items(id, type)` pins it. No table per type and no polymorphic `entity_id`. | BR1, BR21, BR27; D13; slices-todo D3 | `data.md` → Models |
+| 2 | One balance row per item, Warehouse, condition, and month. The posting that opens a month writes its row at the latest earlier balance. No job writes month rows in S7a, S7b, or S7d. | BR6, BR7, BR20; L238 | `flow.md` → Item ledger |
+| 3 | `qty` is `Decimal(18,2)` for both types, with a CHECK that an FG row holds whole numbers. This differs from D07 ("whole-unit FG stock is `Int`"): one table cannot hold `Int` for one type. The old tables use `Int` for FG. The risk is a reader that treats an FG quantity as fractional; the CHECK and the shared schemas (whole number for FG) guard it. | BR3; D07 (exception), D13, S12 | `data.md` → Data rules 2 |
+| 4 | A movement row has type `IN` or `OUT`, qty, qty before and after, reason, actor, and posting group. A CHECK ties the arithmetic. A correction is a new movement. No `CORRECTION` type in S7a, S7b, or S7d. | BR4; S13; D13 | `data.md` → Data rules 5 |
+| 5 | Every foreign key is `Restrict`: item, Warehouse, document, attachment. The old FG foreign key cascades; item stock never does. | BR19; D11, D13; L290 | `data.md` → Delete strategy |
+| 6 | The FG reject uses a condition document table that copies the old structure with foreign keys and no source columns. It has its own number prefixes `IRJ` and `IRR` (two new `StockDocumentSequenceType` values). The reversal flips `status` and `version` of the original in the reversal transaction. This is the one update of a posted document, carried from the old behavior; the movements never change. | BR15, BR37; S11, D12; S13 (exception) | `data.md` → Models; `flow.md` → Status lifecycle |
+| 7 | An attachment has no delete route and no tombstone columns. Upload follows `lib/document-file.ts` and cleans the S3 object when the row insert fails. | BR37; S19 | `api.md` → Behavior rules |
+| 8 | Idempotency is stored with each write: adjust on its movement, reject and reverse on the document, import on each row movement (UUIDv5 of `import_id` and `item_id`). Scope, key, and `request_hash` are set together (CHECK) with a unique key. | BR9, BR44; S11, T08; L245 | `api.md` → Behavior rules; `data.md` → Data rules 6, 7 |
+| 9 | The ledger is a new file `lib/item-stock-ledger.ts` that repeats the algorithm of `lib/stock-ledger.ts`. The old file does not change. `lib/` imports no module. | BR26, BR30; A02, A08 | `flow.md` → Item ledger |
+| 10 | Lock order: Redis import lock, document row, Warehouse `FOR SHARE`, `items` rows `FOR UPDATE` (one sorted statement), balance rows in key order. `deleted_at` is read after the lock. No cycle with any existing writer. | BR5, BR9; D14; L346, L354, L233 | `flow.md` → Lock order |
+| 11 | No database trigger. The plan adds an archunit test: only `lib/item-stock-ledger.ts` writes `item_stock_balances` and `item_stock_movements`. Reason: the test reset deletes rows with scoped `deleteMany`, which a trigger would block. | BR4; D08, S13 | `flow.md` → Item ledger |
+| 12 | The role check of a Warehouse also reads item stock history, under the role change lock. | BR18 | `flow.md` → Changes to old code |
+| 13 | An item with stock history cannot be deleted permanently (409 `ITEM_HAS_STOCK`). Clean Trash skips it and counts it. The retention job skips it. | BR19; E03, D11 | `flow.md` → Changes to old code |
+| 14 | Six keys `warehouse:item-stock:{fg:read, fg:write, fg:reject, fg:reverse-reject, rm:read, rm:write}`, levels view, manage, full, full, view, manage, dependencies as the old keys. The Role editor gets a scope "Gudang — Stok Item" above the catch-all `warehouse` scope. The grant migration copies each old key to its new key. | A3, BR1; S01; L202, L224 | `api.md` → keys; `flow.md` → Changes to old code |
+| 15 | Routes per type (`/fg`, `/rm`), each with its own keys. The Detail Gudang tab moves to a new path `GET /api/app/warehouse/:slug/item-stock` with the old key `warehouse:stock:read`, so the old `GET /:slug/stock` route and its tests stay unchanged. The last slice removes the old route. | BR20, BR24, BR30, BR33; AC23 | `api.md` → Endpoints |
+| 16 | The reports use a strict body (`query`, `columns`), no selection and no `scope`. The CSV serializer and `escapeCell` move from the item module to `lib/table-report.ts`, because item stock is the second user. | BR36; S18, S15; AGENTS.md Coding guidelines 3 | `api.md` → Request rules |
+| 17 | A Warehouse with item stock history cannot be deleted permanently: Clean Trash skips it (409 `WAREHOUSE_HAS_ITEM_STOCK`). The old stock has no such guard (its column has no foreign key). **No BR covers this.** Proposal for SA and the user: BR48. | BR19 (same principle), D13; E03 | `data.md` → Data rules 9 |
+| 18 | The reject pages and the reject list read `reject` and `read` keys together. The status words "Terposting" and "Dibalik" are UI labels for `POSTED` and `REVERSED`. | BR37 | `api.md` → Endpoints |
+| 19 | The import has no table. Preview and status live in Redis for one hour, like the item import. The effect stays in Postgres as movements with `posting_group_id = import_id`. The worker posts chunks of 500 rows, one transaction per chunk, with a Redis lock per Warehouse and type. Queue `QUEUES.ITEM_STOCK_IMPORT`, `jobId = import_id`, 3 attempts with exponential backoff. | BR41–BR47; J03, J04, J05, J10, D09, D03 | `flow.md` → Import; `data.md` → Import state |
+| 20 | The import uses the `write` keys. No `import` key is added (A15). | BR47; S01 | `api.md` → Endpoints |
+| 21 | The reason of an import row is the fixed text "Saldo awal". Preview and execute each write one activity log row that names the type, Warehouse, and counts, with no SKU or quantity. | BR44, BR47; S02, S03 | `api.md` → Behavior rules |
+| 22 | Rate limits per account: list reads 60 per minute; reports 30 per minute per account and per IP; adjust, reject, reverse 30 per minute; import preview and execute 10 per minute. | BR36, BR47; S15, S22 | `api.md` → Behavior rules |
+| 23 | The segment `item-stock` is a static sibling of `/warehouse/:slug`. It is reserved as a Warehouse slug. It is added to the active-menu exclusion of "Daftar Gudang". | BR33 | `flow.md` → Changes to old code |
+| 24 | One migration file per slice (S7a, S7b, S7d adds none). It adds tables and rows only, changes no old row, and deletes nothing. | BR22, BR38 | `flow.md` → Rollout |
+| 25 | S7a waits for the merge of `feature/item-ui-revisions` into `staging`, or builds on the existing components. `feature-plan` records the choice. | - (orchestrator, 2026-11-30) | `flow.md` → Rollout |
 
 ## Coverage
 
@@ -533,29 +562,49 @@ Open questions for `ARC`: the section "Open questions for ARC" below holds the f
 
 ## Open items
 
+- Proposal BR48 (ARC, 2026-11-30): a Warehouse with item stock history cannot be deleted permanently; Clean Trash skips it with 409 `WAREHOUSE_HAS_ITEM_STOCK`. The design needs it for the Restrict foreign key (SOP 17, `data.md` → Data rules 9). No BR and no AC cover it yet. Owner: SA and the user.
 - The S1 docs still name the SKU as the mapping key: `docs/modules/item/README.md` (BR3, T6, A6, Clarifications 2026-11-27) and `docs/modules/item/slices-todo.md` (S1 expand text, §4 to §8, S0.2, D1, D2, D3, D11, D14) say "SKU = old FG code or RM barcode" and "the later mapping key". The user dropped the mapping key idea on 2026-11-30. These files are not changed here. Owner: ARC and the plan.
 - The slices S3b, S4, S8, S10, S11 were planned to map history through the SKU (item README T6). They now read and post item stock only, with no history map. Owner: ARC and the plan.
 - `docs/modules/item/purchase/README.md` and `docs/modules/item/issuance/README.md` mention the SKU as the mapping key. Same owner.
 
-## Open questions for ARC
+## Open questions for ARC (answered)
 
-- The storage of item stock: the balance rows (per item, location, condition, and month, or a running balance per ledger entry), the movement table, the condition document and attachment tables, and the idempotency columns. D3 and D11 of slices-todo are decided by the user: own storage, no polymorphic `entity_id`. The exact-month rule is a business rule (BR7); the row structure is not.
-- Keys and checks of the new tables: the FK from the stock rows to `items` is `Restrict` (BR19), the unique key, and the CHECKs: no balance below 0, FG items whole numbers (the composite key `@@unique([id, type])` of `items` can enforce the item type, `schema.prisma:3804`), and the condition values. No CHECK ties a row to a Warehouse type (BR27).
-- The ledger code: copy the algorithm of `lib/stock-ledger.ts` into a new file, or generalize the old one. BR30 keeps the old files unchanged, so a new file is the safe default. `lib/` never imports `src/modules/` (A08), and transfer and opname (S7c) call the ledger, so it cannot sit inside one feature.
-- The lock order of the item ledger: domain locks, Warehouse `FOR SHARE`, the `items` row `FOR UPDATE`, balance rows (L346; `stock-ledger.ts:55-67`). Check every other writer of `items` (item edit, trash, import) for the new lock.
-- The role check of a Warehouse (`warehouse.service.ts:84-100`) also looks at the item stock tables (BR18). This is the one change to old code.
-- The item delete guard and the retention job (BR19): the Restrict FK maps to a 409 as `ITEM_HAS_ISSUANCE` does (`item-trash.shared.ts:66`); the retention job of `items` skips an item with stock history.
-- Report endpoints (BR36): `POST /report/csv` and `POST /report/print` per item type for Daftar and for Ringkasan, before `/:slug`. Strict body with the filter fields only, the columns the server allows, `REPORT_MAX_ROWS` 50,000, UTF-8 BOM, CRLF, formula escape, `logActivity`, and the rate limit values (AB13, AB14). Per `export-csv`, a new report schema makes this Full.
-- Reject pages (BR37): the list and document routes under `warehouse/item-stock/fg/reject`, the read and reject keys required together (as `reject.route.ts:39-41`), the attachment upload after create, the attachment delete route (no UI), and the status words "Terposting" and "Dibalik" for POSTED and REVERSED.
-- The lookup `locations` (Filter dialog, Adjust panel, Reject panel, the import page): live STANDARD Warehouses only; outlets are a follow-up (Follow-ups).
-- The import "Saldo Awal" (S7d, BR41–BR47). Contract: `packages/shared/src/warehouse/item-stock/import/import.schema.ts` with the headers `SKU` and `QTY`, the row schema (no `z.coerce`, H02), the preview, execute, param, state, and status schemas. Queue name in `QUEUES`, job payload (J04), the Redis key prefix, `IMPORT_MAX_ROWS` 10,000, and the Redis lock per Warehouse and type. Per `import-pipeline`, an import with its wizard is Full.
-- The idempotency of the import (BR44, AC70, AB17): a stored key per import and row (derive it from `import_id` and the row number, or a document header with a unique key), so a worker retry cannot post twice. Decide how the key reaches the ledger movement key (`idempotency_scope`, `idempotency_key`; S11, L245).
-- The "any balance or movement" check of BR43 in the preview and again at execute under the Warehouse and item lock (L346): one batched query per 500 rows (D09), no query per row.
-- The import keys (A15): the write keys are the default. Decide whether `import` keys are better (the item issuance import has them, `docs/modules/item/issuance/README.md:61`).
-- The reason text "Saldo awal" of the IN rows, and the activity log of the preview and the execute.
-- Dependency (orchestrator, 2026-11-30): S7a uses the filter dialog, `ListReportToolbar`, and the quantity side panel of `feature/item-ui-revisions`, which are not merged into `staging`. S7a waits for that merge or reuses the existing components.
-- Route segment `item-stock` is a new static sibling of `/warehouse/$slug`; add it to the active-menu exclusion (`sidebar.config.ts:681-683`) and check the warehouse slug rule.
-- Permission keys (A3): add the six keys to `permissions.ts`, `permission-levels.ts`, and `permission-dependencies.ts`, and write the grant migration (L243).
-- Note for S4: QC incoming and handover still read the Warehouse type for the destination kind and the QC rule (`warehouse-destination.ts:10-13`, `incoming.service.ts:419-422`, `handover.service.ts:274-281`). S4 decides how they use the type once any item may sit anywhere, and writes HOLD to item stock.
-- S7c, for its own discovery: in-transit stock and the carry job on the new tables, the opname freeze (`stock_opnames` is an old table; the item opname needs its own document tables or a shared one), the transfer documents that hold the item (the exactly-one-of CHECK of `stock_transfer_items` does not carry over). The first balance no longer depends on S7c (the import S7d). The follow-up for outlet stock is separate (Follow-ups).
-- The retention and stale-row topics of the old model (the 40 old RM rows in FG Warehouses, the production recount script) no longer apply: the old stock is not read.
+ARC answered every question on 2026-11-30. No question went to the user: each answer follows a rule, a precedent in the
+code, or an accepted answer, and none changes what the user sees, except row 17 of SOP decisions (proposal BR48).
+
+| Question (SA, 2026-11-30) | Answer | Where |
+|---|---|---|
+| The storage of item stock: balance rows, movements, condition documents, idempotency columns | Four tables: `item_stock_balances` (one row per item, Warehouse, condition, month), `item_stock_movements`, `item_stock_condition_documents`, `item_stock_document_attachments`. Idempotency columns on the movement and on the document | `data.md`; SOP 1, 2, 4, 6, 8 |
+| Keys and checks of the new tables | Restrict foreign keys, composite `(item_id, item_type)` key, the unique keys, and the CHECKs (qty ≥ 0, FG whole, movement arithmetic, idempotency all or none, document shape). No CHECK ties a row to a Warehouse type | `data.md` → Data rules; SOP 3, 5 |
+| The ledger code: copy or generalize | A new file `lib/item-stock-ledger.ts`; the old ledger does not change | `flow.md` → Item ledger; SOP 9 |
+| The lock order and the other writers of `items` | Warehouse `FOR SHARE`, `items` `FOR UPDATE`, balances. The table lists every writer of `items` and `warehouses`. No cycle | `flow.md` → Lock order; SOP 10 |
+| The role check of a Warehouse | The check also reads item stock under the role change lock | `flow.md` → Changes to old code; SOP 12 |
+| The delete guard and the retention job | Restrict FK; 409 `ITEM_HAS_STOCK` (told apart from `ITEM_HAS_ISSUANCE`); retention query skips such an item. A Warehouse gets the same guard (SOP 17) | `flow.md`; SOP 13, 17 |
+| Report endpoints (BR36) | Four `POST` routes per type, strict body without selection, 50,000 cap, shared CSV serializer in `lib/table-report.ts`, `logActivity`, rate limit 30 per minute per account and IP | `api.md`; SOP 16, 22 |
+| Reject pages (BR37) | Routes under `/fg/reject`, read and reject keys together, attachment upload after the create, no delete route, labels "Terposting" and "Dibalik" | `api.md`; SOP 7, 18 |
+| The `locations` lookup | `GET /{T}/locations`: live STANDARD Warehouses, not QC, not in transit, not in Trash | `api.md` |
+| The import contract, queue, and Redis keys | `import.schema.ts` constants, `QUEUES.ITEM_STOCK_IMPORT`, three Redis keys, chunks of 500, lock per Warehouse and type | `flow.md` → Import; `data.md` → Import state; SOP 19 |
+| The idempotency of the import | Key per row = UUIDv5 of `import_id` and `item_id`; scope `ITEM_STOCK_IMPORT`; `posting_group_id = import_id` with a unique key | `flow.md` → Import; SOP 8 |
+| The batched BR43 check | One query per preview and one per chunk (`balances UNION movements` by item ids and Warehouse); the chunk query runs under the Warehouse and item locks | `flow.md` → Import |
+| `write` or `import` keys (A15) | `write`; no new key | SOP 20 |
+| The reason text and the activity log | "Saldo awal"; one log row for the preview and one for the execute, with counts only | SOP 21 |
+| Dependency on `feature/item-ui-revisions` | Recorded; S7a waits or reuses components; the backend tasks may start first | `flow.md` → Rollout; SOP 25 |
+| Route segment, reserved slug, active-menu exclusion | `item-stock` is reserved and excluded from "Daftar Gudang" | `flow.md`; SOP 23 |
+| Permission keys and the grant migration | Registry, levels, dependencies, Role editor scope, grant by `array_append` | `flow.md`; SOP 14 |
+| Note for S4 | Kept: QC writes HOLD to item stock through the ledger and adds the source columns to the condition document | `flow.md` → Notes |
+| S7c discovery notes | Kept in `flow.md` → Notes for S7c, S4, S3b | `flow.md` |
+| The retention topics of the old model | Not applicable (the old stock is not read) | - |
+
+## ARC design check (feature-design step 6, part B)
+
+Run on 2026-11-30 on the whole folder.
+
+- [x] Permission keys, delete strategy, and contract compatibility are decided (SOP 5, 13, 14, 17; `api.md` → Contract changes: additive, no breaking change).
+- [x] `data.md` names the database constraint of each new invariant (Data rules 1–10). The tables are new, so no flag column is needed (L223).
+- [x] Each permission key and status name agrees in every file of the folder (L224). Keys: `warehouse:item-stock:{fg,rm}:{read,write}`, `…:fg:reject`, `…:fg:reverse-reject`. Statuses: `POSTED`, `REVERSED` (document); `QUEUED`, `RUNNING`, `DONE`, `FAILED` (import).
+- [x] Consumer rule: every data name in the `Elements` tables of `ui.md` has a source in `api.md` (Response shapes). The stock tab row uses `sku` and `item_id` (the old tab used `code`), and `ui.md` names the new tab path and the Daftar row fields of `api.md`.
+- [x] SOP decisions lists every choice with its rule IDs (25 rows).
+- [x] L267: no screen of this module signs off on a view, so no fingerprint is needed (`flow.md` → L-rule results).
+- [x] Each cited rule ID was read in its row and each clause is covered (`flow.md` → L-rule results, L226).
+- [x] The lock of each check before a side effect is stated; the attachment upload has a cleanup and a planned test (`flow.md` → Checks before a side effect, L233).
+- [ ] The design part of the `module-documentation` checklist: passes except one open point, the proposal BR48 (a Warehouse with item stock history cannot be deleted permanently). SA and the user decide whether it becomes a rule.
