@@ -127,14 +127,14 @@ The orchestrator is the only ledger writer (flow §7); workers and QA report the
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
 - Transport: `orca` (Orca 1.4.283; every worker and reviewer through `worker-start`)
 - Orchestrator: `claude:opus-5-5` (this session)
 - Doc author: `claude:opus-5-5` (this session)
 - Doc reviewer: `codex:gpt-6.2-sol`, effort `high`
 - Main executor (contract, or the only track; solo: may also run `be`): `claude:opus` (no contract track; runs `be`)
 - Parallel executors: `be = claude:opus (main executor); fe = claude:sonnet`
-- Code reviewer: `codex:gpt-6.2-sol`, effort `PENDING`; fallback `agy:gemini-4-neon-high`, effort `PENDING`
+- Code reviewer: `codex:gpt-6.2-sol`, effort `high`; fallback `agy:gemini-4-neon-high`, effort `high`
 - Review cap: `5` per stage (Full)
 - Finish: `stop before push` (the PR later needs the CI label `golden-fixture-approved`, T13)
 - GitHub tracking: `no`
@@ -170,3 +170,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r4 | codex:gpt-6.2-sol high | `a589c4423` | Orca `worker-start`, dispatch `ctx_5342cd13c5eb`, delta `302c9dcbc..a589c4423` | REVISE, 2 medium open | `docs/reviews/2026-11-30-rm-model-safety-plan-r4.md`: P25 accepted; P26 accepted in part, the separate API failure rejected with evidence |
 | review-PLAN | r5 (cap) | codex:gpt-6.2-sol high | `68d3c952c` | Orca `worker-start`, dispatch `ctx_fde9aa2bfa14`, delta `a589c4423..68d3c952c` | REVISE, 1 medium open; the P26 rejection accepted by the reviewer | `docs/reviews/2026-11-30-rm-model-safety-plan-r5.md`: both accepted and fixed; next: one `fix-only` round r6 |
 | review-PLAN | r6 (fix-only) | codex:gpt-6.2-sol high | `dfdb740eb` | Orca `worker-start`, dispatch `ctx_57086981eb94`, delta `68d3c952c..dfdb740eb` | APPROVED, 0 high or medium open; P29 low accepted | `docs/reviews/2026-11-30-rm-model-safety-plan-r6.md` |
+| start bundle | – | user | `43167f3f0` | AskUserQuestion | approved: module docs, plan, 3 ASSUMPTION rows; mode 1; code reviewer effort high, fallback high | user answer 2026-11-30, after the scope question (FG Forecast active and a Model M1 row only) |
