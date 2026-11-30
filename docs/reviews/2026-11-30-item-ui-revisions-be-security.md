@@ -2,9 +2,9 @@
 
 Skill: backend-security-review
 Scope: apps/api (modules/application/item/import, modules/application/item/issuance/import, modules/application/item/issuance (report limiter, route), modules/application/item/shared/item-report.shared.ts; test/item/import, test/item/issuance, test/item/item-report.test.ts, test/item/purchase); contract read only: packages/shared/src/item (lock 95073ac96)
-Findings: no high and no medium finding. Two low findings: L1 (unbounded active-channel read in the template, accepted) and L2 (no activity log on the template download, accepted by BR13).
-Remediation: none applied in this launch. L1 and L2 wait for the disposition of the orchestrator.
-Re-review: head be7c6be1c (parent of this evidence commit; T8 ebfea0dc7 and T9 be7c6be1c). Checks in this launch: read-only walk of the diff `git diff 078b01d79..HEAD -- apps/api`. `check:security` was not run, by instruction.
+Findings: no high and no medium finding. Two low findings: L1 (unbounded active-channel read in the template) and L2 (no activity log on the template download). Both are accepted (low).
+Remediation: L1 and L2 accepted (low), no code change.
+Re-review: head be7c6be1c (T8 ebfea0dc7 and T9 be7c6be1c), dispositions recorded, no code change. Checks: read-only walk of the diff `git diff 078b01d79..HEAD -- apps/api`. `check:security` was not run in the worker, by instruction.
 
 ## Commits and method
 
@@ -29,7 +29,9 @@ Method: read each changed file and each test file of the diff. List the routes o
 
 ### L1 — The multi template reads every active channel with no `take` (Low)
 
-Result: open, proposed disposition accepted (low).
+Result: accepted (low), no code change.
+
+Disposition (orchestrator, 2026-11-30): accepted (low). The channel list is a small master list that only admins create. Each active channel adds one column. No cap.
 
 Rule: S22, D10, API4. Confidence: [Likely] for the code path; [Likely] that the impact is small.
 
@@ -45,7 +47,9 @@ Proposed fix: add `take` with a fixed maximum, for example 200, and answer 422 w
 
 ### L2 — The template download writes no activity log (Low)
 
-Result: open, proposed disposition accepted (low). BR13 and `import.controller.ts:58` state "a read, so no activity log".
+Result: accepted (low), no code change.
+
+Disposition (orchestrator, 2026-11-30): accepted (low). The template is a read. A04 covers writes, and `api.md` decides "Activity log: None". BR13 and `import.controller.ts:58` state "a read, so no activity log".
 
 Rule: S18, S02, A04. Confidence: [Certain] for the code path; [Likely] that it matters little.
 
@@ -81,7 +85,7 @@ Proposed fix: either record the accepted risk in BR13 (the file holds SKUs only)
 - Dependencies and environment: no `package.json`, lock file, or env file changed.
 - Organization scope (S09): no organization boundary added or claimed.
 
-Section result: PASS — no high or medium finding. L1 and L2 are low and open for disposition.
+Section result: PASS — no high or medium finding. L1 and L2 are low and accepted.
 
 ## Coverage (owasp.md)
 
