@@ -7,7 +7,7 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { isPrismaLockConflictError, isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { assertIssuancePeriodClosed, resolveDefaultIssuanceRange } from "../internal/issuance-period.shared.js";
-import { assertRmIssuanceEnabled, assertRmIssuanceEnabledRow } from "../internal/rm-issuance-mode.shared.js";
+import { assertRmIssuanceEnabled, assertRmIssuanceEnabledPlain } from "../internal/rm-issuance-mode.shared.js";
 import { yearMonthRange } from "@erp/shared/lib/period-month";
 import type {
     RequestRMIssuanceDTO, ResponseRMIssuanceDTO,
@@ -125,14 +125,6 @@ const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\
 const rmSearchClause = (search: string): Prisma.Sql => {
     const pattern = `%${escapeLike(search)}%`;
     return Prisma.sql`AND (rm.name ILIKE ${pattern} ESCAPE '\\' OR rm.barcode ILIKE ${pattern} ESCAPE '\\')`;
-};
-
-// The plain mode read is the first check of every write (mode priority). The locked read decides in the transaction.
-const assertRmIssuanceEnabledNow = async (): Promise<void> => {
-    assertRmIssuanceEnabledRow(await prisma.forecastSetting.findUnique({
-        where: { id: 1 },
-        select: { fg_forecast_active: true },
-    }));
 };
 
 const LIST_ORDER_EXPR: Record<string, Prisma.Sql> = {
@@ -288,7 +280,7 @@ export const bulkUpsert = async (
     data: RequestRMIssuanceDTO,
     actorEmail: string,
 ): Promise<{ items: ResponseRMIssuanceDTO[]; updated: number }> => {
-    await assertRmIssuanceEnabledNow();
+    await assertRmIssuanceEnabledPlain(prisma);
     const seenCodes = new Set<string>();
     const duplicateCode = data.channels.find((item) => {
         if (seenCodes.has(item.channel_code)) return true;
@@ -387,7 +379,7 @@ export const lock = async (
     data: RequestRMIssuanceLockDTO,
     actorEmail: string,
 ): Promise<ResponseRMIssuanceLockDTO> => {
-    await assertRmIssuanceEnabledNow();
+    await assertRmIssuanceEnabledPlain(prisma);
     assertIssuancePeriodClosed(data.year, data.month);
     const rm = await resolveRmOrFail(data.rm_slug);
     const channel = data.channel_code !== undefined ? await resolveChannel(data.channel_code) : null;

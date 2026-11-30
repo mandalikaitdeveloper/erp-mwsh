@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { latestClosedPeriod } from "@erp/shared/lib/period-month";
-import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import * as rmIssuanceService from "../../../../modules/application/inventory/issuance/rm/issuance.service.js";
 import { RMIssuanceQtySchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import type { RequestRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
+import { hold, lockWaiters, period, setFgForecastActive, waitUntil } from "./rm-issuance.fixture.js";
 
 const ACTOR = "test@rm-issuance.local";
 const RM_PREFIX = "ri-svc-rm-";
@@ -42,54 +41,12 @@ async function createChannel(suffix: string) {
     });
 }
 
-// Offset 0 is the latest closed period (the month before the current Jakarta month).
-const period = (offsetMonths: number) => {
-    const latest = latestClosedPeriod();
-    const index = latest.year * 12 + latest.month - 1 + offsetMonths;
-    return { year: Math.floor(index / 12), month: (index % 12) + 1 };
-};
-
 async function cleanup() {
     await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: RM_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
     await prisma.rawMatCategories.deleteMany({ where: { slug: "ri-svc-cat" } });
     await prisma.unit.deleteMany({ where: { slug: "ri-svc-unit" } });
-}
-
-const setFgForecastActive = (active: boolean) =>
-    prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: active } });
-
-type Holder = { release: () => Promise<void> };
-
-// Runs `step` in a transaction that keeps its locks until `release` runs.
-async function hold(step: (tx: Prisma.TransactionClient) => Promise<unknown>): Promise<Holder> {
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    let taken!: () => void;
-    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
-    const holder = prisma.$transaction(async (tx) => {
-        await step(tx);
-        taken();
-        await released;
-    }, { timeout: 20_000 });
-    await Promise.race([lockTaken, holder]);
-    return { release: async () => { release(); await holder; } };
-}
-
-async function lockWaiters(): Promise<number> {
-    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
-        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    return row?.waiting ?? 0;
-}
-
-async function waitUntil(done: () => Promise<boolean>): Promise<void> {
-    for (let attempt = 0; attempt < 250; attempt += 1) {
-        if (await done()) return;
-        await Bun.sleep(20);
-    }
-    throw new Error("race setup timed out");
 }
 
 beforeEach(cleanup);

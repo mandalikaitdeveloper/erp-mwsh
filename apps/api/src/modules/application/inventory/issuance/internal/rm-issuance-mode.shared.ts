@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { ConflictError } from "../../../../../lib/errors.js";
 
 // RM Issuance writes are open only while FG Forecast is inactive (BR2, BR3).
@@ -9,6 +9,15 @@ export const RM_ISSUANCE_DISABLED = "RM_ISSUANCE_DISABLED";
 export const assertRmIssuanceEnabledRow = (row: { fg_forecast_active: boolean } | null): void => {
     if (row?.fg_forecast_active === false) return;
     throw new ConflictError("RM Issuance nonaktif karena FG Forecast aktif", RM_ISSUANCE_DISABLED);
+};
+
+// Plain read, outside a transaction. Every RM Issuance request checks it first (mode priority).
+// The locked read inside the write transaction gives the final decision.
+export const assertRmIssuanceEnabledPlain = async (db: PrismaClient): Promise<void> => {
+    assertRmIssuanceEnabledRow(await db.forecastSetting.findUnique({
+        where: { id: 1 },
+        select: { fg_forecast_active: true },
+    }));
 };
 
 // Shared lock on the settings row until the transaction ends. A settings save waits for this write (D12, AB2).
