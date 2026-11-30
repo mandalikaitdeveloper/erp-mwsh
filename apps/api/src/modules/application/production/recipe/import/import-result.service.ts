@@ -11,6 +11,21 @@ import type { ProductionRecipeImportJobPayloadDTO } from "./import.schema.js";
 // The result of a job lives in Redis for one hour (flow.md → Import, step 4; J10). The worker writes the groups.
 export const PRODUCTION_RECIPE_IMPORT_RESULT_PREFIX = "production-recipe:import:result";
 export const PRODUCTION_RECIPE_IMPORT_GROUPS_PREFIX = "production-recipe:import:groups";
+const RESULT_TTL_SECONDS = 3_600;
+
+/** Stores the groups done so far. The worker calls it after each commit, so a retry skips these groups (AB3). */
+export const saveImportGroups = (
+    payload: ProductionRecipeImportJobPayloadDTO,
+    groups: readonly ProductionRecipeImportGroupResultDTO[],
+): Promise<void> =>
+    ImportCacheService.save(PRODUCTION_RECIPE_IMPORT_GROUPS_PREFIX, payload.import_id, groups, payload.actor_email, RESULT_TTL_SECONDS);
+
+/** Stores the finished result. The status reads it when the job return value is not there yet. */
+export const saveImportResult = (
+    payload: ProductionRecipeImportJobPayloadDTO,
+    result: ResponseProductionRecipeImportResultDTO,
+): Promise<void> =>
+    ImportCacheService.save(PRODUCTION_RECIPE_IMPORT_RESULT_PREFIX, payload.import_id, result, payload.actor_email, RESULT_TTL_SECONDS);
 
 const resultFromGroups = (
     payload: ProductionRecipeImportJobPayloadDTO,

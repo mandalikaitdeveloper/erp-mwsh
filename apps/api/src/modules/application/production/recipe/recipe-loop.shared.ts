@@ -28,6 +28,31 @@ export async function findRecipeLoop(
     return row?.chain ?? null;
 }
 
+/** A stored recipe line with the SKUs of both items, for the loop walk and its message (BR34). */
+export type LoopEdge = { from_id: string; from_sku: string; to_id: string; to_sku: string };
+
+/**
+ * BR34, flow.md → Import step 3: every stored line reachable from the seed ids, in one recursive query
+ * per chunk. The seeds are the FG items and the components of the chunk, so the walk starts from each FG's own lines.
+ */
+export async function readReachableLoopEdges(tx: Prisma.TransactionClient, seedIds: string[]): Promise<LoopEdge[]> {
+    if (seedIds.length === 0) return [];
+    return tx.$queryRaw<LoopEdge[]>`
+        WITH RECURSIVE reach(recipe_item_id, component_item_id) AS (
+            SELECT l.recipe_item_id, l.component_item_id
+            FROM production_recipe_lines l
+            WHERE l.recipe_item_id = ANY(${seedIds}::text[])
+            UNION
+            SELECT l.recipe_item_id, l.component_item_id
+            FROM production_recipe_lines l
+            JOIN reach r ON l.recipe_item_id = r.component_item_id
+        )
+        SELECT r.recipe_item_id AS from_id, fi.sku AS from_sku, r.component_item_id AS to_id, ci.sku AS to_sku
+        FROM reach r
+        JOIN items fi ON fi.id = r.recipe_item_id
+        JOIN items ci ON ci.id = r.component_item_id`;
+}
+
 /** The 400 of a loop, with the SKUs of the chain (api.md: `details.chain[]`). */
 export async function recipeLoopError(tx: Prisma.TransactionClient, chainIds: string[]): Promise<ValidationError> {
     const items = await tx.item.findMany({ where: { id: { in: chainIds } }, select: { id: true, sku: true } });

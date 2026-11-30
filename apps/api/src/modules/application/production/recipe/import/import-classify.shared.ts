@@ -255,7 +255,7 @@ const cyclicNodes = (adjacency: ReadonlyMap<string, string[]>): Set<string> => {
 };
 
 // The shortest chain from `start` back to `start`, as node ids: [start, ..., start] (BR34 message).
-const cycleThrough = (start: string, adjacency: ReadonlyMap<string, string[]>): string[] | null => {
+export const cycleThrough = (start: string, adjacency: ReadonlyMap<string, readonly string[]>): string[] | null => {
     const parent = new Map<string, string | null>([[start, null]]);
     const queue = [start];
     for (let head = 0; head < queue.length; head += 1) {
