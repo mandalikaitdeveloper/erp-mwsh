@@ -67,6 +67,37 @@ describe("EnhancedCreatableCombobox canCreate", () => {
         expect(screen.getByText("Ukuran tidak ditemukan")).toBeTruthy();
     });
 
+    test("shows only the options that match the typed text when canCreate is given", () => {
+        render(
+            <Harness
+                canCreate={wholeNumberAboveZero}
+                emptyText="Ukuran tidak ditemukan"
+                optionList={[{ value: "30", label: "30 ml" }, { value: "50", label: "50 ml" }]}
+            />,
+        );
+        typeSearch("XL");
+
+        expect(screen.queryByRole("option", { name: "30 ml" })).toBeNull();
+        expect(screen.queryByRole("option", { name: "50 ml" })).toBeNull();
+        expect(screen.getByText("Ukuran tidak ditemukan")).toBeTruthy();
+        expect(screen.queryByRole("option", { name: /^Buat baru/ })).toBeNull();
+    });
+
+    test("keeps the matching option and hides the others for a typed number", () => {
+        render(
+            <Harness
+                canCreate={wholeNumberAboveZero}
+                emptyText="Ukuran tidak ditemukan"
+                optionList={[{ value: "30", label: "30 ml" }, { value: "50", label: "50 ml" }]}
+            />,
+        );
+        typeSearch("30");
+
+        expect(screen.getByRole("option", { name: "30 ml" })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: "50 ml" })).toBeNull();
+        expect(screen.queryByText("Ukuran tidak ditemukan")).toBeNull();
+    });
+
     test("keeps Buat baru for any text when no canCreate is given", () => {
         render(<Harness />);
         typeSearch("XL");

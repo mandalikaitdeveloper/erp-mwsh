@@ -137,8 +137,11 @@ describe("tab Per Periode", () => {
     env.search = next;
     view.rerender(<IssuanceListPage type="fg" />);
     const panel = await screen.findByRole("dialog", { name: CATAT_PANEL });
-    expect(within(panel).getByText("Item *")).toBeTruthy();
-    expect(within(panel).getByText("Periode *")).toBeTruthy();
+    expect(within(panel).queryByText("Item *")).toBeNull();
+    expect(within(panel).queryByText("Periode *")).toBeNull();
+    for (const text of ["Item", "Periode"]) {
+      expect(within(panel).getByText(text, { selector: "label" }).querySelector("span")?.textContent).toBe("*");
+    }
     // No item yet: the user picks it, and the quantities of each channel load after that (ui.md).
     expect(within(panel).getByRole("combobox", { name: "Item" })).toBeTruthy();
     expect(within(panel).getByText("Pilih item untuk memuat qty per channel.")).toBeTruthy();

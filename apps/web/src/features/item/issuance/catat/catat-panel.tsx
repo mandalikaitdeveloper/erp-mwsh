@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Form } from "@/components/ui/form/main";
 import { MonthPicker } from "@/components/ui/form/month-picker";
-import { Label } from "@/components/ui/label";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -169,14 +168,18 @@ function CatatPanelBody({ type, target, onClose }: CatatPanelProps) {
 
               <div className="grid gap-4">
                 <div className="grid gap-1.5">
-                  <Label>Item *</Label>
+                  <label className="block uppercase text-[10px] font-extrabold text-muted-foreground">
+                    Item<span className="text-destructive ml-1">*</span>
+                  </label>
                   {itemFromRow
                     ? <p className="text-sm font-medium text-foreground">{itemText}</p>
                     : <IssuanceItemPicker type={type} value={picked} disabled={uncertain || busy}
                         onChange={(choice) => requestChange({ itemId: choice.item_id }, choice)} />}
                 </div>
                 <div className="grid gap-1.5">
-                  <Label>Periode *</Label>
+                  <label className="block uppercase text-[10px] font-extrabold text-muted-foreground">
+                    Periode<span className="text-destructive ml-1">*</span>
+                  </label>
                   <MonthPicker value={period} onChange={(next) => requestChange({ period: next })}
                     className="w-full" disabled={uncertain || busy} max={latestClosedPeriod()} />
                 </div>

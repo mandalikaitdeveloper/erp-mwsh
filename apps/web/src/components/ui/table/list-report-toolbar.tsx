@@ -109,7 +109,7 @@ export function ListReportToolbar({
             <div
                 role={showTableTools ? "group" : undefined}
                 aria-label={showTableTools ? "Alat Tabel" : undefined}
-                className="flex flex-wrap items-center gap-1.5 sm:gap-2"
+                className="flex flex-wrap items-center gap-1.5 sm:gap-2 [&_[data-slot=column-settings-label]]:hidden xl:[&_[data-slot=column-settings-label]]:inline"
             >
                 {showTableTools && (
                     <>
@@ -130,7 +130,7 @@ export function ListReportToolbar({
                                     <PopoverTrigger asChild>
                                         <Button variant="outline" size="sm" aria-label="Lainnya"
                                             className={cn("px-2 sm:px-3", !manageData && "xl:hidden")}>
-                                            <Ellipsis aria-hidden="true" /> <span className="hidden sm:inline">Lainnya</span>
+                                            <Ellipsis aria-hidden="true" /> <span className="hidden xl:inline">Lainnya</span>
                                         </Button>
                                     </PopoverTrigger>
                                 </TooltipTrigger>
