@@ -62,6 +62,16 @@ const seedItems = async (count: number) => {
     return items.map((item, index): IssuanceImportEntry => ({ source_row: index + 2, sku: item.sku, item_id: item.id, channel_code: CHANNEL, qty: index + 1 }));
 };
 
+// RM items are created through createItem: the type of an item cannot change afterwards.
+const seedRmEntries = async (othersFlags: boolean[]): Promise<IssuanceImportEntry[]> => {
+    await prisma.issuanceChannel.upsert({ where: { code: CHANNEL }, update: {}, create: { code: CHANNEL, name: "Shopee", created_by: ACTOR } });
+    const items = await Promise.all(othersFlags.map((isOthers, index) => createItem(
+        { type: "RM", data: { sku: `${PREFIX}R${index}`, name: `${PREFIX}Botol`, category: `${PREFIX}Cat`, unit: `${PREFIX}PCS`, is_others: isOthers } },
+        ACTOR,
+    )));
+    return items.map((item, index): IssuanceImportEntry => ({ source_row: index + 2, sku: item.sku, item_id: item.id, channel_code: CHANNEL, qty: index + 1 }));
+};
+
 describe("applyIssuanceImportBatch", () => {
     test("the query count of a batch does not grow with the entry count", async () => {
         const entries = await seedItems(ISSUANCE_IMPORT_BATCH_SIZE);
@@ -112,6 +122,27 @@ describe("applyIssuanceImportBatch", () => {
 
         expect(result).toMatchObject({ written: 0, failed: 2 });
         expect(await prisma.itemIssuance.count({ where: { item: { sku: { startsWith: PREFIX } } } })).toBe(0);
+    });
+
+    test("BR2 / AC5: an RM batch writes an item with Others off and an item with Others on", async () => {
+        const entries = await seedRmEntries([false, true]);
+
+        const { result } = await withCount((tx) => applyIssuanceImportBatch(tx, "RM", PERIOD, entries, ACTOR));
+
+        expect(result).toMatchObject({ written: 2, failed: 0 });
+        expect(await prisma.itemIssuance.count({ where: { item: { sku: { startsWith: PREFIX } }, item_type: "RM" } })).toBe(2);
+    });
+
+    test("an RM batch fails a Trash item and an item of the other type, with a message that does not name Others", async () => {
+        const fg = (await seedItems(1))[0]!;
+        const [trashed, live] = await seedRmEntries([false, false]);
+        await prisma.item.update({ where: { id: trashed!.item_id }, data: { deleted_at: new Date() } });
+
+        const { result } = await withCount((tx) => applyIssuanceImportBatch(tx, "RM", PERIOD, [trashed!, live!, { ...fg, source_row: 9 }], ACTOR));
+
+        expect(result).toMatchObject({ written: 1, failed: 2 });
+        expect(result.warnings.map((warning) => warning.row)).toEqual([2, 9]);
+        expect(result.warnings.every((warning) => !warning.message.includes("Others"))).toBe(true);
     });
 
     test("an empty batch runs no query", async () => {

@@ -7,12 +7,15 @@ import {
     ResponseItemIssuanceSchema,
     ResponseSaveItemIssuanceFgSchema,
 } from "@erp/shared/item/issuance/issuance.schema";
+import { latestClosedPeriod, shiftYearMonth } from "@erp/shared/lib/period-month";
 import { z } from "zod";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../forecast/rm/forecast-setting.snapshot.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { setFgForecastActive } from "./issuance-mode.fixture.js";
 
 // T7: item issuance routes (BR2, BR6, BR14, BR17; AC9, AC22, AC23, AC26; AB1).
 
@@ -32,12 +35,12 @@ const mint = (perms: string[], email: string) =>
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const json = (token: string) => ({ ...auth(token), "Content-Type": "application/json" });
 
-const tokens = { fgRead: "", fgWrite: "", fgWriteOnly: "", fgLock: "", rmRead: "", channelManage: "" };
+const tokens = { fgRead: "", fgWrite: "", fgWriteOnly: "", fgLock: "", rmRead: "", rmWrite: "", channelManage: "" };
 
 const seedFg = (sku: string) =>
     createItem({ type: "FG", data: { sku, name: `${PREFIX}Parfum`, category: CATEGORY, unit: UNIT, size: SIZE, gender: "UNISEX" } }, "seed@test.local");
-const seedRm = (sku: string) =>
-    createItem({ type: "RM", data: { sku, name: `${PREFIX}Botol`, category: CATEGORY, unit: UNIT, is_others: true } }, "seed@test.local");
+const seedRm = (sku: string, isOthers = true) =>
+    createItem({ type: "RM", data: { sku, name: `${PREFIX}Botol`, category: CATEGORY, unit: UNIT, is_others: isOthers } }, "seed@test.local");
 
 async function cleanup(): Promise<void> {
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
@@ -49,12 +52,17 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [WRITER_EMAIL, LOCKER_EMAIL] } } });
 }
 
+// RM writes need FG Forecast inactive (BR3). The settings row is a singleton: save it, restore it after (L361).
+let settingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+    await setFgForecastActive(false);
     tokens.fgRead = await mint(["item:fg-issuance:read"], "item-iss-reader@test.local");
     tokens.fgWrite = await mint(["item:fg-issuance:read", "item:fg-issuance:write"], WRITER_EMAIL);
     tokens.fgWriteOnly = await mint(["item:fg-issuance:write"], WRITER_EMAIL);
     tokens.fgLock = await mint(["item:fg-issuance:read", "item:fg-issuance:lock"], LOCKER_EMAIL);
     tokens.rmRead = await mint(["item:rm-issuance:read"], "item-iss-rm-reader@test.local");
+    tokens.rmWrite = await mint(["item:rm-issuance:read", "item:rm-issuance:write"], WRITER_EMAIL);
     tokens.channelManage = await mint(["inventory:issuance-channel:manage"], "item-iss-channel@test.local");
 });
 
@@ -62,7 +70,10 @@ beforeEach(async () => {
     await cleanup();
     await prisma.issuanceChannel.create({ data: { code: SHOPEE, name: "Shopee", created_by: "seed@test.local" } });
 });
-afterAll(cleanup);
+afterAll(async () => {
+    await cleanup();
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+});
 
 const saveBody = (itemId: string, qty = 5) => ({ item_id: itemId, ...PERIOD, channels: [{ channel_code: SHOPEE, qty }] });
 const lockBody = (itemId: string, action: "lock" | "unlock") => ({ item_id: itemId, ...PERIOD, action });
@@ -168,6 +179,29 @@ describe("item issuance routes: save and lock", () => {
         expect(data.updated).toBe(1);
         expect(await prisma.itemIssuance.count({ where: { item_id: fg.id } })).toBe(1);
         expect(await logCount(WRITER_EMAIL)).toBe(1);
+    });
+
+    test("AC4 saves 300 for an RM item with Others off and the rekap of the period shows 300", async () => {
+        const rm = await seedRm(`${PREFIX}PKG-BOX-50`, false);
+
+        const response = await put("rm", tokens.rmWrite, saveBody(rm.id, 300));
+        const rekap = await app.request(`${BASE}/rm/rekap?year=2026&month=10&search=${PREFIX}PKG`, { headers: auth(tokens.rmWrite) });
+
+        expect(response.status).toBe(200);
+        expect(((await response.json()) as { data: { updated: number } }).data.updated).toBe(1);
+        const rows = ResponseItemIssuanceRekapSchema.parse(((await rekap.json()) as { data: unknown }).data).items;
+        expect(rows.map((row) => [row.sku, row.total_qty])).toEqual([[`${PREFIX}PKG-BOX-50`, 300]]);
+    });
+
+    test("AC6 answers 400 PERIOD_NOT_CLOSED for an RM item with Others off in an open month, and stores nothing", async () => {
+        const rm = await seedRm(`${PREFIX}PKG-BOX-50`, false);
+        const open = shiftYearMonth(latestClosedPeriod(), 1);
+
+        const response = await put("rm", tokens.rmWrite, { item_id: rm.id, ...open, channels: [{ channel_code: SHOPEE, qty: 5 }] });
+
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as { code: string }).code).toBe("PERIOD_NOT_CLOSED");
+        expect(await prisma.itemIssuance.count({ where: { item_id: rm.id } })).toBe(0);
     });
 
     test("AB1 answers 404 for an RM item id on the FG save and stores nothing", async () => {
