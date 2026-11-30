@@ -14,14 +14,22 @@ class ResizeObserverMock {
 const options = [{ value: "30", label: "30 ml" }];
 const wholeNumberAboveZero = (text: string) => /^\d+$/.test(text.trim()) && Number(text.trim()) > 0;
 
-function Harness({ canCreate, emptyText }: { canCreate?: (text: string) => boolean; emptyText?: string }) {
+function Harness({
+    canCreate,
+    emptyText,
+    optionList = options,
+}: {
+    canCreate?: (text: string) => boolean;
+    emptyText?: string;
+    optionList?: { value: string; label: string }[];
+}) {
     const methods = useForm({ defaultValues: { size: "" } });
     return (
         <Form methods={methods}>
             <EnhancedCreatableCombobox
                 name="size"
                 label="Ukuran"
-                options={options}
+                options={optionList}
                 canCreate={canCreate}
                 emptyText={emptyText}
             />
@@ -71,5 +79,41 @@ describe("EnhancedCreatableCombobox canCreate", () => {
         typeSearch("XL");
 
         expect(screen.queryByText("Ukuran tidak ditemukan")).toBeNull();
+    });
+
+    test("offers Buat baru when the typed text only appears inside a longer option label", () => {
+        render(
+            <Harness
+                canCreate={wholeNumberAboveZero}
+                optionList={[{ value: "450", label: "450 ml" }]}
+            />,
+        );
+        typeSearch("45");
+
+        expect(screen.getByRole("option", { name: "Buat baru: 45" })).toBeTruthy();
+    });
+
+    test("hides Buat baru when an option value equals the typed text", () => {
+        render(
+            <Harness
+                canCreate={wholeNumberAboveZero}
+                optionList={[{ value: "45", label: "45 ml" }]}
+            />,
+        );
+        typeSearch("45");
+
+        expect(screen.queryByRole("option", { name: /^Buat baru/ })).toBeNull();
+    });
+
+    test("hides Buat baru when an option label equals the typed text in another case", () => {
+        render(
+            <Harness
+                canCreate={(text) => text.trim().length > 0}
+                optionList={[{ value: "xl", label: "XL" }]}
+            />,
+        );
+        typeSearch("xl");
+
+        expect(screen.queryByRole("option", { name: /^Buat baru/ })).toBeNull();
     });
 });
