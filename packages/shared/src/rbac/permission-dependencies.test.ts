@@ -207,3 +207,33 @@ describe("warehouse transfer dependencies", () => {
         expect(missingPrerequisites("warehouse:transfer:read", [])).toEqual(["warehouse:read"]);
     });
 });
+
+// Item stock: each write, reject, and reverse-reject key needs the read key of its own type (A3, L339).
+describe("warehouse item stock dependencies", () => {
+    test("the two read keys need nothing", () => {
+        expect(permissionPrerequisites("warehouse:item-stock:fg:read")).toEqual([]);
+        expect(permissionPrerequisites("warehouse:item-stock:rm:read")).toEqual([]);
+    });
+
+    test("every FG write key needs the FG read key and no RM key", () => {
+        for (const key of ["warehouse:item-stock:fg:write", "warehouse:item-stock:fg:reject", "warehouse:item-stock:fg:reverse-reject"] as const) {
+            expect(permissionPrerequisites(key)).toEqual(["warehouse:item-stock:fg:read"]);
+        }
+    });
+
+    test("the RM write key needs the RM read key and no FG key", () => {
+        expect(permissionPrerequisites("warehouse:item-stock:rm:write")).toEqual(["warehouse:item-stock:rm:read"]);
+    });
+
+    test("the dependents of each read key are the keys of its own type", () => {
+        expect(permissionDependents("warehouse:item-stock:fg:read").sort()).toEqual([
+            "warehouse:item-stock:fg:reject", "warehouse:item-stock:fg:reverse-reject", "warehouse:item-stock:fg:write",
+        ]);
+        expect(permissionDependents("warehouse:item-stock:rm:read")).toEqual(["warehouse:item-stock:rm:write"]);
+    });
+
+    test("a role with a write key and no read key of its type misses exactly that read key", () => {
+        expect(missingPrerequisites("warehouse:item-stock:fg:write", ["warehouse:item-stock:rm:read"])).toEqual(["warehouse:item-stock:fg:read"]);
+        expect(missingPrerequisites("warehouse:item-stock:rm:write", ["warehouse:item-stock:rm:read"])).toEqual([]);
+    });
+});

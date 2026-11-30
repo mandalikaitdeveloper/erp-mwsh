@@ -97,3 +97,36 @@ describe("warehouse transfer levels", () => {
         }
     });
 });
+
+// Item stock (docs/modules/warehouse/item-stock/README.md → A3): six keys, levels view, manage, full, full, view, manage.
+describe("warehouse item stock key levels (A3)", () => {
+    const expected = {
+        "warehouse:item-stock:fg:read": "view",
+        "warehouse:item-stock:fg:write": "manage",
+        "warehouse:item-stock:fg:reject": "full",
+        "warehouse:item-stock:fg:reverse-reject": "full",
+        "warehouse:item-stock:rm:read": "view",
+        "warehouse:item-stock:rm:write": "manage",
+    } as const;
+
+    test("each of the six keys has an explicit level that equals the default by the last segment", () => {
+        for (const [key, level] of Object.entries(expected)) {
+            expect(PERMISSION_LEVELS[key as keyof typeof PERMISSION_LEVELS]).toBe(level);
+            expect(permissionLevel(key)).toBe(level);
+            expect(defaultPermissionLevel(key)).toBe(level);
+            expect(PERMISSION_LEVEL_OVERRIDES[key as keyof typeof PERMISSION_LEVEL_OVERRIDES]).toBeUndefined();
+        }
+    });
+
+    test("each item stock level equals the level of its old inventory key", () => {
+        const pairs: Array<[string, string]> = [
+            ["warehouse:item-stock:fg:read", "inventory:fg-stock:read"],
+            ["warehouse:item-stock:fg:write", "inventory:fg-stock:write"],
+            ["warehouse:item-stock:fg:reject", "inventory:fg-stock:reject"],
+            ["warehouse:item-stock:fg:reverse-reject", "inventory:fg-stock:reverse-reject"],
+            ["warehouse:item-stock:rm:read", "inventory:rm-stock:read"],
+            ["warehouse:item-stock:rm:write", "inventory:rm-stock:write"],
+        ];
+        for (const [next, old] of pairs) expect(permissionLevel(next)).toBe(permissionLevel(old));
+    });
+});
