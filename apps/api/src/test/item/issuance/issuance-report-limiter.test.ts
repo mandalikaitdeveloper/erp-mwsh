@@ -34,8 +34,10 @@ describe("report limiter per IP", () => {
 
         expect(reportRoutes).toHaveLength(8);
         for (const line of reportRoutes) expect(line).toContain("limitReports");
-        expect(source).toMatch(/limitReportsPerIp\s*=\s*rateLimiter\(\{[^}]*identify:\s*clientIpIdentity/);
-        expect(source).toMatch(/limitReportsPerAccount\s*=\s*rateLimiter\(/);
-        expect(source).toMatch(/limitReports[^=]*=[^;]*limitReportsPerAccount[^;]*limitReportsPerIp/);
+        const shared = await Bun.file(new URL("../../../modules/application/item/issuance/issuance-report.shared.ts", import.meta.url)).text();
+        expect(source).toContain("limitReports");
+        expect(shared).toMatch(/limitReportsPerIp\s*=\s*rateLimiter\(\{[^}]*identify:\s*clientIpIdentity/);
+        expect(shared).toMatch(/limitReportsPerAccount\s*=\s*rateLimiter\(/);
+        expect(shared).toMatch(/limitReports[^=]*=[^;]*limitReportsPerAccount[^;]*limitReportsPerIp/);
     });
 });
