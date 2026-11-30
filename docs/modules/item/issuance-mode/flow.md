@@ -46,7 +46,7 @@ Prisma transaction with the default 5 s timeout (`forecast/settings/settings.ser
 When an RM import job holds the lock longer, the settings save fails and the admin saves again
 after the import ends. RM Issuance (Inventory) has the same behavior since #609; this change does
 not alter the settings save. A typical RM item import (one row per RM item and channel) has far
-fewer than 500 entries and holds the lock for less than one second.
+fewer than 500 entries and holds the lock for less than one second [Guessing: not measured; T9 measures the worst case].
 
 ## RM import worker (one transaction)
 

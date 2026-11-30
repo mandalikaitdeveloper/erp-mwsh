@@ -144,7 +144,13 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
 - Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Environment per track (proposed; created in O3 after the start bundle):
+  | Owner | Worktree | Dev database (`.env`) | Test database (`.env.test`) | Redis (`.env` / `.env.test`) | Command scope |
+  |---|---|---|---|---|---|
+  | contract | this worktree | none (no DB command) | none | – | `packages/shared` gate, type checks |
+  | be | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/item-issuance-mode-be` | `flamboyan_itemmode_be` | `flamboyan_itemmode_be_test` | 6379/1 (no flush) / 6380/14 (dbsize 0 on 2026-11-30) | scoped serial `bun run --cwd apps/api test <path>` |
+  | fe | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/item-issuance-mode-fe` | none | none | – | Vitest only |
+  | orchestrator (O7, after `be` settles) | this worktree | `flamboyan_itemmode` | `flamboyan_itemmode_test` | 6379/1 / 6380 workers 1..4 (run lock) | full parallel suite |
 
 ## GitHub
 
@@ -157,4 +163,7 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | roster | – | claude:claude-opus-5-5 | eda7ae8f0 | start-feature step 4 + orchestrator O0 (orca 1.4.282, claude 2.1.326, codex 0.172.0) | 0 | HANDOFF roster block |
+| review-DESIGN | r1 | codex:gpt-6-luna (high) | 3dbb48f8c | Orca worker ctx_8c6334325ad9, detached review worktree | REVISE, 0 high / 1 medium | `docs/reviews/2026-11-30-item-issuance-mode-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna (high) | a73c03bf2 | Orca worker ctx_11ae3e91c98b, delta | APPROVED, 0 open | `docs/reviews/2026-11-30-item-issuance-mode-design-r2.md` |
 | self-review SA | – | claude:claude-opus-5-5 | 3dbb48f8c | README BR1–BR6 ↔ AC1–AC17, AB1–AB3; ui.md Elements sources | 0 | every BR has an AC; BR3, BR6 have negative ACs (AC7, AC17); every element names its endpoint or flag |
+| self-review ARC | – | claude:claude-opus-5-5 | plan commit | feature-plan checklist | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; AC1–AC17 and BR1–BR6 map to T7–T10, T14–T17 (AC1–AC6 T7; AC7, AC8, AC10, AB1, AB2 T8; AC9, BR3 worker T9; AC17, AB3 T10; AC11, AC12 T15; AC13–AC15 T16; AC16 T17; BR3 web T14); no `fe` task before T6; no path in two tracks; no Prisma change |
