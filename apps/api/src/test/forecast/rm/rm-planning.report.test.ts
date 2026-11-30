@@ -5,6 +5,7 @@ import {
     buildRmPlanningTableCsv,
     getRmPlanningReport,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.report.shared.js";
+import { seedRmModelSafety } from "./rm-model-safety.fixture.js";
 
 const ACTOR = "rm-planning-report@test.local";
 const RM_PREFIX = "RMRP-";
@@ -208,7 +209,6 @@ describe("buildRmPlanningTableCsv", () => {
 // 8f48a95c6, when a Model M1 row kept S inside M1 and its safety line was 0.
 describe("rm-model-safety: planning report and table CSV (AC1, AC2, AC19 a)", () => {
     const NOV = { month: 11, year: 2026 };
-    const LATER_MONTHS = [{ month: 12, year: 2026 }, { month: 1, year: 2027 }, { month: 2, year: 2027 }];
     const QUERY = { search: `${RM_PREFIX}MS-`, start_month: NOV.month, start_year: NOV.year, horizon: 4 };
     const RM_R = `${RM_PREFIX}MS-R`;
     const RM_S = `${RM_PREFIX}MS-S`;
@@ -220,47 +220,9 @@ describe("rm-model-safety: planning report and table CSV (AC1, AC2, AC19 a)", ()
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { fg_forecast_active: false } });
     });
 
-    async function seedModelRm(rmCode: string, input: { final: string; safety: boolean; later: number[]; rmStock: number }) {
-        const rm = await prisma.rawMaterial.create({
-            data: { barcode: rmCode, slug: rmCode.toLowerCase(), name: `RM model safety ${rmCode}`, is_others: false },
-        });
-        const fgCode = `${FG_PREFIX}${rmCode}`;
-        const fg = await prisma.finishGood.create({
-            data: { code: fgCode, slug: fgCode.toLowerCase(), name: `FG model safety ${rmCode}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
-        });
-        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
-        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(2), use_size_calc: false } });
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, ...NOV, base_forecast: new Prisma.Decimal(200), final_forecast: new Prisma.Decimal(input.final),
-                additional_ratio: new Prisma.Decimal(10), model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT",
-                forecast_for: monthDate(NOV.month, NOV.year), generated_in: monthDate(NOV.month, NOV.year),
-            },
-        });
-        for (const [index, final] of input.later.entries()) {
-            const period = LATER_MONTHS[index]!;
-            await prisma.forecast.create({
-                data: {
-                    fg_id: fg.id, ...period, base_forecast: new Prisma.Decimal(final), final_forecast: new Prisma.Decimal(final),
-                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
-                    forecast_for: monthDate(period.month, period.year), generated_in: monthDate(NOV.month, NOV.year),
-                },
-            });
-        }
-        if (input.safety) {
-            await prisma.fGSafetyStock.create({
-                data: {
-                    fg_id: fg.id, ...NOV, mean_absolute_error: 0, z_value_used: 1.65,
-                    safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
-                },
-            });
-        }
-        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: "RMRP-LOC", period_month: monthDate(NOV.month, NOV.year), qty: input.rmStock } });
-        return rm;
-    }
-
-    const seedCommon = () => seedModelRm(RM_R, { final: "300", safety: true, later: [90, 95, 95], rmStock: 1000 });
-    const seedRmS = () => seedModelRm(RM_S, { final: "250", safety: false, later: [], rmStock: 0 });
+    const fixture = { rmPrefix: RM_PREFIX, fgPrefix: FG_PREFIX, actor: ACTOR };
+    const seedCommon = () => seedRmModelSafety(fixture, "R");
+    const seedRmS = () => seedRmModelSafety(fixture, "S");
 
     test("AC19 a: the planning report gives RM R need 440, 180, 190, 190, Safety Stock 160, Net Stock 840, Total Demand 1,160, need_produce 440 (before T6: 600, 180, 190, 190, 0, 1,000, 1,160, 600)", async () => {
         const rm = await seedCommon();

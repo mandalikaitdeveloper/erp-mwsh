@@ -19,6 +19,7 @@ import { z } from "zod";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
 import { redisClient } from "../../../config/redis.js";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { seedRmModelSafety } from "./rm-model-safety.fixture.js";
 
 let superToken: string;
 let noPermToken: string;
@@ -398,54 +399,13 @@ describe("GET /api/app/forecast/rm — BOM bound on the RM safety (rm-model-safe
 // RM R 1,000. RM S (AC19 a) uses 2 per FG S: a Model M1 row with Final 250 and no fg_safety_stocks row, so S = 0 and
 // its need 500 is the same before and after T6. "Before T6" names the value before commit 8f48a95c6.
 describe("Forecast RM readers of the Model safety line (rm-model-safety AC1, AC2, AC19 a)", () => {
-    const NOV = { month: 11, year: 2026 };
     const NOV_QUERY = "start_month=11&start_year=2026&horizon=4";
-    const LATER_MONTHS = [{ month: 12, year: 2026 }, { month: 1, year: 2027 }, { month: 2, year: 2027 }];
     const RM_R = `${RM_PREFIX}MS-R`;
     const RM_S = `${RM_PREFIX}MS-S`;
-    const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
-    async function seedModelRm(rmCode: string, input: { final: string; safety: boolean; later: number[]; rmStock: number }) {
-        const rm = await prisma.rawMaterial.create({
-            data: { barcode: rmCode, slug: rmCode.toLowerCase(), name: `Forecast RM model safety ${rmCode}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
-        });
-        const fgCode = `${FG_PREFIX}${rmCode}`;
-        const fg = await prisma.finishGood.create({
-            data: { code: fgCode, slug: fgCode.toLowerCase(), name: `Forecast RM model safety FG ${rmCode}`, status: "ACTIVE", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
-        });
-        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ROUTE_ACTOR_EMAIL } });
-        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(2), use_size_calc: false } });
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, ...NOV, base_forecast: new Prisma.Decimal(200), final_forecast: new Prisma.Decimal(input.final),
-                additional_ratio: new Prisma.Decimal(10), model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT",
-                forecast_for: monthDate(NOV.month, NOV.year), generated_in: monthDate(NOV.month, NOV.year),
-            },
-        });
-        for (const [index, final] of input.later.entries()) {
-            const period = LATER_MONTHS[index]!;
-            await prisma.forecast.create({
-                data: {
-                    fg_id: fg.id, ...period, base_forecast: new Prisma.Decimal(final), final_forecast: new Prisma.Decimal(final),
-                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
-                    forecast_for: monthDate(period.month, period.year), generated_in: monthDate(NOV.month, NOV.year),
-                },
-            });
-        }
-        if (input.safety) {
-            await prisma.fGSafetyStock.create({
-                data: {
-                    fg_id: fg.id, ...NOV, mean_absolute_error: 0, z_value_used: 1.65,
-                    safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
-                },
-            });
-        }
-        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: "FC-RM-ROUTE-LOC", period_month: monthDate(NOV.month, NOV.year), qty: input.rmStock } });
-        return rm;
-    }
-
-    const seedCommon = () => seedModelRm(RM_R, { final: "300", safety: true, later: [90, 95, 95], rmStock: 1000 });
-    const seedRmS = () => seedModelRm(RM_S, { final: "250", safety: false, later: [], rmStock: 0 });
+    const fixture = { rmPrefix: RM_PREFIX, fgPrefix: FG_PREFIX, actor: ROUTE_ACTOR_EMAIL };
+    const seedCommon = () => seedRmModelSafety(fixture, "R");
+    const seedRmS = () => seedRmModelSafety(fixture, "S");
     const reportBody = (columns: string[]) => JSON.stringify({ scope: "ALL", query: { start_month: 11, start_year: 2026, horizon: 4, search: RM_R }, columns });
 
     test("AC19 a: GET /forecast/rm/:rm_slug gives RM R need 440, 180, 190, 190, Safety Stock 160, Net Stock 840, need_produce 440 (before T6: 600, 180, 190, 190, 0, 1,000, 600)", async () => {
@@ -455,6 +415,27 @@ describe("Forecast RM readers of the Model safety line (rm-model-safety AC1, AC2
 
         expect(res.status).toBe(200);
         const row = ResponseForecastRmSchema.parse((await res.json()).data);
+        expect(row.planning?.monthly.map((month) => month.source_need)).toEqual([440, 180, 190, 190]);
+        expect(row.planning?.safety_stock).toBe(160);
+        expect(row).toMatchObject({ net_stock: 840, current_stock: 1000, total_demand: 1160, need_produce: 440 });
+    });
+
+    test("AC19 a: the planning report returns RM R's Model need, Safety Stock, and Net Stock (before T6: M1 need 600, Safety Stock 0, Net Stock 1,000)", async () => {
+        const rm = await seedCommon();
+
+        const res = await app.request(
+            `/api/app/forecast/rm/planning/report?${NOV_QUERY}&search=${encodeURIComponent(RM_R)}`,
+            { headers: auth(readToken) },
+        );
+
+        expect(res.status).toBe(200);
+        const { status, data } = await res.json();
+        expect(status).toBe("success");
+        const rows = ResponseForecastRmSchema.array().parse(data);
+        expect(rows).toHaveLength(1);
+        const row = rows[0]!;
+        expect(row.rm_slug).toBe(rm.slug);
+        expect(row.planning?.source).toBe("FG_BOM");
         expect(row.planning?.monthly.map((month) => month.source_need)).toEqual([440, 180, 190, 190]);
         expect(row.planning?.safety_stock).toBe(160);
         expect(row).toMatchObject({ net_stock: 840, current_stock: 1000, total_demand: 1160, need_produce: 440 });

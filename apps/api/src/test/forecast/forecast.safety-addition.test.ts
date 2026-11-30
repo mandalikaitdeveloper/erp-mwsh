@@ -366,13 +366,14 @@ describe("Forecast FG of a Model FG after rm-model-safety (AC11)", () => {
 
         const item = (await getForecast(prisma, { ...NOV_PERIOD, search: code })).items.find((row) => row.fg_slug === fg.slug)!;
         const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 4);
-        const projection = await loadBomProjection(prisma, [fg.id], NOV_PERIOD);
+        const projection = (await loadBomProjection(prisma, [fg.id], NOV_PERIOD, new Map(), undefined, new Set([fg.id]))).get(fg.id);
 
         for (const row of [item, detail]) {
             expect(row.monthly_data[0]?.final_forecast).toBe(300);
             expect(row).toMatchObject({ safety_stock: 70, total_forecast: 580, total_demand: 580, need_produce: 300 });
         }
-        expect(projection.has(fg.id)).toBe(true);
+        expect(projection?.grossForecast?.[0]?.amount).toEqual({ available: true, value: 220 });
+        expect(projection?.projection.safety_stock).toEqual({ available: true, value: 80 });
         expect(await storedRows()).toEqual(before);
     });
 });

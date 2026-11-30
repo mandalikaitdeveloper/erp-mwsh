@@ -214,32 +214,54 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug — BOM bound on the M
     }
   });
 
-  test("answers 400 with the BOM bound message when the safety line × recipe is above the safe integer (before T6: 200 with safety line 0)", async () => {
-    // AC18 b: Base 1,000, % sistem 35, % manual 999.99, Final 1, recipe 999,999,999,999: S = 10,349.9, safety line
-    // 10,350, converted 10,349,999,999,989,650 > MAX_SAFE_INTEGER. M1 read 0, so the safety line is the only value above the bound.
+  async function seedModelMaterial(suffix: string, { base, final, ratio, manualRatio }: {
+    base: number; final: number; ratio: number; manualRatio: string;
+  }) {
     const nov = new Date(Date.UTC(2026, 10, 1));
-    const rm = await createRM("AC18B");
+    const rm = await createRM(suffix);
+    const fgCode = `${FG_PREFIX}${suffix}`;
     const fg = await prisma.finishGood.create({
-      data: { code: `${FG_PREFIX}AC18B`, slug: `${FG_PREFIX}AC18B`.toLowerCase(), name: "BOM RT FG AC18B", status: "ACTIVE", updated_by: "seed@test.local" },
+      data: { code: fgCode, slug: fgCode.toLowerCase(), name: `BOM RT FG ${suffix}`, status: "ACTIVE", updated_by: "seed@test.local" },
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: "seed@test.local" } });
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal("999999999999") } });
     await prisma.forecast.create({
       data: {
-        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1),
+        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal(base), final_forecast: new Prisma.Decimal(final),
         model_used: "LINEAR_REGRESSION", is_actionable: true, forecast_for: nov, generated_in: nov,
       },
     });
     await prisma.fGSafetyStock.create({
       data: {
         fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, z_value_used: 1.65,
-        safety_stock_quantity: 1, safety_stock_ratio: 35, additional_ratio: new Prisma.Decimal("999.99"),
+        safety_stock_quantity: 1, safety_stock_ratio: ratio, additional_ratio: new Prisma.Decimal(manualRatio),
       },
     });
 
-    const res = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?start_month=11&start_year=2026&horizon=4`, {
+    return rm;
+  }
+
+  const requestMaterial = (slug: string) =>
+    app.request(`/api/app/forecast/recipe/materials/${slug}?start_month=11&start_year=2026&horizon=4`, {
       headers: { Authorization: `Bearer ${recipeReadToken}` },
     });
+
+  test("answers 400 with the BOM bound message when the safety line × recipe is above the safe integer (before T6: 200 with safety line 0)", async () => {
+    // AC18 b: S = 10,349.9. The rounded safety line × recipe is 10,349,999,999,989,650; M1 read is 0.
+    const rm = await seedModelMaterial("AC18B", { base: 1000, final: 1, ratio: 35, manualRatio: "999.99" });
+
+    const res = await requestMaterial(rm.slug);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ success: false, code: "BAD_REQUEST", message: "Hasil perhitungan BOM melebihi batas angka yang didukung" });
+  });
+
+  test("answers 400 when M1 need and safety fit the bound but their sum exceeds it", async () => {
+    // M1 read and safety line are both 5,000. Each converts to 4,999,999,999,995,000.
+    // Only their sum, 9,999,999,999,990,000, exceeds the bound.
+    const rm = await seedModelMaterial("TOTAL-BOUND", { base: 5000, final: 10000, ratio: 100, manualRatio: "0" });
+
+    const res = await requestMaterial(rm.slug);
 
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ success: false, code: "BAD_REQUEST", message: "Hasil perhitungan BOM melebihi batas angka yang didukung" });

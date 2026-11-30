@@ -164,7 +164,7 @@ describe("recipeService.list BOM enrichment", () => {
     }
   });
 
-  test("missing actual history yields zero Safety regardless of persisted Safety", async () => {
+  test("a non-actionable Model M1 has safety 0 with a Safety FC of 0 or a missing row", async () => {
     const rm = await createRM("SAFETY");
     const zeroFg = await createFG("SAFETY-ZERO");
     await setRecipe(zeroFg.id, [{ rmId: rm.id, quantity: 1 }]);
@@ -238,11 +238,21 @@ describe("recipeService.list Model safety line (rm-model-safety AC5)", () => {
 
     const calculation = result.items.find((row) => row.fg_slug === fg.slug)?.calculation;
     // S = 200 × (35 + 5) ÷ 100 = 80; M1 read = 300 − 80 = 220; safety line ROUND(80) = 80.
-    expect(calculation?.forecast.map((entry) => entry.amount.value)).toEqual([220, 90, 95, 95]);
+    expect(calculation?.forecast).toEqual([
+      { month: 11, year: 2026, amount: { available: true, value: 220 } },
+      { month: 12, year: 2026, amount: { available: true, value: 90 } },
+      { month: 1, year: 2027, amount: { available: true, value: 95 } },
+      { month: 2, year: 2027, amount: { available: true, value: 95 } },
+    ]);
     expect(calculation?.safety_stock).toEqual({ available: true, value: 80 });
     const ingredient = calculation?.ingredients[0];
     expect(ingredient?.rm_slug).toBe(rm.slug);
-    expect(ingredient?.monthly.map((entry) => entry.amount.value)).toEqual([440, 180, 190, 190]);
+    expect(ingredient?.monthly).toEqual([
+      { month: 11, year: 2026, amount: { available: true, value: 440 } },
+      { month: 12, year: 2026, amount: { available: true, value: 180 } },
+      { month: 1, year: 2027, amount: { available: true, value: 190 } },
+      { month: 2, year: 2027, amount: { available: true, value: 190 } },
+    ]);
     expect(ingredient?.safety_stock).toEqual({ available: true, value: 160 });
   });
 

@@ -112,9 +112,8 @@ describe(`golden: ${fixture.calculation}`, () => {
             for (const [field, expected] of Object.entries(golden.expected)) {
                 const actual = result[field];
                 if (typeof expected.value === "boolean" || actual === undefined) throw new Error(`${golden.id}: ${field} has no numeric result`);
-                // Rounded to the case precision; the field name shows in a failure.
-                expect({ field, value: Number(actual.toFixed(expected.precision ?? DEFAULT_PRECISION)) })
-                    .toEqual({ field, value: expected.value });
+                const value = field === "m1_read" ? Number(actual.toFixed(expected.precision ?? DEFAULT_PRECISION)) : actual;
+                expect({ field, value }).toEqual({ field, value: expected.value });
             }
         },
     );

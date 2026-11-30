@@ -156,6 +156,13 @@ describe("convertFgAllocation", () => {
 });
 
 describe("BOM totals accumulation", () => {
+  test("rejects a safety total above the safe integer when converting totals to the response", () => {
+    const totals = createBomTotals([], []);
+    totals.safety_stock.known = new Prisma.Decimal("9007199254740992");
+
+    expect(thrownBy(() => bomTotalsToWire(totals))).toMatchObject(BOM_BOUND_ERROR);
+  });
+
   test("keeps known sums and flags incompleteness, counting distinct FG", () => {
     const totals = createBomTotals(
       projection.history.map(({ month, year }) => ({ month, year })),

@@ -221,15 +221,14 @@ describe("loadBomProjection", () => {
   });
 
   test("FG Forecast active, Others: the safety line is 0 even with an FC Safety row (BR4)", async () => {
-    const withRow = await createFG("OTHERS-FC", { isOthers: true });
-    await createForecast(withRow.id, 10, 2026, { base: 100 });
-    await createSafety(withRow.id, 10, 2026, 30);
+    const withRow = await createModelFg("OTHERS-FC", { ...COMMON, isOthers: true });
     const withoutRow = await createFG("OTHERS-NOFC", { isOthers: true });
-    await createForecast(withoutRow.id, 10, 2026, { base: 100 });
+    await createForecast(withoutRow.id, 11, 2026, { base: 100 });
     await createIssuance(withoutRow.id, "OTHERS_NOFC", [100, 80, 60]);
 
-    const projection = await loadBomProjection(prisma, [withRow.id, withoutRow.id], ANCHOR);
+    const projection = await loadBomProjection(prisma, [withRow.id, withoutRow.id], NOV, new Map(), undefined, new Set([withRow.id]));
 
+    expect(projection.get(withRow.id)?.grossForecast?.[0]?.amount).toEqual({ available: true, value: 300 });
     expect(projection.get(withRow.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
     expect(projection.get(withoutRow.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
   });
@@ -410,6 +409,7 @@ type ModelFgInput = {
   later?: number[];
   safety?: { quantity: string; ratio: string; additional: string } | null;
   stock?: number;
+  isOthers?: boolean;
 };
 
 const COMMON: ModelFgInput = {
@@ -423,7 +423,7 @@ const COMMON: ModelFgInput = {
 };
 
 async function createModelFg(suffix: string, input: ModelFgInput) {
-  const fg = await createFG(suffix);
+  const fg = await createFG(suffix, { isOthers: input.isOthers });
   await prisma.forecast.create({
     data: {
       fg_id: fg.id,

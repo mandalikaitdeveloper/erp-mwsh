@@ -391,9 +391,17 @@ describe("materialsService.detail Model safety line (rm-model-safety AC5)", () =
     expect(result.allocations).toHaveLength(1);
     const allocation = result.allocations[0]!;
     expect(allocation.fg_slug).toBe(fg.slug);
-    expect(allocation.monthly.map((entry) => entry.amount.value)).toEqual([440, 180, 190, 190]);
+    const monthlyTotals = [
+      { month: 11, year: 2026, value: 440, complete: true },
+      { month: 12, year: 2026, value: 180, complete: true },
+      { month: 1, year: 2027, value: 190, complete: true },
+      { month: 2, year: 2027, value: 190, complete: true },
+    ];
+    expect(allocation.monthly).toEqual(monthlyTotals.map(({ month, year, value }) => ({
+      month, year, amount: { available: true as const, value },
+    })));
     expect(allocation.safety_stock).toEqual({ available: true, value: 160 });
-    expect(result.totals.monthly.map((entry) => entry.value)).toEqual([440, 180, 190, 190]);
+    expect(result.totals.monthly).toEqual(monthlyTotals);
     expect(result.totals.safety_stock).toEqual({ value: 160, complete: true });
     expect(result.stock).toBe(1000);
     expect(result.total_requirement).toBe(1160);

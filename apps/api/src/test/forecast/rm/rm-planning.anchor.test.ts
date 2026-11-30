@@ -892,7 +892,7 @@ describe("rm-model-safety: the Model safety line on anchor group reads (FG Forec
         // × recipe 999,999,999,999 = 10,349,999,999,989,650 > MAX_SAFE_INTEGER, found by the anchor source guard.
         const fg = await createRecipeFg(`OVB${next()}`, anchor.id, "999999999999");
         await setModelForecast(fg.id, { base: "1000", final: "1", actionable: true }, { quantity: "1", ratio: "35", additional: "999.99" });
-        const expected = { statusCode: 400, message: `Grup anchor ${groupName}: ${BOM_BOUND_MESSAGE}` };
+        const expected = { statusCode: 400, code: "BAD_REQUEST", message: `Grup anchor ${groupName}: ${BOM_BOUND_MESSAGE}` };
 
         await expect(rmForecastService.get(novTesterQuery())).rejects.toMatchObject(expected);
         await expect(rmForecastService.detail(anchor.slug, NOV.month, NOV.year, 4)).rejects.toMatchObject(expected);
@@ -904,7 +904,7 @@ describe("rm-model-safety: the Model safety line on anchor group reads (FG Forec
         // projection answers 400 before any number conversion, outside the group guard (BR11).
         const fg = await createRecipeFg(`OVD${next()}`, anchor.id, "1");
         await setModelForecast(fg.id, { base: "900719925474099.50", final: "1000", actionable: true }, { quantity: "1", ratio: "35", additional: "965" });
-        const expected = { statusCode: 400, message: BOM_BOUND_MESSAGE };
+        const expected = { statusCode: 400, code: "BAD_REQUEST", message: BOM_BOUND_MESSAGE };
 
         await expect(rmForecastService.get(novTesterQuery())).rejects.toMatchObject(expected);
         await expect(rmForecastService.detail(anchor.slug, NOV.month, NOV.year, 4)).rejects.toMatchObject(expected);
