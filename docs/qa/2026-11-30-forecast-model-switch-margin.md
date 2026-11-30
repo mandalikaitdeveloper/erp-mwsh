@@ -2,9 +2,9 @@
 
 Date: 2026-11-30 · Branch: `feature/forecast-model-switch-margin` · Team mode: solo · QA holder: kujangga
 
-Result: PASS (feature acceptance). Black-box sign-off: kujangga, 2026-11-30.
+Result: PASS · Sign-off: kujangga, 2026-11-30
 
-Release readiness: BLOCKED. Three baseline migration tests still fail on the CI PostgreSQL version. See [Q1](#restricted-delete-investigation-q1).
+Local QA closed on the feature branch. The owner signed the black box and approved local closure on 2026-11-30. The integrated migration suite passed. [Q1 closure](#integration-and-verification-on-the-feature-branch)
 
 [Approved plan and ledger](../plans/2026-11-30-forecast-model-switch-margin.md) · [Rules and acceptance examples](../modules/forecast/model-switch-margin/README.md)
 
@@ -101,12 +101,12 @@ Settings writes and snapshots share a transaction. The pre-existing finalize and
 | Full API and contract | 8,518/8,518 API tests passed with four workers. The API gate, API build, shared gate and all 2,115 shared tests passed. |
 | Frontend | Web gate passed, including 4,123 logic tests. All 3,108 UI tests passed. Web build passed. |
 | Repository | Bun pin, strict parity, security scan, plan gate, golden fixture check, frontend verification greps and Postman validation passed. Prisma validation and migration status passed on the contract development and QA test databases. SSH authentication failed. An HTTPS fetch verified `origin/main` at `248b98294`. |
-| Full migration suite | PostgreSQL 17.12 locally and 16.15 with the CI port, database and user each gave **440 pass, 3 fail, 3 skip**. The purchase index-plan suite declares the three skips. |
+| Before the Q1 patch | PostgreSQL 17.12 locally and 16.15 with the CI port, database and user each gave **440 pass, 3 fail, 3 skip**. The purchase index-plan suite declares the three skips. |
 | Same failures on the merge base | The unmodified three test files at `248b98294` gave 24 pass and the same three failures on each server. Each expected `23001` and observed `23503` for a restricted delete. |
 | Earlier O7 baseline at `7aa649447` | Earlier evidence only. The recorded API result was 8,517/8,518 without shared Redis on 6379. Migration was 358 pass, eight failures, including five connection-target guards. |
 | Golden approvals | The approved plan records kujangga’s 2026-11-30 start bundle. No golden inputs or expected values changed during QA. A future PR requires `golden-fixture-approved`. |
 
-The three failing migration tests cover forecast discontinue anchors, warehouse supplier links, and RM planning notes. They do not cover either new model-decision migration. Their failures still block a green full gate. No CI run occurred for this local branch.
+Before integration, the three baseline tests for anchors, warehouse supply links and RM notes blocked the migration gate. Both model-decision migrations passed. The integrated rerun below closed the gate locally. GitHub CI has not run for this local branch.
 
 ## Security review and findings
 
@@ -119,7 +119,7 @@ The backend CODE slices A, B1 and B2 were approved. The frontend CODE review clo
 
 | ID | Severity / owner | Finding and disposition |
 |---|---|---|
-| Q1 | Release gate / tooling | Open baseline test defect. All six FKs enforced RESTRICT. Three tests require the PostgreSQL 18 diagnostic on PostgreSQL 16. [Investigation](#restricted-delete-investigation-q1). |
+| Q1 | Release gate / tooling | Closed in `0b552732e`. Six named FKs enforced RESTRICT. The corrected tests passed on PostgreSQL 16.15. [Integrated verification](#integration-and-verification-on-the-feature-branch). |
 | Q2 | Low / backend | Three fast polls briefly reported failed. Rereading those jobs returned completed, with processed counts of 1, 1 and 13. The job status reader fetches its job payload and state separately. The same HTTP observation reproduced at `248b98294`, attempt 15, with one record written. The UI stops polling on a failed status. Backend follow-up. |
 | Q3 | Low / backend | Existing settings response exposes `id` and `use_size_calc_default`. Existing `rm_forecasts.mape` has limited width. Both remain follow-ups from BE security. |
 | Q4 | Low / backend | The prior review recorded the misleading targeted concurrent-skip error and the missing query-count helper. Batch query counts and execution plans are in the T8/T10 ledger. |
@@ -129,7 +129,7 @@ Independent QA review approved the evidence. Round two verified closure of all f
 
 ## Restricted-delete investigation (Q1)
 
-**Finding.** All six foreign keys enforced `ON DELETE RESTRICT`. Three baseline tests expect PostgreSQL 18's SQLSTATE on the PostgreSQL 16 CI target. The feature and its merge base produced identical results on 16.15.
+**Finding.** All six foreign keys enforced `ON DELETE RESTRICT`. Three baseline tests expected PostgreSQL 18's SQLSTATE on the PostgreSQL 16 CI target. The feature and its merge base produced identical results on 16.15.
 
 ### Reproduction
 
@@ -148,9 +148,11 @@ All four rows are local runs from this investigation. The earlier PostgreSQL 17.
 
 ### Test failures and retained rows
 
-1. **Forecast discontinue anchors.** “restricts the delete of an FG or an RM that an anchor references” starts at line 268. Line 273 tries the FG first, then the RM. Line 283 expects `23001` and stops the test after the first DELETE on 16.15. [forecast-discontinue.test.ts](../../apps/api/src/test/migration/forecast-discontinue.test.ts#L268)
-2. **Warehouse supply links.** “stores a pair once, refuses a self pair, and refuses a Warehouse delete while a row names it” starts at line 181. Lines 194–197 delete A, then B, with reciprocal supply rows present. Line 197 expects `23001` and stops after A on 16.15. [warehouse-transfer-scope-supply.migration.test.ts](../../apps/api/src/test/migration/warehouse-transfer-scope-supply.migration.test.ts#L181)
-3. **RM planning notes.** “an RM with a note or a revision cannot be deleted (D11, Restrict)” starts at line 79. Lines 83 and 88 supply `23001` for distinct parents. The helper fails at line 41 for the current note, before the named-constraint check or revision case. [rm-planning-notes.test.ts](../../apps/api/src/test/migration/rm-planning-notes.test.ts#L79)
+The test lines below refer to the original cases at merge base `248b98294`.
+
+1. **Forecast discontinue anchors.** “restricts the delete of an FG or an RM that an anchor references” starts at line 268. Line 273 tries the FG first, then the RM. Line 283 expects `23001` and stops the test after the first DELETE on 16.15. [forecast-discontinue.test.ts](https://github.com/mandalikaitdeveloper/erp-flamboyan/blob/248b982946a99e6212ee40eee97a46919e408150/apps/api/src/test/migration/forecast-discontinue.test.ts#L268)
+2. **Warehouse supply links.** “stores a pair once, refuses a self pair, and refuses a Warehouse delete while a row names it” starts at line 181. Lines 194–197 delete A, then B, with reciprocal supply rows present. Line 197 expects `23001` and stops after A on 16.15. [warehouse-transfer-scope-supply.migration.test.ts](https://github.com/mandalikaitdeveloper/erp-flamboyan/blob/248b982946a99e6212ee40eee97a46919e408150/apps/api/src/test/migration/warehouse-transfer-scope-supply.migration.test.ts#L181)
+3. **RM planning notes.** “an RM with a note or a revision cannot be deleted (D11, Restrict)” starts at line 79. Lines 83 and 88 supply `23001` for distinct parents. The helper fails at line 41 for the current note, before the named-constraint check or revision case. [rm-planning-notes.test.ts](https://github.com/mandalikaitdeveloper/erp-flamboyan/blob/248b982946a99e6212ee40eee97a46919e408150/apps/api/src/test/migration/rm-planning-notes.test.ts#L79)
 
 The independent probe attempted each DELETE, including the paths hidden by the first failing assertion. It captured the server error before rolling back to the statement savepoint. It compared the parent key and child values before and after each refusal. The outer transaction then rolled back the fixtures.
 
@@ -168,7 +170,7 @@ A and B identify the fixture warehouses `gudang-a` and `gudang-b`. With reciproc
 
 On 16.15 and 17.11, each error reported `23503` (`foreign_key_violation`). Each detail read `Key (id)=(<parent key>) is still referenced from table "<child table>".` The table above identifies each key and child. On 18.6, each error reported `23001` (`restrict_violation`). Its message explicitly named the RESTRICT setting and the same FK. For all eight attempts, PostgreSQL identified the expected table and constraint, and the parent and links remained intact. PostgreSQL documents the diagnostic change in version 18. [PostgreSQL 18 compatibility notes](https://www.postgresql.org/docs/18/release-18.html#RELEASE-18-MIGRATION)
 
-### Smallest corrections in a baseline test follow-up
+### Corrections proposed during the investigation
 
 Use the existing purchase approval test pattern. For restricted DELETEs, check the FK name, its catalog delete rule, and either documented SQLSTATE (`23503` or `23001`). This keeps a wrong constraint or a different delete action detectable on PostgreSQL 16. [Existing migration test](../../apps/api/src/test/migration/purchase-approval-policy.test.ts#L67)
 
@@ -178,9 +180,28 @@ Use the existing purchase approval test pattern. For restricted DELETEs, check t
 | Warehouse supply | Keep the catalog checks at lines 170–178. Check each named FK against a single (B, A) link using the two supported codes. Keep the reciprocal-pair coverage. |
 | RM planning notes | Make the two DELETE calls accept the restricted-delete codes. Preserve exact constraints and exact unique/check codes. Verify the two FK delete rules and update the helper comment. |
 
-All three corrections belong in a separate baseline test change. The evidence supports the migrated schema and the stored references. Q1 remains open until the baseline fix is integrated and the full migration suite passes on the CI version.
+QA recommended a separate baseline test patch. The stored rows and catalog evidence supported the existing schema. The owner approved the patch, then its local integration.
 
 Raw local evidence is under `.design-board/qa/forecast-model-switch-margin/restrict/` in `sevengill`. See `pg16-suite.log`, the four `*-focused.log` files and the four `*-probe.jsonl` files. The JSON lines contain the catalog definitions, SQLSTATE, server message, detail, constraint and retained rows. The accompanying `probe.ts` reproduces the eight attempts.
+
+### Integration and verification on the feature branch
+
+On 2026-11-30, `sevengill` advanced from `180ae2a3c` to `0b552732e35d93f6964e8e3dfbb3b3c1c26b628f` by fast-forward. Its diff exactly matched baseline patch `788d96b9c`. Only the three migration test files changed.
+
+The tests check the delete action and the expected FK name for each relationship. Each restricted DELETE accepts `23503` or `23001`. The warehouse case isolates each role before adding the reciprocal link. Unique and check violations retain their original assertions.
+
+| Measurement | Result |
+|---|---|
+| Database target | A fresh, private instance matched the CI role `purchase_test`, database `purchase_hardening_test` and loopback port 55439. The migration guard passed. |
+| SQL server identity | PostgreSQL 16.15 (Debian 16.15-1.pgdg13+2), version number 160015. The database had zero public tables before Prisma deployed the migrations. |
+| Focused rerun on the feature branch | All 27 tests in the three corrected files passed. |
+| Full rerun on the feature branch | From `sevengill/apps/api`, `bun run test:migration` exited 0 at `0b552732e`. Of 446 tests across 51 files, 443 passed, zero failed and three were skipped. |
+| Existing skips | `purchase-index-plans.test.ts` lines 300, 323 and 357 cover selective open-lines scans, search semantics and the open-by-RM receipt lookup. |
+| Prior comparison | Before integration, the signed-off feature returned 440 pass, three failures and the same three skips. The detached patched feature had already returned 443 pass, zero failures and three skips. |
+| Fresh final checks | The API gate passed conventions, 74 architecture tests and typecheck. Bun pin, parity, security, workflow, plan, golden, Postman and commit checks passed. |
+| Reused checks | Production code, dependencies, build inputs and other test suites matched the earlier reviewed revision. The full API, shared and web results above are from their original runs. |
+
+Local evidence in `sevengill/.design-board/qa/forecast-model-switch-margin/integrated/` includes `branch.log`, `server.log`, `focused.log`, `test-migration.log`, and `test-migration.exit`. The complete results above come from the feature checkout after integration.
 
 ## Owner check and sign-off
 
@@ -194,4 +215,4 @@ Raw local evidence is under `.design-board/qa/forecast-model-switch-margin/restr
 6. Toggle FG Forecast on in the isolated preview and check the margin field disappears. Restore the original value after checking.
 7. Stop the preview with Ctrl+C.
 
-All 34 acceptance rows and 13 rule rows passed. The owner signed the feature black box. Release sign-off remains blocked by Q1. The PRD row remains `qa`.
+All 34 acceptance rows and 13 rule rows passed. Kujangga approved local QA closure on 2026-11-30. Q1 is closed. Q2–Q5 remain low-priority follow-ups. The feature PRD row is `implemented` under the solo branch-finish rule. The owner chose to stop before push.
