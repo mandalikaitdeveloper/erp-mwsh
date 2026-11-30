@@ -301,6 +301,54 @@ describe("paired FG stock in RM planning (FG_BOM)", () => {
     });
 });
 
+describe("paired FG stock with a Model M1 row (rm-model-safety AC16)", () => {
+    // README common data with FG opening stock 250: FG X period 11/2026, M1 row LINEAR_REGRESSION and the first
+    // month of its run, Base M1 200, % sistem 35, % manual 5, Manual Ratio 10, Final M1 300, M2 90, M3 95, M4 95.
+    // S = 80, M1 read 220. PS1 on: paired RM Q (1 per FG, RM stock 100) reads the gross months; RM R (2 per FG) the net.
+    test("AC16: RM Q need 220, 90, 95, 95, Safety Stock 80, stock RM 100 + FG 250, Net Stock 270; RM R need 0, 120, 190, 190 and Safety Stock 160 (before T6: RM Q 300, 90, 95, 95, Safety Stock 0, Net Stock 350; RM R 100, 180, 190, 190 and 0)", async () => {
+        const fg = await createFG("MSX", { setting: true });
+        const rmQ = await createRM("MSQ", fg.id);
+        const rmR = await createRM("MSR");
+        await addRecipeLine(fg.id, rmQ.id, 1);
+        await addRecipeLine(fg.id, rmR.id, 2);
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 11, year: 2026, base_forecast: 200, final_forecast: 300, additional_ratio: 10,
+                model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT",
+                forecast_for: monthDate(11, 2026), generated_in: monthDate(11, 2026),
+            },
+        });
+        for (const [month, year, final] of [[12, 2026, 90], [1, 2027, 95], [2, 2027, 95]] as const) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month, year, base_forecast: final, final_forecast: final, model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    forecast_for: monthDate(month, year), generated_in: monthDate(11, 2026),
+                },
+            });
+        }
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, z_value_used: 1.65,
+                safety_stock_quantity: 70, safety_stock_ratio: 35, additional_ratio: 5,
+            },
+        });
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "PFS-LOC", period_month: monthDate(11, 2026), qty: 250 } });
+        await prisma.rMStock.create({ data: { rm_id: rmQ.id, location_id: "PFS-LOC", period_month: monthDate(11, 2026), qty: 100 } });
+
+        const list = await getForecastRm(prisma, { search: `${RM_PREFIX}MS`, start_month: 11, start_year: 2026, horizon: 4 });
+        const rowQ = list.items.find((item) => item.rm_slug === rmQ.slug);
+        const rowR = list.items.find((item) => item.rm_slug === rmR.slug);
+
+        expect(rowQ?.planning?.monthly.map((month) => month.source_need)).toEqual([220, 90, 95, 95]);
+        expect(rowQ?.planning?.safety_stock).toBe(80);
+        expect(rowQ?.current_stock).toBe(350);
+        expect(rowQ?.paired_fg_stock).toEqual({ fg_code: fg.code, rm_stock: 100, fg_stock: 250 });
+        expect(rowQ?.net_stock).toBe(270);
+        expect(rowR?.planning?.monthly.map((month) => month.source_need)).toEqual([0, 120, 190, 190]);
+        expect(rowR?.planning?.safety_stock).toBe(160);
+    });
+});
+
 describe("paired FG stock in RM planning (RM_ENGINE)", () => {
     test("AC5: the need stays the stored RM forecast and the stock is RM + FG (PS5)", async () => {
         await pinSetting(false);
