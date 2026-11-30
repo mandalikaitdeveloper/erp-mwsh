@@ -82,20 +82,38 @@ export function SkuCell({
 export function RowActions({
   row,
   onReset,
+  onModelHistory,
 }: {
   row: ResponseForecastRmDTO;
-  onReset: (row: ResponseForecastRmDTO) => void;
+  onReset?: (row: ResponseForecastRmDTO) => void;
+  onModelHistory?: (row: ResponseForecastRmDTO) => void;
 }) {
   return (
-    <Can perm={PERMISSIONS.forecastRm.adjust}>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 text-[10px] py-0 px-2 font-bold text-destructive hover:bg-destructive/10 border-destructive/25"
-        onClick={() => onReset(row)}
-      >
-        Reset Forecast
-      </Button>
-    </Can>
+    <div className="flex items-center gap-1.5">
+      {onModelHistory && (
+        <Can perm={PERMISSIONS.forecastRm.read}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 text-[10px] py-0 px-2 font-bold"
+            onClick={() => onModelHistory(row)}
+          >
+            Riwayat Model
+          </Button>
+        </Can>
+      )}
+      {onReset && (
+        <Can perm={PERMISSIONS.forecastRm.adjust}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 text-[10px] py-0 px-2 font-bold text-destructive hover:bg-destructive/10 border-destructive/25"
+            onClick={() => onReset(row)}
+          >
+            Reset Forecast
+          </Button>
+        </Can>
+      )}
+    </div>
   );
 }
