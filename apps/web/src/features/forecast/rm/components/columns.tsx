@@ -105,7 +105,13 @@ export function getForecastRmColumns({
           <SortableHeader label="Kode" sortKey="code" {...sortProps} />
         </span>
       ),
-      cell: ({ row }) => <SkuCell row={row.original} onRun={readOnly || fgForecastActive ? undefined : onRunRow} />,
+      // BR15: an Others RM is forecast by hand; no run computes it, so its row has no Run action.
+      cell: ({ row }) => (
+        <SkuCell
+          row={row.original}
+          onRun={readOnly || fgForecastActive || row.original.is_others === true ? undefined : onRunRow}
+        />
+      ),
     },
     {
       id: "rm_name",

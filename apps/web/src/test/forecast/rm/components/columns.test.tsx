@@ -119,6 +119,35 @@ describe("getForecastRmColumns", () => {
         expect(screen.getByRole("button", { name: "Ubah catatan" })).toBeTruthy();
     });
 
+    describe("AC44: the Run action of an RM row (BR15)", () => {
+        const runButtonsOfCodeCell = () => {
+            const codeCell = screen.getByText("RM-001").closest("td");
+            expect(codeCell).toBeTruthy();
+            return within(codeCell as HTMLElement).queryAllByRole("button");
+        };
+
+        test("a regular RM row shows the Run action when FG Forecast is inactive", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive={false} rowOverrides={{ is_others: false }} /></QueryClientProvider>);
+            expect(runButtonsOfCodeCell()).toHaveLength(1);
+        });
+
+        test("an Others RM row shows no Run action", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive={false} rowOverrides={{ is_others: true }} /></QueryClientProvider>);
+            expect(screen.getByText("RM-001")).toBeTruthy();
+            expect(runButtonsOfCodeCell()).toHaveLength(0);
+        });
+
+        test("a row without is_others behaves as a regular RM row", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive={false} /></QueryClientProvider>);
+            expect(runButtonsOfCodeCell()).toHaveLength(1);
+        });
+
+        test("a regular RM row shows no Run action while FG Forecast is active", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive /></QueryClientProvider>);
+            expect(runButtonsOfCodeCell()).toHaveLength(0);
+        });
+    });
+
     test("renders the RM code and name", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
