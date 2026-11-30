@@ -210,7 +210,21 @@ Needs S2. Split from S2 by the user, 2026-11-29.
 
 Done on `feature/item-purchase-csv` ([plan](../../plans/2026-11-29-item-purchase-csv.md), [module docs](purchase-csv/README.md)); also "exactly one preferred supplier row" (S2B BR9).
 
-### S3 — RM Recommendation reads items (migrate)
+### S3a — Item recipe (BOM) · `feature/item-recipe`
+
+Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, `fg_issuances`, `rm_stocks`, `purchase_order_items.rm_id`, and `raw_materials`. Items have no recipe and no stock. The user chose recipe first (S3a). Stock gets its own slice later. Requirements: [recipe/README.md](recipe/README.md) (discovery, round 1 open).
+
+- [ ] A new recipe on items in the `item` module: an FG item has lines of component items with a quantity and the flag `use_size_calc`. It sits beside the current recipe (`forecast/recipe`, tables `fg_recipes`, `fg_recipe_items`).
+- [ ] Reuse the logic of `forecast/recipe`: validation, `use_size_calc`, the editor screen, CSV import, export.
+- [ ] The current data moves by CSV (export the current recipes, import into item recipes) with the SKU as the key. Same pattern as S1b.
+- [ ] The current recipe and all its readers stay unchanged: forecast, forecast RM, forecast discontinue, inventory FG, inventory shared, prodev projection, recommendation, and work order.
+- [ ] Non-goal: change only the route of `forecast/recipe` to items. The FKs point to `finish_goods` and `raw_materials`, and 19 non-test files in 5 modules read them.
+- [ ] Out of scope: item stock, RM Recommendation on items (S3b), PO and QC on items (S4).
+- [ ] Open at discovery: component types (FG items as components, the 77 own-item pair lines, the 5 `KEM-GIF` lines), import header names, item delete and retention with recipes, `NEW_LAUNCHING` FG items, a recipe step in the item FG Builder.
+
+### S3b — RM Recommendation reads items (migrate)
+
+Was S3 until 2026-11-30. Needs S3a (item recipe) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.
 
 The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
 
@@ -241,7 +255,7 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 
 ### S5 — Pair removal (contract of the pair)
 
-Needs S2, S3, S4 on `main`.
+Needs S2, S3b, S4 on `main`.
 
 - [ ] Move the history rows of every paired RM to its FG item: stock, `stock_movements`, issuances, PO lines,
   QC lots, transfer lines, opname lines, work orders, planning notes, sign-off content.
@@ -274,7 +288,8 @@ Needs S2, S3, S4 on `main`.
 
 ### S8 — Forecast FG core (migrate)
 
-- [ ] `Forecast`, `FinishGoodForecastParam` (with `ForecastGroup` members), `FGSafetyStock`, `FGRecipe`, `FGRecipeItem`,
+- [ ] Forecast FG reads the item recipe of S3a (from 2026-11-30). `FGRecipe` and `FGRecipeItem` get no `item_id`: the item recipe replaces them. Rewrite this slice at its own discovery.
+- [ ] `Forecast`, `FinishGoodForecastParam` (with `ForecastGroup` members), `FGSafetyStock`,
   `DiscontinueAnchor` (`fg_id`, `anchor_rm_id`) → `item_id`.
 - [ ] `forecast/internal`, `forecast/run` (queue), `forecast/forecast.service.ts` (`fg_code`), `forecast/recipe`
   (also `recipe/import`), `forecast/discontinue` (also its sign-off), `forecast/settings`, `forecast/sales-analytics`.
@@ -313,7 +328,7 @@ Needs S2, S3, S4 on `main`.
 ## 7. Dependencies
 
 ```
-S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3 ─┐   (S2 ─► S2B)
+S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3b ┐   (S2 ─► S2B; S1 ─► S3a ─► S3b, S3a ─► S8)
             │      │     └► S4 ──┼─► S5 ─► S12
             ├► S6 ─┼─────────────┤
 S0.2 ───────┼► S7 ─┼─────────────┤
@@ -324,7 +339,7 @@ S0.1 ───────┴──────── S11 ───────�
 
 S1b comes before every issuance reader: S3, S8, S9, S11. After S1b, the slices S6–S11 touch separate
 module folders. Two of them can run at the same time, each in its own worktree and test slot.
-S3 and S4 both need S2. S5 needs S2, S3, and S4.
+S3b and S4 both need S2. S3b also needs S3a and item stock. S8 reads the item recipe of S3a. S5 needs S2, S3b, and S4.
 
 ## 8. Open decisions
 
