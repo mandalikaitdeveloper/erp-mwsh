@@ -13,8 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { formatForecastModelName } from "@/features/forecast/model-label";
 import { ApiClientError } from "@/lib/api";
+import { formatPercent, formatQuantity } from "@/lib/utils";
+import { MODEL_DECISION_REASON_LABELS } from "../model-history.labels";
 import { useForecastRmModelHistory } from "../use.rm";
-import type { ForecastModelDecisionReasonDTO } from "@erp/shared/enums";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ResponseRmModelHistoryItemDTO } from "@erp/shared/forecast/rm/rm-model-history.schema";
 
@@ -23,42 +24,32 @@ export type ModelHistoryTarget = Pick<ResponseForecastRmDTO, "rm_slug" | "rm_cod
 const NONE = "–";
 const SKELETON_ROWS = 3;
 
-const REASON_LABELS: Record<ForecastModelDecisionReasonDTO, string> = {
-    NEW: "RM baru, belum ada model periode lalu",
-    THRESHOLD: "MAPE model lama di atas ambang",
-    MARGIN: "Selisih MAPE melewati margin",
-    KEPT: "Model lama dipertahankan",
-    NO_MAPE: "MAPE tidak dapat dihitung",
-    MARGIN_OFF: "Margin 0, model MAPE terendah",
-    MANUAL: "Model dipilih manual",
-};
-
-const percentFormatter = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const marginFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
-
-const formatPercent = (value: number): string => `${percentFormatter.format(value)}%`;
-
 const modelName = (model: string): string => formatForecastModelName(model) ?? model;
 
-function ModelWithMape({ model, mape }: { model: string | null; mape: number | null }) {
+type ModelWithMapeProps = { model: string | null; mape: number | null };
+
+function ModelWithMape({ model, mape }: ModelWithMapeProps) {
     if (model === null) return <>{NONE}</>;
     return (
-        <>
-            {modelName(model)} <span className="font-mono tabular-nums">{mape === null ? NONE : formatPercent(mape)}</span>
-        </>
+        <div className="flex items-baseline justify-between gap-3">
+            <span>{modelName(model)}</span>
+            <span className="text-right font-mono tabular-nums">{formatPercent(mape)}</span>
+        </div>
     );
 }
 
-function DecisionRow({ item }: { item: ResponseRmModelHistoryItemDTO }) {
+type DecisionRowProps = { item: ResponseRmModelHistoryItemDTO };
+
+function DecisionRow({ item }: DecisionRowProps) {
     return (
         <TableRow>
             <TableCell className="whitespace-nowrap font-semibold">{formatForecastPeriod(item.month, item.year)}</TableCell>
             <TableCell><ModelWithMape model={item.previous_model} mape={item.previous_mape} /></TableCell>
             <TableCell><ModelWithMape model={item.best_model} mape={item.best_mape} /></TableCell>
             <TableCell className="font-semibold"><ModelWithMape model={item.chosen_model} mape={item.chosen_mape} /></TableCell>
-            <TableCell>{REASON_LABELS[item.reason]}</TableCell>
-            <TableCell className="text-right font-mono tabular-nums">{marginFormatter.format(item.margin_used)}</TableCell>
-            <TableCell className="text-right font-mono tabular-nums">{item.threshold_used === null ? NONE : formatPercent(item.threshold_used)}</TableCell>
+            <TableCell>{MODEL_DECISION_REASON_LABELS[item.reason]}</TableCell>
+            <TableCell className="text-right font-mono tabular-nums">{formatQuantity(item.margin_used, 2)}</TableCell>
+            <TableCell className="text-right font-mono tabular-nums">{formatPercent(item.threshold_used)}</TableCell>
         </TableRow>
     );
 }
@@ -73,13 +64,12 @@ function LoadingRows() {
     );
 }
 
-export function ModelHistoryDialog({
-    row,
-    onOpenChange,
-}: {
+type ModelHistoryDialogProps = {
     row: ModelHistoryTarget | null;
     onOpenChange: (open: boolean) => void;
-}) {
+};
+
+export function ModelHistoryDialog({ row, onOpenChange }: ModelHistoryDialogProps) {
     const query = useForecastRmModelHistory(row?.rm_slug ?? "", row !== null);
     if (!row) return null;
 
@@ -92,7 +82,7 @@ export function ModelHistoryDialog({
             <DialogContent className="max-w-5xl">
                 <DialogHeader>
                     <DialogTitle>Riwayat Model · {row.rm_name}{code}</DialogTitle>
-                    <DialogDescription>Model yang dipakai Forecast RM Auto per periode, terbaru di atas.</DialogDescription>
+                    <DialogDescription>Model yang dipakai Forecast RM per periode, dipilih Auto atau manual.</DialogDescription>
                 </DialogHeader>
                 {query.isError ? (
                     <Alert variant="destructive">
