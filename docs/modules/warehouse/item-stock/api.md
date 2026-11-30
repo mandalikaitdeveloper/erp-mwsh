@@ -35,7 +35,7 @@ Warehouse access scope (ADR 0008).
 | POST | `/fg/reject` | Reject: GOOD → REJECT with a condition document (BR15) | `fg:reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 422, 429 | planned (S7b) |
 | GET | `/fg/reject/:slug` | One document with its balance change, links, and attachments (BR37) | `fg:read` and `fg:reject` | 200 | 401, 403, 404 | planned (S7b) |
 | POST | `/fg/reject/:slug/reverse` | Reverse a document once (BR15) | `fg:reverse-reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 422, 429 | planned (S7b) |
-| POST | `/fg/reject/:slug/attachments` | Add a file to a document (multipart, one file, 50 MiB) | `fg:reject` | 201 | 400, 401, 403, 404, 413, 422 | planned (S7b) |
+| POST | `/fg/reject/:slug/attachments` | Add a file to a document (multipart: `file`, `title`, `idempotency_key`; one file, 50 MiB) | `fg:reject` | 201 | 400, 401, 403, 404, 413, 422 | planned (S7b) |
 | GET | `/fg/reject/:slug/attachments/:attachment_slug/download` | Download a file | `fg:read` and `fg:reject` | 200 | 401, 403, 404 | planned (S7b) |
 | GET | `/{T}/import/template` | CSV template: header `SKU,QTY`, one row per live item of the type (BR41) | `write` | 200 `text/csv` | 401, 403 | planned (S7d) |
 | POST | `/{T}/import/preview` | Upload a CSV and a Warehouse; classify every row; keep the result in Redis (BR42, BR43, BR46) | `write` | 200 | 400, 401, 403, 404, 413, 422, 429 | planned (S7d) |
@@ -86,8 +86,10 @@ and its tests do not change (AC23). The old route has no web consumer after S7a;
 - **Import preview.** `multipart/form-data` with the fields `location_slug` and `file`. The body limit is 5 MiB plus the
   multipart overhead, checked before parsing (413, `PayloadTooLargeError`). The header must be exactly `SKU,QTY` (upper
   case, two columns, 400 with the extra column name otherwise). More than 10,000 data rows answer 413.
-- **Import execute.** `{ import_id }`. The `idempotency_key` of the import is the `import_id` itself (a UUID that the
-  preview made): the first execute creates the status with `SET NX`, and every repeat finds it (S11).
+- **Import execute.** `{ import_id }`. The body has no `idempotency_key`. The execute of one import is idempotent by its
+  `import_id` (a UUID that the preview made): the first execute creates the status with `SET NX` and adds the job with
+  `jobId = import_id`, and every repeat finds the status and returns it (S11, J03). The execute stores nothing in the movement
+  table. The per-row keys are separate (Behavior rules → Idempotency).
 
 ## Response shapes (names only)
 
@@ -114,8 +116,11 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
   controller calls the service, then `logActivity` (BR23), then `sendSuccess`.
 - **Idempotency (S11, BR9).** Adjust stores `(idempotency_scope, idempotency_key, request_hash)` on its movement, with
   the scope `ITEM_STOCK_ADJUST:<actor id>`. Reject and reverse store them on the condition document, with the scopes
-  `ITEM_STOCK_REJECT:<actor id>` and `ITEM_STOCK_REVERSE:<actor id>`. Import stores them on each movement, with the scope
-  `ITEM_STOCK_IMPORT` and a key derived from `import_id` and `item_id` (UUIDv5). The replay lookup runs before the
+  `ITEM_STOCK_REJECT:<actor id>` and `ITEM_STOCK_REVERSE:<actor id>`. Import stores them on each row movement: scope
+  `ITEM_STOCK_IMPORT`, key `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)` (RFC 4122, SHA-1, written
+  as a canonical lower-case UUID into the `uuid` column), and the `request_hash` of `(item_id, qty)`. The execute of the
+  import as a whole has no stored key: it is idempotent by `import_id` (Import execute above). Attachment upload stores
+  `(document_id, idempotency_key, request_hash)` on its row (Attachments below). The replay lookup runs before the
   month, version, and balance checks. The same key and payload answer the first result with 200 and `replayed: true`.
   The same key with another payload answers 409 `IDEMPOTENCY_CONFLICT`. A concurrent identical request that loses the
   unique key returns the winner (as `reject.service.ts` `resolveConcurrent`).
@@ -125,7 +130,12 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
   The reversal posts the opposite movements at the current month and may fail with `STOCK_INSUFFICIENT` when the
   REJECT balance fell (as the old reversal). The document number is allocated before the transaction, only after a
   read-only pre-check passes (no number burned by a request that cannot post).
-- **Attachments.** The upload follows `lib/document-file.ts` (type sniffing, 50 MiB, `DOCUMENT_FILE_TOO_LARGE`), stores
+- **Attachments.** The multipart fields are `file`, `title` (1–120, trimmed), and `idempotency_key` (UUID, S11). The row stores
+  `idempotency_key` and `request_hash`, with the unique key `(document_id, idempotency_key)`. `request_hash` covers `title`,
+  the original file name, the MIME type, the size in bytes, and the SHA-256 of the content (as the old attachment). The same key
+  and hash answer 200 with the first attachment and `replayed: true`, without a second S3 upload. The same key with another hash
+  answers 409 `IDEMPOTENCY_CONFLICT`. A concurrent identical upload that loses the unique key returns the winner and deletes
+  its own S3 object. The upload follows `lib/document-file.ts` (type sniffing, 50 MiB, `DOCUMENT_FILE_TOO_LARGE`), stores
   the file in S3 and the row in Postgres, and compensates (deletes the object) when the row insert fails. There is no
   delete route (BR37).
 - **Reports (BR36).** The service counts the rows first and answers 400 above `REPORT_MAX_ROWS` (50,000) with

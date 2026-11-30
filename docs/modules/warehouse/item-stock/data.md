@@ -49,6 +49,7 @@ erDiagram
         uuid condition_document_id FK
         string idempotency_scope
         uuid idempotency_key
+        string request_hash
     }
     ITEM_STOCK_CONDITION_DOCUMENT {
         uuid id PK
@@ -85,7 +86,7 @@ ones carry `updated_at`.
 | `ItemStockBalance` (`item_stock_balances`) | One balance per item, Warehouse, condition, and month (BR1, BR7). `qty Decimal(18,2)` | `@@unique([item_id, warehouse_id, stock_condition, period_month])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` → `warehouses(id)` Restrict (BR19) | `@@index([period_month, item_id])` (list and Ringkasan by month); `@@index([warehouse_id, period_month])` (the Detail Gudang tab, the import check) | planned (S7a) |
 | `ItemStockMovement` (`item_stock_movements`) | One row per posting entry: type, qty, qty before and after, reason, actor (BR4) | FK as the balance, plus `condition_document_id` → `item_stock_condition_documents(id)` Restrict. `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`. `@@unique([idempotency_scope, idempotency_key])` (a null key repeats) | `@@index([item_id, created_at])`; `@@index([warehouse_id, created_at])`; `@@index([condition_document_id])`; `@@index([created_at])` | planned (S7a) |
 | `ItemStockConditionDocument` (`item_stock_condition_documents`) | The FG reject document and its reversal (BR15, BR37) | `slug` unique, `document_number` unique, `posting_group_id` unique, `reversal_of_id` unique (self FK Restrict), `@@unique([idempotency_scope, idempotency_key])`. FK `(item_id, item_type)` → `items(id, type)` Restrict, FK `warehouse_id` Restrict | `@@index([item_id])`; `@@index([warehouse_id, created_at])`; `@@index([status, created_at])`; `@@index([created_at])` | planned (S7b) |
-| `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | A file on a reject document (BR37). Never deleted | `slug` unique, `file_key` unique, `@@unique([document_id, idempotency_key])`. FK `document_id` Restrict | `@@index([document_id, created_at])` | planned (S7b) |
+| `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | A file on a reject document (BR37). Never deleted | `slug` unique, `file_key` unique, `@@unique([document_id, idempotency_key])` (`idempotency_key` and `request_hash` are `NOT NULL`). FK `document_id` Restrict | `@@index([document_id, created_at])` | planned (S7b) |
 
 Columns that are not obvious:
 - `item_type ItemType` is a copy of `items.type`. It exists only for the composite foreign key. The key
@@ -99,6 +100,8 @@ Columns that are not obvious:
 - `ItemStockConditionDocument` has no `entity_type`, `entity_id`, `location_type`, or `location_id`: the item
   and the Warehouse are foreign keys. It has no `source_type` or `source_id`: S4 adds them when QC writes
   condition documents.
+- `ItemStockMovement.idempotency_key` of an import row is `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)`, a canonical lower-case UUID string in the `uuid` column, with `idempotency_scope = ITEM_STOCK_IMPORT`. The execute of an import as a whole has no stored key (`flow.md` → Import).
+- `ItemStockDocumentAttachment.idempotency_key` (`uuid`) and `request_hash` (`VarChar(64)`) come from the upload request; `request_hash` covers the title, the original file name, the MIME type, the size in bytes, and the SHA-256 of the content (`api.md` → Behavior rules).
 - `ItemStockDocumentAttachment` has no tombstone, delete, or purge columns: item stock has no attachment
   delete route (BR37). Its S3 key is `item-stock/reject/<document slug>/<attachment slug>.<ext>`.
 
@@ -129,7 +132,7 @@ One row per new model (`backend-database/references/schema-design.md` §1).
 | `ItemStockBalance` (`item_stock_balances`) | `id`; and the key `(item_id, warehouse_id, stock_condition, period_month)` | `qty` depends on the whole key. `item_type` depends on `item_id` alone; it is a stored copy that the composite foreign key pins to `items.type` (reason: the CHECK for FG whole numbers needs the type in the row, and a subquery CHECK is not allowed) | 3NF with one pinned copy |
 | `ItemStockMovement` (`item_stock_movements`) | `id`; and the key `(posting_group_id, item_id, warehouse_id, stock_condition)` | `qty_before` and `qty_after` are stored derived values: they are the audit trail of one posting and cannot be rebuilt after a later change. A CHECK ties them to `qty` and `movement_type`. `item_type` as above | 3NF with named derived values |
 | `ItemStockConditionDocument` (`item_stock_condition_documents`) | `id`, `slug`, `document_number`, `posting_group_id`, `reversal_of_id` | each column depends on the document. `status` and `version` change on reversal; they are state, not derived. `item_type` as above | BCNF apart from the pinned copy |
-| `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | `id`, `slug`, `file_key`, `(document_id, idempotency_key)` | each column depends on the attachment | BCNF |
+| `ItemStockDocumentAttachment` (`item_stock_document_attachments`) | `id`, `slug`, `file_key`, `(document_id, idempotency_key)` | each column depends on the attachment; `request_hash` is a stored derived value (title, file name, MIME type, size, content SHA-256): it detects a retry with another payload and cannot be rebuilt after the upload | BCNF with one named derived value |
 
 No month row for the same key exists twice. The month rows are the exact-month rule (BR7); a
 month row is an input of the read, not a duplicate of another row (BR6 describes how a month opens).
@@ -180,7 +183,8 @@ rows, so no flag column scopes a rule (L223).
    no S7a, S7b, or S7d code writes it. S7c may widen the CHECK in its own migration.
 6. **Idempotency, all or none** (BR9, BR44, S11): `item_stock_movements_idempotency_check CHECK ((idempotency_scope IS NULL) = (idempotency_key IS NULL) AND (idempotency_key IS NULL) = (request_hash IS NULL))`
    and the unique key `(idempotency_scope, idempotency_key)`. The condition document has the same unique key with
-   all three columns `NOT NULL`.
+   all three columns `NOT NULL`. The attachment has `@@unique([document_id, idempotency_key])` with `idempotency_key` and
+   `request_hash` `NOT NULL`, so it needs no all-or-none CHECK.
 7. **One entry per posting group and key** (BR44): `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`.
    A retry of an import chunk cannot write a second entry for one item, even if the movement key were lost.
 8. **Reject document shape** (BR15, BR37):

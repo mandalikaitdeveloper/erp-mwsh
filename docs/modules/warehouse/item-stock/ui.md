@@ -46,7 +46,7 @@ Roles: warehouse staff enter by the second flow. Inventory users enter by the fi
 |---|---|---|---|---|
 | `/warehouse/item-stock/fg` (tab Daftar, Ringkasan) | FG item stock, per Warehouse | `warehouse:item-stock:fg:read` | CSV, Print PDF (read); Adjust Stok (`…:fg:write`); Reject Stok (`…:fg:reject`); Riwayat Reject (read and reject) | planned (S7a, reject S7b) |
 | `/warehouse/item-stock/rm` (tab Daftar, Ringkasan) | RM item stock, per Warehouse | `warehouse:item-stock:rm:read` | CSV, Print PDF (read); Adjust (`…:rm:write`) | planned (S7a) |
-| `/warehouse/item-stock/fg/import`, `/warehouse/item-stock/rm/import` | Import "Saldo Awal" of one item type into one Warehouse (wizard page) | `warehouse:item-stock:{fg,rm}:write` (every step; the preview of the item import needs only read, ASSUMPTION A15) | Jalankan Import (`…:write`) | planned (S7d) |
+| `/warehouse/item-stock/fg/import`, `/warehouse/item-stock/rm/import` | Import "Saldo Awal" of one item type into one Warehouse (wizard page) | `warehouse:item-stock:{fg,rm}:write` (every step, the preview reload included, README BR47) | Jalankan Import (`…:write`) | planned (S7d) |
 | `/warehouse/item-stock/fg/reject` | Riwayat Reject, list of reject documents | `warehouse:item-stock:fg:read` and `…:fg:reject` | open a document (same keys) | planned (S7b) |
 | `/warehouse/item-stock/fg/reject/$slug` | One reject document | `warehouse:item-stock:fg:read` and `…:fg:reject` | download attachment (same keys); Balik Dokumen (`…:fg:reverse-reject`) | planned (S7b) |
 | `/warehouse/$slug` (existing), tab "Stok" | Stock of one Warehouse, both item types | `warehouse:stock:read` | none (read only) | planned (S7a) |
@@ -175,7 +175,7 @@ Batal @muted | Simpan @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Fields | `item_id` (read only), `location_slug`, `occurred_on`, `qty`, `reason`, `notes`, attachment | enter | `warehouse:item-stock:fg:reject` | AC17 |
-| "Simpan" | the fields and `idempotency_key` | save → `POST /api/app/warehouse/item-stock/fg/reject`; then the attachment → `POST /api/app/warehouse/item-stock/fg/reject/:slug/attachments` | `…:fg:reject` | AC17, AC57 |
+| "Simpan" | the fields and `idempotency_key` | save → `POST /api/app/warehouse/item-stock/fg/reject`; then the attachment (`file`, `title` = the file name cut to 120 characters, and its own `idempotency_key`) → `POST /api/app/warehouse/item-stock/fg/reject/:slug/attachments` | `…:fg:reject` | AC17, AC57 |
 
 ### Riwayat Reject `/warehouse/item-stock/fg/reject` (S7b)
 
