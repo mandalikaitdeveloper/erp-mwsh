@@ -1,0 +1,200 @@
+# Issuance mode: RM Issuance and RM usage follow FG Forecast
+
+Status: planned ([2026-11-30-issuance-forecast-eligibility](../../plans/2026-11-30-issuance-forecast-eligibility.md))
+Owner modules: backend `apps/api/src/modules/application/inventory/issuance/`, `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/modules/application/me/`; contract `packages/shared/src/forecast/rm/`, `packages/shared/src/me/`; frontend `apps/web/src/features/inventory/issuance/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/features/rbac/role/`, `apps/web/src/components/layout/`
+Base path: `/api/app/inventory/issuance/rm`, `/api/app/forecast/rm`, `/api/app/me`
+Plans: [2026-11-30-issuance-forecast-eligibility](../../plans/2026-11-30-issuance-forecast-eligibility.md)
+
+## Purpose
+
+The Forecast setting `fg_forecast_active` selects how ERP plans RM. When FG Forecast is
+inactive, planners record RM Issuance for every RM, and the RM forecast reads that issuance plus
+the FG issuance through the BOM. When FG Forecast is active, every RM plans through FG and the
+BOM, and RM Issuance is off.
+
+## Problem and impact
+
+- Problem: RM Issuance accepts only RM with `is_others = true`. In one deployment the RM master
+  has 81 RM and RM Issuance shows 42. 32 imported packaging RM with `is_others = false` are hidden,
+  with 559 issuance entries (2025-01 to 2026-10). Even when visible, the RM forecast never reads
+  direct RM issuance of a regular RM: it reads only FG issuance through the BOM.
+- Who: PPIC planners and warehouse staff who record RM Issuance; planners who read Forecast RM
+  and the Recommendation.
+- Outcome: with FG Forecast inactive, every non-deleted RM accepts issuance, and the RM forecast
+  uses that issuance. With FG Forecast active, RM Issuance is off and RM plans only through FG.
+- Success signal: with FG Forecast inactive, the 32 packaging RM show in RM Issuance, accept
+  input, and their usage history in Forecast RM equals RM Issuance plus BOM per month.
+- Non-goals: no change to `is_others` values; no reimport of the 559 entries; no automatic
+  forecast recalculation; no change to FG forecast rules; no organization boundary (S09).
+- Affected data: `forecast_settings.fg_forecast_active` (read only), `rm_issuances`,
+  `fg_issuances`, `fg_recipe_items` (read), `rm_forecasts`, `rm_safety_stocks` (written only by a
+  user-run RM run).
+
+## Codebase findings
+
+- Exists: `fg_forecast_active` defaults to `true` in the schema (`apps/api/prisma/schema.prisma:596`)
+  and in every backend fallback; `rm-forecast.mapper.utils.ts:63` has a parameter default `false`
+  that no caller uses. Settings save writes only the row and a history row
+  (`forecast/settings/settings.service.ts:187-258`).
+- Affected (eligibility): `ELIGIBLE_WHERE` with `rm.is_others = TRUE`
+  (`inventory/issuance/rm/issuance.service.ts:109`, used at `:181`, `:221`); save gate `:264`, `:306`;
+  import preview `rm/import/import.service.ts:61`; worker `rm/import/queue/issuance-import.worker.ts:41`;
+  web picker `isOthers` (`apps/web/src/features/inventory/issuance/rm/components/form/bulk-save-dialog.tsx:142`,
+  `lock-dialog.tsx:88`, `apps/web/src/features/inventory/rm/components/rm-picker.tsx:72-77`), which
+  also needs `inventory:rm:read`. Origin: commit `d707eb511` re-pointed the old `is_can_forecast` gate.
+- Affected (usage source): run `forecast/rm/internal/rm-forecast.run.shared.ts:576-583`; list and
+  detail `rm-forecast.read.shared.ts:257-268`, `:528`, `:747`; safety average `fetchRmAvgSales`
+  (`:281`); default order `rm-planning.scope.shared.ts:145-171`. All split by `is_others`.
+- Affected (active mode): `rm-forecast.read.shared.ts:660` reads RM issuance for Others RM;
+  the planning scope keeps Others RM (`rm-planning.scope.shared.ts:264`).
+- Exists, unchanged: the M-1 period rule (`inventory/issuance/internal/issuance-period.shared.ts:8`,
+  web `max={latestClosedPeriod()}`); the RM run never overwrites FINALIZED rows
+  (`rm-forecast.run.shared.ts:492`); the RM run skips an RM with anchor usage 0 (`:126-131`).
+- Exists: no forecast, BOM, or safety query filters on channel. All channels sum, `ALL` included.
+- Exists: FG Issuance has no `is_others` rule. The FG picker sends no status filter
+  (`apps/web/src/features/inventory/issuance/fg/components/form/fg-picker.tsx:31-33`), so it offers
+  PENDING FG that the save rejects (`inventory/issuance/fg/issuance.service.ts:295-296`).
+- Exists: the sidebar reads settings only with `forecast:rm:read`, fallback active
+  (`apps/web/src/components/layout/use.navigation.ts:16-17`). `GET /forecast/settings` needs
+  `forecast:read` or `forecast:rm:read` (`forecast/settings/settings.route.ts:39`).
+- Exists: RM Issuance permission keys `inventory:rm-issuance:{read,write,lock,export,import}`
+  (`packages/shared/src/rbac/permissions.ts:72-76`); role editor `apps/web/src/features/rbac/role/use.permission-editor.ts`.
+- Exists: `GET /me` returns account and profile (`me/me.service.ts:140-162`).
+- Rows path (L260): RM Issuance rows come only from RM Issuance save and import. The 559 rows
+  exist on RM that the gate now hides; no screen can show them today.
+- Practice: a planning mode switch changes which records drive demand; data recorded under the
+  other mode stays stored and auditable (S02 audit, `docs/product-context.md`).
+- Recommendation: one eligibility function and one usage-source function, each used by every
+  read and write path; the mode flag reaches the web through `/me`.
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Warehouse staff, PPIC | Read RM Issuance (both modes, API) | `inventory:rm-issuance:read` | all | implemented |
+| Warehouse staff, PPIC | Save, lock, import RM Issuance (inactive mode only) | `inventory:rm-issuance:write`, `:lock`, `:import` | all | planned |
+| Forecast admin | Change FG Forecast active | `forecast:settings` | all | implemented |
+| Any logged-in user | Read the RM Issuance mode flag through `/me` | none (self-service) | own session | planned |
+
+## Scope
+
+In scope:
+- RM Issuance eligibility by mode (lists, rekap, exports, reports, save, lock, import, worker).
+- RM Issuance off in active mode: backend write rejection, hidden menu, info page, hidden keys in the role editor.
+- RM usage source in both modes (run, history column, hover, safety average, default order).
+- FG picker excludes PENDING.
+
+Out of scope:
+- Recalculation of stored forecasts (the user runs it; Rollout note in the plan).
+- FG forecast rules, FG Others, channel model changes.
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | With FG Forecast inactive, RM Issuance list, rekap, export, and report include every non-deleted RM; `is_others` has no effect. | User D3, 2026-11-30 | service | planned |
+| BR2 | With FG Forecast inactive, RM Issuance save, lock, unlock, and import accept every non-deleted RM. Permissions, the M-1 period rule, row locks, and active channels still apply. | User D3, task brief | service, worker | planned |
+| BR3 | With FG Forecast active, RM Issuance save, lock, unlock, import preview, import execute, and the import worker reject the request with 409 `RM_ISSUANCE_DISABLED` and write nothing. Reads stay allowed. | User D3b, Q4 | service, worker | planned |
+| BR4 | With FG Forecast active, the web hides the RM Issuance menu, shows an info page without actions on its URLs, and hides the RM Issuance keys in the role editor. Stored grants stay. | User D3, Q5b, Q6 | web | planned |
+| BR5 | `/me` returns `rm_issuance_enabled`, which is true only when FG Forecast is inactive. A missing settings row counts as active. | User Q5a; schema default | service | planned |
+| BR6 | FG Issuance never filters by `is_others`. The FG picker offers only non-deleted FG that are not PENDING, as the save does. | User D5; `fg/issuance.service.ts:295` | web, service | planned |
+| BR7 | FG and RM Issuance accept only closed periods (up to M-1), also for the RM that BR1 adds. | User D2; `issuance-period.shared.ts:8` | service, web | implemented |
+| BR8 | With FG Forecast inactive, the usage of an RM in a month is its RM Issuance of every channel plus the FG Issuance of every channel exploded through the BOM. No channel is special. | User D1, D2 | service | planned |
+| BR9 | With FG Forecast inactive, the RM run, the Riwayat Pemakaian column, the safety window average, and the default demand order all use the BR8 usage. | User D1, Q3 | service | planned |
+| BR10 | Forecast RM shows one total per month in Riwayat Pemakaian; a hover shows the RM Issuance part and the BOM part. Print and CSV show the total only. | User D1, Q2 | web, contract | planned |
+| BR11 | With FG Forecast active, every RM plans through FG and the BOM, and no path reads RM Issuance. An Others RM outside every BOM-eligible recipe and valid anchor group is not in the Recommendation list or the RM run. | User D3c, Q1 | service | planned |
+| BR12 | A settings save changes no issuance row and no stored forecast. Stored forecasts change only on the next RM run, which never overwrites FINALIZED rows. | `settings.service.ts:187-258`; `rm-forecast.run.shared.ts:492`; user D4 | service | implemented |
+| BR13 | An RM with BR8 usage 0 in the anchor month is skipped with `NO_ANCHOR_ISSUANCE`. No other source fills missing history. | Task brief; `rm-forecast.run.shared.ts:126-131` | service | implemented |
+
+## Acceptance criteria
+
+Common data: FG Forecast inactive unless stated; today 2026-11-30 (latest closed period 2026-10);
+RM `PKG-BOX-50` with `is_others = false`, in the recipe of FG `FG-A` (1 box per unit,
+`use_size_calc = false`); RM `OTH-TAPE` with `is_others = true`, in no recipe.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given `PKG-BOX-50` with 120 issued on channel `ALL` in 2026-10, when the user opens RM Issuance for 2026-04 to 2026-10, then `PKG-BOX-50` shows with total 120 | `/inventory/issuance/rm` | service test |
+| AC2 | BR1 | Given a deleted RM with issuance rows, when the user opens RM Issuance, then the RM is not listed | `/inventory/issuance/rm` | service test |
+| AC3 | BR2 | Given `PKG-BOX-50`, when the user saves 300 on `OFFLINE` for 2026-10, then the save succeeds and the rekap of 2026-10 shows 300 | `/inventory/issuance/rm` | route test |
+| AC4 | BR2 | Given a CSV with the barcode of `PKG-BOX-50` and QTY 50, when the user imports it for 2026-09 on `ALL`, then the preview marks the row valid and the worker writes 50 | `/inventory/issuance/rm/import` | import service + worker test |
+| AC5 | BR2, BR7 | Given `PKG-BOX-50`, when the user saves for 2026-11, then the API answers 400 `PERIOD_NOT_CLOSED` | `/inventory/issuance/rm` | route test |
+| AC6 | BR2 | Given a locked row of `PKG-BOX-50` in 2026-10 on `OFFLINE`, when the user saves 10 on `OFFLINE`, then the API answers 409 `ISSUANCE_LOCKED` | `/inventory/issuance/rm` | route test |
+| AC7 | BR2 | Given a token without `inventory:rm-issuance:write`, when it saves for `PKG-BOX-50`, then the API answers 403 | - | route test |
+| AC8 | BR3 | Given FG Forecast active, when a client saves, locks, unlocks, previews an import, or executes an import for any RM, then each answers 409 `RM_ISSUANCE_DISABLED` and no row changes | - | route test |
+| AC9 | BR3 | Given FG Forecast active, when a client reads the RM Issuance list, then the API answers 200 with every non-deleted RM | - | route test |
+| AC10 | BR3 | Given an import job queued while inactive, when FG Forecast turns active before the worker runs, then the job fails with `RM_ISSUANCE_DISABLED` and writes no row | - | worker test |
+| AC11 | BR4, BR5 | Given FG Forecast active, when a user with `inventory:rm-issuance:read` opens the app, then the sidebar has no RM Issuance item | sidebar | logic test |
+| AC12 | BR4 | Given FG Forecast active, when the user opens `/inventory/issuance/rm`, then the page shows "RM Issuance nonaktif karena FG Forecast aktif" with no table and no button | `/inventory/issuance/rm` | UI test |
+| AC13 | BR4 | Given FG Forecast active and a role that holds `inventory:rm-issuance:write`, when the admin opens the role editor, then no RM Issuance key shows; after FG Forecast turns inactive, the key shows as granted | role editor | UI test |
+| AC14 | BR5 | Given FG Forecast inactive, when a user without any forecast permission calls `GET /me`, then `rm_issuance_enabled` is true; with no settings row it is false | - | route test |
+| AC15 | BR6 | Given a PENDING FG and an ACTIVE FG, when the user searches the FG picker, then only the ACTIVE FG shows | FG Issuance dialog | logic test |
+| AC16 | BR6 | Given an FG with `is_others = true` and status ACTIVE, when the user saves FG Issuance for it in either mode, then the save succeeds | `/inventory/issuance/fg` | route test |
+| AC17 | BR8 | Given `PKG-BOX-50` with RM Issuance 2026-10 of 100 on `ALL` and 200 on `OFFLINE`, and `FG-A` FG Issuance 2026-10 of 700, when the planner reads Forecast RM for 2026-11, then the 2026-10 usage is 1,000 | `/forecast/rm` | service test |
+| AC18 | BR10 | Given AC17, when the planner hovers the 2026-10 cell, then it shows "RM Issuance 300" and "BOM 700"; the CSV cell shows 1,000 | `/forecast/rm` | UI test, report test |
+| AC19 | BR9 | Given RM Issuance of `PKG-BOX-50` for 2025-09..2026-10 = 0,0,0,0,900,950,1000,980,1020,1100,1050,1080,1120,1150 and BOM usage = 500,520,540,560,600,610,620,640,650,660,670,690,700,720, when the RM run starts 2026-11 with AUTO, then the run uses the sums (500 .. 1,870) and stores M1 = 1,901 (THETA) | `/forecast/rm` | service test |
+| AC20 | BR9 | Given Window Safety Stock 4 and BR8 usage 2026-07..2026-10 = 1,000, 1,000, 1,200, 800 of a regular RM, when the planner opens Forecast RM for 2026-11, then its Safety Stock is 1,000 | `/forecast/rm` | service test |
+| AC21 | BR8 | Given `OTH-TAPE` with RM Issuance 2026-10 of 40 and no recipe, when the planner reads Forecast RM, then its 2026-10 usage is 40 | `/forecast/rm` | service test |
+| AC22 | BR11 | Given FG Forecast active and AC17 data, when the planner reads Forecast RM, then the 2026-10 usage of `PKG-BOX-50` is 700 (BOM only) | `/forecast/rm` | service test |
+| AC23 | BR11 | Given FG Forecast active, when the planner opens the Recommendation list or runs RM, then `OTH-TAPE` is not listed and not run | `/forecast/rm` | service test |
+| AC24 | BR12 | Given AC1 data and a stored RM forecast, when the admin turns FG Forecast active and then inactive, then the issuance rows and the stored forecast keep their values | - | service test |
+| AC25 | BR13 | Given an RM with BR8 usage 0 in 2026-10, when the RM run starts 2026-11, then the RM is skipped with `NO_ANCHOR_ISSUANCE` | - | service test |
+
+QA scope: report needed: black box AC1–AC25, white box BR1–BR13.
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Write while off | A client calls RM Issuance save, lock, or import while FG Forecast is active | 409 `RM_ISSUANCE_DISABLED`; no row changes | BR3 | route test (AC8) | planned |
+| AB2 | Mode race on save | The admin turns FG Forecast active while a save runs | The save reads the setting inside its transaction; it commits under the mode it read, or retries and is rejected | BR3, D12 | service test | planned |
+| AB3 | Mode race on import | A queued import runs after the mode turned active | The worker rejects the job; no row | BR3 | worker test (AC10) | planned |
+| AB4 | Settings leak | A user without forecast permission tries to learn forecast settings through the flag | `/me` exposes only `rm_issuance_enabled`, no other setting | BR5, S01 | route test (AC14) | planned |
+| AB5 | Double submit | The same RM Issuance save is sent twice in parallel | One effect; upsert under Serializable, the second gets the same values or 409 | S11 | existing route test | implemented |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Task brief; user D1–D5, 2026-11-30 |
+| C2 | Actors, permissions, scope | Clear | `permissions.ts:72-76`; user Q5a, Q5b |
+| C3 | Scope and non-goals | Clear | Task brief; user D4 |
+| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC25 |
+| C5 | Data, lifecycle, delete strategy | Clear | No new table; issuance rows kept in both modes (user D3) |
+| C6 | States and transitions | Clear | Mode = `fg_forecast_active`; FINALIZED kept (`rm-forecast.run.shared.ts:492`) |
+| C7 | UX flow and list mode | Clear | User Q6, D1; list modes unchanged |
+| C8 | Edge, failure, and abuse cases | Clear | User Q4; AB1–AB5 |
+| C9 | Integrations and background work | Clear | RM Issuance import worker (user Q4) |
+| C10 | Non-functional, privacy, compliance | Clear | Flag only via `/me` (AB4); no recalculation (user D4) |
+| C11 | Impact on modules and the contract | Clear | Findings; contract: `/me` flag, Forecast RM usage parts, error code |
+| C12 | Terminology | Clear | RM Issuance, FG Forecast, BOM, Riwayat Pemakaian (existing UI terms) |
+| C13 | Completion signal | Clear | AC1–AC25 |
+
+## Clarifications
+
+### Session 2026-11-30
+
+- Q: RM history source when FG Forecast is inactive? → A: RM Issuance + FG through the BOM, summed for every RM; one column with a hover breakdown (user D1).
+- Q: Double count risk when an RM is in a recipe and also issued directly? → A: Sum anyway (BOM 700 + RM 300 = 1,000): RM can also leave outside a recipe (user).
+- Q: Channel "any" and aggregate rows? → A: No hard-coded channel; sum every channel of the month (user D2).
+- Q: Current month input? → A: Keep issuance M-1 only; the current month and later stay disabled (user D2; already enforced).
+- Q: Effect of `is_others` on issuance? → A: None. Inactive: all RM. Active: hide RM Issuance menu and features (user D3).
+- Q: Backend in active mode? → A: Reject writes, allow reads (user D3b).
+- Q: RM Others in active mode? → A: No function; everything goes through FG and the BOM (user D3c). Q1: remove them from the Recommendation list and the RM run.
+- Q: Production recalculation? → A: The user runs it; the plan carries a Rollout note (user D4).
+- Q: FG picker offers PENDING? → A: Fix on this branch (user D5).
+- Q2: Print and CSV? → A: Total only.
+- Q3: Safety window average source? → A: The combined total.
+- Q4: Import queued before the mode turns active? → A: The worker rejects it.
+- Q5a: Where does the web read the mode? → A: `/me` flag.
+- Q5b: "RBAC hidden"? → A: Hide the RM Issuance keys in the role editor; grants stay.
+- Q6: Direct URL in active mode? → A: Info page without actions.
+- This session replaces `method-scope` Q "FG inactive" (2026-11-17): the RM run now reads RM Issuance plus the BOM, not the BOM alone.
+
+## Ready
+
+Ready: 2026-11-30, user — the Definition of Ready holds (`feature-discovery` step 7). Screens exist; `SA` writes the `ui.md` requirements next (`feature-design` step 6 part A).
+
+## Open questions
+
+- none
