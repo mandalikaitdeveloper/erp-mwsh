@@ -11,7 +11,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
-import { formatForecastModelLabel } from "@/features/forecast/model-label";
+import { formatForecastModelName } from "@/features/forecast/model-label";
 import { ApiClientError } from "@/lib/api";
 import { useForecastRmModelHistory } from "../use.rm";
 import type { ForecastModelDecisionReasonDTO } from "@erp/shared/enums";
@@ -38,8 +38,7 @@ const marginFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 
 
 const formatPercent = (value: number): string => `${percentFormatter.format(value)}%`;
 
-// The report label carries a "Model · " prefix; the dialog column already says "Model".
-const modelName = (model: string): string => formatForecastModelLabel(model)?.replace(/^Model · /, "") ?? model;
+const modelName = (model: string): string => formatForecastModelName(model) ?? model;
 
 function ModelWithMape({ model, mape }: { model: string | null; mape: number | null }) {
     if (model === null) return <>{NONE}</>;
