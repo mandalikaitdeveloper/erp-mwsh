@@ -1,4 +1,4 @@
-import { Hono, type MiddlewareHandler } from "hono";
+import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { REPORT_MAX_BODY_BYTES } from "@erp/shared/report/report.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -6,7 +6,7 @@ import { PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { requirePerm } from "../../../../../middleware/permission.js";
 import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { validate } from "../../../../../lib/validator.js";
-import { clientIpIdentity } from "../../../../../lib/table-report.js";
+import { limitTableReports } from "../../../../../lib/table-report.js";
 import {
     QueryItemStockSchema,
     QueryItemStockSummarySchema,
@@ -36,24 +36,7 @@ const limitWrites = rateLimiter({
     enableBlocking: false,
 });
 // S15: a report has its own budget of 30 per minute per account and per client IP (api.md → Rate limits).
-const limitReportsPerAccount = rateLimiter({
-    namespace: "warehouse-item-stock-report",
-    maxRequests: 30,
-    interval: 60,
-    temporaryBlockDuration: 0,
-    enableBlocking: false,
-});
-const limitReportsPerIp = rateLimiter({
-    namespace: "warehouse-item-stock-report-ip",
-    maxRequests: 30,
-    interval: 60,
-    temporaryBlockDuration: 0,
-    enableBlocking: false,
-    identify: clientIpIdentity,
-});
-const limitReports: MiddlewareHandler = async (c, next) => {
-    await limitReportsPerAccount(c, async () => { await limitReportsPerIp(c, next); });
-};
+const limitReports = limitTableReports("warehouse-item-stock-report");
 // S06: the body limit comes before `validate`, so an oversized body answers 413 first.
 const reportBodyLimit = bodyLimit({
     maxSize: REPORT_MAX_BODY_BYTES,

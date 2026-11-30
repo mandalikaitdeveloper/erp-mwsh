@@ -1,6 +1,29 @@
 import { describe, expect, test } from "bun:test";
+import { Hono } from "hono";
+import { env } from "../../config/env.js";
+import { redisClient } from "../../config/redis.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
-import { assertReportSize, assertSelectedMembership, escapeCell, serializeTableReportCsv } from "../../lib/table-report.js";
+import { assertReportSize, assertSelectedMembership, escapeCell, limitTableReports, serializeTableReportCsv } from "../../lib/table-report.js";
+import { rateLimitRequestKey } from "../../middleware/rate.limit.js";
+
+describe("limitTableReports: one shared factory for the report budget (S15)", () => {
+    test("the per-IP bucket keeps the namespace `<namespace>-ip` of each report", async () => {
+        const previous = env.NODE_ENV;
+        const namespace = `table-report-factory-${Date.now()}`;
+        const key = rateLimitRequestKey(`${namespace}-ip`, "ip:127.0.0.1");
+        env.NODE_ENV = "production";
+        try {
+            const probe = new Hono();
+            probe.post("/", limitTableReports(namespace), (c) => c.text("ok"));
+
+            expect((await probe.request("/", { method: "POST" })).status).toBe(200);
+            expect(await redisClient.exists(key)).toBe(1);
+        } finally {
+            env.NODE_ENV = previous;
+            await redisClient.del(key);
+        }
+    });
+});
 
 describe("escapeCell: formula-safe CSV cells (S18, AB2)", () => {
     test("writes null as an empty cell and booleans as TRUE or FALSE", () => {
