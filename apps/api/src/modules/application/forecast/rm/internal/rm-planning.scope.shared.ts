@@ -1,4 +1,5 @@
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { escapeLike } from "../../../../../lib/sql-like.js";
 import { Prisma } from "@prisma/client";
 import type {
     RmPlanningGroupDTO,
@@ -98,9 +99,6 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
  * forecast-specific hide) so it is reviewable and single-sourced.
  */
 export const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
-
-/** Escapes LIKE wildcards and the escape character, so a search term matches literally (use with ESCAPE '\'). */
-const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /** rm-category-filter BR4: the slugs of `category_slugs`; undefined keeps the filter off (BR1). */
 export const splitRmCategorySlugs = (value: string | undefined): string[] | undefined =>

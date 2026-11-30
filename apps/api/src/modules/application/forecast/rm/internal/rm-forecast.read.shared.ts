@@ -3,6 +3,7 @@ import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-sa
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import { escapeLike } from "../../../../../lib/sql-like.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import type {
     QueryForecastRmDTO,
@@ -57,8 +58,6 @@ const DEFAULT_FORECAST_HORIZON = 4;
 
 const OPEN_PO_HISTORY_MONTHS = 24;
 
-// Escape LIKE wildcards so a search term matches literally (used with ESCAPE '\').
-const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 const OPEN_PO_HORIZON_MONTHS = 12;
 
 type OpenPoMonthlyRow = {
