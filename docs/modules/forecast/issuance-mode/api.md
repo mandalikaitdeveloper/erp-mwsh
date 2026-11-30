@@ -64,4 +64,5 @@ Eligible RM in both modes: `deleted_at IS NULL`. `is_others` never filters.
 | Schema (`@erp/shared`) | Change | Compatibility |
 |---|---|---|
 | `packages/shared/src/forecast/rm/rm-forecast.schema.ts` → `forecastRmSalesHistorySchema` | add `rm_issuance`, `bom_usage` (numbers, optional in the schema; the API always fills them) | additive (contract lock rule: new response fields are optional, `feature-plan` rule 2, L212) |
+| `packages/shared/src/forecast/rm/rm-forecast.schema.ts` → `ResponseForecastRmSchema` | add optional `is_others` (BR15: the web hides the Run action on an Others RM row) | additive |
 | `packages/shared/src/auth/auth.schema.ts` | new `ResponseAuthMeSchema` with an optional `account.features.rm_issuance_enabled` (the API always fills it; the web treats a missing value as `false`); the backend parses its `me` result with it; the web `ResponseMeDTO` comes from it instead of `features/auth/auth.schema.ts:43` | additive |
