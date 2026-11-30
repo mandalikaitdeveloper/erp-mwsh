@@ -149,7 +149,6 @@ export function GlobalSettingsPanel({
   const fgForecastActive = form.watch("fg_forecast_active");
   const derivedMetric = fgForecastActive ? "MAE" : "MAPE";
   const autoMapeThreshold = form.watch("auto_mape_threshold");
-  const autoSwitchMargin = form.watch("auto_switch_margin");
 
   useEffect(() => {
     onEngineChangeRef.current = onEngineChange;
@@ -306,7 +305,6 @@ export function GlobalSettingsPanel({
             fgForecastActive={fgForecastActive}
             derivedMetric={derivedMetric}
             autoMapeThreshold={autoMapeThreshold}
-            autoSwitchMargin={autoSwitchMargin}
             onMethodChange={handleMethodChange}
             onGrowthYearChange={handleGrowthYearChange}
             onGrowthChange={handleGrowthChange}

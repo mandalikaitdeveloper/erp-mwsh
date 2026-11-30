@@ -2,6 +2,7 @@ import { Cpu, TrendingUp } from "lucide-react";
 import type { UseFormReturn } from "react-hook-form";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { InputForm } from "@/components/ui/form/input";
 import {
   InputGroup,
   InputGroupAddon,
@@ -95,7 +96,6 @@ interface EngineSettingsSectionProps {
   fgForecastActive: boolean | undefined;
   derivedMetric: "MAE" | "MAPE";
   autoMapeThreshold: unknown;
-  autoSwitchMargin: unknown;
   onMethodChange: (method: ForecastMethodUI) => void;
   onGrowthYearChange: (year: number) => void;
   onGrowthChange: (month: number, value: string) => void;
@@ -114,7 +114,6 @@ export function EngineSettingsSection({
   fgForecastActive,
   derivedMetric,
   autoMapeThreshold,
-  autoSwitchMargin,
   onMethodChange,
   onGrowthYearChange,
   onGrowthChange,
@@ -336,49 +335,35 @@ export function EngineSettingsSection({
                     )}
                     {!fgForecastActive && (
                       <div className="max-w-48">
-                        <label
-                          htmlFor="auto-switch-margin"
-                          className="block text-[10px] font-extrabold uppercase text-muted-foreground"
-                        >
-                          Margin Ganti Model (poin %)
-                        </label>
-                        <InputGroup className="mt-1">
-                          <InputGroupInput
-                            id="auto-switch-margin"
-                            type="number"
-                            min={0}
-                            max={100}
-                            step={0.01}
-                            value={
-                              typeof autoSwitchMargin === "number"
-                                ? autoSwitchMargin
-                                : ""
+                        <InputForm
+                          name="auto_switch_margin"
+                          label="Margin Ganti Model (poin %)"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.01}
+                          suffix="%"
+                          disabled={!canWrite}
+                          className="h-7 text-xs tabular-nums"
+                          error={
+                            form.formState.errors.auto_switch_margin
+                              ? {
+                                  message:
+                                    "Margin harus 0 sampai 100, maksimal 2 desimal.",
+                                }
+                              : undefined
+                          }
+                          onChange={(event) => {
+                            // A cleared field stays undefined: the stored margin applies on save (BR8, AC25).
+                            if (event.target.value === "") {
+                              form.setValue("auto_switch_margin", undefined, {
+                                shouldDirty: true,
+                              });
                             }
-                            onChange={(event) => {
-                              const raw = event.target.value;
-                              form.setValue(
-                                "auto_switch_margin",
-                                raw === "" ? undefined : Number(raw),
-                                { shouldDirty: true, shouldValidate: true },
-                              );
-                            }}
-                            aria-invalid={
-                              form.formState.errors.auto_switch_margin
-                                ? true
-                                : undefined
-                            }
-                            disabled={!canWrite}
-                            className="h-7 text-xs tabular-nums"
-                          />
-                          <InputGroupAddon align="inline-end">
-                            %
-                          </InputGroupAddon>
-                        </InputGroup>
-                        {form.formState.errors.auto_switch_margin && (
-                          <p role="alert" className="mt-1 text-xs text-destructive">
-                            Margin harus 0 sampai 100, maksimal 2 desimal.
-                          </p>
-                        )}
+                            // Validate on change: native min/max blocks submit before the Zod error shows.
+                            void form.trigger("auto_switch_margin");
+                          }}
+                        />
                         <p className="mt-1 text-[10px] text-muted-foreground">
                           Forecast RM Auto: model periode lalu tetap dipakai,
                           kecuali model terbaik lebih akurat lebih dari margin
