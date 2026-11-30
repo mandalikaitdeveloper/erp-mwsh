@@ -5,7 +5,6 @@ import {
 } from "@erp/shared/item/issuance/issuance.report.schema";
 import type { QueryItemIssuanceDTO, QueryItemIssuanceRekapDTO } from "@erp/shared/item/issuance/issuance.schema";
 import type { ItemIssuanceType } from "../issuance.service";
-import type { IssuancePeriod } from "./issuance-labels";
 
 export type IssuanceReportScope = { scope: "ALL" } | { scope: "SELECTED"; selected_ids: string[] };
 type Tab = "period" | "rekap";
@@ -27,9 +26,6 @@ export function issuancePrintKeys(tab: Tab, type: ItemIssuanceType, visibleColum
   return visibleColumnIds.filter((id) => fixed.includes(id) || id.startsWith(dynamicPrefix));
 }
 
-/** The page adds the months or channels again to a chosen set, so a repeated key is sent once. */
-const uniqueColumns = (columns: string[] | undefined) => (columns === undefined ? undefined : [...new Set(columns)]);
-
 export function periodReportRequest(
   query: QueryItemIssuanceDTO, scope: IssuanceReportScope, columns: string[] | undefined,
 ): RequestItemIssuanceReportFgDTO {
@@ -39,7 +35,7 @@ export function periodReportRequest(
       start_year: query.start_year, start_month: query.start_month, end_year: query.end_year, end_month: query.end_month,
       channel_code: query.channel_code, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder,
     },
-    columns: uniqueColumns(columns),
+    columns,
   };
   return body as RequestItemIssuanceReportFgDTO;
 }
@@ -50,10 +46,7 @@ export function rekapReportRequest(
   const body = {
     ...scope,
     query: { year: query.year, month: query.month, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder },
-    columns: uniqueColumns(columns),
+    columns,
   };
   return body as RequestItemIssuanceRekapReportFgDTO;
 }
-
-export const periodColumnKey = ({ year, month }: IssuancePeriod) => `period_${year}_${month}`;
-export const channelColumnKey = (code: string) => `channel_${code}`;

@@ -33,12 +33,6 @@ describe("issuance report request columns (BR6, AC17)", () => {
     expect(rekapReportRequest(REKAP_QUERY, { scope: "ALL" }, undefined).columns).toBeUndefined();
   });
 
-  it("sends each column once when the visible months are added again to the list", () => {
-    const body = periodReportRequest(PERIOD_QUERY, { scope: "ALL" }, ["sku", "name", "period_2026_10", "period_2026_10"]);
-
-    expect(body.columns).toEqual(["sku", "name", "period_2026_10"]);
-  });
-
   it("sends the visible print keys and the query without paging fields", () => {
     const body = periodReportRequest(PERIOD_QUERY, { scope: "ALL" }, ["sku", "period_2026_10"]);
 

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssuanceListPage } from "@/features/item/issuance/components/issuance-list-page";
 import { IssuanceRekapPage } from "@/features/item/issuance/components/issuance-rekap-page";
+import { periodShortLabel } from "@/features/item/issuance/components/issuance-labels";
 import {
   useActionItemIssuance, useActionItemIssuanceReport, useActionItemIssuanceRekapReport,
   useItemIssuanceList, useItemIssuanceRekap,
@@ -41,7 +42,12 @@ const ALL_FG = [
   PERMISSIONS.item.fgIssuanceExport, PERMISSIONS.item.fgIssuanceImport,
 ];
 const lockMutation = mutation({ affected: 4 });
-const report = { exportCsv: vi.fn(async () => undefined), printPdf: vi.fn(async () => undefined), isPending: false };
+// The hook takes one request body; the CSV body has no column list, so the server keeps the import format.
+const report = {
+  exportCsv: vi.fn(async (_body: { scope: string; columns?: string[] }) => undefined),
+  printPdf: vi.fn(async (_body: { scope: string; columns?: string[] }) => undefined),
+  isPending: false,
+};
 
 beforeAll(() => {
   window.matchMedia ??= ((query: string) => ({
@@ -250,5 +256,65 @@ describe("tab Rekap Bulanan", () => {
 
     expect(screen.getByText("Belum ada issuance di Oktober 2026")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Catat" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("print and CSV follow the visible columns (BR6, AC17)", () => {
+  // A hidden column is set through the Kolom settings of the table. DataTable keeps it in localStorage.
+  const hideColumn = (label: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: label }));
+  };
+  const reportOf = (action: "CSV" | "Cetak") => within(screen.getByRole("group", { name: "Semua Hasil Filter" }))
+    .getByRole("button", { name: action });
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    report.printPdf.mockClear();
+    report.exportCsv.mockClear();
+  });
+
+  it("AC17 Per Periode prints no hidden month column and keeps the other visible columns", () => {
+    env.search = {};
+    vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([periodRow()]) as never);
+    render(<IssuanceListPage type="fg" />);
+
+    hideColumn(periodShortLabel({ year: 2026, month: 9 }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Ekspor/ })[0]!);
+    fireEvent.click(reportOf("Cetak"));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      query: expect.any(Object),
+      columns: ["sku", "name", "unit", "size", "period_2026_10", "total_qty", "locked", "updated_at"],
+    });
+  });
+
+  it("AC17 Rekap Bulanan prints no hidden channel column", () => {
+    env.search = { year: 2026, month: 10 };
+    render(<IssuanceRekapPage type="fg" />);
+
+    hideColumn("SHOPEE");
+    fireEvent.click(screen.getAllByRole("button", { name: /Ekspor/ })[0]!);
+    fireEvent.click(reportOf("Cetak"));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      query: expect.any(Object),
+      columns: ["sku", "name", "unit", "channel_TOKOPEDIA", "total_qty", "locked"],
+    });
+  });
+
+  it("AC17 the CSV request has no column list, so every channel stays in the import format", () => {
+    env.search = { year: 2026, month: 10 };
+    render(<IssuanceRekapPage type="fg" />);
+
+    hideColumn("SHOPEE");
+    fireEvent.click(screen.getAllByRole("button", { name: /Ekspor/ })[0]!);
+    fireEvent.click(reportOf("CSV"));
+
+    expect(report.exportCsv).toHaveBeenCalledTimes(1);
+    expect(report.exportCsv.mock.calls[0]?.[0]?.scope).toBe("ALL");
+    expect(report.exportCsv.mock.calls[0]?.[0]?.columns).toBeUndefined();
   });
 });

@@ -20,9 +20,10 @@ import { IssuanceTabs } from "./issuance-tabs";
 import type { IssuanceRowTarget } from "./issuance-columns";
 
 export interface IssuanceReportActions {
-  /** `columns` is undefined until the user picks columns: the server then applies its default. */
-  exportCsv: (scope: IssuanceReportScope, columns: string[] | undefined) => Promise<void>;
-  printPdf: (scope: IssuanceReportScope, columns: string[] | undefined) => Promise<void>;
+  /** The CSV always has the import format (BR6): it sends no column list. */
+  exportCsv: (scope: IssuanceReportScope) => Promise<void>;
+  /** The print holds the visible columns only, in table order (BR6). */
+  printPdf: (scope: IssuanceReportScope, columns: string[]) => Promise<void>;
   isPending: boolean;
 }
 
@@ -47,8 +48,6 @@ interface IssuanceListScreenProps<Row extends IssuanceRowTarget> {
   /** The filters of the list. A change of them clears the row selection. */
   reportQuery: object;
   report: IssuanceReportActions;
-  /** The keys of the month or channel columns on screen. A picked column set includes them. */
-  dynamicColumnKeys: string[];
   /** Builds the columns. An action is absent when the user lacks its key. */
   buildColumns: (actions: { onCatat?: (row: Row) => void; onLock?: (row: Row) => void }) => ColumnDef<Row>[];
   /** Opens the Catat page for a row. */
@@ -77,6 +76,8 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
   const printDisabled = report.isPending || printKeys === undefined;
   const allScope: IssuanceReportScope = { scope: "ALL" };
   const selectedScope = (): IssuanceReportScope => ({ scope: "SELECTED", selected_ids: selection.selectedIds });
+  const printAll = () => { if (printKeys) void report.printPdf(allScope, printKeys); };
+  const printSelected = () => { if (printKeys) void report.printPdf(selectedScope(), printKeys); };
 
   const columns = props.buildColumns({
     onCatat: canWrite ? props.onCatat : undefined,
@@ -97,17 +98,17 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
       selectedReports={(
         <>
           <Can perm={perms.export}>
-            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(selectedScope(), undefined)}>CSV</Button>
+            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(selectedScope())}>CSV</Button>
           </Can>
-          <Button size="sm" variant="outline" disabled={printDisabled} onClick={() => void report.printPdf(selectedScope(), printKeys)}>Cetak</Button>
+          <Button size="sm" variant="outline" disabled={printDisabled} onClick={printSelected}>Cetak</Button>
         </>
       )}
       allReports={(
         <>
           <Can perm={perms.export}>
-            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(allScope, undefined)}>CSV</Button>
+            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(allScope)}>CSV</Button>
           </Can>
-          <Button size="sm" variant="outline" disabled={printDisabled} onClick={() => void report.printPdf(allScope, printKeys)}>Cetak</Button>
+          <Button size="sm" variant="outline" disabled={printDisabled} onClick={printAll}>Cetak</Button>
         </>
       )}
       manageData={(has(perms.import) || (canLock && canWrite)) && (

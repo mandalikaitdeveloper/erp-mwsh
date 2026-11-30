@@ -8,7 +8,7 @@ import { ISSUANCE_TITLE } from "./issuance-labels";
 import { useIssuanceListState } from "./issuance-list-state";
 import { IssuanceListScreen } from "./issuance-list-screen";
 import { useOpenIssuanceCatat } from "./issuance-navigation";
-import { periodColumnKey, periodReportRequest } from "./issuance-report";
+import { periodReportRequest } from "./issuance-report";
 
 /** Tab "Per Periode" (BR10, BR20): the quantity per month over a period range, paged. */
 export function IssuanceListPage({ type }: { type: ItemIssuanceType }) {
@@ -21,8 +21,6 @@ export function IssuanceListPage({ type }: { type: ItemIssuanceType }) {
   const periods = periodsOf(rows);
   const latestClosed = latestClosedPeriod();
   const { query } = state;
-  // A chosen column set adds the months on screen; an unchosen set leaves the server default (BR11).
-  const withDynamic = (columns: string[] | undefined) => (columns ? [...columns, ...periods.map(periodColumnKey)] : undefined);
 
   return (
     <IssuanceListScreen
@@ -45,10 +43,9 @@ export function IssuanceListPage({ type }: { type: ItemIssuanceType }) {
       reportQuery={{ ...query }}
       report={{
         isPending: report.isPending,
-        exportCsv: (scope, columns) => report.exportCsv(periodReportRequest(query, scope, withDynamic(columns))),
-        printPdf: (scope, columns) => report.printPdf(periodReportRequest(query, scope, withDynamic(columns))),
+        exportCsv: (scope) => report.exportCsv(periodReportRequest(query, scope, undefined)),
+        printPdf: (scope, columns) => report.printPdf(periodReportRequest(query, scope, columns)),
       }}
-      dynamicColumnKeys={periods.map(periodColumnKey)}
       buildColumns={(actions) => IssuancePeriodColumns({
         type, periods, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort: state.onSort, ...actions,
       })}
