@@ -56,7 +56,7 @@ Result: PASS · Sign-off: claude-opus-5-5 for the QA holder Mikael, under the us
 | BB39 | r2 | negative | Catat: change quantity → browser Back | dialog before the panel changes | dialog; Batal kept ONLINE = 9 | PASS | results.md case 14 |
 | BB40 | BR12 | boundary | rekap month, open and close Catat | rekap month unchanged | month kept | PASS | results.md case 15; `issuance-route.test.ts` |
 | BB41 | AB3 | boundary | template above 50,000 items | 400, no file | automated (count spy) | PASS | `import.template.test.ts` |
-| BB42 | 429 | abuse | more than 30 template calls per minute | 429 | not run: the limiter skips NODE_ENV=test (L190); wiring test proves both limiters on the route | PASS | `import.template.test.ts` (limiter wiring) |
+| BB42 | 429 | abuse | 32 template calls in one minute with one account against the dev API (the limiter skips NODE_ENV=test, L190) | 429 after 30 | calls 1–30 answered 200, calls 31–32 answered 429 | PASS | curl run 2026-11-30 against `localhost:3000`; `import.template.test.ts` (limiter wiring) |
 
 ## White box
 
