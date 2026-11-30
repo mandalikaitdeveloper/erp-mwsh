@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
-import { Download, Printer } from "lucide-react";
 import {
   type BulkOthersItemDTO, type BulkPlanPurchaseItemDTO, type BulkStatusItemDTO, type ResponseItemDTO,
 } from "@erp/shared/item/item.schema";
@@ -10,11 +9,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar, ToolbarMenuItem } from "@/components/ui/table/list-report-toolbar";
+import { ReportButtons, type ReportScope } from "@/components/ui/table/report-buttons";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { Can } from "@/components/auth/can";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
@@ -122,8 +120,6 @@ export function ItemListScreen({
     ? undefined
     : (type === "fg" ? fgPrintKeys(visibleColumnIds) : rmPrintKeys(visibleColumnIds));
   const csvKeys = printKeys === undefined ? undefined : itemCsvKeys(type, printKeys);
-  const csvDisabled = report.isPending || csvKeys === undefined;
-  const printDisabled = report.isPending || printKeys === undefined;
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   // The mass-edit side panel for Ubah Status or Ubah Others, for the selection or one row. Null means closed.
   const [massEdit, setMassEdit] = useState<MassEditTarget | null>(null);
@@ -185,10 +181,12 @@ export function ItemListScreen({
     columns,
     query: state.reportQuery,
   });
-  const exportAll = () => { if (csvKeys) void report.exportCsv(allBody(csvKeys)); };
-  const exportSelected = () => { if (csvKeys) void report.exportCsv(selectedBody(csvKeys)); };
-  const printAll = () => { if (printKeys) void report.printPdf(allBody(printKeys)); };
-  const printSelected = () => { if (printKeys) void report.printPdf(selectedBody(printKeys)); };
+  const exportReport = (scope: ReportScope) => {
+    if (csvKeys) void report.exportCsv(scope === "SELECTED" ? selectedBody(csvKeys) : allBody(csvKeys));
+  };
+  const printReport = (scope: ReportScope) => {
+    if (printKeys) void report.printPdf(scope === "SELECTED" ? selectedBody(printKeys) : allBody(printKeys));
+  };
 
   const columns = ItemColumns({
     type,
@@ -218,31 +216,23 @@ export function ItemListScreen({
       reloadLabel="Muat Ulang Daftar"
       onClearSelection={selection.clearSelection}
       reports={(
-        <Can perm={perms.read}>
-          <Button variant="outline" size="sm" disabled={csvDisabled} onClick={exportAll}>
-            <Download aria-hidden="true" /> CSV
-          </Button>
-          <Button variant="outline" size="sm" disabled={printDisabled} onClick={printAll}>
-            <Printer aria-hidden="true" /> Print PDF
-          </Button>
-        </Can>
+        <ReportButtons
+          selectedCount={selection.selectedCount}
+          isPending={report.isPending}
+          printDisabled={printKeys === undefined}
+          canCsv={has(perms.read)}
+          canPrint={has(perms.read)}
+          onCsv={exportReport}
+          onPrint={printReport}
+        />
       )}
-      selectionMenu={(canWrite || has(perms.read)) && (
+      selectionMenu={canWrite && !isTrash && (
         <>
-          {canWrite && !isTrash && (
-            <>
-              <ToolbarMenuItem afterMenuClose={() => openStatus(selection.selectedIds)}>Ubah Status</ToolbarMenuItem>
-              <ToolbarMenuItem afterMenuClose={() => openOthers(selection.selectedIds)}>Ubah Others</ToolbarMenuItem>
-              {bulkPlanPurchase && (
-                <ToolbarMenuItem afterMenuClose={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</ToolbarMenuItem>
-              )}
-            </>
+          <ToolbarMenuItem afterMenuClose={() => openStatus(selection.selectedIds)}>Ubah Status</ToolbarMenuItem>
+          <ToolbarMenuItem afterMenuClose={() => openOthers(selection.selectedIds)}>Ubah Others</ToolbarMenuItem>
+          {bulkPlanPurchase && (
+            <ToolbarMenuItem afterMenuClose={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</ToolbarMenuItem>
           )}
-          {canWrite && has(perms.read) && <DropdownMenuSeparator />}
-          <Can perm={perms.read}>
-            <DropdownMenuItem disabled={csvDisabled} onSelect={exportSelected}>CSV Terpilih</DropdownMenuItem>
-            <DropdownMenuItem disabled={printDisabled} onSelect={printSelected}>Print PDF Terpilih</DropdownMenuItem>
-          </Can>
         </>
       )}
       manageData={has(perms.read) && !isTrash && (
