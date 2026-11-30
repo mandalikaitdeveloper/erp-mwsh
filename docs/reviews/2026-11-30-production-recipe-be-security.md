@@ -286,3 +286,43 @@ Marker retention (fixed in 2d4243ea0): a successful job deletes its markers afte
 Re-review after 2d4243ea0 (Append total and marker retention): RED first. The new tests failed before the code change: the Append group of 11 lines was "appended" (expected "skipped"), a successful job left its 2 markers, and the retention result had no `markers_purged`. GREEN after the change: `import.line-limit`, `import.markers`, `import.retry`, `import.worker`, and `item-retention` pass (43 tests). Scoped run `src/test/production src/test/item src/test/lib`: 989 pass, 0 fail, 78 files. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: conventions 0 error, arch 76 pass, 0 fail, exit 0. `bun run --cwd apps/api typecheck:heap`: exit 0. `bun scripts/check-security-quality.ts --base 564528206 --head HEAD` after commit 8a9aa380f: `security-quality: PASS (86 changed files, 1 security scope(s))`, exit 0.
 
 Status: PASS
+
+## 17. Re-review after the report fixes
+
+Section result: pass. The four commits add no route, no `@erp/shared` schema field, and no query key. No BSEC finding and no open high or medium finding remains.
+
+Re-review: scan and checks after the report fixes. Base: merge base of `origin/staging`, `eda7ae8f053de8509cb5c1b93c7cc1fa610aca42`. Head: `459f38ca8`, the escape commit.
+
+Commits in scope:
+
+- `ac4f06c70`: the recipe report reads its lines in one tagged-template query per id batch. It uses the table report bounds. The item report uses the same bounds from `lib/table-report.ts`; the values are unchanged.
+- `454c907ae`: the report row count joins `production_recipe_lines` once and has no EXISTS probe. The item read keeps its EXISTS. The commit message records a psql measurement (21 ms, 50,001 rows) that did not reproduce the probe risk. The change stays as a defensive fix.
+- `9ec1f7529`: test only. It adds no production code change.
+- `459f38ca8`: `containsPattern` calls `escapeLike` from `lib/sql-like.ts`. Each recipe search ILIKE adds `ESCAPE '\\'`.
+
+Checks by rule:
+
+- S18 resource bounds: `readRecipeReport` counts the emitted rows with `countEmittedRows`. It calls `assertReportSize` before it reads the ids or the lines. A count over `REPORT_MAX_ROWS` (50,000) answers 400.
+- S22 transaction bounds: the report transaction sets `maxWait` to 10 s and `timeout` to 45 s. The sum, 55 s, stays below the 60 s request timeout in `app.ts`.
+- S18 read-only snapshot: the first statement of the report transaction is `SET TRANSACTION READ ONLY`. The isolation level is RepeatableRead. The report path writes no row.
+- Batches: the ids come in batches of 1,000 (`ID_BATCH`). The batches run one after another (F3). With the cap, one report runs at most 50 line reads.
+- D04 tagged templates: `countEmittedRows`, `readOrderedItemIds`, and `readLineBatch` use tagged templates. The id batch binds as `${batch}::text[]`. The sort direction is a `Prisma.sql` constant. The recipe module has no `$queryRawUnsafe` or `$executeRawUnsafe`.
+- Input: the commits add no route, no request field, and no query key. The selected ids of a report still pass `assertSelectedMembership` (409).
+
+ESCAPE finding (`459f38ca8`): before the change, the recipe ILIKE predicates had no `ESCAPE` clause. Postgres then uses backslash as its default escape character. The lookup and list tests with the new literal `%` and `_` cases passed on that code (26 tests, 0 fail). After the change, with `ESCAPE '\\'` on all six predicates, the recipe folder and `src/test/lib` pass: 384 tests, 0 fail, 47 files. With escaping removed from `containsPattern`, the two new tests fail: the lookup returns `PRD-P2`, and the list returns `PRD-LAV-50`.
+
+Checks run:
+
+- `bun run test src/test/production/recipe src/test/lib` (the test script of `apps/api`): 384 pass, 0 fail, 47 files.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run gate` in `apps/api`: conventions 0 error, arch 76 pass, 0 fail, `tsc --noEmit` with no error.
+- `bun scripts/check-security-quality.ts --base eda7ae8f053de8509cb5c1b93c7cc1fa610aca42 --head HEAD` after `459f38ca8`: `security-quality: PASS (217 changed files, 2 security scope(s))`, exit 0.
+
+Abuse-case walk (report endpoint, routes unchanged):
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| POST recipe report | ok, selected ids checked (409) | n/a, read-only | ok, no route in the diff | ok, filter unchanged | n/a | n/a, no write | ok, formula cells escaped (`lib/table-report.ts`) |
+
+Coverage (section 13): unchanged. These commits touch only the resource-consumption row, and the S18 and S22 bounds above cover it.
+
+Status: PASS
