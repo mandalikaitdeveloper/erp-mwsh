@@ -164,7 +164,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
     <>
       <Sheet open onOpenChange={(open) => { if (!open) closePanel(); }}>
         <SheetContent className="sm:max-w-md">
-          <Form methods={form} onSubmit={form.handleSubmit((values) => send(values, false))} className="flex min-h-0 flex-1 flex-col">
+          <Form methods={form} noValidate onSubmit={form.handleSubmit((values) => send(values, false))} className="flex min-h-0 flex-1 flex-col">
             <SheetHeader>
               <SheetTitle>{title}</SheetTitle>
             </SheetHeader>

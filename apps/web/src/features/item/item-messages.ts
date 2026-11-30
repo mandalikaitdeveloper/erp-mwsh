@@ -14,6 +14,12 @@ export const SKU_TAKEN_UNCERTAIN_MESSAGE = "SKU sudah dipakai. Item ini mungkin 
 export const FAILED_SAVE_MESSAGE = "Item belum tersimpan. Periksa isian lalu coba lagi.";
 /** Shown when Muat Ulang cannot read the item again. */
 export const RELOAD_FAILED_MESSAGE = "Data terbaru belum dimuat. Coba lagi.";
+/** The question of a close or an in-app navigation with unsaved changes (DS-O05, BR11). */
+export const DISCARD_TITLE = "Buang perubahan?";
+export const DISCARD_CONFIRM_LABEL = "Buang";
+export const DISCARD_CANCEL_LABEL = "Batal";
+/** Shown in the FG size list when the typed text is not a whole number above 0 (BR9). */
+export const SIZE_NOT_FOUND_MESSAGE = "Ukuran tidak ditemukan";
 
 const upperFirst = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 

@@ -113,25 +113,26 @@ describe("close of a side panel (DS-O05)", () => {
 });
 
 describe("in-app navigation and tab close (DS-O05, useBlocker)", () => {
-  it("asks Tinggalkan halaman tanpa menyimpan? when the router blocks with changed data", () => {
+  it("asks Buang perubahan? with the close texts when the router blocks with changed data (BR11, AC27)", () => {
     const { rerender } = render(<PanelHarness dirty onClose={vi.fn()} />);
     // The user leaves while the panel is open, so the router blocks after the first render.
     state.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() };
     rerender(<PanelHarness dirty onClose={vi.fn()} />);
 
-    const question = screen.getByRole("dialog", { name: "Perubahan belum disimpan" });
-    expect(within(question).getByText("Tinggalkan halaman tanpa menyimpan?")).toBeTruthy();
-    fireEvent.click(within(question).getByRole("button", { name: "Tinggalkan" }));
+    const question = screen.getByRole("dialog", { name: "Buang perubahan?" });
+    expect(within(question).getByText("Perubahan belum disimpan.")).toBeTruthy();
+    expect(within(question).getByRole("button", { name: "Batal" })).toBeTruthy();
+    fireEvent.click(within(question).getByRole("button", { name: "Buang" }));
 
     expect(state.blocker.proceed).toHaveBeenCalledTimes(1);
   });
 
-  it("stays on the page when the user chooses Batal in the navigation question", () => {
+  it("stays on the page when the user chooses Batal in the navigation question (AC28)", () => {
     const { rerender } = render(<PanelHarness dirty onClose={vi.fn()} />);
     state.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() };
     rerender(<PanelHarness dirty onClose={vi.fn()} />);
 
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Perubahan belum disimpan" })).getByRole("button", { name: "Batal" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Batal" }));
 
     expect(state.blocker.reset).toHaveBeenCalledTimes(1);
     expect(state.blocker.proceed).not.toHaveBeenCalled();
@@ -163,6 +164,6 @@ describe("in-app navigation and tab close (DS-O05, useBlocker)", () => {
 
   it("shows no navigation question when nothing is blocked", () => {
     render(<PanelHarness dirty onClose={vi.fn()} />);
-    expect(screen.queryByRole("dialog", { name: "Perubahan belum disimpan" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
   });
 });

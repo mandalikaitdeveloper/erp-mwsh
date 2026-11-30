@@ -278,6 +278,18 @@ describe("DS-O02 mass edit, Ubah Others (AC24)", () => {
   });
 });
 
+describe("BR10 the mass edit form shows no browser message (DS-N02)", () => {
+  it("sets noValidate on the form of the Ubah Status panel", async () => {
+    render(<ItemListPage type="fg" />);
+    selectRows(2);
+
+    await chooseSelectionAction("Ubah Status");
+    const dialog = await screen.findByRole("dialog", { name: "Ubah Status" });
+
+    expect((dialog.querySelector("form") as HTMLFormElement).noValidate).toBe(true);
+  });
+});
+
 describe("DS-O05 unsaved changes in the side panel", () => {
   it("asks Buang perubahan? before a changed panel closes, and closes at once when nothing changed", async () => {
     render(<ItemListPage type="fg" />);

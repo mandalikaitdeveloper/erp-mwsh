@@ -58,6 +58,43 @@ describe("ItemSupplierCard price (FA10, ui.md)", () => {
   });
 });
 
+/** The closest grid that holds a field. Each field of a card sits in such a grid (DS-O01). */
+function fieldGrid(element: HTMLElement): HTMLElement {
+  const grid = element.closest<HTMLElement>(".grid");
+  if (!grid) throw new Error("the field is not in a grid");
+  return grid;
+}
+
+describe("ItemSupplierCard one field per row (BR8, DS-O01)", () => {
+  it("shows Harga, Mata Uang, MOQ, and Lead Time each in a one-column row (AC23)", () => {
+    render(<CardHarness row={USD_ROW} />);
+
+    const fields = [
+      screen.getByLabelText("Harga", { exact: false }),
+      screen.getByLabelText("Mata uang supplier 1"),
+      screen.getByLabelText("MOQ", { exact: false }),
+      screen.getByLabelText("Lead Time", { exact: false }),
+    ];
+    for (const field of fields) {
+      const grid = fieldGrid(field);
+      expect(grid.className).toMatch(/\bgrid-cols-1\b/);
+      expect(grid.className).not.toMatch(/grid-cols-2/);
+    }
+  });
+
+  it("shows the new supplier fields in a one-column row", () => {
+    render(
+      <CardHarness
+        row={{ ...USD_ROW, supplier_slug: undefined, new_supplier: { name: "", country: "", source: "LOCAL", currency: "USD" } }}
+      />,
+    );
+
+    const grid = fieldGrid(screen.getByLabelText("Nama", { exact: false }));
+    expect(grid.className).toMatch(/\bgrid-cols-1\b/);
+    expect(grid.className).not.toMatch(/grid-cols-2/);
+  });
+});
+
 describe("ItemSupplierCard Utama toggle (AC17, ui.md, DS-N04)", () => {
   it("disables the Utama toggle of the Utama card and shows the reason on focus (AC17)", async () => {
     render(<CardHarness row={{ ...USD_ROW, is_preferred: true }} />);
