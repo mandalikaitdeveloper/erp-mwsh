@@ -2,6 +2,8 @@
 
 Two screens with the flow of "Daftar Produk" and "Daftar RM" (BR12). Both read the same `items` table, split by type. FG items are created and edited only through the FG Builder, a wizard in a side panel on the FG list; RM items through a side-panel form (BR19, DS-F04 as changed by the user on 2026-11-28). Mass edit (Ubah Status, Ubah Others) also opens a side panel. A `Dialog` is used only for confirmations. The branch has two plans: plan 1 (foundation) and plan 1a (FG Builder and the screen-pattern fixes of N10), both on `feature/items-fg-rm`.
 
+> **Update 2026-11-30 ([ui-revisions](../ui-revisions/ui.md)):** the filter row is the search box plus one "Filter" dialog; the table toolbar shows "CSV" and "Print PDF" (visible columns, no picker) and an "Aksi" menu for selected rows; every side panel is one column. Where this file says otherwise, the ui-revisions file wins.
+
 ## Screen flow
 
 ```mermaid

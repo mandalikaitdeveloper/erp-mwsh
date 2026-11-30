@@ -22834,6 +22834,42 @@
               }
             },
             {
+              "name": "Import Template",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/issuance/fg/import/template?mode=single",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "issuance",
+                    "fg",
+                    "import",
+                    "template"
+                  ],
+                  "query": [
+                    {
+                      "key": "mode",
+                      "value": "single",
+                      "description": "single (SKU,QTY) or multi (SKU + every active channel code)"
+                    }
+                  ]
+                },
+                "description": "CSV with one row per eligible item (FG live in any status; RM live with Others on), sorted by SKU, empty quantity cells. Needs item:fg-issuance:import. 422 above 50,000 rows."
+              }
+            },
+            {
               "name": "Import Preview (multipart file)",
               "request": {
                 "method": "POST",
@@ -23444,6 +23480,42 @@
                     }
                   }
                 }
+              }
+            },
+            {
+              "name": "Import Template",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/issuance/rm/import/template?mode=single",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "issuance",
+                    "rm",
+                    "import",
+                    "template"
+                  ],
+                  "query": [
+                    {
+                      "key": "mode",
+                      "value": "single",
+                      "description": "single (SKU,QTY) or multi (SKU + every active channel code)"
+                    }
+                  ]
+                },
+                "description": "CSV with one row per eligible item (FG live in any status; RM live with Others on), sorted by SKU, empty quantity cells. Needs item:rm-issuance:import. 422 above 50,000 rows."
               }
             },
             {

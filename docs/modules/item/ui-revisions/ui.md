@@ -1,6 +1,6 @@
 # Item UI revisions — UI
 
-Delta on the item screens of slice 1 ([../ui.md](../ui.md)), S1b ([../issuance/ui.md](../issuance/ui.md)), S2 ([../purchase/ui.md](../purchase/ui.md)), and S2B ([../purchase-csv/ui.md](../purchase-csv/ui.md)), and on the shared report toolbar. Every element that this file does not name stays. Status of every row: planned ([plan](../../../plans/2026-11-30-item-ui-revisions.md)).
+Delta on the item screens of slice 1 ([../ui.md](../ui.md)), S1b ([../issuance/ui.md](../issuance/ui.md)), S2 ([../purchase/ui.md](../purchase/ui.md)), and S2B ([../purchase-csv/ui.md](../purchase-csv/ui.md)), and on the shared report toolbar. Every element that this file does not name stays. Status of every row: implemented ([plan](../../../plans/2026-11-30-item-ui-revisions.md)).
 
 ## Screen flow
 
@@ -138,3 +138,5 @@ A user holds the keys of several columns at once; each action checks its own key
 
 - Old FG and RM screens (`inventory/fg`, `inventory/rm`) keep their own column pickers inside their CSV and print buttons; only the toolbar layout changes (README → Scope).
 - Sales analytics keeps its report logic; only the toolbar layout changes.
+- Old FG and RM: the bulk dialogs (`BulkOthersDialog`, `FGBulkStatusDialog`) and the selected-row reports stay buttons beside the selected count, through the toolbar prop `legacySelectedActions`, with the shared `GenericReportActions` label "Cetak / PDF Terpilih". New callers use the "Aksi" menu (`selectionMenu`). Remove the prop with the old screens (slice S12).
+- The size combobox shows its empty text through the optional `emptyText` prop of `EnhancedCreatableCombobox`; the create rule is the shared `isFgSizeText` of `features/item/fg/builder/builder.schema.ts`.

@@ -1,6 +1,6 @@
 # Item UI revisions — API
 
-Delta on the item API ([../api.md](../api.md)) and the item issuance API ([../issuance/api.md](../issuance/api.md)). Status of every row: planned ([plan](../../../plans/2026-11-30-item-ui-revisions.md)). Every endpoint this file does not name keeps its contract.
+Delta on the item API ([../api.md](../api.md)) and the item issuance API ([../issuance/api.md](../issuance/api.md)). Status of every row: implemented ([plan](../../../plans/2026-11-30-item-ui-revisions.md)). Every endpoint this file does not name keeps its contract.
 
 ## Contract changes (`packages/shared/src/item/`)
 
@@ -9,7 +9,7 @@ Delta on the item API ([../api.md](../api.md)) and the item issuance API ([../is
 | `ITEM_CSV_COLUMNS` (`import/import.schema.ts`) | Remove `DESCRIPTION` from both types | The item template and the export lose one column. An old file still imports: see the next row | BR7 |
 | Ignored import headers | New constant `ITEM_CSV_IGNORED_COLUMNS = ["DESCRIPTION"]`. The import accepts these headers and never reads their cells | Additive | BR7, AC19 |
 | Required import headers | Move `REQUIRED_COLUMNS` from `apps/api/src/modules/application/item/import/import.service.ts:37-40` to `@erp/shared` as `ITEM_CSV_REQUIRED_COLUMNS`, unchanged values. The web app uses it for the CSV column set | Move only | BR5 |
-| Report keys (`item.schema.ts`) | Remove `description` from `ITEM_FG_REPORT_COLUMN_KEYS` and `ITEM_RM_REPORT_COLUMN_KEYS`. Add `ITEM_REQUIRED_REPORT_COLUMN_KEYS` per type (`sku`, `name`, `category`, `unit`; FG also `size`, `gender`), the keys of `ITEM_CSV_REQUIRED_COLUMNS` | A report body with `description` is refused with 400. Only the item web screens send this body | BR5, BR7 |
+| Report keys (`item.schema.ts`) | Remove `description` from `ITEM_FG_REPORT_COLUMN_KEYS` and `ITEM_RM_REPORT_COLUMN_KEYS`. Add `ITEM_REQUIRED_REPORT_COLUMN_KEYS` per type (`sku`, `name`, `category`, `unit`; FG also `size`, `gender`), the keys of `ITEM_CSV_REQUIRED_COLUMNS` | A report body with `description` is refused with 422 (the existing body validator). Only the item web screens send this body | BR5, BR7 |
 | Issuance template query | New `QueryItemIssuanceImportTemplateSchema`: `mode` = `single` or `multi`, required | New | BR13 |
 
 The item create, update, and detail schemas keep `description` (README BR7: form and detail).
@@ -35,7 +35,7 @@ Place: `apps/api/src/modules/application/item/issuance/import/import.route.ts`, 
 
 ### `POST /api/app/item/{fg,rm}/report/csv` and `/report/print` (existing)
 
-Body unchanged in shape. The `columns` list no longer accepts `description` (BR7). The web app sends:
+Body unchanged in shape. The `columns` list no longer accepts `description` (BR7): 422. The web app sends:
 
 - CSV: `ITEM_REQUIRED_REPORT_COLUMN_KEYS` of the type, then the visible optional keys in table order (BR5).
 - Print: the visible keys in table order (BR5).
