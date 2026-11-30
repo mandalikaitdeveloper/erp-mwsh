@@ -144,7 +144,7 @@ describe("forecastRmQueries.modelHistory", () => {
         const mocked = vi.mocked(forecastRmService.getModelHistory);
         mocked.mockResolvedValue({ rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", items: [] });
         const qc = new QueryClient();
-        await qc.fetchQuery(forecastRmQueries.modelHistory("kain-katun"));
+        await qc.query(forecastRmQueries.modelHistory("kain-katun"));
         expect(mocked).toHaveBeenCalledWith("kain-katun");
     });
 });
