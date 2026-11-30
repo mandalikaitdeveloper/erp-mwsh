@@ -2,7 +2,7 @@
 
 Date: 2026-11-30 · Branch: `feature/item-ui-revisions` · Plan: [2026-11-30-item-ui-revisions](../plans/2026-11-30-item-ui-revisions.md)
 Modules: [item → ui-revisions](../modules/item/ui-revisions/README.md)
-Head commit: `7a3ed061a` · Team mode: team · QA holder: Mikael
+Head commit: `658685a5c` · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: claude-opus-5-5 for the QA holder Mikael, under the user's instruction "lanjutkan sampai PR push", 2026-11-30; the merge decision stays with the user
 
 ## Environment
@@ -24,9 +24,9 @@ Result: PASS · Sign-off: claude-opus-5-5 for the QA holder Mikael, under the us
 | BB7 | AC7 | main | FG toolbar, no selection | reload, Kolom, CSV, Print PDF, Lainnya; no Ekspor | as expected; reload sits in Lainnya below `xl` (ui.md) | PASS | c04-fg-toolbar-lainnya.png |
 | BB8 | AC8 | main | open Lainnya | Import, no CSV or print | Import and "Muat Ulang Daftar" (below `xl`) | PASS | c04 |
 | BB9 | AC9 | main | Sales Analytics toolbar; old FG and RM | CSV and Print PDF buttons, no Ekspor | Sales Analytics as expected live; old FG and RM by test | PASS | results.md case 19; `fg-toolbar.test.tsx`, `master-reports.test.tsx` |
-| BB10 | AC10 | main | select FG rows → Aksi | bulk items, CSV Terpilih, Print PDF Terpilih | as expected (2 rows available) | PASS | results.md case 5a |
+| BB10 | AC10 | main | select rows → Aksi; export buttons | Aksi holds bulk items only; buttons read "CSV (n)" / "Print PDF (n)" and report the selected rows | after the BR4 change (user, live QA): Sales Analytics with 3 rows shows "CSV (3)", "Print PDF (3)", no Aksi (orchestrator screenshot in the user's pane); item list by test | PASS | `item-list.fg.test.tsx` (AC10), `sales-analytics-page.test.tsx`, `report-buttons.test.tsx` |
 | BB11 | AC11 | visual | select rows at 1024 px | toolbar on one line | first run: two lines (Q1); after `c21276a95`: one line | PASS | c05-fg-selection-toolbar.png (before); re-check screenshot (after) |
-| BB12 | AC12 | permission | read-only user selects rows | Aksi holds only the two report items | automated | PASS | `item-list.fg.test.tsx` (AC12) |
+| BB12 | AC12 | permission | read-only user selects rows | no Aksi; "CSV (3)" and "Print PDF (3)" report the rows | automated | PASS | `item-list.fg.test.tsx` (AC12) |
 | BB13 | AC13 | main | hide Kategori and Supplier → Print PDF | no Kategori, no supplier columns | print window not readable in Orca (Q2); print request keys proven by test | PASS | `item-report-keys.test.ts` (AC13), `item-list.fg.test.tsx` (print body) |
 | BB14 | AC14 | main | same state → CSV | CATEGORY kept, no supplier, no DESCRIPTION | `SKU,NAME,CATEGORY,UNIT,SIZE,GENDER,OTHERS,PLAN PURCHASE,STATUS` | PASS | c06-fg-csv.csv |
 | BB15 | AC15 | main | RM Supplier visible → CSV | six supplier columns after the visible ones | automated | PASS | `item-report-keys.test.ts` (AC15) |
@@ -99,6 +99,9 @@ CODE review (another model family): `codex:gpt-6-luna` effort medium, round 1 RE
 | Q6 | low | BB39 | the address bar shows the target URL while the leave dialog asks | FE | accepted: TanStack blocker behavior; Batal restores it |
 | Q7 | low | c13 review | Catat labels typed "*" (DS-O01) | FE | fixed in `344a9c772` |
 | Q8 | low | user, live | the one-column filter dialog looked poor in a narrow pane | FE | fixed in `26a0a4036`, `0e5060d51` (container query, DS-L07 ERP note) |
+| Q10 | medium | user, live | "CSV Terpilih" / "Print PDF Terpilih" in Aksi beside the CSV / Print PDF buttons looked like one action twice | FE | fixed in `82b4fe267` (BR4 changed by the user: export follows the selection) |
+| Q11 | low | user, live | Sales Analytics "Channel" filter chevron outside its box (old `MultiSelectForm` bug) | FE | fixed in `dff1dbd7a` |
+| Q12 | low | worker, a11y | export button names did not contain the visible label (WCAG 2.5.3) | FE | fixed in `543b696b0` |
 | Q9 | low | run 2, BB43 | "Semua Rencanakan Pembelian" is cut off in the select trigger at 536 px | FE | accepted: the select trigger truncates long values by design |
 
 ## Sign-off
