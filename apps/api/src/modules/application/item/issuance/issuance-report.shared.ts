@@ -1,11 +1,10 @@
 import { Prisma } from "@prisma/client";
-import type { MiddlewareHandler } from "hono";
 import { yearMonthRange, type YearMonth } from "@erp/shared/lib/period-month";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
 import { clientIpIdentity, serializeTableReportCsv } from "../../../../lib/table-report.js";
-import { rateLimiter } from "../../../../middleware/rate.limit.js";
+import { limitTableReports } from "../../../../middleware/report-rate-limit.js";
 import { resolveListPeriodRange } from "./issuance-period.shared.js";
 import {
     eligibleClause,
@@ -32,14 +31,9 @@ import type {
 // The S15 identity lives in `lib/table-report.ts`. The re-export keeps the existing import path of the tests.
 export { clientIpIdentity };
 
-// Security F2, S15: each report reads up to 50,000 rows; 30 per account per minute and 30 per client IP per minute
-// (rules.md S15: per account and per IP). The import template download shares both limiters (T9, N3).
-// NODE_ENV=test skips both (L190).
-const limitReportsPerAccount = rateLimiter({ namespace: "item-issuance-report", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
-const limitReportsPerIp = rateLimiter({ namespace: "item-issuance-report-ip", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false, identify: clientIpIdentity });
-export const limitReports: MiddlewareHandler = async (c, next) => {
-    await limitReportsPerAccount(c, async () => { await limitReportsPerIp(c, next); });
-};
+// Security F2, S15: each report reads up to 50,000 rows; 30 per account per minute and 30 per client IP per minute.
+// The import template download shares both limiters (T9, N3).
+export const limitReports = limitTableReports("item-issuance-report");
 
 export type IssuancePeriodReportRequest = RequestItemIssuanceReportFgDTO | RequestItemIssuanceReportRmDTO;
 export type IssuanceRekapReportRequest = RequestItemIssuanceRekapReportFgDTO | RequestItemIssuanceRekapReportRmDTO;

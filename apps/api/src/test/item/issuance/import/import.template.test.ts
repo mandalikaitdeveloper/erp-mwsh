@@ -260,9 +260,11 @@ describe("rate limit wiring (S15)", () => {
 
         expect(lines).toHaveLength(2);
         for (const line of lines) expect(line).toContain("limitReports");
-        expect(shared).toContain('namespace: "item-issuance-report"');
-        expect(shared).toContain('namespace: "item-issuance-report-ip"');
-        expect(shared).toMatch(/limitReportsPerIp\s*=\s*rateLimiter\(\{[^}]*identify:\s*clientIpIdentity/);
-        expect(shared).toMatch(/limitReports[^=]*=[^;]*limitReportsPerAccount[^;]*limitReportsPerIp/);
+        // The budgets live in the shared factory (lib/table-report.ts): the namespace and its `-ip` bucket come from there.
+        const factory = await Bun.file(new URL("../../../../middleware/report-rate-limit.ts", import.meta.url)).text();
+        expect(shared).toMatch(/limitReports\s*=\s*limitTableReports\("item-issuance-report"\)/);
+        expect(factory).toContain("namespace: `${namespace}-ip`");
+        expect(factory).toMatch(/limitPerIp\s*=\s*rateLimiter\(\{[\s\S]*?identify:\s*clientIpIdentity/);
+        expect(factory).toMatch(/limitPerAccount\(c,\s*async \(\) => \{\s*await limitPerIp\(c, next\)/);
     });
 });
