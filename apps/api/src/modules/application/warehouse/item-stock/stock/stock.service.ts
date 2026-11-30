@@ -344,20 +344,21 @@ export async function adjust(itemType: ItemType, body: AdjustBody, actor: { id: 
             const place = await tx.warehouse.findUnique({ where: { slug: body.location_slug }, select: { id: true } });
             if (!place) throw new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
             const warehouse = await lockItemStockWarehouse(tx, place.id);
+            const [item] = await lockItemStockItems(tx, [body.item_id]);
+            // The locks wait for an identical posting that holds them. Its committed key answers first, before the
+            // state guards, so a retry still gets the first result after an item or Warehouse went to Trash (S11).
+            const concurrent = await findAdjustReplay(tx, scope, key, requestHash);
+            if (concurrent) return concurrent;
+
             if (!warehouse) throw new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
             // Only a live STANDARD Warehouse takes item stock: not the QC Warehouse, not "Dalam Perjalanan" (BR14, BR15).
             if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") {
                 throw new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
             }
-            const [item] = await lockItemStockItems(tx, [body.item_id]);
             if (!item || item.deleted_at || item.type !== itemType) {
                 throw new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
             }
             const { sku } = await tx.item.findUniqueOrThrow({ where: { id: item.id }, select: { sku: true } });
-
-            // The item lock serializes identical requests: check the replay again before the balance check.
-            const concurrent = await findAdjustReplay(tx, scope, key, requestHash);
-            if (concurrent) return concurrent;
 
             const [posting] = await postItemStockEntries(
                 tx,

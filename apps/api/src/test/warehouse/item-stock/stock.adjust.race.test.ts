@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../lib/item-stock-ledger.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
-import { adjustScope } from "../../../modules/application/warehouse/item-stock/stock/stock-write.shared.js";
+import { adjustRequestHash, adjustScope } from "../../../modules/application/warehouse/item-stock/stock/stock-write.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock } from "./stock.fixture.js";
+import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
 
 // Race tests of the adjust posting (api.md → Behavior rules; BR5, BR9, AB1, AB2). Two kinds: a held-lock race that
 // is deterministic (L354 pattern: hold the item lock, start the racers, release), and a parallel race. A test that only
@@ -152,5 +152,95 @@ describe("item stock adjust: concurrent idempotency (S11)", () => {
         expect(outcome).toMatchObject({ ok: false, error: { statusCode: 409, code: "IDEMPOTENCY_CONFLICT" } });
         expect(await adjustMovements(second)).toHaveLength(0);
         expect(await prisma.itemStockBalance.count({ where: { item_id: second } })).toBe(0);
+    });
+});
+
+describe("item stock adjust: a replay after an item or Warehouse went to Trash (S11)", () => {
+    test("a retry with the same key and body answers the first result after the item went to Trash", async () => {
+        const itemId = await freshRm();
+        const body = input(itemId, { mode: "IN", qty: 3 });
+        const first = await adjust("RM", body, actor);
+
+        await trashItem(itemId);
+        const retry = await adjust("RM", body, actor);
+
+        expect(retry.data.replayed).toBe(true);
+        expect(retry.data.movement.id).toBe(first.data.movement.id);
+        expect(await adjustMovements(itemId)).toHaveLength(1);
+    });
+
+    test("a concurrent identical retry answers the first result when the item went to Trash while it waited", async () => {
+        const itemId = await freshRm();
+        const rmWh = await prisma.warehouse.findUniqueOrThrow({ where: { slug: RM_WH }, select: { id: true } });
+        const body = input(itemId, { mode: "IN", qty: 5 });
+        // The first posting holds the item lock, stores the key, trashes the item, and commits after the retry waits.
+        const held = await holdLock(async (tx) => {
+            await lockItemStockWarehouse(tx, rmWh.id);
+            await lockItemStockItems(tx, [itemId]);
+            await postItemStockEntries(
+                tx,
+                [{
+                    item_id: itemId,
+                    item_type: "RM",
+                    warehouse_id: rmWh.id,
+                    stock_condition: "GOOD",
+                    period_month: monthDate(monthKey(0)),
+                    delta: 5,
+                    idempotency_key: body.idempotency_key,
+                }],
+                {
+                    posting_group_id: randomUUID(),
+                    actor: EMAIL,
+                    reason: "Adjust",
+                    idempotency: { scope: adjustScope(TEST_STAFF_ID), request_hash: adjustRequestHash("RM", body) },
+                },
+            );
+            await tx.item.update({ where: { id: itemId }, data: { deleted_at: new Date() } });
+        });
+        const retry = settle(adjust("RM", body, actor));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        const outcome = await retry;
+        expect(outcome).toMatchObject({ ok: true, value: { data: { replayed: true } } });
+        expect(await adjustMovements(itemId)).toHaveLength(1);
+        expect(Number((await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } })).qty)).toBe(5);
+    });
+
+    test("a concurrent identical retry answers the first result when its Warehouse went to Trash while it waited", async () => {
+        const itemId = await freshRm();
+        const trashSlug = `${P}gwh-trash`;
+        const trashId = await newWarehouse({ slug: trashSlug, name: "ISB Gudang Sampah", types: ["RAW_MATERIAL"] });
+        const body = input(itemId, { mode: "IN", qty: 4, location_slug: trashSlug });
+        const held = await holdLock(async (tx) => {
+            await lockItemStockWarehouse(tx, trashId);
+            await lockItemStockItems(tx, [itemId]);
+            await postItemStockEntries(
+                tx,
+                [{
+                    item_id: itemId,
+                    item_type: "RM",
+                    warehouse_id: trashId,
+                    stock_condition: "GOOD",
+                    period_month: monthDate(monthKey(0)),
+                    delta: 4,
+                    idempotency_key: body.idempotency_key,
+                }],
+                {
+                    posting_group_id: randomUUID(),
+                    actor: EMAIL,
+                    reason: "Adjust",
+                    idempotency: { scope: adjustScope(TEST_STAFF_ID), request_hash: adjustRequestHash("RM", body) },
+                },
+            );
+            await tx.warehouse.update({ where: { id: trashId }, data: { deleted_at: new Date() } });
+        });
+        const retry = settle(adjust("RM", body, actor));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        const outcome = await retry;
+        expect(outcome).toMatchObject({ ok: true, value: { data: { replayed: true } } });
+        expect(await adjustMovements(itemId)).toHaveLength(1);
     });
 });
