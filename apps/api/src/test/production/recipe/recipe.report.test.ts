@@ -1,7 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
-import { readRecipeReport } from "../../../modules/application/production/recipe/recipe-report.shared.js";
+import type { ResponseProductionRecipeReportDTO } from "@erp/shared/production/recipe/recipe.schema";
+import { readRecipeReport, type RecipeReportRequest } from "../../../modules/application/production/recipe/recipe-report.shared.js";
 import {
     PREFIX,
     READ_PERMS,
@@ -71,6 +72,47 @@ async function seedLines(itemId: string, componentId: string, count: number): Pr
     await prisma.$executeRaw`
         INSERT INTO production_recipe_lines (recipe_item_id, component_item_id, quantity, use_size_calc, created_at, updated_at)
         SELECT ${itemId}, ${componentId}, 1, false, now(), now() FROM generate_series(1, ${count}::int)`;
+}
+
+// AB7, stale statistics: 50,000 live lines on one FG after 50,001 dead ones, then the report of the query.
+// ANALYZE sees 2 lines, and no autovacuum runs on the table, so the dead tuples stay ahead of the live lines.
+async function reportAfterStaleStatistics(query: RecipeReportRequest["query"]): Promise<ResponseProductionRecipeReportDTO> {
+    const gor = await seedFg(`${PREFIX}GOR-30`);
+    const foA = await seedRm(`${PREFIX}FO-AAA`);
+    await seedRecipe(gor.id, []);
+    // No autovacuum on this table during the test. A vacuum would reuse the dead tuples, and the live lines
+    // would then start early in the heap, where the planner's per-row probe finds its match at once.
+    await prisma.$executeRaw`ALTER TABLE production_recipe_lines SET (autovacuum_enabled = false)`;
+    try {
+        // The item read joins items once per line row under the forced nested loops, so dead items slow it down.
+        await prisma.$executeRaw`VACUUM FULL items`;
+        await prisma.$executeRaw`VACUUM FULL production_recipe_lines`;
+        await seedLines(gor.id, foA.id, 2);
+        // ANALYZE sees 2 lines. The planner keeps this estimate after the bulk below (stale statistics).
+        await prisma.$executeRaw`ANALYZE production_recipe_lines`;
+        await seedLines(gor.id, foA.id, 50_001);
+        // The delete leaves 50,001 dead tuples. The 50,000 live lines follow them in the heap.
+        await prisma.$executeRaw`DELETE FROM production_recipe_lines WHERE recipe_item_id = ${gor.id}`;
+        await seedLines(gor.id, foA.id, 50_000);
+
+        return await prisma.$transaction(
+            async (tx) => {
+                // The nested loops of the stale plan: no index, bitmap, hash, merge, or materialize step.
+                await tx.$executeRaw`SET LOCAL enable_indexscan = off`;
+                await tx.$executeRaw`SET LOCAL enable_indexonlyscan = off`;
+                await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`;
+                await tx.$executeRaw`SET LOCAL enable_hashjoin = off`;
+                await tx.$executeRaw`SET LOCAL enable_mergejoin = off`;
+                await tx.$executeRaw`SET LOCAL enable_material = off`;
+                // 2s, not 5s: the stale plan takes about 3.4 s on this machine, so 5s would not catch it.
+                await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
+                return readRecipeReport(tx, { scope: "ALL", query });
+            },
+            { maxWait: 10_000, timeout: 30_000 },
+        );
+    } finally {
+        await prisma.$executeRaw`ALTER TABLE production_recipe_lines RESET (autovacuum_enabled)`;
+    }
 }
 
 describe("AC11, AC21, AC22: the CSV carries the default columns, one row per recipe line", () => {
@@ -181,43 +223,18 @@ describe("AC23, AB7: a selection is checked against the filter, and the cap is 5
     });
 
     test("AB7, stale statistics: 50,000 live lines after 50,001 dead ones count within the statement timeout", async () => {
-        const gor = await seedFg(`${PREFIX}GOR-30`);
-        const foA = await seedRm(`${PREFIX}FO-AAA`);
-        await seedRecipe(gor.id, []);
-        // No autovacuum on this table during the test. A vacuum would reuse the dead tuples, and the live lines
-        // would then start early in the heap, where the planner's per-row probe finds its match at once.
-        await prisma.$executeRaw`ALTER TABLE production_recipe_lines SET (autovacuum_enabled = false)`;
-        try {
-            await prisma.$executeRaw`VACUUM FULL production_recipe_lines`;
-            await seedLines(gor.id, foA.id, 2);
-            // ANALYZE sees 2 lines. The planner keeps this estimate after the bulk below (stale statistics).
-            await prisma.$executeRaw`ANALYZE production_recipe_lines`;
-            await seedLines(gor.id, foA.id, 50_001);
-            // The delete leaves 50,001 dead tuples. The 50,000 live lines follow them in the heap.
-            await prisma.$executeRaw`DELETE FROM production_recipe_lines WHERE recipe_item_id = ${gor.id}`;
-            await seedLines(gor.id, foA.id, 50_000);
+        const report = await reportAfterStaleStatistics(undefined);
 
-            const report = await prisma.$transaction(
-                async (tx) => {
-                    // The nested loops of the stale plan: no index, bitmap, hash, merge, or materialize step.
-                    await tx.$executeRaw`SET LOCAL enable_indexscan = off`;
-                    await tx.$executeRaw`SET LOCAL enable_indexonlyscan = off`;
-                    await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`;
-                    await tx.$executeRaw`SET LOCAL enable_hashjoin = off`;
-                    await tx.$executeRaw`SET LOCAL enable_mergejoin = off`;
-                    await tx.$executeRaw`SET LOCAL enable_material = off`;
-                    // 2s, not 5s: the stale plan takes about 3.4 s on this machine, so 5s would not catch it.
-                    await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
-                    return readRecipeReport(tx, { scope: "ALL" });
-                },
-                { maxWait: 10_000, timeout: 30_000 },
-            );
+        expect(report.total).toBe(50_000);
+        expect(report.rows).toHaveLength(50_000);
+    });
 
-            expect(report.total).toBe(50_000);
-            expect(report.rows).toHaveLength(50_000);
-        } finally {
-            await prisma.$executeRaw`ALTER TABLE production_recipe_lines RESET (autovacuum_enabled)`;
-        }
+    test("AB7, stale statistics, search: 50,000 lines matched by a component name count within the statement timeout", async () => {
+        // The search matches the component SKU only, so the component branch of the search EXISTS decides each item.
+        const report = await reportAfterStaleStatistics({ search: "FO-AAA" });
+
+        expect(report.total).toBe(50_000);
+        expect(report.rows).toHaveLength(50_000);
     });
 });
 
