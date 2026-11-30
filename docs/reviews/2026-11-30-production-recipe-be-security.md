@@ -3,7 +3,7 @@
 Scope: apps/api (production recipe module, recipe import worker, item FG Trash with recipe, lib and wiring of the production recipe)
 Skill: backend-security-review
 Findings: F1 (medium, candidate C1, S11, D12, T08) duplicate recipe lines on a retried Append import, fixed in 355ee90bb; F2 (medium, S22, D10) import accepts a recipe group over 100 lines, fixed in 355ee90bb; F3 (low, D10, S22) report batches run in parallel without a limit, fixed in 73ecf158d. Candidate C2 is confirmed as wired and recorded as QA black box cases. Candidate C3 is rejected as a correctness risk (extra waiting only).
-Remediation: F1 and F2 in 355ee90bb (marker table use in the import chunk, line cap in classify and at execute); F3 in 73ecf158d (batches in sequence). Tests written first: see the Re-review section.
+Remediation: F1 and F2 in 355ee90bb (marker table use in the import chunk, line cap in classify and at execute); F3 in 73ecf158d (batches in sequence); the Append total cap and the marker retention in 2d4243ea0. Tests written first: see the Re-review section.
 Re-review: see the final section of this file (scan, tests, gate, parity after the fixes).
 
 ## Method
@@ -279,6 +279,10 @@ Re-review: scan and checks after the fix commits 355ee90bb (F1, F2) and 73ecf158
 - `bun run check:parity`: enum-parity 0 error, enum-inline 0 error, module-parity 0 warn, exit 0.
 - `bun run check:security -- --base 564528206 --head HEAD` (script form `bun scripts/check-security-quality.ts --base 564528206 --head HEAD`): 0 BSEC findings; no open high or medium finding remains.
 
-Open question for the orchestrator (not a finding of this review): BR19 Append keeps the old lines and adds the file lines. The 100-line cap in this fix applies to the file group only. A recipe that gets an Append can exceed 100 lines in total. The README does not state the total. [Guessing] This needs a decision by the BR owner.
+Append total (fixed in 2d4243ea0): an Append group counts the stored lines of its FG item plus the file lines. A total above 100 is a row error on the group, refused in the worker under the lock (`bulk.upsert.ts`, `appendLimitOf`), with the message `appendLineLimitMessage`. Replace keeps the file-group rule. Test: `import.line-limit.test.ts`, describe "F2 (b)": 90 existing and 11 file lines refused in Append, 90 and 10 accepted at exactly 100, Replace applies 11. The preview does not check the Append total: the mode is chosen at execute, and the preview contract has no mode. A preview warning would collide with the BR29 pair warnings in the worker, so it is not added.
+
+Marker retention (fixed in 2d4243ea0): a successful job deletes its markers after the Redis result is saved. A failed delete is logged and ignored (`recipe-import.worker.ts`, `deleteMarkersBestEffort`). The daily item retention job purges markers older than 7 days (`import-marker.service.ts`, `purgeImportMarkers`), under its own Redis lock. Reason for the choice: the item retention job already runs daily (`item-retention.queue.ts:22`, pattern `45 2 * * *`, timezone Asia/Jakarta) and is BE-owned. No new job was added. The arch rule S1 (`slices.arch.test.ts`) checks only `*.service.ts` files, so the worker file may call the purge. Tests: `import.markers.test.ts` (successful job deletes; failed job keeps; old marker purged, fresh marker kept), and the retention expectations in `item-retention.test.ts` now include `markers_purged`.
+
+Re-review after 2d4243ea0 (Append total and marker retention): RED first. The new tests failed before the code change: the Append group of 11 lines was "appended" (expected "skipped"), a successful job left its 2 markers, and the retention result had no `markers_purged`. GREEN after the change: `import.line-limit`, `import.markers`, `import.retry`, `import.worker`, and `item-retention` pass (43 tests). Scoped run `src/test/production src/test/item src/test/lib`: 989 pass, 0 fail, 78 files. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: conventions 0 error, arch 76 pass, 0 fail, exit 0. `bun run --cwd apps/api typecheck:heap`: exit 0. The check:security scan result follows in the next commit.
 
 Status: PASS
