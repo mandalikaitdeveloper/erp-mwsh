@@ -20,7 +20,7 @@ const URL = "/api/app/item";
 const BLOCKED_CODE = "COMPONENT_USED_IN_RECIPE";
 
 const FG_EDITOR = ["item:fg:read", "item:fg:write", "supplier:read"];
-const tokens: { editor: string; recipe: string } = { editor: "", recipe: "" };
+const tokens: { editor: string; recipe: string; restore: string } = { editor: "", recipe: "", restore: "" };
 
 const mint = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: EDITOR });
 const json = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" });
@@ -66,6 +66,7 @@ async function cleanup(): Promise<void> {
 beforeAll(async () => {
     tokens.editor = await mint(FG_EDITOR);
     tokens.recipe = await mintRecipeToken(WRITE_PERMS);
+    tokens.restore = await mint(["item:fg:read", "item:fg:delete"]);
 });
 beforeEach(cleanup);
 afterAll(cleanup);
@@ -122,6 +123,23 @@ describe("AC61: a recipe of a trashed FG item does not block the setting off", (
         expect(response.status).toBe(200);
         expect(await storedItem(kem.id)).toMatchObject({ plan_purchase: false });
         expect(await lineCount(gift.id)).toBe(1);
+    });
+
+    test("AC61 after the restore of GS15-B, the KEM-GIF line shows tidak valid (valid false, NOT_BOUGHT)", async () => {
+        const kem = await seedFg(`${PREFIX}KEM-GIF`);
+        const gift = await seedFg(`${PREFIX}GS15-B`);
+        await seedRecipe(gift.id, [lineOf(kem.id, 1)]);
+        await prisma.item.update({ where: { id: gift.id }, data: { deleted_at: new Date() } });
+        const off = await edit(tokens.editor, kem.id, editBody(kem.version, { plan_purchase: false }));
+        expect(off.status).toBe(200);
+
+        const restored = await app.request(`${URL}/fg/${gift.id}/restore`, { method: "PATCH", headers: json(tokens.restore) });
+        const read = await app.request(`/api/app/production/recipe/${gift.id}`, { headers: { Authorization: `Bearer ${tokens.recipe}` } });
+
+        expect(restored.status).toBe(200);
+        expect(read.status).toBe(200);
+        const body = (await read.json()) as { data: { lines: Array<{ component_item_id: string; valid: boolean; invalid_reason: string | null }> } };
+        expect(body.data.lines).toEqual([expect.objectContaining({ component_item_id: kem.id, valid: false, invalid_reason: "NOT_BOUGHT" })]);
     });
 });
 

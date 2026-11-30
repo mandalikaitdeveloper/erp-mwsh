@@ -17,7 +17,7 @@ type Tx = Prisma.TransactionClient;
  * Locks the candidate rows in id order, copies them to `items_archive`, and deletes them with the same
  * age condition. A restore that runs in parallel either waits for this batch (then finds no row) or
  * commits first (PostgreSQL re-checks the locked row, `deleted_at` is null, and the row is skipped).
- * An item with issuance is never a candidate (BR13, D11); the Restrict FK is the last guard.
+ * An item with issuance, a recipe, or a use as component is never a candidate (BR13, BR26, D11); the Restrict FK is the last guard.
  */
 export async function archiveItemBatch(tx: Tx, now: Date, limit: number): Promise<number> {
     const cutoff = cutoffOf(now, ITEM_TRASH_RETENTION_DAYS);
@@ -25,6 +25,8 @@ export async function archiveItemBatch(tx: Tx, now: Date, limit: number): Promis
         SELECT id FROM items
         WHERE deleted_at < ${cutoff}
           AND NOT EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id)
+          AND NOT EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id)
+          AND NOT EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id)
         ORDER BY id
         LIMIT ${limit}
         FOR UPDATE`;

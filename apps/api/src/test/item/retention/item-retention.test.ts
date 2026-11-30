@@ -11,6 +11,7 @@ import {
 } from "../../../modules/application/item/retention/item-retention.service.js";
 import { ITEM_RETENTION_LOCK_KEY } from "../../../modules/application/item/retention/item-retention.queue.js";
 import { processItemRetentionJob } from "../../../modules/application/item/retention/item-retention.worker.js";
+import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 
 // T12: retention of items in Trash (BR2, BR9, AC11, D11, D14, J03).
 
@@ -82,6 +83,11 @@ async function holdTransaction(work: (tx: Parameters<Parameters<typeof prisma.$t
 }
 
 async function cleanup(): Promise<void> {
+    // Lines go before the recipes and the recipes before the items (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({
+        where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
+    });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: `${PREFIX}CH` } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
@@ -153,6 +159,34 @@ describe("item retention: archive (AC11, BR9)", () => {
 
         expect(created.sku).toBe(`${PREFIX}SKU`);
         expect(await archivedSkus()).toEqual([`${PREFIX}SKU`]);
+    });
+});
+
+async function seedTrashedFg(sku: string, daysInTrash: number): Promise<string> {
+    const item = await createItem(
+        { type: "FG", data: { sku, name: `${PREFIX}Parfum`, category: `${PREFIX}Parfum`, unit: UNIT, size: SIZE, gender: "WOMEN" } },
+        ACTOR,
+    );
+    await prisma.item.update({ where: { id: item.id }, data: { deleted_at: daysAgo(daysInTrash) } });
+    return item.id;
+}
+
+// BR26, AC42: retention skips an item with a recipe (FG) or a use as component (RM); the rest moves.
+describe("item retention: items of a recipe (BR26, AC42)", () => {
+    test("AC42 keeps the RM component and the FG item with its recipe after 91 days; a plain RM moves", async () => {
+        const component = await seedTrashed(`${PREFIX}FO-AAA`, 91);
+        const plain = await seedTrashed(`${PREFIX}OLD-02`, 91);
+        const gift = await seedTrashedFg(`${PREFIX}GOR-30`, 91);
+        await seedRecipe(gift, [lineOf(component, 1)]);
+
+        const count = await archiveTrashedItems(NOW);
+
+        expect(count).toBe(1);
+        expect(await liveIds()).toEqual([`${PREFIX}FO-AAA`, `${PREFIX}GOR-30`]);
+        expect(await archivedSkus()).toEqual([`${PREFIX}OLD-02`]);
+        expect(await prisma.itemArchive.count({ where: { id: plain } })).toBe(1);
+        expect(await prisma.productionRecipeLine.count({ where: { component_item_id: component } })).toBe(1);
+        expect(await prisma.productionRecipe.count({ where: { item_id: gift } })).toBe(1);
     });
 });
 
