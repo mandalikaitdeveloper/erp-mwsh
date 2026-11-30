@@ -28,6 +28,12 @@ const hooks = vi.hoisted(() => ({
     useItemStockLocations: vi.fn(),
 }));
 
+// The Adjust panel guards the close and the navigation with the router blocker (ui.md, DS-O05). Idle in these tests.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useBlocker: () => ({ status: "idle", proceed: () => undefined, reset: () => undefined }),
+}));
+
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
         has: (key: string) => api.granted.has(key),
@@ -128,7 +134,7 @@ function Harness({ type, initial, onSearch }: {
     };
     return (
         <QueryClientProvider client={client}>
-            <StockListScreen type={type} search={search} onSearchChange={change} onAdjust={vi.fn()} />
+            <StockListScreen type={type} search={search} onSearchChange={change} />
         </QueryClientProvider>
     );
 }
@@ -251,6 +257,37 @@ describe("Daftar: a row with no stock still shows (AC60)", () => {
 
         const row = screen.getByRole("row", { name: new RegExp(NEW_01) });
         expect(within(row).getByRole("button", { name: "Adjust Stok" })).toBeTruthy();
+    });
+});
+
+describe("Adjust panel from the list (AC16, AC27)", () => {
+    beforeEach(() => {
+        api.items = [stockRow(NEW_01, [])];
+    });
+
+    it("opens the FG Adjust panel from the row action when the user holds the FG write key", async () => {
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        const row = screen.getByRole("row", { name: new RegExp(NEW_01) });
+        fireEvent.click(within(row).getByRole("button", { name: "Adjust Stok" }));
+        expect(await screen.findByRole("heading", { name: "Adjust Stok FG" })).toBeTruthy();
+    });
+
+    it("shows no FG row action without the FG write key", () => {
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead]);
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        const row = screen.getByRole("row", { name: new RegExp(NEW_01) });
+        expect(within(row).queryByRole("button", { name: "Adjust Stok" })).toBeNull();
+    });
+
+    it("opens the RM Adjust panel from the row action when the user holds the RM write key", async () => {
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockRmRead, PERMISSIONS.warehouse.itemStockRmWrite]);
+        render(<Harness type="rm" initial={{}} onSearch={vi.fn()} />);
+
+        const row = screen.getByRole("row", { name: new RegExp(NEW_01) });
+        fireEvent.click(within(row).getByRole("button", { name: "Adjust" }));
+        expect(await screen.findByRole("heading", { name: "Adjust Stok RM" })).toBeTruthy();
     });
 });
 

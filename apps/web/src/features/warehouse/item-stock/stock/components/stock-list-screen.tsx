@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
+import { StockAdjustPanel } from "./stock-adjust-panel";
 import { StockDaftar } from "./stock-daftar";
 import { StockRingkasan } from "./stock-ringkasan";
 import { ITEM_STOCK_TABS, stockTitleOf, type ItemStockSearch } from "./stock-state";
@@ -12,12 +14,12 @@ export interface StockListScreenProps {
     search: ItemStockSearch;
     /** Writes a patch of the URL state. An undefined value removes its key. */
     onSearchChange: (patch: Partial<ItemStockSearch>) => void;
-    /** Opens the Adjust panel of a row (S7a, the panel belongs to the next task). Undefined hides the action. */
-    onAdjust?: (row: ResponseItemStockItemDTO) => void;
 }
 
 /** The item stock screen of one type: the title and the two tabs, Daftar and Ringkasan, kept in the URL (`tab`). */
-export function StockListScreen({ type, search, onSearchChange, onAdjust }: StockListScreenProps) {
+export function StockListScreen({ type, search, onSearchChange }: StockListScreenProps) {
+    // The row whose Adjust panel is open. The panel is local state: it has no URL of its own (ui.md, Side panels).
+    const [adjusting, setAdjusting] = useState<ResponseItemStockItemDTO | null>(null);
     const changeTab = (value: string) => {
         const tab = ITEM_STOCK_TABS.find((item) => item === value);
         if (tab) onSearchChange({ tab });
@@ -42,7 +44,7 @@ export function StockListScreen({ type, search, onSearchChange, onAdjust }: Stoc
                 <Card className="mt-4 min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
                     <CardContent className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
                         <TabsContent value="daftar" className="mt-0">
-                            <StockDaftar type={type} search={search} onSearchChange={onSearchChange} onAdjust={onAdjust} />
+                            <StockDaftar type={type} search={search} onSearchChange={onSearchChange} onAdjust={(row) => setAdjusting(row)} />
                         </TabsContent>
                         <TabsContent value="ringkasan" className="mt-0">
                             <StockRingkasan type={type} search={search} onSearchChange={onSearchChange} />
@@ -50,6 +52,10 @@ export function StockListScreen({ type, search, onSearchChange, onAdjust }: Stoc
                     </CardContent>
                 </Card>
             </Tabs>
+
+            {adjusting && (
+                <StockAdjustPanel type={type} row={adjusting} onClose={() => setAdjusting(null)} />
+            )}
         </div>
     );
 }
