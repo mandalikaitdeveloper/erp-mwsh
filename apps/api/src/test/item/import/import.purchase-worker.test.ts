@@ -16,6 +16,7 @@ import { createItem, updateItem } from "../../../modules/application/item/shared
 import type { SupplierReadAccess } from "../../../modules/application/item/shared/item-supplier.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // S2B worker and bulk upsert (BR4–BR8, BR13, BR15; api.md → Import cell rules; flow.md → Import execute and worker).
@@ -163,6 +164,11 @@ const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "st
 const RM_EDITOR_FRAGRANCE = ["item:rm:read", "item:rm:write", "supplier:read", "supplier:fragrance:read"];
 
 async function cleanup(): Promise<void> {
+    // Recipe lines and headers go before the items they point to (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({
+        where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
+    });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     // Items cascade their supplier rows (BR14); the suppliers go after them (Restrict FK).
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
@@ -496,5 +502,36 @@ describe("races and statement count of the worker batch", () => {
         expect(await prisma.item.count({ where: { sku: { startsWith: `${PREFIX}C-` } } })).toBe(21);
         expect(one).toBeGreaterThan(0);
         expect(many).toBe(one);
+    });
+});
+
+// BR30: the worker re-checks a turned-off component under the item lock, after the preview (N9).
+const RECIPE_USED_MESSAGE = "Rencanakan Pembelian tidak bisa dimatikan selama item dipakai di resep";
+
+describe("AC59: the worker refuses a row whose component entered a live recipe after the preview", () => {
+    test("AC59 a row becomes a row error, the other row runs, and the component keeps the setting", async () => {
+        const sku = `${PREFIX}KEM-GIF`;
+        const other = `${PREFIX}GOR-60`;
+        const kem = await fgSeed(sku, { plan_purchase: true });
+        await fgSeed(other, { plan_purchase: true });
+        const gift = await fgSeed(`${PREFIX}GS15-B`);
+        const content = fileOf("FG", [
+            { ...base("FG", sku), "PLAN PURCHASE": "FALSE" },
+            { ...base("FG", other), "PLAN PURCHASE": "FALSE" },
+        ]);
+        // The preview passes: no recipe uses the component yet.
+        const preview = await importService.preview("FG", Buffer.from(content), ACTOR, FRAGRANCE);
+        expect(preview.invalid).toBe(0);
+        // A recipe saves the component after the preview and before the worker runs.
+        await seedRecipe(gift.id, [lineOf(kem.id, 1)]);
+
+        await importService.execute("FG", preview.import_id, ACTOR, "update", FRAGRANCE);
+        await processItemImportJob((await itemImportQueue.getJob(preview.import_id))!);
+        const status = await importService.getStatus("FG", preview.import_id, ACTOR);
+
+        expect(status).toMatchObject({ updated: 1, failed: 1 });
+        expect(status.errors).toEqual([{ row: 2, sku, message: RECIPE_USED_MESSAGE }]);
+        expect(await bySku(sku)).toMatchObject({ plan_purchase: true, version: kem.version });
+        expect(await bySku(other)).toMatchObject({ plan_purchase: false });
     });
 });

@@ -16,6 +16,7 @@ import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.
 import { isPrismaCheckViolationOn, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { findOrCreateItemCategory } from "../category/category.service.js";
+import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
 import {
     assertFragranceSupplierChange,
     assertPlanPurchaseAllowsRows,
@@ -101,6 +102,7 @@ export const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "NOT
 // The row the edit locks before it checks the version and the setting (D14).
 type LockedItemRow = {
     id: string;
+    sku: string;
     type: ItemTypeValue;
     deleted_at: Date | null;
     version: number;
@@ -315,7 +317,7 @@ export const updateItem = async (
                     : { rows: new Map(), createdSupplierIds: new Set(), incomingFragranceIds: [] };
             // Step 2: lock the item row, then check live, the path type, and the version.
             const [locked] = await tx.$queryRaw<LockedItemRow[]>`
-                SELECT id, type, deleted_at, version, plan_purchase FROM items WHERE id = ${id} FOR UPDATE`;
+                SELECT id, sku, type, deleted_at, version, plan_purchase FROM items WHERE id = ${id} FOR UPDATE`;
             if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();
             if (locked.version !== data.version) throw staleVersion();
             // Step 3: BR8 after the lock, so a fragrance row that just committed is seen.
@@ -326,6 +328,10 @@ export const updateItem = async (
             if (input.type === "FG") {
                 const rowCount = resolved ? resolved.rows.size : await countItemSuppliers(tx, id);
                 assertPlanPurchaseAllowsRows(planPurchase, rowCount);
+            }
+            // Step 5 (BR30): the setting turns off on a live component only when no live recipe uses it.
+            if (input.type === "FG" && locked.plan_purchase && planPurchase === false) {
+                await assertNotUsedInRecipe(tx, [{ id, sku: locked.sku }]);
             }
 
             const category = await findOrCreateItemCategory(tx, data.category);
