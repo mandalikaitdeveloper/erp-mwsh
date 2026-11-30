@@ -43,8 +43,11 @@ S ≥ 0, 0 ≤ M1 read ≤ max(0, stored Final M1), safety line ≥ 0.
 
 The existing BOM guard answers 400 "Hasil perhitungan BOM melebihi batas angka yang didukung" when
 a converted value exceeds `Number.MAX_SAFE_INTEGER` (`lib/planning/recipe-bom.utils.ts:9`, `:24-25`).
-With the safety line, the guard can now fire for a read that passed before. Example: Base 1,000,
-% sistem 35, % manual 999.99, recipe 999,999,999,999 (AC18). Both inputs pass their schemas
+The guard runs in the Recipe and materials conversion (`convertBomAmount`, `bomPeriodToAmount`,
+`bomValueToAmount`) and for an anchor RM in RM planning (`rm/internal/rm-planning.read.shared.ts:178-184`).
+A regular RM read converts with `toNumber` and has no guard (`rm/internal/rm-forecast.read.shared.ts:676-679`).
+With the safety line, the guard can now fire for a Recipe or materials read that passed before.
+Example: Base 1,000, % sistem 35, % manual 999.99, recipe 999,999,999,999 (AC18 b). Both inputs pass their schemas
 (`packages/shared/src/forecast/forecast.schema.ts:41`, `packages/shared/src/forecast/recipe/recipe.schema.ts:8-15`).
 
 ## Shared comment

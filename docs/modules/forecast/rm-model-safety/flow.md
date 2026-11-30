@@ -8,7 +8,7 @@ change. Each caller passes its member set as today (`grossFgIds`):
 
 | Caller | Member set passed | Reads that follow |
 |---|---|---|
-| `rm/internal/rm-planning.source.shared.ts:123` | members of the valid groups the requested RM touch | Forecast RM list, detail, planning report, CSV and print, `need_produce` sort, Recommendation, anchor preview (planning path, `anchor-group.service.ts:171-177`) |
+| `rm/internal/rm-planning.source.shared.ts:123` | members of the valid groups the requested RM touch | Forecast RM list, detail, planning report, CSV and print, Recommendation, anchor preview (planning path, `anchor-group.service.ts:171-177`). The `need_produce` sort calls it for the whole candidate batch; the page read calls it again for the page RM, so the two member sets can differ (README AC19 b) |
 | `rm/anchor-group/anchor-group.service.ts:181-187` | every member of the group | anchor preview member rows (BR8, unchanged) |
 | `recipe/recipe.service.ts:136`, `:278` | none | Recipe BOM, Komposisi bahan, Recipe reports |
 | `recipe/materials/materials.service.ts:75` | none | Materials |
@@ -19,8 +19,8 @@ change. Each caller passes its member set as today (`grossFgIds`):
 flowchart TD
   start["FG in the projection"] --> scope{"BR1 FG? not Others, Model M1 row, not in the member set, FG Forecast active"}
   scope -->|No| keep["Unchanged path: BR8a, BR8b, Others 0, member gross and group safety"]
-  scope -->|Yes| first{"M1 row is the first month of its run?"}
-  first -->|Yes| s["S = max of 0 and Base M1 x sistem plus manual / 100"]
+  scope -->|Yes| first{"M1 row is the first month of its run, with a safety row?"}
+  first -->|Yes| s["S = max of 0 and Base M1 x the sum of sistem and manual, / 100"]
   first -->|No| s0["S = 0"]
   s --> m1["M1 read = max of 0 and Final M1 minus S"]
   s0 --> m1
