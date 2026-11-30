@@ -4,13 +4,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import {
   ResponseItemIssuanceEntryFgSchema, ResponseItemIssuanceEntryRmSchema, ResponseSaveItemIssuanceFgSchema,
 } from "@erp/shared/item/issuance/issuance.schema";
-import { CatatPage } from "@/features/item/issuance/catat/catat-page";
+import { CatatPanel } from "@/features/item/issuance/catat/catat-panel";
 import { useFormItemIssuance, useItemIssuanceEligibleItems, useItemIssuanceEntry } from "@/features/item/issuance/use.issuance";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { queryStub } from "../../fixtures";
-import { GOR_ID, env } from "../ui/issuance-fixtures";
+import { GOR_ID } from "../ui/issuance-fixtures";
 
-// T15: the Catat page (ui.md → Catat page). The mutation hook and the entry query are mocked; the form is real.
+// T16: the Catat side panel (ui.md → Catat side panel). It keeps the T15 cases of the former Catat page (N7).
+// The mutation hook and the entry query are mocked; the form is real.
 vi.mock("@tanstack/react-router", async () => (await import("../ui/issuance-fixtures")).routerMock(() => ({})));
 vi.mock("@/features/item/issuance/use.issuance", () => ({
   useItemIssuanceEntry: vi.fn(),
@@ -20,7 +21,9 @@ vi.mock("@/features/item/issuance/use.issuance", () => ({
 
 const LOCKED_AT = "2026-11-01T00:00:00.000Z";
 const save = vi.fn();
+const onClose = vi.fn();
 const entryResult = queryStub<unknown>(undefined);
+const PANEL = "Catat Issuance Finish Goods";
 
 function entryOf(type: "fg" | "rm", channels: Array<Record<string, unknown>>) {
   const schema = type === "fg" ? ResponseItemIssuanceEntryFgSchema : ResponseItemIssuanceEntryRmSchema;
@@ -35,8 +38,9 @@ const savedBody = () => ResponseSaveItemIssuanceFgSchema.parse({ ...entryOf("fg"
 function load(type: "fg" | "rm", channels: Array<Record<string, unknown>> = BASE) {
   vi.mocked(useItemIssuanceEntry).mockReturnValue({ ...entryResult, ...queryStub(entryOf(type, channels)) } as never);
 }
-const open = (type: "fg" | "rm" = "fg", search: Record<string, unknown> = { item_id: GOR_ID, year: 2026, month: 10 }) =>
-  render(<CatatPage type={type} search={search} />);
+const open = (type: "fg" | "rm" = "fg", target: Record<string, unknown> = { item_id: GOR_ID, year: 2026, month: 10 }) =>
+  render(<CatatPanel type={type} target={target} onClose={onClose} />);
+const panel = () => screen.getByRole("dialog", { name: PANEL });
 const qtyInput = (code: string) => screen.getByRole("textbox", { name: `Qty ${code}` }) as HTMLInputElement;
 const type = (code: string, value: string) => fireEvent.change(qtyInput(code), { target: { value } });
 const submit = () => fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -54,10 +58,8 @@ beforeAll(() => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-27T05:00:00+07:00"));
-  env.canGoBack = true;
-  env.back.mockReset();
-  env.navigate.mockReset();
   save.mockReset();
+  onClose.mockReset();
   save.mockImplementation(async () => savedBody());
   vi.mocked(useFormItemIssuance).mockReturnValue({ save: { mutateAsync: save, isPending: false } } as never);
   vi.mocked(useItemIssuanceEligibleItems).mockReturnValue(queryStub([]) as never);
@@ -65,7 +67,29 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-describe("Catat page: load and save", () => {
+describe("Catat panel: side panel shell (AC29, AC31)", () => {
+  it("AC29: opens as a side panel with Item, Periode, and one quantity per channel", () => {
+    open();
+
+    expect(panel()).toBeTruthy();
+    expect(within(panel()).getByText("Item *")).toBeTruthy();
+    expect(within(panel()).getByText("Periode *")).toBeTruthy();
+    expect(qtyInput("SHOPEE").value).toBe("12");
+    expect(qtyInput("TOKOPEDIA").value).toBe("5");
+  });
+
+  it("AC31: Esc with a changed quantity asks 'Buang perubahan?' and keeps the panel", async () => {
+    open();
+    type("SHOPEE", "20");
+    fireEvent.keyDown(panel(), { key: "Escape" });
+
+    const ask = await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    expect(within(ask).getByText("Qty yang belum disimpan akan hilang.")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("Catat panel: load and save", () => {
   it("AC1: shows one row per channel with its quantity and a total, and saves only the changed channel", async () => {
     open();
 
@@ -78,7 +102,7 @@ describe("Catat page: load and save", () => {
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(savedCalls()[0]?.[0]).toEqual({ item_id: GOR_ID, year: 2026, month: 10, channels: [{ channel_code: "SHOPEE", qty: 20 }] });
-    await waitFor(() => expect(env.back).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it("shows the read-only item from a row and asks the entry of the period of the URL", () => {
@@ -115,7 +139,7 @@ describe("Catat page: load and save", () => {
   });
 });
 
-describe("Catat page: pending save (DS-O05, FU04)", () => {
+describe("Catat panel: pending save (DS-O05, FU04)", () => {
   it("makes the quantity fields read-only while the save runs, so a late edit cannot be lost", async () => {
     vi.mocked(useFormItemIssuance).mockReturnValue({ save: { mutateAsync: save, isPending: true } } as never);
     open();
@@ -126,7 +150,7 @@ describe("Catat page: pending save (DS-O05, FU04)", () => {
   });
 });
 
-describe("Catat page: period limit (AC6)", () => {
+describe("Catat panel: period limit (AC6)", () => {
   it("opens a period after the latest closed period as the latest closed period", () => {
     open("fg", { item_id: GOR_ID, year: 2026, month: 11 });
 
@@ -142,7 +166,7 @@ describe("Catat page: period limit (AC6)", () => {
   });
 });
 
-describe("Catat page: quantity rules (AC7)", () => {
+describe("Catat panel: quantity rules (AC7)", () => {
   it("FG 1.5 is a field error and sends nothing", async () => {
     open();
     type("SHOPEE", "1.5");
@@ -167,7 +191,7 @@ describe("Catat page: quantity rules (AC7)", () => {
   });
 });
 
-describe("Catat page: total format (BR5, FQ02)", () => {
+describe("Catat panel: total format (BR5, FQ02)", () => {
   const totalCell = () => screen.getByText("Total").closest("tr") as HTMLElement;
 
   it("RM: an entry of 1.25 renders the total 1,25", () => {
@@ -190,7 +214,7 @@ describe("Catat page: total format (BR5, FQ02)", () => {
   });
 });
 
-describe("Catat page: read-only rows (AC8, AC10)", () => {
+describe("Catat panel: read-only rows (AC8, AC10, AC32)", () => {
   it("AC8: an inactive channel with a value is read-only with the note Nonaktif", () => {
     load("fg", [live("SHOPEE", 1), live("OFFLINE", 3, { is_active: false })]);
     open();
@@ -200,7 +224,7 @@ describe("Catat page: read-only rows (AC8, AC10)", () => {
     expect(qtyInput("SHOPEE").readOnly).toBe(false);
   });
 
-  it("AC10: a locked record is read-only with the pill Terkunci and is not sent", async () => {
+  it("AC32: October 2026 locked for channel ONLINE is read-only with Terkunci and is not sent", async () => {
     load("fg", [live("SHOPEE", 1), live("ONLINE", 7, { locked_at: LOCKED_AT })]);
     open();
 
@@ -212,7 +236,7 @@ describe("Catat page: read-only rows (AC8, AC10)", () => {
     expect(savedCalls()[0]?.[0].channels).toEqual([{ channel_code: "SHOPEE", qty: 2 }]);
   });
 
-  it("AC10: a 409 ISSUANCE_LOCKED shows its message, keeps the typed value, and stays on the page", async () => {
+  it("AC10: a 409 ISSUANCE_LOCKED shows its message, keeps the typed value, and stays in the panel", async () => {
     save.mockRejectedValueOnce(new ApiClientError(409, "Data terkunci", { success: false, code: "ISSUANCE_LOCKED", message: "Data terkunci" }));
     open();
     type("SHOPEE", "20");
@@ -220,11 +244,11 @@ describe("Catat page: read-only rows (AC8, AC10)", () => {
 
     expect(await screen.findByText(/terkunci/i)).toBeTruthy();
     expect(qtyInput("SHOPEE").value).toBe("20");
-    expect(env.back).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
-describe("Catat page: server field errors (FF06)", () => {
+describe("Catat panel: server field errors (FF06)", () => {
   it("maps the path of a sent channel to the form row of that channel", async () => {
     save.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
       success: false, code: "VALIDATION_ERROR", message: "Validasi gagal",
@@ -239,28 +263,28 @@ describe("Catat page: server field errors (FF06)", () => {
   });
 });
 
-describe("Catat page: unsaved changes (DS-O05)", () => {
-  it("Batal with no change leaves at once", () => {
+describe("Catat panel: unsaved changes (DS-O05)", () => {
+  it("Batal with no change closes the panel at once", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Batal" }));
 
-    expect(env.back).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("Batal with a change asks 'Buang perubahan?'; Batal keeps the page, Buang leaves", async () => {
+  it("Batal with a change asks 'Buang perubahan?'; Batal keeps the panel, Buang closes it", async () => {
     open();
     type("SHOPEE", "20");
     fireEvent.click(screen.getByRole("button", { name: "Batal" }));
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: "Buang perubahan?" });
     expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(env.back).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Batal" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Buang" }));
-    await waitFor(() => expect(env.back).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it("a change of period with typed quantities asks first and keeps the period until Buang", async () => {
@@ -269,33 +293,23 @@ describe("Catat page: unsaved changes (DS-O05)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Oktober 2026/ }));
     fireEvent.click(screen.getByRole("button", { name: "Sep" }));
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: "Buang perubahan?" });
     expect(vi.mocked(useItemIssuanceEntry).mock.calls.at(-1)?.[1]).toMatchObject({ month: 10 });
     fireEvent.click(within(dialog).getByRole("button", { name: "Buang" }));
     await waitFor(() => expect(vi.mocked(useItemIssuanceEntry).mock.calls.at(-1)?.[1]).toMatchObject({ month: 9 }));
   });
 
-  it("a save leaves without asking", async () => {
+  it("a save closes the panel without asking", async () => {
     open();
     type("SHOPEE", "20");
     submit();
 
-    await waitFor(() => expect(env.back).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("opened by a link without history, a leave goes to the list of its type", async () => {
-    env.canGoBack = false;
-    open("rm");
-    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
-
-    expect(env.navigate).toHaveBeenCalledWith({
-      to: "/item/issuance/rm", search: { page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc" },
-    });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
   });
 });
 
-describe("Catat page: uncertain outcome (DS-M07)", () => {
+describe("Catat panel: uncertain outcome (DS-M07)", () => {
   const lose = () => save.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("down")));
 
   it("shows the warning, makes the form read-only, and offers Kirim Ulang instead of Simpan", async () => {
@@ -310,7 +324,7 @@ describe("Catat page: uncertain outcome (DS-M07)", () => {
     expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
   });
 
-  it("Kirim Ulang sends the same body again and leaves after the answer", async () => {
+  it("Kirim Ulang sends the same body again and closes the panel after the answer", async () => {
     lose();
     open();
     type("SHOPEE", "20");
@@ -319,7 +333,7 @@ describe("Catat page: uncertain outcome (DS-M07)", () => {
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(savedCalls()[1]?.[0]).toEqual(savedCalls()[0]?.[0]);
-    await waitFor(() => expect(env.back).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it("a rejected resend returns to an editable form with its message", async () => {
@@ -335,7 +349,7 @@ describe("Catat page: uncertain outcome (DS-M07)", () => {
     expect(qtyInput("SHOPEE").readOnly).toBe(false);
   });
 
-  it("a close asks 'Tutup tanpa memastikan status?' and leaves only after Tutup", async () => {
+  it("a close asks 'Tutup tanpa memastikan status?' and closes only after Tutup", async () => {
     lose();
     open();
     type("SHOPEE", "20");
@@ -343,10 +357,10 @@ describe("Catat page: uncertain outcome (DS-M07)", () => {
     await screen.findByText("Status penyimpanan belum pasti");
     fireEvent.click(screen.getByRole("button", { name: "Batal" }));
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
     expect(within(dialog).getByText("Tutup tanpa memastikan status?")).toBeTruthy();
-    expect(env.back).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" })); });
-    await waitFor(() => expect(env.back).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });

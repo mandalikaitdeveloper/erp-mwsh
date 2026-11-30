@@ -7,8 +7,8 @@ import { IssuanceListFilterRow } from "./issuance-filter-row";
 import { ISSUANCE_TITLE } from "./issuance-labels";
 import { useIssuanceListState } from "./issuance-list-state";
 import { IssuanceListScreen } from "./issuance-list-screen";
-import { useOpenIssuanceCatat } from "./issuance-navigation";
 import { periodReportRequest } from "./issuance-report";
+import { CatatPanel } from "../catat/catat-panel";
 
 /** Tab "Per Periode" (BR10, BR20): the quantity per month over a period range, paged. */
 export function IssuanceListPage({ type }: { type: ItemIssuanceType }) {
@@ -16,7 +16,6 @@ export function IssuanceListPage({ type }: { type: ItemIssuanceType }) {
   const state = useIssuanceListState(type);
   const list = useItemIssuanceList(type, state.query);
   const report = useActionItemIssuanceReport(type);
-  const openCatat = useOpenIssuanceCatat(type);
   const rows = list.data?.items ?? [];
   const periods = periodsOf(rows);
   const latestClosed = latestClosedPeriod();
@@ -49,7 +48,9 @@ export function IssuanceListPage({ type }: { type: ItemIssuanceType }) {
       buildColumns={(actions) => IssuancePeriodColumns({
         type, periods, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort: state.onSort, ...actions,
       })}
-      onCatat={(row) => openCatat(row.item_id, latestClosed)}
+      onCatat={(row) => state.openCatat({ itemId: row.item_id, period: latestClosed })}
+      onOpenCatat={() => state.openCatat()}
+      catatPanel={state.catat && <CatatPanel type={type} target={state.catat} onClose={state.closeCatat} />}
       lockPeriod={latestClosed}
     />
   );

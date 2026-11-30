@@ -52,8 +52,12 @@ interface IssuanceListScreenProps<Row extends IssuanceRowTarget> {
   report: IssuanceReportActions;
   /** Builds the columns. An action is absent when the user lacks its key. */
   buildColumns: (actions: { onCatat?: (row: Row) => void; onLock?: (row: Row) => void }) => ColumnDef<Row>[];
-  /** Opens the Catat page for a row. */
+  /** Opens the Catat side panel for a row. */
   onCatat: (row: Row) => void;
+  /** Opens the Catat side panel with no item (header and empty state). */
+  onOpenCatat: () => void;
+  /** The Catat side panel, rendered while its URL keys are set. Shown to a `:write` user only. */
+  catatPanel: ReactNode;
   /** The period a lock opens with: the latest closed period on "Per Periode", the month on "Rekap Bulanan". */
   lockPeriod: IssuancePeriod;
 }
@@ -146,9 +150,7 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold tracking-tight text-foreground">{ISSUANCE_TITLE[type]}</h1>
         <Can perm={perms.write}>
-          <Button asChild>
-            {type === "fg" ? <Link to="/item/issuance/fg/catat">Catat</Link> : <Link to="/item/issuance/rm/catat">Catat</Link>}
-          </Button>
+          <Button onClick={props.onOpenCatat}>Catat</Button>
         </Can>
       </header>
 
@@ -180,13 +182,14 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
               enableReorder={false}
             />
           ) : (
-            <IssuanceEmptyState type={type} empty={emptyKind} onReset={props.onReset} onRefresh={onRefresh}
-              isFetching={isFetching} canWrite={canWrite} />
+            <IssuanceEmptyState empty={emptyKind} onReset={props.onReset} onRefresh={onRefresh}
+              isFetching={isFetching} canWrite={canWrite} onCatat={props.onOpenCatat} />
           )}
         </CardContent>
       </Card>
 
       <IssuanceLockPanel type={type} target={lockTarget} onClose={() => setLockTarget(null)} />
+      {canWrite && props.catatPanel}
     </div>
   );
 }

@@ -7,8 +7,8 @@ import { IssuanceRekapFilterRow } from "./issuance-filter-row";
 import { ISSUANCE_TITLE, periodLabel } from "./issuance-labels";
 import { useIssuanceRekapState } from "./issuance-list-state";
 import { IssuanceListScreen } from "./issuance-list-screen";
-import { useOpenIssuanceCatat } from "./issuance-navigation";
 import { rekapReportRequest } from "./issuance-report";
+import { CatatPanel } from "../catat/catat-panel";
 
 /** Tab "Rekap Bulanan" (BR10, BR20): the quantity per channel of one month, paged. */
 export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
@@ -17,7 +17,6 @@ export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
   const { query } = state;
   const list = useItemIssuanceRekap(type, query);
   const report = useActionItemIssuanceRekapReport(type);
-  const openCatat = useOpenIssuanceCatat(type);
   const rows = list.data?.items ?? [];
   // One column per channel of the lookup, in code order, so the column set does not change from page to page (ui.md).
   const { channels: channelLookup } = useItemIssuanceAllChannels();
@@ -54,7 +53,9 @@ export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
       buildColumns={(actions) => IssuanceRekapColumns({
         type, channels, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort: state.onSort, ...actions,
       })}
-      onCatat={(row) => openCatat(row.item_id, period)}
+      onCatat={(row) => state.openCatat({ itemId: row.item_id, period })}
+      onOpenCatat={() => state.openCatat()}
+      catatPanel={state.catat && <CatatPanel type={type} target={state.catat} onClose={state.closeCatat} />}
       lockPeriod={period}
     />
   );

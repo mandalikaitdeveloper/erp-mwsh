@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ResponseItemIssuanceEntryFgSchema } from "@erp/shared/item/issuance/issuance.schema";
 import { IssuanceListPage } from "@/features/item/issuance/components/issuance-list-page";
 import { IssuanceRekapPage } from "@/features/item/issuance/components/issuance-rekap-page";
 import { periodShortLabel } from "@/features/item/issuance/components/issuance-labels";
 import {
   useActionItemIssuance, useActionItemIssuanceReport, useActionItemIssuanceRekapReport,
-  useItemIssuanceList, useItemIssuanceRekap,
+  useFormItemIssuance, useItemIssuanceEligibleItems, useItemIssuanceEntry, useItemIssuanceList, useItemIssuanceRekap,
 } from "@/features/item/issuance/use.issuance";
 import { ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -28,6 +29,8 @@ vi.mock("@/features/item/issuance/use.issuance", () => ({
   useItemIssuanceList: vi.fn(),
   useItemIssuanceRekap: vi.fn(),
   useItemIssuanceEligibleItems: vi.fn(),
+  useItemIssuanceEntry: vi.fn(),
+  useFormItemIssuance: vi.fn(),
   useActionItemIssuance: vi.fn(),
   useActionItemIssuanceReport: vi.fn(),
   useActionItemIssuanceRekapReport: vi.fn(),
@@ -68,11 +71,17 @@ beforeEach(() => {
   vi.mocked(useActionItemIssuanceRekapReport).mockReturnValue(report as never);
   vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([periodRow()]) as never);
   vi.mocked(useItemIssuanceRekap).mockReturnValue(rekapResult([rekapRow("GOR-30")]) as never);
+  vi.mocked(useFormItemIssuance).mockReturnValue({ save: mutation({ affected: 1 }) } as never);
+  vi.mocked(useItemIssuanceEligibleItems).mockReturnValue(queryStub([]) as never);
+  vi.mocked(useItemIssuanceEntry).mockReturnValue(queryStub(undefined) as never);
 });
 afterEach(cleanup);
 
 const firstLockBody = (call: number) => (lockMutation.mutateAsync.mock.calls as unknown as Array<[object]>)[call]?.[0];
 const rowOf = (sku: string) => screen.getByText(sku).closest("tr") as HTMLElement;
+/** The search updater of the last navigate call: the list reads it as `prev` (L163). */
+const lastSearchUpdate = () => (env.navigate.mock.calls.at(-1) as unknown as [{ search: unknown }])[0].search as (prev: object) => Record<string, unknown>;
+const CATAT_PANEL = "Catat Issuance Finish Goods";
 const openMenu = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
 const openRowMenu = (sku: string) => fireEvent.pointerDown(
   screen.getByRole("button", { name: `Pilih aksi untuk ${sku}` }), { button: 0, ctrlKey: false },
@@ -115,6 +124,54 @@ describe("tab Per Periode", () => {
 
     const patch = (env.navigate.mock.calls.at(-1) as unknown as [{ search: unknown }])[0].search as (prev: object) => unknown;
     expect(patch({ page: 4 })).toMatchObject({ search: "GOR-3", page: 1 });
+  });
+
+  it("AC29: Catat opens a side panel over the list, and the list keeps its search and page", async () => {
+    env.search = { page: 2, search: "GOR" };
+    const view = render(<IssuanceListPage type="fg" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Catat" }));
+    const next = lastSearchUpdate()(env.search);
+    expect(next).toMatchObject({ page: 2, search: "GOR", panel: "catat" });
+
+    env.search = next;
+    view.rerender(<IssuanceListPage type="fg" />);
+    const panel = await screen.findByRole("dialog", { name: CATAT_PANEL });
+    expect(within(panel).getByText("Item *")).toBeTruthy();
+    expect(within(panel).getByText("Periode *")).toBeTruthy();
+    // No item yet: the user picks it, and the quantities of each channel load after that (ui.md).
+    expect(within(panel).getByRole("combobox", { name: "Item" })).toBeTruthy();
+    expect(within(panel).getByText("Pilih item untuk memuat qty per channel.")).toBeTruthy();
+    expect(vi.mocked(useItemIssuanceList).mock.calls.at(-1)?.[1]).toMatchObject({ page: 2, search: "GOR" });
+  });
+
+  it("AC30: the row Catat opens the panel with that item as read-only text", async () => {
+    const item = { item_id: MYS_ID, sku: "FG-QA-001", name: "Parfum QA" };
+    vi.mocked(useItemIssuanceList).mockReturnValue(periodResult([periodRow(item)]) as never);
+    vi.mocked(useItemIssuanceEntry).mockReturnValue(queryStub(ResponseItemIssuanceEntryFgSchema.parse({
+      ...item, year: 2026, month: 10,
+      channels: [{ channel_code: "SHOPEE", channel_name: "Shopee", is_active: true, qty: 1, locked_at: null }],
+    })) as never);
+    const view = render(<IssuanceListPage type="fg" />);
+
+    openRowMenu("FG-QA-001");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Catat" }));
+    await vi.waitFor(() => expect(env.navigate).toHaveBeenCalled());
+    expect(lastSearchUpdate()(env.search)).toMatchObject({ panel: "catat", catat_item_id: MYS_ID });
+
+    env.search = lastSearchUpdate()(env.search);
+    view.rerender(<IssuanceListPage type="fg" />);
+    const panel = await screen.findByRole("dialog", { name: CATAT_PANEL });
+    expect(within(panel).getByText("FG-QA-001 — Parfum QA")).toBeTruthy();
+    expect(within(panel).queryByRole("combobox", { name: "Item" })).toBeNull();
+  });
+
+  it("the Catat panel opens for a :write user only, also from a URL of a read-only user", () => {
+    env.permissions = [PERMISSIONS.item.fgIssuanceRead];
+    env.search = { panel: "catat" };
+    render(<IssuanceListPage type="fg" />);
+
+    expect(screen.queryByRole("dialog", { name: CATAT_PANEL })).toBeNull();
   });
 
   it("AC10: the row menu opens the lock panel, which sends lock and then unlock", async () => {
@@ -184,7 +241,7 @@ describe("tab Per Periode", () => {
   it("shows the Catat action and the Lainnya entries for a user with every key", async () => {
     render(<IssuanceListPage type="fg" />);
 
-    expect(screen.getByRole("link", { name: "Catat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Catat" })).toBeTruthy();
     openMenu("Lainnya");
     expect(await screen.findByRole("link", { name: "Import" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Kunci atau Buka Kunci" })).toBeTruthy();
@@ -254,7 +311,7 @@ describe("tab Rekap Bulanan", () => {
     render(<IssuanceRekapPage type="fg" />);
 
     expect(screen.getByText("Belum ada issuance di Oktober 2026")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Catat" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Catat" }).length).toBeGreaterThan(0);
   });
 });
 
