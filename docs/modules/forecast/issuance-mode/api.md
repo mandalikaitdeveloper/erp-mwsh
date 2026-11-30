@@ -1,6 +1,6 @@
 # Issuance mode — API
 
-Status: planned ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
+Status: implemented ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
 
 No new endpoint. Every change is additive to an existing response, or adds a rejection. Paths
 checked against `inventory/issuance/rm/issuance.route.ts`, `inventory/issuance/rm/import/import.route.ts`,

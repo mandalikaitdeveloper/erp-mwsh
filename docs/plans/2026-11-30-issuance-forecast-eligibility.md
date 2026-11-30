@@ -311,3 +311,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix-launch | be r2 | claude:claude-sonnet-5-5 (orca `ctx_6a30fbe8fc5e`, issmode-be) | 2db084556 → – | guard inside the write transaction with FOR SHARE | – | `/tmp/issuance-mode/spec-be-fix4.md` |
 | fix | be r2 | claude:claude-sonnet-5-5 (orca `ctx_6a30fbe8fc5e`) | 2db084556 → 7975e848b | race test (mutation RED 10 fail, GREEN 10); 1273 pass; api gate; parity | 0 | guard FOR SHARE inside every write transaction |
 | review-CODE be | r3 | codex:gpt-6-luna medium (cli, 2 slices) | 7975e848b | delta 2db084556..7975e848b | APPROVED, 0 open | `docs/reviews/2026-11-30-issuance-mode-code-be-r3.md` |
+| merge | be → branch | claude:claude-opus-5-5 | 7975e848b → 56dc611ad | `git merge --no-ff bugfix/issuance-forecast-eligibility-be` | 0 | no conflict; be settled (security PASS + fixes, CODE r3 APPROVED) |
+| docs | T22 | claude:claude-opus-5-5 | 56dc611ad → records commit | module docs `implemented`, PRD row `qa` / `Next: QA`, Postman (auth/me, role permissions, 4 RM Issuance reports); `postman:validate` | 0 | links unchanged; `git diff --check` clean |

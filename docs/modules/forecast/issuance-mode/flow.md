@@ -1,6 +1,6 @@
 # Issuance mode — Flows
 
-Status: planned ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
+Status: implemented ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
 
 No schema change. The mode is `forecast_settings.fg_forecast_active` (singleton `id = 1`,
 default `true`). A missing row counts as active.

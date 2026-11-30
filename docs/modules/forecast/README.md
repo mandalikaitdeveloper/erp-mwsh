@@ -11,7 +11,7 @@ write one subfolder here (`module-documentation` → split rule).
 |---|---|---|
 | FG and RM forecast runs, settings, recipes, percentages, Recommendation | implemented | legacy: `apps/api/docs/application/forecast/` |
 | Forecast Model label on FG and RM lists and PDFs | implemented on the feature branch | [Model label](model-label/README.md) |
-| Issuance mode: RM Issuance and RM usage follow FG Forecast (inactive: every RM, RM Issuance + BOM; active: RM Issuance off, FG + BOM only) | planned | [Issuance mode](issuance-mode/README.md) |
+| Issuance mode: RM Issuance and RM usage follow FG Forecast (inactive: every RM, RM Issuance + BOM; active: RM Issuance off, FG + BOM only) | implemented on the feature branch | [Issuance mode](issuance-mode/README.md) |
 | Forecast method scope: Toko and Gudang per M1 method, no safety for FG Others, Settings inputs per method, the Model label for every Model calculation | implemented on the feature branch | [Method scope](method-scope/README.md) |
 | Anchor groups (Kertas Tester and Kertas Absorb) | implemented | [`anchor-group/`](anchor-group/README.md) |
 | Work Order approval and correction in Recommendation | implemented | legacy: `apps/api/docs/application/forecast/rm/README.md` → Work Order review from Recommendation; plan [`2026-10-23-recommendation-approval`](../../plans/2026-10-23-recommendation-approval.md) |

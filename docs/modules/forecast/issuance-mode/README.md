@@ -1,6 +1,6 @@
 # Issuance mode: RM Issuance and RM usage follow FG Forecast
 
-Status: planned ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
+Status: implemented ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/issuance/`, `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/modules/auth/` (`GET /api/auth/me`); contract `packages/shared/src/forecast/rm/`, `packages/shared/src/auth/`; frontend `apps/web/src/features/inventory/issuance/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/features/rbac/role/`, `apps/web/src/components/layout/`
 Base path: `/api/app/inventory/issuance/rm`, `/api/app/forecast/rm`, `/api/auth/me`
 Plans: [2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md)
@@ -76,9 +76,9 @@ BOM, and RM Issuance is off.
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Warehouse staff, PPIC | Read RM Issuance (both modes, API) | `inventory:rm-issuance:read` | all | implemented |
-| Warehouse staff, PPIC | Save, lock, import RM Issuance (inactive mode only) | `inventory:rm-issuance:write`, `:lock`, `:import` | all | planned |
+| Warehouse staff, PPIC | Save, lock, import RM Issuance (inactive mode only) | `inventory:rm-issuance:write`, `:lock`, `:import` | all | implemented |
 | Forecast admin | Change FG Forecast active | `forecast:settings` | all | implemented |
-| Any logged-in user | Read the RM Issuance mode flag through `GET /api/auth/me` | none (self-service) | own session | planned |
+| Any logged-in user | Read the RM Issuance mode flag through `GET /api/auth/me` | none (self-service) | own session | implemented |
 
 ## Scope
 
@@ -100,20 +100,20 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | With FG Forecast inactive, RM Issuance list, rekap, export, and report include every non-deleted RM; `is_others` has no effect. | User D3, 2026-11-30 | service | planned |
-| BR2 | With FG Forecast inactive, RM Issuance save, lock, unlock, and import accept every non-deleted RM. Permissions, the M-1 period rule, row locks, and active channels still apply. | User D3, task brief | service, worker | planned |
-| BR3 | With FG Forecast active, RM Issuance save, lock, unlock, import preview, and import execute answer 409 `RM_ISSUANCE_DISABLED`, and the import worker fails the job without retry; none of them writes a row. A write and a settings save never interleave: each write decides on the mode under a shared lock on the settings row. Reads stay allowed. | User D3b, Q4; review r1 F1, F2 | service, worker | planned |
-| BR4 | With FG Forecast active, the web hides the RM Issuance menu, shows an info page without actions on its URLs, and hides the RM Issuance keys in the role editor. Stored grants stay. | User D3, Q5b, Q6 | web | planned |
-| BR5 | The bootstrap `GET /api/auth/me` returns `rm_issuance_enabled`, which is true only when FG Forecast is inactive. A missing settings row counts as active. | User Q5a; schema default | service | planned |
-| BR6 | FG Issuance never filters by `is_others`. The FG picker offers only non-deleted FG that are not PENDING, as the save does. | User D5; `fg/issuance.service.ts:295` | web, service | planned |
+| BR1 | With FG Forecast inactive, RM Issuance list, rekap, export, and report include every non-deleted RM; `is_others` has no effect. | User D3, 2026-11-30 | service | implemented |
+| BR2 | With FG Forecast inactive, RM Issuance save, lock, unlock, and import accept every non-deleted RM. Permissions, the M-1 period rule, row locks, and active channels still apply. | User D3, task brief | service, worker | implemented |
+| BR3 | With FG Forecast active, RM Issuance save, lock, unlock, import preview, and import execute answer 409 `RM_ISSUANCE_DISABLED`, and the import worker fails the job without retry; none of them writes a row. A write and a settings save never interleave: each write decides on the mode under a shared lock on the settings row. Reads stay allowed. | User D3b, Q4; review r1 F1, F2 | service, worker | implemented |
+| BR4 | With FG Forecast active, the web hides the RM Issuance menu, shows an info page without actions on its URLs, and hides the RM Issuance keys in the role editor. Stored grants stay. | User D3, Q5b, Q6 | web | implemented |
+| BR5 | The bootstrap `GET /api/auth/me` returns `rm_issuance_enabled`, which is true only when FG Forecast is inactive. A missing settings row counts as active. | User Q5a; schema default | service | implemented |
+| BR6 | FG Issuance never filters by `is_others`. The FG picker offers only non-deleted FG that are not PENDING, as the save does. | User D5; `fg/issuance.service.ts:295` | web, service | implemented |
 | BR7 | FG and RM Issuance accept only closed periods (up to M-1), also for the RM that BR1 adds. | User D2; `issuance-period.shared.ts:8` | service, web | implemented |
-| BR8 | With FG Forecast inactive, the usage of an RM in a month is its RM Issuance of every channel plus the FG Issuance of every channel exploded through the BOM. No channel is special. | User D1, D2 | service | planned |
-| BR9 | With FG Forecast inactive, the RM run, the Riwayat Pemakaian column, the safety window average, and the default demand order all use the BR8 usage. The safety formulas stay: regular RM = the average; Others RM = the average × % Safety; anchor-group RM = the FG path. The default order uses the month before the read period. | User D1, Q3; review r1 F3, F5 | service | planned |
-| BR10 | Forecast RM shows one total per month in Riwayat Pemakaian; a hover shows the RM Issuance part and the BOM part. Print and CSV show the total only. | User D1, Q2 | web, contract | planned |
-| BR11 | With FG Forecast active, every RM plans through FG and the BOM, and no path reads RM Issuance. An Others RM outside every recipe of an ACTIVE or FAVOURITE FG is not in Forecast RM (list, `is_others=true` list, reports; detail → 404), and an RM run skips it. A run reads the mode once and uses it for every decision. | User D3c, Q1; review r1 F4 | service | planned |
+| BR8 | With FG Forecast inactive, the usage of an RM in a month is its RM Issuance of every channel plus the FG Issuance of every channel exploded through the BOM. No channel is special. | User D1, D2 | service | implemented |
+| BR9 | With FG Forecast inactive, the RM run, the Riwayat Pemakaian column, the safety window average, and the default demand order all use the BR8 usage. The safety formulas stay: regular RM = the average; Others RM = the average × % Safety; anchor-group RM = the FG path. The default order uses the month before the read period. | User D1, Q3; review r1 F3, F5 | service | implemented |
+| BR10 | Forecast RM shows one total per month in Riwayat Pemakaian; a hover shows the RM Issuance part and the BOM part. Print and CSV show the total only. | User D1, Q2 | web, contract | implemented |
+| BR11 | With FG Forecast active, every RM plans through FG and the BOM, and no path reads RM Issuance. An Others RM outside every recipe of an ACTIVE or FAVOURITE FG is not in Forecast RM (list, `is_others=true` list, reports; detail → 404), and an RM run skips it. A run reads the mode once and uses it for every decision. | User D3c, Q1; review r1 F4 | service | implemented |
 | BR12 | A settings save itself changes no issuance row and no stored forecast. Stored forecasts change only on the next RM run, which never overwrites FINALIZED rows. | `settings.service.ts:187-258`; `rm-forecast.run.shared.ts:492`; user D4 | service | implemented |
-| BR13 | An RM with BR8 usage 0 in the anchor month is skipped with `NO_ANCHOR_ISSUANCE`. No other source fills missing history. | Task brief; `rm-forecast.run.shared.ts:126-131` | service | planned (the skip exists; its input changes with BR8) |
-| BR14 | With FG Forecast active, the RM master (Inventory → RM) hides the Others checkbox in the create and edit forms and the bulk "Others" action in the RM list. A save keeps the stored `is_others` value. The Others column stays visible. | User, 2026-11-30 (during execution) | web | planned |
+| BR13 | An RM with BR8 usage 0 in the anchor month is skipped with `NO_ANCHOR_ISSUANCE`. No other source fills missing history. | Task brief; `rm-forecast.run.shared.ts:126-131` | service | implemented |
+| BR14 | With FG Forecast active, the RM master (Inventory → RM) hides the Others checkbox in the create and edit forms and the bulk "Others" action in the RM list. A save keeps the stored `is_others` value. The Others column stays visible. | User, 2026-11-30 (during execution) | web | implemented |
 
 ## Acceptance criteria
 
@@ -174,10 +174,10 @@ QA scope: report needed: black box AC1–AC42, white box BR1–BR14.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Write while off | A client calls RM Issuance save, lock, or import while FG Forecast is active | 409 `RM_ISSUANCE_DISABLED`; no row changes | BR3 | route test (AC8) | planned |
-| AB2 | Mode race on save | The admin turns FG Forecast active while a save runs | The save holds `FOR SHARE` on the settings row: the settings save waits for it, or the save sees the new mode (409) or a conflict (P2034 → 409); never a write under a mode that is already replaced | BR3, D12 | service test with a held lock | planned |
-| AB3 | Mode race on import | A queued import runs after the mode turned active, or the mode turns active between chunks | One transaction holds the lock for every chunk: all rows or none; a rejection does not retry | BR3 | worker test (AC10, AC36, AC37) | planned |
-| AB4 | Settings leak | A user without forecast permission tries to learn forecast settings through the flag | `/api/auth/me` exposes only `rm_issuance_enabled`, no other setting | BR5, S01 | route test (AC14) | planned |
+| AB1 | Write while off | A client calls RM Issuance save, lock, or import while FG Forecast is active | 409 `RM_ISSUANCE_DISABLED`; no row changes | BR3 | route test (AC8) | implemented |
+| AB2 | Mode race on save | The admin turns FG Forecast active while a save runs | The save holds `FOR SHARE` on the settings row: the settings save waits for it, or the save sees the new mode (409) or a conflict (P2034 → 409); never a write under a mode that is already replaced | BR3, D12 | service test with a held lock | implemented |
+| AB3 | Mode race on import | A queued import runs after the mode turned active, or the mode turns active between chunks | One transaction holds the lock for every chunk: all rows or none; a rejection does not retry | BR3 | worker test (AC10, AC36, AC37) | implemented |
+| AB4 | Settings leak | A user without forecast permission tries to learn forecast settings through the flag | `/api/auth/me` exposes only `rm_issuance_enabled`, no other setting | BR5, S01 | route test (AC14) | implemented |
 | AB5 | Double submit | The same RM Issuance save is sent twice in parallel | One row per RM, channel, and month, with the last qty; the second save gets the same result or 409. No idempotency key: the save is an upsert, not a create (unchanged) | S11 | existing route test | implemented |
 
 ## SOP decisions

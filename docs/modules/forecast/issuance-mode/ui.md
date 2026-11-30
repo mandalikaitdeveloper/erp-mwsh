@@ -1,6 +1,6 @@
 # Issuance mode — UI
 
-Status: planned ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
+Status: implemented ([2026-11-30-issuance-forecast-eligibility](../../../plans/2026-11-30-issuance-forecast-eligibility.md))
 
 The mode comes from `account.features.rm_issuance_enabled` in the bootstrap `GET /api/auth/me`
 (BR5). Every screen below reads that one flag. Until the flag arrives, the web treats RM
@@ -32,13 +32,13 @@ Floorplans stay as they are (known deviations kept); only the elements below cha
 
 | Route | Floorplan (DS-F01) | Route guard (unchanged) | Change | Status |
 |---|---|---|---|---|
-| `/inventory/issuance/rm` | list report | `inventory:rm-issuance:read` | flag false → info page; the list query does not run | planned |
-| `/inventory/issuance/rm/rekap` | list report | `inventory:rm-issuance:read` | flag false → info page; the rekap query does not run | planned |
-| `/inventory/issuance/rm/import` | wizard-like import page (existing deviation) | `inventory:rm-issuance:import` | flag false → info page; an import already in progress keeps its read-only progress panel, and its final result stays until the user dismisses it or leaves | planned |
-| `/inventory/issuance/fg` | list report | `inventory:fg-issuance:read` | FG picker without PENDING | planned |
-| `/forecast/rm` | list report (filter row above the table, `features/forecast/rm/components/index.tsx:243-246`) | `forecast:rm:read` | usage tooltip; FormulaHint text | planned |
-| `/forecast/settings` | object page (form sections) | `forecast:read` (save: `forecast:settings`) | refetch the flag after save | planned |
-| Struktur Organisasi (RBAC) | existing org chart (desktop `OrgChartCanvas`, mobile `OrgTreeList`, `org-chart-panel.tsx:87-109`) → position sheet (`role-sheet.tsx`) → `PermissionsDialog` (`role-sheet.tsx:143-149`); known deviation kept: chart, not a DS-F01 floorplan | any RBAC read key (`role.route.ts:17-18`); save `system:role:manage` | RM Issuance scope hidden while the flag is false; the server keeps the role's RM Issuance keys | planned |
+| `/inventory/issuance/rm` | list report | `inventory:rm-issuance:read` | flag false → info page; the list query does not run | implemented |
+| `/inventory/issuance/rm/rekap` | list report | `inventory:rm-issuance:read` | flag false → info page; the rekap query does not run | implemented |
+| `/inventory/issuance/rm/import` | wizard-like import page (existing deviation) | `inventory:rm-issuance:import` | flag false → info page; an import already in progress keeps its read-only progress panel, and its final result stays until the user dismisses it or leaves | implemented |
+| `/inventory/issuance/fg` | list report | `inventory:fg-issuance:read` | FG picker without PENDING | implemented |
+| `/forecast/rm` | list report (filter row above the table, `features/forecast/rm/components/index.tsx:243-246`) | `forecast:rm:read` | usage tooltip; FormulaHint text | implemented |
+| `/forecast/settings` | object page (form sections) | `forecast:read` (save: `forecast:settings`) | refetch the flag after save | implemented |
+| Struktur Organisasi (RBAC) | existing org chart (desktop `OrgChartCanvas`, mobile `OrgTreeList`, `org-chart-panel.tsx:87-109`) → position sheet (`role-sheet.tsx`) → `PermissionsDialog` (`role-sheet.tsx:143-149`); known deviation kept: chart, not a DS-F01 floorplan | any RBAC read key (`role.route.ts:17-18`); save `system:role:manage` | RM Issuance scope hidden while the flag is false; the server keeps the role's RM Issuance keys | implemented |
 
 The route guard runs first; the info page shows only to a user who passes it.
 
