@@ -14,7 +14,7 @@ interface Props {
     columnSettings?: ReactNode;
     /** The direct "CSV" and "Print PDF" buttons of the caller. They report all rows of the filter (BR3). */
     reports?: ReactNode;
-    /** The items of the "Aksi" menu: bulk actions, a separator, "CSV Terpilih", "Print PDF Terpilih" (BR4). Falsy hides "Aksi". */
+    /** The items of the "Aksi" menu: the bulk actions of the screen only (BR4). Falsy hides "Aksi". */
     selectionMenu?: ReactNode;
     // Old FG and RM screens only (Known Deviation, docs/modules/item/ui-revisions/ui.md). New callers use selectionMenu.
     legacySelectedActions?: ReactNode;

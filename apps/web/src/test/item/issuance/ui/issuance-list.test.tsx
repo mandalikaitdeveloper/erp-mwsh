@@ -237,8 +237,8 @@ describe("tab Per Periode", () => {
     openMenu("Lainnya");
     expect(screen.queryByRole("link", { name: "Import" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Kunci atau Buka Kunci" })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Print PDF" })[0]).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "CSV" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Print PDF semua hasil filter" })[0]).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "CSV semua hasil filter" })).toBeNull();
   });
 
   it("shows the Catat action and the Lainnya entries for a user with every key", async () => {
@@ -324,8 +324,9 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
     fireEvent.click(screen.getByRole("checkbox", { name: label }));
   };
-  /** The direct report button of the toolbar (BR3). */
-  const reportOf = (action: "CSV" | "Print PDF") => screen.getAllByRole("button", { name: action })[0]!;
+  /** The direct report button of the toolbar with no selected row (BR3, BR4). */
+  const ALL_REPORT_NAMES = { CSV: "CSV semua hasil filter", "Print PDF": "Print PDF semua hasil filter" } as const;
+  const reportOf = (action: keyof typeof ALL_REPORT_NAMES) => screen.getAllByRole("button", { name: ALL_REPORT_NAMES[action] })[0]!;
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -374,14 +375,24 @@ describe("print and CSV follow the visible columns (BR6, AC17)", () => {
     expect(report.exportCsv.mock.calls[0]?.[0]?.columns).toBeUndefined();
   });
 
-  it("AC17 the Aksi menu of a selected row holds CSV Terpilih and Print PDF Terpilih only", async () => {
+  it("AC17 a selected row shows CSV (1) and Print PDF (1) in the toolbar and no Aksi menu", () => {
     env.search = {};
     render(<IssuanceListPage type="fg" />);
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]!);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
-    const items = await screen.findAllByRole("menuitem");
 
-    expect(items.map((item) => item.textContent?.trim())).toEqual(["CSV Terpilih", "Print PDF Terpilih"]);
+    expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
+    expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" }).textContent?.trim()).toBe("CSV (1) baris terpilih");
+    expect(screen.getByRole("button", { name: "Print PDF (1) baris terpilih" }).textContent?.trim()).toBe("Print PDF (1) baris terpilih");
+  });
+
+  it("AC17 CSV (1) sends scope SELECTED with the id of the selected item", () => {
+    env.search = {};
+    render(<IssuanceListPage type="fg" />);
+
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "CSV (1) baris terpilih" }));
+
+    expect(report.exportCsv).toHaveBeenCalledWith(expect.objectContaining({ scope: "SELECTED", selected_ids: [GOR_ID] }));
   });
 });

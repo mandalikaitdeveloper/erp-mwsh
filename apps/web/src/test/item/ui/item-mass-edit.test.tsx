@@ -354,14 +354,13 @@ describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
     expect(screen.getByRole("menuitem", { name: "Rencanakan Pembelian" })).toBeTruthy();
   });
 
-  it("hides the Rencanakan Pembelian action without item:fg:write", async () => {
+  it("hides the Aksi menu, and so the Rencanakan Pembelian action, without item:fg:write", () => {
     state.permissions = [PERMISSIONS.item.fgRead];
     render(<ItemListPage type="fg" />);
     selectRows(1);
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
-    expect(await screen.findByRole("menuitem", { name: "CSV Terpilih" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "Rencanakan Pembelian" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
+    expect(screen.getByRole("button", { name: "CSV (1) baris terpilih" })).toBeTruthy();
   });
 
   it("opens the panel with Pertahankan Nilai first and preselected for mixed values", async () => {

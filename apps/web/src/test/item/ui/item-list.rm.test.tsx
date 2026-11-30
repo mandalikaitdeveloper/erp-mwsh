@@ -142,7 +142,7 @@ describe("print and CSV of the visible columns, RM (BR5, AC15, AC16)", () => {
     vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
-    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF semua hasil filter" }));
 
     expect(rmReport.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -156,7 +156,7 @@ describe("print and CSV of the visible columns, RM (BR5, AC15, AC16)", () => {
     vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
-    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV semua hasil filter" }));
 
     expect(rmReport.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",

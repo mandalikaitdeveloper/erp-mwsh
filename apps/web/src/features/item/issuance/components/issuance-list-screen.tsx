@@ -2,13 +2,12 @@ import { useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Download, Printer } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
+import { ReportButtons, type ReportScope } from "@/components/ui/table/report-buttons";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -79,11 +78,12 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
   // The print follows the visible table columns (BR6). It waits for the first report of the table.
   const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
   const printKeys = visibleColumnIds === undefined ? undefined : issuancePrintKeys(tab, type, visibleColumnIds);
-  const printDisabled = report.isPending || printKeys === undefined;
+  const printDisabled = printKeys === undefined;
   const allScope: IssuanceReportScope = { scope: "ALL" };
   const selectedScope = (): IssuanceReportScope => ({ scope: "SELECTED", selected_ids: selection.selectedIds });
-  const printAll = () => { if (printKeys) void report.printPdf(allScope, printKeys); };
-  const printSelected = () => { if (printKeys) void report.printPdf(selectedScope(), printKeys); };
+  const scopeOf = (scope: ReportScope): IssuanceReportScope => (scope === "SELECTED" ? selectedScope() : allScope);
+  const exportReport = (scope: ReportScope) => void report.exportCsv(scopeOf(scope));
+  const printReport = (scope: ReportScope) => { if (printKeys) void report.printPdf(scopeOf(scope), printKeys); };
 
   const columns = props.buildColumns({
     onCatat: canWrite ? props.onCatat : undefined,
@@ -102,24 +102,14 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
       reloadLabel="Muat Ulang Daftar"
       onClearSelection={selection.clearSelection}
       reports={(
-        <>
-          <Can perm={perms.export}>
-            <Button variant="outline" size="sm" disabled={report.isPending} onClick={() => void report.exportCsv(allScope)}>
-              <Download aria-hidden="true" /> CSV
-            </Button>
-          </Can>
-          <Button variant="outline" size="sm" disabled={printDisabled} onClick={printAll}>
-            <Printer aria-hidden="true" /> Print PDF
-          </Button>
-        </>
-      )}
-      selectionMenu={(
-        <>
-          <Can perm={perms.export}>
-            <DropdownMenuItem disabled={report.isPending} onSelect={() => void report.exportCsv(selectedScope())}>CSV Terpilih</DropdownMenuItem>
-          </Can>
-          <DropdownMenuItem disabled={printDisabled} onSelect={printSelected}>Print PDF Terpilih</DropdownMenuItem>
-        </>
+        <ReportButtons
+          selectedCount={selection.selectedCount}
+          isPending={report.isPending}
+          printDisabled={printDisabled}
+          canCsv={has(perms.export)}
+          onCsv={exportReport}
+          onPrint={printReport}
+        />
       )}
       manageData={(has(perms.import) || (canLock && canWrite)) && (
         <>

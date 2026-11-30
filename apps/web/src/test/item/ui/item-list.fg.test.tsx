@@ -110,6 +110,11 @@ function selectThreeRows() {
   }
 }
 
+/** The selected ids of the last report body. Their order follows the selection state, so the tests compare sets. */
+function lastSelectedIds(report: { mock: { lastCall?: unknown[] } }): string[] {
+  return (report.mock.lastCall?.[0] as { selected_ids: string[] }).selected_ids;
+}
+
 beforeAll(() => {
   // jsdom lacks ResizeObserver, which the cmdk list of SelectForm reads when it opens.
   vi.stubGlobal("ResizeObserver", class {
@@ -421,7 +426,7 @@ describe("export actions (export-csv)", () => {
   it("exports all rows of the filter with scope ALL and the visible columns, no paging fields", () => {
     renderFg();
 
-    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV semua hasil filter" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
@@ -434,8 +439,7 @@ describe("export actions (export-csv)", () => {
     renderFg();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
-    openSelectionMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "CSV Terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV (1) baris terpilih" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -449,7 +453,7 @@ describe("export actions (export-csv)", () => {
     renderFg();
 
     hideColumns(["Kategori", "Supplier"]);
-    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV semua hasil filter" }));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
@@ -464,7 +468,7 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     renderFg();
 
     hideColumns(["Kategori", "Supplier"]);
-    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF semua hasil filter" }));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -482,8 +486,7 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
     // Query again after the first click: the toolbar changes when a row is selected.
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1]);
-    openSelectionMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Print PDF Terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF (2) baris terpilih" }));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "SELECTED",
@@ -497,7 +500,7 @@ describe("print of the visible columns (BR5, AC13, AC16)", () => {
     state.search = { search: "GOR" };
     renderFg();
 
-    fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF semua hasil filter" }));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
@@ -511,7 +514,9 @@ describe("list toolbar and selection menu (BR3, BR4, AC7, AC8, AC10, AC12)", () 
   it("AC7 shows reload, Kolom, CSV, Print PDF, and Lainnya in that order, and no Ekspor", () => {
     renderFg();
 
-    expect(toolNames()).toEqual(["Muat Ulang Daftar", "Kolom", "CSV", "Print PDF", "Lainnya"]);
+    expect(toolNames()).toEqual([
+      "Muat Ulang Daftar", "Kolom", "CSV semua hasil filter", "Print PDF semua hasil filter", "Lainnya",
+    ]);
     expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
   });
 
@@ -522,41 +527,60 @@ describe("list toolbar and selection menu (BR3, BR4, AC7, AC8, AC10, AC12)", () 
     const menu = await screen.findByRole("dialog", { name: "Aksi Lainnya" });
 
     expect(within(menu).getByRole("link", { name: "Import" }).getAttribute("href")).toBe("/item/fg/import");
-    expect(within(menu).queryByRole("button", { name: "CSV" })).toBeNull();
-    expect(within(menu).queryByRole("button", { name: "Print PDF" })).toBeNull();
+    expect(within(menu).queryByRole("button", { name: "CSV semua hasil filter" })).toBeNull();
+    expect(within(menu).queryByRole("button", { name: "Print PDF semua hasil filter" })).toBeNull();
   });
 
-  it("AC10 lists the bulk actions and the two reports in the Aksi menu of three selected rows", async () => {
-    showFgRows([
-      itemRow(),
-      itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" }),
-      itemRow({ id: THREE_ROW_IDS[2], sku: "GOR-50", name: "GORGEOUS 50ML" }),
-    ]);
+  const threeRows = () => showFgRows([
+    itemRow(),
+    itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" }),
+    itemRow({ id: THREE_ROW_IDS[2], sku: "GOR-50", name: "GORGEOUS 50ML" }),
+  ]);
+
+  it("AC10 lists only the bulk actions in Aksi, and the buttons read CSV (3) and Print PDF (3)", async () => {
+    threeRows();
     renderFg();
 
     selectThreeRows();
+    expect(screen.getByRole("button", { name: "CSV (3) baris terpilih" }).textContent?.trim()).toBe("CSV (3) baris terpilih");
+    expect(screen.getByRole("button", { name: "Print PDF (3) baris terpilih" }).textContent?.trim()).toBe("Print PDF (3) baris terpilih");
     openSelectionMenu();
     const items = await screen.findAllByRole("menuitem");
 
-    expect(items.map((item) => item.textContent?.trim())).toEqual([
-      "Ubah Status", "Ubah Others", "Rencanakan Pembelian", "CSV Terpilih", "Print PDF Terpilih",
-    ]);
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["Ubah Status", "Ubah Others", "Rencanakan Pembelian"]);
   });
 
-  it("AC12 holds only the two report items in Aksi for a user with item:fg:read", async () => {
+  it("AC10 CSV (3) exports only the three selected rows, and CSV exports all rows after Batalkan Pilihan", () => {
+    threeRows();
+    renderFg();
+
+    selectThreeRows();
+    fireEvent.click(screen.getByRole("button", { name: "CSV (3) baris terpilih" }));
+    expect(report.exportCsv).toHaveBeenLastCalledWith(expect.objectContaining({
+      scope: "SELECTED", columns: FG_REPORT_COLUMNS, query: LIST_QUERY,
+    }));
+    expect(lastSelectedIds(report.exportCsv)).toHaveLength(3);
+    expect(lastSelectedIds(report.exportCsv)).toEqual(expect.arrayContaining(THREE_ROW_IDS));
+
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Pilihan" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV semua hasil filter" }));
+    expect(report.exportCsv).toHaveBeenLastCalledWith({ scope: "ALL", columns: FG_REPORT_COLUMNS, query: LIST_QUERY });
+  });
+
+  it("AC12 with item:fg:read only shows no Aksi, and CSV (3) and Print PDF (3) report the three rows", () => {
     state.permissions = [PERMISSIONS.item.fgRead];
-    showFgRows([
-      itemRow(),
-      itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" }),
-      itemRow({ id: THREE_ROW_IDS[2], sku: "GOR-50", name: "GORGEOUS 50ML" }),
-    ]);
+    threeRows();
     renderFg();
 
     selectThreeRows();
-    openSelectionMenu();
-    const items = await screen.findAllByRole("menuitem");
+    expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "CSV (3) baris terpilih" }));
+    fireEvent.click(screen.getByRole("button", { name: "Print PDF (3) baris terpilih" }));
 
-    expect(items.map((item) => item.textContent?.trim())).toEqual(["CSV Terpilih", "Print PDF Terpilih"]);
+    expect(report.exportCsv).toHaveBeenLastCalledWith(expect.objectContaining({ scope: "SELECTED" }));
+    expect(lastSelectedIds(report.exportCsv)).toEqual(expect.arrayContaining(THREE_ROW_IDS));
+    expect(report.printPdf).toHaveBeenLastCalledWith(expect.objectContaining({ scope: "SELECTED" }));
+    expect(lastSelectedIds(report.printPdf)).toHaveLength(3);
   });
 });
 

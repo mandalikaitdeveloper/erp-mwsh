@@ -6,10 +6,8 @@ interface Props {
     total: number | undefined;
     selectedCount: number;
     columnSettings?: ReactNode;
-    /** "CSV" and "Print PDF" of the filtered rows (BR3). */
+    /** "CSV" and "Print PDF" buttons: all filtered rows, or the selected rows (BR3, BR4). */
     reports: ReactNode;
-    /** "CSV Terpilih" in the "Aksi" menu of the selected rows (BR4). Falsy hides "Aksi". */
-    selectionMenu?: ReactNode;
     isFetching: boolean;
     onClearSelection: () => void;
     onRefresh: () => void;
