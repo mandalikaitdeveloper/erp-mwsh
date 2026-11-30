@@ -4,9 +4,10 @@ import { assertReportSize, assertSelectedMembership } from "../../../../../lib/t
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
-import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { isPrismaLockConflictError, isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { assertIssuancePeriodClosed, resolveDefaultIssuanceRange } from "../internal/issuance-period.shared.js";
+import { assertRmIssuanceEnabled, assertRmIssuanceEnabledRow } from "../internal/rm-issuance-mode.shared.js";
 import { yearMonthRange } from "@erp/shared/lib/period-month";
 import type {
     RequestRMIssuanceDTO, ResponseRMIssuanceDTO,
@@ -106,7 +107,8 @@ const mapResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): Response
 const REKAP_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty"]);
 const LIST_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
-const ELIGIBLE_WHERE = Prisma.sql`rm.deleted_at IS NULL AND rm.is_others = TRUE`;
+// Every non-deleted RM is eligible in both modes; `is_others` has no effect (BR1).
+const ELIGIBLE_WHERE = Prisma.sql`rm.deleted_at IS NULL`;
 
 const resolveListPeriodRange = (query: QueryRMIssuanceDTO) => {
     const fallback = resolveDefaultIssuanceRange();
@@ -119,6 +121,19 @@ const resolveListPeriodRange = (query: QueryRMIssuanceDTO) => {
 };
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+const rmSearchClause = (search: string): Prisma.Sql => {
+    const pattern = `%${escapeLike(search)}%`;
+    return Prisma.sql`AND (rm.name ILIKE ${pattern} ESCAPE '\\' OR rm.barcode ILIKE ${pattern} ESCAPE '\\')`;
+};
+
+// The plain mode read is the first check of every write (mode priority). The locked read decides in the transaction.
+const assertRmIssuanceEnabledNow = async (): Promise<void> => {
+    assertRmIssuanceEnabledRow(await prisma.forecastSetting.findUnique({
+        where: { id: 1 },
+        select: { fg_forecast_active: true },
+    }));
+};
 
 const LIST_ORDER_EXPR: Record<string, Prisma.Sql> = {
     rm_barcode: Prisma.sql`rm.barcode`,
@@ -151,9 +166,7 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions
     const orderExpr = LIST_ORDER_EXPR[sortKey]!;
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
-    const searchClause = query.search
-        ? Prisma.sql`AND rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\'`
-        : Prisma.empty;
+    const searchClause = query.search ? rmSearchClause(query.search) : Prisma.empty;
     const slugClause = query.rm_slug ? Prisma.sql`AND rm.slug = ${query.rm_slug}` : Prisma.empty;
 
     const channelJoinClause = query.channel_code
@@ -203,9 +216,7 @@ const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO, options: ReadO
     const orderExpr = REKAP_ORDER_EXPR[sortKey]!;
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
-    const searchClause = query.search
-        ? Prisma.sql`AND rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\'`
-        : Prisma.empty;
+    const searchClause = query.search ? rmSearchClause(query.search) : Prisma.empty;
     const slugClause = query.rm_slug ? Prisma.sql`AND rm.slug = ${query.rm_slug}` : Prisma.empty;
 
     const selectedClause = options.selected ? Prisma.sql`AND rm.slug = ANY(${[...options.selected]}::text[])` : Prisma.empty;
@@ -245,11 +256,7 @@ const assertRowLimit = (total: number, noun: string): void => {
 };
 
 const throwWriteError = (error: unknown): never => {
-    const isWriteConflict = typeof error === "object"
-        && error !== null
-        && "code" in error
-        && error.code === "P2034";
-    if (isPrismaUniqueError(error) || isWriteConflict) {
+    if (isPrismaUniqueError(error) || isPrismaLockConflictError(error)) {
         throw new ConflictError("Data pengeluaran sedang diubah oleh proses lain");
     }
     throw error;
@@ -258,10 +265,9 @@ const throwWriteError = (error: unknown): never => {
 const resolveRm = async (slug: string) => {
     const rm = await prisma.rawMaterial.findFirst({
         where: { slug },
-        select: { id: true, slug: true, barcode: true, name: true, deleted_at: true, is_others: true, updated_at: true },
+        select: { id: true, slug: true, barcode: true, name: true, deleted_at: true, updated_at: true },
     });
     if (!rm || rm.deleted_at) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
-    if (!rm.is_others) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
     return rm;
 };
 
@@ -282,6 +288,7 @@ export const bulkUpsert = async (
     data: RequestRMIssuanceDTO,
     actorEmail: string,
 ): Promise<{ items: ResponseRMIssuanceDTO[]; updated: number }> => {
+    await assertRmIssuanceEnabledNow();
     const seenCodes = new Set<string>();
     const duplicateCode = data.channels.find((item) => {
         if (seenCodes.has(item.channel_code)) return true;
@@ -302,11 +309,14 @@ export const bulkUpsert = async (
 
     try {
         return await prisma.$transaction(async (tx) => {
-            const currentRm = await tx.rawMaterial.findFirst({
-                where: { id: rm.id, deleted_at: null, is_others: true },
-                select: { ...rmSelect, deleted_at: true },
-            });
-            if (!currentRm) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
+            await assertRmIssuanceEnabled(tx);
+            const [lockedRm] = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT id FROM raw_materials
+                WHERE id = ${rm.id} AND deleted_at IS NULL
+                FOR SHARE
+            `;
+            if (!lockedRm) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
+            const currentRm = await tx.rawMaterial.findUniqueOrThrow({ where: { id: lockedRm.id }, select: rmSelect });
 
             const currentChannels = await tx.issuanceChannel.findMany({
                 where: { code: { in: channelCodes } },
@@ -377,6 +387,7 @@ export const lock = async (
     data: RequestRMIssuanceLockDTO,
     actorEmail: string,
 ): Promise<ResponseRMIssuanceLockDTO> => {
+    await assertRmIssuanceEnabledNow();
     assertIssuancePeriodClosed(data.year, data.month);
     const rm = await resolveRmOrFail(data.rm_slug);
     const channel = data.channel_code !== undefined ? await resolveChannel(data.channel_code) : null;
@@ -391,9 +402,9 @@ export const lock = async (
     };
 
     try {
-        const result = await prisma.rMIssuance.updateMany({
-            where,
-            data: lockData,
+        const result = await prisma.$transaction(async (tx) => {
+            await assertRmIssuanceEnabled(tx);
+            return tx.rMIssuance.updateMany({ where, data: lockData });
         });
         return { affected: result.count };
     } catch (error) {

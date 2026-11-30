@@ -22,6 +22,8 @@ const makeToken = (perms: string[]) => encryptAccess({
 });
 
 beforeAll(async () => {
+    // RM Issuance accepts writes only while FG Forecast is inactive.
+    await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
     systemToken = await encryptAccess({
         sub: TEST_SUPERADMIN_ID, role: "superadmin",
         perms: [], is_system: true, email: "sys@test.local",

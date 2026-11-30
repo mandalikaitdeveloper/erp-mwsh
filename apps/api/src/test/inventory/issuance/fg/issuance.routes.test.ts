@@ -337,4 +337,27 @@ describe("FG Issuance routes", () => {
         expect(body.code).toBe("VALIDATION_ERROR");
         expect(Array.isArray(body.details)).toBe(true);
     });
+
+    test("PUT / saves an FG with is_others = true in either mode (AC16)", async () => {
+        await prisma.finishGood.update({ where: { id: fgId }, data: { is_others: true } });
+        try {
+            for (const active of [false, true]) {
+                await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: active } });
+                const res = await app.request(BASE, {
+                    method: "PUT",
+                    headers: auth(superToken),
+                    body: JSON.stringify({
+                        fg_slug: fgSlug,
+                        year: testYear,
+                        month: testMonth,
+                        channels: [{ channel_code: "RT-ISS-CH-01", qty: active ? 11 : 10 }],
+                    }),
+                });
+                expect(res.status).toBe(200);
+            }
+        } finally {
+            await prisma.finishGood.update({ where: { id: fgId }, data: { is_others: false } });
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: true } });
+        }
+    });
 });
