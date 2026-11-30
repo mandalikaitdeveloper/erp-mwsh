@@ -47,15 +47,15 @@ flowchart TD
   own -->|"yes"| frozen["Use its previous_model (frozen at the first run of M; may be none)"]
   own -->|"no"| earlier{"Latest decision of RM X with period < M?"}
   earlier -->|"yes"| dec["Its chosen_model"]
-  earlier -->|"no"| row{"rm_forecasts of RM X at M−1, generated_in before model_decisions_since, concrete model?"}
+  earlier -->|"no"| row{"rm_forecasts of RM X at M−1, updated_at before model_decisions_since, concrete model?"}
   row -->|"yes"| fallback["That model_used (data before this change)"]
   row -->|"no"| none["No previous model"]
 ```
 
 - Decisions exist only for runs in the RM mode, so runs with FG Forecast active never count
-  (AC21). The fallback reads only rows generated before the release date
-  (`forecast_settings.model_decisions_since`): after it, a row without a decision comes from a
-  run with FG Forecast active (AC28).
+  (AC21). The fallback reads only rows last written before the release time
+  (`rm_forecasts.updated_at` < `forecast_settings.model_decisions_since`): after it, a row
+  without a decision comes from a run with FG Forecast active (AC28).
 - A reset of period M deletes forecasts, not decisions, so a later run of M still finds its
   frozen previous model (AC19).
 - The run reads the previous model of every RM in one query before scoring (no query per RM,

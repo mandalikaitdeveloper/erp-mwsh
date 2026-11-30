@@ -48,8 +48,9 @@ erDiagram
 | `RmForecastModelDecision` (`rm_forecast_model_decisions`) | One decision per RM and run start period, Auto or manual, in the RM mode (BR9); the source of the previous model (BR3) | `@@unique([rm_id, year, month])`; FK `rm_id` → `raw_materials` `onDelete: Cascade`; CHECK `month BETWEEN 1 AND 12`, `year BETWEEN 2000 AND 2100`, `margin_used` 0–100 (migration SQL) | the unique index serves the read by RM, newest first | planned |
 
 `RMForecast` (`rm_forecasts`) does not change. The run reads `model_used` of month M−1 only when
-the RM has no decision before M and the row's `generated_in` is before
-`forecast_settings.model_decisions_since` (data before this change, BR3). It keeps writing `model_used`
+the RM has no decision before M and the row's `updated_at` is before
+`forecast_settings.model_decisions_since` (data before this change, BR3). `generated_in` is a
+date and cannot separate the release day (design review r3). It keeps writing `model_used`
 and `mape` as today.
 
 ## Enums
