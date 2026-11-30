@@ -216,20 +216,22 @@ Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, 
 
 #### S3a-1 — Recipe in module `production` · `feature/item-recipe`
 
-- [ ] A new recipe on items in the new module `production` (backend `apps/api/src/modules/application/production/`, web `features/production/`, shared `packages/shared/src/production/`; sidebar group "Produksi" → "Resep (BOM)" at `/production/recipe`): an FG item has lines of component items with a quantity and the flag `use_size_calc`. It sits beside the current recipe (`forecast/recipe`, tables `fg_recipes`, `fg_recipe_items`).
-- [ ] Reuse the logic of `forecast/recipe`: validation, `use_size_calc`, the editor screen, CSV import, export.
-- [ ] The current data moves by CSV (export the current recipes, import into item recipes) with the SKU as the key. Same pattern as S1b.
-- [ ] The current recipe and all its readers stay unchanged: forecast, forecast RM, forecast discontinue, inventory FG, inventory shared, prodev projection, recommendation, and work order.
-- [ ] Non-goal: change `/forecast/recipe` in place. The FKs point to `finish_goods` and `raw_materials`, and 19 non-test files read them. RM Recommendation, the anchor group, and outlet upload also depend on the old recipe screen and its contract. The old menu becomes "Resep (BOM) (Lama)" and stays until S12.
-- [ ] Keys `production:recipe:read` and `production:recipe:write`, granted by migration to every role that holds `forecast:recipe:<action>`.
-- [ ] Out of scope: item stock, RM Recommendation on items (S3b), PO and QC on items (S4).
-- [ ] Components (user, 2026-11-30): an RM item, or an FG item with "Rencanakan Pembelian" on (a bought FG item plays the RM role). The old pair line (FG X holds RM X) is skipped with a warning on import.
-- [ ] Import headers `FG SKU` and `RM SKU`. Item Trash, permanent delete, and retention skip items that have a recipe or are components. `NEW_LAUNCHING` FG items stay hidden until Prodev moves (S9).
-- [ ] The recipe screen has the layout and columns of the legacy "Resep (BOM)", with a quick edit sheet, infinite scroll, and the material detail page (user, 2026-11-30). "Sales" reads item issuance. Forecast, safety stock, and stock show "belum tersedia" until S8 and S7, and read no old table.
-- [ ] A bought FG item may have a recipe. Turning "Rencanakan Pembelian" off on an FG item that is a component of a live recipe answers 409 on every item write path: the edit (`PUT /item/fg/:id`, also used by the existing FG Builder), the bulk set, and the FG item import.
-- [ ] Decided at discovery: repeated component lines are allowed; every recipe loop is refused; a recipe save sends and increments the FG item `version`; a recipe delete and an import increment it without a check.
-- [ ] Open for ARC at design: the item delete and write paths that must see the recipe lines, production reads of item issuance and suppliers, and the other questions of the requirement document (README → Answers of ARC, 2–10; all answered).
-- [ ] Out of S3a-1: the FG Builder step "Resep" (S3a-2).
+Status: implemented on the branch `feature/item-recipe` (2026-11-30), QA pending. Plan: [2026-11-30-production-recipe.md](../../plans/2026-11-30-production-recipe.md).
+
+- [x] A new recipe on items in the new module `production` (backend `apps/api/src/modules/application/production/`, web `features/production/`, shared `packages/shared/src/production/`; sidebar group "Produksi" → "Resep (BOM)" at `/production/recipe`): an FG item has lines of component items with a quantity and the flag `use_size_calc`. It sits beside the current recipe (`forecast/recipe`, tables `fg_recipes`, `fg_recipe_items`).
+- [x] Reuse the logic of `forecast/recipe`: validation, `use_size_calc`, the editor screen, CSV import, export.
+- [x] The current data moves by CSV (export the current recipes, import into item recipes) with the SKU as the key. Same pattern as S1b. The CSV export and import are built; the move of the production data is a rollout step.
+- [x] The current recipe and all its readers stay unchanged: forecast, forecast RM, forecast discontinue, inventory FG, inventory shared, prodev projection, recommendation, and work order.
+- [x] Non-goal: change `/forecast/recipe` in place. The FKs point to `finish_goods` and `raw_materials`, and 19 non-test files read them. RM Recommendation, the anchor group, and outlet upload also depend on the old recipe screen and its contract. The old menu becomes "Resep (BOM) (Lama)" and stays until S12.
+- [x] Keys `production:recipe:read` and `production:recipe:write`, granted by migration to every role that holds `forecast:recipe:<action>`.
+- [x] Out of scope: item stock, RM Recommendation on items (S3b), PO and QC on items (S4).
+- [x] Components (user, 2026-11-30): an RM item, or an FG item with "Rencanakan Pembelian" on (a bought FG item plays the RM role). The old pair line (FG X holds RM X) is skipped with a warning on import.
+- [x] Import headers `FG SKU` and `RM SKU`. Item Trash, permanent delete, and retention skip items that have a recipe or are components. `NEW_LAUNCHING` FG items stay hidden until Prodev moves (S9).
+- [x] The recipe screen has the layout and columns of the legacy "Resep (BOM)", with a quick edit sheet, infinite scroll, and the material detail page (user, 2026-11-30). "Sales" reads item issuance. Forecast, safety stock, and stock show "belum tersedia" until S8 and S7, and read no old table.
+- [x] A bought FG item may have a recipe. Turning "Rencanakan Pembelian" off on an FG item that is a component of a live recipe answers 409 on every item write path: the edit (`PUT /item/fg/:id`, also used by the existing FG Builder), the bulk set, and the FG item import.
+- [x] Decided at discovery: repeated component lines are allowed; every recipe loop is refused; a recipe save sends and increments the FG item `version`; a recipe delete and an import increment it without a check.
+- [x] Open for ARC at design: the item delete and write paths that must see the recipe lines, production reads of item issuance and suppliers, and the other questions of the requirement document (README → Answers of ARC, 2–10; all answered).
+- [x] Out of S3a-1: the FG Builder step "Resep" (S3a-2).
 
 #### S3a-2 — "Resep" step in the item FG Builder · after S3a-1 merges to `staging`
 

@@ -1,6 +1,6 @@
 # Production — Resep (BOM) — API
 
-Slice S3a-1. The recipe endpoints live under `/api/app/production/recipe` in the new module `production`. Each route takes `production:recipe:read` or `production:recipe:write` (BR12). The item of a recipe is always an FG item: an `item_id` of an RM item, of an unknown item, of an item in Trash, or of a `NEW_LAUNCHING` FG item answers 404 (BR5). After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/production/recipe/`) and the route files. Requirements: [README.md](README.md). Screens: [ui.md](ui.md). Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Status of every row: planned.
+Slice S3a-1. The recipe endpoints live under `/api/app/production/recipe` in the new module `production`. Each route takes `production:recipe:read` or `production:recipe:write` (BR12). The item of a recipe is always an FG item: an `item_id` of an RM item, of an unknown item, of an item in Trash, or of a `NEW_LAUNCHING` FG item answers 404 (BR5). After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/production/recipe/`) and the route files. Requirements: [README.md](README.md). Screens: [ui.md](ui.md). Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Status of every row: implemented on the branch `feature/item-recipe` (QA pending).
 
 Wire names: the FG item is `item_id` (UUID) in paths and bodies, and `item_id`, `sku`, `name` in responses. A component is `component_item_id`, `component_sku`, `component_name` (README BR21: the CSV column is `RM SKU`). No slug, no `code`, no `barcode`. The CSV headers are `FG SKU` and `RM SKU` (BR21).
 
@@ -10,30 +10,30 @@ Static paths come before `/:item_id` in the route file (`/lookup/components`, `/
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/production/recipe` | List report of FG items, tab by `recipe_state`, with the "Sales" history block (BR13, BR14, BR28), paged for the infinite list (D10) | `production:recipe:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/production/recipe/:item_id` | One recipe for the edit sheet: description, lines with `valid`, and the item `version` (BR9, BR11, BR33) | `production:recipe:read` | 200 | 401, 403, 404, 422 | planned |
-| PUT | `/api/app/production/recipe/:item_id` | Save: replace the description and all lines in one write; creates the recipe when none exists. Sends `version` (BR2–BR9, BR33–BR35) | `production:recipe:write` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
-| DELETE | `/api/app/production/recipe/:item_id` | Delete the recipe and its lines; the FG item stays (BR10) | `production:recipe:write` | 200 | 401, 403, 404, 422 | planned |
-| GET | `/api/app/production/recipe/lookup/components` | Eligible component lookup for the sheet (`search`, `page`, `take` ≤ 50): live items with Others off that are RM items or FG items with the setting on, excluding the FG of the recipe when `recipe_item_id` is sent (BR6) | `production:recipe:write` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/production/recipe/components/:item_id` | Component detail page: the component, its allocation to the FG items that use it, "Sales" history per line, and the commercial block (BR28) | `production:recipe:read` | 200 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/production/recipe/report/csv` | CSV of the filtered list or of the selected FG items; default columns `FG SKU`, `FG NAME`, `FG UNIT`, `RM SKU`, `RM NAME`, `RM UNIT`, `QUANTITY`, `USE SIZE CALC` (BR15) | `production:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | planned |
-| POST | `/api/app/production/recipe/report/print` | Print data of the same rows and columns | `production:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | planned |
-| POST | `/api/app/production/recipe/import/preview` | Upload a CSV; parse, classify, store the preview for the caller. `bodyLimit` 11 MiB multipart, file 10 MiB, 50,000 data rows (BR16, S06) | `production:recipe:write` | 200 | 400, 401, 403, 413 | planned |
-| GET | `/api/app/production/recipe/import/preview/:import_id` | The stored preview of the caller | `production:recipe:write` | 200 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/production/recipe/import/execute` | Queue the import job (`import_id`, `mode`). Idempotent: a repeat answers 202 with the same job; another mode answers 409 (BR20, J03) | `production:recipe:write` | 202 | 400, 401, 403, 404, 409, 422 | planned |
-| GET | `/api/app/production/recipe/import/status/:import_id` | Job state, progress, and the result | `production:recipe:write` | 200 | 401, 403, 404, 422 | planned |
+| GET | `/api/app/production/recipe` | List report of FG items, tab by `recipe_state`, with the "Sales" history block (BR13, BR14, BR28), paged for the infinite list (D10) | `production:recipe:read` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/production/recipe/:item_id` | One recipe for the edit sheet: description, lines with `valid`, and the item `version` (BR9, BR11, BR33) | `production:recipe:read` | 200 | 401, 403, 404, 422 | implemented |
+| PUT | `/api/app/production/recipe/:item_id` | Save: replace the description and all lines in one write; creates the recipe when none exists. Sends `version` (BR2–BR9, BR33–BR35) | `production:recipe:write` | 200 | 400, 401, 403, 404, 409, 413, 422 | implemented |
+| DELETE | `/api/app/production/recipe/:item_id` | Delete the recipe and its lines; the FG item stays (BR10) | `production:recipe:write` | 200 | 401, 403, 404, 422 | implemented |
+| GET | `/api/app/production/recipe/lookup/components` | Eligible component lookup for the sheet (`search`, `page`, `take` ≤ 50): live items with Others off that are RM items or FG items with the setting on, excluding the FG of the recipe when `recipe_item_id` is sent (BR6) | `production:recipe:write` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/production/recipe/components/:item_id` | Component detail page: the component, its allocation to the FG items that use it, "Sales" history per line, and the commercial block (BR28) | `production:recipe:read` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/production/recipe/report/csv` | CSV of the filtered list or of the selected FG items; default columns `FG SKU`, `FG NAME`, `FG UNIT`, `RM SKU`, `RM NAME`, `RM UNIT`, `QUANTITY`, `USE SIZE CALC` (BR15) | `production:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
+| POST | `/api/app/production/recipe/report/print` | Print data of the same rows and columns | `production:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
+| POST | `/api/app/production/recipe/import/preview` | Upload a CSV; parse, classify, store the preview for the caller. `bodyLimit` 11 MiB multipart, file 10 MiB, 50,000 data rows (BR16, S06) | `production:recipe:write` | 200 | 400, 401, 403, 413 | implemented |
+| GET | `/api/app/production/recipe/import/preview/:import_id` | The stored preview of the caller | `production:recipe:write` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/production/recipe/import/execute` | Queue the import job (`import_id`, `mode`). Idempotent: a repeat answers 202 with the same job; another mode answers 409 (BR20, J03) | `production:recipe:write` | 202 | 400, 401, 403, 404, 409, 422 | implemented |
+| GET | `/api/app/production/recipe/import/status/:import_id` | Job state, progress, and the result | `production:recipe:write` | 200 | 401, 403, 404, 422 | implemented |
 
 Changed existing endpoints of the item feature (BR26, BR30, BR36). All keep their paths, their keys, and their success shape (additive only):
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| PUT | `/api/app/item/fg/:id` | Turning `plan_purchase` off on an FG item that is a component of a live recipe answers 409 `COMPONENT_USED_IN_RECIPE` (BR30). The FG Builder uses this route, so it is covered | planned |
-| PATCH | `/api/app/item/fg/plan-purchase` | The same check for every item that turns off; the whole batch is refused with 409 `COMPONENT_USED_IN_RECIPE` (BR30) | planned |
-| POST | `/api/app/item/fg/import/preview`, `/execute` | A row with `PLAN PURCHASE` = `FALSE` for a stored component is a row error with the same text; the worker re-checks under the row lock (BR30) | planned |
-| DELETE | `/api/app/item/fg/:id` | The Trash of an FG item gains two query fields: `delete_recipe` (boolean, default false) and `version`, which is required when `delete_recipe` is true and refused otherwise. With `delete_recipe` the transaction also hard deletes the recipe and increments `version` once (BR36). Needs `item:fg:delete`, and `production:recipe:write` when `delete_recipe` is true: without it the answer is 403 `FORBIDDEN`. The response stays `ResponseItemSchema` (`recipe_line_count` is 0 afterwards). The RM route is unchanged | planned |
-| GET | `/api/app/item/fg`, `/api/app/item/fg/:id` | The response item gains `recipe_line_count` (integer; the number of lines of its recipe, 0 without a recipe; null for an actor without `production:recipe:read`). It is optional in `ResponseItemSchema`, which is not `.strict()` (H06: additive), and absent for RM items. The list reads it with one grouped query on the page ids (D09) | planned |
-| DELETE | `/api/app/item/{type}/:id/permanent` | An FG item with a recipe answers 409 `ITEM_HAS_RECIPE`; an item that is a component answers 409 `ITEM_IN_RECIPE` (BR26) | planned |
-| DELETE | `/api/app/item/{type}/trash` | Skips the items with a recipe or a use as component, as it skips items with issuance; `skipped` counts all reasons (BR26) | planned |
+| PUT | `/api/app/item/fg/:id` | Turning `plan_purchase` off on an FG item that is a component of a live recipe answers 409 `COMPONENT_USED_IN_RECIPE` (BR30). The FG Builder uses this route, so it is covered | implemented |
+| PATCH | `/api/app/item/fg/plan-purchase` | The same check for every item that turns off; the whole batch is refused with 409 `COMPONENT_USED_IN_RECIPE` (BR30) | implemented |
+| POST | `/api/app/item/fg/import/preview`, `/execute` | A row with `PLAN PURCHASE` = `FALSE` for a stored component is a row error with the same text; the worker re-checks under the row lock (BR30) | implemented |
+| DELETE | `/api/app/item/fg/:id` | The Trash of an FG item gains two query fields: `delete_recipe` (boolean, default false) and `version`, which is required when `delete_recipe` is true and refused otherwise. With `delete_recipe` the transaction also hard deletes the recipe and increments `version` once (BR36). Needs `item:fg:delete`, and `production:recipe:write` when `delete_recipe` is true: without it the answer is 403 `FORBIDDEN`. The response stays `ResponseItemSchema` (`recipe_line_count` is 0 afterwards). The RM route is unchanged | implemented |
+| GET | `/api/app/item/fg`, `/api/app/item/fg/:id` | The response item gains `recipe_line_count` (integer; the number of lines of its recipe, 0 without a recipe; null for an actor without `production:recipe:read`). It is optional in `ResponseItemSchema`, which is not `.strict()` (H06: additive), and absent for RM items. The list reads it with one grouped query on the page ids (D09) | implemented |
+| DELETE | `/api/app/item/{type}/:id/permanent` | An FG item with a recipe answers 409 `ITEM_HAS_RECIPE`; an item that is a component answers 409 `ITEM_IN_RECIPE` (BR26) | implemented |
+| DELETE | `/api/app/item/{type}/trash` | Skips the items with a recipe or a use as component, as it skips items with issuance; `skipped` counts all reasons (BR26). The activity log row names the count of each reason (issuance, recipe, component) | implemented |
 
 The retention job has no endpoint: it skips the same items (flow.md → Item delete paths).
 
@@ -130,8 +130,9 @@ Preview response fields (names for the contract, README ARC answer 14): `import_
 | 409 | `STALE_VERSION` | The save sent an old `version` (BR33); the Trash with `delete_recipe` sent an old `version` (BR36) |
 | 409 | `CONFLICT` | The Trash with `delete_recipe` of an item that is already in Trash (the existing message "Item sudah ada di Trash"); a report selection that changed; an import execute with another mode; a parallel write that the lock order cannot serialize |
 | 409 | `COMPONENT_USED_IN_RECIPE` | Turning the setting off on a component of a live recipe (BR30). `details.used_in[]` (at most 20): `sku`, `recipes[]` (FG SKUs, at most 20), `recipes_total` |
-| 409 | `ITEM_HAS_RECIPE` | Permanent delete of an FG item that has a recipe (BR26) |
-| 409 | `ITEM_IN_RECIPE` | Permanent delete of an item that is a component. `details.recipes[]`, `recipes_total` (BR26) |
+| 409 | `ITEM_HAS_RECIPE` | Permanent delete of an FG item that has a recipe (BR26). Message "Item tidak dapat dihapus permanen karena masih memiliki resep" |
+| 409 | `ITEM_IN_RECIPE` | Permanent delete of an item that is a component. `details.recipes[]`, `recipes_total` (BR26). Message "Item tidak dapat dihapus permanen karena dipakai di resep" |
+| 409 | `CONFLICT` | Permanent delete refused by any other foreign key. Message "Item tidak dapat dihapus permanen karena masih dipakai data lain". It replaces the old mapping of every refusal to `ITEM_HAS_ISSUANCE` (BR26) |
 | 413 | `PAYLOAD_TOO_LARGE` | A save body over 512 KiB; an import file over 10 MiB or 50,000 rows; a report body over 16 MiB |
 | 422 | `VALIDATION_ERROR` | A field fails the shared schema (a quantity out of range, a `status` of `NEW_LAUNCHING`, an empty `items`, a body without `version`; a Trash with `delete_recipe` and no `version`, or with `version` and no `delete_recipe`) |
 
@@ -139,4 +140,4 @@ Preview response fields (names for the contract, README ARC answer 14): `import_
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-30 | New endpoints above; new permission keys `production:recipe:read` and `production:recipe:write`; item permanent delete gains 409 `ITEM_HAS_RECIPE` and `ITEM_IN_RECIPE`; Clean Trash `skipped` counts recipe reasons too; the item edit, the bulk set, and the item import gain 409 `COMPONENT_USED_IN_RECIPE`; the FG Trash gains the query fields `delete_recipe` and `version` and the 403; the FG list and detail gain `recipe_line_count` | no (additive; new paths only, H06) | planned |
+| 2026-11-30 | New endpoints above; new permission keys `production:recipe:read` and `production:recipe:write`; item permanent delete gains 409 `ITEM_HAS_RECIPE` and `ITEM_IN_RECIPE`; Clean Trash `skipped` counts recipe reasons too; the item edit, the bulk set, and the item import gain 409 `COMPONENT_USED_IN_RECIPE`; the FG Trash gains the query fields `delete_recipe` and `version` and the 403; the FG list and detail gain `recipe_line_count` | no (additive; new paths only, H06) | implemented |

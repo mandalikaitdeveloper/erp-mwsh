@@ -1,6 +1,6 @@
 # Production — Resep (BOM) — Data
 
-Slice S3a-1. Two new tables, one permission data migration, and no change to an existing table (BR23). The current `fg_recipes` and `fg_recipe_items` do not change. Requirements: [README.md](README.md). Screens: [ui.md](ui.md). Flows: [flow.md](flow.md). Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`. Status of every row: planned.
+Slice S3a-1. Three new tables (the third, `production_recipe_import_groups`, came with security finding F1), one permission data migration, and no change to an existing table (BR23). The current `fg_recipes` and `fg_recipe_items` do not change. Requirements: [README.md](README.md). Screens: [ui.md](ui.md). Flows: [flow.md](flow.md). Source of truth after the migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`. Status of every row: implemented on the branch `feature/item-recipe` (QA pending).
 
 ## Model
 
@@ -8,6 +8,7 @@ Slice S3a-1. Two new tables, one permission data migration, and no change to an 
 erDiagram
   items ||--o| production_recipes : "(item_id, item_type) → (id, type), Restrict"
   production_recipes ||--|{ production_recipe_lines : "recipe_item_id, Cascade"
+  items ||--o{ production_recipe_import_groups : "fg_item_id, Cascade"
   items ||--o{ production_recipe_lines : "component_item_id, Restrict"
   production_recipes {
     string item_id PK "FG item"
@@ -17,6 +18,11 @@ erDiagram
     string updated_by "nullable"
     datetime created_at
     datetime updated_at
+  }
+  production_recipe_import_groups {
+    uuid import_id PK
+    string fg_item_id PK
+    datetime created_at
   }
   production_recipe_lines {
     int id PK "saved order"
@@ -33,8 +39,9 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ProductionRecipe` (`production_recipes`) | The recipe of one FG item: description and the owner of the lines (BR1, BR4) | PK `item_id`; composite FK `(item_id, item_type)` → `items(id, type)` `onDelete: Restrict`, `onUpdate: Restrict` (BR1, BR26); CHECK `production_recipes_fg_only_check` (`item_type = 'FG'`) | `(updated_at)` for the list sort (BR13) | planned |
-| `ProductionRecipeLine` (`production_recipe_lines`) | One component line (BR3) | PK `id`; FK `recipe_item_id` → `production_recipes(item_id)` `onDelete: Cascade` (BR10); FK `component_item_id` → `items(id)` `onDelete: Restrict` (BR26); CHECK `production_recipe_lines_quantity_check`; CHECK `production_recipe_lines_not_self_check` | `(recipe_item_id, id)` for the ordered read; `(component_item_id)` for the usage lookups of BR26, BR30, and the component detail (D02, the Restrict check) | planned |
+| `ProductionRecipe` (`production_recipes`) | The recipe of one FG item: description and the owner of the lines (BR1, BR4) | PK `item_id`; composite FK `(item_id, item_type)` → `items(id, type)` `onDelete: Restrict`, `onUpdate: Restrict` (BR1, BR26); CHECK `production_recipes_fg_only_check` (`item_type = 'FG'`) | `(updated_at)` for the list sort (BR13) | implemented |
+| `ProductionRecipeLine` (`production_recipe_lines`) | One component line (BR3) | PK `id`; FK `recipe_item_id` → `production_recipes(item_id)` `onDelete: Cascade` (BR10); FK `component_item_id` → `items(id)` `onDelete: Restrict` (BR26); CHECK `production_recipe_lines_quantity_check`; CHECK `production_recipe_lines_not_self_check` | `(recipe_item_id, id)` for the ordered read; `(component_item_id)` for the usage lookups of BR26, BR30, and the component detail (D02, the Restrict check) | implemented |
+| `ProductionRecipeImportGroup` (`production_recipe_import_groups`) | One marker per FG group that an import chunk transaction committed. A retried chunk skips a marked group, so an Append retry never repeats its lines (security F1, commit `6b152f947`). It holds no outcome | PK `(import_id, fg_item_id)`, `import_id` is a UUID; FK `fg_item_id` → `items(id)` `onDelete: Cascade`, so a marker never blocks an item delete | `(created_at)` for the purge | implemented |
 | `Item` (`items`), existing | Target of the three FKs | none new: the unique `(id, type)` (`items_id_type_key`) exists since S1b | – | implemented ([plan](../../../plans/2026-11-27-item-issuance.md)) |
 
 CHECKs (migration SQL; `schema.prisma` does not show them, L261):
@@ -79,6 +86,7 @@ No new enum. `ItemType` exists. The status filter of the list uses `ITEM_STATUS`
 |---|---|---|---|
 | `ProductionRecipe` | `item_id` | `description` and the audit columns depend on the recipe. `item_type` depends on `item_id` on purpose: the composite FK keeps it equal to `items.type`, and the CHECK pins it to FG (the pattern of `item_issuances.item_type`) | 3NF with a controlled, FK-checked redundancy |
 | `ProductionRecipeLine` | `id`; no business key | Quantity and flag depend on the line. A component can repeat in one recipe (BR35), so `(recipe_item_id, component_item_id)` is not unique | BCNF |
+| `ProductionRecipeImportGroup` | `(import_id, fg_item_id)` | `created_at` depends on the pair. No other column | BCNF |
 
 ## Reference check
 
@@ -97,6 +105,7 @@ No new enum. `ItemType` exists. The status filter of the list uses `ITEM_STATUS`
 |---|---|---|---|
 | `ProductionRecipe` | hard delete by the user (BR10), no Trash | none; an FG item with a recipe is never archived (BR26) | Child data of the FG item, as `fg_recipes` today (A3). A new soft-delete table would need `deleted_at`, a partial index, an archive, and a retention job (D11); the recipe has none of them |
 | `ProductionRecipeLine` | dies with its recipe (`Cascade`); a save replaces the set | none | A save replaces the lines, as the legacy save does |
+| `ProductionRecipeImportGroup` | hard delete by the system, no Trash | The worker deletes the markers of an import when the job succeeds. The daily item retention job purges the markers older than 7 days, for example those of a failed import that nobody retried | The marker matters only while the job retries (flow.md → Import). Cascade on the FG item keeps it from blocking an item delete |
 | `ProductionRecipe` (Trash choice) | the same hard delete, run inside the Trash transaction of the FG item when the user answers "ya" (BR36) | none | No schema change: the delete uses the same FK `Cascade` and the same helper as BR10 |
 | `Item` (changed) | Trash, restore, and the Trash views as before. Permanent delete, Clean Trash, and the retention job refuse or skip an item that has a recipe or is a component | retention archives only unreferenced items ("unreferenced rows", D11) | BR26 |
 
