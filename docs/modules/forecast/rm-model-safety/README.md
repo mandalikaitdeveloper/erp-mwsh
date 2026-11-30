@@ -317,3 +317,7 @@ SA part done: `ui.md` written in the design commit. Next: ARC (DESIGN review loo
   and Recommendation derives the monthly shortage status from the cumulative need and `net_stock`
   (`rm/recommendation-state.ts:12-29`). FA10 asks for server values. — owner: user, blocks: nothing;
   a separate change (CODE review fe r1, C5).
+- SEC-1 (be security review, low, recorded risk): a recipe line with a quantity near 10^12 on a FG
+  with a safety line of about 9,008 or more makes every Forecast RM read that holds that RM answer
+  400 for every planner, and the message names no RM. This follows BR11 (Q15). Options for a separate
+  change: lower the recipe quantity bound, or name the RM code in the 400. — owner: user, blocks: nothing.
