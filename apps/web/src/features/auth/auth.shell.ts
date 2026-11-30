@@ -6,7 +6,13 @@ import { resolveAuthToken } from "./auth.guard";
 import { enqueueCookieRequest, hasAccountChanged, type RefreshSession } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import * as authService from "./auth.service";
-import { clearSessionAtom, currentUserAtom, effectiveTokenAtom } from "./auth.store";
+import {
+  applyMeAnswerAtom,
+  clearSessionAtom,
+  effectiveTokenAtom,
+  rmIssuanceDisabledAtom,
+  startMeRequestAtom,
+} from "./auth.store";
 
 type Store = typeof jotaiStore;
 
@@ -89,11 +95,14 @@ async function runBootstrap(store: Store, queryClient: QueryClient): Promise<Boo
   const replaced = (): Bootstrapped => decide(store.get(effectiveTokenAtom) ? "ready" : "login");
   if (store.get(effectiveTokenAtom) !== token) return replaced();
   try {
+    // The request gets its number when it starts (N6), so a later refetch or a 409 can order the answers.
+    const ticket = store.set(startMeRequestAtom);
     const me = await queryClient.query({ ...authQueries.me(token), staleTime: "static" });
     if (!session.isCurrent()) return replaced();
     // Hydrate the store: currentUserAtom is otherwise only set at login, so on a reload it stays null and every
-    // permission-gated surface would be hidden from authorized users.
-    store.set(currentUserAtom, me.account);
+    // permission-gated surface would be hidden from authorized users. The RM Issuance flag comes with it, unless a newer
+    // answer or an authoritative false has already decided it (applyMeAnswerAtom drops this one).
+    store.set(applyMeAnswerAtom, { ticket, account: me.account, replaceUser: true });
     return decide("ready");
   } catch (err) {
     if (!session.isCurrent()) return replaced();
@@ -107,4 +116,36 @@ async function runBootstrap(store: Store, queryClient: QueryClient): Promise<Boo
     }
     return signedOut;
   }
+}
+
+/**
+ * Reads `/api/auth/me` again and applies its `features` to the current user (BR5, N6): after a Forecast Settings save, after an
+ * act-as end, and after an authoritative false. The request bypasses the query cache on purpose: two refetches must never
+ * share one answer, because the later one may have started after the mode changed. Each request is numbered when it starts;
+ * an answer applies only in the order of N6 and only for the session that asked. A dropped answer is not an error. A failed
+ * request rejects, so the caller can offer "Muat Ulang"; the flag stays as it was.
+ */
+export async function refreshMeFeatures(store: Store, queryClient: QueryClient): Promise<void> {
+  const token = store.get(effectiveTokenAtom);
+  if (!token) return;
+  const ticket = store.set(startMeRequestAtom);
+  const me = await authService.me(token);
+  if (!store.set(applyMeAnswerAtom, { ticket, account: me.account, replaceUser: false })) return;
+  // The bootstrap of the next navigation reads this cache entry (staleTime static): it must hold the answer just applied.
+  queryClient.setQueryData(authQueries.me(token).queryKey, me);
+}
+
+/**
+ * An authoritative false (a 409 `RM_ISSUANCE_DISABLED` or a worker status of the same name): sets the flag false and drops every
+ * `/me` answer of a request that started before now (N6). The cached `/me` answer follows, so a later bootstrap keeps it.
+ */
+export function disableRmIssuance(store: Store, queryClient: QueryClient): void {
+  store.set(rmIssuanceDisabledAtom);
+  const token = store.get(effectiveTokenAtom);
+  if (!token) return;
+  queryClient.setQueryData(authQueries.me(token).queryKey, (cached) =>
+    cached
+      ? { ...cached, account: { ...cached.account, features: { ...cached.account.features, rm_issuance_enabled: false } } }
+      : cached,
+  );
 }
