@@ -3,13 +3,17 @@
 Date: 2026-11-30 · Branch: `bugfix/rm-model-safety-line` (QA commit on `kujangga/qa-forecast-safety-stock`) · Plan: [2026-11-30-rm-model-safety](../plans/2026-11-30-rm-model-safety.md)
 Modules: [forecast/rm-model-safety](../modules/forecast/rm-model-safety/README.md)
 Head commit (product snapshot under test): `ab1bf49255c77e7e605b44c12fc835000c024831` · Team mode: solo · QA holder: kujangga (independent non-browser QA execution by Antigravity Gemini 4 Neon)
-Result: PENDING (browser checks, whole-branch CODE review, independent QA review, and user black box sign-off) · Sign-off: pending
+Result: PENDING (browser checks, final independent QA review, and user black box sign-off) · Sign-off: pending
 
 Scope: [README → Acceptance criteria](../modules/forecast/rm-model-safety/README.md#acceptance-criteria) — black box AC1–AC19 and AB1–AB5, white box BR1–BR11 and AB1–AB5, security review evidence, and CODE review records.
 
 ## Evidence provenance
 
-This report separates newly executed observations from prior records and open checks:
+Gemini executed the non-browser checks in the `sterlet` worktree and committed this report as `041d971c5`.
+The `.design-board/` paths below are relative to that worktree. From `mackerel`, the harness and JSON results are in `../sterlet/.design-board/qa/rm-model-safety/`.
+
+Integration later compared Git content from `ab1bf4925` with the approved `53293a782` and the merged report checkout.
+The application sources, Prisma files and shared package matched. The following test counts belong to the original QA run.
 
 - **Newly executed independent non-browser QA (on `ab1bf49255c77e7e605b44c12fc835000c024831`)**:
   - Live HTTP black-box harness `.design-board/qa/rm-model-safety/blackbox-api-harness.ts` booting the real Hono `app` on an ephemeral `127.0.0.1` port against disposable Postgres database `rm_safety_qa_sterlet_test` (155 migrations applied, dropped after run) and isolated Redis `127.0.0.1:6380` db `12` (flushed to 0 keys after run): **28 PASS, 0 FAIL** (saved in `.design-board/qa/rm-model-safety/blackbox-api-results.json`).
@@ -20,8 +24,7 @@ This report separates newly executed observations from prior records and open ch
   - O7 full backend and frontend verification on `2718e191c` recorded in the plan ledger (`docs/plans/2026-11-30-rm-model-safety.md:219-222`).
 - **Pending checks (not executed in this session)**:
   - All real-browser checks (no browser or Playwright was launched without owner approval): AC12 Work Order dialog UI, AC13 T1–T6 visual/keyboard/narrow-viewport checks, AC15 anchor preview dialog UI and `/forecast/settings` route guard, and UI loading/empty/error states on all five screens.
-  - Whole-branch CODE review (`docs/reviews/2026-11-30-rm-model-safety-code-branch-*.md` is absent in `ab1bf49255c77e7e605b44c12fc835000c024831`).
-  - Final black-box owner sign-off (`kujangga`, solo mode) and any subsequent independent QA review.
+  - Final black-box owner sign-off (`kujangga`, solo mode) and final independent QA review.
 
 ## Environment
 
@@ -92,7 +95,8 @@ Every row below was audited directly against snapshot `ab1bf49255c77e7e605b44c12
 - Track CODE reviews present in `ab1bf49255c77e7e605b44c12fc835000c024831`:
   - Backend track (`bugfix/rm-model-safety-line-be`, `42097aa73`): `agy:gemini-4-neon-high` (high), round 2, verdict **APPROVED**, record `docs/reviews/2026-11-30-rm-model-safety-code-be-r2.md` (low F1 fixed and recorded in `60d6496c1`).
   - Frontend track (`bugfix/rm-model-safety-line-fe`, `8fa8da3c9`): `codex:gpt-6.2-sol` (high), round 4, verdict **APPROVED**, record `docs/reviews/2026-11-30-rm-model-safety-code-fe-r4.md`.
-- Whole-branch CODE review (required by plan T18 and ledger row `hand-off | O7 whole-branch CODE r1`): **PENDING** — no `docs/reviews/2026-11-30-rm-model-safety-code-branch-*.md` file exists in snapshot `ab1bf49255c77e7e605b44c12fc835000c024831`.
+- [Whole-branch CODE round 1](../reviews/2026-11-30-rm-model-safety-code-branch-r1.md) approved the tested snapshot `ab1bf4925` with three low documentation findings.
+- [Whole-branch CODE round 2](../reviews/2026-11-30-rm-model-safety-code-branch-r2.md) approved `53293a782`. Gemini verified all three corrections and reported zero new findings.
 
 ## Findings
 
@@ -100,15 +104,15 @@ No product code defect was found in the independent non-browser black-box or whi
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | medium (gate) | T18 / Security review | Whole-branch CODE review record (`docs/reviews/2026-11-30-rm-model-safety-code-branch-*.md`) is not present in snapshot `ab1bf49255c77e7e605b44c12fc835000c024831`; plan T18 requires whole-branch CODE review `APPROVED` | Coordinator / independent reviewer | open (pending integration of whole-branch CODE review) |
+| Q1 | medium (gate) | T18 / Security review | The QA snapshot preceded the whole-branch CODE review records. Both independent verdicts are now available above. | Coordinator / independent reviewer | closed, APPROVED at `ab1bf4925` and `53293a782` |
 | Q2 | medium (gate) | T17 (BB15, BB16, BB19, BB26) | Real-browser QA checks (AC12 Work Order dialog UI, AC13 T1–T6 visual/keyboard/narrow-viewport checks, AC15 anchor preview dialog UI and `/forecast/settings` route guard, and UI loading/empty/error states) have not been executed because browser launch requires explicit owner approval | QA / User | open (awaiting owner approval for browser QA or owner black-box verification) |
 | SEC-1 | low | `be-security.md` | Extreme recipe quantity near `10^12` with FG safety line ≥ ~9,008 makes Forecast RM reads holding that RM answer HTTP 400 without naming the RM | User (separate change) | accepted as recorded risk (README Q15, BR11, AB5) |
 
 ## Sign-off
 
 - [ ] Every BB and WB row is PASS (all 22 non-browser BB rows and all 12 WB rows are PASS; 4 browser-dependent BB rows BB15, BB16, BB19, BB26 remain `PENDING (browser)`).
-- [ ] No high or medium finding is open (0 product defects; gate items Q1 whole-branch CODE review and Q2 browser QA remain open).
+- [ ] No high or medium finding is open (0 product defects; Q1 closed, Q2 browser QA remains open).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: PENDING (awaits browser QA completion, whole-branch CODE review `APPROVED`, and subsequent independent QA review).
+QA sign-off: PENDING (awaits browser QA completion and final independent QA review).
 Black box sign-off (solo mode): PENDING (`kujangga`, at the end stop).
