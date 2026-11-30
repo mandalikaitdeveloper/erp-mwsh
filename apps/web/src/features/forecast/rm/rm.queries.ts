@@ -18,6 +18,7 @@ export const forecastRmKeys = {
         [...forecastRmKeys.all, "open-po", rm_slug, params] as const,
     history: (rm_slug: string, query: QueryRmWorkOrderHistoryDTO) =>
         [...forecastRmKeys.all, "history", rm_slug, query] as const,
+    modelHistory: (rm_slug: string) => [...forecastRmKeys.all, "model-history", rm_slug] as const,
     recommendationSettings: () => [...forecastRmKeys.all, "settings"] as const,
 };
 
@@ -72,6 +73,11 @@ export const forecastRmQueries = {
         queryOptions({
             queryKey: forecastRmKeys.openPo(rm_slug, params),
             queryFn: () => forecastRmService.listOpenPo(rm_slug, params),
+        }),
+    modelHistory: (rm_slug: string) =>
+        queryOptions({
+            queryKey: forecastRmKeys.modelHistory(rm_slug),
+            queryFn: () => forecastRmService.getModelHistory(rm_slug),
         }),
     runStatus: (jobId: string) =>
         queryOptions({

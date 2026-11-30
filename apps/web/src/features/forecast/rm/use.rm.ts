@@ -78,6 +78,13 @@ export function useForecastRmWorkOrderHistory(
     });
 }
 
+export function useForecastRmModelHistory(rm_slug: string, enabled: boolean = true) {
+    return useQuery({
+        ...forecastRmQueries.modelHistory(rm_slug),
+        enabled: Boolean(rm_slug) && enabled,
+    });
+}
+
 /* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
 
 export function useForecastRmTableState() {
