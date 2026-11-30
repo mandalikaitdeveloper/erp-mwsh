@@ -3,8 +3,8 @@
 Scope: apps/api (forecast engine `src/lib/planning/forecast.engine.ts`, Forecast RM run `forecast/rm/internal/rm-forecast.run.shared.ts`, `GET /forecast/rm/:rm_slug/model-history`, Forecast Settings `settings.service.ts`, migration `20261130084623_forecast_model_decision_mape_width`) and packages/shared (`forecast/settings/settings.schema.ts`, `forecast/rm/rm-model-history.schema.ts`; no change in the reviewed range)
 Skill: backend-security-review
 Findings: F1 🟡 low settings response spreads the Prisma row (H04, S03, API3); F2 🟡 low targeted-run concurrent skip answers a misleading 404 (O1; E01, D14); F3 🟡 low T09 statement-count helper missing (T09, D09); F4 🟡 low pre-existing unbounded MAPE can overflow `rm_forecasts.mape` (S22, A10). No 🔴 finding.
-Remediation: none in this launch (checkpoint, fixes nothing). Dispositions: F1 fix in the continuation launch; F2 accepted, low risk (orchestrator); F3 accepted gap with the compensating checks below; F4 deferred, pre-existing and outside this change.
-Re-review: track checks after the review on `97e938bac`: API gate exit 0, forecast tests 1827 pass exit 0, shared tests 2115 pass exit 0, parity exit 0. The `check:security` scan is not run in the worker; O7 runs it and records its output.
+Remediation: none. No code changed after the review. Dispositions (orchestrator): F1 follow-up, not fixed in this change (pre-existing; surgical change, AGENTS.md coding guideline 6); F2 (O1) accepted risk; F3 accepted gap (T09 helper missing); F4 deferred follow-up (pre-existing column).
+Re-review: last track checks on `91ac51170` (code unchanged since `97e938bac`): API gate exit 0 (conventions 0 error 0 warn, arch 74 pass, `tsc --noEmit` clean), parity exit 0. Forecast tests 1827 pass and shared tests 2115 pass, both exit 0 on `97e938bac`. The `check:security` scan is not run in the worker; O7 runs it and records its output.
 Status: PASS
 
 Reviewed range: `git diff 63ba60560..HEAD -- apps/api packages/shared` (`HEAD` = `97e938bac`). The contract
@@ -42,7 +42,10 @@ None.
    `ResponseForecastSettingSchema.parse({...})` (a Zod object drops unknown keys). Add one route test that asserts
    the exact key set of `GET /`, `PUT /`, and `PUT /horizon`. The web does not read `id` or
    `use_size_calc_default` (grep of `apps/web/src`), and its parser already drops them.
-   Disposition: fix in the continuation launch (be ownership: `settings.service.ts`, `src/test/forecast/settings/`).
+   Disposition: follow-up, not fixed in this change (orchestrator). `settingResponse` returned `id` and
+   `use_size_calc_default` before this branch. The T9 change already removes the new `model_decisions_since`. The web
+   parser strips unknown keys. A fix here changes pre-existing behavior outside the task (surgical change, AGENTS.md
+   coding guideline 6). The follow-up keeps the proposed fix and the route test above.
 
 2. **F2 (O1) — `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts:571-573` —
    targeted run answers a misleading 404 when the previous model changed (E01, D14)**
@@ -53,7 +56,7 @@ None.
    Risk: low. The planner sees a wrong reason and runs again.
    Proposed fix (optional): throw `ConflictError` (409) with "Model sebelumnya berubah oleh run lain. Jalankan ulang."
    for an RM that is in `changedRmIds`. Keep the 404 for a deleted RM.
-   Disposition: accepted, low risk (orchestrator, T8 report O1). The plan reuses the existing skip path.
+   Disposition: accepted risk (orchestrator, T8 report O1). The plan reuses the existing skip path.
 
 3. **F3 — T09 statement-count helper missing (T09, D09; repo gap)**
    The repo has no statement-count helper, so the N+1 check is a hand review. Compensating checks in this track:
@@ -69,7 +72,7 @@ None.
      0.036 ms.
    Risk: low. A later edit can add a per-row query that no test counts.
    Proposed fix: a repo-wide statement-count helper (T09) in its own change. No change in this branch.
-   Disposition: accepted gap with the compensating checks above.
+   Disposition: accepted gap (orchestrator): the T09 helper is missing; the compensating checks above apply.
 
 4. **F4 — pre-existing — `apps/api/prisma/schema.prisma:2495` (`rm_forecasts.mape Decimal(12,4)`) and
    `rm-forecast.run.shared.ts:658,684` — an unbounded MAPE can overflow the column (S22; OWASP A10)**
@@ -83,7 +86,8 @@ None.
    Proposed fix: before both writes, store `null` (or a documented cap) for a MAPE above the column maximum, and add
    a run test with one near-zero actual. Alternative: widen `rm_forecasts.mape`. Needs a design decision and a
    migration.
-   Disposition: deferred to a follow-up. Pre-existing and outside this change.
+   Disposition: deferred follow-up (orchestrator). The `rm_forecasts.mape` column is pre-existing and outside this
+   change.
 
 ### Coverage (owasp.md)
 - Idempotency: n/a: no request posts stock, money, or a document. The RM run is a recompute: it upserts
@@ -167,4 +171,13 @@ No new abuse case. The module's Abuse cases table needs no row.
 | `bun run --cwd packages/shared test` | 0 | 2115 pass, 0 fail (`t11-shared-test.log`) |
 | `bun run check:parity` | 0 | enum-parity 0 error, module-parity 0 warn (`t11-parity.log`) |
 
-Outcome: checkpoint. The continuation launch applies the accepted fix (F1) and runs the final track checks.
+### Track checks (continuation, `91ac51170`)
+
+No code changed after the review. This launch records the dispositions only.
+
+| Command | Exit | Output |
+|---|---|---|
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | conventions 0 error 0 warn; arch 74 pass; `tsc --noEmit` clean (`/tmp/forecast-model-switch-margin/t11c-gate.log`) |
+| `bun run check:parity` | 0 | enum-parity 0 error, module-parity 0 warn (`t11c-parity.log`) |
+
+Outcome: PASS. No 🔴 finding. F1 and F4 are follow-ups; F2 and F3 are accepted. This continuation settles the `be` track.
