@@ -3,10 +3,10 @@
 Status: Ready on 2026-11-30 (SA, after the reopen and the Ready stop re-run). Designed on 2026-11-30 by ARC for S7a, S7b, and S7d (`data.md`, `api.md`, `flow.md`, SOP decisions below). S7c is not designed. No plan yet.
 Owner modules (proposed; the module `warehouse` is decided, round 1, Q2): backend `apps/api/src/modules/application/warehouse/item-stock/`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`. Item stock has its own tables and its own ledger code (BR21).
 Base path: `/api/app/warehouse/item-stock` (`/fg` and `/rm` per type). Web route: `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`.
-Plans: none.
+Plans: [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (planned, not yet approved). S7b and S7d get their own plans after S7a merges.
 Parent: [item module README](../../item/README.md), [slices-todo](../../item/slices-todo.md) §6 "S7 — Stock, stock ledger, and warehouse" (its expand text no longer applies, Clarifications → Reopen).
 Neighbors: [transfer](../transfer/README.md), [stock opname](../stock-opname/README.md), [ux-flow](../ux-flow/README.md), [access scope](../access-scope/README.md).
-Position: SA wrote the requirements (this file and `ui.md`). ARC wrote the technical design: [data](data.md), [api](api.md), [flow](flow.md), and the SOP decisions below. Next: the plan (`feature-plan`).
+Position: SA wrote the requirements (this file and `ui.md`). ARC wrote the technical design: [data](data.md), [api](api.md), [flow](flow.md), and the SOP decisions below. Next: the start bundle (S7a plan written).
 History: round 1 wrote this file as `docs/modules/item/stock/README.md`; `git mv` moved it here (round 1, Q2). Rounds 1–3 and the design answers built a model that kept the stock in the old tables and mapped items to old records. The user dropped that model on 2026-11-30 (Clarifications → Reopen). This version replaces it.
 
 ## Purpose
