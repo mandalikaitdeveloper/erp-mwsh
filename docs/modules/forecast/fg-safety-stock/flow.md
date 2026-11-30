@@ -12,7 +12,7 @@ Each demand source has one home, so nothing counts twice (L026):
 | Stored gross M1 | `forecasts` (MODEL `final_forecast`, PERCENTAGE `base_forecast`) or the preview | Forecast M1 gross | M1 |
 | Safety Stock Toko | Outlet Sales file of M−1 | Forecast M1 gross (BR4) | M1 only |
 | Safety Stock Gudang | `fg_issuances` of M−1 × p | Forecast M1 gross (BR4) | M1 only |
-| FC Safety | `fg_safety_stocks`, M1 row | Total Demand (BR7); BOM safety line when FG Forecast is active (BR8a) | Total Demand; RM Safety Stock. For MODEL it is inside M1, so Total Demand does not add it and the BOM safety line is 0 |
+| FC Safety | M1 forecast and `fg_safety_stocks` | Forecast FG uses BR7. With FG Forecast active, the BOM uses BR8a. | The Model FG total includes first-month safety in M1. The BOM separates that safety for a regular Model FG. |
 | Mean issuance of N months | `fg_issuances`, the N months to M−1 | BOM safety line when FG Forecast is inactive (BR8b) | Recipe BOM, materials, anchor RM |
 | Opening FG stock | `loadOpeningFgStock` | Stock allocation | Allocation only |
 
@@ -41,14 +41,23 @@ Sales History months per read: the screen 13; a report or an export `sales_histo
 flowchart TD
     A[loadBomProjection: FG ids, period] --> B[Settings: fg_forecast_active, N = safety_window_months, p]
     B --> C{fg_forecast_active?}
-    C -- yes --> D{Others FG, or M1 row is PERCENTAGE, or no M1 row?}
-    D -- yes --> E["BR8a: FC Safety of the M1 row, rounded; 0 without a row"]
-    D -- no --> F["BR8a: 0, a MODEL M1 already holds FC Safety"]
-    C -- no --> G["BR8b: ROUND mean issuance of N months x FG safety %, Others at 0% use 25%"]
-    E --> H[x recipe line, floor, sum per RM]
-    F --> H
+    C -- yes --> D{Others FG?}
+    D -- yes --> Z[Safety line 0]
+    D -- no --> M{Model M1 row?}
+    M -- no --> E[BR8a: rounded FC Safety for M1, 0 without a safety row]
+    M -- yes --> A1{Anchor member on this read?}
+    A1 -- yes --> Z
+    A1 -- no --> F{First month of the run?}
+    F -- yes --> S[Subtract S from Final M1 down to 0, safety line = rounded S]
+    F -- no --> E
+    C -- no --> G[BR8b: issuance average times FG safety percentage, Others 0]
+    Z --> H[Multiply by recipe line, floor and sum per RM]
+    E --> H
+    S --> H
     G --> H
 ```
+
+S follows [RM safety BR2](../rm-model-safety/README.md#business-rules). A missing safety row gives S = 0. RM planning computes anchor member safety from the group percentage.
 
 | Screen or read | FG Forecast active | FG Forecast inactive |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Forecast — RM safety for Model FG — UI
 
-Status: planned (`docs/plans/2026-11-30-rm-model-safety.md`)
+Status: implemented on `bugfix/rm-model-safety-line`
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/`. Routes:
 `apps/web/src/app/(application)/forecast/`. QA report (black box per AC): `docs/qa/2026-11-30-rm-model-safety.md`.
@@ -28,11 +28,11 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/rm` (`app/(application)/forecast/rm.tsx`) | Master RM and Recommendation | `forecast:rm:read` | unchanged | planned (values, texts) |
-| `/forecast/recipe` (`app/(application)/forecast/recipe/index.tsx`) | Recipe BOM with Komposisi bahan | `forecast:recipe:read` | unchanged | planned (values, caption) |
-| `/forecast/recipe/materials/$rm_slug` (`app/(application)/forecast/recipe/materials/$rm_slug.tsx`) | FG allocation and summary per RM | `forecast:recipe:read` | unchanged | planned (values, summary text) |
-| `/forecast/settings` (`app/(application)/forecast/settings.tsx`) | Anchor group preview dialog | `forecast:read` (route guard) | unchanged | planned (values) |
-| `/forecast` (`app/(application)/forecast/index.tsx`) | Forecast FG | `forecast:read` | unchanged | planned (one text) |
+| `/forecast/rm` (`app/(application)/forecast/rm.tsx`) | Master RM and Recommendation | `forecast:rm:read` | unchanged | implemented (values, texts) |
+| `/forecast/recipe` (`app/(application)/forecast/recipe/index.tsx`) | Recipe BOM with Komposisi bahan | `forecast:recipe:read` | unchanged | implemented (values, caption) |
+| `/forecast/recipe/materials/$rm_slug` (`app/(application)/forecast/recipe/materials/$rm_slug.tsx`) | FG allocation and summary per RM | `forecast:recipe:read` | unchanged | implemented (values, summary text) |
+| `/forecast/settings` (`app/(application)/forecast/settings.tsx`) | Anchor group preview dialog | `forecast:read` (route guard) | unchanged | implemented (values) |
+| `/forecast` (`app/(application)/forecast/index.tsx`) | Forecast FG | `forecast:read` | unchanged | implemented (one text) |
 
 ## Elements
 
@@ -119,20 +119,19 @@ stays (AC11).
 ## Texts (BR10)
 
 Indonesian UI text, sentence case, full sentences, no semicolon (`frontend-design/references/ux-writing.md`).
-A description has no parentheses; a formula keeps its math brackets. The `frontend-ui` task may
-shorten a sentence, but it keeps each statement of AC13. T1–T3 state only the changed case with
+A description has no parentheses; a formula keeps its math brackets. The implemented hints cover the statements in AC13. T1–T3 state only the changed case with
 its scope: FG Forecast active and a Model FG other than Others that the read does not count as an anchor member. They say
 that every other case keeps its existing rule. The full rule table is README BR1–BR10. A tooltip
 does not repeat it (user decision 2026-11-30, after DESIGN review r6).
 
-| ID | Place | Current text that becomes false | New text |
+| ID | Place | Previous text at the fork | Implemented text |
 |---|---|---|---|
 | T1 | Master RM, Safety Stock hint (`rm/components/columns.tsx:241-242`) | Formula "Safety Stock = Σ (Safety Stock FC FG × resep BOM)" and "Metode Model sudah memuat Safety Stock FC di Forecast M1, jadi tidak ditambahkan lagi di sini." | Formula: "Kontribusi resep = Σ (safety FG × resep BOM)". Description: "Aturan ini berlaku saat FG Forecast aktif untuk FG Model biasa, yaitu FG selain FG Others yang tidak dihitung sebagai anggota grup anchor. Bagian safety M1 adalah Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0, pada bulan pertama run. Tanpa baris Safety Stock FC, bagian ini 0. Kebutuhan M1 bahan memakai Final M1 FG dikurangi bagian itu, minimal 0. Bagian itu, dibulatkan ke unit FG, menjadi safety FG. Pada bulan lain, safety FG memakai Safety Stock FC bulan itu. Kasus lain memakai aturan yang sudah ada. Bahan anchor juga menambah sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok." |
 | T2 | Recommendation, Safety Stock hint (`rm/components/recommendation-columns.tsx:189`) | Formula "FG Forecast aktif: Safety Stock = Σ (Safety Stock FC FG × resep BOM)" and "FG Forecast nonaktif: Safety Stock dari engine RM." | Formula: "FG Forecast aktif: Kontribusi resep = Σ (safety FG × resep BOM)". Description: the T1 description, then "Nilai berasal dari backend." |
-| T3 | Forecast FG, Safety Stock FC (Model) hint (`components/columns.tsx:360`) | "Nilai disimpan saat run dan sudah termasuk di Forecast M1 Model, jadi Safety Stock RM tidak menambahkannya lagi. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1." | Replace those two sentences with: "Nilai disimpan saat run. Saat FG Forecast aktif, Forecast RM menghitung bagian safety M1 untuk FG Model biasa, yaitu FG selain FG Others yang tidak dihitung sebagai anggota grup anchor. Bagian itu adalah Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0, pada bulan pertama run. Tanpa baris Safety Stock FC, bagian ini 0. Kebutuhan M1 bahan memakai Final M1 FG dikurangi bagian itu, minimal 0. Bagian itu, dibulatkan ke unit FG, menjadi safety FG untuk Safety Stock bahan. Angkanya bisa berbeda dari kolom ini. Pada bulan lain, Forecast RM memakai angka kolom ini. Kasus lain memakai aturan yang sudah ada. FG Model tidak mendapat Safety Stock Toko dan Gudang." Keep the sentences before them. |
+| T3 | Forecast FG, Safety Stock FC (Model) hint (`components/forecast-safety-hints.ts`) | "Nilai disimpan saat run dan sudah termasuk di Forecast M1 Model, jadi Safety Stock RM tidak menambahkannya lagi. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1." | Replace those two sentences with: "Nilai disimpan saat run. Saat FG Forecast aktif, Forecast RM menghitung bagian safety M1 untuk FG Model biasa, yaitu FG selain FG Others yang tidak dihitung sebagai anggota grup anchor. Bagian itu adalah Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0, pada bulan pertama run. Tanpa baris Safety Stock FC, bagian ini 0. Kebutuhan M1 bahan memakai Final M1 FG dikurangi bagian itu, minimal 0. Bagian itu, dibulatkan ke unit FG, menjadi safety FG untuk Safety Stock bahan. Angkanya bisa berbeda dari kolom ini. Pada bulan lain, Forecast RM memakai angka kolom ini. Kasus lain memakai aturan yang sudah ada. FG Model tidak mendapat Safety Stock Toko dan Gudang." Keep the sentences before them. |
 | T4 | Recipe BOM caption, `bomSafetySourceLabel` for `FORECAST` (`recipe/bom-safety-text.ts:9-13`), rendered at `recipe/components/recipe-bom-columns.tsx:59` | "= Safety Stock FC (Forecast FG)" in a no-wrap caption | "= Safety Stock FC, atau bagian safety M1 bila FG Model di bulan pertama run. FG Others 0". The caption wraps: `recipe-bom-columns.tsx:59` sets `whitespace-normal` on the caption, because the table cell has `whitespace-nowrap` (`components/ui/table/data-table-grid.tsx:73-82`). The "=" keeps the formula style of the `AVG_SALES` caption |
 | T5 | Materials "Total kebutuhan" hint, `bomSafetySummary` for `FORECAST` (`recipe/bom-safety-text.ts:16-20`), rendered inside parentheses at `recipe/materials/components/material-summary.tsx:37` | "Safety Stock FC × BOM" inside "… + Safety Stock (…), dalam satuan material." | `bomSafetySummary` returns the whole hint per source, and `material-summary.tsx:37` renders it without a template around it. `FORECAST`: "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. Safety Stock memakai Safety Stock FC × BOM. FG Model di bulan pertama run memakai bagian safety M1 yang dibulatkan ke unit FG, lalu × BOM. FG Others memberi 0." `AVG_SALES`: "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. Safety Stock memakai rata-rata pengeluaran FG {N} bulan terakhir × %Safety FG ÷ 100 × BOM." {N} is the window value |
-| T6 | Forecast FG, Safety Stock FC (Percentage) hint, `RM_SAFETY_ACTIVE_TEXT` (`components/columns.tsx:24`, used at `:354`) | "Safety Stock RM = Safety Stock FC × resep BOM." It also shows when a FG has a Model M1 row under a Percentage global method (AC9 d), where it is false | "Safety Stock RM = Safety Stock FC × resep BOM untuk FG dengan baris M1 Percentage. Saat FG Forecast aktif, FG Model biasa pada bulan pertama run dengan baris Safety Stock FC memakai bagian safety M1, yaitu Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0. Pada bulan lain, FG Model biasa memakai Safety Stock FC. Kasus lain memakai aturan yang sudah ada." (CODE review fe r1 C2, r2 C2, r3 C2) |
+| T6 | Forecast FG, Safety Stock FC (Percentage) hint, `RM_SAFETY_ACTIVE_TEXT` (`components/forecast-safety-hints.ts`) | "Safety Stock RM = Safety Stock FC × resep BOM." It also shows when a FG has a Model M1 row under a Percentage global method (AC9 d), where it is false | "Safety Stock RM = Safety Stock FC × resep BOM untuk FG dengan baris M1 Percentage. Saat FG Forecast aktif, FG Model biasa pada bulan pertama run dengan baris Safety Stock FC memakai bagian safety M1, yaitu Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0. Pada bulan lain, FG Model biasa memakai Safety Stock FC. Kasus lain memakai aturan yang sudah ada." (CODE review fe r1 C2, r2 C2, r3 C2) |
 
 The other help texts that name Model and safety stay true: Forecast FG %Safety, Total Demand,
 the M1 legend, and the Percentage Safety Stock FC text (`components/columns.tsx:223-401`). The
