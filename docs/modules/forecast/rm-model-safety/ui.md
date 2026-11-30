@@ -6,7 +6,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/`.
 `apps/web/src/app/(application)/forecast/`. QA report (black box per AC): `docs/qa/2026-11-30-rm-model-safety.md`.
 
 No screen, route, control, or column is added or removed. The server values in the existing cells
-change (BR2–BR7), and five texts change (BR10). The web computes nothing new (FA10). The
+change (BR2–BR7), and six texts change (BR10). The web computes nothing new (FA10). The
 floorplans stay as they are.
 
 ## Screen flow
@@ -46,7 +46,13 @@ Material | MOQ | Safety Stock (?) | Net Stock (?) | Stok + Open PO @table
 RM R · KODE-R | 5.000 | 160 | 840 / Stok fisik 1.000 | …
 ```
 
-The numbers follow AC1 and AC2.
+The numbers follow AC1 and AC2. The wireframe shows the Recommendation view: Net Stock and Stok + Open PO
+are Recommendation columns only (`rm/master-columns.ts:3`).
+
+Master RM is not reachable while FG Forecast is active: `/forecast/rm` without a group redirects to FFO
+(`rm/planning-navigation.ts:6-7`), and the sidebar hides Master RM (`components/layout/sidebar.config.ts:745`).
+Its Safety Stock column shows only with FG Forecast active (`rm/components/columns.tsx:231`). So T1 is not
+reachable today. It keeps the T2 rule text, so that no screen states the old rule (CODE review fe r1, C1).
 
 | Element | Data shown (wire names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -57,7 +63,7 @@ The numbers follow AC1 and AC2.
 | Sort by need | `need_produce` | `GET /api/app/forecast/rm?sortBy=need_produce` | `forecast:rm:read` | AC19 |
 | Work Order dialog | `recommendation_quantity`, `net_stock`; the new quantity starts from `work_order_quantity` or else `recommendation_quantity` (`work-order-dialog.tsx:62-63`, `:164-169`). A stored quantity is not recomputed | open from the row button (`recommendation-columns.tsx:246-251`); save is unchanged | `forecast:rm:read` for the data; `forecast:rm:workorder-write` to open the dialog | AC12 |
 | Bulk horizon material dialog | planning report rows | read → `GET /api/app/forecast/rm/planning/report` | `forecast:rm:read` | AC19 |
-| Safety Stock help text, Master RM and Recommendation | text T1 and T2 below | `?` trigger | `forecast:rm:read` | AC13 |
+| Safety Stock help text, Recommendation (T2); Master RM (T1, not reachable today) | text T1 and T2 below | `?` trigger | `forecast:rm:read` | AC13 |
 | CSV, Print PDF | the same values | `POST /api/app/forecast/rm/report/csv`, `POST /api/app/forecast/rm/report/print` | `forecast:rm:read` | AC1 |
 
 ### Komposisi bahan `/forecast/recipe`
@@ -107,6 +113,7 @@ stays (AC11).
 | Element | Data shown (wire names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Safety Stock FC (Model) help text | text T3 below | `?` trigger | `forecast:read` | AC13 |
+| Safety Stock FC (Percentage) help text, shown when the global method is Percentage | text T6 below | `?` trigger | `forecast:read` | AC13 |
 | M1, Safety Stock FC, Total Demand, Need Produce | unchanged | read → `GET /api/app/forecast` | `forecast:read` | AC11 |
 
 ## Texts (BR10)
@@ -125,6 +132,7 @@ does not repeat it (user decision 2026-11-30, after DESIGN review r6).
 | T3 | Forecast FG, Safety Stock FC (Model) hint (`components/columns.tsx:360`) | "Nilai disimpan saat run dan sudah termasuk di Forecast M1 Model, jadi Safety Stock RM tidak menambahkannya lagi. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1." | Replace those two sentences with: "Nilai disimpan saat run. Saat FG Forecast aktif, Forecast RM menghitung bagian safety M1 untuk FG Model biasa, yaitu FG selain FG Others yang tidak dihitung sebagai anggota grup anchor. Bagian itu adalah Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0, pada bulan pertama run. Tanpa baris Safety Stock FC, bagian ini 0. Kebutuhan M1 bahan memakai Final M1 FG dikurangi bagian itu, minimal 0. Bagian itu, dibulatkan ke unit FG, menjadi safety FG untuk Safety Stock bahan. Angkanya bisa berbeda dari kolom ini. Pada bulan lain, Forecast RM memakai angka kolom ini. Kasus lain memakai aturan yang sudah ada. FG Model tidak mendapat Safety Stock Toko dan Gudang." Keep the sentences before them. |
 | T4 | Recipe BOM caption, `bomSafetySourceLabel` for `FORECAST` (`recipe/bom-safety-text.ts:9-13`), rendered at `recipe/components/recipe-bom-columns.tsx:59` | "= Safety Stock FC (Forecast FG)" in a no-wrap caption | "= Safety Stock FC, atau bagian safety M1 bila FG Model di bulan pertama run. FG Others 0". The caption wraps: `recipe-bom-columns.tsx:59` sets `whitespace-normal` on the caption, because the table cell has `whitespace-nowrap` (`components/ui/table/data-table-grid.tsx:73-82`). The "=" keeps the formula style of the `AVG_SALES` caption |
 | T5 | Materials "Total kebutuhan" hint, `bomSafetySummary` for `FORECAST` (`recipe/bom-safety-text.ts:16-20`), rendered inside parentheses at `recipe/materials/components/material-summary.tsx:37` | "Safety Stock FC × BOM" inside "… + Safety Stock (…), dalam satuan material." | `bomSafetySummary` returns the whole hint per source, and `material-summary.tsx:37` renders it without a template around it. `FORECAST`: "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. Safety Stock memakai Safety Stock FC × BOM. FG Model di bulan pertama run memakai bagian safety M1 yang dibulatkan ke unit FG, lalu × BOM. FG Others memberi 0." `AVG_SALES`: "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. Safety Stock memakai rata-rata pengeluaran FG {N} bulan terakhir × %Safety FG ÷ 100 × BOM." {N} is the window value |
+| T6 | Forecast FG, Safety Stock FC (Percentage) hint, `RM_SAFETY_ACTIVE_TEXT` (`components/columns.tsx:24`, used at `:354`) | "Safety Stock RM = Safety Stock FC × resep BOM." It also shows when a FG has a Model M1 row under a Percentage global method (AC9 d), where it is false | "Safety Stock RM = Safety Stock FC × resep BOM untuk FG dengan baris M1 Percentage. FG dengan baris M1 Model mengikuti aturan Model: saat FG Forecast aktif, Forecast RM memakai bagian safety M1, yaitu Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0." (CODE review fe r1, C2) |
 
 The other help texts that name Model and safety stay true: Forecast FG %Safety, Total Demand,
 the M1 legend, and the Percentage Safety Stock FC text (`components/columns.tsx:223-401`). The
