@@ -1,0 +1,272 @@
+# Security review: production recipe, backend track (2026-11-30)
+
+Scope: apps/api (production recipe module, recipe import worker, item FG Trash with recipe, lib and wiring of the production recipe)
+Skill: backend-security-review
+Findings: F1 (medium, candidate C1, S11, D12, T08) duplicate recipe lines on a retried Append import; F2 (medium, S22, D10) import accepts a recipe group over 100 lines; F3 (low, D10, S22) report batches run in parallel without a limit. Candidate C2 is confirmed as wired but untested (QA black box case). Candidate C3 is rejected as a correctness risk (extra waiting only).
+Remediation: none applied in this launch (checkpoint). Each finding has a fix proposal in its section. The continuation launch applies them.
+Re-review: pending (filled in the final section of this file).
+
+## Method
+
+Diff base: `564528206` (fork SHA). Diff head: `79c289e66`. The diff holds 76 files under `apps/api/`.
+
+Steps:
+
+1. Ran `bun scripts/check-security-quality.ts --base 564528206 --head HEAD`. Result: 0 BSEC findings. The only error was the missing evidence file.
+2. Read the new production module, the import worker, the item FG route and controller, the shared report code, the rate limiter, and the locks.
+3. Ran the advisory lock test on the test database (section C3).
+4. Ran the scoped tests (section 16).
+
+Confidence labels: [Certain] for code or test evidence, [Likely] for inference from code, [Guessing] for a gap in information.
+
+## 0. Business rules
+
+Section result: not checked in this launch. [Guessing] The BR-to-test map belongs to T11 and T34. This review does not re-check it.
+
+## 1. Authorization (S01, S05)
+
+Section result: pass.
+
+- The production recipe routes take `production:recipe:read` or `production:recipe:write` first. Source: `apps/api/src/modules/application/production/recipe/recipe.route.ts:43-104`. The import routes take `recipeWrite` on all four routes. Source: `apps/api/src/modules/application/production/recipe/import/import.route.ts:26-47`.
+- The item FG trash with `delete_recipe` checks `production:recipe:write` in the controller, before the transaction. Source: `apps/api/src/modules/application/item/fg/fg.controller.ts:72-74`.
+- The item list and detail read `recipe_line_count` only with `production:recipe:read`. Source: `apps/api/src/modules/application/item/fg/fg.controller.ts:32-42`.
+- Import status, preview, and execute are owner-scoped. `ImportCacheService.get` returns null for another actor. Source: `apps/api/src/lib/utils/import.cache.ts:23`. The test AB6 expects 404 for another user (`apps/api/src/test/production/recipe/import/import.routes.test.ts:151-156`).
+- Route tests cover 401 and 403: `recipe.routes.test.ts` (AC14, no token, read-only token), `import.routes.test.ts` (401, 403, 404).
+
+## 2. SQL (D04, D05, D09)
+
+Section result: pass.
+
+- The BSEC003 scan found no `$queryRawUnsafe` or `$executeRawUnsafe`. The diff has no `Prisma.raw`.
+- Raw queries use tagged templates or `Prisma.sql`. Source: `apps/api/src/modules/application/production/recipe/recipe-report.shared.ts:54-71`, `apps/api/src/modules/application/production/recipe/import/bulk/bulk.upsert.ts:249-268`.
+- The sort column comes from a `z.enum` mapped in code. Source: `apps/api/src/modules/application/production/recipe/recipe-report.shared.ts:46-50`.
+- The search pattern escapes LIKE wildcards. Source: `apps/api/src/modules/application/production/recipe/recipe-read.shared.ts:95`.
+- No N+1. The report loads items and lines in batches of 1,000 ids with `findMany`. Source: `recipe-report.shared.ts:111-121`. The import loops over chunks, not rows. The per-chunk `await` is bounded by the chunk count.
+- Parallel batches: see F3.
+
+## 3. Input (H02, H03, S06)
+
+Section result: pass.
+
+- Every body goes through `validate("json", ...)`. The BSEC002 scan is clean.
+- Body limits: save 512 KiB (`recipe.route.ts:31`), report 16 MiB (`recipe.route.ts:33-37`), import 11 MiB (`import-parse.shared.ts:10`).
+- Import file: 10 MiB (`import-parse.shared.ts:7, 24-25`), 50,000 rows (`import-parse.shared.ts:8, 53-54`), CSV record size 100 KiB (`import-parse.shared.ts:30`).
+- Report `selected_ids` max 50,000 and `columns` enum-based. Source: `packages/shared/src/report/report.schema.ts:21`, `packages/shared/src/production/recipe/recipe.schema.ts`.
+- Group line count: not capped on import. See F2.
+- `import_id` is `z.uuid()`. Source: `packages/shared/src/production/recipe/import/import.schema.ts:104`.
+
+## 4. Data exposure (H04, E04, S03)
+
+Section result: pass.
+
+- Responses are mapped DTOs. `toRow` keeps only the requested column keys. Source: `recipe-report.shared.ts:81-93`.
+- The commercial block is gated by `hasPerm` in the controller. Source: `recipe.controller.ts:84-88`.
+- Activity log descriptions hold the SKU, counts, and the scope only. Source: `recipe-report.shared.ts:142-143`. Import logs hold the server `import_id` and the mode. Source: `import.controller.ts:16, 30`. No user free text reaches a log line, so the control character strip of L139 does not apply.
+- Error messages are Indonesian text from `AppError` subclasses. No Prisma text reaches the client in the paths read.
+
+## 5. Configuration (S04, S07, S08)
+
+Section result: pass. The diff changes no `env.ts` and no `.env.example`. No secret is in the diff. The diff adds no dependency.
+
+## 6. Jobs and integrations (J04, J06, C04)
+
+Section result: pass, with F1 open.
+
+- The worker parses `job.data` with the payload schema before use. Source: `apps/api/src/modules/application/production/recipe/import/queue/recipe-import.worker.ts:27`. The BSEC005 scan is clean.
+- The payload holds ids, counts, and the actor email only. Source: `recipe-import.queue.ts:5-18`.
+- Redis keys use the validated `import_id` and the owner envelope. Source: `import.cache.ts:23`.
+- The worker runs with concurrency 1 and a 60 s lock. Source: `recipe-import.worker.ts:16-17`.
+- The job has `attempts: 3`. Source: `recipe-import.queue.ts:14`. This retry is the trigger of F1.
+- No outbound call. The C04 rule is n/a.
+
+## 7. Organization scope (S09)
+
+Section result: pass. The change adds no organization or tenant boundary. Tenant isolation is n/a (S09).
+
+## 8. Fraud and integrity (S10–S19, D12–D14)
+
+Section result: pass, with F1 and F2 open.
+
+- Server-computed fields: the save request has no price, total, or actor field. Source: `packages/shared/src/production/recipe/recipe.schema.ts`.
+- Version check: the save reads the item version under the graph lock and refuses a stale version with 409. Source: `apps/api/src/modules/application/production/recipe/recipe.service.ts:47-55`, `recipe-write.shared.ts:48-49`.
+- Lock order: the graph lock `PRODUCTION_RECIPE_GRAPH` (7_303_001) comes first, then item rows in id order. Source: `recipe.service.ts:48-52`, `bulk.upsert.ts` (`applyProductionRecipeChunk`).
+- Database constraints: `production_recipe_lines_quantity_check` (range and scale) and `production_recipe_lines_not_self_check`. Source: `apps/api/prisma/migrations/20261130072720_production_recipe/migration.sql:49, 51`. The FG-only check is at line 47.
+- Restrict foreign keys: a component item cannot be deleted while a recipe uses it. Source: schema `ProductionRecipeLine` and migration line 43.
+- Import execute: `enqueueOnce` stores a request marker and returns the same job on repeat. Source: `apps/api/src/modules/application/production/recipe/import/import.service.ts:172`. Test AC31 covers the repeat and the 409 on a different mode.
+- Report: 50,000-row cap checked before the rows are read. Source: `apps/api/src/lib/table-report.ts:6-10`, `recipe-report.shared.ts:106`. Selected rows that left the filter return 409 (test AC23).
+- Export escaping: formula characters get an apostrophe. Source: `apps/api/src/lib/table-report.ts:21-31`.
+- Export rate limit: see C2.
+- Idempotency of save: not a posting. A repeated save with the same version returns 409 STALE_VERSION. No second effect. S11 is n/a for the save.
+- Idempotency of delete: no version check (BR33). A repeated delete finds no recipe. [Likely] No second effect.
+- Race tests: `apps/api/src/test/production/recipe/recipe.race.test.ts` exists.
+- F1 and F2 are findings. See below.
+
+### F1 (medium): duplicate recipe lines on a retried Append import (candidate C1)
+
+Trigger: a retry of the import job after the DB commit of a chunk, and before `saveImportGroups` writes the group to Redis. Two triggers:
+
+- The Redis write fails after the commit. Source: `recipe-import.worker.ts:49-52`.
+- The worker process stops between the commit and the Redis write, for example on a deploy restart. The BullMQ lock then expires and the job runs again.
+
+The retry reads the stored groups, which do not hold the committed chunk. It writes the chunk again.
+
+Effect: In Append mode, `insertLines` adds the lines again. The schema has no unique key on `(recipe_item_id, component_item_id)`, so no constraint stops it. BR35 allows a repeated component. Source: schema `ProductionRecipeLine` (`apps/api/prisma/schema.prisma:3906-3920`), migration lines 15-24 and 31-34 (index only).
+
+Replace mode is safe: it deletes the lines of the group and inserts them again. Source: `bulk.upsert.ts` (`writeAccepted`).
+
+Severity: medium [Likely]. The trigger needs an infrastructure fault or a restart at one point in time. The effect is a wrong BOM quantity for the component.
+
+Fix proposal: needs a contract change. The continuation launch cannot apply it alone.
+
+Line ids come from `nextval` of the lines sequence (`bulk.upsert.ts:216-227`). A retry gets new ids, so no key conflict stops it. Options checked:
+
+- Deterministic line ids: not possible with the sequence. Rejected.
+- Item version (BR33 bump) as the marker: another save between the commit and the retry changes the version. The check then misses a commit or misses a real retry. Rejected [Likely].
+- Marker row in the chunk transaction: a table with a unique key on `(import_id, fg_item_id)`. The worker writes it in the same transaction as the lines, and checks it before each group on retry. Recommended. The migration belongs to the contract track (L214). The continuation launch stops with Outcome: checkpoint until the contract lock adds it.
+
+Test first, after the contract change: a worker test with a failing `saveImportGroups` after the first commit. Expect one set of lines after the retry.
+
+### F2 (medium): import accepts a recipe group with more than 100 lines
+
+Evidence:
+
+- The save path refuses more than 100 lines: `packages/shared/src/production/recipe/recipe.schema.ts:11, 39`.
+- The README at `docs/modules/production/recipe/README.md:403` states "items at most 100 lines" for the S22 bound.
+- The import classify step adds every row to the group without a size check: `apps/api/src/modules/application/production/recipe/import/import-classify.shared.ts:183`.
+- The import file allows 50,000 rows (`import-parse.shared.ts:8`). One FG item can therefore get up to 50,000 lines in one chunk transaction.
+- No test covers a group over 100 lines. Search of `apps/api/src/test/production` found none.
+
+Effect: One large group holds the `PRODUCTION_RECIPE_GRAPH` lock for the whole chunk, so every recipe writer waits. The loop check reads the whole graph. A saved recipe above 100 lines cannot be sent back by the sheet, so the data gets stuck. Severity: medium.
+
+Fix proposal (BE track, no contract change): in classify, after the group is built, refuse a group with more than `PRODUCTION_RECIPE_MAX_LINES` lines. Use a row error in the existing reason list. [Guessing] The exact outcome (a skipped group with a reason) must match the BR text. The BE author confirms it from the README.
+
+Test first: a preview of 101 lines for one FG item gives a skipped group with a reason. A preview of 100 lines gives an accepted group.
+
+### F3 (low): report batches run in parallel without a limit
+
+Source: `recipe-report.shared.ts:111`. `Promise.all` runs every batch of 1,000 ids at once. Up to 50 batches with 2 queries each may wait for the Prisma pool together. The rows stay bounded (D10). The cost is pool pressure and memory.
+
+Fix proposal: run the batches in sequence, or with a fixed concurrency of 4. Low, accepted for the continuation launch.
+
+## 9. Identity, outbound calls, cost, surface (S20–S26)
+
+Section result: pass.
+
+- `/api/app/*` takes a PASETO access token through the app auth group. The import and report routes sit under it. No identity is read from a path, header, or body.
+- No outbound request is added. S21 is n/a.
+- Every new list read has a `take` maximum: the list schema caps `take` at 100 (`recipe.schema.ts:58`), the lookup at 50 (`recipe.schema.ts:75`).
+- No debug or documentation route. Public routes unchanged.
+- Passwords and keys: no change.
+- Redirects: no redirect added.
+- Logs: user values do not reach log message strings. The S26 check is clean.
+- Deployment note [Likely]: the per-IP bucket uses the socket address (`apps/api/src/lib/table-report.ts:44-50`). Behind a reverse proxy, all clients share one bucket of 30 reports per minute. The existing per-IP limiter has the same pattern.
+
+## 10. Candidate verdicts
+
+### C1: import retry duplicates lines
+
+Accepted as F1 (medium). See section 8.
+
+### C2: report rate limiter is wired but untested
+
+Confirmed wiring [Certain]:
+
+- Route order (`apps/api/src/modules/application/production/recipe/recipe.route.ts:57-71`): `requirePerm(recipeRead)`, then `limitReports`, then `reportBodyLimit`, then `validate`, then the handler. Both `/report/csv` and `/report/print` follow it.
+- The limiter (`recipe-report.shared.ts:145-150`): 30 requests per 60 s per account, and 30 per 60 s per client IP. The account bucket runs first and the IP bucket inside it. Blocking is off.
+- The limiter skips the whole check when `NODE_ENV` is `test` (`apps/api/src/middleware/rate.limit.ts:110-111`). No test can see a 429 in the scoped suite.
+
+Decision: accepted as a QA black box case. Not a code finding. The QA owner adds this row to the White box or Black box table of `docs/qa/2026-11-30-production-recipe.md`:
+
+- Case C2-BB1. Given one account sends 30 CSV reports in 60 s, when it sends the 31st `POST /api/app/production/recipe/report/csv`, then the answer is 429 `RATE_LIMIT_EXCEEDED` with `Retry-After: 60`.
+- Case C2-BB2. Given a second account on the same client IP after the 30 requests, when it sends a report, then the answer is also 429 (the IP bucket).
+- Case C2-BB3. Given a request with no token, when it sends a report, then the answer is 401 and it does not use the quota.
+
+The cases need a run with `NODE_ENV` not set to `test`, on the dev API (port 3111). The run is a QA task.
+
+### C3: advisory lock key 7_302_001 is shared
+
+Rejected as a correctness risk. The key is shared, but only extra waiting follows.
+
+Evidence [Certain], from a two-session test on `flamboyan_recipe_be_test`:
+
+- Session A held `pg_advisory_lock(7302001)`. Session B then ran `pg_try_advisory_lock(7302001, 5)`, which returned `t`. Session B then ran `pg_try_advisory_lock(7302001)`, which returned `f`.
+- So the two-key form `(namespace, hash)` is a separate lock space from the one-key form. The account session lock (`apps/api/src/lib/account-session-lock.ts:8, 12`) does not conflict with the one-key users.
+
+Shared one-key users [Certain]:
+
+- `SUPPLIER_CATEGORY` (`apps/api/src/lib/locks.ts:6`): exclusive, used by the supplier writers and the workers, for example `supplier.service.ts:151`.
+- `PURCHASE_APPROVAL_POLICY_LOCK` (`apps/api/src/modules/application/purchase/internal/purchase-approval-policy.shared.ts:12`): exclusive for the policy write (`settings.service.ts:39`), shared for the PO submit (`approval.service.ts:129`).
+
+Effect: a supplier write waits for a PO submit, and a PO submit waits for a supplier write. Only waiting. Each side takes its key first in its transaction, so a cycle through the shared key is not visible in these paths [Likely]. The paths read in this launch take the key first: `approval.service.ts:128-129` and `settings.service.ts:38-39`. The supplier paths take it first per the comment in `locks.ts:4-5`. [Guessing] for the paths not read.
+
+`PRODUCTION_RECIPE_GRAPH` (7_303_001) is unique in the code [Certain]. A grep over `apps/api/src` (non-test) found one definition.
+
+Fix proposal: none needed for security. Optional: move `PURCHASE_APPROVAL_POLICY_LOCK` to its own number, in a later plan.
+
+## 11. Other candidates from the diff
+
+- F2 and F3 above come from this review. They are not candidates from the orchestrator.
+
+## 12. Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file or CSV |
+|---|---|---|---|---|---|---|---|
+| PUT /api/app/production/recipe/:item_id | ok: no price or total in the body (S10) | ok: stale version gives 409 STALE_VERSION under the lock (`recipe.service.ts:55`) | ok: 403 without `recipe:write` (AC14) | n/a: FG id, no owner scope (S09) | ok: quantity CHECK and schema range (S12) | n/a: no posting | ok: no file; text trimmed and capped |
+| DELETE /api/app/production/recipe/:item_id | ok: no body | ok: second delete finds no recipe [Likely] | ok: 403 (AC14) | n/a | n/a | n/a | n/a |
+| POST /api/app/production/recipe/import/preview | ok: server parses the file | ok: new preview id each time; no effect on lines | ok: `recipe:write` (import.route.ts) | n/a | n/a | n/a | ok: 10 MiB, 50,000 rows, CSV record cap |
+| POST /api/app/production/recipe/import/execute | ok: ids from the stored snapshot | ok: `enqueueOnce` returns the same job (AC31) | ok: `recipe:write` | ok: 404 for another user (AB6) | n/a | n/a | F1 (retry duplicates lines, Append) and F2 (over 100 lines) |
+| DELETE /api/app/item/fg/:id with `delete_recipe` | ok: `version` required (AC82) | ok: stale version 409 (AC81) | ok: 403 for read-only, item stays live (AC79, `fg.controller.ts:72-74`) | n/a | n/a | n/a: Trash, not a posting | n/a |
+| POST /api/app/production/recipe/report/csv | ok: columns and scope are enums | n/a: read, same rows | ok: 403 without `recipe:read` first | ok: 409 when a selected recipe left the filter (AC23) | ok: 50,000-row cap, 400 (`table-report.ts:6-10`) | n/a | ok: formula escape (`table-report.ts:21-31`); rate limit C2 |
+| POST /api/app/production/recipe/report/print | as CSV | as CSV | as CSV | as CSV | as CSV | n/a | ok: values escaped in the print HTML [Guessing]: the print body is built by the shared table code |
+
+Every "no" answer is a finding. Answers with a finding: F1 (import execute, repeat), F2 (import execute, amount: group size).
+
+## 13. Coverage (owasp.md)
+
+- Idempotency: found: F1 (Append import retry). Not found: save (version check, section 8), delete, report. n/a: save is not a posting.
+- Race conditions: not found: save and item trash use the graph lock and a version check (`recipe.service.ts:47-55`); race tests exist (`recipe.race.test.ts`). F1 is a retry race between Redis and the DB.
+- N+1: not found: report batches use `findMany` per 1,000 ids (section 2). F3 is a parallel fan-out, not N+1.
+- A01 Access control / API1 / API5 / API7: not found: every route has a permission key; import status and execute return 404 for another owner (AB6). Tenant: n/a (S09). SSRF: n/a, no outbound request.
+- A02 Misconfiguration / API8: not found: body limits on save, report, and import; `secureHeaders` and CORS unchanged.
+- A03 Supply chain: n/a: the diff adds no dependency. `check:audit` not run in this launch.
+- A04 Cryptography: n/a: no secret or key change.
+- A05 Injection: not found: tagged SQL only; sort from enum; CSV formula escape; no `Prisma.raw`.
+- A06 Insecure design: found: F2 (import accepts an over-size recipe). Not found: abuse walk (section 12).
+- A07 Authentication: n/a: no login or refresh change in this diff.
+- A08 Data integrity: found: F1. Not found: CHECK and FK constraints (section 8). Gap: no unique key on recipe lines (by design, BR35).
+- A09 Logging and alerting: not found: logs hold ids and counts, no secrets. Gap: no alert on 429 or on import failure (no rule).
+- A10 Exceptional conditions: found: F1 (a worker failure after commit leaves no marker). Not found: `AppError` subclasses on the paths read.
+- API3 Object properties: not found: DTO mapping, column keys filtered by enum.
+- API4 Resource consumption: found: F2 (group size), F3 (parallel batches). Not found: body caps, `take` caps, row cap 50,000, 60 s timeout (`app.ts`). Gap: no database `statement_timeout` (S22, existing gap).
+- API9 Inventory: n/a for this review. The routes are in the app mount. `docs/integration/openapi.v1.json` is not touched (no integration route).
+- API10 Third-party APIs: n/a: no third-party call in the diff.
+
+## 14. Checked, no issue
+
+- Authorization: 12 production recipe routes gated; 4 import routes gated with `recipe:write`; item FG trash gated with `delete_recipe` in the controller.
+- Input: validate on every body; body limits on save, report, and import.
+- Data exposure: DTO mapping; no credential field (BSEC004 clean).
+- Jobs: payload parsed (BSEC005 clean); ids only; owner-scoped Redis envelope.
+- Locks: graph lock first in save, delete, and chunk writers.
+- Constraints: quantity CHECK, not-self CHECK, FG-only CHECK, restrict FK on component.
+- Reports: row cap before read; selected-id check; formula escape; rate limit present (C2).
+
+## 15. Remediation plan for the continuation launch
+
+1. F1: contract track first (marker table with a unique key on `(import_id, fg_item_id)`, one migration). Then BE track: `bulk.upsert.ts` and the worker, with the marker check. Test first. Checkpoint until the contract lock holds it.
+2. F2: BE track, `import-classify.shared.ts`. A 100-line cap on the group, with a reason. Test first. Confirm the outcome with the README BR text.
+3. F3: BE track, `recipe-report.shared.ts`. Sequential batches or a limit of 4.
+4. C2: QA case (section 10). No code.
+5. Re-run this review after the fixes. Then the status line becomes `Status: PASS` only when no open high or medium finding remains.
+
+## 16. Test and gate results of this launch
+
+Section result: see the Re-review line.
+
+Commands and their results are recorded in the worker report, not in this file, to keep the evidence file as a review record.
+
+## Re-review
+
+Re-review: pending
+
+Status: OPEN
