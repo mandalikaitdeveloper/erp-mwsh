@@ -131,11 +131,11 @@ export function ItemFilterDialog({ state, type }: { state: ItemListState; type: 
           )}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Filter {ITEM_ENTITY_LABEL[type]}</DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-4 py-4">
+        <div className="grid grid-cols-1 gap-4 py-4 md:grid-cols-2">
           <ItemFilterFields type={type} draft={draft} onChange={changeDraft} />
         </div>
         <DialogFooter className="flex flex-row items-center justify-between gap-2 border-t pt-4 sm:justify-between">
