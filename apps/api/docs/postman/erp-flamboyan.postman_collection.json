@@ -9672,7 +9672,7 @@
                 {
                   "name": "Preview anchor group",
                   "request": {
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST.",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST. If a non-member FG safety line times its recipe exceeds that bound, the preview returns 400 BAD_REQUEST with the prefix \"Grup anchor <nama>: \".",
                     "method": "GET",
                     "header": [
                       {

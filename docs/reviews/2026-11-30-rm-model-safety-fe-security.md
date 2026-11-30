@@ -2,7 +2,7 @@
 
 Skill: frontend-security-review
 Scope: apps/web/src/features/forecast (rm/components, components, recipe), apps/web/src/test/forecast
-Findings: none. The diff against base 248b98294 changes only static Indonesian help text (T1–T5), one Tailwind class (`whitespace-nowrap` → `whitespace-normal` on the Recipe BOM caption), and tests. Added lines hold no `apiFetch`, `requirePermission`, `<Can>`, Web Storage, `navigate`, `window.location`, `dangerouslySetInnerHTML`, `import.meta.env`, `eval`, `href`, `src`, `console`, `idempotency_key`, or `useMutation`. No permission key, guard, route, service, or request body changed.
+Findings: none. The frontend changes six Indonesian help texts (T1–T6) and their tests. `forecast-safety-hints.ts` provides the Model and Percentage hints. `rm-safety-hint.ts` shares the RM description between Master RM and Recommendation. The Recipe BOM caption uses `whitespace-normal`. The materials summary uses a shadcn `Button` tooltip trigger with a visible keyboard focus ring. The reviewed changes retain the existing permissions and API calls.
 Remediation: not needed.
 Re-review: Integration (Codex) ran `bun run check:security -- --base 248b98294 --head bf9108088`: `security-quality: PASS (72 changed files, 2 security scope(s))`, exit 0. The base matches the freshly fetched `origin/main`.
 

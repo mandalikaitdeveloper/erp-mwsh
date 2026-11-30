@@ -133,9 +133,9 @@ does not repeat it (user decision 2026-11-30, after DESIGN review r6).
 | T5 | Materials "Total kebutuhan" hint, `bomSafetySummary` for `FORECAST` (`recipe/bom-safety-text.ts:16-20`), rendered inside parentheses at `recipe/materials/components/material-summary.tsx:37` | "Safety Stock FC × BOM" inside "… + Safety Stock (…), dalam satuan material." | `bomSafetySummary` returns the whole hint per source, and `material-summary.tsx:37` renders it without a template around it. `FORECAST`: "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. Safety Stock memakai Safety Stock FC × BOM. FG Model di bulan pertama run memakai bagian safety M1 yang dibulatkan ke unit FG, lalu × BOM. FG Others memberi 0." `AVG_SALES`: "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material. Safety Stock memakai rata-rata pengeluaran FG {N} bulan terakhir × %Safety FG ÷ 100 × BOM." {N} is the window value |
 | T6 | Forecast FG, Safety Stock FC (Percentage) hint, `RM_SAFETY_ACTIVE_TEXT` (`components/forecast-safety-hints.ts`) | "Safety Stock RM = Safety Stock FC × resep BOM." It also shows when a FG has a Model M1 row under a Percentage global method (AC9 d), where it is false | "Safety Stock RM = Safety Stock FC × resep BOM untuk FG dengan baris M1 Percentage. Saat FG Forecast aktif, FG Model biasa pada bulan pertama run dengan baris Safety Stock FC memakai bagian safety M1, yaitu Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0. Pada bulan lain, FG Model biasa memakai Safety Stock FC. Kasus lain memakai aturan yang sudah ada." (CODE review fe r1 C2, r2 C2, r3 C2) |
 
-The other help texts that name Model and safety stay true: Forecast FG %Safety, Total Demand,
-the M1 legend, and the Percentage Safety Stock FC text (`components/columns.tsx:223-401`). The
-`AVG_SALES` branch of T4 keeps its words.
+Forecast FG retains the %Safety and Total Demand hints (`components/columns.tsx:242-244` and `:364-366`).
+The M1 legend still uses `M1_SAFETY_LEGEND` (`components/forecast-periods-header.tsx:7`, `components/columns.tsx:221`).
+The `AVG_SALES` branch of T4 keeps its wording.
 
 ## Permission matrix
 
