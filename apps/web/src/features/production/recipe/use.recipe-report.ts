@@ -8,7 +8,9 @@ import {
     type QueryProductionRecipeDTO,
     type RequestProductionRecipeReportDTO,
 } from "@erp/shared/production/recipe/recipe.schema";
+import { printTableReportInHost } from "@/lib/utils/print-host";
 import * as recipeService from "./recipe.service";
+import { renderProductionRecipePrint } from "./recipe-print";
 
 // The report query keeps filters and sort only: paging and the period are not part of the export (BR15).
 export function buildRecipeReportRequest(
@@ -32,6 +34,8 @@ export function useRecipeReport(query: QueryProductionRecipeDTO, dataset: string
         csv: recipeService.exportCsv,
         report: recipeService.report,
         filename: "resep-bom.csv",
+        render: renderProductionRecipePrint,
+        print: printTableReportInHost,
     });
     const preparedBy = user
         ? {
