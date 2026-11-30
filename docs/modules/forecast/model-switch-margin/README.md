@@ -128,13 +128,13 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | The rules BR2–BR9 and BR13 apply only to the Forecast RM run while FG Forecast is inactive (the RM mode). BR4–BR7 and BR12 apply only when the run model is Auto. | User, 2026-11-30 (Q mode RM) | service | planned |
 | BR2 | In the RM mode, the run scores each candidate model (Auto) or the chosen model (manual) by its backtest MAPE over the last 6 one-step points before the run period. Each point is a one-step forecast from all earlier months of the 14-month history, from the RM's first month with usage. That first month gets no point, a month with actual 0 has no APE, and an RM with fewer than 7 months has fewer points. | Sheet `3. FORECAST ENGINE!E3:I3`; user Q window; user Q warm-up (ERP way), 2026-11-30 | engine | planned |
-| BR3 | The previous model of an RM for run period M is the chosen model of its latest decision (BR9) with a period before M, Auto or manual. Without such a decision, it is `rm_forecasts.model_used` of month M−1 when that is a concrete model. Runs while FG Forecast is active do not count. The first run of M freezes the previous model; every rerun of M compares against it. | User Q source, Q manual model; design review r1 Q source and Q rerun, 2026-11-30 | service | planned |
+| BR3 | The previous model of an RM for run period M is the chosen model of its latest decision (BR9) with a period before M, Auto or manual. Without such a decision, it is `rm_forecasts.model_used` of month M−1 when that row was generated before the release date of this change and holds a concrete model. Runs while FG Forecast is active do not count. The first run of M freezes the previous model; every rerun of M compares against it. | User Q source, Q manual model; design review r1 Q source and Q rerun; design review r2 F1 | service | planned |
 | BR4 | An RM without a previous model gets the model with the lowest MAPE. A previous model without a MAPE now counts as no previous model. | User flowchart ("produk baru"); sheet `AH3` (999) | engine | planned |
 | BR5 | When the previous model's MAPE is above the threshold, Auto changes to the lowest-MAPE model without the margin check. An empty threshold turns the guard off. | User flowchart; user Q threshold | engine | planned |
 | BR6 | Otherwise, when the previous model's MAPE minus the lowest MAPE is more than the margin, Auto changes to the lowest-MAPE model. | Sheet `3. FORECAST ENGINE!L3`; user Q boundary | engine | planned |
 | BR7 | Otherwise, Auto keeps the previous model and saves its forecast and MAPE. | User; sheet `L3` | engine | planned |
-| BR8 | Forecast Settings holds the margin in percentage points, default 2. The value 0 turns the rule off: Auto takes the lowest MAPE as today, ties in candidate order, and BR3–BR7 do not apply. A settings save without the margin keeps the stored margin. | User; sheet `F14`; design review r1 F3, F5 | contract, service, DB | planned |
-| BR9 | Each run in the RM mode stores one decision per RM and run period: the frozen previous model and its MAPE now, the lowest-MAPE model and its MAPE (Auto only), the chosen model and its MAPE, the reason, and the margin and threshold used. The run stores it only when it writes the RM's forecast of month M; a `FINALIZED` month M keeps its forecast and its decision. A rerun of M replaces the values and keeps the frozen previous model. | User ("riwayat model per produk per bulan"); design review r1 F1, F2 | service, DB | planned |
+| BR8 | Forecast Settings holds the margin in percentage points, default 2. The value 0 turns the rule off: Auto takes the lowest MAPE as today, ties in candidate order, and BR4–BR7 do not apply. BR3 still finds and freezes the previous model for the decision. A settings save without the margin keeps the stored margin. | User; sheet `F14`; design review r1 F3, F5 | contract, service, DB | planned |
+| BR9 | Each run in the RM mode stores one decision per RM and run period: the frozen previous model, its MAPE now (Auto only), the lowest-MAPE model and its MAPE (Auto only), the chosen model and its MAPE, the reason, and the margin and threshold used. The run stores it only when it writes the RM's forecast of month M; a `FINALIZED` month M keeps its forecast and its decision. A rerun of M replaces the values and keeps the frozen previous model. | User ("riwayat model per produk per bulan"); design review r1 F1, F2 | service, DB | planned |
 | BR10 | A planner with `forecast:rm:read` opens the model history of one RM in a dialog from its Forecast RM row, newest period first. | User Q history | screen, route | planned |
 | BR11 | The Forecast FG run, the Prodev run, and the RM run while FG Forecast is active keep their current model pick and window, and store no decision. | User Q mode RM; scope | engine | planned |
 | BR12 | When no candidate has a MAPE, Auto keeps the current fallback pick by the count of months with usage, and records the reason "no MAPE". | Current behavior, `forecast.engine.ts:320-327` and `:353` | engine | planned |
@@ -175,8 +175,10 @@ SMA, MA3, WMA, SES, Holt-Winters, LR, ETS, Theta (`forecast.engine.ts:238-247`).
 | AC25 | BR8 | Given margin 7 is saved, when a client saves the settings without `auto_switch_margin`, then the margin stays 7 | `/forecast/settings` | planned |
 | AC26 | BR8 | Given the margin changes from 2 to 3, when the admin opens the settings history, then the entry shows "Margin Ganti Model" 2 → 3; an entry from before this change shows "–" | `/forecast/settings` (Riwayat) | planned |
 | AC27 | BR2 | Given RM V has 4 months of usage, when Auto runs, then each candidate has 3 points (months 2–4); given 20 months of usage, the history is the last 14 months and 6 points are scored | `/forecast/rm` | planned |
+| AC28 | BR3 | Given the release date is 1 December, RM X has no decision, and its `rm_forecasts` row of November was generated on 5 December by a run with FG Forecast active (THETA), when December runs Auto in the RM mode, then RM X has no previous model and gets the lowest MAPE with reason new RM | `/forecast/rm` | planned |
+| AC29 | BR9 | Given September recorded THETA, when October runs with ETS chosen by hand, then the October decision shows previous THETA with MAPE "–", chosen ETS with its MAPE, and reason manual | `/forecast/rm` (dialog) | planned |
 
-QA scope: report needed: black box AC1–AC27, white box BR1–BR13.
+QA scope: report needed: black box AC1–AC29, white box BR1–BR13.
 
 ## Abuse cases
 
@@ -197,7 +199,7 @@ QA scope: report needed: black box AC1–AC27, white box BR1–BR13.
 | H06 | `auto_switch_margin` is optional in the request without a default: absent keeps the stored value (BR8). The response field is optional in the contract lock and filled by the `be` track (L212). The history snapshot field is optional for old rows. `ResponseForecastSettingSchema` is not `.strict()` (`packages/shared/src/forecast/settings/settings.schema.ts:54`) | Old clients and old snapshots keep working (AC25, AC26); `api.md` |
 | S01 | No new permission key: settings use `forecast:settings`, the history read uses `forecast:rm:read`, the run uses `forecast:rm:run` | Same owners as the neighbor endpoints (`rm-forecast.route.ts`, `/workorder/:rm_slug/history`) |
 | S10 | The server computes every decision value; the run request does not change | No client input can pick or explain a model |
-| D-2 | The previous model comes from the decisions table (BR3). `rm_forecasts.model_used` of month M−1 is only the fallback for data before this change | A forecast row is not a run record: horizon, skip, and reset gaps (design review r1 F1) |
+| D-2 | The previous model comes from the decisions table (BR3). `rm_forecasts.model_used` of month M−1 is only the fallback for a row whose `generated_in` is before `forecast_settings.model_decisions_since` (the release date that the migration sets) | A forecast row is not a run record: horizon, skip, and reset gaps (design review r1 F1). After the release, a row without a decision comes from a run with FG Forecast active, which does not count (design review r2 F1) |
 | D-3 | The model history read returns at most 36 periods, newest first, without paging | One decision per RM and month: 3 years fit one dialog (`ui.md` → List loading mode) |
 | D-4 | The run stores a decision only for an RM whose month-M row the upsert returned | A `FINALIZED` month keeps a decision that explains its stored forecast (BR9, AC22) |
 
@@ -208,7 +210,7 @@ QA scope: report needed: black box AC1–AC27, white box BR1–BR13.
 | C1 | Problem and outcome | Clear | User, workbook sheet RINGKASAN MAPE |
 | C2 | Actors, permissions, scope | Clear | Existing keys, `packages/shared/src/rbac/permissions.ts:78-99` |
 | C3 | Scope and non-goals | Clear | User Q mode RM, Q threshold |
-| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC27 |
+| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC29 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR9; ASSUMPTION retention below |
 | C6 | States and transitions | N/A | No status; one decision per RM and run period |
 | C7 | UX flow and list mode | Clear | User Q history: dialog per RM; no list mode (a few rows per RM) |
@@ -217,7 +219,7 @@ QA scope: report needed: black box AC1–AC27, white box BR1–BR13.
 | C10 | Non-functional, privacy, compliance | Clear | No personal data; settings audit exists |
 | C11 | Impact on modules and the contract | Clear | Findings above |
 | C12 | Terminology | Clear | User terms: "Margin ganti model (poin persen)", "Batas ambang MAPE", "Riwayat model" |
-| C13 | Completion signal | Clear | AC1–AC27 |
+| C13 | Completion signal | Clear | AC1–AC29 |
 
 ## Clarifications
 
@@ -252,6 +254,8 @@ QA scope: report needed: black box AC1–AC27, white box BR1–BR13.
 - Q: When M−1 is run again after M, does a rerun of M use a new previous model? → A: No: the first run of M freezes it (user).
 - Q: The sheet gives APE 100% while a method cannot forecast yet. Follow it for RM with fewer than 7 months? → A: No, keep the ERP way: no penalty, the first month gets no point (user).
 - Design: margin 0 means the current pick with candidate order ties (F3); a settings save without the margin keeps it (F5); comparison at 2 decimals (F6); decisions only for a written month M (F2).
+- Design (review r2): the legacy fallback reads only rows generated before the release date (F1); a manual decision stores no previous MAPE (F11); margin 0 still freezes the previous model (F12).
+- ASSUMPTION: A legacy `rm_forecasts` row generated before the release date counts as a previous model whatever FG Forecast mode produced it: the row does not store the mode → the start bundle shows it.
 
 ## Ready
 

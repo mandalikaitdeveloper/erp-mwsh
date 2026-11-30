@@ -93,7 +93,7 @@ Tutup
 |---|---|---|---|---|
 | Riwayat Model (row button) | – | open → `GET /api/app/forecast/rm/:rm_slug/model-history` | `forecast:rm:read` | AC16 |
 | Dialog title | `rm_name`, `rm_code` | – | `forecast:rm:read` | AC16 |
-| Table row, newest period first | `year`, `month`, `previous_model`, `previous_mape`, `best_model`, `best_mape`, `chosen_model`, `chosen_mape`, `reason`, `margin_used`, `threshold_used` | – | `forecast:rm:read` | AC1–AC10, AC16–AC24 |
+| Table row, newest period first | `year`, `month`, `previous_model`, `previous_mape`, `best_model`, `best_mape`, `chosen_model`, `chosen_mape`, `reason`, `margin_used`, `threshold_used` | – | `forecast:rm:read` | AC1–AC10, AC16–AC24, AC29 |
 | Tutup | – | close | – | – |
 
 Display rules:

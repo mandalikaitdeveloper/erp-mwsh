@@ -11,7 +11,7 @@ the current pick and window and stores no decision (BR11).
 | Run model | Scoring (BR2) | Pick | Decision (BR9) |
 |---|---|---|---|
 | Auto | every candidate, last 6 one-step points | the flow below | reason from the flow |
-| Manual (for example THETA) | the chosen model, last 6 one-step points | the chosen model | reason `MANUAL`, no best model |
+| Manual (for example THETA) | the chosen model, last 6 one-step points | the chosen model | reason `MANUAL`; frozen previous model without its MAPE; no best model |
 
 ## Auto pick in the RM mode
 
@@ -21,7 +21,7 @@ flowchart TD
   score --> any{"Any candidate with a MAPE?"}
   any -->|"no"| fallback["Current fallback model (BR12) · NO_MAPE"]
   any -->|"yes"| off{"Margin = 0?"}
-  off -->|"yes"| lowest0["Lowest MAPE, ties in candidate order (BR8) · MARGIN_OFF"]
+  off -->|"yes"| lowest0["Lowest MAPE, ties in candidate order (BR8) · MARGIN_OFF; the previous model is still found and frozen (BR3)"]
   off -->|"no"| prev{"Previous model (BR3) with a MAPE now?"}
   prev -->|"no"| best1["Lowest MAPE (BR4) · NEW"]
   prev -->|"yes"| guard{"Threshold set and previous MAPE > threshold? (BR5)"}
@@ -47,13 +47,15 @@ flowchart TD
   own -->|"yes"| frozen["Use its previous_model (frozen at the first run of M; may be none)"]
   own -->|"no"| earlier{"Latest decision of RM X with period < M?"}
   earlier -->|"yes"| dec["Its chosen_model"]
-  earlier -->|"no"| row{"rm_forecasts of RM X at M−1 with a concrete model?"}
+  earlier -->|"no"| row{"rm_forecasts of RM X at M−1, generated_in before model_decisions_since, concrete model?"}
   row -->|"yes"| fallback["That model_used (data before this change)"]
   row -->|"no"| none["No previous model"]
 ```
 
 - Decisions exist only for runs in the RM mode, so runs with FG Forecast active never count
-  (AC21).
+  (AC21). The fallback reads only rows generated before the release date
+  (`forecast_settings.model_decisions_since`): after it, a row without a decision comes from a
+  run with FG Forecast active (AC28).
 - A reset of period M deletes forecasts, not decisions, so a later run of M still finds its
   frozen previous model (AC19).
 - The run reads the previous model of every RM in one query before scoring (no query per RM,

@@ -14,6 +14,7 @@ erDiagram
         int id PK
         decimal auto_mape_threshold "existing, nullable"
         decimal auto_switch_margin "new, default 2"
+        datetime model_decisions_since "new, set by the migration"
     }
     RM_FORECAST {
         string rm_id FK
@@ -43,11 +44,12 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ForecastSetting` (`forecast_settings`) | Adds `auto_switch_margin`, Decimal(5,2), default 2 | CHECK `forecast_settings_auto_switch_margin_check`: 0 ≤ value ≤ 100 (migration SQL) | – | planned |
+| `ForecastSetting` (`forecast_settings`) | Adds `auto_switch_margin`, Decimal(5,2), default 2; adds `model_decisions_since`, timestamp, not null, default the migration time (the release date of BR3) | CHECK `forecast_settings_auto_switch_margin_check`: 0 ≤ value ≤ 100 (migration SQL) | – | planned |
 | `RmForecastModelDecision` (`rm_forecast_model_decisions`) | One decision per RM and run start period, Auto or manual, in the RM mode (BR9); the source of the previous model (BR3) | `@@unique([rm_id, year, month])`; FK `rm_id` → `raw_materials` `onDelete: Cascade`; CHECK `month BETWEEN 1 AND 12`, `year BETWEEN 2000 AND 2100`, `margin_used` 0–100 (migration SQL) | the unique index serves the read by RM, newest first | planned |
 
 `RMForecast` (`rm_forecasts`) does not change. The run reads `model_used` of month M−1 only when
-the RM has no decision before M (data before this change, BR3). It keeps writing `model_used`
+the RM has no decision before M and the row's `generated_in` is before
+`forecast_settings.model_decisions_since` (data before this change, BR3). It keeps writing `model_used`
 and `mape` as today.
 
 ## Enums
@@ -62,7 +64,8 @@ Reason per rule: `NEW` BR4 (no previous model, or a previous model without a MAP
 BR5; `MARGIN` BR6; `KEPT` BR7 (also when the previous model is the best); `NO_MAPE` BR12;
 `MARGIN_OFF` BR8 (margin 0); `MANUAL` a run with a chosen model (BR9).
 
-Columns by case: `previous_model` and `previous_mape` are null without a previous model.
+Columns by case: `previous_model` and `previous_mape` are null without a previous model;
+`previous_mape` is also null for `MANUAL`.
 `best_model` and `best_mape` are null for `MANUAL` and `NO_MAPE`. `chosen_mape` is null for
 `NO_MAPE`. Every MAPE column holds the value rounded to 2 decimals that the run compared (BR13).
 
