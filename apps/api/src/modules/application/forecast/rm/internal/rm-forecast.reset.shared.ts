@@ -184,14 +184,15 @@ export const resetForecastRmByRm = async (
     year: number,
     actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    await assertRmWritable(db, [rm]);
-    const rm_id = rm.id;
     return db.$transaction(async (tx) => {
+        const rm = await tx.rawMaterial.findFirst({
+            where: { slug: rmSlug, deleted_at: null },
+            select: { id: true, is_others: true },
+        });
+        if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+        // D14: the mode check runs in this transaction, before the first lock or delete.
+        await assertRmWritable(tx, [rm]);
+        const rm_id = rm.id;
         await assertNoPurchaseAllocations(tx, month, year, [rm_id]);
         const scopedWhere: Prisma.RMForecastWhereInput = {
             rm_id,
@@ -239,14 +240,15 @@ export const bulkResetForecastRm = async (
     actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> => {
     const requestedRmSlugs = [...new Set(rmSlugs)];
-    const rms = await db.rawMaterial.findMany({
-        where: { slug: { in: requestedRmSlugs }, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    // BE-SEC-04: an excluded Others RM is skipped, not a failure. It never reaches touchedRmIds, so skipped_count counts it.
-    const excludedRmIds = await findExcludedOthersRmIds(db, rms);
-    const requestedRmIds = rms.filter((rm) => !excludedRmIds.has(rm.id)).map((rm) => rm.id);
     return db.$transaction(async (tx) => {
+        const rms = await tx.rawMaterial.findMany({
+            where: { slug: { in: requestedRmSlugs }, deleted_at: null },
+            select: { id: true, is_others: true },
+        });
+        // BE-SEC-04, D14: an excluded Others RM is skipped, not a failure. The excluded set is computed in this
+        // transaction. It never reaches touchedRmIds, so skipped_count counts it.
+        const excludedRmIds = await findExcludedOthersRmIds(tx, rms);
+        const requestedRmIds = rms.filter((rm) => !excludedRmIds.has(rm.id)).map((rm) => rm.id);
         await assertNoPurchaseAllocations(tx, month, year, requestedRmIds);
         const where: Prisma.RMForecastWhereInput = {
             rm_id: { in: requestedRmIds },

@@ -173,14 +173,6 @@ export const updateManualRmForecast = async (
     body: ManualForecastRmRequest,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    await assertRmWritable(db, [rm]);
-    const rm_id = rm.id;
-    const isOthers = rm.is_others;
     const month = Number(body.month);
     const year = Number(body.year);
     const final_forecast =
@@ -194,6 +186,15 @@ export const updateManualRmForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
+            const rm = await tx.rawMaterial.findFirst({
+                where: { slug: body.rm_slug, deleted_at: null },
+                select: { id: true, is_others: true },
+            });
+            if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+            // D14: the mode check runs in this transaction, before the first lock or write.
+            await assertRmWritable(tx, [rm]);
+            const rm_id = rm.id;
+            const isOthers = rm.is_others;
             const existing = await lockRmForecast(tx, rm_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
@@ -311,20 +312,21 @@ export const updateSafetyRatioRm = async (
     body: SafetyRatioRmRequest,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    await assertRmWritable(db, [rm]);
-    const rm_id = rm.id;
-    const isOthers = rm.is_others;
     const month = Number(body.month);
     const year = Number(body.year);
     const add_ss_ratio = Number(body.add_ss_ratio);
 
     try {
         await db.$transaction(async (tx) => {
+            const rm = await tx.rawMaterial.findFirst({
+                where: { slug: body.rm_slug, deleted_at: null },
+                select: { id: true, is_others: true },
+            });
+            if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+            // D14: the mode check runs in this transaction, before the first lock or write.
+            await assertRmWritable(tx, [rm]);
+            const rm_id = rm.id;
+            const isOthers = rm.is_others;
             const existing = await lockRmForecast(tx, rm_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
@@ -493,17 +495,20 @@ export const upsertTotalNeedHorizonRm = async (
     body: TotalNeedHorizonRmRequest,
     _actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    await assertRmWritable(db, [rm]);
     const horizon = Number(body.total_need_horizon);
-    await db.rawMaterialForecastParam.upsert({
-        where: { rm_id: rm.id },
-        create: { rm_id: rm.id, total_need_horizon: horizon },
-        update: { total_need_horizon: horizon },
+    await db.$transaction(async (tx) => {
+        const rm = await tx.rawMaterial.findFirst({
+            where: { slug: body.rm_slug, deleted_at: null },
+            select: { id: true, is_others: true },
+        });
+        if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+        // D14: the mode check runs in this transaction, before the write.
+        await assertRmWritable(tx, [rm]);
+        await tx.rawMaterialForecastParam.upsert({
+            where: { rm_id: rm.id },
+            create: { rm_id: rm.id, total_need_horizon: horizon },
+            update: { total_need_horizon: horizon },
+        });
     });
     return { message: "Horizon Total Need berhasil disimpan." };
 };
@@ -518,17 +523,20 @@ export const upsertSafetyPercentageRm = async (
     _actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
     // raw_material_forecast_params tidak punya updated_by; audit dicatat logActivity di controller.
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    await assertRmWritable(db, [rm]);
     const safetyPercentage = Number(body.safety_percentage);
-    await db.rawMaterialForecastParam.upsert({
-        where: { rm_id: rm.id },
-        create: { rm_id: rm.id, safety_percentage: safetyPercentage },
-        update: { safety_percentage: safetyPercentage },
+    await db.$transaction(async (tx) => {
+        const rm = await tx.rawMaterial.findFirst({
+            where: { slug: body.rm_slug, deleted_at: null },
+            select: { id: true, is_others: true },
+        });
+        if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+        // D14: the mode check runs in this transaction, before the write.
+        await assertRmWritable(tx, [rm]);
+        await tx.rawMaterialForecastParam.upsert({
+            where: { rm_id: rm.id },
+            create: { rm_id: rm.id, safety_percentage: safetyPercentage },
+            update: { safety_percentage: safetyPercentage },
+        });
     });
     return { message: "% Safety berhasil disimpan." };
 };

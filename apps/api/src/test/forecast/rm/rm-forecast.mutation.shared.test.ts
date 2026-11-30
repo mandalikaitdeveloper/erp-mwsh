@@ -8,11 +8,10 @@ import {
 import type { ForecastRmMutationDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 
 const mutationDelegates = { $executeRaw: async () => 1 };
-// BE-SEC-04: the write guard reads the mode. These fakes run while FG Forecast is inactive, so no write is excluded.
-const modeDelegates = {
-    forecastSetting: { findUnique: async () => ({ fg_forecast_active: false }) } as never,
-    fGRecipeItem: {} as never,
-};
+// BE-SEC-04, D14: the write guard reads the mode with `FOR SHARE` through the transaction client. These fakes run
+// while FG Forecast is inactive, so no write is excluded. Every other raw query returns `rows`.
+const queryRawWithMode = (rows: unknown[]) => async (strings: TemplateStringsArray): Promise<unknown[]> =>
+    strings.join(" ").includes("forecast_settings") ? [{ fg_forecast_active: false }] : rows;
 
 function fakeDb(
     overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED" }> = {},
@@ -20,19 +19,19 @@ function fakeDb(
     const status = overrides.status ?? "FINALIZED";
     return {
         rawMaterial: { findFirst: async () => ({ id: "rm-1", is_others: false }) } as never,
-        ...modeDelegates,
         rawMaterialForecastParam: { upsert: async () => ({}) } as never,
         $transaction: (async (fn: (tx: unknown) => unknown) =>
             fn({
                 ...mutationDelegates,
-                $queryRaw: async () => [
+                rawMaterial: { findFirst: async () => ({ id: "rm-1", is_others: false }) },
+                $queryRaw: queryRawWithMode([
                     {
                         base_forecast: 100,
                         additional_ratio: 0,
                         is_actionable: true,
                         status,
                     },
-                ],
+                ]),
                 rMSafetyStock: {
                     findFirst: async () => null,
                     updateMany: async () => ({ count: 1 }),
@@ -84,12 +83,12 @@ const fakeOthersDb = (
     rawMaterial: {
         findFirst: async () => ({ id: "rm-others-1", is_others: true }),
     } as never,
-    ...modeDelegates,
     rawMaterialForecastParam: { upsert: async () => ({}) } as never,
     $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-        $queryRaw: async () => existingRow
+        rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
+        $queryRaw: queryRawWithMode(existingRow
             ? [{ base_forecast: 100, additional_ratio: 0, is_actionable: true, status: "DRAFT" }]
-            : [],
+            : []),
         rMSafetyStock: {
             findFirst: async () => null,
             findUnique: async () => null,
@@ -167,7 +166,8 @@ describe("updateManualRmForecast — Others", () => {
             ...db,
             $transaction: (async (fn: (tx: unknown) => unknown) => fn({
                 ...mutationDelegates,
-                        $queryRaw: async () => [],
+                rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
+                $queryRaw: queryRawWithMode([]),
                 rawMaterialForecastParam: { upsert: async () => ({}) },
                 rMSafetyStock: { findFirst: async () => null, findUnique: async () => null, upsert: async () => ({}) },
                 rMForecast: {
@@ -193,7 +193,8 @@ describe("updateManualRmForecast — Others", () => {
             ...fakeOthersDb([]),
             $transaction: (async (fn: (tx: unknown) => unknown) => fn({
                 ...mutationDelegates,
-                        $queryRaw: async () => [],
+                rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
+                $queryRaw: queryRawWithMode([]),
                 rMSafetyStock: { findUnique: async () => null, upsert: async () => ({}) },
                 rMForecast: {
                     updateMany: async () => ({ count: 0 }),
@@ -216,16 +217,20 @@ describe("updateManualRmForecast — Others", () => {
 describe("upsertSafetyPercentageRm", () => {
     test("upserts the RM forecast parameter", async () => {
         const captured: { value: { where: unknown; create: unknown; update: unknown } | null } = { value: null };
+        const rawMaterialForecastParam = {
+            upsert: async (args: { where: unknown; create: unknown; update: unknown }) => {
+                captured.value = args;
+                return {};
+            },
+        };
         const db = {
             rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) } as never,
-            ...modeDelegates,
-            rawMaterialForecastParam: {
-                upsert: async (args: { where: unknown; create: unknown; update: unknown }) => {
-                    captured.value = args;
-                    return {};
-                },
-            } as never,
-            $transaction: (async () => undefined) as never,
+            rawMaterialForecastParam: rawMaterialForecastParam as never,
+            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
+                rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) },
+                rawMaterialForecastParam,
+                $queryRaw: queryRawWithMode([]),
+            })) as never,
         } satisfies ForecastRmMutationDb;
 
         const result = await upsertSafetyPercentageRm(
@@ -246,9 +251,12 @@ describe("upsertSafetyPercentageRm", () => {
     test("throws NotFoundError for a missing RM", async () => {
         const db = {
             rawMaterial: { findFirst: async () => null } as never,
-            ...modeDelegates,
             rawMaterialForecastParam: { upsert: async () => ({}) } as never,
-            $transaction: (async () => undefined) as never,
+            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
+                rawMaterial: { findFirst: async () => null },
+                rawMaterialForecastParam: { upsert: async () => ({}) },
+                $queryRaw: queryRawWithMode([]),
+            })) as never,
         } satisfies ForecastRmMutationDb;
 
         await expect(
