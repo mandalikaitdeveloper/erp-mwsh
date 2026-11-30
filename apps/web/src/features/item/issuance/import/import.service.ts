@@ -46,6 +46,6 @@ export const execute = async (type: ItemIssuanceType, importId: string): Promise
 export const getStatus = async (type: ItemIssuanceType, importId: string): Promise<ResponseItemIssuanceImportStatusDTO> =>
   ResponseItemIssuanceImportStatusSchema.parse(await apiFetch<unknown>(`${base(type)}/status/${importId}`));
 
-// The server names the CSV file. The caller saves it under the same name (import-view.ts → issuanceImportTemplateFileName).
+// The client saves the CSV under a name built from constants (import-view.ts → issuanceImportTemplateFileName). The server sends the same name in Content-Disposition.
 export const template = (type: ItemIssuanceType, mode: QueryItemIssuanceImportTemplateDTO["mode"]): Promise<Blob> =>
   apiFetchBlob(`${base(type)}/template`, { searchParams: QueryItemIssuanceImportTemplateSchema.parse({ mode }) });

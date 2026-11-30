@@ -19,7 +19,7 @@ const TEMPLATE_MODE_NAME: Record<QueryItemIssuanceImportTemplateDTO["mode"], str
   multi: "semua-channel",
 };
 
-/** The file name of an "Unduh Template" download. It matches the name the server sends (api.md → template). */
+/** The file name of an "Unduh Template" download. The client sets it from constants; the server sends the same name in Content-Disposition (api.md → template). */
 export const issuanceImportTemplateFileName = (type: ItemIssuanceType, mode: QueryItemIssuanceImportTemplateDTO["mode"]): string =>
   `template-import-issuance-${type}-${TEMPLATE_MODE_NAME[mode]}.csv`;
 
