@@ -2,9 +2,9 @@
 
 Skill: backend-security-review
 Scope: apps/api (modules/application/item/issuance: issuance.service, issuance-report.shared, internal/rm-issuance-mode.shared, import/import.service, import/bulk/bulk.upsert, import/queue/issuance-import.worker; modules/application/rbac/role/role.service; test/item/issuance, test/rbac/role.service.test.ts); contract read in the same pass: packages/shared/src/item/issuance/import (lock 224d234e6)
-Findings: no high and no medium finding. Two low findings: L1 (Redis status write inside the 600 s RM import transaction) and L2 (a held RM import lock makes a settings save fail after 5 s). Both wait for the disposition of the orchestrator.
-Remediation: none applied. The worker does not change code (T11 owns this file only). Proposed fixes are in the findings.
-Re-review: head c5b7acd87 (commits 224d234e6, 6b3bca851, 8d9520665, 367a42ec5, c5b7acd87). Read-only walk of `git diff 62606960f..HEAD -- apps/api packages/shared`. Verification re-run in this session: item/issuance tests 194 pass, rbac role tests 62 pass, typecheck, check:conventions (0 error, 0 warn), check:parity (0 error, 0 warn). `check:security` was not run in the worker, by instruction.
+Findings: no high and no medium finding. Two low findings: L1 (Redis status write inside the 600 s RM import transaction) and L2 (a held RM import lock makes a settings save fail after 5 s). Disposition: L1 accepted and fixed in 2f1b40ab4; L2 accepted risk, no code change.
+Remediation: L1 fixed in 2f1b40ab4 (`fix(api): RM import writes its progress every 10 batches`). L2 needs no code change. The first pass (T11) applied no fix: it owned the evidence file only.
+Re-review: head 2f1b40ab4 (after c5b7acd87 and the T11 evidence commit b052a270a; this evidence update is the only commit after it, docs only). First pass: head c5b7acd87, read-only walk of `git diff 62606960f..HEAD -- apps/api packages/shared`. After the L1 fix these commands ran, all exit 0: `bun run --cwd apps/api test src/test/item/issuance/import/import.worker.test.ts` (19 pass; the new L1 case failed first with 21 writes against a limit of 3), `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (conventions, arch, typecheck), `bun run --cwd apps/api test src/test/item/` (633 pass), `bun run --cwd apps/api test src/test/rbac/role.service.test.ts src/test/rbac/role.route.test.ts` (62 pass), `bun run --cwd packages/shared test` (2334 pass), `bun run check:parity` (0 error, 0 warn). `check:security` was not run in the worker, by instruction.
 
 ## Commits and method
 
@@ -31,7 +31,11 @@ Method: read each changed production file and each new test file. List the route
 
 ### L1 — The RM import writes a Redis status inside the open database transaction (Low)
 
-Result: waits for disposition.
+Result: fixed in 2f1b40ab4.
+
+Disposition: accepted; the fix writes the progress status after the first batch and then every 10th batch inside the RM transaction. The last batch writes nothing inside it; the final counts go to Redis after the commit. FG jobs keep their per-batch write. A 100-batch job writes at most 10 times, down from 100.
+
+Verification of the fix: `import.worker.test.ts` → "RM job: progress writes inside the transaction (L1, D14)". A 10,001-entry RM job (21 batches) wrote 21 `running` statuses before the fix (RED: expected at most 3) and writes at most `ceil(21 / 10)` after it. No write shows `processed` equal to `total`, and the job ends with `written` 10,001 after the commit. An FG job of 1,501 entries writes at 500, 1,000, 1,500, and 1,501. Rules checked against the fix: J01–J05 (lock, retries, and final failure unchanged), C04 (fewer external calls inside the transaction), D03 (one transaction, all or nothing), D14 (counts in the status after the commit).
 
 Rule: C04, D03, S22. Confidence: [Likely] for the code path; [Likely] that the impact is small.
 
@@ -46,7 +50,9 @@ Proposed fix: write the progress to Redis only every 10 batches, or keep the cal
 
 ### L2 — A long RM import makes a settings save fail (Low)
 
-Result: waits for disposition.
+Result: accepted risk, no code change.
+
+Disposition: accepted risk — documented in flow.md → RM item issuance write gate; measured 1.77 s for 50,000 entries (T9); the fix would change the forecast settings module, out of scope.
 
 Rule: D12, D14, S22. Confidence: [Certain] for the lock behavior; [Likely] that the impact is small.
 
@@ -148,6 +154,6 @@ The error table of api.md matches the code: 409 `RM_ISSUANCE_DISABLED` comes fro
 
 Test labels: AC1–AC10 and AC17 map to the tests named in the route table. AB1 → `issuance-mode.routes.test.ts:105`; AB2 → `issuance-mode.service.test.ts:174-275` and `import.worker.test.ts:248`, `:274`; AB3 → `role.service.test.ts:442`. BR4 and BR5 are web only (FE track). BR6 web half is the FE track.
 
-Section result: PASS — the abuse walk has no "no" answer. L1 and L2 are low findings with proposed fixes.
+Section result: PASS — the abuse walk has no "no" answer. L1 is fixed in 2f1b40ab4. L2 is an accepted risk.
 
 Status: PASS
