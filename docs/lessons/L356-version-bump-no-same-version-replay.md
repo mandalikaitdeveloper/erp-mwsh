@@ -17,7 +17,7 @@ When a write bumps a version, document its replay as stale 409; claim idempotenc
 
 ## Guard
 
-None yet. The design fix removed the claim. A replay after a committed save answers 409 `STALE_VERSION`. The import stays idempotent by `import_id` (BR20). A plan task that adds a replay test must expect 409 for a save. A candidate owner line is `docs/conventions/discovery.md` §1 item 3, next to L245.
+The line in `docs/conventions/discovery.md` §1 item 3, next to L245, makes the discovery step check it. The design fix removed the claim. A replay after a committed save answers 409 `STALE_VERSION`. The import stays idempotent by `import_id` (BR20). A plan task that adds a replay test must expect 409 for a save.
 
 ## Evidence
 
