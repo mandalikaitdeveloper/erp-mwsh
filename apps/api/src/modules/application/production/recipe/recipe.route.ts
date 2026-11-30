@@ -17,6 +17,7 @@ import {
     saveRecipeHandler,
 } from "./recipe.controller.js";
 import { limitReports } from "./recipe-report.shared.js";
+import importRoute from "./import/import.route.js";
 import {
     ParamProductionRecipeSchema,
     QueryProductionRecipeComponentSchema,
@@ -68,6 +69,9 @@ recipeRoute.post("/report/print",
     validate("json", RequestProductionRecipeReportSchema),
     reportPrintHandler,
 );
+
+// T11: the import routes (BR16–BR21). Static paths come before `/:item_id`.
+recipeRoute.route("/import", importRoute);
 
 recipeRoute.get("/components/:item_id",
     requirePerm(recipe.recipeRead),
