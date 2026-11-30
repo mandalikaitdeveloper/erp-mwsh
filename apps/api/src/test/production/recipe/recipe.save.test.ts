@@ -72,7 +72,7 @@ describe("AC1, AC2, AC39: a save creates and then replaces the lines", () => {
     });
 });
 
-describe("AC3, AC5, AC6, AB1: the shared schema refuses a bad body", () => {
+describe("AC3, AC4, AC5, AC6, AB1: the shared schema refuses a bad body", () => {
     test("AC3: a save without a line answers 422 with the message of the rule and changes nothing", async () => {
         const fg = await seedFg(`${PREFIX}GOR-30`);
 
@@ -122,6 +122,35 @@ describe("AC3, AC5, AC6, AB1: the shared schema refuses a bad body", () => {
             expect(response.status).toBe(422);
         }
         expect(await storedRecipeCount(fg.id)).toBe(0);
+    });
+
+    test("AC4: quantity 0.000001 saves; 0.0000001, 0, 1,000,000,000,000, and the string \"1\" answer 422 and change no line", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+        const fo = await seedRm(`${PREFIX}FO-AAA`);
+
+        const first = await saveRecipe(writer, fg.id, saveBody(fg.version, [lineOf(fo.id, 0.000001)]));
+
+        expect(first.status).toBe(200);
+        expect(Number((await storedLines(fg.id))[0]?.quantity)).toBe(0.000001);
+        const shown = ResponseProductionRecipeSchema.parse(((await first.json()) as { data: unknown }).data);
+        const linesBefore = await storedLines(fg.id);
+
+        const bad = [
+            lineOf(fo.id, 0.0000001),
+            lineOf(fo.id, 0),
+            lineOf(fo.id, 1_000_000_000_000),
+            { component_item_id: fo.id, quantity: "1" },
+        ];
+        for (const line of bad) {
+            const response = await saveRecipe(writer, fg.id, saveBody(shown.version, [line]));
+            expect(response.status).toBe(422);
+            const body = (await response.json()) as { code: string; details: Array<{ path: unknown[] }> };
+            expect(body.code).toBe("VALIDATION_ERROR");
+            expect(body.details.some((issue) => issue.path.includes("quantity"))).toBe(true);
+        }
+
+        expect(await storedLines(fg.id)).toEqual(linesBefore);
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).version).toBe(shown.version);
     });
 });
 
