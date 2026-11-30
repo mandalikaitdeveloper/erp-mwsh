@@ -171,7 +171,7 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
         ORDER BY id
         FOR UPDATE`;
     const lockedIds = locked.map((row) => row.id);
-    const skips: Required<CleanTrashSkips> = { issuance: 0, stock: 0, recipe: 0, component: 0 };
+    const skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0 };
     if (lockedIds.length === 0) return { count: 0, skipped: 0, skus: [], skips };
     const reasons = await tx.$queryRaw<Array<{ id: string } & TrashReasons>>`
         SELECT id,
