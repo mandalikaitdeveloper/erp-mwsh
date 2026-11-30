@@ -151,8 +151,9 @@ FINALIZED row, unless stated.
 | AC27 | BR4, BR5 | Given an admin session with FG Forecast inactive, when the admin saves FG Forecast active, then the sidebar loses Issuance → Raw Material without a new login; saving inactive again brings it back | `/forecast/settings` | logic test |
 | AC28 | BR3, BR4 | Given an RM Issuance dialog opened while inactive, when another session turns FG Forecast active and the user then saves, then the API answers 409 `RM_ISSUANCE_DISABLED` and the page shows the info page | `/inventory/issuance/rm` | UI test |
 | AC29 | BR1 | Given RM `PKG-BOX-50` named "Kotak 50ml" and a user with only RM Issuance keys, when the user types `box-50` in the RM picker, then `PKG-BOX-50` shows | `/inventory/issuance/rm` | route test, logic test |
-| AC30 | BR4 | Given, set up while FG Forecast is inactive, a target role with `inventory:rm-issuance:read` and `inventory:rm-issuance:write` and without `inventory:fg-issuance:read`, and a source role with `inventory:fg-issuance:read`, `inventory:rm-issuance:read`, and `inventory:rm-issuance:lock`, when FG Forecast turns active and the admin copies the source into the target and saves (and again when the save happens after FG Forecast turned inactive), then the target holds `inventory:fg-issuance:read`, `inventory:rm-issuance:read`, and `inventory:rm-issuance:write`, and not `inventory:rm-issuance:lock` | role editor | route test, UI test |
+| AC30 | BR4 | Given, per case, a fresh target role set up while FG Forecast is inactive with `inventory:rm-issuance:read` and `inventory:rm-issuance:write` and without `inventory:fg-issuance:read`, and a source role with `inventory:fg-issuance:read`, `inventory:rm-issuance:read`, and `inventory:rm-issuance:lock`. Case 1: with FG Forecast active, the admin copies the source into the target and saves. Case 2: with FG Forecast active, the admin copies, FG Forecast turns inactive, then the admin saves. Then, in each case, the web sends exactly one role update whose keys are `inventory:fg-issuance:read`, `inventory:rm-issuance:read`, and `inventory:rm-issuance:write` (no `inventory:rm-issuance:lock`), and the stored role holds those three keys | role editor | route test, UI test |
 | AC31 | BR9 | Given the read period 2026-11, RM `A` with RM Issuance 500 in 2026-10, RM `B` with BOM usage 900 in 2026-10, RM `D` with RM Issuance 400 and BOM usage 300 in 2026-10, and RM `C` with usage only in 2026-09, when the planner opens Forecast RM (group All, no sort), then the order is `B`, `D`, `A`, `C`, and `D` appears once | `/forecast/rm` | service test |
+| AC40 | BR9 | Given the `is_others=true` list with page size 1, two Others RM `E` and `F` with the same `updated_at`, and no RM Issuance in the reference month for any listed RM, when a client reads page 1 and page 2, then the pages hold `E` and `F` once each, in `rm.id` order, and the report lists them in the same order | `/forecast/rm` | service test |
 | AC32 | BR3 | Given FG Forecast active, when a client calls RM Issuance rekap, report print, and report CSV, then each answers 200 | - | route test |
 | AC33 | BR12 | Given a FINALIZED RM forecast for 2026-11, when an RM run for 2026-11 runs again with new usage, then the FINALIZED row keeps its values | - | service test |
 | AC34 | BR11 | Given FG Forecast active, Others RM `OTH-REC` in the recipe of ACTIVE FG `FG-B` (2 per unit, FG Issuance 2026-10 of 50), and Others RM `OTH-DISC` only in the recipe of a DISCONTINUE FG, when the planner reads Forecast RM for 2026-11, then `OTH-REC` shows usage 100 for 2026-10 and `OTH-DISC` is not listed | `/forecast/rm` | service test |
@@ -162,7 +163,7 @@ FINALIZED row, unless stated.
 | AC38 | BR4 | Given FG Forecast inactive, admin 1 loads a role editor, admin 2 grants `inventory:rm-issuance:lock` to that role, and FG Forecast then turns active, when admin 1 saves a change to `inventory:fg-issuance:read`, then the role holds `inventory:rm-issuance:lock` before and after the save | role editor | route test |
 | AC39 | BR9, BR12 | Given `FG-A` FG Issuance 10, 10, 10, 11 in 2026-07..2026-10 (so `PKG-BOX-50` BOM usage is the same in both modes), no RM Issuance and no earlier usage, Z 1.65, no preferred supplier lead time, and the model SIMPLE_MOVING_AVERAGE, when an RM run starts 2026-11 with FG Forecast active, then M1 `base_forecast` is 10, `absolute_error` is 0.33, `safety_stock_quantity` is 0.55, and `safety_stock_ratio` is 5.50; with FG Forecast inactive the stored quantity and ratio are 0 | - | service test |
 
-QA scope: report needed: black box AC1–AC39, white box BR1–BR13.
+QA scope: report needed: black box AC1–AC40, white box BR1–BR13.
 
 ## Abuse cases
 
@@ -231,6 +232,7 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR13.
 - r2 F16–F27 accepted (`docs/reviews/2026-11-30-issuance-mode-design-r2.md`). No rule changed; the role editor gate moved to the server (F21).
 - r3 F28–F38 accepted (`docs/reviews/2026-11-30-issuance-mode-design-r3.md`). No rule changed. The Catat dialog keeps its existing lost-answer handling as a known deviation (F32).
 - r4 F39–F44 accepted (`docs/reviews/2026-11-30-issuance-mode-design-r4.md`). No rule changed.
+- r5 F45–F47 accepted (`docs/reviews/2026-11-30-issuance-mode-design-r5.md`). No rule changed; the Others fallback order gains an `rm.id` tie-breaker (F46).
 - This session replaces `method-scope` Q "FG inactive" (2026-11-17): the RM run now reads RM Issuance plus the BOM, not the BOM alone.
 
 ## Ready

@@ -76,7 +76,7 @@ Floorplan: initial page with one info `Alert`, no table, no toolbar (DS-M01).
 | RM picker | `rm_slug`, `rm_barcode`, `rm_name`, `rm_unit` | search → `GET /api/app/inventory/issuance/rm?search&take=50&sortBy=rm_name&sortOrder=asc` | `inventory:rm-issuance:read` | AC3, AC29 |
 | Periode, channel qty | `year`, `month`, `channels[].channel_code`, `channels[].qty` | Simpan → `PUT /api/app/inventory/issuance/rm` | `inventory:rm-issuance:write` | AC3, AC5, AC6 |
 | Saving | – | existing busy button (DS-M04) | – | – |
-| Save answer lost (network) | error text in the dialog (existing, `bulk-save-dialog.tsx:115-123`) | known deviation kept: no DS-M07 uncertain-outcome state. A resubmit cannot create a second row (unique key per RM, channel, month); it overwrites the qty again, including a change made by another user meanwhile, and writes another activity log entry | – | – |
+| Save answer lost (network) | error text in the dialog (existing, `bulk-save-dialog.tsx:115-123`) | known deviation kept: no DS-M07 uncertain-outcome state. A resubmit cannot create a second row (unique key per RM, channel, month). A successful resubmit overwrites the qty again, including a change made by another user meanwhile, and writes another activity log entry. A resubmit can also be rejected (row locked meanwhile: 409 `ISSUANCE_LOCKED`; mode turned active: 409 `RM_ISSUANCE_DISABLED`) and then writes nothing | – | – |
 | Save error 409 `RM_ISSUANCE_DISABLED` | toast "RM Issuance nonaktif karena FG Forecast aktif" | set the flag false, close the dialog, show the info page, refetch the flag | – | AC28 |
 
 ### RM Issuance dialog Kunci (flag true)
