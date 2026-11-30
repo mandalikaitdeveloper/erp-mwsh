@@ -136,6 +136,8 @@ export async function resetDatabase(): Promise<void> {
   // Recipe lines restrict their component item, and a recipe restricts its FG item (L144): lines, then recipes, then items.
   await prisma.productionRecipeLine.deleteMany();
   await prisma.productionRecipe.deleteMany();
+  // Import markers cascade with their item; they go first so the reset does not rely on the cascade.
+  await prisma.productionRecipeImportGroup.deleteMany();
   // Item module (L144): items restrict their category, unit, and size, so they go before those parents.
   await prisma.item.deleteMany();
   await prisma.itemArchive.deleteMany();
