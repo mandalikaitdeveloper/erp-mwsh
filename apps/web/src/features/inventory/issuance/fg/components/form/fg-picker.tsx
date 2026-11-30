@@ -28,8 +28,16 @@ export function FgPicker({ value, onChange, placeholder = "Pilih produk FG", dis
     const [searchInput, setSearchInput] = useState("");
     const debounced = useDebounce(searchInput, 400);
 
+    // BR6: the save rejects a PENDING FG, so the picker never offers one. `is_others` never filters FG Issuance.
     const { data, isLoading } = useQuery(
-        inventoryFgQueries.list({ search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1 }),
+        inventoryFgQueries.list({
+            search: debounced || undefined,
+            take: 50,
+            sortBy: "name",
+            sortOrder: "asc",
+            page: 1,
+            exclude_status: "PENDING",
+        }),
     );
 
     const items = data?.items ?? [];
