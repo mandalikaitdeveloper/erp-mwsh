@@ -13,7 +13,6 @@ export const ITEM_REPORT_COLUMN_LABEL: Record<ItemReportColumnKey, string> = {
   size: "Ukuran",
   gender: "Gender",
   is_others: "Others",
-  description: "Deskripsi",
   min_stock: "Stok Minimum",
   plan_purchase: "Rencanakan Pembelian",
   supplier_code: "Kode Supplier",
