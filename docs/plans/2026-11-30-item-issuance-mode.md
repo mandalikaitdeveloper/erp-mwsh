@@ -141,9 +141,9 @@ Notes:
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-30-item-issuance-mode.md` (black box AC1–AC17, white box BR1–BR6)
-- Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `224d234e6`
+- Fork SHA: `224d234e6` (worktrees `item-issuance-mode-be`, `item-issuance-mode-fe`)
+- Base commit: `62606960f`
 - Environment per track (proposed; created in O3 after the start bundle):
   | Owner | Worktree | Dev database (`.env`) | Test database (`.env.test`) | Redis (`.env` / `.env.test`) | Command scope |
   |---|---|---|---|---|---|
@@ -171,3 +171,6 @@ Notes:
 | review-PLAN | r1 | codex:gpt-6-luna (high) | 38f2ff63a | Orca worker ctx_8bf88ed3b2e8 | REVISE, 0 high / 1 medium | `docs/reviews/2026-11-30-item-issuance-mode-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | 305dd9952 | Orca worker ctx_70e8222c0fe8, delta | APPROVED, 0 open | `docs/reviews/2026-11-30-item-issuance-mode-plan-r2.md` |
 | start bundle | – | user | 74cc7c797 | docs + plan approved, mode 1 | 0 | user answer 2026-11-30 |
+| readiness | – | claude:sonnet (Orca 1.4.282, Claude 2.1.326) | 62606960f | smoke: file, bun --version, git status, pg_isready, redis-cli -p 6380 ping, worker_done (ctx_431439a6bee1) | 0 | pass; codex:gpt-6-luna on orca proven by the four review rounds |
+| contract | T4 | claude:sonnet | 62606960f → 224d234e6 | `bun test src/item/issuance/import`; shared gate; `check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (ctx_103de2bb2b75) | 1→0; 0; 0; 0 | RED missing export, GREEN 29 pass; orchestrator rerun 29 pass; `failed_code` default null, DTO `z.input` |
+| hand-off | T6 | claude:claude-opus-5-5 | 224d234e6 | contract SHA to BE and FE; worktrees from the fork SHA | 0 | be: flamboyan_itemmode_be(_test), 6380/14; fe: Vitest only |
