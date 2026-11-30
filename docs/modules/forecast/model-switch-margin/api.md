@@ -36,8 +36,8 @@ MAPE values are percentages with 2 decimals: the values the run compared (BR13).
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-30 | `RequestForecastSettingSchema`: add optional `auto_switch_margin` (number 0–100, 2 decimals, no default; absent keeps the stored value) | no (additive, optional) | pending |
-| 2026-11-30 | `ResponseForecastSettingSchema`: add `auto_switch_margin` (optional in the lock, always filled by the server) | no (additive) | pending |
-| 2026-11-30 | `@erp/shared`: export `FORECAST_AUTO_SWITCH_MARGIN_DEFAULT = 2` (migration default and form display) | no (new) | pending |
-| 2026-11-30 | Settings history snapshot: add optional `auto_switch_margin`; snapshots written before it read as absent | no | pending |
-| 2026-11-30 | New `ResponseRmModelHistorySchema` and `ForecastModelDecisionReason` enum in `@erp/shared` | no (new) | pending |
+| 2026-11-30 | `RequestForecastSettingSchema`: add optional `auto_switch_margin` (number 0–100, 2 decimals, no default; absent keeps the stored value) | no (additive, optional) | [plan](../../../plans/2026-11-30-forecast-model-switch-margin.md) |
+| 2026-11-30 | `ResponseForecastSettingSchema`: add `auto_switch_margin` (optional in the lock, always filled by the server) | no (additive) | [plan](../../../plans/2026-11-30-forecast-model-switch-margin.md) |
+| 2026-11-30 | `@erp/shared`: export `FORECAST_AUTO_SWITCH_MARGIN_DEFAULT = 2` (migration default and form display) | no (new) | [plan](../../../plans/2026-11-30-forecast-model-switch-margin.md) |
+| 2026-11-30 | Settings history snapshot: add optional `auto_switch_margin`; snapshots written before it read as absent | no | [plan](../../../plans/2026-11-30-forecast-model-switch-margin.md) |
+| 2026-11-30 | New `ResponseRmModelHistorySchema` and `ForecastModelDecisionReason` enum in `@erp/shared` | no (new) | [plan](../../../plans/2026-11-30-forecast-model-switch-margin.md) |

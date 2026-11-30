@@ -1,9 +1,9 @@
 # Forecast Model Switch Margin
 
-Status: designed (plan pending; DESIGN review APPROVED r4 at `69eb3eb44`). Docs: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md)
+Status: planned ([plan](../../../plans/2026-11-30-forecast-model-switch-margin.md), approved 2026-11-30). Docs: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/` and `apps/api/src/lib/planning/forecast.engine.ts`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 Base path: `/api/app/forecast`
-Plans: none yet
+Plans: [2026-11-30-forecast-model-switch-margin](../../../plans/2026-11-30-forecast-model-switch-margin.md)
 
 ## Purpose
 

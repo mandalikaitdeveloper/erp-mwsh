@@ -26,7 +26,7 @@ write one subfolder here (`module-documentation` → split rule).
 | RM notes per month: one "Catatan" per RM and month on Master RM, the Recommendation groups, and the Discontinue material view, with a revision history | implemented ([plan](../../plans/2026-11-11-rm-notes.md)) | [`rm-notes/`](rm-notes/README.md) |
 | Sales Analytics: FG issuance per month with MoM, tabs Semua FG and Hampers (legacy port) | implemented ([plan](../../plans/2026-11-16-forecast-sales-analytics.md)) | [`sales-analytics/`](sales-analytics/README.md) |
 | Signatures: sign-off per Recommendation unit (RM group, Prodev Projection, Discontinue month) with the stored signature, approver signature snapshot on each WO, signature blocks on screen and print (also Prodev and candidates) | implemented ([plan](../../plans/2026-11-23-wo-recommendation-signature.md)) | [`wo-signature/`](wo-signature/README.md) |
-| Model switch margin: the Forecast RM run with Auto keeps the previous model unless the margin or the threshold says otherwise (FG Forecast inactive), 6-month MAPE window, model history per RM | discovery | [`model-switch-margin/`](model-switch-margin/README.md) |
+| Model switch margin: the Forecast RM run with Auto keeps the previous model unless the margin or the threshold says otherwise (FG Forecast inactive), 6-month MAPE window, model history per RM | planned ([plan](../../plans/2026-11-30-forecast-model-switch-margin.md)) | [`model-switch-margin/`](model-switch-margin/README.md) |
 
 ## Decisions
 

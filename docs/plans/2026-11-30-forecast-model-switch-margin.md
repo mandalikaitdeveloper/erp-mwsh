@@ -166,8 +166,8 @@ threshold unless a row says otherwise.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Golden fixture approver: `PENDING` (start bundle; N7)
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
+- Golden fixture approver: `kujangga`, 2026-11-30 (start bundle approved G1–G14 as written; N7)
 - Transport: `orca` (Orca 1.4.283; this session is an Orca terminal)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
@@ -201,3 +201,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r1 | codex:gpt-6.1-sol (high, orca) | `0bc326627` | Orca worker `ctx_8e7b5092b640`; clean before and after | REVISE, 4 medium open → fixed in `473bd41d2` | `docs/reviews/2026-11-30-forecast-model-switch-margin-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6.1-sol (high, orca) | `473bd41d2` | Orca worker `ctx_5cb417e0d67c`; clean before and after | REVISE, 1 medium open → fixed in `abea4e4fa` | `docs/reviews/2026-11-30-forecast-model-switch-margin-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6.1-sol (high, orca) | `abea4e4fa` | Orca worker `ctx_5ca3680fbd18`; clean before and after | APPROVED, 0 open | `docs/reviews/2026-11-30-forecast-model-switch-margin-plan-r3.md` |
+| start-bundle | – | user | `3b8654f27` | start bundle: docs + plan + mode + golden G1–G14 | approved; mode 1; golden approver kujangga | this plan → Execution Context |
