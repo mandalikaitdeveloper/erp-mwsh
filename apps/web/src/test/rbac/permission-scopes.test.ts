@@ -163,6 +163,21 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("purchase:po:local:read")).id).toBe("purchase-po-local");
     });
 
+    test("groups the two production recipe keys in their own Produksi scope, not in unknown (BR12)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("production:recipe:"));
+        expect(items.map((item) => item.key).sort()).toEqual(["production:recipe:read", "production:recipe:write"]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({
+            id: "production-recipe",
+            module: "production",
+            label: "Produksi — Resep (BOM)",
+            breadcrumb: ["Produksi", "Resep (BOM)"],
+        });
+        expect(scopes[0]?.items).toHaveLength(2);
+        expect(scopes.some((scope) => scope.id === "unknown")).toBe(false);
+    });
+
     test("covers the static registry without falling back to unknown", () => {
         // sso: and drp: keys come from data with an app (BR19, BR30); until T9 removes them from the registry, leave them out here.
         const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:"));

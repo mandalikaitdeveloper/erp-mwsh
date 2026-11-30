@@ -28,6 +28,8 @@ import {
 // BR13: 20 batches of 50 rows, 1,000 rows at most. The infinite query has no `maxPages`: it would drop the first batch.
 export const RECIPE_MAX_PAGES = 20;
 
+const RECIPE_ROUTE_PATH = "/production/recipe/";
+
 type ListParams = Omit<QueryProductionRecipeDTO, "page" | "take">;
 
 export function useRecipeList(params: ListParams) {
@@ -100,18 +102,14 @@ export function useActionRecipe() {
     return { destroy };
 }
 
-type SearchOption = Parameters<ReturnType<typeof useNavigate>>[0]["search"];
-// The reducer stays route-agnostic until the route file registers /production/recipe. Same cast as shared/hooks.ts.
-const searchReducer = (reducer: (prev: unknown) => unknown): SearchOption => reducer as SearchOption;
-
 // URL state of the list (FD04). `search` follows the URL with a debounce; the page never enters the URL (BR13).
 export function useRecipeTableState(scope: RecipeTableScope) {
-    const navigate = useNavigate();
+    const navigate = useNavigate({ from: RECIPE_ROUTE_PATH });
     const search = RecipePageSearchSchema.parse(useSearch({ strict: false }));
     const query = recipeTableQuery(search, scope);
 
     const patch = useCallback((next: RecipeTablePatch) => {
-        void navigate({ search: searchReducer((prev) => patchRecipeTableSearch(RecipePageSearchSchema.parse(prev), scope, next)) });
+        void navigate({ search: (prev) => patchRecipeTableSearch(RecipePageSearchSchema.parse(prev), scope, next) });
     }, [navigate, scope]);
 
     const searchInput = useDebouncedUrlInput(query.search ?? "", (value) => patch({ search: value || undefined }));
@@ -124,7 +122,7 @@ export function useRecipeTableState(scope: RecipeTableScope) {
     const resetFilters = useCallback(() => patch({ category_id: undefined, size: undefined, status: undefined }), [patch]);
 
     const setTab = useCallback((tab: "recipes" | "missing") => {
-        void navigate({ search: searchReducer((prev) => ({ ...RecipePageSearchSchema.parse(prev), tab })) });
+        void navigate({ search: (prev) => ({ ...RecipePageSearchSchema.parse(prev), tab }) });
     }, [navigate]);
 
     return {

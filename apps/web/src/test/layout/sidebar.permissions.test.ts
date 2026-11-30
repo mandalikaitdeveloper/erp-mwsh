@@ -137,6 +137,7 @@ describe("sidebar permission filtering", () => {
             undefined,
             "Data master",
             "PPIC",
+            "Produksi",
             "Prodev",
             "Purchasing",
             "QC Incoming",
@@ -176,8 +177,8 @@ describe("sidebar permission filtering", () => {
         expect(itemsByUrl(inventory ? [inventory] : [], "/inventory/issuance/rm")).toEqual(issuanceRm);
         const ppic = groupNamed(SIDEBAR_GROUPS, "PPIC");
         expect(itemsOf(ppic ? [ppic] : [], "Forecast").filter(item => item.url === "/forecast")).toHaveLength(1);
-        expect(itemsOf(SIDEBAR_GROUPS, "Forecast FG")[0]?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Sales Analytics", "Resep (BOM)"]);
-        for (const title of ["Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local", "Kertas Tester"]) {
+        expect(itemsOf(SIDEBAR_GROUPS, "Forecast FG")[0]?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Sales Analytics", "Resep (BOM) (Lama)"]);
+        for (const title of ["Forecast Others", "Resep (BOM) (Lama)", "Master RM", "FFO", "FP Import", "FP Local", "Kertas Tester"]) {
             expect(itemsOf(ppic ? [ppic] : [], title)).toHaveLength(1);
         }
     });
@@ -248,13 +249,29 @@ describe("sidebar permission filtering", () => {
         const forecast = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
         expect(forecast.some((group) => group.label === "PPIC")).toBe(true);
         expect(forecast.some((group) => group.label === "Inventory")).toBe(false);
-        expect(itemsOf(forecast, "Resep (BOM)")).toHaveLength(0);
+        expect(itemsOf(forecast, "Resep (BOM) (Lama)")).toHaveLength(0);
         expect(itemsOf(forecast, "Forecast RM")).toHaveLength(0);
         for (const perms of [[], [PERMISSIONS.inventory.fgRead], [PERMISSIONS.inventory.rmRead]]) {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms));
             expect(groups.some((group) => group.label === "Inventory" || group.label === "PPIC")).toBe(false);
             expect(groups.every((group) => group.items.length > 0)).toBe(true);
         }
+    });
+
+    it("places the group Produksi after PPIC with Resep (BOM) only for production:recipe:read (BR25, AC40)", () => {
+        const labels = SIDEBAR_GROUPS.map((group) => group.label);
+        expect(labels[labels.indexOf("PPIC") + 1]).toBe("Produksi");
+        const produksi = groupNamed(SIDEBAR_GROUPS, "Produksi");
+        expect(produksi?.items).toEqual([
+            expect.objectContaining({ title: "Resep (BOM)", url: "/production/recipe", perm: PERMISSIONS.production.recipeRead }),
+        ]);
+        const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead]));
+        expect(groupNamed(reader, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
+        const both = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.production.recipeRead, PERMISSIONS.forecastRecipe.read]));
+        expect(groupNamed(both, "Produksi")?.items.map((item) => item.title)).toEqual(["Resep (BOM)"]);
+        expect(itemsOf(both, "Resep (BOM) (Lama)")).toHaveLength(1);
+        const noRecipe = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
+        expect(noRecipe.some((group) => group.label === "Produksi")).toBe(false);
     });
 
     it("shows the Prodev group only with prodev:read, with the menu search keywords (AC21)", () => {
