@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
 
 // Service tests of the adjust posting (docs/modules/warehouse/item-stock/api.md → Adjust body, BR2–BR5, BR9, BR14,
@@ -275,6 +276,17 @@ describe("item stock adjust: refused targets (AB15 service part)", () => {
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
 
         expect(await adjustMovements(itemId)).toHaveLength(0);
+    });
+
+    test("the system Dalam Perjalanan Warehouse is refused with STOCK_LOCATION_INVALID and writes no balance or movement", async () => {
+        const transit = await ensureSystemWarehouse();
+        const itemId = await freshItem("RM");
+
+        await expect(adjust("RM", input(itemId, { location_slug: transit.slug }), actor))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+
+        expect(await prisma.itemStockMovement.count({ where: { item_id: itemId } })).toBe(0);
+        expect(await prisma.itemStockBalance.count({ where: { item_id: itemId } })).toBe(0);
     });
 
     test("a Warehouse slug that does not exist is refused with STOCK_LOCATION_NOT_FOUND", async () => {
