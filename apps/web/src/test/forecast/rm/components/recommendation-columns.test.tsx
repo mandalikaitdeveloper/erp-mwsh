@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
 
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
@@ -463,4 +470,36 @@ test("shows the Recommendation model only for an RM engine source", () => {
     expect(screen.getAllByText("Model · Holt-Winters")).toHaveLength(1);
     rerender(<Table modelSource="FG_BOM" />);
     expect(screen.queryByText("Model · Holt-Winters")).toBeNull();
+});
+
+const T2_STATEMENTS = [
+    "Kontribusi resep",
+    "FG Forecast aktif",
+    "FG selain FG Others",
+    "tidak dihitung sebagai anggota grup anchor",
+    "Base M1 dikali jumlah % Safety sistem dan % Safety manual",
+    "minimal 0",
+    "pada bulan pertama run",
+    "Tanpa baris Safety Stock FC, bagian ini 0",
+    "Final M1 FG dikurangi bagian itu",
+    "dibulatkan ke unit FG, menjadi safety FG",
+    "Pada bulan lain, safety FG memakai Safety Stock FC bulan itu",
+    "Kasus lain memakai aturan yang sudah ada",
+    "sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok",
+];
+
+test("AC13 T2: the Recommendation Safety Stock hint opens by keyboard and states the Model rule", async () => {
+    permission.adjust = true;
+    render(<Table />);
+    const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock" });
+    await act(async () => { trigger.focus(); });
+    expect(document.activeElement).toBe(trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    const text = tooltip.textContent ?? "";
+    expect(within(tooltip).getByText("FG Forecast aktif: Kontribusi resep = Σ (safety FG × resep BOM)")).toBeTruthy();
+    for (const statement of T2_STATEMENTS) expect(text).toContain(statement);
+    expect(text).toContain("Nilai berasal dari backend.");
+    expect(text).not.toContain("tidak ditambahkan lagi");
+    expect(text).not.toContain("tidak menambahkannya lagi");
+    await act(async () => { trigger.blur(); });
 });

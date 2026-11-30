@@ -1,11 +1,18 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { describe, expect, it, vi } from "vitest";
 import { SkuCell, getForecastColumns } from "@/features/forecast/components/columns";
 import { getForecastOthersColumns } from "@/features/forecast/others/components/columns";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 
@@ -394,5 +401,37 @@ describe("archived Forecast controls", () => {
         const options = { readOnly: true, periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() };
         expect(getForecastColumns(options).some((column) => column.id === "actions")).toBe(false);
         expect(getForecastOthersColumns({ ...options, onEditBase: vi.fn(), salesHistoryView: 3 }).some((column) => column.id === "actions")).toBe(false);
+    });
+});
+
+const T3_STATEMENTS = [
+    "FG selain FG Others",
+    "tidak dihitung sebagai anggota grup anchor",
+    "Base M1 dikali jumlah % Safety sistem dan % Safety manual",
+    "minimal 0",
+    "pada bulan pertama run",
+    "Tanpa baris Safety Stock FC, bagian ini 0",
+    "Final M1 FG dikurangi bagian itu",
+    "dibulatkan ke unit FG, menjadi safety FG",
+    "Angkanya bisa berbeda dari kolom ini",
+    "Pada bulan lain, Forecast RM memakai angka kolom ini",
+    "Kasus lain memakai aturan yang sudah ada",
+    "FG Model tidak mendapat Safety Stock Toko dan Gudang",
+];
+
+describe("AC13 T3: Safety Stock FC (Model) hint", () => {
+    it("opens by keyboard and states the Model rule without the old claims", async () => {
+        render(<TestTable fgForecastActive showPercentages={false} />);
+        const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock FC (Model)" });
+        await act(async () => { trigger.focus(); });
+        expect(document.activeElement).toBe(trigger);
+        const text = (await screen.findByRole("tooltip")).textContent ?? "";
+        expect(text).toContain("Nilai disimpan saat run. Saat FG Forecast aktif, Forecast RM menghitung bagian safety M1");
+        for (const statement of T3_STATEMENTS) expect(text).toContain(statement);
+        // The sentences before the replaced ones stay.
+        expect(text).toContain("Model tidak memakai Window Safety Stock. % Safety manual tidak mengubah angka ini.");
+        expect(text).not.toContain("tidak ditambahkan lagi");
+        expect(text).not.toContain("tidak menambahkannya lagi");
+        await act(async () => { trigger.blur(); });
     });
 });

@@ -56,7 +56,7 @@ export function recipeBomColumns(period: QueryFGRecipeBOMDTO): ColumnDef<Respons
         const source = calculation?.eligible ? calculation.safety_source : undefined;
         return <div className="flex flex-col items-center gap-1 text-center">
           <span className="inline-flex rounded-md border border-info/25 bg-info/10 px-3 py-1 text-xs font-bold tabular-nums text-info"><BomAmount amount={calculation?.[field]} missingLabel={!calculation ? "Perhitungan belum tersedia" : !calculation.eligible ? "FG tidak memenuhi syarat" : "Belum ada Safety Stock"} /></span>
-          {source && <span className="whitespace-nowrap text-[9px] leading-3 text-muted-foreground">{bomSafetySourceLabel(source, calculation?.safety_window_months)}</span>}
+          {source && <span className="whitespace-normal text-[9px] leading-3 text-muted-foreground">{bomSafetySourceLabel(source, calculation?.safety_window_months)}</span>}
         </div>;
       },
     } satisfies ColumnDef<ResponseFGRecipeDTO>)),

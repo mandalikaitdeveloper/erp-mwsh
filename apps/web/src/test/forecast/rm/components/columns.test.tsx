@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getPlanningColumns } from "@/features/forecast/rm/components/planning-columns";
 import { getForecastRmColumns } from "@/features/forecast/rm/components/columns";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
 
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
@@ -379,4 +386,34 @@ test("regular RM displays one Safety Stock; the outlet and total columns are gon
     for (const value of ["7", "27", "8", "11"]) expect(screen.queryByText(value)).toBeNull();
     expect(screen.queryByText("SS Outlet")).toBeNull();
     expect(screen.queryByText("Total Safety Stock")).toBeNull();
+});
+
+const T1_STATEMENTS = [
+    "Kontribusi resep",
+    "FG Forecast aktif",
+    "FG selain FG Others",
+    "tidak dihitung sebagai anggota grup anchor",
+    "Base M1 dikali jumlah % Safety sistem dan % Safety manual",
+    "minimal 0",
+    "pada bulan pertama run",
+    "Tanpa baris Safety Stock FC, bagian ini 0",
+    "Final M1 FG dikurangi bagian itu",
+    "dibulatkan ke unit FG, menjadi safety FG",
+    "Pada bulan lain, safety FG memakai Safety Stock FC bulan itu",
+    "Kasus lain memakai aturan yang sudah ada",
+    "sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok",
+];
+
+test("AC13 T1: the Master RM Safety Stock hint opens by keyboard and states the Model rule", async () => {
+    render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive /></QueryClientProvider>);
+    const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock" });
+    await act(async () => { trigger.focus(); });
+    expect(document.activeElement).toBe(trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    const text = tooltip.textContent ?? "";
+    expect(within(tooltip).getByText("Kontribusi resep = Σ (safety FG × resep BOM)")).toBeTruthy();
+    for (const statement of T1_STATEMENTS) expect(text).toContain(statement);
+    expect(text).not.toContain("tidak ditambahkan lagi");
+    expect(text).not.toContain("tidak menambahkannya lagi");
+    await act(async () => { trigger.blur(); });
 });
