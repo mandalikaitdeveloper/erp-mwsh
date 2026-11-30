@@ -321,7 +321,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "For create and edit that is not a wizard (DS-F05), use a side panel (Sheet, from the right) for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page. A Dialog is for decisions and confirmations, not for create or edit forms (ERP, user decision 2026-11-28)."
+      "message": "For create and edit that is not a wizard (DS-F05), use a side panel (Sheet, from the right) for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page. A Dialog is for decisions and confirmations, not for create or edit forms (ERP, user decision 2026-11-28). A side panel may also hold one fixed list of quantity fields with no add or remove, such as one quantity per channel (ERP, user decision 2026-11-30)."
     },
     {
       "id": "DS-F05",
@@ -345,7 +345,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Apply a filter change at once. Keep search, filters, tab, and sort in the URL; the paged mode also keeps page and take there (FD04). Show reset only while a filter is active."
+      "message": "Apply a filter change at once. Keep search, filters, tab, and sort in the URL; the paged mode also keeps page and take there (FD04). Show reset only while a filter is active. A list may group its filters in a filter dialog behind one Filter button with the active count; the dialog applies its draft on Terapkan, and the search box stays live (ERP, user decision 2026-11-30)."
     },
     {
       "id": "DS-G02",
@@ -449,7 +449,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Put actions for selected rows next to the selection count. Group reload, column settings, export, and overflow on the right of the active list, in that order. Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares the toolbar with other actions. Label both export scopes when available. Place row actions in the row."
+      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Put actions for selected rows next to the selection count. Group reload, column settings, export, and overflow on the right of the active list, in that order. Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares the toolbar with other actions. Show CSV and Print PDF as direct buttons for all filtered rows; with selected rows, put the bulk actions and CSV Terpilih and Print PDF Terpilih in one selection menu; Lainnya holds the other data actions. Reports use the visible table columns; a CSV that must import again keeps its required import columns (ERP, user decision 2026-11-30). Place row actions in the row."
     },
     {
       "id": "DS-B03",

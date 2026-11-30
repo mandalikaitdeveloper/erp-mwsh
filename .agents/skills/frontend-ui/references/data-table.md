@@ -81,8 +81,10 @@ Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these part
 ## Table toolbar
 
 Follow DS-B02 and DS-B04. Use `renderToolbar(columnSettings)` to compose a toolbar in the feature.
-Put selection actions beside the selected count. Place the supplied settings control before export
-in the table tools group. Keep the result count and the selected count separate.
+Put selection actions beside the selected count, in one selection menu with "CSV Terpilih" and
+"Print PDF Terpilih" (DS-B02). Place the supplied settings control before the "CSV" and "Print PDF"
+buttons in the table tools group. Keep the result count and the selected count separate. Build the
+report columns from `DataTable` `onVisibleColumnIdsChange`, as `features/forecast/components/index.tsx`.
 Omit `renderToolbar` when the default settings row meets the screen's needs.
 
 ## Trash views

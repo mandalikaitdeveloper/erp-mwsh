@@ -11,6 +11,9 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 - Preset a value that makes sense, most of all for a required filter and a date range.
 - Use the simplest control that fits. Use a date range picker for a time filter.
 - Apply a filter change at once. Do not add an "apply" button to a normal list.
+- **ERP:** a list with many filters may group them in a filter dialog behind one "Filter" button
+  with the active count. The dialog applies its draft on "Terapkan"; the search box stays live
+  in the row (DS-G01). Example: `features/forecast/components/forecast-filter-dialog.tsx`.
 - Clear the row selection when the search, a filter, or the sort changes.
 - Do not repeat a filter in the table toolbar when the filter row has it.
 - Remove a filter from the row when a tab or a view switch already applies it.
@@ -51,8 +54,9 @@ Follow [Trash views](#trash-views) for deleted records (DS-B06).
 - When space runs out, move secondary actions from the right into a menu named "Lainnya".
 - Keep available main, create, add, and delete actions visible. Use a neutral variant if the page already has a primary action.
 - **ERP:** A selection-dependent action may appear when the user selects rows. Keep it in the same toolbar.
-- Use one export menu when both scopes are available. Label its groups "Baris Terpilih" and "Semua Hasil Filter".
-- Show "Baris Terpilih" only with an active selection. Keep CSV and print or PDF under the scope they use.
+- **ERP:** show "CSV" and "Print PDF" as direct buttons for all filtered rows (DS-B02).
+- **ERP:** with selected rows, put the bulk actions and "CSV Terpilih" and "Print PDF Terpilih" in one
+  selection menu beside the count. Put other data actions (import, sync) in "Lainnya".
 
 ## Trash views
 
@@ -159,6 +163,7 @@ A table has four distinct empty cases. Each needs its own text (`ux-writing.md` 
 ## Export
 
 - Export the visible columns in the same order, with the same filter and sort (`export-csv`).
+  **ERP:** a CSV that must import again also keeps its required import columns. No column picker.
 - Use `SplitMenuButton` when a report can run directly and also offers a column picker.
 - **ERP:** a CSV export keeps tokens and raw numbers, so the file can be imported again
   (`export-csv`). Display text belongs in a print report (`print-report`).

@@ -567,7 +567,9 @@ screen that differs is a Known Deviation.
   group, and no line items or sub-objects. Otherwise use an object page. A
   `Dialog` is for decisions and confirmations, not for create or edit forms.
   **ERP** (user decision 2026-11-28): this replaces the Fiori dialog for small
-  create and edit forms.
+  create and edit forms. **ERP** (user decision 2026-11-30): a side panel may
+  also hold one fixed list of quantity fields with no add or remove, such as one
+  quantity per channel (item issuance "Catat").
 - **DS-F05** A wizard MUST have 3 to 8 steps and end with a read-only summary.
   The user submits only from the summary. A wizard that belongs to the list
   that opens it runs in a side panel (`Sheet`); a stand-alone wizard is a page.
@@ -579,7 +581,11 @@ screen that differs is a Known Deviation.
 
 - **DS-G01** A filter change MUST apply at once. Search, filters, tab, and
   sort live in the URL; the `paged` mode also keeps `page` and `take` there
-  (FD04). The reset action shows only while a filter is active.
+  (FD04). The reset action shows only while a filter is active. **ERP** (user
+  decision 2026-11-30): a list may group its filters in a filter dialog behind
+  one "Filter" button with the active count. The dialog edits a draft and
+  applies it on "Terapkan"; "Reset Semua" and "Batal" sit beside it. The search
+  box stays in the filter row and applies at once.
 - **DS-G02** The identifier MUST be the first data column, in bold, after the
   selection column when the table has one. The user cannot hide it.
 - **DS-G03** Text, codes, and status MUST align left. Numbers and amounts align
@@ -638,7 +644,12 @@ screen that differs is a Known Deviation.
   export, and overflow on the right of the active list, in that order.
   Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares
   the toolbar with other actions.
-  Label the selected and filtered scopes when both export scopes are available.
+  **ERP** (user decision 2026-11-30): "CSV" and "Print PDF" are direct buttons
+  in that export place and report all filtered rows. With selected rows, one
+  selection menu beside the count holds the bulk actions and "CSV Terpilih" and
+  "Print PDF Terpilih". "Lainnya" holds the other data actions (import, sync).
+  A report uses the visible table columns, in table order; a CSV that must
+  import again also keeps its required import columns.
   Row actions sit in the row.
 - **DS-B03** A semantic button variant (`success`, `destructive`, `warning`)
   MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
