@@ -2,7 +2,7 @@
 
 Skill: frontend-security-review
 Scope: apps/web (diff `63ba60560..b1c027b97`: features/forecast/rm, features/forecast/settings, features/forecast/model-label.ts, and their tests)
-Outcome: checkpoint. This launch fixes nothing. Each finding below has a proposed fix for the continuation launch.
+Outcome: final. The checkpoint launch fixed nothing; the continuation launch applied the accepted fix (F1).
 
 ## Result
 
@@ -15,11 +15,11 @@ Findings:
 1. **F1 · Low · FD05 (verify-greps `[6d]`) · deprecated TanStack Query method in a test.** `apps/web/src/test/forecast/rm/rm.queries.test.ts:147` calls `qc.fetchQuery(forecastRmQueries.modelHistory("kain-katun"))`. Six sibling calls in the same file (lines 44, 61, 164, 177, 210, 220) use the same method; they predate this branch and are not in the diff. Risk: none for security. The grep gate counts it as a finding on an added line. Proposed fix: use `qc.query(...)` for the new line, as the FD05 rule text says. Check that the installed `@tanstack/react-query` version has `query` before the change. Do not touch the six older lines.
 2. **F2 · Low · FS02/FS09 hygiene · per-account cache not cleared.** The key `["forecast-rm", "model-history", rm_slug]` (`rm.queries.ts:21`) lives under `["forecast-rm"]`. `removePersonalCaches` (`apps/web/src/features/auth/auth.cross-tab.ts:26-35`) does not remove `["forecast-rm"]`. On a shared browser, account B can see the model history of account A for a moment before the refetch returns. Same gap for every existing `forecast-rm` key; it predates this branch [Kemungkinan Besar]. The data needs `forecast:rm:read`, and the backend refuses the refetch without it. Proposed fix: out of scope for this track. Record it as a follow-up chore: remove `["forecast-rm"]` in `removePersonalCaches`, with a test in `src/test/auth/remove-personal-caches.test.ts`.
 
-Remediation:
-- F1: proposed in the continuation launch (one line in the test file). Pending orchestrator disposition.
-- F2: proposed as a follow-up outside this track. Pending orchestrator disposition.
+Dispositions (orchestrator):
+- F1: ACCEPTED and fixed in commit `a1f5a1912`. Line 147 now uses `qc.query(...)`; the assertion is unchanged. `@tanstack/query-core` 5.104.0 has `query`, and `settings.queries.test.ts` uses it. The six older `fetchQuery` lines were not touched.
+- F2: REJECTED for this change. The gap exists before this branch (`git diff 63ba60560..HEAD` does not touch `removePersonalCaches`). Follow-up chore: remove `["forecast-rm"]` in `removePersonalCaches`, with a test in `src/test/auth/remove-personal-caches.test.ts`.
 
-Re-review: pending. The continuation launch applies the accepted fixes, reruns the commands below, and sets the status.
+Re-review: `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` after the fix: exit 0, "no hit (6a-6i, 785 added line(s))". The gate, `test:ui src/test/forecast`, and `check:parity` also pass (see Re-run commands).
 
 ## Checked, no issue
 
@@ -47,4 +47,11 @@ Re-review: pending. The continuation launch applies the accepted fixes, reruns t
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 1. One hit: F1.
 - `bun run check:parity`: exit 0. 0 error, 0 warn.
 
-Status: OPEN
+## Re-run commands (continuation launch)
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0. Logic suite 461 files, 4119 tests passed.
+- `bun run --cwd apps/web test:ui src/test/forecast`: exit 0. 71 files, 729 tests passed.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0. No hit.
+- `bun run check:parity`: exit 0. 0 error, 0 warn.
+
+Status: PASS
