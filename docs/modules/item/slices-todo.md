@@ -220,11 +220,17 @@ Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, 
 - [ ] The current recipe and all its readers stay unchanged: forecast, forecast RM, forecast discontinue, inventory FG, inventory shared, prodev projection, recommendation, and work order.
 - [ ] Non-goal: change only the route of `forecast/recipe` to items. The FKs point to `finish_goods` and `raw_materials`, and 19 non-test files in 5 modules read them.
 - [ ] Out of scope: item stock, RM Recommendation on items (S3b), PO and QC on items (S4).
-- [ ] Open at discovery: component types (FG items as components, the 77 own-item pair lines, the 5 `KEM-GIF` lines), import header names, item delete and retention with recipes, `NEW_LAUNCHING` FG items, a recipe step in the item FG Builder.
+- [ ] Components (user, 2026-11-30): an RM item, or an FG item with "Rencanakan Pembelian" on (a bought FG item plays the RM role). The old pair line (FG X holds RM X) is skipped with a warning on import.
+- [ ] Import headers `FG SKU` and `RM SKU`. Item Trash, permanent delete, and retention skip items that have a recipe or are components. `NEW_LAUNCHING` FG items stay hidden until Prodev moves (S9).
+- [ ] The recipe screen shows the sales history (item issuance, 4 months) only. Forecast, safety stock, and stock columns wait for S8 and S7.
+- [ ] The item FG Builder gets a "Resep" step. FG item, recipe, and new RM items save together.
+- [ ] Open at discovery (round 2): collision guard for the own-item skip, a bought FG with a recipe, the setting turned off under a recipe, the history columns, the builder step details.
 
 ### S3b — RM Recommendation reads items (migrate)
 
 Was S3 until 2026-11-30. Needs S3a (item recipe) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.
+
+Note from S3a (user, 2026-11-30): a bought FG item ("Rencanakan Pembelian" on) needs no recipe line for itself. Its demand goes directly to RM Recommendation. This replaces the 1:1 pair line. D8 (section 8, not edited here) decides the usage source. An FG item with the setting on can also be a component in the recipe of another FG item, in the RM role.
 
 The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
 
