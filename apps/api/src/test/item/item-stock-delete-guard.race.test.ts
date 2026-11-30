@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../config/prisma.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../lib/item-stock-ledger.js";
@@ -46,7 +46,7 @@ async function cleanup(): Promise<void> {
     await cleanupItemStock(P);
 }
 
-beforeAll(async () => {
+beforeEach(async () => {
     await cleanup();
     await newWarehouse({ slug: WAREHOUSE, name: "IDR Gudang", types: ["RAW_MATERIAL"] });
 });
@@ -61,8 +61,11 @@ describe("item stock delete guard: held-lock race, Clean Trash against a posting
         });
 
         const posting = settle(adjustIn(item));
-        await waitForLockWaiters(1);
-        await batch.release();
+        try {
+            await waitForLockWaiters(1);
+        } finally {
+            await batch.release();
+        }
         const outcome = await posting;
 
         expect(outcome.ok).toBe(false);
@@ -82,8 +85,11 @@ describe("item stock delete guard: held-lock race, Clean Trash against a posting
         });
 
         const posting = settle(adjustIn(item));
-        await waitForLockWaiters(1);
-        await hold.release();
+        try {
+            await waitForLockWaiters(1);
+        } finally {
+            await hold.release();
+        }
         const outcome = await posting;
 
         expect(batch).toMatchObject({ count: 0, skus: [] });
@@ -110,11 +116,14 @@ describe("item stock delete guard: held-lock race, Clean Trash against a posting
         });
 
         const trash = settle(trashItemRow("RM", item, ACTOR));
-        await waitForLockWaiters(1);
-        await posting.release();
+        try {
+            await waitForLockWaiters(1);
+        } finally {
+            await posting.release();
+        }
 
         expect((await trash).ok).toBe(true);
-        expect(await cleanItemTrash("RM")).toMatchObject({ count: 0, skus: [] });
+        expect(await cleanItemTrash("RM")).toMatchObject({ count: 0, skipped: 1, skus: [], skips: { stock: 1 } });
         expect(await prisma.item.count({ where: { id: item } })).toBe(1);
         const balance = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: item } });
         expect(Number(balance.qty)).toBe(4);

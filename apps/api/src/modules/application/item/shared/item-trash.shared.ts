@@ -158,7 +158,7 @@ export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promis
 
 export type CleanTrashResult = { count: number; skipped: number; skus: string[]; skips: CleanTrashSkips };
 
-// N6, D14, F2 (BR26): lock every Trash row of the type in id order first. Then read the three reasons in a new
+// N6, D14, F2 (BR26): lock every Trash row of the type in id order first. Then read the four reasons in a new
 // statement: a statement sees only the commits made before it starts, so a save that commits during the wait is
 // seen. A protected row is counted in `skips` (once, under its first reason), never refused with a 409.
 // The rows that are not protected are deleted in one statement (its RETURNING gives `count` and the SKUs).
