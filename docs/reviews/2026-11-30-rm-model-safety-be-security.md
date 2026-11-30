@@ -2,7 +2,7 @@ Skill: backend-security-review
 Scope: apps/api (forecast BOM projection `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`; Forecast RM list and detail read `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`; tests and the golden set under `apps/api/src/test/`) and packages/shared (comment only: `packages/shared/src/forecast/recipe/recipe.schema.ts:58-60`). Track fork `cc963c0da`, reviewed range `cc963c0da..dc29a14f3`. Scan base `248b98294`.
 Findings: SEC-1 (Low, S22, API4, A10): a recipe line with a large quantity makes every Forecast RM read that holds its RM answer an unattributed 400 (`rm-forecast.read.shared.ts:680`, `:854`). Disposition: accepted as a recorded risk by BR11 (user decision Q15, AB5); no code change in this track. No High or Medium finding.
 Remediation: none needed in this track. SEC-1 is a recorded risk. Its optional follow-up is a separate change and needs a user decision.
-Re-review: pending. The `check:security` output of the evidence commit goes here in the next commit.
+Re-review: `security-quality: PASS (44 changed files, 1 security scope(s))` (exit 0, `bun run check:security -- --base 248b98294 --head HEAD` on `30c54e2bc`, the evidence commit; 0 findings, 0 evidence errors). No fix in this launch, so nothing else was re-checked.
 Status: PASS
 
 # Security Review — rm-model-safety, backend track (T10 checkpoint)
