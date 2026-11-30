@@ -6,6 +6,7 @@ import {
     type QueryItemStockDTO,
     type QueryItemStockSummaryDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { parseSearchFieldByField } from "@/lib/search-params";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { ItemStockType } from "../stock.service";
 
@@ -27,33 +28,9 @@ const UNSET_ITEM_STOCK_KEYS = Object.fromEntries(Object.keys(ItemStockRouteSearc
 // Text fields that may hold digits only: the router reads a number-like value (`30`) as a number.
 const TEXT_KEYS = ["search", "location_slug"] as const;
 
-function withTextValues(raw: Record<string, unknown>): Record<string, unknown> {
-    const next = { ...raw };
-    for (const key of TEXT_KEYS) {
-        if (typeof next[key] === "number") next[key] = String(next[key]);
-    }
-    return next;
-}
-
-// A field that fails is removed, so the schema default applies to it and its valid siblings stay (FD04).
-function parseFieldByField(raw: Record<string, unknown>): ItemStockSearch {
-    const known = Object.keys(ItemStockRouteSearchSchema.shape);
-    let candidate = Object.fromEntries(Object.entries(withTextValues(raw)).filter(([key]) => known.includes(key)));
-    for (;;) {
-        const parsed = ItemStockRouteSearchSchema.safeParse(candidate);
-        if (parsed.success) return parsed.data;
-        const invalid = parsed.error.issues.flatMap((issue) => {
-            const key = issue.path[0];
-            return typeof key === "string" && key in candidate ? [key] : [];
-        });
-        if (invalid.length === 0) return ItemStockRouteSearchSchema.parse({});
-        candidate = Object.fromEntries(Object.entries(candidate).filter(([key]) => !invalid.includes(key)));
-    }
-}
-
 /** The `validateSearch` of the item stock routes. Each field falls back to its default when invalid; unknown keys are dropped. */
 export function validateItemStockSearch(raw: Record<string, unknown>): ItemStockSearch {
-    return { ...UNSET_ITEM_STOCK_KEYS, ...parseFieldByField(raw) };
+    return { ...UNSET_ITEM_STOCK_KEYS, ...parseSearchFieldByField(ItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
 
 const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
