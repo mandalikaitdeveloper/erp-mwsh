@@ -7,6 +7,7 @@ import { getAllPermissions } from "../../../../lib/permissions.js";
 import { GENDER } from "@prisma/client";
 import { ResponseFGIssuanceSchema, ResponseFGIssuanceRekapSchema } from "../../../../modules/application/inventory/issuance/fg/issuance.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
+import { restoreForecastSetting, snapshotForecastSetting } from "../../../forecast/rm/forecast-setting.snapshot.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 
@@ -340,6 +341,7 @@ describe("FG Issuance routes", () => {
 
     test("PUT / saves an FG with is_others = true in either mode (AC16)", async () => {
         await prisma.finishGood.update({ where: { id: fgId }, data: { is_others: true } });
+        const settingBefore = await snapshotForecastSetting();
         try {
             for (const active of [false, true]) {
                 await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: active } });
@@ -357,7 +359,7 @@ describe("FG Issuance routes", () => {
             }
         } finally {
             await prisma.finishGood.update({ where: { id: fgId }, data: { is_others: false } });
-            await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: true } });
+            await restoreForecastSetting(settingBefore);
         }
     });
 });

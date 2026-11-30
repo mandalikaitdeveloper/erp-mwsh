@@ -13,17 +13,25 @@ export type RmUsageParts = { rm_issuance: number; bom_usage: number };
 export const rmUsageTotal = (parts: RmUsageParts | undefined): number =>
     parts ? parts.rm_issuance + parts.bom_usage : 0;
 
-// One usage source for every RM (BR8, BR11). BOM usage always applies. RM Issuance applies only
-// while FG Forecast is inactive; the caller passes the mode it read once for the whole request.
+// Which usage parts an RM reads (BR8, BR11). BOM_ONLY: FG Forecast is active. RM_ISSUANCE_AND_BOM:
+// FG Forecast is inactive. BOM usage always applies; RM Issuance applies only in the second case.
+export type RmUsageSource = "BOM_ONLY" | "RM_ISSUANCE_AND_BOM";
+
+// Maps the FG Forecast mode, read once per request, to its usage source.
+export const rmUsageSourceOf = (fgForecastActive: boolean): RmUsageSource =>
+    fgForecastActive ? "BOM_ONLY" : "RM_ISSUANCE_AND_BOM";
+
+// One usage source for every RM (BR8, BR11). The caller passes the source it derived from the mode it read
+// once for the whole request.
 export const resolveRmUsageMap = async (
     db: RmUsageDb,
     rmIds: string[],
     periods: ForecastRmPeriod[],
-    fgForecastActive: boolean,
+    source: RmUsageSource,
 ): Promise<Map<string, RmUsageParts>> => {
     const [bomMap, issuanceMap] = await Promise.all([
         fetchBomSalesMap(db, rmIds, periods),
-        fgForecastActive ? new Map<string, number>() : fetchDirectIssuanceMap(db, rmIds, periods),
+        source === "BOM_ONLY" ? new Map<string, number>() : fetchDirectIssuanceMap(db, rmIds, periods),
     ]);
     const result = new Map<string, RmUsageParts>();
     for (const rmId of rmIds) {

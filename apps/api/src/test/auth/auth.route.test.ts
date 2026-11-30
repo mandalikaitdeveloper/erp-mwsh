@@ -1,7 +1,8 @@
-import { describe, test, expect } from 'bun:test';
+import { afterAll, beforeAll, describe, test, expect } from 'bun:test';
 import app from '../../app.js';
 import prisma from '../../config/prisma.js';
 import { hashPassword } from '../../lib/password.js';
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from '../forecast/rm/forecast-setting.snapshot.js';
 
 const BASE = '/api/auth';
 const PASSWORD = 'Password1!';
@@ -192,6 +193,15 @@ describe('GET /api/auth/me', () => {
 
 // ── GET /me: rm_issuance_enabled (BR5, AB4) ───────────────────────────
 describe('GET /api/auth/me — rm_issuance_enabled', () => {
+  // T06: the settings singleton outlives this file. Restore the row saved before the describe.
+  let settingBefore: ForecastSettingSnapshot | undefined;
+  beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+  });
+  afterAll(async () => {
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+  });
+
   async function setFgForecastActive(active: boolean) {
     await prisma.forecastSetting.upsert({
       where: { id: 1 },

@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as rmIssuanceService from "../../../../modules/application/inventory/issuance/rm/issuance.service.js";
 import { RMIssuanceQtySchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import type { RequestRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { hold, lockWaiters, period, setFgForecastActive, waitUntil } from "./rm-issuance.fixture.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 
 const ACTOR = "test@rm-issuance.local";
 const RM_PREFIX = "ri-svc-rm-";
@@ -51,6 +52,12 @@ async function cleanup() {
 
 beforeEach(cleanup);
 // Default for this file: FG Forecast inactive, so RM Issuance accepts writes.
+// T06: the settings singleton outlives this file. Save it before the tests and restore it after them.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
+beforeAll(async () => { forecastSettingBefore = await snapshotForecastSetting(); });
+afterAll(async () => {
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+});
 beforeEach(async () => { await setFgForecastActive(false); });
 afterEach(cleanup);
 afterEach(async () => { await setFgForecastActive(true); });
@@ -582,5 +589,23 @@ describe("rmIssuanceService held-lock races (BR3, BR2)", () => {
         }
         expect(await save).toMatchObject({ statusCode: 409 });
         expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
+    });
+
+    // BE-SEC-03: the RM read of lock() happens before its transaction. A soft delete that commits in between must
+    // answer 404 and change no row. The lock takes the RM row FOR SHARE, so it waits on the uncommitted delete.
+    test("a lock whose RM is soft deleted after the lock read answers 404 and changes no row (BE-SEC-03)", async () => {
+        const rm = await createEligibleRM("LockDelete", { is_others: false });
+        const ch = await createChannel("LockDelete");
+        const cur = period(0);
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        const holder = await hold((tx) => tx.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } }));
+        const locking = rmIssuanceService.lock({ rm_slug: rm.slug, ...cur, action: "lock" }, ACTOR).then(() => null, (error: unknown) => error);
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1).catch(() => undefined);
+        } finally {
+            await holder.release();
+        }
+        expect(await locking).toMatchObject({ statusCode: 404, code: "RM_NOT_FOUND" });
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id, locked_at: { not: null } } })).toBe(0);
     });
 });
