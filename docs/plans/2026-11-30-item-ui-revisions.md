@@ -86,7 +86,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
 - Transport: `cli` for workers (`claude -p` per `orchestrator/references/transports.md`; this session has no `ORCA_TERMINAL_HANDLE`); reviewers on the `cli` row `codex exec -s read-only` (L343)
 - Orchestrator: this session, `claude:opus-5-5`
 - Doc author: orchestrator (SA and ARC docs)
@@ -110,7 +110,7 @@ Notes (only decisions a skill template cannot show):
 
 - Milestone: #51
 - Phase issues: SA #576 (closed at the SA hand-off), ARC #577, BE #578, FE #579, QA #580
-- Issues: `PENDING` (track issues after the approval)
+- Issues: contract #581, be #582, fe #583, docs #584
 - Branch cleanup: ask after merge (repo auto-delete is off; memory note)
 
 ## Ledger

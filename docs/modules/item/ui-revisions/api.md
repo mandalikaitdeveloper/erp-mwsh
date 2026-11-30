@@ -1,6 +1,6 @@
 # Item UI revisions — API
 
-Delta on the item API ([../api.md](../api.md)) and the item issuance API ([../issuance/api.md](../issuance/api.md)). Status of every row: planned. Every endpoint this file does not name keeps its contract.
+Delta on the item API ([../api.md](../api.md)) and the item issuance API ([../issuance/api.md](../issuance/api.md)). Status of every row: planned ([plan](../../../plans/2026-11-30-item-ui-revisions.md)). Every endpoint this file does not name keeps its contract.
 
 ## Contract changes (`packages/shared/src/item/`)
 

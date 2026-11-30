@@ -1,6 +1,6 @@
 # Item UI revisions after the S1–S2B live QA
 
-Status: designed (branch `feature/item-ui-revisions`, from `origin/staging` a3a895b09)
+Status: planned ([plan](../../../plans/2026-11-30-item-ui-revisions.md)) (branch `feature/item-ui-revisions`, from `origin/staging` a3a895b09)
 Owner modules: frontend `apps/web/src/features/item/`, shared toolbar `apps/web/src/components/ui/table/list-report-toolbar.tsx` and its callers; backend `apps/api/src/modules/application/item/` (import, report, issuance template); contract `packages/shared/src/item/`
 Design: [ui.md](ui.md) (SA), [api.md](api.md) (ARC), 2026-11-30. No `data.md` or `flow.md`: no schema, state, or job change.
 Parent: [item module README](../README.md) (BR11, BR19, BR21, BR27). Issuance: [issuance README](../issuance/README.md) (BR3, BR8–BR11). Purchase CSV: [purchase-csv README](../purchase-csv/README.md). Slice list: [slices-todo.md](../slices-todo.md)
