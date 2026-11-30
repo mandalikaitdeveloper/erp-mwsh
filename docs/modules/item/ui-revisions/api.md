@@ -25,7 +25,7 @@ The item create, update, and detail schemas keep `description` (README BR7: form
 | Rows | One row per eligible item of the type (issuance BR3): live (`deleted_at` null), FG in any status, RM only with Others on. Sorted by SKU, ascending |
 | Columns | `single`: `SKU,QTY`. `multi`: `SKU`, then the code of every active channel, in the order of the channel list of the import page |
 | Cells | SKU as stored; every quantity cell empty. Cells pass through the same escape as the issuance CSV export (AB4) |
-| Limit | The query takes at most `REPORT_MAX_ROWS` + 1 rows (50,001). Up to 50,000 rows it sends the file. With 50,001 rows it answers 422 with "Item terlalu banyak untuk satu template. Hubungi admin." and no file (AB3, S18) |
+| Limit | The service counts the eligible items and calls `assertReportSize` (`apps/api/src/lib/table-report.ts`): above `REPORT_MAX_ROWS` (50,000) it answers 400 "Data terlalu besar. Persempit filter; maksimal 50.000 baris." and no file; otherwise it reads the rows sorted by SKU (AB3, S18) |
 | Rate limit | The two issuance report limiters, per account and per trusted client IP, with their namespaces `item-issuance-report` and `item-issuance-report-ip` (`issuance.route.ts:34-35`, 30 per minute each, S15) |
 | Response | `text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="template-import-issuance-<fg|rm>-<satu-channel|semua-channel>.csv"`. Sent with `csvResponse` (`apps/api/src/lib/api.response.ts`), as the issuance report CSV |
 | Activity log | None: a read (A04 covers writes) |

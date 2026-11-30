@@ -150,7 +150,7 @@ Out of scope:
 |---|---|---|---|
 | AB1 | A user without the `import` key calls the template endpoint directly | 403; no SKU list | S01 |
 | AB2 | A request without a token calls the template endpoint | 401 | S01 |
-| AB3 | A template of a very large item list | The endpoint reads at most `REPORT_MAX_ROWS` + 1 rows. Up to the cap it sends the file; above the cap it answers 422 and sends no file (S18) | S18 |
+| AB3 | A template of a very large item list | The endpoint counts the eligible items first (`assertReportSize`). Up to `REPORT_MAX_ROWS` it sends the file; above it answers 400 with the filter hint and sends no file (S18) | S18 |
 | AB4 | An SKU cell that a spreadsheet reads as a formula | Not possible: an SKU cannot start with a formula character (`item.schema.ts:25-30`). The template still escapes cells as the issuance CSV does | OWASP CSV injection |
 | AB5 | A user without supplier read access shows the "Supplier" column and exports | The supplier cells stay hidden as today (purchase BR8) | purchase BR8 |
 | AB6 | A DESCRIPTION cell with a formula or 10,000 characters in an old import file | Ignored: the import does not read the column (BR7) | BR7 |
@@ -206,6 +206,7 @@ Out of scope:
 - Execution T16 (2026-11-30, ARC): the Catat panel URL keys `item_id`, `year`, `month` collided with the rekap period keys `year` and `month` (`issuance.schema.ts:139-141`): closing the panel would reset the rekap month. Decided without a rule change: the panel uses `catat_item_id`, `catat_year`, `catat_month` on the list and the rekap (ui.md). BR12 is unchanged.
 - Execution T8 (2026-11-30): a report body with `description` is refused with 422 by the existing validator (the API answers 422 for a key of the other type too), not 400. api.md is corrected; BR7 is unchanged.
 - Execution T13 (2026-11-30, ARC): the old FG and RM screens keep their bulk dialogs and selected-row reports as buttons through the toolbar slot `legacySelectedActions`, with the shared label "Cetak / PDF Terpilih". Their dialogs embed their own triggers, and Scope limits old screens to the toolbar layout. Known Deviation in ui.md; BR4 holds for the item, issuance, and sales analytics screens.
+- CODE review r1 (2026-11-30, s03-F1): S18 asks a `count()` check through the existing `assertReportSize` (400), not a cap + 1 read with 422. AB3 now follows S18 and reuses the primitive (DRY); the protection (no file above the cap) is unchanged. Cause: the design did not read the S18 rule row (lesson L355).
 - Applied without a question: the issuance CSV keeps its import format (issuance BR11), so BR6 changes only the print; the selection menu of BR4 follows the Forecast selection labels (`report-actions.tsx:15-21`), with "Print PDF" as the user's term.
 
 ## Ready
