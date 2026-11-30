@@ -651,4 +651,34 @@ describe("GET /forecast/rm — Model safety line (rm-model-safety)", () => {
 
         expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [600, 180, 190, 190], safety: 0 });
     });
+
+    // CODE review be r1 BB1: S needs more than the default 20 significant digits of Prisma.Decimal (D07).
+    test("BB1: S = 6,253,696,628,994,647.99 × 144.03 ÷ 100 = 9,007,199,254,740,991.499997 gives RM R Safety Stock 9,007,199,254,740,991 on the list and the detail, not 400 (BR2, BR4, BR11)", async () => {
+        // With 20 digits S becomes …991.5, the half-up line …992 is above the bound, and the read answers 400.
+        const { rmCode, rmSlug } = await seedModelFg("BB1", {
+            base: "6253696628994647.99", final: "1", actionable: true,
+            safety: { quantity: "1", ratio: "35", additional: "109.03" }, recipe: "1",
+        });
+
+        const row = await readRm(rmCode);
+        const detail = await getForecastRmDetail(prisma, rmSlug, NOV.month, NOV.year, 4);
+
+        for (const item of [row, detail]) {
+            expect(needAndSafety(item)).toEqual({ source: "FG_BOM", need: [0, 0, 0, 0], safety: 9007199254740991 });
+        }
+    });
+
+    // CODE review be r1 BA2: the BOM product keeps every digit until the floor of each line.
+    test("BA2: a later-month Model M1 with Safety FC 8,000,000,000,000,001 and recipe 0.999999 gives RM R Safety Stock 7,999,992,000,000,000 (BR4, BR6)", async () => {
+        // 8,000,000,000,000,001 × 0.999999 = 7,999,992,000,000,000.999999; 20 digits round it to …001 before the floor.
+        const { rmCode } = await seedModelFg("BA2", {
+            base: "10", final: "10", actionable: false,
+            safety: { quantity: "8000000000000001", ratio: "35", additional: "0" }, recipe: "0.999999",
+        });
+
+        const row = await readRm(rmCode);
+
+        // Need M1: FLOOR(10 × 0.999999) = 9.
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [9, 0, 0, 0], safety: 7999992000000000 });
+    });
 });

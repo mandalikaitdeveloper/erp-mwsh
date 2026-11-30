@@ -653,6 +653,25 @@ describe("loadBomProjection — Model safety line (rm-model-safety)", () => {
     await expect(read).rejects.toMatchObject({ statusCode: 400, code: "BAD_REQUEST", message: BOM_BOUND_MESSAGE });
   });
 
+  // CODE review be r1 BA1: S needs more than the default 20 significant digits of Prisma.Decimal (D07).
+  test("BA1: S = 964,017,301,489,927.81 × 934.34 ÷ 100 = 9,007,199,254,740,991.499954 rounds to the safe integer, not 400 (BR2, BR4, BR11)", async () => {
+    // With 20 digits S becomes …991.5, the half-up line …992 is above the bound, and the read answers 400.
+    const fg = await createModelFg("BA1", { base: "964017301489927.81", final: "1", actionable: true, safety: { quantity: "1", ratio: "35", additional: "899.34" } });
+
+    const values = await readModelFg(fg.id);
+
+    expect(values).toEqual({ m1Read: 0, net: [0, 0, 0, 0], safety: 9007199254740991 });
+  });
+
+  test("BA1: the M1 read keeps every digit of S: 999,900,000,000,000 − 999,899,999,999,999.990001 = 0.009999 (BR3)", async () => {
+    // S = 999,999,999,999,999.99 × 99.99 ÷ 100 has 21 significant digits; 20 digits give …999.99 and an M1 read of 0.01.
+    const fg = await createModelFg("BA1-M1", { base: "999999999999999.99", final: "999900000000000.00", actionable: true, safety: { quantity: "1", ratio: "35", additional: "64.99" } });
+
+    const values = await readModelFg(fg.id);
+
+    expect(values).toEqual({ m1Read: 0.009999, net: [0, 0, 0, 0], safety: 999900000000000 });
+  });
+
   test("a member FG (grossFgIds) keeps the gross M1 300 and the safety line 0 (BR1, BR8)", async () => {
     const fg = await createModelFg("MEMBER", COMMON);
 

@@ -909,4 +909,20 @@ describe("rm-model-safety: the Model safety line on anchor group reads (FG Forec
         await expect(rmForecastService.get(novTesterQuery())).rejects.toMatchObject(expected);
         await expect(rmForecastService.detail(anchor.slug, NOV.month, NOV.year, 4)).rejects.toMatchObject(expected);
     });
+
+    // CODE review be r1 BB2: the guard compares the Decimal magnitude before the number conversion.
+    test("BB2: an anchor RM safety of 9,007,199,254,740,991.01 answers 400 with the group prefix on list and detail; toNumber() would round it to the bound (BR11)", async () => {
+        // Member FG: forecast 10, member horizon 1, group safety ROUND(10 × 10 ÷ 100) = 1. Yield 100, conversion 1, and no
+        // stock or supply leave 1 ÷ 100 × 1 = 0.01 on the anchor.
+        const { anchor, member, groupName } = await createTesterGroup({ forecast: 10, yieldPerUnit: 100, safetyPercentage: 10, stockPerAnchorUnit: 1 });
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: member.id, total_need_horizon: 1 } });
+        // Non-member FG: a later-month Model M1 (S = 0), so the line is ROUND(Safety FC) = MAX_SAFE_INTEGER, × recipe 1.
+        // Its Final M1 0 keeps the anchor need at 0.1, so no other sum crosses the bound before the safety guard.
+        const fg = await createRecipeFg(`OVG${next()}`, anchor.id, "1");
+        await setModelForecast(fg.id, { base: "0", final: "0", actionable: false }, { quantity: "9007199254740991", ratio: "35", additional: "0" });
+        const expected = { statusCode: 400, code: "BAD_REQUEST", message: `Grup anchor ${groupName}: ${BOM_BOUND_MESSAGE}` };
+
+        await expect(rmForecastService.get(novTesterQuery())).rejects.toMatchObject(expected);
+        await expect(rmForecastService.detail(anchor.slug, NOV.month, NOV.year, 4)).rejects.toMatchObject(expected);
+    });
 });

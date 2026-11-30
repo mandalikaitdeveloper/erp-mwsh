@@ -56,8 +56,9 @@ export const ResponseFGRecipeBOMSchema = z.object({
   forecast: z.array(bomMonthlySchema).min(1).max(12),
   safety_stock: bomAmountSchema,
   // Source of safety_stock on this read: FG Forecast active → FORECAST (FC Safety of Forecast FG; a Model
-  // M1 row on the first month of its run gives ROUND(Base M1 × (% sistem + % manual) ÷ 100), a later month
-  // its Safety FC); inactive → AVG_SALES (mean issuance of safety_window_months × FG safety percentage).
+  // M1 row follows rm-model-safety BR1–BR4: ROUND(max(0, Base M1 × (% sistem + % manual) ÷ 100)) on the first
+  // month of its run, ROUND(Safety FC) on a later month, and 0 without an fg_safety_stocks row); inactive →
+  // AVG_SALES (mean issuance of safety_window_months × FG safety percentage).
   safety_source: z.enum(["FORECAST", "AVG_SALES"]).optional(),
   safety_window_months: z.number().int().min(1).max(12).optional(),
   ingredients: z.array(z.object({

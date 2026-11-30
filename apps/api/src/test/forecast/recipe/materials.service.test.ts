@@ -401,6 +401,36 @@ describe("materialsService.detail Model safety line (rm-model-safety AC5)", () =
     expect(result.stock_gap).toBe(-160);
     expect(result.complete).toBe(true);
   });
+
+  // CODE review be r1 BA2: the BOM product keeps every digit until the floor of each line.
+  test("BA2: a later-month Model M1 with Safety FC 8,000,000,000,000,001 and recipe 0.999999 gives allocation and total safety_stock 7,999,992,000,000,000 (BR4, BR6)", async () => {
+    const rm = await createRM("BA2");
+    const fg = await createFG("BA2");
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal("0.999999"), use_size_calc: false } });
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal("10"), final_forecast: new Prisma.Decimal("10"),
+        model_used: "LINEAR_REGRESSION", is_actionable: false,
+        forecast_for: anchorDate(11, 2026), generated_in: anchorDate(10, 2026),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: new Prisma.Decimal("0"), z_value_used: new Prisma.Decimal("1.65"),
+        safety_stock_quantity: new Prisma.Decimal("8000000000000001"), safety_stock_ratio: new Prisma.Decimal("35"), additional_ratio: new Prisma.Decimal("0"),
+      },
+    });
+
+    const result = await detail(rm.slug, NOV_PERIOD);
+
+    // 8,000,000,000,000,001 × 0.999999 = 7,999,992,000,000,000.999999; 20 digits round it to …001 before the floor.
+    expect(result.allocations[0]?.safety_stock).toEqual({ available: true, value: 7999992000000000 });
+    expect(result.totals.safety_stock).toEqual({ value: 7999992000000000, complete: true });
+    // Need M1 FLOOR(10 × 0.999999) = 9, M2–M4 0; no RM stock.
+    expect(result.total_requirement).toBe(7999992000000009);
+    expect(result.stock_gap).toBe(-7999992000000009);
+  });
 });
 
 // Negative balances are rejected by rm_stocks_qty_nonnegative_check (S01); a zero exact month replaces the -2 fixture.
