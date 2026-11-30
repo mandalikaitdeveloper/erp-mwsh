@@ -9,6 +9,7 @@ import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queu
 import { OIDC_CLIENT_PREFIX, createOidcClient, type OidcClientFixture } from "../oidc/oidc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, flushRedis } from "../setup.js";
 import { IN_TRANSIT_SLUG, ensureSystemWarehouse } from "../fixtures/system-warehouse.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../forecast/rm/forecast-setting.snapshot.js";
 
 const BASE = "/api/app/rbac/roles";
 const PREFIX = `rrt-${Date.now()}`;
@@ -441,6 +442,13 @@ describe("Role routes — RM Issuance keys and FG Forecast (BR4, AC30, AC38)", (
     const RM_WRITE = "inventory:rm-issuance:write";
     const RM_LOCK = "inventory:rm-issuance:lock";
     const FG_READ = "inventory:fg-issuance:read";
+
+    // T06: the settings singleton outlives this file. Save it before the tests and restore it after them.
+    let forecastSettingBefore: ForecastSettingSnapshot | undefined;
+    beforeAll(async () => { forecastSettingBefore = await snapshotForecastSetting(); });
+    afterAll(async () => {
+        if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+    });
 
     async function setFgForecastActive(active: boolean) {
         await prisma.forecastSetting.upsert({
