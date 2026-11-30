@@ -1,0 +1,214 @@
+import { describe, test, expect, afterEach, beforeAll } from "bun:test";
+import app from "../../app.js";
+import prisma from "../../config/prisma.js";
+import { BadRequestError, ConflictError } from "../../lib/errors.js";
+import { encryptAccess } from "../../lib/paseto.js";
+import { monthDate, monthKey, newItem, newWarehouse, postStock, cleanupItemStock } from "./item-stock/stock.fixture.js";
+import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
+import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
+import * as outletService from "../../modules/application/outlet/outlet.service.js";
+import { TEST_SUPERADMIN_ID } from "../setup.js";
+
+// BR18 and BR48 (warehouse.item-stock-guard): the role lock of a Warehouse with item stock, and the Clean Trash
+// that keeps a Warehouse with item stock history (flow.md → Clean Trash of Warehouses). Real Postgres, route and service.
+
+const ACTOR = "wh.item-stock-guard@test.local";
+const PREFIX = "grd-";
+const ALL: WarehouseScope = { all: true };
+const CURRENT = () => monthDate(monthKey(0));
+
+const warehouseService = {
+    update: (slug: string, data: Parameters<typeof scopedWarehouseService.update>[1], actor: string) =>
+        scopedWarehouseService.update(slug, data, actor, ALL),
+    softDelete: (slug: string, actor: string) => scopedWarehouseService.softDelete(slug, actor, ALL),
+    restore: (slug: string, actor: string) => scopedWarehouseService.restore(slug, actor, ALL),
+    clean: (actor: string) => scopedWarehouseService.clean(actor),
+};
+
+let superToken = "";
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+// Item stock rows of a Warehouse: the balances and the movement count, which a guard must leave unchanged.
+async function stockRows(warehouseId: string) {
+    const balances = await prisma.itemStockBalance.findMany({
+        where: { warehouse_id: warehouseId },
+        orderBy: { id: "asc" },
+        select: { item_id: true, stock_condition: true, qty: true, period_month: true },
+    });
+    const movements = await prisma.itemStockMovement.count({ where: { warehouse_id: warehouseId } });
+    return { balances, movements };
+}
+
+// A Warehouse with one item posted in the current month (BR18, BR48 setup). An FG Warehouse takes an FG item.
+async function protectedWarehouse(slug: string, types: ("RAW_MATERIAL" | "FINISH_GOODS")[] = ["RAW_MATERIAL"]) {
+    const warehouseId = await newWarehouse({ slug, name: `GRD ${slug}`, types });
+    const fg = types.includes("FINISH_GOODS");
+    const itemId = await newItem(fg ? "FG" : "RM", `${slug}-item`, `GRD ${slug} item`);
+    await postStock(warehouseId, [{ itemId, itemType: fg ? "FG" : "RM", period: CURRENT(), delta: 5 }]);
+    return { warehouseId, itemId };
+}
+
+beforeAll(async () => {
+    // A system token: the route case below tests the answer; the permission gate has its own route tests.
+    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+});
+
+afterEach(async () => {
+    await prisma.outlet.deleteMany({ where: { name: { startsWith: "GRD " } } });
+    await cleanupItemStock(PREFIX);
+    await prisma.fGStock.deleteMany({ where: { fg: { slug: { startsWith: PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+});
+
+describe("AC20 (BR18): the role of a Warehouse with item stock is locked", () => {
+    test("a role change of a Warehouse with an item stock row answers 400 WAREHOUSE_STOCK_ROLE_LOCKED", async () => {
+        await protectedWarehouse(`${PREFIX}role`);
+
+        await expect(warehouseService.update(`${PREFIX}role`, { stock_role: "QC_INCOMING" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
+    });
+
+    test("a role change of a Warehouse without item stock still succeeds (the refusal comes from item stock)", async () => {
+        await newWarehouse({ slug: `${PREFIX}role-free`, name: "GRD role free", types: ["RAW_MATERIAL"] });
+
+        const updated = await warehouseService.update(`${PREFIX}role-free`, { stock_role: "QC_INCOMING" }, ACTOR);
+        expect(updated.stock_role).toBe("QC_INCOMING");
+    });
+});
+
+describe("AC78 (BR48): Clean Trash keeps a Warehouse with item stock history", () => {
+    test("one protected and one free trashed Warehouse: deleted 1, skipped 1, the protected rows unchanged", async () => {
+        await newWarehouse({ slug: `${PREFIX}lama-a`, name: "GRD lama a", types: ["RAW_MATERIAL"] });
+        const b = await protectedWarehouse(`${PREFIX}lama-b`);
+        const before = await stockRows(b.warehouseId);
+        await warehouseService.softDelete(`${PREFIX}lama-a`, ACTOR);
+        await warehouseService.softDelete(`${PREFIX}lama-b`, ACTOR);
+
+        const result = await warehouseService.clean(ACTOR);
+
+        expect(result).toEqual({ deleted: 1, skipped: 1 });
+        expect(await prisma.warehouse.count({ where: { slug: `${PREFIX}lama-a` } })).toBe(0);
+        const kept = await prisma.warehouse.findUniqueOrThrow({ where: { id: b.warehouseId } });
+        expect(kept.deleted_at).not.toBeNull();
+        expect(await stockRows(b.warehouseId)).toEqual(before);
+    });
+});
+
+describe("AC79 (BR48): a batch with only protected Warehouses answers 200", () => {
+    test("only a protected trashed Warehouse: 200 with deleted 0 and skipped 1, and it can be restored", async () => {
+        const b = await protectedWarehouse(`${PREFIX}only-b`);
+        await warehouseService.softDelete(`${PREFIX}only-b`, ACTOR);
+
+        const result = await warehouseService.clean(ACTOR);
+        expect(result).toEqual({ deleted: 0, skipped: 1 });
+
+        expect(await warehouseService.restore(`${PREFIX}only-b`, ACTOR)).toEqual({ restored: true });
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { id: b.warehouseId } });
+        expect(row.deleted_at).toBeNull();
+    });
+
+    test("nothing in Trash: the same 400 as before", async () => {
+        await expect(warehouseService.clean(ACTOR)).rejects.toMatchObject({ statusCode: 400, message: "Tidak ada gudang di trash" });
+        await expect(warehouseService.clean(ACTOR)).rejects.toBeInstanceOf(BadRequestError);
+    });
+});
+
+describe("AC80 (BR48): trash and restore of a Warehouse with item stock", () => {
+    test("trash and restore succeed; while in Trash the stock tab and a posting refuse it", async () => {
+        const w = await protectedWarehouse(`${PREFIX}cycle`);
+        const before = await stockRows(w.warehouseId);
+
+        expect(await warehouseService.softDelete(`${PREFIX}cycle`, ACTOR)).toEqual({ deleted: true });
+        expect(await stockRows(w.warehouseId)).toEqual(before);
+
+        const tab = await app.request(`/api/app/warehouse/${PREFIX}cycle/item-stock`, { headers: auth(superToken) });
+        expect(tab.status).toBe(404);
+        await expect(postStock(w.warehouseId, [{ itemId: w.itemId, itemType: "RM", period: CURRENT(), delta: 1 }]))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
+
+        expect(await warehouseService.restore(`${PREFIX}cycle`, ACTOR)).toEqual({ restored: true });
+        expect(await stockRows(w.warehouseId)).toEqual(before);
+        const back = await app.request(`/api/app/warehouse/${PREFIX}cycle/item-stock`, { headers: auth(superToken) });
+        expect(back.status).toBe(200);
+    });
+});
+
+describe("AC81 (BR48): a delete that reaches the foreign key answers WAREHOUSE_HAS_ITEM_STOCK", () => {
+    test("the item stock foreign key refuses a direct delete and the mapper answers 409 with the item stock message", async () => {
+        const w = await protectedWarehouse(`${PREFIX}fk`);
+        await warehouseService.softDelete(`${PREFIX}fk`, ACTOR);
+
+        // The guard query of Clean Trash is skipped here: the same delete statement reaches the database.
+        const failure = await prisma.$transaction(async (tx) => {
+            await tx.warehouse.deleteMany({ where: { id: w.warehouseId } });
+        }).then(() => undefined, (err: unknown) => err);
+
+        expect(failure).toBeDefined();
+        const mapped = scopedWarehouseService.mapCleanTrashError(failure);
+        expect(mapped).toBeInstanceOf(ConflictError);
+        expect(mapped).toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_ITEM_STOCK", message: "Gudang punya riwayat stok item" });
+        expect(await prisma.warehouse.count({ where: { id: w.warehouseId } })).toBe(1);
+        expect((await stockRows(w.warehouseId)).balances.length).toBeGreaterThan(0);
+    });
+});
+
+describe("AC82 (BR48, BR30): the old stock has no guard and the outlet, QC, and transfer answers stay", () => {
+    test("old FG stock rows only: the Warehouse is deleted as before and the old rows stay", async () => {
+        const warehouseId = await newWarehouse({ slug: `${PREFIX}old`, name: "GRD old", types: ["FINISH_GOODS"] });
+        const fg = await prisma.finishGood.create({
+            data: { code: "GRD-FG-OLD", slug: `${PREFIX}fg-old`, name: "GRD FG old", updated_by: ACTOR },
+        });
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: warehouseId, period_month: CURRENT(), qty: 3 } });
+        await warehouseService.softDelete(`${PREFIX}old`, ACTOR);
+
+        expect(await warehouseService.clean(ACTOR)).toEqual({ deleted: 1, skipped: 0 });
+        expect(await prisma.warehouse.count({ where: { id: warehouseId } })).toBe(0);
+        expect(await prisma.fGStock.count({ where: { location_id: warehouseId } })).toBe(1);
+    });
+
+    test("a trashed outlet-named Warehouse still answers 409 when a protected Warehouse shares the batch", async () => {
+        const named = await newWarehouse({ slug: `${PREFIX}named`, name: "GRD named", types: ["FINISH_GOODS"] });
+        const outlet = await outletService.create({ name: "GRD Outlet Named", primary_warehouse_slug: `${PREFIX}named` }, ACTOR, ALL);
+        await outletService.softDelete(outlet.slug, ACTOR);
+        await warehouseService.softDelete(`${PREFIX}named`, ACTOR);
+        const protectedW = await protectedWarehouse(`${PREFIX}prot`);
+        await warehouseService.softDelete(`${PREFIX}prot`, ACTOR);
+        const before = await stockRows(protectedW.warehouseId);
+
+        const error = await warehouseService.clean(ACTOR).catch((err: unknown) => err);
+
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error).toMatchObject({ statusCode: 409 });
+        expect((error as Error).message).toContain(`${PREFIX}named`);
+        expect(await prisma.warehouse.count({ where: { id: named } })).toBe(1);
+        expect(await prisma.warehouse.count({ where: { id: protectedW.warehouseId } })).toBe(1);
+        expect(await stockRows(protectedW.warehouseId)).toEqual(before);
+    });
+
+    test("a protected Warehouse that an outlet also names is skipped and the batch goes on", async () => {
+        const named = await protectedWarehouse(`${PREFIX}pnamed`, ["FINISH_GOODS"]);
+        const outlet = await outletService.create({ name: "GRD Outlet Protected", primary_warehouse_slug: `${PREFIX}pnamed` }, ACTOR, ALL);
+        await outletService.softDelete(outlet.slug, ACTOR);
+        await warehouseService.softDelete(`${PREFIX}pnamed`, ACTOR);
+        await newWarehouse({ slug: `${PREFIX}free`, name: "GRD free", types: ["RAW_MATERIAL"] });
+        await warehouseService.softDelete(`${PREFIX}free`, ACTOR);
+
+        expect(await warehouseService.clean(ACTOR)).toEqual({ deleted: 1, skipped: 1 });
+        expect(await prisma.warehouse.count({ where: { id: named.warehouseId } })).toBe(1);
+        expect(await prisma.warehouse.count({ where: { slug: `${PREFIX}free` } })).toBe(0);
+    });
+});
+
+describe("BR48 route: DELETE /api/app/warehouse/clean answers the deleted and skipped counts", () => {
+    test("one protected and one free trashed Warehouse: 200 with data { deleted: 1, skipped: 1 }", async () => {
+        await newWarehouse({ slug: `${PREFIX}route-free`, name: "GRD route free", types: ["RAW_MATERIAL"] });
+        await warehouseService.softDelete(`${PREFIX}route-free`, ACTOR);
+        await protectedWarehouse(`${PREFIX}route-prot`);
+        await warehouseService.softDelete(`${PREFIX}route-prot`, ACTOR);
+
+        const res = await app.request("/api/app/warehouse/clean", { method: "DELETE", headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { deleted: number; skipped: number } };
+        expect(body.data).toEqual({ deleted: 1, skipped: 1 });
+    });
+});

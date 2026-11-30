@@ -58,6 +58,6 @@ export const restoreHandler = async (c: Context) => {
 export const cleanHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const data       = await warehouseService.clean(actorEmail);
-    await logActivity(c, "CLEAN", "Warehouse");
+    await logActivity(c, "CLEAN", `Warehouse: deleted ${data.deleted}, skipped ${data.skipped}`);
     return sendSuccess(c, data, 200);
 };
