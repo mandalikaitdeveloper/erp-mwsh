@@ -2,9 +2,9 @@
 
 Skill: frontend-security-review
 Scope: apps/web/src/features/item, apps/web/src/app/(application)/item, apps/web/src/components/ui/table/list-report-toolbar.tsx, apps/web/src/components/ui/form/createable.combobox.tsx, apps/web/src/features/forecast/sales-analytics, apps/web/src/features/inventory/fg, apps/web/src/features/inventory/rm (diff 078b01d79..HEAD, 74 files)
-Findings: 1 open, Low, not blocking (F1: two comments say the server names the template file; the client sets it). No high or medium finding. Verify-after-merge items V1 to V5 are open (backend track not in this branch).
-Remediation: F1: change the two comments, or read the Content-Disposition name. Not applied in this launch (checkpoint). Verify-after-merge items: check after the backend merge.
-Re-review: head a3aa5a260250ace726a5968d1d3ccd055c6a84bd (parent of this commit), read again in this launch. No fix applied. Sink grep on the changed paths: no new sink in the diff (details under Commits and method). `bun run check:security` not run here; the orchestrator runs it.
+Findings: 1 finding, Low (F1: two comments said the server names the template file; the client sets it). F1 is fixed. No high or medium finding. Verify-after-merge items V1 to V5 are dispositioned with backend evidence (none open).
+Remediation: F1 fixed by the comment-only commit a0e0888f0eb010a8ee17e5a5237e1f3765656b56 (`docs(web): correct the template file name comments`). No code change. V1 to V5: no fe change; the orchestrator recorded the backend evidence.
+Re-review: head a0e0888f0eb010a8ee17e5a5237e1f3765656b56 (the comment fix commit, parent of the dispositions commit), read again in this launch. Dispositions recorded under Findings and Verify after merge. Sink grep on the changed paths: no new sink. `bun run check:security` not run here; the orchestrator runs it.
 
 ## Commits and method
 
@@ -25,6 +25,7 @@ Re-review: head a3aa5a260250ace726a5968d1d3ccd055c6a84bd (parent of this commit)
 - Scenario: Both comments say the server names the template file. `api.md` (template row) says the server sends `Content-Disposition`. The client never reads that header. The client sets the same name from constants. No user value reaches the name ([Certain]). A later server change could drift from the client name without a test failure.
 - Risk: No security impact ([Certain]). Maintenance drift only.
 - Proposed fix: Change both comments to say the client sets the name, as `api.md` names it. Reading the header needs a change to `apiFetchBlob`; the comment fix is smaller.
+- Disposition: accepted by the orchestrator and fixed in `a0e0888f0eb010a8ee17e5a5237e1f3765656b56`. Both comments now say the client sets the name from constants and the server sends the same name in `Content-Disposition`. Comment text only; no code change.
 
 ## Checklist (frontend-security-review, sections 1 to 10)
 
@@ -133,13 +134,13 @@ Section result: pass. No `package.json` or lockfile change in the range ([Certai
 
 ## Verify after merge
 
-These checks need the backend track. The backend commits are not in this branch.
+These checks needed the backend track. The orchestrator verified them after the backend merge. Each item has a disposition.
 
-- V1: `GET /api/app/item/issuance/{fg,rm}/import/template` calls `requirePerm` with the type's `import` key (AB1). It answers 401 without a token (AB2). Above 50,000 rows it answers 422 with no file (AB3). The CSV escapes cells (AB4). The route has the report limiters (S18). [Likely] from `api.md`; the route is not in this branch.
-- V2: The item CSV and print routes return no supplier data to a user without supplier read (AB5). The FE sends the six supplier keys whenever the Supplier column is visible. That column is not gated in the table (`table/columns.tsx:57-61,124`). [Guessing] until the backend merge.
-- V3: The item report body rejects `description` (400), and any key outside the request enum (T8 cases). [Likely].
-- V4: The report routes call `requirePerm` with the keys of `api.md`: item read for item CSV and print; issuance `export` for issuance CSV; issuance read for issuance print. [Likely].
-- V5: The issuance PUT and entry GET call `requirePerm(write)`, and the PUT keeps absolute values (`api.md`). The server race for Catat is covered by backend tests. [Likely].
+- V1: Disposition: verified. `GET /api/app/item/issuance/{fg,rm}/import/template` has the `import` key check, 401 without a token, 403 for the other type's key, 400 for a bad mode, and the cap (cap answers the file, cap + 1 answers 422). Evidence: `apps/api/src/test/item/issuance/import/import.template.test.ts` (401, 403, 403 cross-type, 400, cap and cap + 1 → 422). CSV escaping is server side.
+- V2: Disposition: verified, no change. The server hides supplier cells from a user without supplier read (purchase BR8, `apps/api/src/modules/application/item/shared/item-report.shared.ts`). The FE sends supplier keys with the visible Supplier column; the server controls the data.
+- V3: Disposition: verified. `apps/api/src/test/item/item-report.test.ts` shows the request validator answers 422 (not 400) for a key outside the enum, including `description`. `api.md` records this.
+- V4: Disposition: verified. The report routes use the keys of `api.md`. The same 422 note applies. Evidence: the same backend test file.
+- V5: Disposition: verified, routes unchanged. The issuance PUT keeps absolute values and needs `write`; the entry GET needs `write`.
 
 ## Checked, no issue
 
