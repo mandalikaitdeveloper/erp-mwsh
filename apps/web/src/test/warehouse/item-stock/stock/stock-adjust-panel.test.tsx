@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
@@ -13,6 +13,7 @@ import type { ItemStockAdjustCommand } from "@/features/warehouse/item-stock/sto
 import type { ItemStockAdjustTarget } from "@/features/warehouse/item-stock/stock/use.stock";
 import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { currentUserAtom } from "@/features/auth/auth.store";
 
 // The panel reads its write through the outcome layer; the service is replaced, so each test checks what the panel
 // sends and shows. The attempt slot is owned by a host, as the list screen owns it.
@@ -161,15 +162,18 @@ function loseFirstAnswer() {
 // it. `hang` keeps that refetch running, `fail` makes it fail.
 const readGate = { hang: false, fail: false };
 
-async function seedItemStockRead(client: QueryClient, type: "fg" | "rm") {
-    await client.fetchQuery({
-        queryKey: [ITEM_STOCK_QUERY_ROOT, "", type, "list", {}],
+function seedItemStockRead(client: QueryClient, type: "fg" | "rm") {
+    const queryKey = [ITEM_STOCK_QUERY_ROOT, "", type, "list", {}];
+    // The query needs its fetch function for the refetch, and data: a query without data counts as disabled (not fetched).
+    client.getQueryCache().build(client, {
+        queryKey,
         queryFn: () => {
             if (readGate.hang) return new Promise<never>(() => undefined);
             if (readGate.fail) return Promise.reject(new Error("Gagal memuat"));
             return Promise.resolve("ok");
         },
     });
+    client.setQueryData(queryKey, "ok");
 }
 
 beforeEach(() => {
@@ -190,6 +194,8 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    getDefaultStore().set(currentUserAtom, null);
+    onlineManager.setOnline(true);
 });
 
 describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () => {
@@ -528,7 +534,7 @@ describe("stock adjust panel: the lock while Periksa Data runs (FS12, DS-M07)", 
     it("locks Batal, the close, and the fields while the check reads the data", async () => {
         loseFirstAnswer();
         const client = newClient();
-        await seedItemStockRead(client, "fg");
+        seedItemStockRead(client, "fg");
         const { onClose } = renderPanel(FG, "fg", client);
         choose("location_slug", SBY.name);
         fill("2");
@@ -545,5 +551,117 @@ describe("stock adjust panel: the lock while Periksa Data runs (FS12, DS-M07)", 
         await settle();
         expect(screen.queryByText(UNCERTAIN_CLOSE_TITLE)).toBeNull();
         expect(onClose).not.toHaveBeenCalled();
+    });
+});
+
+/** Signs the user in: the identity of the attempt is this id, and a change of it drops the attempt (FS12). */
+function signInAs(id: string) {
+    getDefaultStore().set(currentUserAtom, {
+        id,
+        email: `${id}@example.test`,
+        status: "ACTIVE",
+        role: "staff",
+        permissions: [],
+        profile: { first_name: "Staff", last_name: null, photo: null },
+    });
+}
+
+/** Saves one adjust and waits for the lost answer: the form turns uncertain. */
+async function saveUncertain(client: QueryClient = newClient()) {
+    loseFirstAnswer();
+    const panel = renderPanel(FG, "fg", client);
+    choose("location_slug", SBY.name);
+    fill("2");
+    save();
+    expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+    return panel;
+}
+
+describe("stock adjust panel: a resend and a commit after a lost answer (FQ08, FS12)", () => {
+    it.each([
+        [429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi nanti."],
+        [422, "VALIDATION_ERROR", "Data tidak valid"],
+    ])("a resend refused with %i keeps the uncertain state and the key", async (status, code, message) => {
+        await saveUncertain();
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(status, message, { code }));
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(2));
+        await settle();
+        expect(screen.getByText(UNCERTAIN_TITLE)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(3));
+        expect(bodyOf(1)).toEqual(bodyOf(0));
+        expect(bodyOf(2)).toEqual(bodyOf(0));
+    });
+
+    it("an identity change before the resend drops the attempt and sends no request", async () => {
+        signInAs("u1");
+        await saveUncertain();
+
+        signInAs("u2");
+        await settle();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        await settle();
+        expect(hooks.adjust).toHaveBeenCalledTimes(1);
+    });
+
+    it("a resend queued offline sends the same key once the network returns", async () => {
+        await saveUncertain();
+
+        onlineManager.setOnline(false);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await settle();
+        expect(hooks.adjust).toHaveBeenCalledTimes(1);
+
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(2));
+        expect(bodyOf(1)).toEqual(bodyOf(0));
+    });
+
+    it("a resend queued offline sends no request when the identity changed before the network returned", async () => {
+        signInAs("u1");
+        await saveUncertain();
+
+        onlineManager.setOnline(false);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await settle();
+        signInAs("u2");
+        await settle();
+        onlineManager.setOnline(true);
+        await settle();
+        expect(hooks.adjust).toHaveBeenCalledTimes(1);
+    });
+
+    it("a commit whose refresh fails reports the saved-but-stale result and closes once", async () => {
+        const client = newClient();
+        seedItemStockRead(client, "fg");
+        readGate.fail = true;
+        const { onClose, onRefreshResult } = renderPanel(FG, "fg", client);
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("a commit whose refresh pauses offline reports the saved-but-stale result and closes once", async () => {
+        const client = newClient();
+        seedItemStockRead(client, "fg");
+        // The commit lands, then the network goes away before the refresh starts: the refresh waits and is not fresh.
+        hooks.adjust.mockImplementationOnce(async () => {
+            onlineManager.setOnline(false);
+            return { replayed: false };
+        });
+        const { onClose, onRefreshResult } = renderPanel(FG, "fg", client);
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+
+        await waitFor(() => expect(onRefreshResult).toHaveBeenCalledWith(false));
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 });

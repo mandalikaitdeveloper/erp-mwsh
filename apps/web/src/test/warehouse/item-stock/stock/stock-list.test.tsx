@@ -3,14 +3,14 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ResponseItemStockItemDTO, ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import type { QueryItemStockDTO, ResponseItemStockItemDTO, ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { StockListScreen } from "@/features/warehouse/item-stock/stock/components/stock-list-screen";
 import {
     ItemStockRouteSearchSchema,
     applyStockSearchPatch,
     type ItemStockSearch,
 } from "@/features/warehouse/item-stock/stock/stock-state";
-import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { itemStockQueries } from "@/features/warehouse/item-stock/stock/stock.queries";
 import type { ItemStockType } from "@/features/warehouse/item-stock/stock/stock.service";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiOutcomeUnknownError } from "@/lib/api";
@@ -24,6 +24,8 @@ const api = vi.hoisted(() => ({
     granted: new Set<string>(),
     // Makes the read of the Daftar fail on its next refetch (the refresh after a saved adjust).
     refreshFails: false,
+    // Counts the fetches of the Daftar query, so a test sees the refetch after a saved adjust.
+    listReads: 0,
 }));
 
 const hooks = vi.hoisted(() => ({
@@ -130,18 +132,13 @@ function summaryAnswer(query: { page?: number; take?: number; period_month?: str
 }
 
 /**
- * A cached read of the type that a saved adjust refreshes. Its fetch fails while `api.refreshFails` is set, so the
- * refresh after a commit can report a stale read (FQ08). The Daftar hook is replaced, so the cache holds this read only.
+ * The fetch of the Daftar query. It counts each call and fails while `api.refreshFails` is set, so the refresh after a
+ * saved adjust reports a stale read (FQ08).
  */
-function RefreshProbe({ type }: { type: ItemStockType }) {
-    useQuery({
-        queryKey: [ITEM_STOCK_QUERY_ROOT, "probe", type, "list"],
-        queryFn: () => {
-            if (api.refreshFails) throw new Error("Gagal memuat");
-            return "ok";
-        },
-    });
-    return null;
+function readList(query: QueryItemStockDTO): Promise<ReturnType<typeof listAnswer>> {
+    api.listReads += 1;
+    if (api.refreshFails) return Promise.reject(new Error("Gagal memuat"));
+    return Promise.resolve(listAnswer(query));
 }
 
 /** The screen with the URL held in state. Each change writes the URL the way the route does, and reports it. */
@@ -160,7 +157,6 @@ function Harness({ type, initial, onSearch }: {
     };
     return (
         <QueryClientProvider client={client}>
-            <RefreshProbe type={type} />
             <StockListScreen type={type} search={search} onSearchChange={change} />
         </QueryClientProvider>
     );
@@ -202,12 +198,15 @@ beforeEach(() => {
     api.summaryItems = [];
     api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead, PERMISSIONS.warehouse.itemStockFgWrite]);
     api.refreshFails = false;
+    api.listReads = 0;
     hooks.useItemStockLocations.mockImplementation(() => ({ data: { locations: api.locations }, isError: false }));
     service.adjust.mockReset();
     service.adjust.mockResolvedValue({ replayed: false });
-    hooks.useItemStockList.mockImplementation((_type: ItemStockType, query: Parameters<typeof listAnswer>[0]) => ({
-        data: listAnswer(query), isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
-    }));
+    hooks.useItemStockList.mockImplementation((type: ItemStockType, query: QueryItemStockDTO) => {
+        // The real Daftar key (scope "" as in this test): the refresh after a commit refetches this cached query (FD05).
+        useQuery({ ...itemStockQueries.list("", type, query), queryFn: () => readList(query) });
+        return { data: listAnswer(query), isLoading: false, isError: false, isFetching: false, refetch: vi.fn() };
+    });
     hooks.useItemStockSummary.mockImplementation((_type: ItemStockType, query: Parameters<typeof summaryAnswer>[0]) => ({
         data: summaryAnswer(query), isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
     }));
@@ -424,10 +423,13 @@ describe("Adjust after a lost answer (FS10, FS12)", () => {
     it("a saved adjust whose refresh fails keeps the saved stock, shows the stale warning, and no error toast", async () => {
         render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
         api.refreshFails = true;
+        const readsBeforeSave = api.listReads;
 
         openAdjust();
         fillAndSave("2");
         expect(await screen.findByText("Stok FG item tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+        // The stale warning comes from the Daftar query itself: the commit refetched it, and that fetch failed.
+        expect(api.listReads).toBeGreaterThan(readsBeforeSave);
         expect(screen.queryByRole("heading", { name: "Adjust Stok FG" })).toBeNull();
         expect(screen.queryByText(UNCERTAIN_TITLE)).toBeNull();
     });
