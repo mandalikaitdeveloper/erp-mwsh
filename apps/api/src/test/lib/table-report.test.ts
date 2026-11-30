@@ -1,6 +1,49 @@
 import { describe, expect, test } from "bun:test";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
-import { assertReportSize, assertSelectedMembership } from "../../lib/table-report.js";
+import { assertReportSize, assertSelectedMembership, escapeCell, serializeTableReportCsv } from "../../lib/table-report.js";
+
+describe("escapeCell: formula-safe CSV cells (S18, AB2)", () => {
+    test("writes null as an empty cell and booleans as TRUE or FALSE", () => {
+        expect(escapeCell(null)).toBe("");
+        expect(escapeCell(true)).toBe("TRUE");
+        expect(escapeCell(false)).toBe("FALSE");
+    });
+    test("writes a number as text and never escapes it, even a negative one", () => {
+        expect(escapeCell(0.9)).toBe("0.9");
+        expect(escapeCell(-1)).toBe("-1");
+    });
+    test("gives the apostrophe prefix to text that starts with a formula character", () => {
+        for (const lead of ["=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠"]) {
+            expect(escapeCell(`${lead}SUM(A1)`)).toContain(`'${lead}`);
+        }
+        expect(escapeCell("=SUM(A1)")).toBe("'=SUM(A1)");
+    });
+    test("keeps plain text as it is", () => {
+        expect(escapeCell("PRD-FO-AAA uji")).toBe("PRD-FO-AAA uji");
+    });
+    test("quotes a text with a comma and doubles its quotes", () => {
+        expect(escapeCell('say "hi", now')).toBe('"say ""hi"", now"');
+    });
+    test("quotes a text with a line break, so the CRLF stays inside one cell", () => {
+        expect(escapeCell("a\r\nb")).toBe('"a\r\nb"');
+    });
+    test("protects a text that starts with a line feed, inside quotes", () => {
+        expect(escapeCell("\nBotol kaca")).toBe(`"'\nBotol kaca"`);
+    });
+});
+
+describe("serializeTableReportCsv: UTF-8 BOM, CRLF, escaped cells (S18)", () => {
+    test("writes the BOM, the header, one line per row, and CRLF line ends", () => {
+        const bytes = serializeTableReportCsv({
+            columns: [{ key: "a", label: "FG SKU" }, { key: "b", label: "QUANTITY" }],
+            rows: [{ a: "=X", b: 0.9 }, { a: "PRD-1", b: null }],
+        });
+        const text = bytes.toString("utf8");
+
+        expect(bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(true);
+        expect(text.slice(1)).toBe("FG SKU,QUANTITY\r\n'=X,0.9\r\nPRD-1,\r\n");
+    });
+});
 
 describe("table report guards", () => {
     test("accepts integer counts through the cap", () => {

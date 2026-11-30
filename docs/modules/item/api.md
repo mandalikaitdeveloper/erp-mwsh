@@ -105,3 +105,17 @@ Planned by [issuance/api.md](issuance/api.md) (BR13 of [issuance/README.md](issu
 |---|---|---|
 | `DELETE /api/app/item/{type}/:id/permanent` | An item with issuance answers 409 `ITEM_HAS_ISSUANCE` | implemented ([S1b plan](../../plans/2026-11-27-item-issuance.md)) |
 | `DELETE /api/app/item/{type}/trash` | Deletes only items without issuance; response `{ count, skipped }` (`skipped` is additive) | implemented ([S1b plan](../../plans/2026-11-27-item-issuance.md)) |
+
+## S3a-1 delta (production recipe)
+
+Designed by [production/recipe/api.md](../production/recipe/api.md#error-cases) (BR26, BR30, BR36 of [production/recipe/README.md](../production/recipe/README.md)). All changes are additive (H06). Each path and each key stays as above. Flow: [production/recipe/flow.md](../production/recipe/flow.md#trash-with-the-recipe-br36).
+
+| Endpoint | Change | Status |
+|---|---|---|
+| `DELETE /api/app/item/fg/:id` | New query fields `delete_recipe` (boolean, default false) and `version`. `version` is required with `delete_recipe=true` and refused without it (422). With `delete_recipe`, the Trash hard deletes the recipe and increments the FG item `version` once, in one transaction (BR36). The actor also needs `production:recipe:write`: without it the answer is 403 `FORBIDDEN`, before any write. A stale `version` answers 409 `STALE_VERSION`. With `delete_recipe=true` the response item carries `recipe_line_count: 0`. Without it the response item has no `recipe_line_count` field. The RM route has no such query | implemented |
+| `GET /api/app/item/fg`, `GET /api/app/item/fg/:id` | The response item gains `recipe_line_count` (the number of lines of its recipe; null for an actor without `production:recipe:read`; absent for RM items) | implemented |
+| `DELETE /api/app/item/{type}/:id/permanent` | An FG item with a recipe answers 409 `ITEM_HAS_RECIPE`: "Item tidak dapat dihapus permanen karena masih memiliki resep". An item that is a component answers 409 `ITEM_IN_RECIPE` with `details.recipes[]` and `recipes_total`: "Item tidak dapat dihapus permanen karena dipakai di resep". The order of the checks: issuance, recipe, component. Any other foreign key refusal answers 409 `CONFLICT`: "Item tidak dapat dihapus permanen karena masih dipakai data lain" (it replaces the old mapping of every refusal to `ITEM_HAS_ISSUANCE`) | implemented |
+| `DELETE /api/app/item/{type}/trash` | `skipped` counts the items with issuance, with a recipe, or used as a component. The activity log row names the count of each reason | implemented |
+| `PUT /api/app/item/fg/:id`, `PATCH /api/app/item/fg/plan-purchase`, `POST /api/app/item/fg/import/*` | Turning `plan_purchase` off on a component of a live recipe answers 409 `COMPONENT_USED_IN_RECIPE` (BR30). The item import reports a row error with the same text | implemented |
+
+New 409 codes: `ITEM_HAS_RECIPE`, `ITEM_IN_RECIPE`, `COMPONENT_USED_IN_RECIPE`. Their `details` are in [production/recipe/api.md](../production/recipe/api.md#error-cases).

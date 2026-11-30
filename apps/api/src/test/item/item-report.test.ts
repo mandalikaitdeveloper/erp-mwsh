@@ -5,7 +5,7 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { createItem } from "../../modules/application/item/shared/item.shared.js";
-import { escapeCell } from "../../modules/application/item/shared/item-report.shared.js";
+import { escapeCell } from "../../lib/table-report.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // T10: POST /report/csv of FG and RM items (BR6, BR11, BR14, AC14 export half, AB4, S18).

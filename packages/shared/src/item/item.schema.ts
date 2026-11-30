@@ -121,6 +121,9 @@ export const ResponseItemSchema = z.object({
   plan_purchase: z.boolean().optional(),
   suppliers: z.array(ResponseItemSupplierSchema).optional(),
   can_edit_suppliers: z.boolean().optional(),
+  // Production recipe (BR36): the number of lines of the FG recipe, 0 without a recipe, null for an actor
+  // without `production:recipe:read`. Optional so the lock stays additive (L212, H06); absent for RM items.
+  recipe_line_count: z.number().int().min(0).nullable().optional(),
   version: z.number().int(),
   updated_by: z.string().nullable(),
   created_at: zDate,
@@ -166,6 +169,21 @@ export type QueryRmItemDTO = z.input<typeof QueryRmItemSchema>;
 
 export const ParamItemSchema = z.object({ id: z.guid() });
 export type ParamItemDTO = z.infer<typeof ParamItemSchema>;
+
+// BR36, AC82: the Trash of an FG item may also delete its recipe. `version` is the item version the screen
+// loaded; it is required with `delete_recipe` and refused without it. An RM item takes no query.
+export const QueryTrashFgItemSchema = z.object({
+  delete_recipe: zQueryBool.default(false),
+  version: zQueryNumber.pipe(z.number().int().min(1)).optional(),
+}).strict().superRefine((query, context) => {
+  if (query.delete_recipe && query.version === undefined) {
+    context.addIssue({ code: "custom", path: ["version"], message: "Versi wajib diisi saat resep ikut dihapus" });
+  }
+  if (!query.delete_recipe && query.version !== undefined) {
+    context.addIssue({ code: "custom", path: ["version"], message: "Versi hanya dipakai saat resep ikut dihapus" });
+  }
+});
+export type QueryTrashFgItemDTO = z.input<typeof QueryTrashFgItemSchema>;
 
 export const BulkStatusItemSchema = z.object({
   ids: z.array(z.guid()).min(1).max(ITEM_BULK_STATUS_MAX_IDS)

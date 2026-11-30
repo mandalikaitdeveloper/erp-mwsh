@@ -100,6 +100,8 @@ export const PERMISSION_PREREQUISITES = {
   "forecast:rm:buffer": [],
   "forecast:recipe:read": [],
   "forecast:recipe:write": ["forecast:recipe:read"],
+  "production:recipe:read": [],
+  "production:recipe:write": ["production:recipe:read"],
   "prodev:read": [],
   "prodev:manage": ["prodev:read"],
   "prodev:finish": ["prodev:read"],

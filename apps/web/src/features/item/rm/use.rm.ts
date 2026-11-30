@@ -3,8 +3,8 @@ import { useSetAtom } from "jotai";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { renderItemReport } from "@/features/item/item-print";
-import { apiErrorCode, type ApiClientError } from "@/lib/api";
-import { cleanTrashResultMessage, itemHasIssuanceMessage } from "../item-messages";
+import type { ApiClientError } from "@/lib/api";
+import { cleanTrashResultMessage, permanentDeleteRefusalText } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
   BulkOthersItemDTO,
@@ -121,7 +121,7 @@ export function useActionRmItem() {
   const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
     mutationFn: () => rmService.cleanTrash(),
     onSuccess: (result) => {
-      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "bahan baku") });
+      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "bahan baku", "punya data issuance atau dipakai di resep") });
       invalidate();
     },
     onError: () => setError({ message: "Sampah belum dikosongkan. Coba lagi." }),
@@ -153,9 +153,7 @@ export function useActionRmItem() {
       invalidate();
     },
     onError: (error, { sku }) => setError({
-      message: apiErrorCode(error) === "ITEM_HAS_ISSUANCE"
-        ? itemHasIssuanceMessage("bahan baku", sku)
-        : "Bahan baku belum dihapus permanen. Coba lagi.",
+      message: permanentDeleteRefusalText(error, sku, "bahan baku", "Bahan baku") ?? "Bahan baku belum dihapus permanen. Coba lagi.",
     }),
   });
 

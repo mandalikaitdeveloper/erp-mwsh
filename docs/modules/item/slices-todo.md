@@ -210,7 +210,43 @@ Needs S2. Split from S2 by the user, 2026-11-29.
 
 Done on `feature/item-purchase-csv` ([plan](../../plans/2026-11-29-item-purchase-csv.md), [module docs](purchase-csv/README.md)); also "exactly one preferred supplier row" (S2B BR9).
 
-### S3 — RM Recommendation reads items (migrate)
+### S3a — Item recipe (BOM), new module `production`
+
+Added 2026-11-30. S3 cannot run yet: RM Recommendation reads `fg_recipe_items`, `fg_issuances`, `rm_stocks`, `purchase_order_items.rm_id`, and `raw_materials`. Items have no recipe and no stock. The user chose recipe first (S3a). Stock gets its own slice later. Requirements: [production/recipe/README.md](../production/recipe/README.md) (Ready 2026-11-30; one document for S3a-1 and S3a-2). The user moved the BOM out of `forecast` and out of `item`: it is the first feature of the new `production` module (2026-11-30). The user split S3a in two at the Ready stop: S3a-1 now, S3a-2 after S3a-1 merges to `staging`.
+
+#### S3a-1 — Recipe in module `production` · `feature/item-recipe`
+
+Status: implemented on the branch `feature/item-recipe` (2026-11-30), QA pending. Plan: [2026-11-30-production-recipe.md](../../plans/2026-11-30-production-recipe.md).
+
+- [x] A new recipe on items in the new module `production` (backend `apps/api/src/modules/application/production/`, web `features/production/`, shared `packages/shared/src/production/`; sidebar group "Produksi" → "Resep (BOM)" at `/production/recipe`): an FG item has lines of component items with a quantity and the flag `use_size_calc`. It sits beside the current recipe (`forecast/recipe`, tables `fg_recipes`, `fg_recipe_items`).
+- [x] Reuse the logic of `forecast/recipe`: validation, `use_size_calc`, the editor screen, CSV import, export.
+- [x] The current data moves by CSV (export the current recipes, import into item recipes) with the SKU as the key. Same pattern as S1b. The CSV export and import are built; the move of the production data is a rollout step.
+- [x] The current recipe and all its readers stay unchanged: forecast, forecast RM, forecast discontinue, inventory FG, inventory shared, prodev projection, recommendation, and work order.
+- [x] Non-goal: change `/forecast/recipe` in place. The FKs point to `finish_goods` and `raw_materials`, and 19 non-test files read them. RM Recommendation, the anchor group, and outlet upload also depend on the old recipe screen and its contract. The old menu becomes "Resep (BOM) (Lama)" and stays until S12.
+- [x] Keys `production:recipe:read` and `production:recipe:write`, granted by migration to every role that holds `forecast:recipe:<action>`.
+- [x] Out of scope: item stock, RM Recommendation on items (S3b), PO and QC on items (S4).
+- [x] Components (user, 2026-11-30): an RM item, or an FG item with "Rencanakan Pembelian" on (a bought FG item plays the RM role). The old pair line (FG X holds RM X) is skipped with a warning on import.
+- [x] Import headers `FG SKU` and `RM SKU`. Item Trash, permanent delete, and retention skip items that have a recipe or are components. `NEW_LAUNCHING` FG items stay hidden until Prodev moves (S9).
+- [x] The recipe screen has the layout and columns of the legacy "Resep (BOM)", with a quick edit sheet, infinite scroll, and the material detail page (user, 2026-11-30). "Sales" reads item issuance. Forecast, safety stock, and stock show "belum tersedia" until S8 and S7, and read no old table.
+- [x] A bought FG item may have a recipe. Turning "Rencanakan Pembelian" off on an FG item that is a component of a live recipe answers 409 on every item write path: the edit (`PUT /item/fg/:id`, also used by the existing FG Builder), the bulk set, and the FG item import.
+- [x] Decided at discovery: repeated component lines are allowed; every recipe loop is refused; a recipe save sends and increments the FG item `version`; a recipe delete and an import increment it without a check.
+- [x] Open for ARC at design: the item delete and write paths that must see the recipe lines, production reads of item issuance and suppliers, and the other questions of the requirement document (README → Answers of ARC, 2–10; all answered).
+- [x] Out of S3a-1: the FG Builder step "Resep" (S3a-2).
+
+#### S3a-2 — "Resep" step in the item FG Builder · after S3a-1 merges to `staging`
+
+Needs S3a-1.
+
+- [ ] The item FG Builder gets an optional "Resep" step in create and edit, with inline new RM items (SKU, Nama, Kategori, Satuan only). FG item, recipe, and new RM items save together in one atomic write.
+- [ ] A Builder save with the step needs `production:recipe:write` as well as `item:fg:write`.
+- [ ] A repeated component is allowed in the step, as on the recipe screen.
+- [ ] Open for ARC at design: the atomic save across the `item` and `production` features (the backend forbids a cross-feature service import).
+
+### S3b — RM Recommendation reads items (migrate)
+
+Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item stock (a later slice, not yet defined). The text below uses the expand approach: rewrite it at its own discovery.
+
+Note from S3a (user, 2026-11-30): a bought FG item ("Rencanakan Pembelian" on) needs no recipe line for itself. Its demand goes directly to RM Recommendation. This replaces the 1:1 pair line. D8 (section 8, not edited here) decides the usage source. An FG item with the setting on can also be a component in the recipe of another FG item, in the RM role.
 
 The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
 
@@ -241,7 +277,7 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 
 ### S5 — Pair removal (contract of the pair)
 
-Needs S2, S3, S4 on `main`.
+Needs S2, S3b, S4 on `main`.
 
 - [ ] Move the history rows of every paired RM to its FG item: stock, `stock_movements`, issuances, PO lines,
   QC lots, transfer lines, opname lines, work orders, planning notes, sign-off content.
@@ -274,7 +310,8 @@ Needs S2, S3, S4 on `main`.
 
 ### S8 — Forecast FG core (migrate)
 
-- [ ] `Forecast`, `FinishGoodForecastParam` (with `ForecastGroup` members), `FGSafetyStock`, `FGRecipe`, `FGRecipeItem`,
+- [ ] Forecast FG reads the item recipe of S3a, in module `production` (from 2026-11-30). `FGRecipe` and `FGRecipeItem` get no `item_id`: the item recipe replaces them. Rewrite this slice at its own discovery.
+- [ ] `Forecast`, `FinishGoodForecastParam` (with `ForecastGroup` members), `FGSafetyStock`,
   `DiscontinueAnchor` (`fg_id`, `anchor_rm_id`) → `item_id`.
 - [ ] `forecast/internal`, `forecast/run` (queue), `forecast/forecast.service.ts` (`fg_code`), `forecast/recipe`
   (also `recipe/import`), `forecast/discontinue` (also its sign-off), `forecast/settings`, `forecast/sales-analytics`.
@@ -313,7 +350,7 @@ Needs S2, S3, S4 on `main`.
 ## 7. Dependencies
 
 ```
-S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3 ─┐   (S2 ─► S2B)
+S0.1 ─► S1 ─► S1b ─┬─► S2 ─► S3b ┐   (S2 ─► S2B; S1 ─► S3a-1 ─► S3a-2; S3a-1 ─► S3b, S3a-1 ─► S8)
             │      │     └► S4 ──┼─► S5 ─► S12
             ├► S6 ─┼─────────────┤
 S0.2 ───────┼► S7 ─┼─────────────┤
@@ -324,7 +361,7 @@ S0.1 ───────┴──────── S11 ───────�
 
 S1b comes before every issuance reader: S3, S8, S9, S11. After S1b, the slices S6–S11 touch separate
 module folders. Two of them can run at the same time, each in its own worktree and test slot.
-S3 and S4 both need S2. S5 needs S2, S3, and S4.
+S3b and S4 both need S2. S3b also needs S3a and item stock. S8 reads the item recipe of S3a (module `production`). S5 needs S2, S3b, and S4.
 
 ## 8. Open decisions
 

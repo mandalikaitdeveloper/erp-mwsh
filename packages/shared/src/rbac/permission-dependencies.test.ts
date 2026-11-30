@@ -56,6 +56,12 @@ describe("permission dependencies", () => {
         }
     });
 
+    test("production:recipe:write needs production:recipe:read; read needs nothing (BR12)", () => {
+        expect(permissionPrerequisites("production:recipe:read")).toEqual([]);
+        expect(permissionPrerequisites("production:recipe:write")).toEqual(["production:recipe:read"]);
+        expect(missingPrerequisites("production:recipe:write", ["production:recipe:write"])).toEqual(["production:recipe:read"]);
+    });
+
     test("prodev:manage and prodev:finish need prodev:read; prodev:read needs nothing", () => {
         expect(permissionPrerequisites("prodev:read")).toEqual([]);
         expect(permissionPrerequisites("prodev:manage")).toEqual(["prodev:read"]);

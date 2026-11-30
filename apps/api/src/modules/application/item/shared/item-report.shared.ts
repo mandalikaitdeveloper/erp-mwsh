@@ -10,6 +10,7 @@ import {
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, serializeTableReportCsv } from "../../../../lib/table-report.js";
 import { buildOrderBy, buildWhere, ITEM_INCLUDE, mapItem, type ItemTypeValue } from "./item.shared.js";
 import { canReadSupplier, unrestrictedSupplierAccess, type SupplierReadAccess } from "./item-supplier.shared.js";
 
@@ -19,12 +20,6 @@ import { canReadSupplier, unrestrictedSupplierAccess, type SupplierReadAccess } 
 export type ItemReportRequest = RequestReportFgItemDTO | RequestReportRmItemDTO;
 
 const ID_BATCH = 1_000;
-
-// S22: the request timeout in `app.ts` is 60 s. Wait for a connection at most 10 s and run at most
-// 45 s: 10 + 45 = 55 s, so the transaction ends before Hono answers 408 and nothing keeps running
-// after the client got its answer. The 50,000 row cap and the `count()` first keep a normal run far below 45 s.
-export const ITEM_REPORT_TX_MAX_WAIT_MS = 10_000;
-export const ITEM_REPORT_TX_TIMEOUT_MS = 45_000;
 
 const COLUMN_KEYS = { FG: ITEM_FG_REPORT_COLUMN_KEYS, RM: ITEM_RM_REPORT_COLUMN_KEYS } as const;
 
@@ -151,8 +146,8 @@ export const reportItemRows = async (
         },
         {
             isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-            maxWait: ITEM_REPORT_TX_MAX_WAIT_MS,
-            timeout: ITEM_REPORT_TX_TIMEOUT_MS,
+            maxWait: REPORT_TX_MAX_WAIT_MS,
+            timeout: REPORT_TX_TIMEOUT_MS,
         },
     );
 
@@ -162,26 +157,13 @@ export const describeItemPrint = (
     request: { scope: "ALL" | "SELECTED"; columns?: readonly string[] | undefined },
 ): string => `Report ${type.toLowerCase()} item: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`;
 
-// Name and category carry the reversible marker (BR11, `encodeItemCsvText`). Any other
-// text cell that starts with a formula character, a full-width formula character, or a leading LF gets a `'` prefix
-// (S18, AB4, BR12; security review L4). A number is not escaped.
-export const escapeCell = (value: ReportCellDTO): string => {
-    if (value === null) return "";
-    if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-    const text = String(value);
-    const safe = typeof value === "string" && /^[=+\-@＝＋－＠\t\r\n]/.test(text) ? `'${text}` : text;
-    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-};
+// The formula-safe cell (S18, AB4, BR12) is shared with the other table reports (lib/table-report.ts).
+// The re-export keeps the item issuance import path working.
+export { escapeCell } from "../../../../lib/table-report.js";
 
+// Name and category carry the reversible marker (BR11, `encodeItemCsvText`); the CSV layout is the shared table report layout.
 export const reportItemCsv = async (
     type: ItemTypeValue,
     request: ItemReportRequest,
     access: SupplierReadAccess = unrestrictedSupplierAccess,
-): Promise<Buffer> => {
-    const report = await reportItemRows(type, request, access);
-    const lines = [
-        report.columns.map((column) => escapeCell(column.label)).join(","),
-        ...report.rows.map((row) => report.columns.map((column) => escapeCell(row[column.key] ?? null)).join(",")),
-    ];
-    return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
-};
+): Promise<Buffer> => serializeTableReportCsv(await reportItemRows(type, request, access));

@@ -31,6 +31,14 @@ describe("permission levels", () => {
         expect(permissionLevel("qc:handover:print")).toBe("view");
     });
 
+    test("production:recipe:read is view and production:recipe:write is manage (BR12)", () => {
+        expect((PERMISSION_LEVELS as Record<string, string>)["production:recipe:read"]).toBe("view");
+        expect((PERMISSION_LEVELS as Record<string, string>)["production:recipe:write"]).toBe("manage");
+        expect(permissionLevel("production:recipe:read")).toBe("view");
+        expect(permissionLevel("production:recipe:write")).toBe("manage");
+        expect(defaultPermissionLevel("production:recipe:write")).toBe("manage");
+    });
+
     test("prodev:read is view, prodev:manage is manage by an override, prodev:finish is full", () => {
         expect(permissionLevel("prodev:read")).toBe("view");
         expect(permissionLevel("prodev:manage")).toBe("manage");

@@ -20,7 +20,7 @@ import {
     trashFGItemHandler,
     updateFGItemHandler,
 } from "./fg.controller.js";
-import { BulkOthersItemSchema, BulkPlanPurchaseItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryFgItemSchema, RequestReportFgItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema } from "./fg.schema.js";
+import { BulkOthersItemSchema, BulkPlanPurchaseItemSchema, BulkStatusItemSchema, ParamItemSchema, QueryFgItemSchema, QueryTrashFgItemSchema, RequestReportFgItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema } from "./fg.schema.js";
 
 const fgRoute = new Hono();
 
@@ -112,7 +112,14 @@ fgRoute.delete(
     validate("param", ParamItemSchema),
     permanentDeleteFGItemHandler,
 );
-fgRoute.delete("/:id", requirePerm(PERMISSIONS.item.fgDelete), validate("param", ParamItemSchema), trashFGItemHandler);
+// BR36: `delete_recipe` and `version` come in the query; the schema refuses one without the other (AC82).
+fgRoute.delete(
+    "/:id",
+    requirePerm(PERMISSIONS.item.fgDelete),
+    validate("param", ParamItemSchema),
+    validate("query", QueryTrashFgItemSchema),
+    trashFGItemHandler,
+);
 fgRoute.patch("/:id/restore", requirePerm(PERMISSIONS.item.fgDelete), validate("param", ParamItemSchema), restoreFGItemHandler);
 
 export default fgRoute;

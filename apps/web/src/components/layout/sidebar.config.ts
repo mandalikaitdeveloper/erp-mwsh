@@ -237,7 +237,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           //   perm: PERMISSIONS.forecastRm.read,
           // },
           {
-            title: "Resep (BOM)",
+            title: "Resep (BOM) (Lama)",
             url: "/forecast/recipe",
             icon: FlaskConical,
             perm: PERMISSIONS.forecastRecipe.read,
@@ -301,6 +301,17 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/forecast/settings",
         icon: Settings,
         perm: PERMISSIONS.forecast.read,
+      },
+    ],
+  },
+  {
+    label: "Produksi",
+    items: [
+      {
+        title: "Resep (BOM)",
+        url: "/production/recipe",
+        icon: FlaskConical,
+        perm: PERMISSIONS.production.recipeRead,
       },
     ],
   },

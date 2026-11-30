@@ -14,6 +14,7 @@ import integrationClientRoute from "./integration-client/integration-client.rout
 import qcRoute from "./qc/qc.route.js";
 import prodevRoute from "./prodev/prodev.route.js";
 import itemRoute from "./item/item.route.js";
+import productionRoute from "./production/production.route.js";
 import { authenticate } from "../../middleware/auth.js";
 import { requireActive } from "../../middleware/active.js";
 
@@ -35,6 +36,7 @@ const appRoutes = new Hono()
     .route("/integration-clients", integrationClientRoute)
     .route("/qc", qcRoute)
     .route("/prodev", prodevRoute)
-    .route("/item", itemRoute);
+    .route("/item", itemRoute)
+    .route("/production", productionRoute);
 
 export default appRoutes;

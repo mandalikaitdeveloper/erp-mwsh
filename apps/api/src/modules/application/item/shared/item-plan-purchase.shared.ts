@@ -3,10 +3,11 @@ import type { BulkPlanPurchaseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError } from "../../../../lib/errors.js";
 import type { ItemTypeValue } from "./item.shared.js";
+import { assertNotUsedInRecipe } from "./item-recipe-usage.shared.js";
 
-// Bulk "Rencanakan Pembelian" on or off (BR10, D14, N7). The controller owns the activity log (A04).
+// Bulk "Rencanakan Pembelian" on or off (BR10, BR30, D14, N7). The controller owns the activity log (A04).
 
-type LockedItem = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null };
+type LockedItem = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null; plan_purchase: boolean };
 
 const refusedBatch = (skus: string[], missingIds: string[]) =>
     new ConflictError(
@@ -41,7 +42,7 @@ export const bulkChangeItemPlanPurchase = async (
 ): Promise<{ count: number; skus: string[] }> =>
     prisma.$transaction(async (tx) => {
         const locked = await tx.$queryRaw<LockedItem[]>`
-            SELECT id, sku, type, deleted_at FROM items
+            SELECT id, sku, type, deleted_at, plan_purchase FROM items
             WHERE id IN (${Prisma.join(input.ids)})
             ORDER BY id FOR UPDATE`;
         const ofType = locked.filter((row) => row.type === type);
@@ -51,6 +52,11 @@ export const bulkChangeItemPlanPurchase = async (
         if (missingIds.length > 0 || trashedSkus.length > 0) throw refusedBatch(trashedSkus, missingIds);
 
         if (!input.plan_purchase) await assertBulkOffWithoutRows(tx, ofType.map((row) => row.id));
+        // BR30: a live recipe that uses one of the rows that turn off refuses the whole batch (AB14).
+        if (!input.plan_purchase) {
+            const turningOff = ofType.filter((row) => row.plan_purchase).map(({ id, sku }) => ({ id, sku }));
+            await assertNotUsedInRecipe(tx, turningOff);
+        }
 
         const { count } = await tx.item.updateMany({
             where: { id: { in: input.ids }, type, deleted_at: null },
