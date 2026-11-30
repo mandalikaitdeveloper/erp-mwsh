@@ -7,7 +7,7 @@ import type {
     ResponseItemStockSummaryItemDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
-import { periodMonthLabel, type ItemStockSearch } from "./stock-state";
+import { periodMonthLabel, type ItemStockSearch } from "../stock-state";
 
 type Sort = Pick<ItemStockSearch, "sortBy" | "sortOrder">;
 type LocationRef = { slug: string; name: string };

@@ -9,7 +9,7 @@ import {
     ItemStockRouteSearchSchema,
     applyStockSearchPatch,
     type ItemStockSearch,
-} from "@/features/warehouse/item-stock/stock/components/stock-state";
+} from "@/features/warehouse/item-stock/stock/stock-state";
 import type { ItemStockType } from "@/features/warehouse/item-stock/stock/stock.service";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiOutcomeUnknownError } from "@/lib/api";

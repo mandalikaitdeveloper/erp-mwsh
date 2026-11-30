@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ResponseItemStockLocationsDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
-import { countStockFilters, stockFilterResetPatch, type ItemStockSearch } from "./stock-state";
+import { countStockFilters, stockFilterResetPatch, type ItemStockSearch } from "../stock-state";
 
 const ALL = "ALL";
 const CONDITION_OPTIONS = [{ value: "GOOD", label: "GOOD" }, { value: "REJECT", label: "REJECT" }] as const;

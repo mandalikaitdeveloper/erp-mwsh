@@ -4,7 +4,7 @@ import {
     RequestItemStockSummaryReportSchema,
     type ResponseItemStockReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stock/components/stock-state";
+import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stock/stock-state";
 import {
     REPORT_RATE_LIMIT_MESSAGE,
     daftarReportBody,

@@ -15,7 +15,7 @@ import {
     StockDaftarReportButtons,
     StockRingkasanReportButtons,
 } from "@/features/warehouse/item-stock/stock/components/stock-report-buttons";
-import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stock/components/stock-state";
+import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stock/stock-state";
 import { ApiClientError } from "@/lib/api";
 import * as printHost from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";

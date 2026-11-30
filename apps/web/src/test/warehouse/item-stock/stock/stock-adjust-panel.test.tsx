@@ -5,7 +5,7 @@ import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { StockAdjustPanel } from "@/features/warehouse/item-stock/stock/components/stock-adjust-panel";
-import { periodMonthLabel } from "@/features/warehouse/item-stock/stock/components/stock-state";
+import { periodMonthLabel } from "@/features/warehouse/item-stock/stock/stock-state";
 
 // The panel reads two feature hooks. Both are replaced, so each test checks what the panel sends and shows.
 const hooks = vi.hoisted(() => ({

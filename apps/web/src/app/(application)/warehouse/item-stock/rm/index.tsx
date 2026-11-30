@@ -5,7 +5,7 @@ import { StockListScreen } from "@/features/warehouse/item-stock/stock/component
 import {
     applyStockSearchPatch,
     validateItemStockSearch,
-} from "@/features/warehouse/item-stock/stock/components/stock-state";
+} from "@/features/warehouse/item-stock/stock/stock-state";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/warehouse/item-stock/rm/")({

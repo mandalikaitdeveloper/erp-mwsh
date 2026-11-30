@@ -26,7 +26,7 @@ import {
     nextAdjustAttempt,
     type AdjustAttempt,
 } from "./stock-adjust-form";
-import { currentPeriodMonth, itemStockWriteKeyOf, periodMonthLabel } from "./stock-state";
+import { currentPeriodMonth, itemStockWriteKeyOf, periodMonthLabel } from "../stock-state";
 
 // Texts of the Adjust panel (ui.md → Adjust side panel and Messages).
 const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";

@@ -12,7 +12,7 @@ import type { ItemStockType } from "../stock.service";
 import { getStockRingkasanColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockRingkasanReportButtons } from "./stock-report-buttons";
-import { currentPeriodMonth, monthsInRange, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "./stock-state";
+import { currentPeriodMonth, monthsInRange, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
 
 interface StockRingkasanProps {
     type: ItemStockType;

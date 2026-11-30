@@ -7,7 +7,7 @@ import { StockAdjustPanel } from "./stock-adjust-panel";
 import type { AdjustAttempt } from "./stock-adjust-form";
 import { StockDaftar } from "./stock-daftar";
 import { StockRingkasan } from "./stock-ringkasan";
-import { ITEM_STOCK_TABS, stockTitleOf, type ItemStockSearch } from "./stock-state";
+import { ITEM_STOCK_TABS, stockTitleOf, type ItemStockSearch } from "../stock-state";
 
 export interface StockListScreenProps {
     type: ItemStockType;

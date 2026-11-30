@@ -8,7 +8,7 @@ import {
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { parseSearchFieldByField } from "@/lib/search-params";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
-import type { ItemStockType } from "../stock.service";
+import type { ItemStockType } from "./stock.service";
 
 export const ITEM_STOCK_TABS = ["daftar", "ringkasan"] as const;
 export type ItemStockTab = (typeof ITEM_STOCK_TABS)[number];

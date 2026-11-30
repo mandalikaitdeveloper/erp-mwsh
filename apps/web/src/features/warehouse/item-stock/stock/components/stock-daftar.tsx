@@ -13,7 +13,7 @@ import { getStockDaftarColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterDialog } from "./stock-filter-dialog";
 import { StockDaftarReportButtons } from "./stock-report-buttons";
-import { countStockFilters, currentPeriodMonth, itemStockWriteKeyOf, sortPatchOf, toDaftarQuery, type ItemStockSearch } from "./stock-state";
+import { countStockFilters, currentPeriodMonth, itemStockWriteKeyOf, sortPatchOf, toDaftarQuery, type ItemStockSearch } from "../stock-state";
 
 interface StockDaftarProps {
     type: ItemStockType;

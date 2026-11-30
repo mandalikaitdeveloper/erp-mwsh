@@ -4,7 +4,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { ItemStockType } from "../stock.service";
 import { daftarReportBody, daftarReportColumns, summaryReportBody, summaryReportColumns } from "../stock-report";
 import { useActionItemStockReport, useActionItemStockSummaryReport } from "../use.stock";
-import type { ItemStockSearch } from "./stock-state";
+import type { ItemStockSearch } from "../stock-state";
 
 interface StockReportButtonsProps {
     type: ItemStockType;
