@@ -2,9 +2,9 @@
 
 Status: planned (`docs/plans/2026-11-30-rm-model-safety.md`)
 
-The rule lives in one function: `loadBomProjection`
-(`apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`). Its callers do not
-change. Each caller passes its member set as today (`grossFgIds`):
+The rule lives in one function, `loadBomProjection`
+(`apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`). Its callers keep their logic and pass
+their member set as today (`grossFgIds`). BR11 adds one guard in the Forecast RM read (step 6):
 
 | Caller | Member set passed | Reads that follow |
 |---|---|---|
@@ -43,10 +43,12 @@ flowchart TD
    does not change (BR7).
 3. For a BR1 FG, the gross M1 becomes the M1 read, before `allocateBomForecast` and before the PS1
    paired copy (`recipe-bom.shared.ts:148-157`). Both paths start from it.
-4. The safety line follows README BR4. The FG opening stock does not reduce it (BR5).
+4. S is a `Prisma.Decimal`. The safety line follows README BR4 with `ROUND_HALF_UP`. The FG opening stock does not reduce it (BR5).
 5. RM planning sums safety line × recipe, as today (BR6). Net Stock, Total Demand, `need_produce`,
    and the recommendation follow without a change (`rm/internal/rm-planning.read.shared.ts:197-247`).
    A planner override of an RM need still wins (`rm/internal/rm-planning.utils.ts:16`).
+6. The Forecast RM list and detail turn the RM safety into a number through the BOM guard (BR11),
+   not a bare `toNumber` (`rm/internal/rm-forecast.read.shared.ts:676-679`, `:849-852`).
 
 ## Approach
 

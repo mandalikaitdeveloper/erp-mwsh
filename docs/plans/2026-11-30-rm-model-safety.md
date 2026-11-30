@@ -8,17 +8,22 @@ Modules: [forecast/rm-model-safety](../modules/forecast/rm-model-safety/README.m
 - With FG Forecast active, a Model FG keeps its safety inside Forecast M1. RM screens then show
   Safety Stock 0, and Net Stock equals Stok fisik ([README → Problem and impact](../modules/forecast/rm-model-safety/README.md#problem-and-impact)).
 - The change moves the safety part S of a Model M1 row into the BOM safety line, inside
-  `loadBomProjection` only ([flow.md](../modules/forecast/rm-model-safety/flow.md)). Rules: BR1–BR10.
+  `loadBomProjection` ([flow.md](../modules/forecast/rm-model-safety/flow.md)). S uses `Prisma.Decimal`.
+  Rules: BR1–BR11.
 - Every read through the projection follows: Forecast RM list, detail, planning report, reports,
   sort, Recommendation, Komposisi bahan, Recipe reports, materials, the anchor preview, and the
   PS1 paired line ([api.md](../modules/forecast/rm-model-safety/api.md)).
+- BR11 (Q15): the Forecast RM list and detail convert the RM safety through the existing BOM guard,
+  so an extreme value answers 400 instead of an imprecise number.
 - Five texts change ([ui.md → Texts](../modules/forecast/rm-model-safety/ui.md#texts-br10)), and one
   comment in `packages/shared/src/forecast/recipe/recipe.schema.ts`.
+- A golden fixture set guards the projection values (T13, Q16).
 - No Prisma schema, no `@erp/shared` schema change, no new endpoint, no permission key. Inspected
   models: `Forecast`, `FGSafetyStock`, `ForecastSetting`, `FinishGood` ([data.md](../modules/forecast/rm-model-safety/data.md)).
   No contract lock: the approved plan commit is the hand-off SHA (flow §6.2 step 1).
 - Non-goals: Forecast FG values, stored rows, a new safety formula, PERCENTAGE, FG Forecast
-  inactive, Others, FG read as anchor members, `RM_ENGINE`.
+  inactive, Others, FG read as anchor members, `RM_ENGINE`, the sort horizon gap, the unguarded
+  monthly need (README Open questions).
 
 ## Per position
 
@@ -28,10 +33,10 @@ one holder holds every position.
 | Position | Holder | Tasks | Done when | Hand-off to |
 |---|---|---|---|---|
 | SA | kujangga | T1–T3 | Ready stop passed (2026-11-30); `self-review SA` row | ARC (kujangga) |
-| ARC | kujangga | T4–T5, T14–T15 | DESIGN and PLAN reviews `APPROVED`, start bundle approved, `self-review ARC` row, hand-off SHA = approved plan commit. Records: module docs `implemented`, PRD row `qa` | BE, FE (kujangga); after T14: QA (kujangga) |
-| BE | kujangga | T6–T10 | `be` tasks in the ledger, affected tests and API type check green, security evidence, CODE `be` review `APPROVED`, merged into `<branch>` | ARC (kujangga) for records |
-| FE | kujangga | T11–T13 | `fe` task in the ledger, affected tests and web type check green, security evidence, CODE `fe` review `APPROVED`, merged into `<branch>` | ARC (kujangga) for records |
-| QA | kujangga | T16–T19 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+| ARC | kujangga | T4–T5, T15–T16 | DESIGN loop closed by the user (Q14), PLAN review `APPROVED`, start bundle approved, `self-review ARC` row, hand-off SHA = approved plan commit. Records: module docs `implemented`, PRD row `qa`, Postman | BE, FE (kujangga); after T15: QA (kujangga) |
+| BE | kujangga | T6–T11 | `be` tasks in the ledger, affected tests, golden check, and API type check green, security evidence, CODE `be` review `APPROVED`, merged into `<branch>` | ARC (kujangga) for records |
+| FE | kujangga | T12–T14 | `fe` task in the ledger, affected tests and web type check green, security evidence, CODE `fe` review `APPROVED`, merged into `<branch>` | ARC (kujangga) for records |
+| QA | kujangga | T17–T20 | CODE branch review `APPROVED`, QA report with every case PASS, no open high or medium finding; the user's black box signature waits for the end stop | User (end stop) |
 
 The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
 `branch-finish` §2 (flow §1 principle 8). It is not a task.
@@ -44,50 +49,66 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 | T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting rule has a negative AC, every screen element names its source | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off: design commit, next ARC (kujangga). SA stops | T2 |
 | T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every endpoint in `api.md` has a consumer or a legacy note | T3 |
-| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off SHA = the approved plan commit (no contract lock). Next BE and FE (kujangga). ARC stops until T10 and T13 | T4 |
-| T6 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `packages/shared/src/forecast/recipe/recipe.schema.ts` (comment at `:58-59` only), `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.paired-gross.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | A04, A05, D07, D09, T01, T03, T05, T06 | Projection tests fail first, then pass: AC1, AC3, AC4 (Final 50 and 0), AC6, AC8 (−50 and −100), AC9 a b d, AC10 a, AC17, AC18 a and c, and the Model case at `recipe-bom.shared.test.ts:205-215` (was 0). `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/recipe/recipe-bom.paired-gross.test.ts` (paired line, N2); `bun run --cwd packages/shared gate`; `bun run --cwd apps/api typecheck` | T5 |
-| T7 | be | BE | tests | `apps/api/src/test/forecast/rm/rm-planning.read.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.source.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.paired-stock.test.ts` | `backend-testing` | T01, T04, T05, T06 | RM planning wire values; each expectation names its value before T6: AC1, AC2, AC7, AC9 c (N5), AC10 b, AC14, AC16, AC18 c (RM R); update `rm-planning.source.test.ts:121-123` (N1). `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.read.test.ts src/test/forecast/rm/rm-planning.source.test.ts src/test/forecast/rm/rm-planning.paired-stock.test.ts`; `bun run --cwd apps/api typecheck` | T6 |
-| T8 | be | BE | tests | `apps/api/src/test/forecast/recipe/recipe-bom.service.test.ts`, `apps/api/src/test/forecast/recipe/recipe.routes.test.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.routes.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts`, `apps/api/src/test/forecast/forecast.safety-addition.test.ts` | `backend-testing` | T01, T02, T04, T05, T06 | Other readers; each expectation names its value before T6: AC5 (`calculation.forecast`, `calculation.safety_stock`, ingredients, Recipe report `bom-safety-stock`, materials allocations, totals, `total_requirement`, `stock_gap`), AC15 (preview `anchor.stock_unit_need`; anchor RM `planning.safety_stock`), AC18 b (400 on the recipe and materials reads), AC19 a and b (detail, planning report, sort pages with `take` 1), AC11 (Forecast FG unchanged). `bun run --cwd apps/api test src/test/forecast/recipe/ src/test/forecast/rm/anchor-group/anchor-group.routes.test.ts src/test/forecast/rm/rm-planning.anchor.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts src/test/forecast/forecast.safety-addition.test.ts`; `bun run --cwd apps/api typecheck` | T7 |
-| T9 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-30-rm-model-safety-be-security.md`; ledger row `self-review BE`. No full gate here | T8 |
-| T10 | be | BE | hand-off | – | none (hand-off) | – | Track branch `bugfix/rm-model-safety-line-be` CODE `be` review `APPROVED`, merged into `<branch>`; next ARC (kujangga). BE stops | T9 |
-| T11 | fe | FE | ui | `apps/web/src/features/forecast/rm/components/columns.tsx`, `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/features/forecast/components/columns.tsx`, `apps/web/src/features/forecast/recipe/bom-safety-text.ts`, `apps/web/src/features/forecast/recipe/components/recipe-bom-columns.tsx`, `apps/web/src/features/forecast/recipe/materials/components/material-summary.tsx`, `apps/web/src/test/forecast/rm/components/columns.test.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx`, `apps/web/src/test/forecast/components/columns.test.tsx`, `apps/web/src/test/forecast/recipe/components/columns.test.tsx`, `apps/web/src/test/forecast/recipe/materials/materials-detail.test.tsx`, `apps/web/src/test/forecast/recipe/bom-safety-text.test.ts` (new) | `frontend-dev-flow`, `frontend-design`, `frontend-ui`, `frontend-testing` | DS-W01, DS-W02, FU01, FU05, FT05, FA10 | AC13 for T1–T5 of `ui.md`: each test opens the existing help trigger, asserts every AC13 statement of its text in the rendered output, and asserts that "tidak ditambahkan lagi" and "tidak menambahkannya lagi" are gone; fails first. T4 also asserts the caption wraps. `bun run --cwd apps/web test:ui src/test/forecast/rm/components/columns.test.tsx src/test/forecast/rm/components/recommendation-columns.test.tsx src/test/forecast/components/columns.test.tsx src/test/forecast/recipe/components/columns.test.tsx src/test/forecast/recipe/materials/materials-detail.test.tsx`; `bun run --cwd apps/web test:logic src/test/forecast/recipe/bom-safety-text.test.ts`; `bun run --cwd apps/web typecheck`; check each `ui.md` Elements row and permission matrix line against the components (L230); visual: `/forecast/rm`, `/forecast`, `/forecast/recipe`, `/forecast/recipe/materials/$rm_slug` | T5 |
-| T12 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-11-30-rm-model-safety-fe-security.md`; ledger row `self-review FE`. No full gate here | T11 |
-| T13 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `bugfix/rm-model-safety-line-fe` CODE `fe` review `APPROVED`, merged into `<branch>`; next ARC (kujangga). FE stops | T12 |
-| T14 | docs | ARC | docs | `docs/modules/forecast/rm-model-safety/`, `docs/modules/forecast/fg-safety-stock/README.md`, `docs/modules/forecast/README.md`, `docs/prd/README.md` | `module-documentation` | – | Every `planned` item of the change is `implemented`; BR8a and AC5 rows of fg-safety-stock drop "planned" and name the changed Model test; PRD row `qa`, `Next: QA`; links resolve. No Postman change: no endpoint or shape change (api.md). Committed before the CODE branch review | T10, T13 |
-| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off: records commit, next QA (kujangga). ARC stops | T14 |
-| T16 | qa | QA | black box | `docs/qa/2026-11-30-rm-model-safety.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box: one case per AC1–AC19 on the screens of `ui.md`, with the AC12 FINALIZED and Work Order case; every row PASS | T15 |
-| T17 | qa | QA | white box | `docs/qa/2026-11-30-rm-model-safety.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | Per `docs/qa/README.md` → White box: one row per BR1–BR10 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T15 |
-| T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a black box case, every BR has a white box row, every finding has a status | T16, T17 |
-| T19 | qa | QA | hand-off | `docs/qa/2026-11-30-rm-model-safety.md` → Sign-off | none (hand-off) | – | QA sign-off (the user signs the black box part in solo mode), then `branch-finish`; end stop. QA stops | T18 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off SHA = the approved plan commit (no contract lock). Next BE and FE (kujangga). ARC stops until T11 and T14 | T4 |
+| T6 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `packages/shared/src/forecast/recipe/recipe.schema.ts` (comment at `:58-59` only), `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.paired-gross.test.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.service.test.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.source.test.ts`, `apps/api/src/test/golden/rm-model-safety.json` (new), `apps/api/src/test/golden/rm-model-safety.golden.test.ts` (new) | `backend-dev-flow`, `backend-database`, `backend-testing` | A04, A05, D07, D09, T01, T03, T05, T06, T09, T13 | RED first, before the code change, output kept in the ledger: the golden runner and the projection cases AC1, AC3, AC4 (Final 50 and 0), AC6, AC7, AC8 (−50 and −100), AC9 a b d, AC10 a, AC14, AC17 a b, AC18 a c, read through `pairedGrossFgIds` for the pre-allocation M1 read (N2); and the four known old expectations (N1). Then GREEN: `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/recipe/recipe-bom.paired-gross.test.ts src/test/forecast/recipe/recipe-bom.service.test.ts src/test/forecast/recipe/materials.service.test.ts src/test/forecast/rm/rm-planning.source.test.ts src/test/golden/rm-model-safety.golden.test.ts`; `bun run check:golden`; `bun run --cwd packages/shared gate`; `bun run --cwd apps/api typecheck`; T09 manual check in the ledger: one `fGSafetyStock.findMany` per call for 1 FG and for 3 FG (N3) | T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`, `apps/api/src/test/forecast/rm/rm-planning.read.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.paired-stock.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts` | `backend-dev-flow`, `backend-endpoint`, `backend-testing` | A04, D07, H06, T01, T02, T03, T05, T06 | BR11 guard test-first: `GET /forecast/rm` and `GET /forecast/rm/:rm_slug` with the AC18 b inputs answer 400 and its message; fails first. RM wire values per clause, each naming its value before T6: AC1, AC2, AC3, AC4 (Final 50 and 0), AC6, AC7, AC8 (−50 and −100), AC9 d, AC10 b, AC14, AC16, AC17 a, AC18 c. L009 mutation check for the wire tests (N6). `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.read.test.ts src/test/forecast/rm/rm-planning.paired-stock.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts`; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | tests | `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.routes.test.ts` | `backend-testing` | T01, T02, T04, T05, T06 | Anchor cases with the group helpers of `rm-planning.anchor.test.ts` (N5): AC9 c (RM M member read and Komposisi bahan of FG Y), AC15 (anchor RM `planning.safety_stock` 160; preview `anchor.stock_unit_need` 440 in `anchor-group.routes.test.ts`), AC19 b (three pages, no TESTER group filter). Each names its value before T6. L009 mutation check (N6). `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.anchor.test.ts src/test/forecast/rm/anchor-group/anchor-group.routes.test.ts`; `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | tests | `apps/api/src/test/forecast/rm/rm-planning.report.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.service.test.ts`, `apps/api/src/test/forecast/recipe/recipe.routes.test.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts`, `apps/api/src/test/forecast/recipe/materials.routes.test.ts`, `apps/api/src/test/forecast/forecast.safety-addition.test.ts` | `backend-testing`, `export-csv`, `print-report` | T01, T02, T04, T05, T06 | Other readers on the AC1 fixture, each naming its value before T6: AC19 a (detail, planning report); RM CSV and print with the Safety Stock column 160; legacy `GET /forecast/rm/export` default mode `FINAL_FORECAST` M1 440, `NEED_PURCHASE` −560, `RECOMMENDATION_QUANTITY`; AC5 (recipe list `calculation.forecast` 220, `calculation.safety_stock` 80, ingredient 440 and 160; Recipe CSV and print `bom-safety-stock` 80; materials allocations, totals, `total_requirement` 1,160, `stock_gap` −160); AC18 b through `app.request` on `GET /forecast/recipe` and `GET /forecast/recipe/materials/:rm_slug` (400 and its message); AC11 (Forecast FG unchanged). AB1: rerun the existing `forecast.routes.test.ts` PATCH `/safety-ratio` cases and `packages/shared` `forecast.schema.test.ts` bound cases (N7). L009 mutation check (N6). `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.report.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts src/test/forecast/recipe/ src/test/forecast/forecast.safety-addition.test.ts src/test/forecast/forecast.routes.test.ts`; `cd packages/shared && bun test src/forecast/forecast.schema.test.ts`; `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-30-rm-model-safety-be-security.md`; the orchestrator writes ledger row `self-review BE`. No full gate here | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Track branch `bugfix/rm-model-safety-line-be` CODE `be` review `APPROVED`, merged into `<branch>`; next ARC (kujangga). BE stops | T10 |
+| T12 | fe | FE | ui | `apps/web/src/features/forecast/rm/components/columns.tsx`, `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/features/forecast/components/columns.tsx`, `apps/web/src/features/forecast/recipe/bom-safety-text.ts`, `apps/web/src/features/forecast/recipe/components/recipe-bom-columns.tsx`, `apps/web/src/features/forecast/recipe/materials/components/material-summary.tsx`, `apps/web/src/test/forecast/rm/components/columns.test.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx`, `apps/web/src/test/forecast/rm/components/work-order-dialog.test.tsx`, `apps/web/src/test/forecast/components/columns.test.tsx`, `apps/web/src/test/forecast/recipe/components/columns.test.tsx`, `apps/web/src/test/forecast/recipe/materials/materials-detail.test.tsx`, `apps/web/src/test/forecast/recipe/bom-safety-text.test.ts` (new) | `frontend-dev-flow`, `frontend-design`, `frontend-ui`, `frontend-testing` | DS-W01, DS-W02, FU01, FU05, FT05, FA10 | Fails first. AC13: each test focuses the existing help trigger with the keyboard, then asserts every AC13 statement of its text in the rendered hint and that "tidak ditambahkan lagi" and "tidak menambahkannya lagi" are gone (T1, T2, T3, T5). T4: render `recipeBomColumns` and assert the caption text and its `whitespace-normal` class. AC5 render: `materials-detail.test.tsx` with `total_requirement` 1,160 and `stock_gap` −160 shows "Stok tidak cukup". AC12 render: `work-order-dialog.test.tsx` opens with 600 for a stored Work Order and with `recommendation_quantity` 160 without one, and shows Net Stock 840. `bun run --cwd apps/web test:ui src/test/forecast/rm/components/columns.test.tsx src/test/forecast/rm/components/recommendation-columns.test.tsx src/test/forecast/rm/components/work-order-dialog.test.tsx src/test/forecast/components/columns.test.tsx src/test/forecast/recipe/components/columns.test.tsx src/test/forecast/recipe/materials/materials-detail.test.tsx`; `bun run --cwd apps/web test:logic src/test/forecast/recipe/bom-safety-text.test.ts`; `bun run --cwd apps/web typecheck`; check each `ui.md` Elements row and permission matrix line against the components (L230); visual: `/forecast/rm`, `/forecast`, `/forecast/recipe` at a narrow viewport for the T4 caption, `/forecast/recipe/materials/$rm_slug` | T5 |
+| T13 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-11-30-rm-model-safety-fe-security.md`; the orchestrator writes ledger row `self-review FE`. No full gate here | T12 |
+| T14 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `bugfix/rm-model-safety-line-fe` CODE `fe` review `APPROVED`, merged into `<branch>`; next ARC (kujangga). FE stops | T13 |
+| T15 | docs | ARC | docs | `docs/modules/forecast/rm-model-safety/`, `docs/modules/forecast/fg-safety-stock/README.md`, `docs/modules/forecast/fg-safety-stock/flow.md`, `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Every `planned` item of the change is `implemented`; fg-safety-stock BR8a, AC5, and `flow.md` (Model safety line, `:15`, `:44-49`) state the new rule; PRD row `qa`, `Next: QA`; Postman descriptions of the Recipe, materials, and Forecast RM reads name the Model safety source and the BR11 400, then `bun run --cwd apps/api postman:validate`; links resolve. Committed before the CODE branch review | T11, T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off: records commit, next QA (kujangga). ARC stops | T15 |
+| T17 | qa | QA | black box | `docs/qa/2026-11-30-rm-model-safety.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box: one case per AC1–AC19 clause on the screens of `ui.md`, with the AC12 FINALIZED and Work Order case; every row PASS | T16 |
+| T18 | qa | QA | white box | `docs/qa/2026-11-30-rm-model-safety.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | Per `docs/qa/README.md` → White box: one row per BR1–BR11 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T16 |
+| T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | The orchestrator writes ledger row `self-review QA`: every AC has a black box case, every BR has a white box row, every finding has a status | T17, T18 |
+| T20 | qa | QA | hand-off | `docs/qa/2026-11-30-rm-model-safety.md` → Sign-off | none (hand-off) | – | QA report with the agent result and the user's black box signature `PENDING`; `branch-finish` takes it to the end stop, where the user signs (flow §5). QA stops | T19 |
 
 Notes (only decisions a skill template cannot show):
-- N1: `apps/api/src/test/forecast/rm/rm-planning.source.test.ts:121-123` asserts safety 0 for a
-  `LINEAR_REGRESSION` M1 row. Its fixture has `safety_stock_ratio` 0 and quantity 9. The new value
-  depends on the fixture's `is_actionable` (BR2, BR4): 0 when actionable (S = 0), else 9 × 2 = 18.
-  T7 sets `is_actionable` explicitly and asserts that value. The old comment changes with it.
+- N1: Known old expectations that T6 changes in the same commit, with the fixture defaults
+  `model_used` `LINEAR_REGRESSION` and `is_actionable` false (`apps/api/prisma/schema.prisma:542`, `:551`):
+  `recipe-bom.shared.test.ts:205-215` (Model safety line 0), `recipe-bom.service.test.ts:111-134`
+  (FG and RM safety 0/0 → 8/2), `materials.service.test.ts:142-158` (safety 0 and total 45 → 2 and 47),
+  `rm-planning.source.test.ts:121-123` (0 → 18; the fixture is not actionable, so the Safety FC 9 × 2
+  applies). Capture each RED before the code change.
 - N2: `recipe-bom.shared.ts:148-157` builds the PS1 paired gross from the same `grossForecast` array.
   T6 changes that array once, before `allocateBomForecast` and the paired copy, so both read the
-  M1 read (README BR7). FG in `grossFgIds` keep their gross M1 (BR8).
+  M1 read (README BR7). The projection tests pass `pairedGrossFgIds` to read the unrounded M1 read
+  (AC17 a 9.5). FG in `grossFgIds` keep their gross M1 (BR8).
 - N3: `recipe-bom.shared.ts:112-118` selects only `safety_stock_quantity`. T6 adds
-  `safety_stock_ratio` and `additional_ratio` to the same `findMany` (D09: no extra query). The
-  BR1 predicate is `model_used !== "PERCENTAGE"`, as at `:165` (README Codebase findings).
-- N4: L217 (a UI test per screen AC) adds no web test for AC1–AC12 and AC14–AC19. The web renders
-  these server fields unchanged (FA10); the existing column tests cover the mapping. QA black box
-  checks the screens (T16).
-- N5: AC9 c needs a valid anchor group fixture. Reuse the group helpers of
-  `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts`; do not build a new helper.
+  `safety_stock_ratio` and `additional_ratio` to the same `findMany` (D09). The BR1 predicate is
+  `model_used !== "PERCENTAGE"`, as at `:165`. S is a `Prisma.Decimal`; the safety line uses
+  `ROUND_HALF_UP` (README SOP D07). ERP has no statement-count helper (T09), so the batch check is a
+  manual review recorded in the ledger.
+- N4: L217: AC5 and AC12 get web render tests in T12. AC1–AC4, AC6–AC11, and AC14–AC19 show server
+  fields that the web renders unchanged (FA10); the existing column tests cover the mapping, and QA
+  black box checks the screens (T17).
+- N5: `createTesterGroup` and its cleanup hooks are local to `rm-planning.anchor.test.ts`
+  (`:57-58`, `:81-108`). T8 writes AC9 c, AC15, and AC19 b there. AC19 b lists without the default
+  TESTER group of `testerQuery` (`:111-113`) and narrows the list to the three fixture RM by their
+  code with `search`.
+- N6: L009 for tests written after the code: break the code once (for example drop the BR3
+  subtraction in `recipe-bom.shared.ts`), run the task's tests, see them fail, restore the line.
+  Record the failing output in the ledger. Never commit the mutation.
+- N7: AB1 needs no new test: `apps/api/src/test/forecast/forecast.routes.test.ts:876-935` (permission
+  and activity log) and `packages/shared/src/forecast/forecast.schema.test.ts:232-241` (bound
+  999.99 and 1000) prove it. T9 reruns both.
 
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | claude:opus (main executor, solo) | `bugfix/rm-model-safety-line-be` | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `packages/shared/src/forecast/recipe/recipe.schema.ts` (comment only), the test files of T6–T8, `docs/reviews/2026-11-30-rm-model-safety-be-security.md` | `apps/web/`, `apps/api/prisma/`, other `apps/api/src/` and `packages/` files |
-| fe | claude:sonnet | `bugfix/rm-model-safety-line-fe` | the six source files and six test files of T11, `docs/reviews/2026-11-30-rm-model-safety-fe-security.md` | `apps/api/`, `packages/`, other `apps/web/src/` files |
-| docs | plan owner (ARC, orchestrator session) | `bugfix/rm-model-safety-line`, after the tracks merge | `docs/modules/forecast/`, `docs/prd/README.md`, the plan's ledger, `docs/reviews/` review records | `apps/*/src/`, `packages/` |
-| qa | QA holder (kujangga) | `bugfix/rm-model-safety-line`, after the records commit | `docs/qa/2026-11-30-rm-model-safety.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+| be | claude:opus (main executor, solo) | `bugfix/rm-model-safety-line-be` | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`, `packages/shared/src/forecast/recipe/recipe.schema.ts` (comment only), the test files of T6–T9, `apps/api/src/test/golden/rm-model-safety.json`, `apps/api/src/test/golden/rm-model-safety.golden.test.ts`, `docs/reviews/2026-11-30-rm-model-safety-be-security.md` | `apps/web/`, `apps/api/prisma/`, other `apps/api/src/` and `packages/` files, the plan |
+| fe | claude:sonnet | `bugfix/rm-model-safety-line-fe` | the six source files and seven test files of T12, `docs/reviews/2026-11-30-rm-model-safety-fe-security.md` | `apps/api/`, `packages/`, other `apps/web/src/` files, the plan |
+| docs | the orchestrator session (ARC) | `bugfix/rm-model-safety-line`, after the tracks merge | `docs/modules/forecast/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/reviews/2026-11-30-rm-model-safety-design-*.md`, `-plan-*.md`, `-code-*.md`, and the plan with its ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (kujangga) | `bugfix/rm-model-safety-line`, after the records commit | `docs/qa/2026-11-30-rm-model-safety.md`, `docs/reviews/2026-11-30-rm-model-safety-qa-*.md` | `apps/`, `packages/`, `docs/modules/`, the plan |
 
-No §6.3 shared file is touched: no `app.routes.ts`, `routeTree.gen.ts`, `permission-scopes.ts`,
-schema, enum, or registry change. The one `packages/shared` edit is a comment.
+The orchestrator is the only ledger writer (flow §7); workers and QA report their rows to it. Two
+§6.3 files are touched, each with one owner: `packages/shared/src/forecast/recipe/recipe.schema.ts`
+(comment only) belongs to `be`; `docs/prd/README.md` belongs to `docs`. No `app.routes.ts`,
+`routeTree.gen.ts`, `permission-scopes.ts`, schema, enum, or registry change.
 
 ## Execution Context
 
@@ -100,11 +121,11 @@ schema, enum, or registry change. The one `packages/shared` edit is a comment.
 - Parallel executors: `be = claude:opus (main executor); fe = claude:sonnet`
 - Code reviewer: `codex:gpt-6.2-sol`, effort `PENDING`; fallback `agy:gemini-4-neon-high`, effort `PENDING`
 - Review cap: `5` per stage (Full)
-- Finish: `stop before push`
+- Finish: `stop before push` (the PR later needs the CI label `golden-fixture-approved`, T13)
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Positions: `SA=kujangga; ARC=kujangga; BE=kujangga; FE=kujangga; QA=kujangga`
-- QA report: `docs/qa/2026-11-30-rm-model-safety.md` (black box AC1–AC19, white box BR1–BR10)
+- QA report: `docs/qa/2026-11-30-rm-model-safety.md` (black box AC1–AC19, white box BR1–BR11)
 - Contract SHA: `n/a` (no contract change; hand-off SHA = the approved plan commit)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
@@ -128,3 +149,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN | r7 (fix-only, user-authorized) | codex:gpt-6.2-sol high | `474f36c90` | Orca `worker-start`, dispatch `ctx_840b09b2f531`, delta `67c4b74b4..474f36c90` | REVISE, 2 medium open | `docs/reviews/2026-11-30-rm-model-safety-design-r7.md`: all 3 accepted, fixed with the reviewer's wording |
 | decision | review-DESIGN | user | `e952185cc` | AskUserQuestion | DESIGN loop closed; the r7 wording fixes go to PLAN review r1 | README Clarifications Q14 |
 | self-review ARC | T4 | claude:opus-5-5 | `e952185cc` | `feature-plan` checklist | pass after 2 fixes | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; every AC1–AC19 clause and BR1–BR10 maps to a task (added AC18 c RM to T7); no shared path between tracks; no §6.3 file; Execution mode and code reviewer effort `PENDING` |
+| review-PLAN | r1 | codex:gpt-6.2-sol high | `7fe4afce0` | Orca `worker-start`, dispatch `ctx_166a911056c6` | REVISE, 13 medium open | `docs/reviews/2026-11-30-rm-model-safety-plan-r1.md`: all 15 accepted; P10 and P11 by user decisions Q15 and Q16 |

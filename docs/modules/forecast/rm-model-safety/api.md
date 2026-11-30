@@ -29,8 +29,9 @@ an RM or FG of BR1 (`planned`). `@erp/shared` keeps its schemas; one comment cha
 
 ## Errors
 
-Error cases and status codes do not change. One existing 400 becomes reachable through the safety
+Error cases do not change, except the 400 of README BR11. The existing 400 becomes reachable through the safety
 line: `GET /forecast/recipe` (`convertBomAmount`, `recipe/recipe.service.ts:63-67`) and
 `GET /forecast/recipe/materials/:rm_slug` answer 400 "Hasil perhitungan BOM melebihi batas angka yang didukung" when a converted value exceeds
-`Number.MAX_SAFE_INTEGER` (data.md, AC18 b). An anchor RM read in RM planning has the same guard. A
-regular RM read has none (README Open questions). See [acceptance criteria](README.md#acceptance-criteria).
+`Number.MAX_SAFE_INTEGER` (data.md, AC18 b). An anchor RM read in RM planning has the same guard. BR11 adds it to the safety line of a
+regular RM: `GET /forecast/rm`, `GET /forecast/rm/:rm_slug`, and every read built on them (planning
+report, CSV, print, legacy export) answer the same 400 for an extreme safety line (AC18 b). See [acceptance criteria](README.md#acceptance-criteria).

@@ -22,8 +22,9 @@ It selects two more columns.
 
 ## Derived values
 
-The formulas of S, the M1 read, and the safety line are README BR2–BR4. S and the M1 read stay
-unrounded. The safety line rounds half up to whole FG units. The net months keep the rounding of
+The formulas of S, the M1 read, and the safety line are README BR2–BR4. S is computed with `Prisma.Decimal`, so a half-up
+boundary such as 0.5 stays exact (AC17 b). S and the M1 read stay unrounded. The safety line rounds S
+with `ROUND_HALF_UP` to whole FG units. The net months keep the rounding of
 `allocateBomForecast` (`lib/planning/recipe-bom.utils.ts:142-143`), and the recipe conversion keeps
 its own rounding.
 
@@ -45,8 +46,9 @@ The existing BOM guard answers 400 "Hasil perhitungan BOM melebihi batas angka y
 a converted value exceeds `Number.MAX_SAFE_INTEGER` (`lib/planning/recipe-bom.utils.ts:9`, `:24-25`).
 The guard runs in the Recipe and materials conversion (`convertBomAmount`, `bomPeriodToAmount`,
 `bomValueToAmount`) and for an anchor RM in RM planning (`rm/internal/rm-planning.read.shared.ts:178-184`).
-A regular RM read converts with `toNumber` and has no guard (`rm/internal/rm-forecast.read.shared.ts:676-679`).
-With the safety line, the guard can now fire for a Recipe or materials read that passed before.
+A regular RM read converts with `toNumber` today (`rm/internal/rm-forecast.read.shared.ts:676-679`, `:849-852`).
+BR11 converts its safety line through the same guard.
+With the safety line, the guard can now fire for a Recipe, materials, or Forecast RM read that passed before.
 Example: Base 1,000, % sistem 35, % manual 999.99, recipe 999,999,999,999 (AC18 b). Both inputs pass their schemas
 (`packages/shared/src/forecast/forecast.schema.ts:41`, `packages/shared/src/forecast/recipe/recipe.schema.ts:8-15`).
 
