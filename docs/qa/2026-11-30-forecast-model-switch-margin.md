@@ -2,9 +2,9 @@
 
 Date: 2026-11-30 · Branch: `feature/forecast-model-switch-margin` · Team mode: solo · QA holder: kujangga
 
-Result: PENDING (user black box sign-off)
+Result: PASS (feature acceptance). Black-box sign-off: kujangga, 2026-11-30.
 
-Readiness: Implementation complete. Three existing migration assertions still fail in the CI database configuration.
+Release readiness: BLOCKED. Three baseline migration tests still fail on the CI PostgreSQL version. See [Q1](#restricted-delete-investigation-q1).
 
 [Approved plan and ledger](../plans/2026-11-30-forecast-model-switch-margin.md) · [Rules and acceptance examples](../modules/forecast/model-switch-margin/README.md)
 
@@ -119,15 +119,72 @@ The backend CODE slices A, B1 and B2 were approved. The frontend CODE review clo
 
 | ID | Severity / owner | Finding and disposition |
 |---|---|---|
-| Q1 | Release gate / tooling | Open baseline failure. Three RESTRICT assertions fail on the CI database version. L351 records the evidence. |
+| Q1 | Release gate / tooling | Open baseline test defect. All six FKs enforced RESTRICT. Three tests require the PostgreSQL 18 diagnostic on PostgreSQL 16. [Investigation](#restricted-delete-investigation-q1). |
 | Q2 | Low / backend | Three fast polls briefly reported failed. Rereading those jobs returned completed, with processed counts of 1, 1 and 13. The job status reader fetches its job payload and state separately. The same HTTP observation reproduced at `248b98294`, attempt 15, with one record written. The UI stops polling on a failed status. Backend follow-up. |
 | Q3 | Low / backend | Existing settings response exposes `id` and `use_size_calc_default`. Existing `rm_forecasts.mape` has limited width. Both remain follow-ups from BE security. |
 | Q4 | Low / backend | The prior review recorded the misleading targeted concurrent-skip error and the missing query-count helper. Batch query counts and execution plans are in the T8/T10 ledger. |
 | Q5 | Low / frontend | Forecast RM cache cleanup at logout remains the existing FE security follow-up. |
 
-The independent [QA final review](../reviews/2026-11-30-forecast-model-switch-margin-qa-final-r1.md) approved the evidence with five low documentation findings. The dispositions record the corrections.
+Independent QA review approved the evidence. Round two verified closure of all five documentation findings at `ab75616d3`. [Final review](../reviews/2026-11-30-forecast-model-switch-margin-qa-final-r2.md)
+
+## Restricted-delete investigation (Q1)
+
+**Finding.** All six foreign keys enforced `ON DELETE RESTRICT`. Three baseline tests expect PostgreSQL 18's SQLSTATE on the PostgreSQL 16 CI target. The feature and its merge base produced identical results on 16.15.
+
+### Reproduction
+
+QA used fresh PostgreSQL instances on a private network, separate from the other ERP job. Each instance started with zero public tables. Each used its own storage and bound the CI port to loopback. Prisma applied the migrations from the indicated Git archive. The role was `purchase_test` and the database was `purchase_hardening_test`. [CI configuration](../../.github/workflows/sop-gate.yml#L301)
+
+From `apps/api`, QA ran `bun run test:migration` for the full suite. The focused run used `NODE_ENV=test bun test --serial` with the three original files below.
+
+| Revision | PostgreSQL | Focused result | Full suite | SQLSTATE from each probe |
+|---|---|---|---|---|
+| Feature `cfcdafdb1` | 16.15, CI image | 24 pass, 3 fail | 440 pass, 3 fail, 3 existing skips | `23503` |
+| Merge base `248b98294` | 16.15, CI image | 24 pass, same 3 fail | Focused run only | `23503` |
+| Feature `cfcdafdb1` | 17.11 | 24 pass, same 3 fail | Focused run only | `23503` |
+| Feature `cfcdafdb1` | 18.6 | 27 pass, 0 fail | Focused run only | `23001` |
+
+All four rows are local runs from this investigation. The earlier PostgreSQL 17.12 evidence is in [Verification](#verification). HTTPS confirmed that `origin/main` still pointed to `248b98294`. All three test files and their defining migrations matched the merge base byte for byte.
+
+### Test failures and retained rows
+
+1. **Forecast discontinue anchors.** “restricts the delete of an FG or an RM that an anchor references” starts at line 268. Line 273 tries the FG first, then the RM. Line 283 expects `23001` and stops the test after the first DELETE on 16.15. [forecast-discontinue.test.ts](../../apps/api/src/test/migration/forecast-discontinue.test.ts#L268)
+2. **Warehouse supply links.** “stores a pair once, refuses a self pair, and refuses a Warehouse delete while a row names it” starts at line 181. Lines 194–197 delete A, then B, with reciprocal supply rows present. Line 197 expects `23001` and stops after A on 16.15. [warehouse-transfer-scope-supply.migration.test.ts](../../apps/api/src/test/migration/warehouse-transfer-scope-supply.migration.test.ts#L181)
+3. **RM planning notes.** “an RM with a note or a revision cannot be deleted (D11, Restrict)” starts at line 79. Lines 83 and 88 supply `23001` for distinct parents. The helper fails at line 41 for the current note, before the named-constraint check or revision case. [rm-planning-notes.test.ts](../../apps/api/src/test/migration/rm-planning-notes.test.ts#L79)
+
+The independent probe attempted each DELETE, including the paths hidden by the first failing assertion. It captured the server error before rolling back to the statement savepoint. It compared the parent key and child values before and after each refusal. The outer transaction then rolled back the fixtures.
+
+| Attempted DELETE by parent key | Referencing column | Constraint named by PostgreSQL | Rows retained after the refusal |
+|---|---|---|---|
+| `finish_goods.id = 'fg-fdisc-r'` | `discontinue_anchors.fg_id` | `discontinue_anchors_fg_id_fkey` | FG and the November 2026 anchor with quantity 1 and RM `rm-fdisc-r` |
+| `raw_materials.id = 'rm-fdisc-r'` | `discontinue_anchors.anchor_rm_id` | `discontinue_anchors_anchor_rm_id_fkey` | RM and the same anchor referencing FG `fg-fdisc-r` |
+| `warehouses.id = A`, with (B, A) only | `warehouse_supplies.supplier_warehouse_id` | `warehouse_supplies_supplier_warehouse_id_fkey` | Supplier A and the (B, A) link |
+| `warehouses.id = B`, with (B, A) only | `warehouse_supplies.warehouse_id` | `warehouse_supplies_warehouse_id_fkey` | Receiving warehouse B and the (B, A) link |
+| `warehouses.id = A`, then `B`, with reciprocal links | `warehouse_supplies.warehouse_id` for both diagnostics | `warehouse_supplies_warehouse_id_fkey` | Each targeted warehouse and both (B, A) and (A, B) after each DELETE |
+| `raw_materials.id = 'rm-note-restrict'` | `rm_planning_notes.rm_id` | `rm_planning_notes_rm_id_fkey` | RM and its November 2026 note with text `a` |
+| `raw_materials.id = 'rm-note-restrict-rev'` | `rm_planning_note_revisions.rm_id` | `rm_planning_note_revisions_rm_id_fkey` | RM and its November 2026 revision from null to `a` |
+
+A and B identify the fixture warehouses `gudang-a` and `gudang-b`. With reciprocal links, either FK can reject a given warehouse delete. The single-link checks proved each role independently. All four databases returned the six validated constraints above with `pg_constraint.confdeltype = 'r'`. Each definition referenced the indicated parent’s `id`.
+
+On 16.15 and 17.11, each error reported `23503` (`foreign_key_violation`). Each detail read `Key (id)=(<parent key>) is still referenced from table "<child table>".` The table above identifies each key and child. On 18.6, each error reported `23001` (`restrict_violation`). Its message explicitly named the RESTRICT setting and the same FK. For all eight attempts, PostgreSQL identified the expected table and constraint, and the parent and links remained intact. PostgreSQL documents the diagnostic change in version 18. [PostgreSQL 18 compatibility notes](https://www.postgresql.org/docs/18/release-18.html#RELEASE-18-MIGRATION)
+
+### Smallest corrections in a baseline test follow-up
+
+Use the existing purchase approval test pattern. For restricted DELETEs, check the FK name, its catalog delete rule, and either documented SQLSTATE (`23503` or `23001`). This keeps a wrong constraint or a different delete action detectable on PostgreSQL 16. [Existing migration test](../../apps/api/src/test/migration/purchase-approval-policy.test.ts#L67)
+
+| Test | Proposed correction |
+|---|---|
+| Forecast discontinue | Pair each parent DELETE with its expected FK. Replace the fixed SQLSTATE and its comment. Check both named FKs have delete rule `r`. |
+| Warehouse supply | Keep the catalog checks at lines 170–178. Check each named FK against a single (B, A) link using the two supported codes. Keep the reciprocal-pair coverage. |
+| RM planning notes | Make the two DELETE calls accept the restricted-delete codes. Preserve exact constraints and exact unique/check codes. Verify the two FK delete rules and update the helper comment. |
+
+All three corrections belong in a separate baseline test change. The evidence supports the migrated schema and the stored references. Q1 remains open until the baseline fix is integrated and the full migration suite passes on the CI version.
+
+Raw local evidence is under `.design-board/qa/forecast-model-switch-margin/restrict/` in `sevengill`. See `pg16-suite.log`, the four `*-focused.log` files and the four `*-probe.jsonl` files. The JSON lines contain the catalog definitions, SQLSTATE, server message, detail, constraint and retained rows. The accompanying `probe.ts` reproduces the eight attempts.
 
 ## Owner check and sign-off
+
+**Accepted by kujangga on 2026-11-30.** The coordinator relayed the owner’s chat response, “Black box OK: ya.” The steps below document the preview supplied for acceptance.
 
 1. From the original `sevengill` checkout, run `zsh .design-board/qa/forecast-model-switch-margin/owner-preview.zsh`. Choose a temporary password at its local prompt.
 2. Open `http://127.0.0.1:3311/login`. Sign in as `superadmin@test.local` using that password. The preview uses the dedicated QA database.
@@ -135,6 +192,6 @@ The independent [QA final review](../reviews/2026-11-30-forecast-model-switch-ma
 4. Open **Forecast RM → Master RM** for November 2026. Find **QA-BIBIT**. Open **Riwayat Model** and inspect November’s retained THETA and the October manual THETA choice.
 5. Inspect **QA-BRIDGE** for October. Its manual ETS row has a prior THETA with a dash and no best model. Compare dates, decimal formatting and decision labels.
 6. Toggle FG Forecast on in the isolated preview and check the margin field disappears. Restore the original value after checking.
-7. Stop the preview with Ctrl+C. Report **“Black box OK: ya”** or **“revisi”** with the affected case and observed result.
+7. Stop the preview with Ctrl+C.
 
-All 34 acceptance rows and all 13 rule rows passed their stated checks. Owner black-box sign-off and final QA sign-off remain pending. The PRD row remains `qa`. The module README already recorded the implementation on the feature branch before QA.
+All 34 acceptance rows and 13 rule rows passed. The owner signed the feature black box. Release sign-off remains blocked by Q1. The PRD row remains `qa`.
