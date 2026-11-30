@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { useActionIssuanceRekapReport, buildIssuanceRekapReportRequest } from "../use.issuance";
 import { useMemo, useState } from "react";
@@ -26,9 +27,16 @@ import {
   useAllChannels,
 } from "../use.issuance";
 import { RMRekapColumns } from "./table/rekap-columns";
+import { RMIssuanceDisabled } from "./rm-issuance-disabled";
 import type { ResponseRMIssuanceRekapDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
+/** The rekap screen, or the info page while FG Forecast is active (BR4, AC12). The screen's queries run only when it renders. */
 export function RMIssuanceRekap() {
+  const enabled = useRmIssuanceEnabled();
+  return enabled ? <RMIssuanceRekapScreen /> : <RMIssuanceDisabled />;
+}
+
+function RMIssuanceRekapScreen() {
   usePageTitle("Rekap Pengeluaran RM");
   const navigate = useNavigate();
   const table = useRMIssuanceRekapTableState();

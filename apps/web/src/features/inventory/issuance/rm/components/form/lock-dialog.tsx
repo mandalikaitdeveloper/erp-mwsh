@@ -24,7 +24,8 @@ import {
     type RequestRMIssuanceLockDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { useActionRMIssuance, useActiveChannels } from "../../use.issuance";
-import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
+import { RmIssuancePicker } from "./rm-issuance-picker";
+import { isRmIssuanceDisabledError } from "../../issuance-mode";
 
 interface Props {
     open: boolean;
@@ -63,6 +64,11 @@ export function LockDialog({ open, onOpenChange, presetRmSlug, defaultPeriod, de
             await lock.mutateAsync(values);
             onOpenChange(false);
         } catch (e) {
+            // BR3, AC28: FG Forecast turned active. The hook turned the flag false; the page shows the info page.
+            if (isRmIssuanceDisabledError(e)) {
+                onOpenChange(false);
+                return;
+            }
             const handled = handleApiFormError(e, form.setError);
             if (!handled) {
                 setSubmitError(e instanceof ApiClientError ? e.message : "Terjadi kesalahan");
@@ -85,7 +91,7 @@ export function LockDialog({ open, onOpenChange, presetRmSlug, defaultPeriod, de
                         <Controller
                             control={form.control}
                             name="rm_slug"
-                            render={({ field }) => <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} isOthers />}
+                            render={({ field }) => <RmIssuancePicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} />}
                         />
                         {form.formState.errors.rm_slug && (
                             <span className="text-xs text-destructive">{form.formState.errors.rm_slug.message}</span>

@@ -65,6 +65,10 @@ import {
     useAnchorGroupTableState,
 } from "@/features/forecast/settings/use.settings";
 import { settingsKeys } from "@/features/forecast/settings/settings.queries";
+import * as authService from "@/features/auth/auth.service";
+import { accessTokenAtom, currentUserAtom, rmIssuanceEnabledAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
+import { RM_ISSUANCE_QUERY_ROOT } from "@/features/inventory/issuance/rm/issuance.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { forecastKeys } from "@/features/forecast/forecast.queries";
 import type { ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
@@ -177,6 +181,121 @@ describe("useFormSettingsGlobal", () => {
         expect(store.get(errorAtom)).toEqual({
             message: "Permission required: forecast:settings",
         });
+    });
+});
+
+// AC27 (BR4, BR5): a saved FG Forecast mode reaches the sidebar without a new login.
+describe("useFormSettingsGlobal: the RM Issuance flag after a save", () => {
+    const SAVE_BODY = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 } as const;
+    const adminUser = (flag?: boolean): AuthUser => ({
+        id: "admin", email: "admin@example.test", status: "ACTIVE", role: "staff", permissions: ["forecast:settings"],
+        profile: { first_name: "Admin", last_name: null, photo: null },
+        ...(flag === undefined ? {} : { features: { rm_issuance_enabled: flag } }),
+    });
+    const meAnswer = (flag: boolean) => ({ account: { ...adminUser(flag), created_at: "x" } });
+    afterEach(() => vi.restoreAllMocks());
+    function signedInWrapper(flag: boolean) {
+        const made = makeWrapper();
+        made.store.set(accessTokenAtom, "ADMIN-TOKEN");
+        made.store.set(currentUserAtom, adminUser(flag));
+        return made;
+    }
+
+    it("reads /me again with the live token and hides the RM Issuance menu when FG Forecast becomes active", async () => {
+        updateGlobalSettingsMock.mockResolvedValueOnce({ ...settingResponse, fg_forecast_active: true });
+        const me = vi.spyOn(authService, "me").mockResolvedValueOnce(meAnswer(false) as never);
+        const { store, wrapper } = signedInWrapper(true);
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+        act(() => result.current.mutate({ ...SAVE_BODY, fg_forecast_active: true }));
+
+        await waitFor(() => expect(store.get(rmIssuanceEnabledAtom)).toBe(false));
+        expect(me.mock.calls).toEqual([["ADMIN-TOKEN"]]);
+    });
+
+    it("brings the RM Issuance menu back when FG Forecast becomes inactive again", async () => {
+        updateGlobalSettingsMock.mockResolvedValueOnce({ ...settingResponse, fg_forecast_active: false });
+        vi.spyOn(authService, "me").mockResolvedValueOnce(meAnswer(true) as never);
+        const { store, wrapper } = signedInWrapper(false);
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+
+        act(() => result.current.mutate({ ...SAVE_BODY, fg_forecast_active: false }));
+
+        await waitFor(() => expect(store.get(rmIssuanceEnabledAtom)).toBe(true));
+    });
+
+    it("invalidates the RM Issuance list and rekap queries so a stale list never shows", async () => {
+        updateGlobalSettingsMock.mockResolvedValueOnce(settingResponse);
+        vi.spyOn(authService, "me").mockResolvedValueOnce(meAnswer(false) as never);
+        const { qc, wrapper } = signedInWrapper(true);
+        const listKey = [...RM_ISSUANCE_QUERY_ROOT, "list", { take: 50 }];
+        const rekapKey = [...RM_ISSUANCE_QUERY_ROOT, "rekap", { year: 2026 }];
+        qc.setQueryData(listKey, { items: [] });
+        qc.setQueryData(rekapKey, { items: [] });
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+
+        act(() => result.current.mutate({ ...SAVE_BODY, fg_forecast_active: true }));
+
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(qc.getQueryState(listKey)?.isInvalidated).toBe(true);
+        expect(qc.getQueryState(rekapKey)?.isInvalidated).toBe(true);
+    });
+
+    it("keeps the success toast and shows no error toast when the /me refresh fails after a confirmed save", async () => {
+        updateGlobalSettingsMock.mockResolvedValueOnce(settingResponse);
+        vi.spyOn(authService, "me").mockRejectedValueOnce(new ApiClientError(500, "boom"));
+        const { store, wrapper } = signedInWrapper(true);
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        expect(result.current.menuRefreshFailed).toBe(false);
+
+        act(() => result.current.mutate({ ...SAVE_BODY, fg_forecast_active: true }));
+
+        await waitFor(() => expect(result.current.menuRefreshFailed).toBe(true));
+        expect(store.get(notificationAtom)).toEqual({ title: "Pengaturan Forecast", message: "Pengaturan global berhasil disimpan" });
+        expect(store.get(errorAtom).message).toBe("");
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+    });
+
+    it("Muat Ulang reads /me again and clears the failed state", async () => {
+        updateGlobalSettingsMock.mockResolvedValueOnce(settingResponse);
+        const me = vi.spyOn(authService, "me")
+            .mockRejectedValueOnce(new ApiClientError(500, "boom"))
+            .mockResolvedValueOnce(meAnswer(false) as never);
+        const { store, wrapper } = signedInWrapper(true);
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        act(() => result.current.mutate({ ...SAVE_BODY, fg_forecast_active: true }));
+        await waitFor(() => expect(result.current.menuRefreshFailed).toBe(true));
+
+        await act(() => result.current.reloadMenu());
+
+        expect(result.current.menuRefreshFailed).toBe(false);
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+        expect(me).toHaveBeenCalledTimes(2);
+    });
+
+    it("Muat Ulang that fails again keeps the failed state", async () => {
+        const me = vi.spyOn(authService, "me").mockRejectedValue(new ApiClientError(500, "boom"));
+        const { wrapper } = signedInWrapper(true);
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+
+        await act(() => result.current.reloadMenu());
+
+        expect(result.current.menuRefreshFailed).toBe(true);
+        expect(me).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not read /me after a failed save", async () => {
+        updateGlobalSettingsMock.mockRejectedValueOnce(new ApiClientError(403, "Permission required: forecast:settings"));
+        const me = vi.spyOn(authService, "me");
+        const { wrapper } = signedInWrapper(true);
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+
+        act(() => result.current.mutate({ ...SAVE_BODY, fg_forecast_active: true }));
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(me).not.toHaveBeenCalled();
+        expect(result.current.menuRefreshFailed).toBe(false);
     });
 });
 

@@ -4,8 +4,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 
-vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
-    RmPicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
+vi.mock("@/features/inventory/issuance/rm/components/form/rm-issuance-picker", () => ({
+    RmIssuancePicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
         <select data-testid="rm-picker" value={value} onChange={(e) => onChange(e.target.value)}>
             <option value="">Pilih material RM</option>
             <option value="rm-alkohol-01">RM-001 — Alkohol 96%</option>
@@ -203,5 +203,20 @@ describe("RMBulkSaveDialog", () => {
 
         expect(await screen.findByText(message)).toBeTruthy();
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("AC28: a 409 RM_ISSUANCE_DISABLED closes the dialog and shows no dialog alert (the page turns into the info page)", async () => {
+        const disabled = new ApiClientError(409, "RM Issuance nonaktif karena FG Forecast aktif", { success: false, code: "RM_ISSUANCE_DISABLED" });
+        const saveBulk = { mutateAsync: vi.fn().mockRejectedValue(disabled), isPending: false };
+        vi.mocked(issuanceHooks.useFormRMIssuance).mockReturnValue({ saveBulk } as never);
+
+        render(
+            <BulkSaveDialog open={true} onOpenChange={onOpenChange} presetRmSlug="rm-alkohol-01" defaultPeriod={defaultPeriod} />,
+        );
+        fireEvent.change(screen.getAllByRole("spinbutton")[0]!, { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(screen.queryByText("RM Issuance nonaktif karena FG Forecast aktif")).toBeNull();
     });
 });
