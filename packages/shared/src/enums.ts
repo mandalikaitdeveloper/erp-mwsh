@@ -59,6 +59,9 @@ export const FORECAST_RUN_MODEL = [
 export const FORECAST_EXPORT_MODE = ["PURE", "DISPLAY"] as const;
 export const FORECAST_METHOD = ["MODEL", "PERCENTAGE"] as const;
 export const FORECAST_AUTO_METRIC = ["MAE", "MAPE"] as const;
+// Reason of one RM model decision in the RM mode (BR4–BR9, BR12); value-matched to the Prisma enum
+// ForecastModelDecisionReason (check:parity).
+export const FORECAST_MODEL_DECISION_REASON = ["NEW", "THRESHOLD", "MARGIN", "KEPT", "NO_MAPE", "MARGIN_OFF", "MANUAL"] as const;
 export const FORECAST_ROLE = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE"] as const;
 export const FORECAST_ROLE_LABEL = {
   MAIN_BOTTLE: "Main Bottle",
@@ -174,6 +177,7 @@ export const ForecastRunModelEnumSchema = z.enum(FORECAST_RUN_MODEL);
 export const ForecastExportModeEnumSchema = z.enum(FORECAST_EXPORT_MODE, { error: "Mode export forecast tidak valid" });
 export const ForecastMethodEnumSchema = z.enum(FORECAST_METHOD);
 export const ForecastAutoMetricEnumSchema = z.enum(FORECAST_AUTO_METRIC);
+export const ForecastModelDecisionReasonEnumSchema = z.enum(FORECAST_MODEL_DECISION_REASON);
 export const ForecastRoleEnumSchema = z.enum(FORECAST_ROLE);
 export const ForecastDiagnosticCodeEnumSchema = z.enum(FORECAST_DIAGNOSTIC_CODE);
 export const ForecastDiagnosticSeverityEnumSchema = z.enum(FORECAST_DIAGNOSTIC_SEVERITY);
@@ -248,6 +252,7 @@ export type ForecastModelDTO = z.infer<typeof ForecastModelEnumSchema>;
 export type ForecastRunModelDTO = z.infer<typeof ForecastRunModelEnumSchema>;
 export type ForecastMethodDTO = z.infer<typeof ForecastMethodEnumSchema>;
 export type ForecastAutoMetricDTO = z.infer<typeof ForecastAutoMetricEnumSchema>;
+export type ForecastModelDecisionReasonDTO = z.infer<typeof ForecastModelDecisionReasonEnumSchema>;
 export type ForecastRoleDTO = z.infer<typeof ForecastRoleEnumSchema>;
 export type ForecastDiagnosticCodeDTO = z.infer<typeof ForecastDiagnosticCodeEnumSchema>;
 export type ForecastDiagnosticSeverityDTO = z.infer<typeof ForecastDiagnosticSeverityEnumSchema>;

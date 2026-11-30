@@ -601,6 +601,10 @@ model ForecastSetting {
   fg_horizon_months     Int                @default(4) @db.SmallInt
   auto_selection_metric ForecastAutoMetric @default(MAE)
   auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
+  // Auto switch margin in percentage points; 0 = off (BR6, BR8). CHECK forecast_settings_auto_switch_margin_check: 0..100 (migration).
+  auto_switch_margin    Decimal            @default(2) @db.Decimal(5, 2)
+  // Release time of the model switch margin: an rm_forecasts row written before it counts as a previous model (BR3).
+  model_decisions_since DateTime           @default(now())
   use_size_calc_default Boolean            @default(false)
   updated_by            String?            @db.VarChar(100)
   updated_at            DateTime           @updatedAt
@@ -969,6 +973,7 @@ model RawMaterial {
   rm_issuances                  RMIssuance[]
   forecast_param                RawMaterialForecastParam?
   rm_forecasts                  RMForecast[]
+  rm_forecast_model_decisions   RmForecastModelDecision[]
   rm_safety_stocks              RMSafetyStock[]
   need_overrides                RMNeedOverride[]
   planning_visibilities         RMPlanningVisibility[]
@@ -2506,6 +2511,36 @@ model RMForecast {
   @@map("rm_forecasts")
 }
 
+// One Auto or manual model decision per RM and run start period in the RM mode (BR9); the previous-model source (BR3).
+// The run writes it with an upsert; a rerun of the period never changes previous_model (BR3 freeze).
+// MAPE columns hold the 2-decimal values the run compared (BR13).
+// CHECKs added by SQL (migration): month 1..12 and year 2000..2100, margin_used 0..100,
+// rm_forecast_model_decisions_concrete_model_check (no AUTO or PERCENTAGE), rm_forecast_model_decisions_mape_check (>= 0).
+model RmForecastModelDecision {
+  id             Int                         @id @default(autoincrement())
+  rm_id          String                      @db.VarChar(36)
+  year           Int                         @db.SmallInt
+  month          Int                         @db.SmallInt
+  previous_model ForecastModel?
+  previous_mape  Decimal?                    @db.Decimal(9, 2)
+  best_model     ForecastModel?
+  best_mape      Decimal?                    @db.Decimal(9, 2)
+  chosen_model   ForecastModel
+  chosen_mape    Decimal?                    @db.Decimal(9, 2)
+  reason         ForecastModelDecisionReason
+  margin_used    Decimal                     @db.Decimal(5, 2)
+  threshold_used Decimal?                    @db.Decimal(7, 2)
+  updated_by     String?                     @db.VarChar(100)
+  created_at     DateTime                    @default(now())
+  updated_at     DateTime                    @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  // Leading rm_id also serves the FK and the history read by RM, newest first.
+  @@unique([rm_id, year, month])
+  @@map("rm_forecast_model_decisions")
+}
+
 model RMSafetyStock {
   id                    Int      @id @default(autoincrement())
   rm_id                 String   @db.VarChar(36)
@@ -2586,6 +2621,17 @@ enum ForecastModel {
   THETA
   AUTO
   PERCENTAGE
+}
+
+// Value-matched to FORECAST_MODEL_DECISION_REASON in @erp/shared/enums (check:parity).
+enum ForecastModelDecisionReason {
+  NEW
+  THRESHOLD
+  MARGIN
+  KEPT
+  NO_MAPE
+  MARGIN_OFF
+  MANUAL
 }
 
 enum ForecastMethod {
