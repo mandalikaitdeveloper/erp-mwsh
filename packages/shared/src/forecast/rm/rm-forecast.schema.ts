@@ -68,6 +68,9 @@ const forecastRmSalesHistorySchema = z.object({
   month: z.number(),
   year: z.number(),
   actual_sales: z.number(),
+  // Additive (issuance-mode BR10): actual_sales = rm_issuance + bom_usage. The API always fills both.
+  rm_issuance: z.number().optional(),
+  bom_usage: z.number().optional(),
 });
 
 const forecastRmMonthlyDataSchema = z.object({

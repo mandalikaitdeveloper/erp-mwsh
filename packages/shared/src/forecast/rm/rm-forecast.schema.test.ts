@@ -576,3 +576,26 @@ describe("Forecast RM category filter (rm-category-filter BR4, AC3)", () => {
     }
   });
 });
+
+describe("Forecast RM sales history split (issuance-mode BR10, H06)", () => {
+  const item = ResponseForecastRmSchema.shape.sales_history.element;
+  const base = { month: 10, year: 2026, actual_sales: 120 };
+
+  test("an old item without rm_issuance and bom_usage still parses", () => {
+    expect(item.parse(base)).toEqual(base);
+  });
+
+  test("an item with both parts parses and keeps them", () => {
+    const parsed = item.parse({ ...base, rm_issuance: 80, bom_usage: 40 });
+    expect(parsed.rm_issuance).toBe(80);
+    expect(parsed.bom_usage).toBe(40);
+  });
+
+  test("each part is an optional number: a string or null is refused", () => {
+    expect(item.safeParse({ ...base, rm_issuance: undefined, bom_usage: undefined }).success).toBe(true);
+    for (const bad of ["5", null, Number.NaN]) {
+      expect(item.safeParse({ ...base, rm_issuance: bad }).success).toBe(false);
+      expect(item.safeParse({ ...base, bom_usage: bad }).success).toBe(false);
+    }
+  });
+});
