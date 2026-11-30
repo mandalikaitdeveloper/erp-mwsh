@@ -97,6 +97,28 @@ describe("production recipe READ list (BR13)", () => {
         ]);
     });
 
+    it("sends one request for two presses before the next batch renders (L255)", async () => {
+        vi.mocked(recipeService.list)
+            .mockResolvedValueOnce(listPage(1, 120))
+            .mockResolvedValueOnce(listPage(2, 120));
+        const { wrapper } = makeWrapper();
+
+        const { result } = renderHook(() => useRecipeList({ recipe_state: "with_recipe" }), { wrapper });
+        await waitFor(() => expect(result.current.loaded).toBe(1));
+
+        // Both presses run before React renders isFetchingNextPage, so only a ref latch stops the second one.
+        act(() => {
+            result.current.loadMore();
+            result.current.loadMore();
+        });
+        await waitFor(() => expect(result.current.loaded).toBe(2));
+
+        expect(vi.mocked(recipeService.list).mock.calls).toEqual([
+            [{ recipe_state: "with_recipe", page: 1, take: 50 }],
+            [{ recipe_state: "with_recipe", page: 2, take: 50 }],
+        ]);
+    });
+
     it("stops at 20 loaded pages and asks the user to narrow the filter (BR13)", async () => {
         vi.mocked(recipeService.list).mockImplementation(async (params) => listPage(Number(params?.page ?? 1), 2000));
         const { wrapper } = makeWrapper();

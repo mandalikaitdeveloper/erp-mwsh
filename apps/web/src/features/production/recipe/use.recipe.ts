@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
@@ -38,11 +38,16 @@ export function useRecipeList(params: ListParams) {
     const items = pages.flatMap((page) => page.items);
     const atCap = pages.length >= RECIPE_MAX_PAGES;
     const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+    // A second press before React renders isFetchingNextPage would cancel and restart the fetch (L255).
+    const nextPageInFlight = useRef(false);
 
     // Stops at the cap: the screen then asks the user to narrow the filter (BR13).
     const loadMore = useCallback(() => {
-        if (atCap || !hasNextPage || isFetchingNextPage) return;
-        void fetchNextPage();
+        if (atCap || !hasNextPage || isFetchingNextPage || nextPageInFlight.current) return;
+        nextPageInFlight.current = true;
+        void fetchNextPage().finally(() => {
+            nextPageInFlight.current = false;
+        });
     }, [atCap, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
     return {

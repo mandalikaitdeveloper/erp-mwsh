@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RecipePageSearchSchema, recipePeriod } from "@/features/production/recipe/recipe-search";
+import { RecipeList } from "@/features/production/recipe/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -14,4 +15,5 @@ export const Route = createFileRoute("/(application)/production/recipe/")({
         }
     },
     pendingComponent: TableSkeleton,
+    component: RecipeList,
 });
