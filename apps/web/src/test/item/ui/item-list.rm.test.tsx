@@ -130,39 +130,41 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe("print and column picker, RM (BR25, AC27)", () => {
-  it("prints all RM rows with the RM columns: min_stock in, size and gender out", () => {
+// The RM report columns of the default table, in table order (BR5). Diperbarui and Aksi have no key.
+const RM_REPORT_COLUMNS = [
+  "sku", "name", "category", "unit", "min_stock", "is_others",
+  "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time", "status",
+];
+
+describe("print and CSV of the visible columns, RM (BR5, AC15, AC16)", () => {
+  it("prints the visible RM columns, with min_stock and no size, gender, or Diperbarui column", () => {
     const rmReport = { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false };
     vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-
-    expect(screen.getByRole("checkbox", { name: "Stok Minimum" })).toBeTruthy();
-    expect(screen.queryByRole("checkbox", { name: "Ukuran" })).toBeNull();
-    expect(screen.queryByRole("checkbox", { name: "Gender" })).toBeNull();
     fireEvent.click(within(screen.getByRole("group", { name: "Semua Hasil Filter" })).getByRole("button", { name: "Cetak" }));
+
     expect(rmReport.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: [
-        "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
-        "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
-      ],
+      columns: RM_REPORT_COLUMNS,
       query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
     });
   });
 
-  it("AC22 lists the RM columns in CSV order and holds every column on by default", () => {
+  it("AC15 CSV lists the six supplier columns after the visible columns before them", () => {
+    const rmReport = { exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false };
+    vi.mocked(useActionRmItemReport).mockReturnValue(rmReport as unknown as ReturnType<typeof useActionRmItemReport>);
     renderRm();
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    const boxes = within(screen.getByRole("group", { name: "Pilih Kolom" })).getAllByRole("checkbox");
+    fireEvent.click(within(screen.getByRole("group", { name: "Semua Hasil Filter" })).getByRole("button", { name: "CSV" }));
 
-    expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual([
-      "SKU", "Nama", "Kategori", "Satuan", "Status", "Stok Minimum", "Others", "Deskripsi",
-      "Kode Supplier", "Nama Supplier", "Harga", "Mata Uang", "MOQ", "Lead Time",
-    ]);
-    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(boxes.map(() => "true"));
+    expect(rmReport.exportCsv).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: RM_REPORT_COLUMNS,
+      query: { view: "main", sortBy: "updated_at", sortOrder: "desc" },
+    });
   });
 });
 

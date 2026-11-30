@@ -110,6 +110,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // DataTable keeps the column visibility of each table in localStorage, so one test would leak into the next.
+  window.localStorage.clear();
   state.search = {};
   state.permissions = ALL_FG_KEYS;
   vi.mocked(useFgItems).mockReturnValue(queryStub(pageOf([itemRow()])) as unknown as ReturnType<typeof useFgItems>);
@@ -379,22 +381,21 @@ describe("empty states of filters and tabs (DS-W05)", () => {
   });
 });
 
-const FG_COLUMNS = [
-  "sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description",
-  "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
-];
-const FG_COLUMN_LABELS = [
-  "SKU", "Nama", "Kategori", "Satuan", "Status", "Ukuran", "Gender", "Others", "Deskripsi",
-  "Rencanakan Pembelian", "Kode Supplier", "Nama Supplier", "Harga", "Mata Uang", "MOQ", "Lead Time",
+// The report columns of the default table, in table order (BR5). The Diperbarui and Aksi columns have no key.
+const FG_REPORT_COLUMNS = [
+  "sku", "name", "category", "unit", "size", "gender", "is_others", "supplier_code", "supplier_name",
+  "unit_price", "currency", "min_buy", "lead_time", "plan_purchase", "status",
 ];
 const LIST_QUERY = { view: "main", sortBy: "updated_at", sortOrder: "desc" };
 
-function uncheckColumns(labels: string[]) {
+/** Hides table columns through the Kolom settings of the table. */
+function hideColumns(labels: string[]) {
+  fireEvent.click(screen.getByRole("button", { name: /Kolom/ }));
   for (const label of labels) fireEvent.click(screen.getByRole("checkbox", { name: label }));
 }
 
 describe("export actions (export-csv)", () => {
-  it("exports all rows of the filter with scope ALL, the default columns and no paging fields", () => {
+  it("exports all rows of the filter with scope ALL and the visible columns, no paging fields", () => {
     renderFg();
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
@@ -402,12 +403,12 @@ describe("export actions (export-csv)", () => {
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: FG_COLUMNS,
+      columns: FG_REPORT_COLUMNS,
       query: LIST_QUERY,
     });
   });
 
-  it("exports the selected row with scope SELECTED and the default columns", () => {
+  it("exports the selected row with scope SELECTED and the visible columns", () => {
     renderFg();
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
@@ -417,28 +418,42 @@ describe("export actions (export-csv)", () => {
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "SELECTED",
       selected_ids: [GOR_ID],
-      columns: FG_COLUMNS,
+      columns: FG_REPORT_COLUMNS,
       query: LIST_QUERY,
     });
   });
 
-  it("sends the chosen columns in the CSV export, without the unchecked column", () => {
+  it("AC14 keeps CATEGORY in the CSV when Kategori is hidden, and drops the supplier keys", () => {
     renderFg();
 
+    hideColumns(["Kategori", "Supplier"]);
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    uncheckColumns(["Deskripsi"]);
     fireEvent.click(exportAction("Semua Hasil Filter", "CSV"));
 
     expect(report.exportCsv).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: FG_COLUMNS.filter((key) => key !== "description"),
+      columns: ["sku", "name", "category", "unit", "size", "gender", "is_others", "plan_purchase", "status"],
       query: LIST_QUERY,
     });
   });
 });
 
-describe("print and column picker (BR25, AC27)", () => {
-  it("AC27 prints the 2 selected rows with the 2 chosen columns and scope SELECTED", () => {
+describe("print of the visible columns (BR5, AC13, AC16)", () => {
+  it("AC13 prints the visible columns with no Kategori and no supplier column when both are hidden", () => {
+    renderFg();
+
+    hideColumns(["Kategori", "Supplier"]);
+    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+    fireEvent.click(exportAction("Semua Hasil Filter", "Cetak"));
+
+    expect(report.printPdf).toHaveBeenCalledWith({
+      scope: "ALL",
+      columns: ["sku", "name", "unit", "size", "gender", "is_others", "plan_purchase", "status"],
+      query: LIST_QUERY,
+    });
+  });
+
+  it("prints the 2 selected rows with the visible columns and scope SELECTED", () => {
     vi.mocked(useFgItems).mockReturnValue(
       queryStub(pageOf([itemRow(), itemRow({ id: BTL_ID, sku: "BTL-10", name: "BOTOL 10ML" })])) as unknown as ReturnType<typeof useFgItems>,
     );
@@ -448,74 +463,28 @@ describe("print and column picker (BR25, AC27)", () => {
     // Query again after the first click: the toolbar changes when a row is selected.
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1]);
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    uncheckColumns(FG_COLUMN_LABELS.filter((label) => label !== "SKU" && label !== "Nama"));
     fireEvent.click(exportAction("Baris Terpilih", "Cetak"));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "SELECTED",
       selected_ids: [GOR_ID, BTL_ID],
-      columns: ["sku", "name"],
+      columns: FG_REPORT_COLUMNS,
       query: LIST_QUERY,
     });
   });
 
-  it("prints all rows with scope ALL, the list filters and the chosen columns", () => {
+  it("prints all rows with scope ALL, the list filters and the visible columns", () => {
     state.search = { search: "GOR" };
     renderFg();
 
     fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    uncheckColumns(["Deskripsi"]);
     fireEvent.click(exportAction("Semua Hasil Filter", "Cetak"));
 
     expect(report.printPdf).toHaveBeenCalledWith({
       scope: "ALL",
-      columns: FG_COLUMNS.filter((key) => key !== "description"),
+      columns: FG_REPORT_COLUMNS,
       query: { ...LIST_QUERY, search: "GOR" },
     });
-  });
-
-  it("lists every FG column in the picker with its Indonesian label", () => {
-    renderFg();
-
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-
-    for (const label of FG_COLUMN_LABELS) {
-      expect(screen.getByRole("checkbox", { name: label })).toBeTruthy();
-    }
-  });
-
-  it("AC22 lists the FG columns in CSV order and holds every column on by default", () => {
-    renderFg();
-
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    const boxes = within(screen.getByRole("group", { name: "Pilih Kolom" })).getAllByRole("checkbox");
-
-    expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual(FG_COLUMN_LABELS);
-    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(FG_COLUMN_LABELS.map(() => "true"));
-  });
-
-  it("AC22 prints a report with only Kode Supplier and Harga, holding those 2 columns", () => {
-    renderFg();
-
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    uncheckColumns(FG_COLUMN_LABELS.filter((label) => label !== "Kode Supplier" && label !== "Harga"));
-    fireEvent.click(exportAction("Semua Hasil Filter", "Cetak"));
-
-    expect(report.printPdf).toHaveBeenCalledWith({
-      scope: "ALL",
-      columns: ["supplier_code", "unit_price"],
-      query: LIST_QUERY,
-    });
-  });
-
-  it("disables the print and CSV actions when no column is chosen", () => {
-    renderFg();
-
-    fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
-    uncheckColumns(FG_COLUMN_LABELS);
-
-    expect((exportAction("Semua Hasil Filter", "Cetak") as HTMLButtonElement).disabled).toBe(true);
-    expect((exportAction("Semua Hasil Filter", "CSV") as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

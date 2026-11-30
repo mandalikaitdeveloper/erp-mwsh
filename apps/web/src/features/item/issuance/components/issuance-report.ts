@@ -10,11 +10,6 @@ import type { IssuancePeriod } from "./issuance-labels";
 export type IssuanceReportScope = { scope: "ALL" } | { scope: "SELECTED"; selected_ids: string[] };
 type Tab = "period" | "rekap";
 
-/** Labels of the fixed report columns. The CSV export and the print share one picker. */
-export const ISSUANCE_REPORT_COLUMN_LABEL: Record<string, string> = {
-  sku: "SKU", name: "Nama", unit: "Satuan", size: "Ukuran", total_qty: "Total", locked: "Kunci", updated_at: "Diperbarui",
-};
-
 const FIXED_KEYS = {
   period: { fg: ITEM_ISSUANCE_FG_REPORT_COLUMN_KEYS, rm: ITEM_ISSUANCE_RM_REPORT_COLUMN_KEYS },
   rekap: { fg: ITEM_ISSUANCE_FG_REKAP_REPORT_COLUMN_KEYS, rm: ITEM_ISSUANCE_RM_REKAP_REPORT_COLUMN_KEYS },
@@ -25,6 +20,16 @@ export function fixedReportColumns(tab: Tab, type: ItemIssuanceType): readonly s
   return FIXED_KEYS[tab][type];
 }
 
+/** The print keys of the visible issuance columns, in table order (BR6). Only report keys pass. */
+export function issuancePrintKeys(tab: Tab, type: ItemIssuanceType, visibleColumnIds: readonly string[]): string[] {
+  const fixed = fixedReportColumns(tab, type);
+  const dynamicPrefix = tab === "period" ? "period_" : "channel_";
+  return visibleColumnIds.filter((id) => fixed.includes(id) || id.startsWith(dynamicPrefix));
+}
+
+/** The page adds the months or channels again to a chosen set, so a repeated key is sent once. */
+const uniqueColumns = (columns: string[] | undefined) => (columns === undefined ? undefined : [...new Set(columns)]);
+
 export function periodReportRequest(
   query: QueryItemIssuanceDTO, scope: IssuanceReportScope, columns: string[] | undefined,
 ): RequestItemIssuanceReportFgDTO {
@@ -34,7 +39,7 @@ export function periodReportRequest(
       start_year: query.start_year, start_month: query.start_month, end_year: query.end_year, end_month: query.end_month,
       channel_code: query.channel_code, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder,
     },
-    columns,
+    columns: uniqueColumns(columns),
   };
   return body as RequestItemIssuanceReportFgDTO;
 }
@@ -45,7 +50,7 @@ export function rekapReportRequest(
   const body = {
     ...scope,
     query: { year: query.year, month: query.month, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder },
-    columns,
+    columns: uniqueColumns(columns),
   };
   return body as RequestItemIssuanceRekapReportFgDTO;
 }

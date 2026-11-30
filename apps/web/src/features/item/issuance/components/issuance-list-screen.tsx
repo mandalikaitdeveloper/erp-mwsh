@@ -5,7 +5,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -16,7 +15,7 @@ import type { ItemIssuanceType } from "../issuance.service";
 import { IssuanceEmptyState, type IssuanceEmptyKind } from "./issuance-empty-state";
 import { IssuanceLockPanel, type IssuanceLockTarget } from "./issuance-lock-panel";
 import { ISSUANCE_IMPORT_PATH, ISSUANCE_PERMS, ISSUANCE_TITLE, type IssuancePeriod } from "./issuance-labels";
-import { ISSUANCE_REPORT_COLUMN_LABEL, fixedReportColumns, type IssuanceReportScope } from "./issuance-report";
+import { issuancePrintKeys, type IssuanceReportScope } from "./issuance-report";
 import { IssuanceTabs } from "./issuance-tabs";
 import type { IssuanceRowTarget } from "./issuance-columns";
 
@@ -72,21 +71,10 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
     query: props.reportQuery,
   });
   const [lockTarget, setLockTarget] = useState<IssuanceLockTarget | null>(null);
-  const [chosenColumns, setChosenColumns] = useState<ReadonlySet<string> | null>(null);
-
-  const fixedKeys = fixedReportColumns(tab, type);
-  const shownKeys = chosenColumns ?? new Set(fixedKeys);
-  const toggleColumn = (key: string) => setChosenColumns(() => {
-    const next = new Set(shownKeys);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    return next;
-  });
-  const columnsOf = (): string[] | undefined => (chosenColumns === null
-    ? undefined
-    : [...fixedKeys.filter((key) => chosenColumns.has(key)), ...props.dynamicColumnKeys]);
-  const noColumns = chosenColumns !== null && fixedKeys.every((key) => !chosenColumns.has(key));
-  const busy = report.isPending || noColumns;
+  // The print follows the visible table columns (BR6). It waits for the first report of the table.
+  const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
+  const printKeys = visibleColumnIds === undefined ? undefined : issuancePrintKeys(tab, type, visibleColumnIds);
+  const printDisabled = report.isPending || printKeys === undefined;
   const allScope: IssuanceReportScope = { scope: "ALL" };
   const selectedScope = (): IssuanceReportScope => ({ scope: "SELECTED", selected_ids: selection.selectedIds });
 
@@ -109,29 +97,18 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
       selectedReports={(
         <>
           <Can perm={perms.export}>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void report.exportCsv(selectedScope(), columnsOf())}>CSV</Button>
+            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(selectedScope(), undefined)}>CSV</Button>
           </Can>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void report.printPdf(selectedScope(), columnsOf())}>Cetak</Button>
+          <Button size="sm" variant="outline" disabled={printDisabled} onClick={() => void report.printPdf(selectedScope(), printKeys)}>Cetak</Button>
         </>
       )}
       allReports={(
         <>
           <Can perm={perms.export}>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void report.exportCsv(allScope, columnsOf())}>CSV</Button>
+            <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => void report.exportCsv(allScope, undefined)}>CSV</Button>
           </Can>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void report.printPdf(allScope, columnsOf())}>Cetak</Button>
+          <Button size="sm" variant="outline" disabled={printDisabled} onClick={() => void report.printPdf(allScope, printKeys)}>Cetak</Button>
         </>
-      )}
-      exportOptions={(
-        <div role="group" aria-label="Pilih Kolom" className="grid gap-2 border-t border-border pt-3">
-          <p className="text-xs font-semibold text-muted-foreground">Pilih Kolom</p>
-          {fixedKeys.map((key) => (
-            <label key={key} className="flex items-center gap-2 text-sm text-foreground">
-              <Checkbox checked={shownKeys.has(key)} onCheckedChange={() => toggleColumn(key)} />
-              {ISSUANCE_REPORT_COLUMN_LABEL[key] ?? key}
-            </label>
-          ))}
-        </div>
       )}
       manageData={(has(perms.import) || (canLock && canWrite)) && (
         <>
@@ -191,6 +168,7 @@ export function IssuanceListScreen<Row extends IssuanceRowTarget>(props: Issuanc
               enableMultiSelect
               rowSelection={selection.rowSelection}
               onRowSelectionChange={selection.onRowSelectionChange}
+              onVisibleColumnIdsChange={setVisibleColumnIds}
               getRowId={(row: Row) => row.item_id}
               enableReorder={false}
             />
