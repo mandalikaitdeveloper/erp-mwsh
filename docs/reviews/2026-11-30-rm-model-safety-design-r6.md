@@ -38,6 +38,17 @@ API, data, or flow finding is open. The two findings are valid: the texts still 
 too broadly (Others, inactive mode, members' M1) and stop the anchor term at the yield division. The
 cause across r2–r6 is one approach: the texts try to restate the whole rule table in a tooltip.
 
+## User decision and dispositions
+
+User decision 2026-11-30 (README Clarifications Q13): simplify the tooltips, then one more round r7.
+
+- F11: **accepted.** T1–T3 state only the changed case with its scope (FG Forecast active, a
+  regular Model FG, not Others and not an anchor member) and say that every other case keeps its
+  rule. AC13 matches.
+- F30: **accepted.** The formula is labeled "Kontribusi resep". The anchor sentence names the
+  remaining member safety after stock and supply cover, in stock units. README Codebase findings
+  names Di QC, Open PO, Prodev supply, yield, and the stock-unit conversion.
+
 ## Candidate lessons
 
 - A tooltip must not restate a multi-branch server rule. State the changed case with its scope, and
