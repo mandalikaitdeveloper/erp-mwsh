@@ -12,6 +12,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     };
 });
 
+// The wizard shows only while RM Issuance is enabled (BR4); the info page is tested in components/rm-issuance-disabled.test.tsx.
+vi.mock("@/features/auth/use.auth", () => ({ useRmIssuanceEnabled: () => true }));
+
 vi.mock("@/features/inventory/issuance/rm/import/use.import", () => ({
     useFormRMIssuanceImportUpload: vi.fn(),
     useFormRMIssuanceImportExecute: vi.fn(),

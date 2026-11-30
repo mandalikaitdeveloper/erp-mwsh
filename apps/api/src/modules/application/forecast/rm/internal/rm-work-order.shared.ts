@@ -3,6 +3,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from ".
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
+import { assertRmIdWritable } from "./rm-write-eligibility.shared.js";
 import { findApproverSnapshot } from "../../internal/sign-off/sign-off.shared.js";
 import { APPROVE_GATE, CORRECTION_GATE, assertWorkOrderUnits, type LockedWorkOrderUnits } from "../../internal/sign-off/recommendation-gate.shared.js";
 
@@ -83,6 +84,7 @@ export const approveWorkOrderWithClient = async (
     locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     {
+        await assertRmIdWritable(tx, rm.id);
         await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
         // Lock by id and RM: General and Prodev Work Orders share an RM and period (BR10). The period stays in the
         // key, so the finalized check above reads the period of the row that changes.
@@ -180,6 +182,7 @@ export const saveCorrectionWithClient = async (
   actorEmail: string,
   locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseRmWorkOrderDTO["correction"]> => {
+  await assertRmIdWritable(tx, rm.id);
   // BR29, A7: a correction is a proposal while DIAJUKAN; DRAFT is 422, DIRILIS is 409.
   if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
@@ -234,6 +237,7 @@ export const deleteCorrectionWithClient = async (
   actorEmail: string,
   locked: LockedWorkOrderUnits | null,
 ): Promise<void> => {
+  await assertRmIdWritable(tx, rm.id);
   if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({

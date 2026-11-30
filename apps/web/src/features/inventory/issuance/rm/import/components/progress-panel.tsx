@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardFooter } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useRMIssuanceImportStatus } from "../use.import";
+import { RM_IMPORT_CANCELLED_MESSAGE, RM_ISSUANCE_DISABLED_CODE } from "../../issuance-mode";
 
 interface Props {
     importId: string;
@@ -79,14 +80,21 @@ export function RMProgressPanel({ importId, phase, onCompleted, onRestart, onBac
     }
 
     if (data.state === "failed") {
+        // BR3, AC36: the worker rejected the job because FG Forecast turned active. A new import would be rejected too, so the
+        // panel offers no restart, whatever the flag says now; the message stays until the user leaves the page.
+        const cancelled = data.failedReason === RM_ISSUANCE_DISABLED_CODE;
         return (
             <StatusCard className="text-destructive">
                 <XCircle className="h-5 w-5" />
                 <div className="flex flex-1 flex-col gap-2">
-                    <span className="text-sm font-bold">{data.failedReason || "Import gagal, hubungi admin jika berulang"}</span>
-                    <Button type="button" variant="outline" size="sm" className="w-fit font-bold" onClick={onRestart}>
-                        <RotateCcw className="mr-2 h-4 w-4" /> Mulai Import Baru
-                    </Button>
+                    <span className="text-sm font-bold">
+                        {cancelled ? RM_IMPORT_CANCELLED_MESSAGE : data.failedReason || "Import gagal, hubungi admin jika berulang"}
+                    </span>
+                    {!cancelled && (
+                        <Button type="button" variant="outline" size="sm" className="w-fit font-bold" onClick={onRestart}>
+                            <RotateCcw className="mr-2 h-4 w-4" /> Mulai Import Baru
+                        </Button>
+                    )}
                 </div>
             </StatusCard>
         );

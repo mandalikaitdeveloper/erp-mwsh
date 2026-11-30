@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
+import { escapeLike } from "../../../../lib/sql-like.js";
 
 /** A reference FG is a live FG that sells (BR2). */
 export const REFERENCE_FG_WHERE = {
@@ -27,8 +28,6 @@ export const isAdoptableFg = (fg: AdoptableFgState): boolean =>
  */
 export const hasAdoptableMembers = (members: AdoptableFgState[]): boolean =>
     members.length >= 1 && members.length <= MAX_PRODEV_MEMBERS && members.every(isAdoptableFg);
-
-const escapeLike = (text: string): string => text.replace(/[\\%_]/g, (char) => `\\${char}`);
 
 /**
  * Groups that BR25 lets a Projection adopt: no Projection, 1 to 20 members, every member adoptable.

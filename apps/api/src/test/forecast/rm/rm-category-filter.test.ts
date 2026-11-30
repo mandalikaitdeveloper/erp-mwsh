@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
@@ -10,6 +10,19 @@ const PREFIX = "RMCF-";
 const CAT_PREFIX = "rmcf-";
 const CH_PREFIX = "RMCFCH-";
 const LATEST = { year: 2099, month: 12 };
+// The Others paths below run with FG Forecast inactive (BR6 filter; BR11 active scope is in rm-planning.scope.test.ts).
+const FORECAST_SETTING_ID = 1;
+let previousFgForecastActive: boolean | null = null;
+const setMode = (active: boolean) =>
+    prisma.forecastSetting.upsert({
+        where: { id: FORECAST_SETTING_ID },
+        create: { id: FORECAST_SETTING_ID, fg_forecast_active: active },
+        update: { fg_forecast_active: active },
+    });
+beforeAll(async () => {
+    const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
+    previousFgForecastActive = setting?.fg_forecast_active ?? null;
+});
 
 async function cleanup(): Promise<void> {
     await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
@@ -21,9 +34,14 @@ async function cleanup(): Promise<void> {
     await prisma.rawMatCategories.deleteMany({ where: { slug: { startsWith: CAT_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
-beforeEach(cleanup);
+beforeEach(async () => {
+    await cleanup();
+    await setMode(false);
+});
 afterEach(cleanup);
 afterAll(async () => {
+    if (previousFgForecastActive === null) await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
+    else await setMode(previousFgForecastActive);
     await prisma.$disconnect();
 });
 

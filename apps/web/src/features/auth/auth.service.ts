@@ -2,11 +2,11 @@
 import { ApiClientError, apiFetch, type ApiEnvelope } from "@/lib/api";
 import type { ResponseActAsSessionEndDTO } from "@erp/shared/me/act-as/act-as.schema";
 import { backendOrigin, forwardedCookieHeader } from "@/lib/ssr";
+import type { ResponseAuthMeDTO } from "@erp/shared/auth/auth.schema";
 import type {
   ResponseLoginDTO,
   RequestLoginDTO,
   ResponseLogoutDTO,
-  ResponseMeDTO,
   ResponseRefreshDTO,
   RequestRefreshDTO,
 } from "./auth.schema";
@@ -63,8 +63,8 @@ export const refresh = (input?: RequestRefreshDTO): Promise<ResponseRefreshDTO> 
 export const logout = (input?: RequestRefreshDTO): Promise<ResponseLogoutDTO> =>
   authFetch<ResponseLogoutDTO>("/logout", { method: "POST", json: input ?? {} });
 
-export const me = (accessToken: string): Promise<ResponseMeDTO> =>
-  authFetch<ResponseMeDTO>("/me", { method: "GET", accessToken });
+export const me = (accessToken: string): Promise<ResponseAuthMeDTO> =>
+  authFetch<ResponseAuthMeDTO>("/me", { method: "GET", accessToken });
 
 /**
  * Ends the act-as session of `actAsToken` (its `sid` only; the server accepts an expired token). The token is the

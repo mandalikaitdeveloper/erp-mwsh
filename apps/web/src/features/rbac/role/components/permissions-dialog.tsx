@@ -7,12 +7,13 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { warehouseAccessChoiceOf } from "@erp/shared/rbac/warehouse-access";
 import { getPermissionScopes, searchPermissionScopes, type PermissionScope } from "../../permission/permission-scopes";
-import { buildPermissionMeta, canDelegatePermission } from "../permission-selection";
+import { buildPermissionMeta, canDelegatePermission, isRmIssuanceKey } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
 import { CopyRolePicker } from "./copy-role-picker";
 import { PermissionChangeSummary } from "./permission-change-summary";
@@ -39,7 +40,16 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     const actorCanDelegate = useCallback((key: string) => canDelegatePermission(key, { has, perms, isSuperAdmin }), [has, perms, isSuperAdmin]);
     const editor = usePermissionEditor({ open, role, onSaved: () => onOpenChange(false), delegable: actorCanDelegate });
     const [copyOpen, setCopyOpen] = useState(false);
-    const scopes = useMemo(() => getPermissionScopes(editor.catalog), [editor.catalog]);
+    // BR4 (issuance mode): while FG Forecast is active the scope "Inventory — RM Issuance" is hidden. The editor keeps the
+    // role's RM Issuance keys; the server keeps them too. The filter lives here, so the role summary still lists the grants.
+    const rmIssuanceEnabled = useRmIssuanceEnabled();
+    const scopes = useMemo(() => {
+        const all = getPermissionScopes(editor.catalog);
+        return rmIssuanceEnabled ? all : all.filter((scope) => !(scope.items.length > 0 && scope.items.every((item) => isRmIssuanceKey(item.key))));
+    }, [editor.catalog, rmIssuanceEnabled]);
+    // The bulk action, its label, and the count see only the keys the admin can see.
+    const shownKeys = useMemo(() => editor.catalog.map((item) => item.key).filter((key) => rmIssuanceEnabled || !isRmIssuanceKey(key)), [editor.catalog, rmIssuanceEnabled]);
+    const shownSelectedCount = useMemo(() => [...editor.selected].filter((key) => rmIssuanceEnabled || !isRmIssuanceKey(key)).length, [editor.selected, rmIssuanceEnabled]);
     const matchingScopes = useMemo(() => searchPermissionScopes(scopes, editor.search), [editor.search, scopes]);
     const visibleScopes = editor.activeScope === "all" ? matchingScopes : matchingScopes.filter((scope) => scope.id === editor.activeScope);
     // One panel Gudang for every Gudang scope in view: it renders once, where the first of them stands.
@@ -99,7 +109,7 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                             {editor.search && <InputGroupAddon align="inline-end"><Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Hapus pencarian izin" onClick={() => editor.setSearch("")}><X className="size-3.5" /></Button></InputGroupAddon>}
                         </InputGroup>
                         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-                            <span className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground"><strong className="tabular-nums text-foreground">{editor.selected.size}</strong> / {editor.catalog.length} izin dipilih</span>
+                            <span className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground"><strong className="tabular-nums text-foreground">{shownSelectedCount}</strong> / {shownKeys.length} izin dipilih</span>
                             <CopyRolePicker
                                 currentRoleId={role?.id ?? ""}
                                 open={copyOpen}
@@ -110,8 +120,8 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                             />
                             <Tooltip>
                                 <TooltipTrigger asChild>
-                                    <Button type="button" variant="outline" size="sm" className="h-9 text-xs" disabled={editor.isLoading || editor.isError || editor.catalog.length === 0} onClick={() => editor.toggleScope(editor.catalog.map((item) => item.key))}>
-                                        {editor.selected.size === editor.catalog.length ? "Kosongkan semua" : "Pilih semua"}
+                                    <Button type="button" variant="outline" size="sm" className="h-9 text-xs" disabled={editor.isLoading || editor.isError || shownKeys.length === 0} onClick={() => editor.toggleScope(shownKeys)}>
+                                        {shownSelectedCount === shownKeys.length ? "Kosongkan semua" : "Pilih semua"}
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent side="top">Berlaku untuk seluruh katalog, termasuk izin di luar hasil pencarian</TooltipContent>

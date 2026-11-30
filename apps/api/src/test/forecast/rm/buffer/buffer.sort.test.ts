@@ -28,6 +28,10 @@ afterAll(async () => {
 });
 
 async function cleanup(): Promise<void> {
+    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
     await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
@@ -110,13 +114,34 @@ describe("need_produce sort follows the buffered value (BA10)", () => {
         expect(codes(desc.items)).toEqual([`${PREFIX}A`, `${PREFIX}B`]);
     });
 
-    test("FG Forecast active: the buffer does not change the order", async () => {
+    test("FG Forecast active: the Others order follows the FG BOM need, not the stored need; the buffer does not change it", async () => {
         await setMode(true);
         await seedBuffer(10);
-        await seedRm("A", { base: 1000, final: 1000, stock: 1050, stored: 90, others: true });
-        await seedRm("B", { base: 1000, final: 1000, stock: 1020, stored: 10, others: true });
+        // Others RM need an ACTIVE recipe while FG Forecast is active (BR11).
+        const a = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}A`, slug: `${PREFIX}a`.toLowerCase(), name: "RM A", is_others: true } });
+        const b = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}B`, slug: `${PREFIX}b`.toLowerCase(), name: "RM B", is_others: true } });
+        const fg = await prisma.finishGood.create({ data: { code: `${PREFIX}FG`, slug: `${PREFIX}fg`.toLowerCase(), name: "RM buffer FG", status: "ACTIVE", updated_by: "rm-buffer-sort@test.local" } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: "rm-buffer-sort@test.local" } });
+        await prisma.fGRecipeItem.createMany({ data: [
+            { fg_id: fg.id, rm_id: a.id, quantity: new Prisma.Decimal(0.5) },
+            { fg_id: fg.id, rm_id: b.id, quantity: new Prisma.Decimal(0.8) },
+        ] });
+        // FG forecast 100 for the anchor month (the BOM need starts there): BOM need A 50, B 80 (reverse of the stored 90 and 10).
+        const anchorDate = monthDate(ANCHOR.month, ANCHOR.year);
+        await prisma.forecast.create({ data: { fg_id: fg.id, month: ANCHOR.month, year: ANCHOR.year, base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100), model_used: "LINEAR_REGRESSION", status: "DRAFT", forecast_for: anchorDate, generated_in: anchorDate } });
+        for (const [rm, stored] of [[a, 90], [b, 10]] as const) {
+            await prisma.rMForecast.create({
+                data: {
+                    rm_id: rm.id, month: ANCHOR.month, year: ANCHOR.year, base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1000),
+                    status: "DRAFT", is_actionable: true, need_produce: new Prisma.Decimal(stored),
+                    forecast_for: monthDate(ANCHOR.month, ANCHOR.year), generated_in: monthDate(ANCHOR.month, ANCHOR.year),
+                },
+            });
+        }
         const desc = await getForecastRm(prisma, query({ is_others: true, sortBy: "need_produce", sortOrder: "desc" }));
-        expect(codes(desc.items)).toEqual([`${PREFIX}A`, `${PREFIX}B`]);
+        expect(codes(desc.items)).toEqual([`${PREFIX}B`, `${PREFIX}A`]);
+        const asc = await getForecastRm(prisma, query({ is_others: true, sortBy: "need_produce", sortOrder: "asc" }));
+        expect(codes(asc.items)).toEqual([`${PREFIX}A`, `${PREFIX}B`]);
     });
 
     test("a .5 case is equal in SQL and in the mapper", async () => {

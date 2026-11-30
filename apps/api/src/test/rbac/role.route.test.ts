@@ -9,6 +9,7 @@ import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queu
 import { OIDC_CLIENT_PREFIX, createOidcClient, type OidcClientFixture } from "../oidc/oidc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, flushRedis } from "../setup.js";
 import { IN_TRANSIT_SLUG, ensureSystemWarehouse } from "../fixtures/system-warehouse.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../forecast/rm/forecast-setting.snapshot.js";
 
 const BASE = "/api/app/rbac/roles";
 const PREFIX = `rrt-${Date.now()}`;
@@ -431,5 +432,76 @@ describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", (
         expect(res.status).toBe(200);
         const subjects = new Set((await endJobs()).map((data) => (data as { subject: string }).subject));
         expect(subjects.size).toBe(105);
+    });
+});
+
+// BR4 (server part), AC30, AC38: while FG Forecast is active, the save keeps the stored RM Issuance keys. The web
+// payload carries the loaded keys; a grant made after the load must survive a save made after FG Forecast turns active.
+describe("Role routes — RM Issuance keys and FG Forecast (BR4, AC30, AC38)", () => {
+    const RM_READ = "inventory:rm-issuance:read";
+    const RM_WRITE = "inventory:rm-issuance:write";
+    const RM_LOCK = "inventory:rm-issuance:lock";
+    const FG_READ = "inventory:fg-issuance:read";
+
+    // T06: the settings singleton outlives this file. Save it before the tests and restore it after them.
+    let forecastSettingBefore: ForecastSettingSnapshot | undefined;
+    beforeAll(async () => { forecastSettingBefore = await snapshotForecastSetting(); });
+    afterAll(async () => {
+        if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+    });
+
+    async function setFgForecastActive(active: boolean) {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, fg_forecast_active: active },
+            update: { fg_forecast_active: active },
+        });
+    }
+
+    const storedKeys = async (roleId: string): Promise<string[]> =>
+        (await prisma.role.findUniqueOrThrow({ where: { id: roleId }, select: { permissions: true } })).permissions;
+
+    const loadedKeys = async (roleId: string): Promise<string[]> =>
+        (await (await send("GET", `/${roleId}`, superToken)).json()).data.permissions;
+
+    beforeEach(async () => {
+        await setFgForecastActive(true);
+    });
+
+    test("AC30 case 1: a copy saved while FG Forecast is active stores the three keys", async () => {
+        const target = await createRoleFixture(PREFIX, "ac30-active", { permissions: [RM_READ, RM_WRITE] });
+
+        const res = await send("PUT", `/${target.roleId}/permissions`, superToken, { permissions: [FG_READ, RM_READ, RM_WRITE] });
+
+        expect(res.status).toBe(200);
+        expect((await storedKeys(target.roleId)).sort()).toEqual([FG_READ, RM_READ, RM_WRITE].sort());
+    });
+
+    test("AC30 case 2: a copy saved after FG Forecast turns inactive stores the three keys", async () => {
+        const target = await createRoleFixture(PREFIX, "ac30-inactive", { permissions: [RM_READ, RM_WRITE] });
+        await setFgForecastActive(false);
+
+        const res = await send("PUT", `/${target.roleId}/permissions`, superToken, { permissions: [FG_READ, RM_READ, RM_WRITE] });
+
+        expect(res.status).toBe(200);
+        expect((await storedKeys(target.roleId)).sort()).toEqual([FG_READ, RM_READ, RM_WRITE].sort());
+    });
+
+    test("AC38: a lock granted while FG Forecast is inactive survives a save made after it turns active", async () => {
+        const role = await createRoleFixture(PREFIX, "ac38", { permissions: [RM_READ] });
+        await setFgForecastActive(false);
+        const loaded = await loadedKeys(role.roleId);
+
+        const granted = await send("PUT", `/${role.roleId}/permissions`, superToken, { permissions: [...loaded, RM_LOCK] });
+        expect(granted.status).toBe(200);
+        expect(await storedKeys(role.roleId)).toContain(RM_LOCK);
+
+        await setFgForecastActive(true);
+        const saved = await send("PUT", `/${role.roleId}/permissions`, superToken, { permissions: [...loaded, FG_READ] });
+
+        expect(saved.status).toBe(200);
+        const after = await storedKeys(role.roleId);
+        expect(after).toContain(RM_LOCK);
+        expect(after).toContain(FG_READ);
     });
 });

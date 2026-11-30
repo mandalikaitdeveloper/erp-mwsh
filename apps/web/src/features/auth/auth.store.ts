@@ -56,6 +56,68 @@ export const isSuperAdminAtom = atom((get) => {
   );
 });
 
+/** A copy of the user without the `/me` feature flags: the flag is `false` until a `/me` answer sets it again. */
+const withoutFeatures = (user: AuthUser | null): AuthUser | null => {
+  if (!user) return null;
+  const copy = { ...user };
+  delete copy.features;
+  return copy;
+};
+
+/**
+ * RM Issuance flag (BR5, N6): `features.rm_issuance_enabled` of the `/api/auth/me` answer of the current user. It is `false`
+ * until `/me` answers (login and refresh carry none) and when the answer omits it. It lives on the user, so a login, a logout,
+ * and an act-as start, resume, or end replace or clear it with the user. UX only: the server rejects a write itself.
+ */
+export const rmIssuanceEnabledAtom = atom((get) => get(currentUserAtom)?.features?.rm_issuance_enabled === true);
+
+/**
+ * Order of the `/me` requests (N6). `meRequestSeqAtom` is the number of the latest request that started (it only rises, so a
+ * number never repeats across sessions). `meAppliedSeqAtom` is the number of the last answer that was applied. `meInvalidSeqAtom`
+ * is the invalidation mark: the latest started number when an authoritative false (a 409 or `RM_ISSUANCE_DISABLED`) was seen.
+ */
+const meRequestSeqAtom = atom(0);
+const meAppliedSeqAtom = atom(0);
+const meInvalidSeqAtom = atom(0);
+
+/** What a `/me` request keeps from its start: its number and the session it asked for. */
+export type MeTicket = { seq: number; generation: number };
+
+/** Numbers a `/me` request. Call it in the same step as the request starts. */
+export const startMeRequestAtom = atom(null, (get, set): MeTicket => {
+  const seq = get(meRequestSeqAtom) + 1;
+  set(meRequestSeqAtom, seq);
+  return { seq, generation: get(actAsGenerationAtom) };
+});
+
+/**
+ * Applies a `/me` answer to the current user and returns whether it was applied. The answer is dropped when its session was
+ * replaced meanwhile, when a newer answer was applied already, and when it started before the invalidation mark.
+ * `replaceUser` hydrates the whole user (the shell bootstrap); otherwise only `features` change (a refetch).
+ */
+export const applyMeAnswerAtom = atom(
+  null,
+  (get, set, payload: { ticket: MeTicket; account: AuthUser; replaceUser: boolean }): boolean => {
+    const { ticket, account, replaceUser } = payload;
+    if (ticket.generation !== get(actAsGenerationAtom)) return false;
+    if (ticket.seq <= get(meAppliedSeqAtom) || ticket.seq <= get(meInvalidSeqAtom)) return false;
+    set(meAppliedSeqAtom, ticket.seq);
+    const current = get(currentUserAtom);
+    set(currentUserAtom, replaceUser || !current ? account : { ...current, features: account.features });
+    return true;
+  },
+);
+
+/**
+ * An authoritative false (a 409 `RM_ISSUANCE_DISABLED` or the worker status of the same name): the flag turns false and every
+ * `/me` request that started up to now is invalidated, so an older answer that says true cannot bring it back.
+ */
+export const rmIssuanceDisabledAtom = atom(null, (get, set) => {
+  set(meInvalidSeqAtom, get(meRequestSeqAtom));
+  const current = get(currentUserAtom);
+  if (current) set(currentUserAtom, { ...current, features: { ...current.features, rm_issuance_enabled: false } });
+});
+
 /** Set full session after /api/auth/login. */
 export const setSessionAtom = atom(
   null,
@@ -69,7 +131,8 @@ export const setSessionAtom = atom(
     set(actAsOwnUserAtom, null);
     set(actAsResumeDoneAtom, false);
     set(actAsCanStartAtom, null);
-    set(currentUserAtom, payload.user);
+    // The login payload carries no feature flags: the flag stays false until /me answers.
+    set(currentUserAtom, withoutFeatures(payload.user));
     set(accessTokenAtom, payload.tokens.accessToken);
     set(accessTokenExpiresAtAtom, Date.now() + payload.tokens.accessTokenExpiresIn * 1000);
   },
@@ -99,7 +162,8 @@ export const beginActAsAtom = atom(
 export const endActAsAtom = atom(null, (get, set) => {
   if (!get(actAsTokenAtom)) return;
   set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
-  set(currentUserAtom, get(actAsOwnUserAtom));
+  // The own flag may be older than the mode now: it is false until the shell reads /me with the own token again.
+  set(currentUserAtom, withoutFeatures(get(actAsOwnUserAtom)));
   set(actAsTokenAtom, null);
   set(actAsSessionAtom, null);
   set(actAsOwnUserAtom, null);

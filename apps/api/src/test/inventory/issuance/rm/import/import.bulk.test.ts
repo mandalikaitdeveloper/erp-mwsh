@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../../config/prisma.js";
 import { applyRMIssuanceImport } from "../../../../../modules/application/inventory/issuance/rm/import/bulk/bulk.upsert.js";
+import { period, seedRegularRms, setFgForecastActive } from "../rm-issuance.fixture.js";
 
 const ACTOR = "rm-issuance-import-bulk@test.local";
 
@@ -11,8 +12,16 @@ const cleanup = async () => {
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RM_ISS_BULK_" } } });
 };
 
-beforeEach(cleanup);
-afterEach(cleanup);
+beforeEach(async () => {
+    await cleanup();
+    // Default for this file: FG Forecast inactive, so the bulk write accepts rows (BR2).
+    await setFgForecastActive(false);
+});
+
+afterEach(async () => {
+    await cleanup();
+    await setFgForecastActive(true);
+});
 
 async function seed(suffix: string) {
     const rm = await prisma.rawMaterial.create({
@@ -52,5 +61,30 @@ describe("applyRMIssuanceImport zero rows", () => {
 
         expect(result).toMatchObject({ applied: 1, skipped: 0 });
         expect(Number((await prisma.rMIssuance.findFirstOrThrow({ where: { rm_id: rm.id } })).qty)).toBe(3.5);
+    });
+});
+
+describe("applyRMIssuanceImport mode gate and transaction (BR3, AB3)", () => {
+    test("answers 409 RM_ISSUANCE_DISABLED for an empty list while FG Forecast is active (gate before the empty return)", async () => {
+        await setFgForecastActive(true);
+
+        await expect(applyRMIssuanceImport([], ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+    });
+
+    test("a failure in the third chunk writes no row of the first two chunks (all rows or none)", async () => {
+        const target = period(-1);
+        const rmIds = await seedRegularRms({
+            slugPrefix: "rm-iss-bulk-chunk", barcodePrefix: "RM-ISS-BULK-CHUNK", unitSlug: "rm-iss-bulk-uom-chunk",
+            actorEmail: ACTOR, count: 1200,
+        });
+        const channel = await prisma.issuanceChannel.create({ data: { code: "RM_ISS_BULK_CHUNK", name: "RM Iss Bulk Chunk", created_by: ACTOR } });
+        // Row 1100 sits in chunk 3. A qty above NUMERIC(18,2) fails that chunk's INSERT.
+        const rows = rmIds.map((rmId, index) => ({
+            rm_id: rmId, channel_id: channel.id, year: target.year, month: target.month, qty: index === 1100 ? 1e17 : 1,
+        }));
+
+        await expect(applyRMIssuanceImport(rows, ACTOR)).rejects.toThrow();
+
+        expect(await prisma.rMIssuance.count({ where: { created_by: ACTOR } })).toBe(0);
     });
 });

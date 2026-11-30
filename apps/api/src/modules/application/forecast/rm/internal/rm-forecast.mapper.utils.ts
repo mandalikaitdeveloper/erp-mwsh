@@ -12,38 +12,30 @@ import type {
     SalesHistory,
     SelectedRM,
 } from "./rm-forecast.types.shared.js";
+import { rmUsageTotal, type RmUsageParts } from "./rm-usage.shared.js";
 
 export type RMForecastRow = Prisma.RMForecastGetPayload<object>;
 export type RMSafetyStockRow = Prisma.RMSafetyStockGetPayload<object> | null;
 
-type IssuanceGroupRow = {
-    rm_id: string;
-    year: number;
-    month: number;
-    _sum: { qty: number | Prisma.Decimal | null };
-};
-
 export const buildSalesHistoryMap = (
     rmIds: string[],
     periods: ForecastRmPeriod[],
-    rows: IssuanceGroupRow[],
+    usage: Map<string, RmUsageParts>,
 ): Map<string, SalesHistory> => {
     const result = new Map<string, SalesHistory>();
-    const byRm = new Map<string, Map<string, number>>();
-    for (const r of rows) {
-        const inner = byRm.get(r.rm_id) ?? new Map<string, number>();
-        inner.set(`${r.year}|${r.month}`, Number(r._sum.qty ?? 0));
-        byRm.set(r.rm_id, inner);
-    }
     for (const rmId of rmIds) {
-        const inner = byRm.get(rmId) ?? new Map<string, number>();
         result.set(
             rmId,
-            periods.map((period) => ({
-                month: period.month,
-                year: period.year,
-                actual_sales: inner.get(`${period.year}|${period.month}`) ?? 0,
-            })),
+            periods.map((period) => {
+                const parts = usage.get(`${rmId}|${period.year}|${period.month}`);
+                return {
+                    month: period.month,
+                    year: period.year,
+                    actual_sales: rmUsageTotal(parts),
+                    rm_issuance: parts?.rm_issuance ?? 0,
+                    bom_usage: parts?.bom_usage ?? 0,
+                };
+            }),
         );
     }
     return result;
@@ -198,5 +190,6 @@ export function buildForecastRmResponse(
         work_order_approved_at: workOrder?.approved_at ?? null,
         recommendation_correction: correction,
         forecast_buffer: forecastBuffer,
+        is_others: rm.is_others,
     };
 }
