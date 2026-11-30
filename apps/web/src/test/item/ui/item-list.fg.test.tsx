@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
@@ -10,6 +11,7 @@ import { useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase, useFgI
 import { validateItemListSearch } from "@/features/item/item-search";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { PERMISSIONS } from "@/shared/permissions";
+import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
 import {
   BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink,
 } from "../fixtures";
@@ -544,6 +546,18 @@ describe("list toolbar and selection menu (BR3, BR4, AC7, AC8, AC10, AC12)", () 
     selectThreeRows();
     expect(screen.getByRole("button", { name: "CSV (3) baris terpilih" }).textContent?.trim()).toBe("CSV (3) baris terpilih");
     expect(screen.getByRole("button", { name: "Print PDF (3) baris terpilih" }).textContent?.trim()).toBe("Print PDF (3) baris terpilih");
+    openSelectionMenu();
+    const items = await screen.findAllByRole("menuitem");
+
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["Ubah Status", "Ubah Others", "Rencanakan Pembelian"]);
+  });
+
+  it.each([false, true])("AC14 keeps Ubah Others in the FG selection menu while the RM Issuance flag is %s (BR5)", async (flag) => {
+    seedRmIssuance(getDefaultStore(), flag);
+    threeRows();
+    renderFg();
+
+    selectThreeRows();
     openSelectionMenu();
     const items = await screen.findAllByRole("menuitem");
 

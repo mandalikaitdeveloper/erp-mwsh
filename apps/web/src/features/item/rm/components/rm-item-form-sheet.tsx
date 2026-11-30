@@ -11,6 +11,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSingleFlight } from "@/hooks/use-single-flight";
@@ -64,6 +65,8 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
   const [askUncertainClose, setAskUncertainClose] = useState(false);
   const checkData = useCheckItemData("rm");
   const canReadItems = usePermissions().has(PERMISSIONS.item.rmRead);
+  // BR5: the Others checkbox shows only while RM Issuance is on. The form values keep is_others, so a save sends the stored value.
+  const showOthers = useRmIssuanceEnabled();
 
   const form = useForm<RmItemFormValues>({
     resolver: zodResolver(RmItemFormSchema),
@@ -220,7 +223,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                 <SelectForm name="status" control={form.control} label="Status" options={[...ITEM_STATUS_OPTIONS]} />
                 <TextareaForm name="description" control={form.control} label="Deskripsi" />
                 <InputForm name="min_stock" control={form.control} label="Min Stock" inputMode="decimal" />
-                <CheckboxForm name="is_others" control={form.control} label="Others" />
+                {showOthers && <CheckboxForm name="is_others" control={form.control} label="Others" />}
                 <ItemSupplierSection canEditSuppliers={canEditSuppliers} loadedSuppliers={loadedItem?.suppliers} />
               </fieldset>
               {formMessage && <p role="alert" className="text-sm text-destructive">{formMessage}</p>}

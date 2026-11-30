@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemListPage } from "@/features/item/components/item-list-page";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
@@ -9,6 +10,7 @@ import { validateItemListSearch } from "@/features/item/item-search";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { PERMISSIONS } from "@/shared/permissions";
+import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
 import { CATEGORIES, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink } from "../fixtures";
 
 const state = vi.hoisted(() => ({
@@ -93,6 +95,9 @@ function rmRowOf(index: number) {
   });
 }
 
+/** Sets `account.features.rm_issuance_enabled` in the default jotai store. False means FG Forecast is active (BR5). */
+const setRmIssuanceFlag = (enabled: boolean) => seedRmIssuance(getDefaultStore(), enabled);
+
 function renderRm() {
   return render(<ItemListPage type="rm" />);
 }
@@ -111,6 +116,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.search = {};
   state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmDelete];
+  // The RM list reads the RM Issuance flag from the default store; FG Forecast is inactive unless a test says so (BR5).
+  setRmIssuanceFlag(true);
   vi.mocked(useRmItems).mockReturnValue(queryStub(pageOf([rmRow()])) as unknown as ReturnType<typeof useRmItems>);
   vi.mocked(useRmTrashTotal).mockReturnValue(queryStub(pageOf([], 0)) as unknown as ReturnType<typeof useRmTrashTotal>);
   vi.mocked(useActionRmItem).mockReturnValue(actions as unknown as ReturnType<typeof useActionRmItem>);
@@ -226,6 +233,40 @@ describe("AC24 bulk Others (BR22)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
 
     await waitFor(() => expect(actions.bulkOthers.mutateAsync).toHaveBeenCalledWith({ ids: [RM_ID], is_others: false }));
+  });
+});
+
+describe("AC14 selection menu while FG Forecast is active (BR5)", () => {
+  /** Selects the first row and opens the Aksi menu; returns the text of its items. */
+  async function selectionMenuItems() {
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[0]);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Aksi" }), { button: 0, ctrlKey: false });
+    const items = await screen.findAllByRole("menuitem");
+    return items.map((item) => item.textContent?.trim());
+  }
+
+  it("has no Ubah Others in the RM selection menu while the flag is false", async () => {
+    state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmWrite];
+    setRmIssuanceFlag(false);
+    renderRm();
+
+    expect(await selectionMenuItems()).toEqual(["Ubah Status"]);
+  });
+
+  it("keeps the Others column and filter while the flag is false", () => {
+    setRmIssuanceFlag(false);
+    renderRm();
+
+    expect(screen.getByRole("columnheader", { name: /Others/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    expect(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Others" })).toBeTruthy();
+  });
+
+  it("shows Ubah Others in the RM selection menu while the flag is true", async () => {
+    state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmWrite];
+    renderRm();
+
+    expect(await selectionMenuItems()).toEqual(["Ubah Status", "Ubah Others"]);
   });
 });
 
