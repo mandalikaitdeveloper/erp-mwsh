@@ -25,10 +25,27 @@ export const parseProductionRecipeCsv = (buffer: Buffer): ParsedProductionRecipe
         throw new PayloadTooLargeError("Ukuran file maksimal 10 MiB");
     }
 
+    // The header is record 0. The parse stops at the first data row over the cap, so a larger file is not read to its end (S06).
+    // The cap counts data rows, not lines: csv-parse counts blank lines in its line limit.
+    let recordIndex = 0;
+    let dataRowCount = 0;
+    const checkRowCap = (record: string[]): string[] => {
+        const isHeader = recordIndex === 0;
+        recordIndex += 1;
+        if (!isHeader && record.some((cell) => cell.trim().length > 0)) {
+            dataRowCount += 1;
+            if (dataRowCount > PRODUCTION_RECIPE_IMPORT_MAX_ROWS) {
+                throw new PayloadTooLargeError(`File melebihi batas maksimum ${PRODUCTION_RECIPE_IMPORT_MAX_ROWS} baris`);
+            }
+        }
+        return record;
+    };
+
     let rawRecords: unknown;
     try {
-        rawRecords = parse(buffer, { bom: true, trim: false, skip_empty_lines: true, max_record_size: 102_400 });
-    } catch {
+        rawRecords = parse(buffer, { bom: true, trim: false, skip_empty_lines: true, max_record_size: 102_400, on_record: checkRowCap });
+    } catch (error) {
+        if (error instanceof PayloadTooLargeError) throw error;
         throw new BadRequestError("Format CSV tidak valid");
     }
 
@@ -50,9 +67,6 @@ export const parseProductionRecipeCsv = (buffer: Buffer): ParsedProductionRecipe
             ? [{ row_number: index + 2, values: Object.fromEntries(headers.map((header, column) => [header, record[column] ?? ""])) }]
             : [],
     );
-    if (rows.length > PRODUCTION_RECIPE_IMPORT_MAX_ROWS) {
-        throw new PayloadTooLargeError(`File melebihi batas maksimum ${PRODUCTION_RECIPE_IMPORT_MAX_ROWS} baris`);
-    }
     if (rows.length === 0) throw new BadRequestError("File kosong atau hanya berisi header");
 
     return { headers, rows };

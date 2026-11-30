@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import pg from "pg";
+import { parseProductionRecipeCsv } from "../../../../modules/application/production/recipe/import/import-parse.shared.js";
 import { getPreview, preview } from "../../../../modules/application/production/recipe/import/import.service.js";
 import { PREFIX, cleanup, seedFg, seedRm, setItem } from "../recipe.fixture.js";
 
@@ -41,6 +42,30 @@ describe("AC25: the file limits and the required headers", () => {
         const rows = Array.from({ length: 50_001 }, () => [GOR, FO, "1", "FALSE"]);
 
         await expect(preview(csv(rows), ACTOR)).rejects.toMatchObject({ statusCode: 413 });
+    });
+});
+
+describe("S06: the row cap stops the parse at the cap", () => {
+    const dataRows = (count: number): string[][] => Array.from({ length: count }, () => [GOR, FO, "1", "FALSE"]);
+
+    test("S06: a file of exactly 50,000 data rows parses", () => {
+        const parsed = parseProductionRecipeCsv(csv(dataRows(50_000)));
+
+        expect(parsed.rows).toHaveLength(50_000);
+    });
+
+    test("S06: a file over the cap answers 413 even when its tail is not valid CSV", async () => {
+        // The parse must stop at the first row over the cap. Reading the unclosed quote would answer 400 instead.
+        const text = `${HEADERS.join(",")}\r\n${dataRows(50_001).map((row) => row.join(",")).join("\r\n")}\r\n"unclosed\r\n`;
+
+        await expect(preview(Buffer.from(text, "utf8"), ACTOR)).rejects.toMatchObject({ statusCode: 413 });
+    });
+
+    test("S06: blank lines between rows do not hide rows over the cap", async () => {
+        // A line-based stop would count the blank lines and read fewer rows, so an over-cap file would pass short.
+        const text = `${HEADERS.join(",")}\r\n${dataRows(50_001).map((row) => `${row.join(",")}\r\n\r\n`).join("")}`;
+
+        await expect(preview(Buffer.from(text, "utf8"), ACTOR)).rejects.toMatchObject({ statusCode: 413 });
     });
 });
 

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
+import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { execute, preview } from "../../../../modules/application/production/recipe/import/import.service.js";
+import { PRODUCTION_RECIPE_IMPORT_CACHE_PREFIX } from "../../../../modules/application/production/recipe/import/import-cache.shared.js";
 import { PRODUCTION_RECIPE_IMPORT_GROUPS_PREFIX } from "../../../../modules/application/production/recipe/import/import-result.service.js";
 import { productionRecipeImportQueue } from "../../../../modules/application/production/recipe/import/queue/recipe-import.queue.js";
 import { processProductionRecipeImportJob } from "../../../../modules/application/production/recipe/import/queue/recipe-import.worker.js";
@@ -130,5 +132,42 @@ describe("F1: a retry after a Redis failure does not write a chunk twice", () =>
         await runWorker(importId);
 
         expect(await linesOf(gor)).toEqual([1]);
+    });
+});
+
+// S11 (code review r1, F1): an enqueue that fails frees the request marker, so a retry can queue the job.
+const requestMarkerKey = (importId: string): string => `${PRODUCTION_RECIPE_IMPORT_CACHE_PREFIX}:request:${importId}`;
+
+describe("S11: a failed enqueue frees the request marker", () => {
+    test("the retry after a failed enqueue queues the job and answers queued", async () => {
+        const saved = await preview(csv([[GOR, FO, "1", "FALSE"]]), ACTOR);
+        const add = spyOn(productionRecipeImportQueue, "add").mockRejectedValueOnce(new Error("redis unavailable"));
+        try {
+            await expect(execute(saved.import_id, ACTOR, "replace")).rejects.toThrow("redis unavailable");
+        } finally {
+            add.mockRestore();
+        }
+
+        const retry = await execute(saved.import_id, ACTOR, "replace");
+
+        expect(retry).toEqual({ import_id: saved.import_id, state: "queued" });
+        expect(await productionRecipeImportQueue.getJob(saved.import_id)).not.toBeNull();
+    });
+
+    test("a marker that another request wrote is not deleted", async () => {
+        const saved = await preview(csv([[GOR, FO, "1", "FALSE"]]), ACTOR);
+        const otherMarker = JSON.stringify({ actor_email: "other@test.local", mode: "replace", payload_hash: "other" });
+        const add = spyOn(productionRecipeImportQueue, "add").mockImplementationOnce(async () => {
+            await redisClient.set(requestMarkerKey(saved.import_id), otherMarker, "EX", 3_600);
+            throw new Error("redis unavailable");
+        });
+        try {
+            await expect(execute(saved.import_id, ACTOR, "replace")).rejects.toThrow("redis unavailable");
+        } finally {
+            add.mockRestore();
+        }
+
+        expect(await redisClient.get(requestMarkerKey(saved.import_id))).toBe(otherMarker);
+        await redisClient.del(requestMarkerKey(saved.import_id));
     });
 });

@@ -126,6 +126,10 @@ export const getPreview = async (importId: string, actorEmail: string): Promise<
 const requestMarkerKey = (importId: string): string => `${PREFIX}:request:${importId}`;
 const lockKey = (importId: string): string => `${PREFIX}:lock:${importId}`;
 
+// Deletes the key only while it still holds the value of this request (compare-and-delete).
+const COMPARE_AND_DELETE = "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end";
+const deleteIfHolds = (key: string, value: string): Promise<unknown> => redisClient.eval(COMPARE_AND_DELETE, 1, key, value);
+
 const ownsRequestMarker = async (importId: string, actorEmail: string): Promise<boolean> => {
     const raw = await redisClient.get(requestMarkerKey(importId));
     if (!raw) return false;
@@ -181,26 +185,27 @@ const enqueueOnce = async (
     if (!snapshot) throw new NotFoundError(SESSION_NOT_FOUND);
     if (snapshot.valid_fg === 0) throw new BadRequestError("Tidak ada grup FG valid untuk diimpor");
 
-    const marker = await redisClient.set(
-        requestMarkerKey(importId),
-        JSON.stringify({ actor_email: actorEmail, mode, payload_hash: snapshot.payload_hash }),
-        "EX",
-        REQUEST_MARKER_TTL_SECONDS,
-        "NX",
-    );
+    const requestMarker = JSON.stringify({ actor_email: actorEmail, mode, payload_hash: snapshot.payload_hash });
+    const marker = await redisClient.set(requestMarkerKey(importId), requestMarker, "EX", REQUEST_MARKER_TTL_SECONDS, "NX");
     if (marker !== "OK") throw new ConflictError(ALREADY_EXECUTED);
 
-    const payload = ProductionRecipeImportJobPayloadSchema.parse({
-        import_id: importId,
-        actor_email: actorEmail,
-        mode,
-        payload_hash: snapshot.payload_hash,
-        total_fg: snapshot.total_fg,
-        total_rows: snapshot.total_rows,
-        orphan_rows: snapshot.orphan_rows,
-    });
-    await extendImportSnapshot(importId, SNAPSHOT_AFTER_EXECUTE_TTL_SECONDS);
-    await enqueueProductionRecipeImport(payload);
+    try {
+        const payload = ProductionRecipeImportJobPayloadSchema.parse({
+            import_id: importId,
+            actor_email: actorEmail,
+            mode,
+            payload_hash: snapshot.payload_hash,
+            total_fg: snapshot.total_fg,
+            total_rows: snapshot.total_rows,
+            orphan_rows: snapshot.orphan_rows,
+        });
+        await extendImportSnapshot(importId, SNAPSHOT_AFTER_EXECUTE_TTL_SECONDS);
+        await enqueueProductionRecipeImport(payload);
+    } catch (error) {
+        // No job exists, so a retry must not answer "already executed" (S11). A failed release keeps the marker until its TTL.
+        await deleteIfHolds(requestMarkerKey(importId), requestMarker).catch(() => undefined);
+        throw error;
+    }
     return ResponseEnqueueProductionRecipeImportSchema.parse({ import_id: importId, state: "queued" });
 };
 
@@ -219,12 +224,7 @@ export const execute = async (
     try {
         return await enqueueOnce(importId, actorEmail, mode);
     } finally {
-        await redisClient.eval(
-            "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",
-            1,
-            lockKey(importId),
-            token,
-        );
+        await deleteIfHolds(lockKey(importId), token);
     }
 };
 
