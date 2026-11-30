@@ -4,6 +4,7 @@ import prisma from "../../config/prisma.js";
 import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { BadRequestError } from "../../lib/errors.js";
 import { reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
+import { loadBomProjection } from "../../modules/application/forecast/recipe/recipe-bom.shared.js";
 
 // Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
 const ACTOR = "fg.safety.addition@test.local";
@@ -320,5 +321,58 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         expect(sorted.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[low.code, 250], [high.code, 100]]);
         const listed = await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}DEC-` });
         for (const row of sorted.items) expect(listed.items.find((entry) => entry.fg_code === row.fg_code)?.need_produce).toBe(row.need_produce);
+    });
+});
+
+// rm-model-safety (T9) AC11: Forecast FG keeps its own Model rule (BR7). Common data: FG X, period 11/2026, M1 row
+// LINEAR_REGRESSION and the first month of its run, Base M1 200, Safety FC 70, % sistem 35, % manual 5, Manual Ratio
+// 10, stored Final M1 300, M2 90, M3 95, M4 95, FG opening stock 0.
+describe("Forecast FG of a Model FG after rm-model-safety (AC11)", () => {
+    const NOV_PERIOD = { start_month: 11, start_year: 2026, horizon: 4 };
+    let previousFgForecastActive: boolean | undefined;
+
+    beforeEach(async () => {
+        previousFgForecastActive = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.fg_forecast_active;
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: true } });
+    });
+    afterEach(async () => {
+        if (previousFgForecastActive !== undefined) {
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: previousFgForecastActive } });
+        }
+    });
+
+    test("FG X keeps M1 300, Safety Stock FC 70, Total Demand 580, and Need Produce 300 on the list and the detail; a BOM projection read changes no stored row (unchanged by T6)", async () => {
+        const code = `${FG_PREFIX}MS-AC11`;
+        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "FG safety addition AC11", status: "ACTIVE", updated_by: ACTOR } });
+        const months = [[11, 2026, 300], [12, 2026, 90], [1, 2027, 95], [2, 2027, 95]] as const;
+        for (const [index, [month, year, final]] of months.entries()) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month, year, model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    base_forecast: new Prisma.Decimal(index === 0 ? 200 : final), final_forecast: new Prisma.Decimal(final),
+                    additional_ratio: new Prisma.Decimal(index === 0 ? 10 : 0), is_actionable: index === 0,
+                    forecast_for: monthDate(month, year), generated_in: monthDate(11, 2026),
+                },
+            });
+        }
+        await prisma.fGSafetyStock.create({
+            data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, z_value_used: 1.65, safety_stock_quantity: 70, safety_stock_ratio: 35, additional_ratio: 5 },
+        });
+        const storedRows = async () => ({
+            forecasts: await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: [{ year: "asc" }, { month: "asc" }] }),
+            safety: await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id } }),
+        });
+        const before = await storedRows();
+
+        const item = (await getForecast(prisma, { ...NOV_PERIOD, search: code })).items.find((row) => row.fg_slug === fg.slug)!;
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 4);
+        const projection = await loadBomProjection(prisma, [fg.id], NOV_PERIOD);
+
+        for (const row of [item, detail]) {
+            expect(row.monthly_data[0]?.final_forecast).toBe(300);
+            expect(row).toMatchObject({ safety_stock: 70, total_forecast: 580, total_demand: 580, need_produce: 300 });
+        }
+        expect(projection.has(fg.id)).toBe(true);
+        expect(await storedRows()).toEqual(before);
     });
 });

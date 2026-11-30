@@ -200,3 +200,48 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
     expect(parsed.totals.monthly[1]).toEqual({ month: 11, year: 2026, value: 0, complete: true });
   });
 });
+
+describe("GET /api/app/forecast/recipe/materials/:rm_slug — BOM bound on the Model safety line (rm-model-safety BR11, AC18 b)", () => {
+  let previousFgForecastActive: boolean | undefined;
+
+  beforeEach(async () => {
+    previousFgForecastActive = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.fg_forecast_active;
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: true }, update: { fg_forecast_active: true } });
+  });
+  afterEach(async () => {
+    if (previousFgForecastActive !== undefined) {
+      await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: previousFgForecastActive } });
+    }
+  });
+
+  test("answers 400 with the BOM bound message when the safety line × recipe is above the safe integer (before T6: 200 with safety line 0)", async () => {
+    // AC18 b: Base 1,000, % sistem 35, % manual 999.99, Final 1, recipe 999,999,999,999: S = 10,349.9, safety line
+    // 10,350, converted 10,349,999,999,989,650 > MAX_SAFE_INTEGER. M1 read 0, so the safety line is the only value above the bound.
+    const nov = new Date(Date.UTC(2026, 10, 1));
+    const rm = await createRM("AC18B");
+    const fg = await prisma.finishGood.create({
+      data: { code: `${FG_PREFIX}AC18B`, slug: `${FG_PREFIX}AC18B`.toLowerCase(), name: "BOM RT FG AC18B", status: "ACTIVE", updated_by: "seed@test.local" },
+    });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: "seed@test.local" } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal("999999999999") } });
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1),
+        model_used: "LINEAR_REGRESSION", is_actionable: true, forecast_for: nov, generated_in: nov,
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, z_value_used: 1.65,
+        safety_stock_quantity: 1, safety_stock_ratio: 35, additional_ratio: new Prisma.Decimal("999.99"),
+      },
+    });
+
+    const res = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?start_month=11&start_year=2026&horizon=4`, {
+      headers: { Authorization: `Bearer ${recipeReadToken}` },
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ success: false, code: "BAD_REQUEST", message: "Hasil perhitungan BOM melebihi batas angka yang didukung" });
+  });
+});

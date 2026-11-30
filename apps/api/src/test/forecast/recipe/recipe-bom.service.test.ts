@@ -196,3 +196,53 @@ describe("recipeService.list BOM enrichment", () => {
     expect(after).toEqual(before);
   });
 });
+
+// rm-model-safety (T9) AC5: the common data, horizon 4. FG X: period 11/2026, M1 row LINEAR_REGRESSION and the first
+// month of its run, Base M1 200, Safety FC 70, % sistem 35, % manual 5, Manual Ratio 10, stored Final M1 300, M2 90,
+// M3 95, M4 95, FG opening stock 0. RM R uses 2 per FG X. "Before T6" names the value before commit 8f48a95c6.
+describe("recipeService.list Model safety line (rm-model-safety AC5)", () => {
+  const NOV_PERIOD = { start_month: 11, start_year: 2026, horizon: 4 };
+  const LATER_MONTHS = [{ month: 12, year: 2026, value: 90 }, { month: 1, year: 2027, value: 95 }, { month: 2, year: 2027, value: 95 }];
+  let previousFgForecastActive: boolean | undefined;
+
+  beforeEach(async () => {
+    previousFgForecastActive = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.fg_forecast_active;
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: true }, update: { fg_forecast_active: true } });
+  });
+  afterEach(async () => {
+    if (previousFgForecastActive !== undefined) {
+      await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: previousFgForecastActive } });
+    }
+  });
+
+  test("Recipe BOM of FG X: calculation.forecast M1 220 and safety_stock 80; Komposisi bahan of RM R: monthly M1 440 and safety_stock 160 (before T6: 300, 0, 600, 0)", async () => {
+    const rm = await createRM("AC5");
+    const fg = await createFG("AC5");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 2 }]);
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal(200), final_forecast: new Prisma.Decimal(300),
+        additional_ratio: new Prisma.Decimal(10), model_used: "LINEAR_REGRESSION", is_actionable: true,
+        forecast_for: anchorDate(11, 2026), generated_in: anchorDate(11, 2026),
+      },
+    });
+    for (const later of LATER_MONTHS) await setForecast(fg.id, later.month, later.year, later.value);
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65),
+        safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
+      },
+    });
+
+    const result = await recipeService.list({ search: `${FG_PREFIX}AC5`, recipe_state: "with_recipe", ...NOV_PERIOD });
+
+    const calculation = result.items.find((row) => row.fg_slug === fg.slug)?.calculation;
+    // S = 200 × (35 + 5) ÷ 100 = 80; M1 read = 300 − 80 = 220; safety line ROUND(80) = 80.
+    expect(calculation?.forecast.map((entry) => entry.amount.value)).toEqual([220, 90, 95, 95]);
+    expect(calculation?.safety_stock).toEqual({ available: true, value: 80 });
+    const ingredient = calculation?.ingredients[0];
+    expect(ingredient?.rm_slug).toBe(rm.slug);
+    expect(ingredient?.monthly.map((entry) => entry.amount.value)).toEqual([440, 180, 190, 190]);
+    expect(ingredient?.safety_stock).toEqual({ available: true, value: 160 });
+  });
+});

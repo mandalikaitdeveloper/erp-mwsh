@@ -8,6 +8,7 @@ import {
 
 const ACTOR = "rm-planning-report@test.local";
 const RM_PREFIX = "RMRP-";
+const FG_PREFIX = "RMRPFG-";
 const ANCHOR = { month: 10, year: 2026 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
@@ -34,6 +35,8 @@ afterAll(async () => {
 });
 
 async function cleanup(): Promise<void> {
+    // FG first: a recipe line restricts the delete of its RM.
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -194,5 +197,102 @@ describe("buildRmPlanningTableCsv", () => {
         const csv = buildRmPlanningTableCsv(rows, ["rm_name"]).toString("utf8");
         const [, line] = csv.split("\r\n");
         expect(line).toBe(`"RM ""quoted"", name"`);
+    });
+});
+
+// rm-model-safety (T9): the planning report and the table CSV read the Model safety line. Common data: FG X,
+// period 11/2026, M1 row LINEAR_REGRESSION and the first month of its run, Base M1 200, Safety FC 70, % sistem 35,
+// % manual 5, Manual Ratio 10, stored Final M1 300, M2 90, M3 95, M4 95, FG opening stock 0. RM R uses 2 per FG X;
+// Stok fisik of RM R 1,000. RM S (AC19 a) uses 2 per FG S: a Model M1 row with Final 250 and no fg_safety_stocks
+// row, so S = 0 and its need 500 is the same before and after T6. "Before T6" names the value before commit
+// 8f48a95c6, when a Model M1 row kept S inside M1 and its safety line was 0.
+describe("rm-model-safety: planning report and table CSV (AC1, AC2, AC19 a)", () => {
+    const NOV = { month: 11, year: 2026 };
+    const LATER_MONTHS = [{ month: 12, year: 2026 }, { month: 1, year: 2027 }, { month: 2, year: 2027 }];
+    const QUERY = { search: `${RM_PREFIX}MS-`, start_month: NOV.month, start_year: NOV.year, horizon: 4 };
+    const RM_R = `${RM_PREFIX}MS-R`;
+    const RM_S = `${RM_PREFIX}MS-S`;
+
+    beforeEach(async () => {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { fg_forecast_active: true } });
+    });
+    afterEach(async () => {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { fg_forecast_active: false } });
+    });
+
+    async function seedModelRm(rmCode: string, input: { final: string; safety: boolean; later: number[]; rmStock: number }) {
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: rmCode, slug: rmCode.toLowerCase(), name: `RM model safety ${rmCode}`, is_others: false },
+        });
+        const fgCode = `${FG_PREFIX}${rmCode}`;
+        const fg = await prisma.finishGood.create({
+            data: { code: fgCode, slug: fgCode.toLowerCase(), name: `FG model safety ${rmCode}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
+        });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(2), use_size_calc: false } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, ...NOV, base_forecast: new Prisma.Decimal(200), final_forecast: new Prisma.Decimal(input.final),
+                additional_ratio: new Prisma.Decimal(10), model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT",
+                forecast_for: monthDate(NOV.month, NOV.year), generated_in: monthDate(NOV.month, NOV.year),
+            },
+        });
+        for (const [index, final] of input.later.entries()) {
+            const period = LATER_MONTHS[index]!;
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, ...period, base_forecast: new Prisma.Decimal(final), final_forecast: new Prisma.Decimal(final),
+                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    forecast_for: monthDate(period.month, period.year), generated_in: monthDate(NOV.month, NOV.year),
+                },
+            });
+        }
+        if (input.safety) {
+            await prisma.fGSafetyStock.create({
+                data: {
+                    fg_id: fg.id, ...NOV, mean_absolute_error: 0, z_value_used: 1.65,
+                    safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
+                },
+            });
+        }
+        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: "RMRP-LOC", period_month: monthDate(NOV.month, NOV.year), qty: input.rmStock } });
+        return rm;
+    }
+
+    const seedCommon = () => seedModelRm(RM_R, { final: "300", safety: true, later: [90, 95, 95], rmStock: 1000 });
+    const seedRmS = () => seedModelRm(RM_S, { final: "250", safety: false, later: [], rmStock: 0 });
+
+    test("AC19 a: the planning report gives RM R need 440, 180, 190, 190, Safety Stock 160, Net Stock 840, Total Demand 1,160, need_produce 440 (before T6: 600, 180, 190, 190, 0, 1,000, 1,160, 600)", async () => {
+        const rm = await seedCommon();
+
+        const rows = await getRmPlanningReport(prisma, QUERY);
+
+        const row = rows.find((item) => item.rm_slug === rm.slug);
+        expect(row?.planning?.source).toBe("FG_BOM");
+        expect(row?.planning?.monthly.map((month) => month.source_need)).toEqual([440, 180, 190, 190]);
+        expect(row?.planning?.safety_stock).toBe(160);
+        expect(row).toMatchObject({ net_stock: 840, current_stock: 1000, total_demand: 1160, need_produce: 440 });
+    });
+
+    test("AC19 a: sortBy=need_produce with sortOrder=desc lists RM S (fixed need 500) before RM R (440) in the planning report (before T6: RM R 600 came first)", async () => {
+        await seedCommon();
+        await seedRmS();
+
+        const rows = await getRmPlanningReport(prisma, { ...QUERY, sortBy: "need_produce", sortOrder: "desc" });
+
+        expect(rows.map((row) => [row.rm_code, row.need_produce])).toEqual([[RM_S, 500], [RM_R, 440]]);
+    });
+
+    test("AC1, AC2: the table CSV gives RM R NEED 440, 180, 190, 190, SAFETY_STOCK 160, and NET_STOCK 840 (before T6: 600, 180, 190, 190, 0, and 1,000)", async () => {
+        await seedCommon();
+        const rows = await getRmPlanningReport(prisma, { ...QUERY, search: RM_R });
+
+        const csv = buildRmPlanningTableCsv(rows, ["rm_code", "forecast-values", "safety_stock", "net_stock"], QUERY).toString("utf8");
+
+        expect(csv.split("\r\n")).toEqual([
+            "﻿RM_CODE,NEED_11/2026,NEED_12/2026,NEED_1/2027,NEED_2/2027,SAFETY_STOCK,NET_STOCK",
+            `${RM_R},440,180,190,190,160,840`,
+            "",
+        ]);
     });
 });

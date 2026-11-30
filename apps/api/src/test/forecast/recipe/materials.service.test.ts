@@ -347,6 +347,62 @@ describe("materialsService.detail", () => {
   });
 });
 
+// rm-model-safety (T9) AC5: the common data, horizon 4. FG X: period 11/2026, M1 row LINEAR_REGRESSION and the first
+// month of its run, Base M1 200, Safety FC 70, % sistem 35, % manual 5, Manual Ratio 10, stored Final M1 300, M2 90,
+// M3 95, M4 95, FG opening stock 0. RM R uses 2 per FG X; Stok fisik of RM R 1,000. "Before T6" names the value
+// before commit 8f48a95c6, when a Model M1 row kept S inside M1 and its safety line was 0.
+describe("materialsService.detail Model safety line (rm-model-safety AC5)", () => {
+  const NOV_PERIOD = { start_month: 11, start_year: 2026, horizon: 4 };
+  const LATER_MONTHS = [{ month: 12, year: 2026, value: 90 }, { month: 1, year: 2027, value: 95 }, { month: 2, year: 2027, value: 95 }];
+  let previousFgForecastActive: boolean | undefined;
+
+  beforeEach(async () => {
+    previousFgForecastActive = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.fg_forecast_active;
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: true }, update: { fg_forecast_active: true } });
+  });
+  afterEach(async () => {
+    if (previousFgForecastActive !== undefined) {
+      await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: previousFgForecastActive } });
+    }
+  });
+
+  test("RM R: allocation FG X monthly 440, 180, 190, 190 and safety_stock 160, the same totals, total_requirement 1,160, stock_gap −160 (before T6: 600, 180, 190, 190 and 0; 1,160 and −160)", async () => {
+    const rm = await createRM("AC5");
+    const fg = await createFG("AC5");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 2 }]);
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal(200), final_forecast: new Prisma.Decimal(300),
+        additional_ratio: new Prisma.Decimal(10), model_used: "LINEAR_REGRESSION", is_actionable: true,
+        forecast_for: anchorDate(11, 2026), generated_in: anchorDate(11, 2026),
+      },
+    });
+    for (const later of LATER_MONTHS) await setForecast(fg.id, later.month, later.year, later.value);
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65),
+        safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
+      },
+    });
+    await setStock(rm.id, "BOM-MS-LOC", 11, 2026, 1000);
+
+    const result = await detail(rm.slug, NOV_PERIOD);
+
+    expect(result.allocations).toHaveLength(1);
+    const allocation = result.allocations[0]!;
+    expect(allocation.fg_slug).toBe(fg.slug);
+    expect(allocation.monthly.map((entry) => entry.amount.value)).toEqual([440, 180, 190, 190]);
+    expect(allocation.safety_stock).toEqual({ available: true, value: 160 });
+    expect(result.totals.monthly.map((entry) => entry.value)).toEqual([440, 180, 190, 190]);
+    expect(result.totals.safety_stock).toEqual({ value: 160, complete: true });
+    expect(result.stock).toBe(1000);
+    expect(result.total_requirement).toBe(1160);
+    // A negative gap is the "Stok tidak cukup" status of the screen.
+    expect(result.stock_gap).toBe(-160);
+    expect(result.complete).toBe(true);
+  });
+});
+
 // Negative balances are rejected by rm_stocks_qty_nonnegative_check (S01); a zero exact month replaces the -2 fixture.
 test("zero exact-month stock wins over an older month and gap floors fractional stock", async () => {
   const rm = await createRM("STOCK-CLAMP");

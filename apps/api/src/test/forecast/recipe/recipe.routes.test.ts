@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -353,6 +354,89 @@ describe("POST /api/app/forecast/recipe/report/csv — removed BOM safety keys (
 
     test("200 for a current column list", async () => {
         expect((await post(["fg_code", "fg_name"])).status).toBe(200);
+    });
+});
+
+// rm-model-safety (T9): the Recipe readers of the Model safety line. "Before T6" names the value before commit
+// 8f48a95c6, when a Model M1 row kept S inside M1 and its safety line was 0.
+describe("Recipe reads of the Model safety line (rm-model-safety AC5, AC18 b)", () => {
+    const BOM_BOUND_MESSAGE = "Hasil perhitungan BOM melebihi batas angka yang didukung";
+    const NOV = { month: 11, year: 2026 };
+    const nov = new Date(Date.UTC(2026, 10, 1));
+    const readHeaders = () => ({ Authorization: `Bearer ${recipeReadToken}` });
+    let previousFgForecastActive: boolean | undefined;
+
+    beforeEach(async () => {
+        previousFgForecastActive = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.fg_forecast_active;
+        await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: true }, update: { fg_forecast_active: true } });
+    });
+    afterEach(async () => {
+        if (previousFgForecastActive !== undefined) {
+            await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: previousFgForecastActive } });
+        }
+    });
+
+    /** One Model FG with an M1 row that is the first month of its run, its fg_safety_stocks row, and one recipe line. */
+    async function seedModelFg(suffix: string, input: { base: string; final: string; manual: string; recipe: string }) {
+        const fg = await createFG(suffix);
+        const rm = await createRM(suffix);
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(input.recipe), use_size_calc: false } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, ...NOV, base_forecast: new Prisma.Decimal(input.base), final_forecast: new Prisma.Decimal(input.final),
+                model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT", forecast_for: nov, generated_in: nov,
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg.id, ...NOV, mean_absolute_error: 0, z_value_used: 1.65,
+                safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(input.manual),
+            },
+        });
+        return fg;
+    }
+
+    // AC5: Base M1 200, % sistem 35, % manual 5, stored Final M1 300: S = 80, safety line ROUND(80) = 80.
+    const seedFgX = () => seedModelFg("MS-AC5", { base: "200", final: "300", manual: "5", recipe: "2" });
+    const reportBody = (fgCode: string) => JSON.stringify({
+        scope: "ALL", query: { search: fgCode, start_month: 11, start_year: 2026, horizon: 4 }, columns: ["fg_code", "bom-safety-stock"],
+    });
+
+    test("AC5: POST /forecast/recipe/report/csv shows bom-safety-stock 80 for FG X (before T6: 0)", async () => {
+        const fg = await seedFgX();
+
+        const res = await app.request("/api/app/forecast/recipe/report/csv", {
+            method: "POST", headers: { ...readHeaders(), "Content-Type": "application/json" }, body: reportBody(fg.code),
+        });
+
+        expect(res.status).toBe(200);
+        // Response.text() drops the UTF-8 BOM.
+        expect((await res.text()).split("\r\n")).toEqual(["fg code,Safety Stock", `${fg.code},80`, ""]);
+    });
+
+    test("AC5: POST /forecast/recipe/report/print shows bom-safety-stock 80 for FG X (before T6: 0)", async () => {
+        const fg = await seedFgX();
+
+        const res = await app.request("/api/app/forecast/recipe/report/print", {
+            method: "POST", headers: { ...readHeaders(), "Content-Type": "application/json" }, body: reportBody(fg.code),
+        });
+
+        expect(res.status).toBe(200);
+        const data = (await res.json()).data;
+        expect(data.columns).toEqual([{ key: "fg_code", label: "fg code" }, { key: "bom-safety-stock", label: "Safety Stock" }]);
+        expect(data.rows).toEqual([{ fg_code: fg.code, "bom-safety-stock": 80 }]);
+    });
+
+    test("AC18 b, BR11: GET /forecast/recipe answers 400 with the BOM bound message when the safety line × recipe is above the safe integer (before T6: 200 with safety line 0)", async () => {
+        // Base 1,000, % sistem 35, % manual 999.99, Final 1, recipe 999,999,999,999: S = 10,349.9, safety line 10,350,
+        // converted 10,349,999,999,989,650 > MAX_SAFE_INTEGER. M1 read 0, so the safety line is the only value above the bound.
+        const fg = await seedModelFg("MS-AC18B", { base: "1000", final: "1", manual: "999.99", recipe: "999999999999" });
+
+        const res = await app.request(`/api/app/forecast/recipe?search=${encodeURIComponent(fg.code)}&start_month=11&start_year=2026&horizon=4`, { headers: readHeaders() });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ success: false, code: "BAD_REQUEST", message: BOM_BOUND_MESSAGE });
     });
 });
 

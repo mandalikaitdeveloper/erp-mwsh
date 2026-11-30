@@ -392,6 +392,126 @@ describe("GET /api/app/forecast/rm — BOM bound on the RM safety (rm-model-safe
     });
 });
 
+// rm-model-safety (T9): the other Forecast RM readers of the Model safety line. Common data: FG X, period 11/2026,
+// M1 row LINEAR_REGRESSION and the first month of its run, Base M1 200, Safety FC 70, % sistem 35, % manual 5,
+// Manual Ratio 10, stored Final M1 300, M2 90, M3 95, M4 95, FG opening stock 0. RM R uses 2 per FG X; Stok fisik of
+// RM R 1,000. RM S (AC19 a) uses 2 per FG S: a Model M1 row with Final 250 and no fg_safety_stocks row, so S = 0 and
+// its need 500 is the same before and after T6. "Before T6" names the value before commit 8f48a95c6.
+describe("Forecast RM readers of the Model safety line (rm-model-safety AC1, AC2, AC19 a)", () => {
+    const NOV = { month: 11, year: 2026 };
+    const NOV_QUERY = "start_month=11&start_year=2026&horizon=4";
+    const LATER_MONTHS = [{ month: 12, year: 2026 }, { month: 1, year: 2027 }, { month: 2, year: 2027 }];
+    const RM_R = `${RM_PREFIX}MS-R`;
+    const RM_S = `${RM_PREFIX}MS-S`;
+    const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
+
+    async function seedModelRm(rmCode: string, input: { final: string; safety: boolean; later: number[]; rmStock: number }) {
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: rmCode, slug: rmCode.toLowerCase(), name: `Forecast RM model safety ${rmCode}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+        });
+        const fgCode = `${FG_PREFIX}${rmCode}`;
+        const fg = await prisma.finishGood.create({
+            data: { code: fgCode, slug: fgCode.toLowerCase(), name: `Forecast RM model safety FG ${rmCode}`, status: "ACTIVE", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+        });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ROUTE_ACTOR_EMAIL } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(2), use_size_calc: false } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, ...NOV, base_forecast: new Prisma.Decimal(200), final_forecast: new Prisma.Decimal(input.final),
+                additional_ratio: new Prisma.Decimal(10), model_used: "LINEAR_REGRESSION", is_actionable: true, status: "DRAFT",
+                forecast_for: monthDate(NOV.month, NOV.year), generated_in: monthDate(NOV.month, NOV.year),
+            },
+        });
+        for (const [index, final] of input.later.entries()) {
+            const period = LATER_MONTHS[index]!;
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, ...period, base_forecast: new Prisma.Decimal(final), final_forecast: new Prisma.Decimal(final),
+                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    forecast_for: monthDate(period.month, period.year), generated_in: monthDate(NOV.month, NOV.year),
+                },
+            });
+        }
+        if (input.safety) {
+            await prisma.fGSafetyStock.create({
+                data: {
+                    fg_id: fg.id, ...NOV, mean_absolute_error: 0, z_value_used: 1.65,
+                    safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
+                },
+            });
+        }
+        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: "FC-RM-ROUTE-LOC", period_month: monthDate(NOV.month, NOV.year), qty: input.rmStock } });
+        return rm;
+    }
+
+    const seedCommon = () => seedModelRm(RM_R, { final: "300", safety: true, later: [90, 95, 95], rmStock: 1000 });
+    const seedRmS = () => seedModelRm(RM_S, { final: "250", safety: false, later: [], rmStock: 0 });
+    const reportBody = (columns: string[]) => JSON.stringify({ scope: "ALL", query: { start_month: 11, start_year: 2026, horizon: 4, search: RM_R }, columns });
+
+    test("AC19 a: GET /forecast/rm/:rm_slug gives RM R need 440, 180, 190, 190, Safety Stock 160, Net Stock 840, need_produce 440 (before T6: 600, 180, 190, 190, 0, 1,000, 600)", async () => {
+        const rm = await seedCommon();
+
+        const res = await app.request(`/api/app/forecast/rm/${rm.slug}?month=11&year=2026&horizon=4`, { headers: auth(readToken) });
+
+        expect(res.status).toBe(200);
+        const row = ResponseForecastRmSchema.parse((await res.json()).data);
+        expect(row.planning?.monthly.map((month) => month.source_need)).toEqual([440, 180, 190, 190]);
+        expect(row.planning?.safety_stock).toBe(160);
+        expect(row).toMatchObject({ net_stock: 840, current_stock: 1000, total_demand: 1160, need_produce: 440 });
+    });
+
+    test("AC19 a: GET /forecast/rm with sortBy=need_produce and sortOrder=desc lists RM S (500) before RM R (440) (before T6: RM R 600 came first)", async () => {
+        await seedCommon();
+        await seedRmS();
+
+        const res = await app.request(
+            `/api/app/forecast/rm?${NOV_QUERY}&search=${encodeURIComponent(`${RM_PREFIX}MS-`)}&sortBy=need_produce&sortOrder=desc`,
+            { headers: auth(readToken) },
+        );
+
+        expect(res.status).toBe(200);
+        const body = ForecastRmListEnvelopeSchema.parse(await res.json());
+        expect(body.data.items.map((row) => [row.rm_code, row.need_produce])).toEqual([[RM_S, 500], [RM_R, 440]]);
+    });
+
+    test("POST /forecast/rm/report/csv gives RM R Safety Stock 160 and Net Stock 840 (before T6: 0 and 1,000)", async () => {
+        await seedCommon();
+
+        const res = await app.request("/api/app/forecast/rm/report/csv", { method: "POST", headers: json(readToken), body: reportBody(["rm_code", "safety_stock", "net_stock"]) });
+
+        expect(res.status).toBe(200);
+        // Response.text() drops the UTF-8 BOM.
+        expect((await res.text()).split("\r\n")).toEqual(["Kode RM,Safety Stock,Net Stock", `${RM_R},160,840`, ""]);
+    });
+
+    test("POST /forecast/rm/report/print gives RM R Safety Stock 160 and Net Stock 840 (before T6: 0 and 1,000)", async () => {
+        await seedCommon();
+
+        const res = await app.request("/api/app/forecast/rm/report/print", { method: "POST", headers: json(readToken), body: reportBody(["rm_code", "safety_stock", "net_stock"]) });
+
+        expect(res.status).toBe(200);
+        const data = (await res.json()).data;
+        expect(data.columns).toEqual([{ key: "rm_code", label: "Kode RM" }, { key: "safety_stock", label: "Safety Stock" }, { key: "net_stock", label: "Net Stock" }]);
+        expect(data.rows).toEqual([{ rm_code: RM_R, safety_stock: 160, net_stock: 840 }]);
+    });
+
+    test("legacy GET /forecast/rm/export default mode: FINAL_FORECAST M1 440, NEED_PURCHASE −560, RECOMMENDATION_QUANTITY 160 (before T6: 600, −400, 160)", async () => {
+        await seedCommon();
+
+        const res = await app.request(`/api/app/forecast/rm/export?${NOV_QUERY}&search=${encodeURIComponent(RM_R)}`, { headers: auth(readToken) });
+
+        expect(res.status).toBe(200);
+        const [header, ...lines] = (await res.text()).trimEnd().split("\r\n").map((line) => line.split(","));
+        const column = (name: string) => header!.indexOf(name);
+        expect(lines.map((line) => [line[column("MONTH")], line[column("FINAL_FORECAST")], line[column("NEED_PURCHASE")], line[column("RECOMMENDATION_QUANTITY")]])).toEqual([
+            ["11", "440", "-560", "160"],
+            ["12", "180", "-560", "160"],
+            ["1", "190", "-560", "160"],
+            ["2", "190", "-560", "160"],
+        ]);
+    });
+});
+
 describe("GET /api/app/forecast/rm/workorders list window (F1, AB1)", () => {
     // The route validates with status 400; the code stays VALIDATION_ERROR.
     test("page 401 without take (window 10025) is rejected on page; page 400 passes", async () => {

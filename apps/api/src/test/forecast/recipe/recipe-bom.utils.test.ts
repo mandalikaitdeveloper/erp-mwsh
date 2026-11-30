@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import {
   allocateBomForecast,
   calculateBomSafety,
@@ -7,6 +8,7 @@ import {
   createBomTotals,
   accumulateBomAllocation,
   bomTotalsToWire,
+  bomValueToAmount,
 } from "../../../lib/planning/recipe-bom.utils.js";
 
 const available = (value: number) => ({ available: true as const, value });
@@ -50,6 +52,32 @@ describe("convertBomAmount", () => {
     expect(() => convertBomAmount(available(1e15), "1e15", false, null)).toThrow(
       "Hasil perhitungan BOM melebihi batas angka yang didukung",
     );
+  });
+});
+
+// rm-model-safety BR11, AB5: the materials allocation guard. The API cannot reach it alone, because the materials
+// total adds every allocation and fails first with the same message (plan N6).
+describe("bomValueToAmount", () => {
+  const thrownBy = (run: () => unknown): unknown => {
+    try {
+      run();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+
+  test("rejects a converted value above Number.MAX_SAFE_INTEGER with 400 and the BOM bound message", () => {
+    // AC18 b: safety line 10,350 × recipe 999,999,999,999 = 10,349,999,999,989,650.
+    for (const known of ["10349999999989650", "9007199254740992"]) {
+      expect(thrownBy(() => bomValueToAmount({ known: new Prisma.Decimal(known), complete: true }))).toMatchObject({
+        statusCode: 400, code: "BAD_REQUEST", message: "Hasil perhitungan BOM melebihi batas angka yang didukung",
+      });
+    }
+  });
+
+  test("keeps a complete value at Number.MAX_SAFE_INTEGER", () => {
+    expect(bomValueToAmount({ known: new Prisma.Decimal(Number.MAX_SAFE_INTEGER), complete: true })).toEqual(available(Number.MAX_SAFE_INTEGER));
   });
 });
 
