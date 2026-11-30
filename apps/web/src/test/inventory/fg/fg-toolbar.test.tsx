@@ -45,34 +45,44 @@ describe("FG toolbar", () => {
         });
     });
     afterEach(() => vi.unstubAllGlobals());
-    test("nested column picker stays usable and export keeps selected columns and filters", async () => {
-        const props = toolbarProps();
-        const onSelectedCsv = vi.fn();
-        render(<FGToolbar {...props} columnSettings={<button>Kolom</button>}
-            selectedReports={<button onClick={onSelectedCsv}>CSV Terpilih</button>} />);
+    test("shows CSV and Print PDF as buttons with no Ekspor popover, in table order (AC7, AC9)", () => {
+        render(<FGToolbar {...toolbarProps()} selectedCount={0} canManageData columnSettings={<button>Kolom</button>} />);
 
-        expect(screen.queryByRole("button", { name: "Ekspor CSV" })).toBeNull();
-        const toolbar = screen.getByRole("group", { name: "Toolbar Daftar Produk" });
-        expect(within(toolbar).getByText("2 terpilih")).toBeTruthy();
-        expect(within(toolbar).getByRole("button", { name: "Kolom" })).toBeTruthy();
-        fireEvent.click(within(toolbar).getByRole("button", { name: /^Ekspor$/ }));
-        const all = screen.getByRole("group", { name: "Semua Hasil Filter" });
-        const selected = screen.getByRole("group", { name: "Baris Terpilih" });
-        fireEvent.click(within(selected).getByRole("button", { name: "CSV Terpilih" }));
-        expect(onSelectedCsv).toHaveBeenCalledTimes(1);
-        expect(props.exportCsv.mutate).not.toHaveBeenCalled();
-        expect(within(all).getByRole("button", { name: "Ekspor CSV" })).toBeTruthy();
-        expect(await screen.findByRole("button", { name: "Cetak PDF" })).toBeDefined();
-        fireEvent.keyDown(screen.getByRole("button", { name: "Pilih kolom ekspor" }), { key: "ArrowDown" });
+        expect(screen.queryByRole("button", { name: /Ekspor/ })).toBeNull();
+        const tableTools = within(screen.getByRole("group", { name: "Alat Tabel" }));
+        expect(tableTools.getByRole("button", { name: "CSV" })).toBeTruthy();
+        expect(tableTools.getByRole("button", { name: "Print PDF" })).toBeTruthy();
+        expect(tableTools.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim())).toEqual([
+            "Muat Ulang Produk", "Kolom", "CSV", "Pilih kolom ekspor", "Print PDF", "Pilih kolom cetak", "Lainnya",
+        ]);
+    });
+
+    test("holds Import and no CSV or print action in Lainnya (AC8)", () => {
+        render(<FGToolbar {...toolbarProps()} selectedCount={0} canManageData />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+        const menu = within(screen.getByRole("dialog", { name: "Aksi Lainnya" }));
+
+        expect(menu.getByRole("link", { name: /Impor Produk/ })).toBeTruthy();
+        expect(menu.queryByRole("button", { name: "CSV" })).toBeNull();
+        expect(menu.queryByRole("button", { name: "Print PDF" })).toBeNull();
+    });
+
+    test("export keeps the selected columns and the filters of the CSV button", async () => {
+        const props = toolbarProps();
+        render(<FGToolbar {...props} selectedCount={0} columnSettings={<button>Kolom</button>} />);
+
+        const toolbar = within(screen.getByRole("group", { name: "Toolbar Daftar Produk" }));
+        fireEvent.keyDown(toolbar.getByRole("button", { name: "Pilih kolom ekspor" }), { key: "ArrowDown" });
         const choices = await screen.findAllByRole("menuitemcheckbox");
         fireEvent.click(choices[0]);
         fireEvent.keyDown(choices[0], { key: "Escape" });
-        expect(await screen.findByRole("button", { name: "Cetak PDF" })).toBeDefined();
-        fireEvent.click(screen.getByRole("button", { name: "Ekspor CSV" }));
+        fireEvent.click(toolbar.getByRole("button", { name: "CSV" }));
+
         expect(props.exportCsv.mutate).toHaveBeenCalledWith({ search: "bottle", visibleColumns: FG_EXPORT_COLUMN_KEYS.slice(1).join(",") });
     });
 
-    test("groups selection actions before table tools", () => {
+    test("keeps Ubah Status and Ubah Others after Batalkan Pilihan with selected rows (legacy slot)", () => {
         render(<FGToolbar {...toolbarProps()} canManageData
             statusAction={<button>Ubah Status</button>} othersAction={<button>Ubah Others</button>}
             columnSettings={<button>Kolom</button>} />);
@@ -86,12 +96,8 @@ describe("FG toolbar", () => {
         ]);
 
         const tableTools = within(screen.getByRole("group", { name: "Alat Tabel" }));
-        expect(tableTools.getAllByRole("button")).toEqual([
-            tableTools.getByRole("button", { name: "Muat Ulang Produk" }),
-            tableTools.getByRole("button", { name: "Kolom" }),
-            tableTools.getByRole("button", { name: /^Ekspor$/ }),
-            tableTools.getByRole("button", { name: "Lainnya" }),
-        ]);
+        expect(tableTools.getByRole("button", { name: "CSV" })).toBeTruthy();
+        expect(tableTools.getByRole("button", { name: "Print PDF" })).toBeTruthy();
     });
 
     test.each([0, 3])("shows only cleanup in the Trash toolbar with %i results", (total) => {

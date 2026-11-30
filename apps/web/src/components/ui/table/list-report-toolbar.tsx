@@ -16,6 +16,8 @@ interface Props {
     reports?: ReactNode;
     /** The items of the "Aksi" menu: bulk actions, a separator, "CSV Terpilih", "Print PDF Terpilih" (BR4). Falsy hides "Aksi". */
     selectionMenu?: ReactNode;
+    // Old FG and RM screens only (Known Deviation, docs/modules/item/ui-revisions/ui.md). New callers use selectionMenu.
+    legacySelectedActions?: ReactNode;
     manageData?: ReactNode;
     trashAction?: ReactNode;
     /** Label of the routine reload. Defaults to "Muat Ulang" with the entity label. */
@@ -47,7 +49,7 @@ export function ToolbarMenuItem({ afterMenuClose, children }: { afterMenuClose: 
 }
 
 export function ListReportToolbar({
-    entityLabel, title, total, selectedCount, columnSettings, reports, selectionMenu,
+    entityLabel, title, total, selectedCount, columnSettings, reports, selectionMenu, legacySelectedActions,
     manageData, trashAction, reloadLabel, showTableTools = true, isFetching,
     onClearSelection, onRefresh,
 }: Props) {
@@ -78,6 +80,7 @@ export function ListReportToolbar({
                                 </TooltipTrigger>
                                 <TooltipContent>Batalkan pilihan</TooltipContent>
                             </Tooltip>
+                            {legacySelectedActions}
                             {showSelectionMenu && (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>

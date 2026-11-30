@@ -8,7 +8,9 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { PERMISSIONS } from "@/shared/permissions";
 import { SALES_ANALYTICS_COPY, SALES_ANALYTICS_TAB_LABELS } from "../sales-analytics.labels";
 import { useSalesAnalytics, useSalesAnalyticsChannels, useSalesAnalyticsSummary } from "../use.sales-analytics";
 import { toPreparedBy, useActionSalesAnalyticsReport, type SalesAnalyticsReportOptions } from "../use.sales-analytics-report";
@@ -56,13 +58,17 @@ export function SalesAnalyticsPage() {
         preparedBy: toPreparedBy(user),
     });
 
+    // Without forecast:read the "Aksi" menu would open empty, so the selection menu is left out.
+    const canReport = usePermissions().has(PERMISSIONS.forecast.read);
     const renderToolbar = (columnSettings?: ReactNode) => (
         <SalesAnalyticsToolbar
             total={total}
             selectedCount={selection.selectedCount}
             columnSettings={columnSettings}
-            selectedReports={<SelectedReportAction isPending={report.isPending} onExport={() => void report.exportCsv(reportOptions("SELECTED"))} />}
-            allReports={(
+            selectionMenu={canReport ? (
+                <SelectedReportAction isPending={report.isPending} onExport={() => void report.exportCsv(reportOptions("SELECTED"))} />
+            ) : undefined}
+            reports={(
                 <FilteredReportActions
                     isPending={report.isPending}
                     onExport={() => void report.exportCsv(reportOptions("ALL"))}

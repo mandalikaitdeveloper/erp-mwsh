@@ -72,6 +72,22 @@ describe("BR3 shared report toolbar", () => {
   });
 });
 
+describe("legacy selection slot (Known Deviation, docs/modules/item/ui-revisions/ui.md)", () => {
+  it("renders legacySelectedActions only with selected rows", () => {
+    renderToolbar({ legacySelectedActions: <Button variant="outline" size="sm">Ubah Status</Button> });
+
+    expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
+  });
+
+  it("renders legacySelectedActions after Batalkan Pilihan with selected rows", () => {
+    renderToolbar({ selectedCount: 2, legacySelectedActions: <Button variant="outline" size="sm">Ubah Status</Button> });
+
+    const selection = within(screen.getByRole("group", { name: "Aksi Baris Terpilih" }));
+    expect(selection.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim()))
+      .toEqual(["Batalkan Pilihan", "Ubah Status"]);
+  });
+});
+
 describe("BR4 selection menu", () => {
   it("shows no Aksi without selected rows", () => {
     renderToolbar({ selectionMenu: <DropdownMenuItem>CSV Terpilih</DropdownMenuItem> });
