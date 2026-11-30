@@ -2,14 +2,14 @@
 
 Date: 2026-11-30 · Branch: `feature/item-ui-revisions` · Plan: [2026-11-30-item-ui-revisions](../plans/2026-11-30-item-ui-revisions.md)
 Modules: [item → ui-revisions](../modules/item/ui-revisions/README.md)
-Head commit: `5f90659f2` · Team mode: team · QA holder: Mikael
+Head commit: `7a3ed061a` · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: claude-opus-5-5 for the QA holder Mikael, under the user's instruction "lanjutkan sampai PR push", 2026-11-30; the merge decision stays with the user
 
 ## Environment
 
 - API: `localhost:3000` · Web: `localhost:3001` (Vite dev from this branch) · Database: `flamboyan_item_qa` (disposable clone of the local development database; never production) · Redis: `localhost:6381`, no persistence
 - Accounts per role: Developer (system role, every key). Permission cases run in the automated suites (rows marked "automated").
-- Tools: Orca browser (split pane, viewport 1024 × 900 for the visual cases), Vitest, bun test; live run by a `claude:haiku` QA worker, every screenshot reviewed by the orchestrator. Evidence in `/tmp/item-ui-revisions/qa/evidence/` (c01–c18) and `/tmp/item-ui-revisions/qa/results.md`; re-check screenshots after the fixes in the Orca screenshot folder (toolbar one line, Catat labels).
+- Tools: Orca browser (viewport 1024 × 900 for the visual cases). Run 1 opened its tab where the user could not see it (this session has no Orca terminal); run 2 (after the filter dialog change) ran in a focused tab that the user watched live, in a 536 px pane, evidence `/tmp/item-ui-revisions/qa/evidence-2/` and `/tmp/item-ui-revisions/qa/results-2.md`. Also: Vitest, bun test; live run by a `claude:haiku` QA worker, every screenshot reviewed by the orchestrator. Evidence in `/tmp/item-ui-revisions/qa/evidence/` (c01–c18) and `/tmp/item-ui-revisions/qa/results.md`; re-check screenshots after the fixes in the Orca screenshot folder (toolbar one line, Catat labels).
 
 ## Black box
 
@@ -56,6 +56,7 @@ Result: PASS · Sign-off: claude-opus-5-5 for the QA holder Mikael, under the us
 | BB39 | r2 | negative | Catat: change quantity → browser Back | dialog before the panel changes | dialog; Batal kept ONLINE = 9 | PASS | results.md case 14 |
 | BB40 | BR12 | boundary | rekap month, open and close Catat | rekap month unchanged | month kept | PASS | results.md case 15; `issuance-route.test.ts` |
 | BB41 | AB3 | boundary | template above 50,000 items | 400, no file | automated (count spy) | PASS | `import.template.test.ts` |
+| BB43 | BR1 | visual | user feedback: open "Filter" in the 536 px pane | the filters show in two columns, the dialog is wider | two columns in the old row order (run 2) | PASS | evidence-2/01a-filter-dialog-536.png |
 | BB42 | 429 | abuse | 32 template calls in one minute with one account against the dev API (the limiter skips NODE_ENV=test, L190) | 429 after 30 | calls 1–30 answered 200, calls 31–32 answered 429 | PASS | curl run 2026-11-30 against `localhost:3000`; `import.template.test.ts` (limiter wiring) |
 
 ## White box
@@ -97,6 +98,8 @@ CODE review (another model family): `codex:gpt-6-luna` effort medium, round 1 RE
 | Q5 | low | BB24 | "45" offered no create: size 45 exists in the clone | QA | no change (correct behavior) |
 | Q6 | low | BB39 | the address bar shows the target URL while the leave dialog asks | FE | accepted: TanStack blocker behavior; Batal restores it |
 | Q7 | low | c13 review | Catat labels typed "*" (DS-O01) | FE | fixed in `344a9c772` |
+| Q8 | low | user, live | the one-column filter dialog looked poor in a narrow pane | FE | fixed in `26a0a4036`, `0e5060d51` (container query, DS-L07 ERP note) |
+| Q9 | low | run 2, BB43 | "Semua Rencanakan Pembelian" is cut off in the select trigger at 536 px | FE | accepted: the select trigger truncates long values by design |
 
 ## Sign-off
 
