@@ -118,18 +118,18 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
     test("BR40: a Warehouse in Trash answers 404", async () => {
         await prisma.warehouse.update({ where: { slug: TRS }, data: { deleted_at: new Date() } });
 
-        await expect(tabService.readTab(TRS, tabQuery(), ALL)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(tabService.readTab(TRS, tabQuery(), ALL)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
         await prisma.warehouse.update({ where: { slug: TRS }, data: { deleted_at: null } });
     });
 
     test("BR40: the system Warehouse Dalam Perjalanan answers 404", async () => {
         const inTransit = await prisma.warehouse.findFirstOrThrow({ where: { stock_role: "IN_TRANSIT" }, select: { slug: true } });
 
-        await expect(tabService.readTab(inTransit.slug, tabQuery(), ALL)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(tabService.readTab(inTransit.slug, tabQuery(), ALL)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
     });
 
     test("AB4: a Warehouse outside the scope answers 404 like a missing one", async () => {
-        await expect(tabService.readTab(PRD, tabQuery(), ONLY_SBY)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(tabService.readTab(PRD, tabQuery(), ONLY_SBY)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
         const inScope = await tabService.readTab(SBY, tabQuery(), ONLY_SBY);
         expect(inScope.items.length).toBeGreaterThan(0);
     });
@@ -145,9 +145,10 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
     });
 
     test("totals sum the filtered set, not the page, and an item_type filter keeps one type", async () => {
-        const result = await tabService.readTab(SBY, tabQuery({ item_type: "FG" }), ALL);
+        // Take 1 leaves two of the three FG rows out of the page. The totals must still hold all three.
+        const result = await tabService.readTab(SBY, tabQuery({ item_type: "FG", take: "1" }), ALL);
 
-        expect(result.items.map((row) => row.sku)).toEqual([`${P}ABC-10`, `${P}GOR-30`, `${P}KTB-OTB`]);
+        expect(result.items.map((row) => row.sku)).toEqual([`${P}ABC-10`]);
         expect(result.total).toBe(3);
         expect(result.totals).toEqual({ total_good: 22, total_hold: 0, total_reject: 2 });
     });
@@ -164,14 +165,28 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         expect(result.items.map((row) => row.sku)).toEqual([`${P}GOR-30`]);
     });
 
-    test("D09: the statement count does not depend on the number of rows", async () => {
-        const count = async (take: string): Promise<number> => {
+    test("D09: the statement count does not depend on the number of rows, one row or 25", async () => {
+        const measure = async (take: string): Promise<{ statements: number; rows: number }> => {
             let statements = 0;
             const counted = countingTx(prisma, () => { statements += 1; });
-            await tabService.readTab(BULK, tabQuery({ take }), ALL, counted);
-            return statements;
+            const result = await tabService.readTab(BULK, tabQuery({ take }), ALL, counted);
+            return { statements, rows: result.items.length };
         };
 
-        expect(await count("1")).toBe(await count("25"));
+        const one = await measure("1");
+        const many = await measure("25");
+
+        expect(one.rows).toBe(1);
+        expect(many.rows).toBe(25);
+        expect(one.statements).toBeGreaterThan(0);
+        expect(many.statements).toBe(one.statements);
+    });
+
+    test("A05: the Warehouse lookup runs on the client it is given, not on the module client", async () => {
+        // The given client refuses the Warehouse lookup. Only a lookup on the module client would answer.
+        const refused = new Error("the Warehouse lookup ran on the module client");
+        const client = { warehouse: { findFirst: () => Promise.reject(refused) } } as unknown as Parameters<typeof tabService.readTab>[3];
+
+        await expect(tabService.readTab(SBY, tabQuery(), ALL, client)).rejects.toBe(refused);
     });
 });

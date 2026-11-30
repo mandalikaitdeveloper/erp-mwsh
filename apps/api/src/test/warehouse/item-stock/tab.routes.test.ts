@@ -124,10 +124,11 @@ describe("GET /api/app/warehouse/:slug/item-stock (Detail Gudang tab)", () => {
         });
 
         test("include_zero lists an item with no stock in this Warehouse", async () => {
+            // The item exists before the first read, so the default read hides a row that could be shown.
+            const newItemId = await newItem("FG", `${P}NEW-01`, `${P}New 01`);
             const hidden = ResponseItemStockTabSchema.parse((await (await get(tabPath(SBY, { period_month: "2026-11" }), all)).json()).data);
             expect(hidden.items.some((row) => row.sku === `${P}NEW-01`)).toBe(false);
 
-            const newItemId = await newItem("FG", `${P}NEW-01`, `${P}New 01`);
             const shown = ResponseItemStockTabSchema.parse((await (await get(tabPath(SBY, { period_month: "2026-11", include_zero: "true", search: `${P}NEW-01` }), all)).json()).data);
             expect(findRow(shown.items, `${P}NEW-01`)).toMatchObject({ item_id: newItemId, total_qty: 0 });
         });

@@ -66,15 +66,19 @@ type TabTotalsRow = { total: number; total_good: string; total_hold: string; tot
 
 const toNumber = (text: string): number => new Prisma.Decimal(text).toNumber();
 
-// The client parameter defaults to the module client (A05). Tests pass a counting client (D09).
+/**
+ * Detail Gudang tab "Stok": one page of the live items of one Warehouse, with the totals of the filtered set (BR20, BR24, BR40).
+ * @param db The client for every read, including the Warehouse lookup. Defaults to the module client (A05). Tests pass a counting client (D09).
+ * @throws NotFoundError with status 404 when the Warehouse is missing, outside the scope, in Trash, or the system Warehouse (BR24, BR40).
+ */
 export async function readTab(
     slug: string,
     query: QueryItemStockTabDTO,
     scope: WarehouseScope,
-    db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma,
+    db: Pick<Prisma.TransactionClient, "$queryRaw" | "warehouse"> = prisma,
 ): Promise<ResponseItemStockTabDTO> {
     // BR24, BR40: a Warehouse outside the scope, in Trash, or the system Warehouse answers like a missing one.
-    const warehouse = await prisma.warehouse.findFirst({
+    const warehouse = await db.warehouse.findFirst({
         where: { AND: [scopedSlugWhere(slug, scope), { deleted_at: null }, NOT_SYSTEM_WAREHOUSE] },
         select: { id: true, slug: true, name: true },
     });
