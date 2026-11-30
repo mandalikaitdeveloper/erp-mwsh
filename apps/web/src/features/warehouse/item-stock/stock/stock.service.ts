@@ -9,6 +9,8 @@ import {
     ResponseItemStockSummarySchema,
     type QueryItemStockDTO,
     type QueryItemStockSummaryDTO,
+    type RequestAdjustItemStockFgDTO,
+    type RequestAdjustItemStockRmDTO,
     type RequestItemStockReportDTO,
     type RequestItemStockSummaryReportDTO,
     type ResponseAdjustItemStockDTO,
@@ -17,7 +19,6 @@ import {
     type ResponseItemStockReportDTO,
     type ResponseItemStockSummaryDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import type { ItemStockAdjustRequestDTO } from "./stock.schema";
 
 // URL segment of the item type: `/api/app/warehouse/item-stock/{fg|rm}` (docs/modules/warehouse/item-stock/api.md).
 export type ItemStockType = "fg" | "rm";
@@ -39,16 +40,23 @@ export const locations = async (type: ItemStockType): Promise<ResponseItemStockL
 // ─── WRITE ─────────────────────────────────────────────────────────
 // A replay answers 200 with `replayed: true`. The caller treats both answers as a success (BR9).
 // A lost answer becomes ApiOutcomeUnknownError, because the key makes the retry safe (S11, FS12).
-export const adjust = async (type: ItemStockType, body: ItemStockAdjustRequestDTO): Promise<ResponseAdjustItemStockDTO> =>
+// The optional guard tells apiFetch when the identity that asked is gone (compare tracking.service.ts).
+export const adjust = async (
+    type: ItemStockType,
+    body: RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO,
+    isCurrent?: () => boolean,
+): Promise<ResponseAdjustItemStockDTO> =>
     ResponseAdjustItemStockSchema.parse(await apiFetch<unknown>(`${base(type)}/adjust`, {
         method: "POST",
         json: body,
         throwOnUnknownOutcome: true,
+        ...(isCurrent ? { isCurrent } : {}),
     }));
 
 // ─── REPORT (export-csv, print-report) ─────────────────────────────
 // CSV returns a file blob. Print returns the table report JSON for the print window.
-export const reportCsv = (type: ItemStockType, body: RequestItemStockReportDTO): Promise<Blob> =>
+// The functions are async, so an invalid body rejects instead of throwing before the call (FD03).
+export const reportCsv = async (type: ItemStockType, body: RequestItemStockReportDTO): Promise<Blob> =>
     apiFetchBlob(`${base(type)}/report/csv`, { method: "POST", json: RequestItemStockReportSchema.parse(body) });
 
 export const report = async (type: ItemStockType, body: RequestItemStockReportDTO): Promise<ResponseItemStockReportDTO> =>
@@ -57,7 +65,7 @@ export const report = async (type: ItemStockType, body: RequestItemStockReportDT
         json: RequestItemStockReportSchema.parse(body),
     }));
 
-export const summaryReportCsv = (type: ItemStockType, body: RequestItemStockSummaryReportDTO): Promise<Blob> =>
+export const summaryReportCsv = async (type: ItemStockType, body: RequestItemStockSummaryReportDTO): Promise<Blob> =>
     apiFetchBlob(`${base(type)}/summary/report/csv`, { method: "POST", json: RequestItemStockSummaryReportSchema.parse(body) });
 
 export const summaryReport = async (type: ItemStockType, body: RequestItemStockSummaryReportDTO): Promise<ResponseItemStockReportDTO> =>

@@ -1,5 +1,9 @@
-import { ITEM_STOCK_ADJUST_MAX_MONTHS_BACK } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import { toItemStockAdjustRequest, type ItemStockAdjustFormValues, type ItemStockAdjustRequestDTO } from "../stock.schema";
+import {
+    ITEM_STOCK_ADJUST_MAX_MONTHS_BACK,
+    type RequestAdjustItemStockFgDTO,
+    type RequestAdjustItemStockRmDTO,
+} from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { toItemStockAdjustRequest, type ItemStockAdjustFormValues } from "../stock.schema";
 import { currentPeriodMonth } from "./stock-state";
 
 export const ADJUST_MODE_OPTIONS: { value: string; label: string }[] = [
@@ -18,18 +22,18 @@ export function adjustPeriodOptions(now: Date): string[] {
 }
 
 /** The payload fields that a replay compares. The key is not part of the payload. */
-export function adjustFingerprint(body: ItemStockAdjustRequestDTO): string {
+export function adjustFingerprint(body: RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO): string {
     return JSON.stringify([body.item_id, body.location_slug, body.period_month, body.mode, body.qty, body.reason]);
 }
 
 export interface AdjustAttempt {
     key: string;
     fingerprint: string;
-    body: ItemStockAdjustRequestDTO;
+    body: RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO;
 }
 
 /** The form values of a sent body. A reopened panel shows the lost answer's values, so a resend matches the body. */
-export function attemptFormValues(body: ItemStockAdjustRequestDTO): ItemStockAdjustFormValues {
+export function attemptFormValues(body: RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO): ItemStockAdjustFormValues {
     return {
         item_id: body.item_id,
         location_slug: body.location_slug,

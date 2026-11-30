@@ -10,13 +10,14 @@ import type { ApiClientError } from "@/lib/api";
 import type {
     QueryItemStockDTO,
     QueryItemStockSummaryDTO,
+    RequestAdjustItemStockFgDTO,
+    RequestAdjustItemStockRmDTO,
     ResponseAdjustItemStockDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { ITEM_STOCK_QUERY_ROOT, itemStockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";
 import type { ItemStockType } from "./stock.service";
-import type { ItemStockAdjustRequestDTO } from "./stock.schema";
 
 // READ gate: the key of the type (FG or RM). The API is the authority; this only keeps the query idle (UX).
 function useItemStockReader(type: ItemStockType) {
@@ -63,7 +64,7 @@ export function useFormItemStockAdjust(type: ItemStockType) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
 
-    const mutation = useMutation<ResponseAdjustItemStockDTO, ApiClientError, ItemStockAdjustRequestDTO>({
+    const mutation = useMutation<ResponseAdjustItemStockDTO, ApiClientError, RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO>({
         mutationKey: [ITEM_STOCK_QUERY_ROOT, type, "adjust"],
         mutationFn: (body) => stockService.adjust(type, body),
         // A replay answer (replayed: true) is a success too (BR9).

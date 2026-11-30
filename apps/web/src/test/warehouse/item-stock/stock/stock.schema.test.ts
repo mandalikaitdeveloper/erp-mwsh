@@ -3,11 +3,9 @@ import {
     ItemStockAdjustFgFormSchema,
     ItemStockAdjustRmFormSchema,
     toItemStockAdjustRequest,
-    toItemStockReportRequest,
-    toItemStockSummaryReportRequest,
     type ItemStockAdjustFormValues,
 } from "@/features/warehouse/item-stock/stock/stock.schema";
-import { RequestAdjustItemStockFgSchema, RequestAdjustItemStockRmSchema, RequestItemStockReportSchema, RequestItemStockSummaryReportSchema } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { RequestAdjustItemStockFgSchema, RequestAdjustItemStockRmSchema } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 
 const KEY = "11111111-1111-4111-8111-111111111111";
 const values: ItemStockAdjustFormValues = {
@@ -75,27 +73,36 @@ describe("toItemStockAdjustRequest", () => {
     });
 });
 
-describe("item stock report request builders", () => {
-    it("drops page, take and the window, and keeps the filters of Daftar", () => {
-        const body = toItemStockReportRequest({
-            page: 3,
-            take: 25,
-            sortBy: "total_qty",
-            sortOrder: "desc",
-            search: "gor",
-            period_month: "2026-11",
-            location_slug: undefined,
-            stock_condition: "REJECT",
-        });
-        expect(body).toStrictEqual({
-            query: { search: "gor", period_month: "2026-11", stock_condition: "REJECT", sortBy: "total_qty", sortOrder: "desc" },
-        });
-        expect(RequestItemStockReportSchema.safeParse(body).success).toBe(true);
+describe("adjust quantity text (BR3)", () => {
+    const fgMessage = (qty: string) => messageOf(ItemStockAdjustFgFormSchema.safeParse({ ...values, qty }));
+    const rmMessage = (qty: string) => messageOf(ItemStockAdjustRmFormSchema.safeParse({ ...values, qty }));
+
+    it.each(["1.000", "1,000", "2,50"])("refuses FG text %j with a separator as not a whole number", (qty) => {
+        expect(fgMessage(qty)).toBe("Qty FG harus bilangan bulat");
     });
 
-    it("keeps the month range of Ringkasan and drops the paging fields", () => {
-        const body = toItemStockSummaryReportRequest({ page: 2, take: 10, sortBy: "sku", sortOrder: "asc", period_month: "2026-10", period_month_to: "2026-12" });
-        expect(body).toStrictEqual({ query: { period_month: "2026-10", period_month_to: "2026-12", sortBy: "sku", sortOrder: "asc" } });
-        expect(RequestItemStockSummaryReportSchema.safeParse(body).success).toBe(true);
+    it.each(["0x10", "1e2", "", "abc"])("refuses FG text %j that is not a decimal", (qty) => {
+        expect(fgMessage(qty)).toBe("Qty harus berupa angka");
+    });
+
+    it("reads FG text with spaces around the digits as the number", () => {
+        expect(ItemStockAdjustFgFormSchema.safeParse({ ...values, qty: " 5 " }).success).toBe(true);
+        expect(toItemStockAdjustRequest({ ...values, qty: " 5 " }, KEY).qty).toBe(5);
+    });
+
+    it.each(["1,500", "1.000"])("refuses RM text %j with more than 2 decimals", (qty) => {
+        expect(rmMessage(qty)).toBe("Maksimal 2 angka desimal");
+    });
+
+    it.each(["0x10", "1e2", ""])("refuses RM text %j that is not a decimal", (qty) => {
+        expect(rmMessage(qty)).toBe("Qty harus berupa angka");
+    });
+
+    it.each(["2.5", "2,50", " 5 "])("accepts RM text %j with at most 2 decimals", (qty) => {
+        expect(ItemStockAdjustRmFormSchema.safeParse({ ...values, qty }).success).toBe(true);
+    });
+
+    it("sends RM 2,50 as 2.5 on the wire", () => {
+        expect(toItemStockAdjustRequest({ ...values, qty: "2,50" }, KEY).qty).toBe(2.5);
     });
 });

@@ -2,21 +2,32 @@ import { z } from "zod";
 import {
     RequestAdjustItemStockFgSchema,
     RequestAdjustItemStockRmSchema,
-    type QueryItemStockDTO,
-    type QueryItemStockSummaryDTO,
     type RequestAdjustItemStockFgDTO,
     type RequestAdjustItemStockRmDTO,
-    type RequestItemStockReportDTO,
-    type RequestItemStockSummaryReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 
 // The adjust form extends the shared request (N12). The form types the quantity as text, because the screen uses the
 // decimal comma. The wire carries a number. The shared quantity rules check the converted value (FF02, FF03, FF04).
+// The text is checked before it becomes a number: Number() reads "1.000" as 1, "0x10" as 16 and "1e2" as 100 (BR3).
+const QTY_TEXT_FORMAT = /^\d+(?:[.,]\d+)?$/;
+const NOT_A_NUMBER_MESSAGE = "Qty harus berupa angka";
+
 const parseQtyText = (text: string): number => Number(text.trim().replace(",", "."));
 
-const qtyText = (qty: z.ZodType<number>) =>
+// maxDecimals 0 is the FG whole number: any separator then fails with decimalMessage.
+const qtyText = (qty: z.ZodType<number>, maxDecimals: number, decimalMessage: string) =>
     z.string().superRefine((text, ctx) => {
-        const result = qty.safeParse(parseQtyText(text));
+        const value = text.trim();
+        if (!QTY_TEXT_FORMAT.test(value)) {
+            ctx.addIssue({ code: "custom", message: NOT_A_NUMBER_MESSAGE });
+            return;
+        }
+        const fraction = value.split(/[.,]/)[1];
+        if (fraction !== undefined && fraction.length > maxDecimals) {
+            ctx.addIssue({ code: "custom", message: decimalMessage });
+            return;
+        }
+        const result = qty.safeParse(parseQtyText(value));
         if (result.success) return;
         for (const issue of result.error.issues) ctx.addIssue({ code: "custom", message: issue.message });
     });
@@ -24,17 +35,19 @@ const qtyText = (qty: z.ZodType<number>) =>
 // The form has no idempotency_key field: the hook owns the key of the panel (one key per panel open).
 export const ItemStockAdjustFgFormSchema = RequestAdjustItemStockFgSchema
     .omit({ qty: true, idempotency_key: true })
-    .extend({ qty: qtyText(RequestAdjustItemStockFgSchema.shape.qty) });
+    .extend({ qty: qtyText(RequestAdjustItemStockFgSchema.shape.qty, 0, "Qty FG harus bilangan bulat") });
 export const ItemStockAdjustRmFormSchema = RequestAdjustItemStockRmSchema
     .omit({ qty: true, idempotency_key: true })
-    .extend({ qty: qtyText(RequestAdjustItemStockRmSchema.shape.qty) });
+    .extend({ qty: qtyText(RequestAdjustItemStockRmSchema.shape.qty, 2, "Maksimal 2 angka desimal") });
 export const itemStockAdjustFormSchemas = { fg: ItemStockAdjustFgFormSchema, rm: ItemStockAdjustRmFormSchema } as const;
 
 export type ItemStockAdjustFormValues = z.input<typeof ItemStockAdjustRmFormSchema>;
-export type ItemStockAdjustRequestDTO = RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO;
 
 // Sends exactly the wire fields. There is no stock_condition: the server posts GOOD (BR2).
-export function toItemStockAdjustRequest(values: ItemStockAdjustFormValues, idempotencyKey: string): ItemStockAdjustRequestDTO {
+export function toItemStockAdjustRequest(
+    values: ItemStockAdjustFormValues,
+    idempotencyKey: string,
+): RequestAdjustItemStockFgDTO | RequestAdjustItemStockRmDTO {
     return {
         item_id: values.item_id,
         location_slug: values.location_slug,
@@ -43,35 +56,5 @@ export function toItemStockAdjustRequest(values: ItemStockAdjustFormValues, idem
         qty: parseQtyText(values.qty),
         reason: values.reason,
         idempotency_key: idempotencyKey,
-    };
-}
-
-// reason: Object.fromEntries widens the value type. The keys come from the input object, so the cast only narrows the type back.
-const withoutUndefined = <T extends object>(value: T): Partial<T> =>
-    Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as Partial<T>;
-
-// A report keeps the filters and the sort of the screen. It drops the paging fields (export-csv, AB13).
-export function toItemStockReportRequest(query: QueryItemStockDTO): RequestItemStockReportDTO {
-    return {
-        query: withoutUndefined({
-            search: query.search,
-            period_month: query.period_month,
-            location_slug: query.location_slug,
-            stock_condition: query.stock_condition,
-            sortBy: query.sortBy,
-            sortOrder: query.sortOrder,
-        }),
-    };
-}
-
-export function toItemStockSummaryReportRequest(query: QueryItemStockSummaryDTO): RequestItemStockSummaryReportDTO {
-    return {
-        query: withoutUndefined({
-            search: query.search,
-            period_month: query.period_month,
-            period_month_to: query.period_month_to,
-            sortBy: query.sortBy,
-            sortOrder: query.sortOrder,
-        }),
     };
 }

@@ -5,7 +5,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     return { ...actual, apiFetch: vi.fn(), apiFetchBlob: vi.fn() };
 });
 
-import { apiFetch, apiFetchBlob } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError, apiFetch, apiFetchBlob } from "@/lib/api";
 import * as stockService from "@/features/warehouse/item-stock/stock/stock.service";
 
 const apiFetchMock = vi.mocked(apiFetch);
@@ -56,26 +56,28 @@ describe("item stock service: Daftar and Ringkasan reads", () => {
 
     it("sends location_slug and stock_condition only when they are set", async () => {
         apiFetchMock.mockResolvedValueOnce(listBody as never);
-        await stockService.list("rm", query);
-        expect(apiFetchMock.mock.calls[0]?.[1]).toStrictEqual({ searchParams: query });
+        const first = await stockService.list("rm", query);
+        expect(apiFetchMock.mock.calls).toStrictEqual([["/warehouse/item-stock/rm", { searchParams: query }]]);
+        expect(first).toMatchObject({ items: [], total: 0 });
 
         apiFetchMock.mockResolvedValueOnce(listBody as never);
         await stockService.list("rm", { ...query, location_slug: "gfg-sby", stock_condition: "REJECT" });
-        expect(apiFetchMock.mock.calls[1]).toStrictEqual([
-            "/warehouse/item-stock/rm",
-            { searchParams: { ...query, location_slug: "gfg-sby", stock_condition: "REJECT" } },
+        expect(apiFetchMock.mock.calls).toStrictEqual([
+            ["/warehouse/item-stock/rm", { searchParams: query }],
+            ["/warehouse/item-stock/rm", { searchParams: { ...query, location_slug: "gfg-sby", stock_condition: "REJECT" } }],
         ]);
     });
 
     it("GETs the Ringkasan path with the month range", async () => {
         apiFetchMock.mockResolvedValueOnce(summaryBody as never);
-        await stockService.summary("rm", { ...query, period_month: "2026-11", period_month_to: "2026-12" });
+        const result = await stockService.summary("rm", { ...query, period_month: "2026-11", period_month_to: "2026-12" });
         expect(apiFetchMock.mock.calls).toStrictEqual([
             [
                 "/warehouse/item-stock/rm/summary",
                 { searchParams: { ...query, period_month: "2026-11", period_month_to: "2026-12" } },
             ],
         ]);
+        expect(result).toMatchObject({ period_month: "2026-11", period_month_to: "2026-12" });
     });
 
     it("GETs the Warehouse lookup of one type without parameters", async () => {
@@ -102,8 +104,11 @@ describe("item stock service: adjust (write)", () => {
 
     it("uses the RM path for the RM type", async () => {
         apiFetchMock.mockResolvedValueOnce(adjustAnswer as never);
-        await stockService.adjust("rm", { ...adjustBody, qty: 1.5 });
-        expect(apiFetchMock.mock.calls[0]?.[0]).toBe("/warehouse/item-stock/rm/adjust");
+        const result = await stockService.adjust("rm", { ...adjustBody, qty: 1.5 });
+        expect(apiFetchMock.mock.calls).toStrictEqual([
+            ["/warehouse/item-stock/rm/adjust", { method: "POST", json: { ...adjustBody, qty: 1.5 }, throwOnUnknownOutcome: true }],
+        ]);
+        expect(result.movement.id).toBe(7);
     });
 
     it("returns a replay answer as a success with replayed true", async () => {
@@ -111,6 +116,27 @@ describe("item stock service: adjust (write)", () => {
         const result = await stockService.adjust("fg", adjustBody);
         expect(result.replayed).toBe(true);
         expect(result.movement.id).toBe(7);
+    });
+
+    it("passes the identity guard to apiFetch as isCurrent", async () => {
+        const guard = () => true;
+        apiFetchMock.mockResolvedValueOnce(adjustAnswer as never);
+        await stockService.adjust("fg", adjustBody, guard);
+        expect(apiFetchMock.mock.calls).toStrictEqual([
+            ["/warehouse/item-stock/fg/adjust", { method: "POST", json: adjustBody, throwOnUnknownOutcome: true, isCurrent: guard }],
+        ]);
+    });
+
+    it("rethrows an ApiClientError of the adjust call unchanged", async () => {
+        const refusal = new ApiClientError(422, "Stok tidak cukup");
+        apiFetchMock.mockRejectedValueOnce(refusal);
+        await expect(stockService.adjust("fg", adjustBody)).rejects.toBe(refusal);
+    });
+
+    it("rethrows an ApiOutcomeUnknownError of the adjust call unchanged", async () => {
+        const unknown = new ApiOutcomeUnknownError("network", new Error("lost"));
+        apiFetchMock.mockRejectedValueOnce(unknown);
+        await expect(stockService.adjust("fg", adjustBody)).rejects.toBe(unknown);
     });
 });
 
@@ -139,16 +165,24 @@ describe("item stock service: reports (export-csv, print-report)", () => {
     it("POSTs the Ringkasan CSV and print to the summary paths", async () => {
         const summaryBodyReq = { query: { period_month: "2026-11", period_month_to: "2026-12" } };
         apiFetchBlobMock.mockResolvedValueOnce(csvBlob);
-        await stockService.summaryReportCsv("fg", summaryBodyReq);
+        const csv = await stockService.summaryReportCsv("fg", summaryBodyReq);
         apiFetchMock.mockResolvedValueOnce(tableReport as never);
-        await stockService.summaryReport("fg", summaryBodyReq);
-        expect(apiFetchBlobMock.mock.calls[0]).toStrictEqual([
-            "/warehouse/item-stock/fg/summary/report/csv",
-            { method: "POST", json: summaryBodyReq },
+        const printed = await stockService.summaryReport("fg", summaryBodyReq);
+        expect(apiFetchBlobMock.mock.calls).toStrictEqual([
+            ["/warehouse/item-stock/fg/summary/report/csv", { method: "POST", json: summaryBodyReq }],
         ]);
-        expect(apiFetchMock.mock.calls[0]).toStrictEqual([
-            "/warehouse/item-stock/fg/summary/report/print",
-            { method: "POST", json: summaryBodyReq },
+        expect(apiFetchMock.mock.calls).toStrictEqual([
+            ["/warehouse/item-stock/fg/summary/report/print", { method: "POST", json: summaryBodyReq }],
         ]);
+        expect(csv).toBe(csvBlob);
+        expect(printed.title).toBe("Stok FG Item");
+    });
+
+    it("rejects an invalid report body with no request sent", async () => {
+        await expect(stockService.reportCsv("fg", { bogus: 1 } as never)).rejects.toThrow();
+        await expect(stockService.summaryReportCsv("fg", { bogus: 1 } as never)).rejects.toThrow();
+        await expect(stockService.report("fg", { bogus: 1 } as never)).rejects.toThrow();
+        expect(apiFetchBlobMock.mock.calls).toStrictEqual([]);
+        expect(apiFetchMock.mock.calls).toStrictEqual([]);
     });
 });
