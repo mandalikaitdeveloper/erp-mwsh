@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { ResponseItemStockSchema } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import app from "../../../app.js";
@@ -302,14 +302,19 @@ describe("AC18, AC19: the outlet stock read and the integration posting use the 
         const outlet = await prisma.outlet.create({ data: { slug: `${P}outlet-read`, code: OUTLET_CODE, name: "ISO Outlet Baca" } });
         outletId = outlet.id;
         fgId = await oldFg(OUT_FG);
-        await prisma.fGStock.create({
-            data: { fg_id: fgId, location_id: outletId, period_month: PERIOD_DATE, qty: 12, stock_condition: "GOOD", updated_at: new Date() },
-        });
         readAuth = (await createIntegrationClientWithKey({ code: "iso_read", scopes: ["integration:outlet-stock:read"] })).authHeader;
         const writer = await createIntegrationClientWithKey({ code: "iso_write", scopes: ["integration:stock:write"] });
         writeAuth = writer.authHeader;
         await prisma.integrationStockLocation.create({
             data: { client_id: writer.clientId, outlet_id: outletId, created_by: "fixture@test.local" },
+        });
+    });
+
+    // AC18 and AC19 read the same old row. Each test starts from 12, so the order of the two tests does not matter.
+    beforeEach(async () => {
+        await prisma.fGStock.deleteMany({ where: { fg_id: fgId, location_id: outletId } });
+        await prisma.fGStock.create({
+            data: { fg_id: fgId, location_id: outletId, period_month: PERIOD_DATE, qty: 12, stock_condition: "GOOD", updated_at: new Date() },
         });
     });
 
@@ -333,6 +338,7 @@ describe("AC18, AC19: the outlet stock read and the integration posting use the 
             lines: [stockLine(OUT_FG, -2)],
         });
         const text = JSON.stringify(body);
+        const itemsBefore = await itemTotals();
 
         const res = await app.request("/api/integration/v1/stock-documents", {
             method: "POST",
@@ -348,6 +354,7 @@ describe("AC18, AC19: the outlet stock read and the integration posting use the 
         expect(res.status).toBe(200);
         expect(qtyOf(await readOutlet(), OUT_FG)).toBe(10);
         expect(await oldQty(fgId, outletId)).toBe(10);
+        expect(await itemTotals()).toEqual(itemsBefore);
     });
 });
 
