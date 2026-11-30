@@ -5,15 +5,30 @@ import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { postItemStockEntries, lockItemStockItems, lockItemStockWarehouse } from "../../../../../lib/item-stock-ledger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { assertReportSize, REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../../../../lib/table-report.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import type { ReportCellDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import { formatPeriodMonth, resolvePeriodMonth } from "../../stock/stock.utils.js";
 import type {
     QueryItemStockDTO,
     QueryItemStockSummaryDTO,
+    RequestItemStockReportDTO,
+    RequestItemStockSummaryReportDTO,
     ResponseItemStockDTO,
     ResponseItemStockLocationsDTO,
     ResponseItemStockSummaryDTO,
 } from "./stock.schema.js";
+import { ITEM_STOCK_SUMMARY_REPORT_FIELDS } from "./stock.schema.js";
+import {
+    chunkIds,
+    daftarColumns,
+    locationColumnKey,
+    locationsOf,
+    monthKeysOf,
+    periodColumnKey,
+    reportTable,
+    summaryColumns,
+} from "./stock-report.shared.js";
 import {
     adjustRequestHash,
     adjustScope,
@@ -157,11 +172,7 @@ export async function summary(itemType: ItemType, query: QueryItemStockSummaryDT
     ]);
     const monthRows = await readItemStockMonths(db, from, to, pageRows.map((row) => row.item_id));
 
-    const monthKeys = Array.from({ length: months }, (_, index) => {
-        const date = new Date(from);
-        date.setUTCMonth(from.getUTCMonth() + index);
-        return formatPeriodMonth(date);
-    });
+    const monthKeys = monthKeysOf(from, months);
     const monthsByItem = new Map<string, Map<string, ItemStockMonthRow>>();
     for (const row of monthRows) {
         const byMonth = monthsByItem.get(row.item_id) ?? new Map<string, ItemStockMonthRow>();
@@ -205,6 +216,100 @@ export async function locations(): Promise<ResponseItemStockLocationsDTO> {
         orderBy: [{ name: "asc" }, { slug: "asc" }],
     });
     return { locations: rows };
+}
+
+// Reports (BR36): every row of the view, as the screen filters it. Each report runs in one read-only RepeatableRead
+// transaction (C05). The count runs first, so an over-cap view is refused before any row is read (S18).
+// The batched readers take chunks of REPORT_ID_BATCH ids, never one statement per row (D09).
+const REPORT_TX = {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    maxWait: REPORT_TX_MAX_WAIT_MS,
+    timeout: REPORT_TX_TIMEOUT_MS,
+};
+
+const SUMMARY_TEXT_FIELD = {
+    total: "total_txt",
+    available: "available_txt",
+    good: "good_txt",
+    hold: "hold_txt",
+    reject: "reject_txt",
+} as const;
+
+export async function reportDaftar(itemType: ItemType, request: RequestItemStockReportDTO): Promise<ResponseTableReportDTO> {
+    const query = request.query ?? {};
+    const period = monthOf(query.period_month);
+    const filter: ItemStockBalanceFilter = { locationSlug: query.location_slug, condition: query.stock_condition };
+    const scope = { itemType, period, search: query.search, filter };
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const total = await countItemStock(tx, scope);
+        assertReportSize(total);
+        const itemRows = await readItemStockPage(tx, {
+            ...scope,
+            sortBy: query.sortBy ?? "sku",
+            sortOrder: query.sortOrder ?? "asc",
+            skip: 0,
+            take: total,
+        });
+        const balanceRows = (await Promise.all(
+            chunkIds(itemRows.map((row) => row.item_id)).map((ids) => readItemStockPageBalances(tx, period, ids, filter)),
+        )).flat();
+        const balancesByItem = groupByItem(balanceRows);
+        const showHold = balanceRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
+        const columns = daftarColumns(request.columns, locationsOf(balanceRows), showHold);
+        const rows = itemRows.map((item) => {
+            const rowBalances = balancesByItem.get(item.item_id) ?? [];
+            const values: Record<string, ReportCellDTO> = { sku: item.sku, name: item.name, ...bodyOf(sumBalances(rowBalances)) };
+            for (const row of rowBalances) values[locationColumnKey(row.location_slug)] = bodyOf(totalsOf(row)).total_qty;
+            return Object.fromEntries(columns.map((column) => [column.key, values[column.key] ?? 0]));
+        });
+        return reportTable(`Stok item ${itemType}`, columns, rows);
+    }, REPORT_TX);
+}
+
+export async function reportRingkasan(itemType: ItemType, request: RequestItemStockSummaryReportDTO): Promise<ResponseTableReportDTO> {
+    const query = request.query ?? {};
+    // A missing month takes the other month of the range, as the Ringkasan screen does. The schema checks the range.
+    const from = monthOf(query.period_month ?? query.period_month_to);
+    const to = monthOf(query.period_month_to ?? query.period_month);
+    const keys = monthKeysOf(from, periodMonthDiff(formatPeriodMonth(from), formatPeriodMonth(to)) + 1);
+    const search = query.search;
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const total = await countItemStockSummary(tx, itemType, search);
+        assertReportSize(total);
+        const itemRows = await readItemStockSummaryPage(tx, {
+            itemType,
+            search,
+            sortBy: query.sortBy ?? "sku",
+            sortOrder: query.sortOrder ?? "asc",
+            skip: 0,
+            take: total,
+        });
+        const monthRows = (await Promise.all(
+            chunkIds(itemRows.map((row) => row.item_id)).map((ids) => readItemStockMonths(tx, from, to, ids)),
+        )).flat();
+        const monthsByItem = new Map<string, Map<string, ItemStockMonthRow>>();
+        for (const row of monthRows) {
+            const byMonth = monthsByItem.get(row.item_id) ?? new Map<string, ItemStockMonthRow>();
+            byMonth.set(formatPeriodMonth(row.period_month), row);
+            monthsByItem.set(row.item_id, byMonth);
+        }
+        const showHold = monthRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
+        const columns = summaryColumns(request.columns, keys, showHold);
+        const rows = itemRows.map((item) => {
+            const byMonth = monthsByItem.get(item.item_id);
+            const values: Record<string, ReportCellDTO> = { sku: item.sku, name: item.name };
+            for (const key of keys) {
+                const row = byMonth?.get(key);
+                for (const field of ITEM_STOCK_SUMMARY_REPORT_FIELDS) {
+                    values[periodColumnKey(key, field)] = row ? toNumber(row[SUMMARY_TEXT_FIELD[field]]) : 0;
+                }
+            }
+            return Object.fromEntries(columns.map((column) => [column.key, values[column.key] ?? 0]));
+        });
+        return reportTable(`Stok item ${itemType} Ringkasan`, columns, rows);
+    }, REPORT_TX);
 }
 
 // Waits for a lock held by another posting, so the limit is the lock wait, not the default 2 s (flow.md → Lock order).
