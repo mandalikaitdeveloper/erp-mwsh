@@ -100,7 +100,8 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
+- Plan approved: user, 2026-11-30 (start bundle: module docs at ce45eafd5 + plan at ffdb4f860)
 - Transport: `orca` (Orca chat session; run `run_81d641e1e535`)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (the orchestrator)
@@ -114,7 +115,7 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
 - Team mode: `solo` (`bun run team:whoami`, 2026-11-30)
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-30-issuance-mode.md` (black box AC1–AC40, white box BR1–BR13)
-- Browser QA (FQ06): `PENDING` (asked in the start bundle)
+- Browser QA (FQ06): `yes` (user, start bundle 2026-11-30; Orca browser, split pane)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
