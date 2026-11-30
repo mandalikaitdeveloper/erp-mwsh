@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, test, expect } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, expect } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import {
     processRmRunChunk,
@@ -277,6 +278,8 @@ describe("findEligibleRmsForRun", () => {
 
     test("global run returns a skipped result when every RM row is corrupt", async () => {
         const db = {
+            // The run reads the FG Forecast mode before the RM selection (BR11).
+            forecastSetting: { findUnique: async () => null },
             rawMaterial: { findMany: async () => { throw new Error("invalid byte sequence"); } },
             $queryRaw: async () => [{ id: "rm-corrupt" }],
         };
@@ -506,5 +509,231 @@ describe("resolveEmptyBatchOutcome", () => {
                 anchor,
             }),
         ).toThrow("system ratio di luar batas");
+    });
+});
+
+// Issuance-mode run fixtures (README AC19, AC25, AC33, AC35, AC39; BR8, BR11, BR13).
+const RUN_PREFIX = "RMRUN-";
+const RUN_ACTOR = "rm-run-usage@test.local";
+
+const setRunMode = (active: boolean) =>
+    prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, fg_forecast_active: active },
+        update: { fg_forecast_active: active },
+    });
+
+const cleanupRunUsage = async (): Promise<void> => {
+    const rmIds = (await prisma.rawMaterial.findMany({
+        where: { barcode: { startsWith: RUN_PREFIX } },
+        select: { id: true },
+    })).map(({ id }) => id);
+    const fgIds = (await prisma.finishGood.findMany({
+        where: { code: { startsWith: RUN_PREFIX } },
+        select: { id: true },
+    })).map(({ id }) => id);
+    await prisma.rMForecast.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg_id: { in: fgIds } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { fg_id: { in: fgIds } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg_id: { in: fgIds } } });
+    await prisma.finishGood.deleteMany({ where: { id: { in: fgIds } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: rmIds } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RMRUN_" } } });
+};
+
+// `count` consecutive months from `year`/`month`, oldest first.
+const monthSeries = (year: number, month: number, count: number): Array<{ year: number; month: number }> =>
+    Array.from({ length: count }, (_, i) => {
+        const date = new Date(Date.UTC(year, month - 1 + i, 1));
+        return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
+    });
+
+const seedRunChannel = () =>
+    prisma.issuanceChannel.create({ data: { code: "RMRUN_ALL", name: "RMRUN ALL", created_by: RUN_ACTOR } });
+
+const seedRunRm = (key: string, isOthers: boolean) =>
+    prisma.rawMaterial.create({
+        data: {
+            barcode: `${RUN_PREFIX}${key.toUpperCase()}`,
+            slug: `rmrun-${key}`,
+            name: `RMRUN ${key}`,
+            is_others: isOthers,
+            updated_by: RUN_ACTOR,
+        },
+    });
+
+const seedRunRecipe = async (key: string, rmId: string, quantity: number, status: "ACTIVE" | "DISCONTINUE") => {
+    const fg = await prisma.finishGood.create({
+        data: {
+            code: `${RUN_PREFIX}FG-${key}`,
+            slug: `rmrun-fg-${key.toLowerCase()}`,
+            name: `RMRUN FG ${key}`,
+            status,
+            updated_by: RUN_ACTOR,
+        },
+    });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: RUN_ACTOR } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rmId, quantity, use_size_calc: false } });
+    return fg;
+};
+
+const issueRunFg = (fgId: string, channelId: number, period: { year: number; month: number }, qty: number) =>
+    prisma.fGIssuance.create({ data: { fg_id: fgId, channel_id: channelId, ...period, qty, created_by: RUN_ACTOR } });
+
+const issueRunRm = (rmId: string, channelId: number, period: { year: number; month: number }, qty: number) =>
+    prisma.rMIssuance.create({ data: { rm_id: rmId, channel_id: channelId, ...period, qty, created_by: RUN_ACTOR } });
+
+const runRequest = (overrides: { rm_slug?: string; model_used: "AUTO" | "SIMPLE_MOVING_AVERAGE" }) => ({
+    start_year: 2026,
+    start_month: 11,
+    horizon: 1,
+    ...overrides,
+});
+
+describe("RM run usage follows FG Forecast mode (BR8, BR9, BR11, BR13)", () => {
+    // T06: every test sets its own mode. The file restores the mode that was there before the describe.
+    let modeBefore: ForecastSettingSnapshot | undefined;
+    beforeAll(async () => {
+        modeBefore = await snapshotForecastSetting();
+    });
+    afterAll(async () => {
+        if (modeBefore !== undefined) await restoreForecastSetting(modeBefore);
+    });
+    beforeEach(cleanupRunUsage);
+    afterEach(cleanupRunUsage);
+
+    test("inactive: the run plans from the sum of RM Issuance and BOM usage over 14 months (AC19, BR8, BR9)", async () => {
+        await setRunMode(false);
+        const channel = await seedRunChannel();
+        const rm = await seedRunRm("sum", false);
+        const fg = await seedRunRecipe("SUM", rm.id, 1, "ACTIVE");
+        const bomByMonth = [500, 520, 540, 560, 600, 610, 620, 640, 650, 660, 670, 690, 700, 720];
+        const history = monthSeries(2025, 9, 14);
+        for (const [i, qty] of bomByMonth.entries()) {
+            await issueRunFg(fg.id, channel.id, history[i]!, qty);
+        }
+        const rmByMonth = [900, 950, 1000, 980, 1020, 1100, 1050, 1080, 1120, 1150];
+        for (const [i, qty] of rmByMonth.entries()) {
+            await issueRunRm(rm.id, channel.id, history[4 + i]!, qty);
+        }
+
+        await runRmForecast(prisma, runRequest({ rm_slug: rm.slug, model_used: "AUTO" }), RUN_ACTOR);
+
+        const forecast = await prisma.rMForecast.findFirst({ where: { rm_id: rm.id, year: 2026, month: 11 } });
+        expect(Number(forecast?.base_forecast)).toBe(1901);
+        expect(Number(forecast?.final_forecast)).toBe(1901);
+        expect(forecast?.model_used).toBe("THETA");
+    });
+
+    test("active: the safety stock of the run is Z x MAE and its ratio, and inactive stores 0 (AC39, BR9, BR12)", async () => {
+        const channel = await seedRunChannel();
+        const rm = await seedRunRm("sma", false);
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: rm.id, z_value: 1.65 } });
+        const fg = await seedRunRecipe("SMA", rm.id, 1, "ACTIVE");
+        for (const [i, qty] of [10, 10, 10, 11].entries()) {
+            await issueRunFg(fg.id, channel.id, monthSeries(2026, 7, 4)[i]!, qty);
+        }
+
+        await setRunMode(true);
+        await runRmForecast(prisma, runRequest({ rm_slug: rm.slug, model_used: "SIMPLE_MOVING_AVERAGE" }), RUN_ACTOR);
+        const active = await prisma.rMSafetyStock.findFirst({ where: { rm_id: rm.id, year: 2026, month: 11 } });
+        const activeForecast = await prisma.rMForecast.findFirst({ where: { rm_id: rm.id, year: 2026, month: 11 } });
+        expect(Number(activeForecast?.base_forecast)).toBe(10);
+        expect(Number(activeForecast?.absolute_error)).toBeCloseTo(0.33, 2);
+        expect(Number(active?.safety_stock_quantity)).toBeCloseTo(0.55, 2);
+        expect(Number(active?.safety_stock_ratio)).toBeCloseTo(5.5, 2);
+
+        await prisma.rMForecast.deleteMany({ where: { rm_id: rm.id } });
+        await prisma.rMSafetyStock.deleteMany({ where: { rm_id: rm.id } });
+        await setRunMode(false);
+        await runRmForecast(prisma, runRequest({ rm_slug: rm.slug, model_used: "SIMPLE_MOVING_AVERAGE" }), RUN_ACTOR);
+        const inactive = await prisma.rMSafetyStock.findFirst({ where: { rm_id: rm.id, year: 2026, month: 11 } });
+        expect(Number(inactive?.safety_stock_quantity)).toBe(0);
+        expect(Number(inactive?.safety_stock_ratio)).toBe(0);
+    });
+
+    test("inactive: an RM with RM Issuance and no BOM usage is planned, not skipped (BR8)", async () => {
+        await setRunMode(false);
+        const channel = await seedRunChannel();
+        const rm = await seedRunRm("iss", false);
+        for (const period of monthSeries(2026, 1, 10)) {
+            await issueRunRm(rm.id, channel.id, period, 100);
+        }
+
+        await runRmForecast(prisma, runRequest({ rm_slug: rm.slug, model_used: "AUTO" }), RUN_ACTOR);
+
+        const forecast = await prisma.rMForecast.findFirst({ where: { rm_id: rm.id, year: 2026, month: 11 } });
+        expect(forecast).not.toBeNull();
+    });
+
+    test("global run lists an RM with BR8 usage 0 in the anchor month in skipped_rms (AC25, BR13)", async () => {
+        await setRunMode(false);
+        await seedRunChannel();
+        const rm = await seedRunRm("zero", false);
+
+        const result = await runRmForecast(prisma, { ...runRequest({ model_used: "AUTO" }) }, RUN_ACTOR);
+
+        expect(result.skipped_rms).toContain(`${RUN_PREFIX}ZERO`);
+    });
+
+    test("active: a targeted run for an Others RM with no ACTIVE recipe answers 400 (AC35, BR11)", async () => {
+        await setRunMode(true);
+        const channel = await seedRunChannel();
+        const tape = await seedRunRm("tape", true);
+        await issueRunRm(tape.id, channel.id, { year: 2026, month: 10 }, 40);
+
+        await expect(runRmForecast(prisma, runRequest({ rm_slug: tape.slug, model_used: "AUTO" }), RUN_ACTOR))
+            .rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("active: a global run skips an Others RM with no ACTIVE recipe and plans an Others RM in an ACTIVE recipe (AC35, BR11)", async () => {
+        await setRunMode(true);
+        const channel = await seedRunChannel();
+        const tape = await seedRunRm("tape", true);
+        await issueRunRm(tape.id, channel.id, { year: 2026, month: 10 }, 40);
+        const rec = await seedRunRm("rec", true);
+        const fgB = await seedRunRecipe("B", rec.id, 2, "ACTIVE");
+        for (const period of monthSeries(2026, 7, 4)) {
+            await issueRunFg(fgB.id, channel.id, period, 50);
+        }
+
+        const result = await runRmForecast(prisma, runRequest({ model_used: "AUTO" }), RUN_ACTOR);
+
+        expect(result.skipped_rms).toContain(`${RUN_PREFIX}TAPE`);
+        expect(result.skipped_rms).not.toContain(`${RUN_PREFIX}REC`);
+        const recForecast = await prisma.rMForecast.findFirst({ where: { rm_id: rec.id, year: 2026, month: 11 } });
+        expect(recForecast).not.toBeNull();
+    });
+
+    test("a FINALIZED RM forecast keeps its values when the run runs again (AC33, BR12)", async () => {
+        await setRunMode(false);
+        const channel = await seedRunChannel();
+        const rm = await seedRunRm("fin", false);
+        for (const period of monthSeries(2026, 1, 10)) {
+            await issueRunRm(rm.id, channel.id, period, 100);
+        }
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: rm.id,
+                month: 11,
+                year: 2026,
+                base_forecast: 555,
+                final_forecast: 555,
+                status: "FINALIZED",
+                forecast_for: new Date(Date.UTC(2026, 10, 1)),
+                generated_in: new Date(Date.UTC(2026, 10, 1)),
+                is_actionable: true,
+                updated_by: RUN_ACTOR,
+            },
+        });
+
+        await runRmForecast(prisma, runRequest({ rm_slug: rm.slug, model_used: "AUTO" }), RUN_ACTOR);
+
+        const forecast = await prisma.rMForecast.findFirst({ where: { rm_id: rm.id, year: 2026, month: 11 } });
+        expect(Number(forecast?.base_forecast)).toBe(555);
+        expect(forecast?.status).toBe("FINALIZED");
     });
 });

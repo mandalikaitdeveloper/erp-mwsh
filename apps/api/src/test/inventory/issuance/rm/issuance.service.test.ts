@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { latestClosedPeriod } from "@erp/shared/lib/period-month";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as rmIssuanceService from "../../../../modules/application/inventory/issuance/rm/issuance.service.js";
 import { RMIssuanceQtySchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import type { RequestRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
+import { hold, lockWaiters, period, setFgForecastActive, waitUntil } from "./rm-issuance.fixture.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 
 const ACTOR = "test@rm-issuance.local";
 const RM_PREFIX = "ri-svc-rm-";
@@ -41,13 +42,6 @@ async function createChannel(suffix: string) {
     });
 }
 
-// Offset 0 is the latest closed period (the month before the current Jakarta month).
-const period = (offsetMonths: number) => {
-    const latest = latestClosedPeriod();
-    const index = latest.year * 12 + latest.month - 1 + offsetMonths;
-    return { year: Math.floor(index / 12), month: (index % 12) + 1 };
-};
-
 async function cleanup() {
     await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: RM_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
@@ -57,7 +51,16 @@ async function cleanup() {
 }
 
 beforeEach(cleanup);
+// Default for this file: FG Forecast inactive, so RM Issuance accepts writes.
+// T06: the settings singleton outlives this file. Save it before the tests and restore it after them.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
+beforeAll(async () => { forecastSettingBefore = await snapshotForecastSetting(); });
+afterAll(async () => {
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+});
+beforeEach(async () => { await setFgForecastActive(false); });
 afterEach(cleanup);
+afterEach(async () => { await setFgForecastActive(true); });
 
 describe("rmIssuanceService.list", () => {
     test("returns empty list when no eligible RMs exist", async () => {
@@ -66,7 +69,7 @@ describe("rmIssuanceService.list", () => {
         expect(result.total).toBe(0);
     });
 
-    test("excludes ineligible, deleted, and non-forecastable RM", async () => {
+    test("excludes deleted RM and keeps a regular RM while FG Forecast is inactive", async () => {
         const eligible = await createEligibleRM("Eligible");
         await createEligibleRM("Deleted", { deleted_at: new Date() });
         await createEligibleRM("NotForecast", { is_others: false });
@@ -75,8 +78,7 @@ describe("rmIssuanceService.list", () => {
         await prisma.rMIssuance.create({ data: { rm_id: eligible.id, channel_id: ch.id, ...cur, qty: 5, created_by: ACTOR } });
 
         const result = await rmIssuanceService.list({});
-        expect(result.items).toHaveLength(1);
-        expect(result.items[0]?.rm_slug).toBe(`${RM_PREFIX}Eligible`);
+        expect(result.items.map((item) => item.rm_slug).sort()).toEqual([`${RM_PREFIX}Eligible`, `${RM_PREFIX}NotForecast`]);
     });
 
     test("returns paginated results with response shape", async () => {
@@ -201,13 +203,14 @@ describe("rmIssuanceService.bulkUpsert", () => {
         }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "DUPLICATE_CHANNEL_IN_BULK" });
     });
 
-    test("rejects ineligible RM", async () => {
+    test("accepts a regular RM while FG Forecast is inactive", async () => {
         const rm = await createEligibleRM("Inelig", { is_others: false });
         const ch = await createChannel("Inelig");
         const cur = period(0);
-        await expect(rmIssuanceService.bulkUpsert({
+        const result = await rmIssuanceService.bulkUpsert({
             rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 5 }],
-        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "RM_NOT_FORECASTABLE" });
+        }, ACTOR);
+        expect(result.updated).toBe(1);
     });
 
     test("rejects deleted RM as not found", async () => {
@@ -387,5 +390,222 @@ describe("rmIssuanceService.exportRekapCsv", () => {
         const buffer = await rmIssuanceService.exportRekapCsv({ year: cur.year, month: cur.month });
         const text = buffer.toString("utf8").replace("\uFEFF", "");
         expect(text.startsWith("BARCODE,QTY")).toBe(true);
+    });
+});
+
+describe("rmIssuanceService reads while FG Forecast is inactive (BR1)", () => {
+    test("list accepts a period range and keeps a regular RM with its total (AC1)", async () => {
+        const rm = await createEligibleRM("Range", { is_others: false });
+        const ch = await createChannel("Range");
+        const cur = period(0);
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 120, created_by: ACTOR } });
+        const start = period(-6);
+        const result = await rmIssuanceService.list({
+            start_year: start.year, start_month: start.month, end_year: cur.year, end_month: cur.month,
+        });
+        expect(result.items.find((item) => item.rm_slug === rm.slug)?.total_qty).toBe(120);
+    });
+
+    test("search matches the barcode without regard to case (AC29)", async () => {
+        const rm = await createEligibleRM("Search50", { is_others: false });
+        await prisma.rawMaterial.update({ where: { id: rm.id }, data: { name: "Kotak 50ml", barcode: "PKG-BOX-50" } });
+        const list = await rmIssuanceService.list({ search: "box-50" });
+        expect(list.items.map((item) => item.rm_slug)).toContain(rm.slug);
+        const rekap = await rmIssuanceService.rekap({ ...period(0), search: "box-50" });
+        expect(rekap.items.map((item) => item.rm_slug)).toContain(rm.slug);
+    });
+
+    test("list, rekap, exports, and reports keep a regular RM and omit a deleted RM in both modes", async () => {
+        const regular = await createEligibleRM("ModeRegular", { is_others: false });
+        const deleted = await createEligibleRM("ModeDeleted", { is_others: false, deleted_at: new Date() });
+        const ch = await createChannel("Mode");
+        const cur = period(0);
+        await prisma.rMIssuance.create({ data: { rm_id: regular.id, channel_id: ch.id, ...cur, qty: 7, created_by: ACTOR } });
+        await prisma.rMIssuance.create({ data: { rm_id: deleted.id, channel_id: ch.id, ...cur, qty: 9, created_by: ACTOR } });
+        const rekapQuery = { year: cur.year, month: cur.month };
+        for (const active of [false, true]) {
+            await setFgForecastActive(active);
+            const list = (await rmIssuanceService.list({})).items.map((item) => item.rm_slug);
+            expect(list).toContain(regular.slug);
+            expect(list).not.toContain(deleted.slug);
+            const rekap = (await rmIssuanceService.rekap(rekapQuery)).items.map((item) => item.rm_slug);
+            expect(rekap).toContain(regular.slug);
+            expect(rekap).not.toContain(deleted.slug);
+            const csv = (await rmIssuanceService.exportCsv({})).toString("utf8");
+            expect(csv).toContain(regular.barcode!);
+            expect(csv).not.toContain(deleted.barcode!);
+            const rekapCsv = (await rmIssuanceService.exportRekapCsv(rekapQuery)).toString("utf8");
+            expect(rekapCsv).toContain(regular.barcode!);
+            expect(rekapCsv).not.toContain(deleted.barcode!);
+            const report = (await rmIssuanceService.report({ scope: "ALL" })).rows.map((row) => row.rm_barcode);
+            expect(report).toContain(regular.barcode);
+            expect(report).not.toContain(deleted.barcode);
+            const rekapReport = (await rmIssuanceService.reportRekap({ scope: "ALL", query: rekapQuery })).rows.map((row) => row.rm_barcode);
+            expect(rekapReport).toContain(regular.barcode);
+            expect(rekapReport).not.toContain(deleted.barcode);
+            const reportCsv = (await rmIssuanceService.reportCsv({ scope: "ALL" })).toString("utf8");
+            expect(reportCsv).toContain(regular.barcode!);
+            expect(reportCsv).not.toContain(deleted.barcode!);
+            const rekapReportCsv = (await rmIssuanceService.reportRekapCsv({ scope: "ALL", query: rekapQuery })).toString("utf8");
+            expect(rekapReportCsv).toContain(regular.barcode!);
+            expect(rekapReportCsv).not.toContain(deleted.barcode!);
+        }
+    });
+});
+
+describe("rmIssuanceService writes while FG Forecast is active (BR3)", () => {
+    test("save answers 409 RM_ISSUANCE_DISABLED before the period check and writes no row", async () => {
+        await setFgForecastActive(true);
+        const rm = await createEligibleRM("ActivePeriod", { is_others: false });
+        const ch = await createChannel("ActivePeriod");
+        await expect(rmIssuanceService.bulkUpsert({
+            rm_slug: rm.slug, ...period(1), channels: [{ channel_code: ch.code, qty: 5 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
+    });
+
+    test("save answers 409 RM_ISSUANCE_DISABLED for an eligible RM and writes no row", async () => {
+        await setFgForecastActive(true);
+        const rm = await createEligibleRM("ActiveSave", { is_others: false });
+        const ch = await createChannel("ActiveSave");
+        await expect(rmIssuanceService.bulkUpsert({
+            rm_slug: rm.slug, ...period(0), channels: [{ channel_code: ch.code, qty: 5 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
+    });
+
+    test("save answers 409 RM_ISSUANCE_DISABLED before the RM lookup (unknown slug)", async () => {
+        await setFgForecastActive(true);
+        await expect(rmIssuanceService.bulkUpsert({
+            rm_slug: "does-not-exist-999", ...period(0), channels: [{ channel_code: "X", qty: 5 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+    });
+
+    test("save answers 409 RM_ISSUANCE_DISABLED before the channel check (inactive channel)", async () => {
+        await setFgForecastActive(true);
+        const rm = await createEligibleRM("ActiveInactCh", { is_others: false });
+        const ch = await prisma.issuanceChannel.create({
+            data: { code: `${CHANNEL_PREFIX}ActiveInactCh`, name: "Inactive", is_active: false, created_by: ACTOR, updated_by: ACTOR },
+        });
+        await expect(rmIssuanceService.bulkUpsert({
+            rm_slug: rm.slug, ...period(0), channels: [{ channel_code: ch.code, qty: 5 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+    });
+
+    test("lock and unlock answer 409 RM_ISSUANCE_DISABLED and change no row", async () => {
+        const rm = await createEligibleRM("ActiveLock", { is_others: false });
+        const ch = await createChannel("ActiveLock");
+        const cur = period(0);
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 5, created_by: ACTOR } });
+        await setFgForecastActive(true);
+        await expect(rmIssuanceService.lock({ rm_slug: rm.slug, ...cur, action: "lock" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+        await expect(rmIssuanceService.lock({ rm_slug: rm.slug, ...cur, action: "unlock" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "RM_ISSUANCE_DISABLED" });
+        const row = await prisma.rMIssuance.findFirstOrThrow({ where: { rm_id: rm.id } });
+        expect(row.locked_at).toBeNull();
+    });
+});
+
+describe("rmIssuanceService held-lock races (BR3, BR2)", () => {
+    test("a soft delete that commits after the save snapshot and before the RM lock answers 409", async () => {
+        const rm = await createEligibleRM("SnapDelete", { is_others: false });
+        const ch = await createChannel("SnapDelete");
+        const cur = period(0);
+        const holder = await hold((tx) => tx.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } }));
+        const save = rmIssuanceService.bulkUpsert({
+            rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 5 }],
+        }, ACTOR).then(() => null, (error: unknown) => error);
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1);
+        } finally {
+            await holder.release();
+        }
+        expect(await save).toMatchObject({ statusCode: 409 });
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
+    });
+
+    test("a soft delete that starts after the save holds the RM lock waits until the save commits", async () => {
+        const rm = await createEligibleRM("LockedDelete", { is_others: false });
+        const ch = await createChannel("LockedDelete");
+        const cur = period(0);
+        const row = await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        // The save takes the RM lock, then waits on this issuance row.
+        const holder = await hold((tx) => tx.$queryRaw`SELECT id FROM rm_issuances WHERE id = ${row.id} FOR UPDATE`);
+        const save = rmIssuanceService.bulkUpsert({
+            rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 5 }],
+        }, ACTOR).then(() => null, (error: unknown) => error);
+        let deleted: Promise<unknown> | undefined;
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1);
+            deleted = prisma.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } }).then(() => undefined);
+            await waitUntil(async () => (await lockWaiters()) >= 2);
+        } finally {
+            await holder.release();
+        }
+        expect(await save).toBeNull();
+        await deleted;
+        expect(Number((await prisma.rMIssuance.findFirstOrThrow({ where: { id: row.id } })).qty)).toBe(5);
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).not.toBeNull();
+    });
+
+    test("a settings save waits until a running save commits (AB2)", async () => {
+        const rm = await createEligibleRM("SaveFirst", { is_others: false });
+        const ch = await createChannel("SaveFirst");
+        const cur = period(0);
+        const row = await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        const holder = await hold((tx) => tx.$queryRaw`SELECT id FROM rm_issuances WHERE id = ${row.id} FOR UPDATE`);
+        const save = rmIssuanceService.bulkUpsert({
+            rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 5 }],
+        }, ACTOR).then(() => null, (error: unknown) => error);
+        const setting = { done: false };
+        let settingWrite: Promise<unknown> | undefined;
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1);
+            settingWrite = setFgForecastActive(true).then(() => { setting.done = true; });
+            await waitUntil(async () => (await lockWaiters()) >= 2);
+        } finally {
+            await holder.release();
+        }
+        expect(await save).toBeNull();
+        await settingWrite;
+        expect(setting.done).toBe(true);
+        expect(Number((await prisma.rMIssuance.findFirstOrThrow({ where: { id: row.id } })).qty)).toBe(5);
+        expect((await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } })).fg_forecast_active).toBe(true);
+    });
+
+    test("a save that waits on the mode lock sees the new mode and answers 409 (AB2)", async () => {
+        const rm = await createEligibleRM("SettingFirst", { is_others: false });
+        const ch = await createChannel("SettingFirst");
+        const cur = period(0);
+        const holder = await hold((tx) => tx.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: true } }));
+        const save = rmIssuanceService.bulkUpsert({
+            rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 5 }],
+        }, ACTOR).then(() => null, (error: unknown) => error);
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1);
+        } finally {
+            await holder.release();
+        }
+        expect(await save).toMatchObject({ statusCode: 409 });
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
+    });
+
+    // BE-SEC-03: the RM read of lock() happens before its transaction. A soft delete that commits in between must
+    // answer 404 and change no row. The lock takes the RM row FOR SHARE, so it waits on the uncommitted delete.
+    test("a lock whose RM is soft deleted after the lock read answers 404 and changes no row (BE-SEC-03)", async () => {
+        const rm = await createEligibleRM("LockDelete", { is_others: false });
+        const ch = await createChannel("LockDelete");
+        const cur = period(0);
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        const holder = await hold((tx) => tx.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } }));
+        const locking = rmIssuanceService.lock({ rm_slug: rm.slug, ...cur, action: "lock" }, ACTOR).then(() => null, (error: unknown) => error);
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1).catch(() => undefined);
+        } finally {
+            await holder.release();
+        }
+        expect(await locking).toMatchObject({ statusCode: 404, code: "RM_NOT_FOUND" });
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id, locked_at: { not: null } } })).toBe(0);
     });
 });

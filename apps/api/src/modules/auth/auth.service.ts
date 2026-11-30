@@ -15,6 +15,7 @@ import { countWithinWindow } from "../../lib/rate-counter.js";
 import { logger } from "../../lib/logger.js";
 import { accountTokenIssuedAt, lockAccountSessions } from "../../lib/account-session-lock.js";
 import { enqueueEndSsoSessions } from "../../queues/sso-session.queue.js";
+import { ResponseAuthMeSchema } from "./auth.schema.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 import type { RefreshClaims } from "../../lib/paseto.js";
 import type { Prisma } from "@prisma/client";
@@ -351,7 +352,14 @@ export async function me(sub: string) {
 
     assertActiveAccount(account);
 
-    return {
+    // BR5: RM Issuance is on only while FG Forecast is inactive. A missing settings row counts as active (schema default).
+    // Only this one flag leaves the forecast settings; no other setting is read into the response (AB4).
+    const setting = await prisma.forecastSetting.findUnique({
+        where: { id: 1 },
+        select: { fg_forecast_active: true },
+    });
+
+    return ResponseAuthMeSchema.parse({
         account: {
             id: account.id,
             email: account.email,
@@ -363,6 +371,7 @@ export async function me(sub: string) {
                 photo: account.user?.photo ?? null,
             },
             created_at: account.created_at.toISOString(),
+            features: { rm_issuance_enabled: setting?.fg_forecast_active === false },
         },
-    };
+    });
 }
