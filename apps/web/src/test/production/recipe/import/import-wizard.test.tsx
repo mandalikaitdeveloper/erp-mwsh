@@ -129,6 +129,13 @@ describe("recipe import wizard", () => {
         expect(screen.getByText(message)).toBeTruthy();
     });
 
+    it("names the required headers and the ignored columns on the upload step (ui.md Import page)", () => {
+        render(<RecipeImportPage />);
+
+        expect(screen.getByText("Header wajib: FG SKU, RM SKU, QUANTITY, dan USE SIZE CALC.")).toBeTruthy();
+        expect(screen.getByText("Kolom DESCRIPTION, FG NAME, FG UNIT, RM NAME, dan RM UNIT diabaikan.")).toBeTruthy();
+    });
+
     it("shows the size limit in words when the server answers 413", () => {
         hooks.preview.error = new ApiClientError(413, "Payload Too Large", { code: "PAYLOAD_TOO_LARGE" });
 

@@ -106,6 +106,22 @@ describe("recipe sheet (ui.md Edit sheet, BR9, BR11, BR32, BR33, BR35)", () => {
     vi.clearAllMocks();
   });
 
+  it("shows the visible labels Kuantitas and Size-Calc on every line, so a narrow screen names the fields", async () => {
+    renderSheet();
+
+    await screen.findAllByLabelText("Kuantitas bahan");
+    const switches = screen.getAllByRole("switch", { name: "Size-Calc" });
+    expect(switches).toHaveLength(2);
+    for (const sw of switches) {
+      // The header row is hidden on narrow screens, so each line must carry its own label text (ui.md Edit sheet).
+      const line = sw.closest(".rounded-md");
+      if (!line) throw new Error("line container missing");
+      expect(within(line as HTMLElement).getByText("Kuantitas")).toBeTruthy();
+      expect(within(line as HTMLElement).getByText("Size-Calc")).toBeTruthy();
+      expect(within(line as HTMLElement).getByRole("button", { name: /^Keluarkan Bahan/ })).toBeTruthy();
+    }
+  });
+
   it("AC13: shows the pill Tidak valid and its reason on a line whose component is in Trash", async () => {
     renderSheet();
 

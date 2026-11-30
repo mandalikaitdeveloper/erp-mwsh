@@ -49,6 +49,8 @@ export function ImportUploadSection({ pending, errorText, onUpload }: ImportUplo
                 </Button>
             </div>
             <p className="text-sm text-muted-foreground">CSV, maksimal 10 MiB.</p>
+            <p className="text-sm text-muted-foreground">Header wajib: FG SKU, RM SKU, QUANTITY, dan USE SIZE CALC.</p>
+            <p className="text-sm text-muted-foreground">Kolom DESCRIPTION, FG NAME, FG UNIT, RM NAME, dan RM UNIT diabaikan.</p>
             {pending && <p className="text-sm text-muted-foreground">Memproses file...</p>}
             {errorText && (
                 <Alert variant="destructive">

@@ -19,7 +19,7 @@ export function ComponentAllocations({ detail }: { detail: ResponseProductionRec
   }
 
   return (
-    <InfoCard label={label}>
+    <InfoCard label={label} className="min-w-0">
       <div className="overflow-x-auto">
         <Table aria-label={`Alokasi material ${detail.component.sku}`}>
           <TableHeader>

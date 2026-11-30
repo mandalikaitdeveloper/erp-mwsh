@@ -82,7 +82,7 @@ export function ComponentDetail({ itemId }: { itemId: string }) {
           <StatusPill className="border-border bg-card">{`Periode ${detail.period.start_month}/${detail.period.start_year}`}</StatusPill>
         </div>
       </header>
-      <div className="grid gap-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
         <ComponentSummary detail={detail} />
         <ComponentAllocations detail={detail} />
       </div>

@@ -45,6 +45,7 @@ function RecipeSheetLine({ control, index, recipeItemId, labelById, readOnly, on
   return (
     <div className={cn(RECIPE_LINE_GRID, "rounded-md border border-border bg-card p-3 sm:p-2")}>
       <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-semibold text-muted-foreground sm:hidden">Bahan</span>
         <Controller
           control={control}
           name={`items.${index}.component_item_id`}
@@ -73,23 +74,29 @@ function RecipeSheetLine({ control, index, recipeItemId, labelById, readOnly, on
           <p className="text-xs text-destructive">{INVALID_REASON_TEXT[label.invalidReason]}</p>
         )}
       </div>
-      <InputForm
-        name={`items.${index}.quantity`}
-        control={control}
-        numberAsString
-        inputMode="decimal"
-        aria-label="Kuantitas bahan"
-        disabled={readOnly}
-        className="h-9 text-right text-xs tabular-nums"
-      />
-      <div className="flex h-9 items-center justify-center">
-        <Controller
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-semibold text-muted-foreground sm:hidden">Kuantitas</span>
+        <InputForm
+          name={`items.${index}.quantity`}
           control={control}
-          name={`items.${index}.use_size_calc`}
-          render={({ field }) => (
-            <Switch checked={field.value} onCheckedChange={field.onChange} disabled={readOnly} aria-label="Size-Calc" />
-          )}
+          numberAsString
+          inputMode="decimal"
+          aria-label="Kuantitas bahan"
+          disabled={readOnly}
+          className="h-9 text-right text-xs tabular-nums"
         />
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-semibold text-muted-foreground sm:hidden">Size-Calc</span>
+        <div className="flex h-9 items-center justify-center">
+          <Controller
+            control={control}
+            name={`items.${index}.use_size_calc`}
+            render={({ field }) => (
+              <Switch checked={field.value} onCheckedChange={field.onChange} disabled={readOnly} aria-label="Size-Calc" />
+            )}
+          />
+        </div>
       </div>
       <Button
         type="button"

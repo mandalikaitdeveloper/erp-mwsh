@@ -208,3 +208,26 @@ describe("component detail: states (FU04, DS-M04)", () => {
     expect(service.componentDetail.mock.calls[1]).toEqual([ITEM_ID, PERIOD]);
   });
 });
+
+describe("component detail: allocation table scroll (DS-O01, narrow width)", () => {
+  it("keeps the allocation table inside a horizontal scroll container of its card", async () => {
+    service.componentDetail.mockResolvedValueOnce(component());
+
+    renderPage();
+
+    const table = await screen.findByRole("table", { name: "Alokasi material FO-AAA" });
+    const scroll = table.closest(".overflow-x-auto");
+    expect(scroll).not.toBeNull();
+    expect(scroll?.contains(table)).toBe(true);
+  });
+
+  it("stacks the summary and the allocation card in one column below lg, so the card cannot widen the page", async () => {
+    service.componentDetail.mockResolvedValueOnce(component());
+
+    renderPage();
+
+    const table = await screen.findByRole("table", { name: "Alokasi material FO-AAA" });
+    // jsdom has no layout. The one-column track (minmax(0, 1fr)) is the guard against a page-wide overflow.
+    expect(table.closest(".grid")?.className).toContain("grid-cols-1");
+  });
+});
