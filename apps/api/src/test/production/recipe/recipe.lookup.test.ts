@@ -120,6 +120,20 @@ describe("BR13-like search: by SKU and by name", () => {
 
         expect(skus(body)).toEqual([`${PREFIX}FO-AAA`]);
     });
+
+    test("a % or _ in the search text matches itself, not any text", async () => {
+        const pct = await seedRm(`${PREFIX}P1`);
+        await prisma.item.update({ where: { id: pct.id }, data: { name: `${PREFIX}50% murni` } });
+        const plain = await seedRm(`${PREFIX}P2`);
+        await prisma.item.update({ where: { id: plain.id }, data: { name: `${PREFIX}50 murni` } });
+        const under = await seedRm(`${PREFIX}P3`);
+        await prisma.item.update({ where: { id: under.id }, data: { name: `${PREFIX}a_b uji` } });
+        const dash = await seedRm(`${PREFIX}P4`);
+        await prisma.item.update({ where: { id: dash.id }, data: { name: `${PREFIX}axb uji` } });
+
+        expect(skus(await lookupBody(`search=${encodeURIComponent(`${PREFIX}50%`)}`))).toEqual([`${PREFIX}P1`]);
+        expect(skus(await lookupBody(`search=${encodeURIComponent(`${PREFIX}a_b`)}`))).toEqual([`${PREFIX}P3`]);
+    });
 });
 
 describe("api.md: the window of the lookup (take at most 50, offset pages, exact total)", () => {

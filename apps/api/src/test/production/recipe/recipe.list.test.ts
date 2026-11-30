@@ -73,6 +73,21 @@ describe("AC17: search matches the FG SKU and the component SKU", () => {
         expect(skus(byComponent)).toEqual([`${PREFIX}GOR-30`]);
         expect(skus(unknown)).toEqual([]);
     });
+
+    test("a % in the search text matches a component name literally", async () => {
+        const gor = await seedFg(`${PREFIX}GOR-30`);
+        const lav = await seedFg(`${PREFIX}LAV-50`);
+        const pct = await seedRm(`${PREFIX}FO-50`);
+        await prisma.item.update({ where: { id: pct.id }, data: { name: `${PREFIX}50% murni` } });
+        const plain = await seedRm(`${PREFIX}FO-51`);
+        await prisma.item.update({ where: { id: plain.id }, data: { name: `${PREFIX}50 murni` } });
+        await seedRecipe(gor.id, [{ component_item_id: pct.id, quantity: 1 }]);
+        await seedRecipe(lav.id, [{ component_item_id: plain.id, quantity: 1 }]);
+
+        const body = await listBody(`recipe_state=with_recipe&search=${encodeURIComponent(`${PREFIX}50%`)}&${ANCHOR}`);
+
+        expect(skus(body)).toEqual([`${PREFIX}GOR-30`]);
+    });
 });
 
 describe("AC18: the list loads in offset batches of 50 with a total", () => {

@@ -33,7 +33,7 @@ export async function findRecipeComponents(db: ReadDb, query: RecipeLookupQuery)
     if (query.recipe_item_id !== undefined) conditions.push(Prisma.sql`i.id <> ${query.recipe_item_id}`);
     if (query.search) {
         const pattern = containsPattern(query.search);
-        conditions.push(Prisma.sql`(i.sku ILIKE ${pattern} OR i.name ILIKE ${pattern})`);
+        conditions.push(Prisma.sql`(i.sku ILIKE ${pattern} ESCAPE '\\' OR i.name ILIKE ${pattern} ESCAPE '\\')`);
     }
     const where = Prisma.join(conditions, " AND ");
     const rows = await db.$queryRaw<Array<{

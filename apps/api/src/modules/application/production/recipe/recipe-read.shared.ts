@@ -6,6 +6,7 @@ import type {
     ResponseProductionRecipeListItemDTO,
 } from "@erp/shared/production/recipe/recipe.schema";
 import { NotFoundError } from "../../../../lib/errors.js";
+import { escapeLike } from "../../../../lib/sql-like.js";
 import {
     UNAVAILABLE,
     loadIssuanceSums,
@@ -92,7 +93,7 @@ function toLine(row: LineWithComponent): ResponseProductionRecipeLineDTO {
 }
 
 /** A `contains` pattern for ILIKE: the LIKE wildcards of the text match themselves (bound, D04). */
-export const containsPattern = (text: string): string => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+export const containsPattern = (text: string): string => `%${escapeLike(text)}%`;
 
 // The filter fields of the list. The table report takes the same fields (recipe.report, BR15).
 export type RecipeListFilter = Partial<Pick<RecipeListQuery, "recipe_state" | "search" | "category_id" | "size" | "status">>;
@@ -116,11 +117,11 @@ export function listConditions(query: RecipeListFilter): Prisma.Sql[] {
         // BR13: the FG SKU or name, or a component SKU or name. LIKE wildcards in the search text match themselves.
         const pattern = containsPattern(query.search);
         conditions.push(Prisma.sql`(
-            i.sku ILIKE ${pattern} OR i.name ILIKE ${pattern}
+            i.sku ILIKE ${pattern} ESCAPE '\\' OR i.name ILIKE ${pattern} ESCAPE '\\'
             OR EXISTS (
                 SELECT 1 FROM production_recipe_lines l
                 JOIN items c ON c.id = l.component_item_id
-                WHERE l.recipe_item_id = i.id AND (c.sku ILIKE ${pattern} OR c.name ILIKE ${pattern})
+                WHERE l.recipe_item_id = i.id AND (c.sku ILIKE ${pattern} ESCAPE '\\' OR c.name ILIKE ${pattern} ESCAPE '\\')
             )
         )`);
     }
