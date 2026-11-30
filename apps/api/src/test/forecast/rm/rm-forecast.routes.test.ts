@@ -490,6 +490,19 @@ describe("POST /api/app/forecast/rm/run", () => {
         expect(enqueueParsed.success).toBe(true);
     });
 
+    // BE-SEC-05 (S02): the enqueue writes its own activity row, not only the worker row at completion.
+    test("202 writes one activity row for the enqueue (BE-SEC-05)", async () => {
+        const countEnqueueLogs = () => prisma.loggingActivity.count({ where: { description: { contains: "Forecast RM Run Enqueue" } } });
+        const before = await countEnqueueLogs();
+        const res = await app.request("/api/app/forecast/rm/run", {
+            method: "POST",
+            headers: json(runToken),
+            body: JSON.stringify({ start_month: 1, start_year: 2026, horizon: 1 }),
+        });
+        expect(res.status).toBe(202);
+        expect(await countEnqueueLogs()).toBe(before + 1);
+    });
+
     test("422 when the run period passes year 2100 (FORECAST_PERIOD_RANGE_ERROR), like the FG run", async () => {
         const res = await app.request("/api/app/forecast/rm/run", {
             method: "POST",
@@ -748,6 +761,8 @@ describe("Forecast Others RM", () => {
     });
 
     test("manual update creates and propagates twelve Others forecast rows", async () => {
+        // BE-SEC-04: an Others RM without a recipe is writable only while FG Forecast is inactive.
+        await useRmEngineMode();
         const rm = await seedOthersRm("EDIT");
         const res = await app.request("/api/app/forecast/rm/manual-update", {
             method: "PATCH",
