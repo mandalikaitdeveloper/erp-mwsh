@@ -12,6 +12,7 @@ import createToleranceRoute from "./stock-opname/tolerance/tolerance.route.js";
 import createOutletSupplyRoute from "./outlet-supply/outlet-supply.route.js";
 import transferRoute from "./transfer/transfer.route.js";
 import itemStockRoute from "./item-stock/item-stock.route.js";
+import createItemStockTabRoute from "./item-stock/tab/tab.route.js";
 import myTasksRoute from "./my-tasks/my-tasks.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -47,6 +48,9 @@ warehouseRoute.route("/my-tasks", myTasksRoute);
 
 // Stock of one Warehouse: GET /:slug/stock (own key and rate limit; static segment, so no clash with /:slug)
 warehouseRoute.route("/", createStockRoute());
+
+// Detail Gudang tab "Stok" of item stock: GET /:slug/item-stock (static segment after :slug; the old /:slug/stock stays, BR30)
+warehouseRoute.route("/", createItemStockTabRoute());
 
 // Opname tolerance of one Warehouse: PUT /:slug/opname-tolerance (own key)
 warehouseRoute.route("/", createToleranceRoute());
