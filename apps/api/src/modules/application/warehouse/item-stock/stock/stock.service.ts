@@ -5,6 +5,7 @@ import prisma from "../../../../../config/prisma.js";
 import { AppError, BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { postItemStockEntries, lockItemStockItems, lockItemStockWarehouse } from "../../../../../lib/item-stock-ledger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { chunk } from "../../../../../lib/utils/chunk.js";
 import { assertReportSize, REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../../../../lib/table-report.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { ReportCellDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
@@ -20,7 +21,7 @@ import type {
 } from "./stock.schema.js";
 import { ITEM_STOCK_SUMMARY_MAX_MONTHS, ITEM_STOCK_SUMMARY_REPORT_FIELDS } from "./stock.schema.js";
 import {
-    chunkIds,
+    REPORT_ID_BATCH,
     daftarColumns,
     locationColumnKey,
     locationsOf,
@@ -265,11 +266,11 @@ export async function reportDaftar(itemType: ItemType, request: RequestItemStock
             take: total,
         });
         const balanceRows = (await Promise.all(
-            chunkIds(itemRows.map((row) => row.item_id)).map((ids) => readItemStockPageBalances(tx, period, ids, filter)),
+            chunk(itemRows.map((row) => row.item_id), REPORT_ID_BATCH).map((ids) => readItemStockPageBalances(tx, period, ids, filter)),
         )).flat();
         const balancesByItem = groupByItem(balanceRows);
         const showHold = balanceRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
-        const columns = daftarColumns(request.columns, locationsOf(balanceRows), showHold);
+        const columns = daftarColumns(request.columns, locationsOf(balanceRows), { showHold });
         const rows = itemRows.map((item) => {
             const rowBalances = balancesByItem.get(item.item_id) ?? [];
             const values: Record<string, ReportCellDTO> = { sku: item.sku, name: item.name, ...bodyOf(sumBalances(rowBalances)) };
@@ -300,7 +301,7 @@ export async function reportRingkasan(itemType: ItemType, request: RequestItemSt
             take: total,
         });
         const monthRows = (await Promise.all(
-            chunkIds(itemRows.map((row) => row.item_id)).map((ids) => readItemStockMonths(tx, from, to, ids)),
+            chunk(itemRows.map((row) => row.item_id), REPORT_ID_BATCH).map((ids) => readItemStockMonths(tx, from, to, ids)),
         )).flat();
         const monthsByItem = new Map<string, Map<string, ItemStockMonthRow>>();
         for (const row of monthRows) {
@@ -309,7 +310,7 @@ export async function reportRingkasan(itemType: ItemType, request: RequestItemSt
             monthsByItem.set(row.item_id, byMonth);
         }
         const showHold = monthRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
-        const columns = summaryColumns(request.columns, keys, showHold);
+        const columns = summaryColumns(request.columns, keys, { showHold });
         const rows = itemRows.map((item) => {
             const byMonth = monthsByItem.get(item.item_id);
             const values: Record<string, ReportCellDTO> = { sku: item.sku, name: item.name };

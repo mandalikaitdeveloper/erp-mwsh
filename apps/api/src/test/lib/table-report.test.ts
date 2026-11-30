@@ -3,25 +3,101 @@ import { Hono } from "hono";
 import { env } from "../../config/env.js";
 import { redisClient } from "../../config/redis.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
+import { encryptAccess } from "../../lib/paseto.js";
 import { assertReportSize, assertSelectedMembership, escapeCell, serializeTableReportCsv } from "../../lib/table-report.js";
+import { errorHandler } from "../../middleware/error.handler.js";
 import { rateLimitRequestKey } from "../../middleware/rate.limit.js";
 import { limitTableReports } from "../../middleware/report-rate-limit.js";
 
+// S15: a report takes 30 requests a minute per account and per client address. The two budgets are tested apart:
+// each test exceeds one budget only, so removing either limiter fails a test.
 describe("limitTableReports: one shared factory for the report budget (S15)", () => {
+    const ADDRESS_A = "10.20.0.1";
+    const ADDRESS_B = "10.20.0.2";
+    const ADDRESS_C = "10.20.0.3";
+    const ACCOUNT_A = "table-report-account-a";
+    const ACCOUNT_B = "table-report-account-b";
+    const ACCOUNT_C = "table-report-account-c";
+
+    const probeFor = (namespace: string): Hono => {
+        const probe = new Hono();
+        probe.onError(errorHandler);
+        probe.post("/", limitTableReports(namespace), (c) => c.text("ok"));
+        return probe;
+    };
+
+    const tokenOf = (sub: string): Promise<string> => encryptAccess({
+        sub, role: "staff", email: `${sub}@test.local`, perms: [], is_system: false,
+    });
+
+    // hono/bun reads the client address from the Bun server object passed as the environment (c.env.server).
+    const send = (probe: Hono, address: string, token?: string): Promise<Response> => Promise.resolve(probe.request("/", {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }, { server: { requestIP: () => ({ address, family: "IPv4", port: 1 }) } }));
+
+    // The Redis keys of one test: the account bucket of the namespace and the address bucket of `<namespace>-ip`.
+    const keysOf = (namespace: string, accounts: string[], addresses: string[]): string[] => [
+        ...accounts.map((sub) => rateLimitRequestKey(namespace, `account:${sub}`)),
+        ...addresses.map((address) => rateLimitRequestKey(`${namespace}-ip`, `ip:${address}`)),
+    ];
+
     test("the per-IP bucket keeps the namespace `<namespace>-ip` of each report", async () => {
         const previous = env.NODE_ENV;
         const namespace = `table-report-factory-${Date.now()}`;
-        const key = rateLimitRequestKey(`${namespace}-ip`, "ip:127.0.0.1");
+        const keys = [
+            rateLimitRequestKey(`${namespace}-ip`, "ip:127.0.0.1"),
+            rateLimitRequestKey(namespace, "ip:127.0.0.1"),
+        ];
         env.NODE_ENV = "production";
         try {
-            const probe = new Hono();
-            probe.post("/", limitTableReports(namespace), (c) => c.text("ok"));
+            const probe = probeFor(namespace);
 
             expect((await probe.request("/", { method: "POST" })).status).toBe(200);
-            expect(await redisClient.exists(key)).toBe(1);
+            expect(await redisClient.exists(keys[0]!)).toBe(1);
         } finally {
             env.NODE_ENV = previous;
-            await redisClient.del(key);
+            await redisClient.del(...keys);
+        }
+    });
+
+    test("the IP budget holds one address to 30 reports a minute, across two accounts", async () => {
+        const previous = env.NODE_ENV;
+        const namespace = `table-report-ip-${Date.now()}`;
+        const keys = keysOf(namespace, [ACCOUNT_A, ACCOUNT_B, ACCOUNT_C], [ADDRESS_A]);
+        const [tokenA, tokenB, tokenC] = await Promise.all([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C].map(tokenOf));
+        env.NODE_ENV = "production";
+        try {
+            const probe = probeFor(namespace);
+            for (let index = 0; index < 30; index++) {
+                expect((await send(probe, ADDRESS_A, index % 2 === 0 ? tokenA : tokenB)).status).toBe(200);
+            }
+            expect(await redisClient.zcard(rateLimitRequestKey(`${namespace}-ip`, `ip:${ADDRESS_A}`))).toBe(30);
+            // Account C has no request yet, so only the IP budget can refuse it.
+            expect((await send(probe, ADDRESS_A, tokenC)).status).toBe(429);
+        } finally {
+            env.NODE_ENV = previous;
+            await redisClient.del(...keys);
+        }
+    });
+
+    test("the account budget holds one account to 30 reports a minute, across two addresses", async () => {
+        const previous = env.NODE_ENV;
+        const namespace = `table-report-account-${Date.now()}`;
+        const keys = keysOf(namespace, [ACCOUNT_A], [ADDRESS_A, ADDRESS_B, ADDRESS_C]);
+        const tokenA = await tokenOf(ACCOUNT_A);
+        env.NODE_ENV = "production";
+        try {
+            const probe = probeFor(namespace);
+            for (let index = 0; index < 30; index++) {
+                expect((await send(probe, index % 2 === 0 ? ADDRESS_A : ADDRESS_B, tokenA)).status).toBe(200);
+            }
+            expect(await redisClient.zcard(rateLimitRequestKey(namespace, `account:${ACCOUNT_A}`))).toBe(30);
+            // Address C has no request yet, so only the account budget can refuse account A.
+            expect((await send(probe, ADDRESS_C, tokenA)).status).toBe(429);
+        } finally {
+            env.NODE_ENV = previous;
+            await redisClient.del(...keys);
         }
     });
 });

@@ -3,8 +3,9 @@ import { ResponseTableReportSchema, type ResponseTableReportDTO } from "@erp/sha
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
+import { encryptAccess } from "../../../lib/paseto.js";
 import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
-import { TEST_STAFF_ID } from "../../setup.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { NOV, OCT, cleanupItemStock, newItem, newWarehouse, post, postStock, tokenWith } from "./stock.fixture.js";
 
 // POST /api/app/warehouse/item-stock/{fg,rm}/report/{csv,print} and .../summary/report/{csv,print} (BR36).
@@ -197,6 +198,87 @@ describe("Ringkasan report: CSV and print (BR36, AC55, AC61)", () => {
         expect(report.rows.map((row) => row.sku)).toEqual([`${GOR}-10`, `${GOR}-30`, `${GOR}-5`]);
         expect(report.rows[1]).toMatchObject({ "period_2026-11_total": 14, "period_2026-11_good": 14, "period_2026-10_total": 0 });
     });
+
+    test("a body with scope, selected_ids, a page, an unknown column, or a month outside the range answers 422 (AB13)", async () => {
+        const token = await tokenWith([FG_READ]);
+        const bodies = [
+            { query: range, scope: "ALL" },
+            { query: range, selected_ids: ["00000000-0000-4000-8000-000000000001"] },
+            { query: { ...range, page: 2 } },
+            { query: range, columns: ["password"] },
+            { query: range, columns: ["period_2026-12_total"] },
+        ];
+        for (const body of bodies) {
+            expect((await post(RINGKASAN_CSV, body, token)).status).toBe(422);
+            expect((await post(RINGKASAN_PRINT, body, token)).status).toBe(422);
+        }
+    });
+});
+
+describe("RM report: CSV and print with 2-decimal quantities (BR36, AC49, AC50, AC55)", () => {
+    const R = "rmr-";
+    const PRD = `${R}grm-prd`;
+    const FO = `${R}FO-AAA`;
+    const RM_READ_TOKEN = () => tokenWith([RM_READ]);
+    const daftar = { search: R, period_month: "2026-11" };
+    const range = { search: R, period_month: "2026-11", period_month_to: "2026-11" };
+
+    // FO-AAA at PRD: GOOD 3.75 and REJECT 0.5 in November. The Warehouse total is 4.25.
+    beforeAll(async () => {
+        await cleanupItemStock(R);
+        const prd = await newWarehouse({ slug: PRD, name: "RMR Produksi", types: ["RAW_MATERIAL"] });
+        const fo = await newItem("RM", FO, `${R}Fo AAA`);
+        await postStock(prd, [{ itemId: fo, itemType: "RM", period: NOV, delta: "3.75" }]);
+        await postStock(prd, [{ itemId: fo, itemType: "RM", condition: "REJECT", period: NOV, delta: "0.5" }]);
+    });
+
+    afterAll(async () => {
+        await cleanupItemStock(R);
+    });
+
+    test("the RM Daftar CSV keeps two decimals in every quantity column (AC49)", async () => {
+        const text = await csv(`${BASE}/rm/report/csv`, {
+            query: daftar,
+            columns: ["sku", "name", `location_${PRD}`, "good_qty", "reject_qty", "total_qty"],
+        }, await RM_READ_TOKEN());
+
+        expect(text).toBe(lines([
+            "SKU,Nama,RMR Produksi,GOOD,REJECT,Total",
+            `${FO},${R}Fo AAA,4.25,3.75,0.5,4.25`,
+        ]));
+    });
+
+    test("the RM Daftar print holds the same two-decimal values in the table schema (AC50)", async () => {
+        const report = await printed(`${BASE}/rm/report/print`, { query: daftar, columns: ["sku", "good_qty", "reject_qty", "total_qty"] }, await RM_READ_TOKEN());
+
+        expect(report.columns.map((column) => column.label)).toEqual(["SKU", "GOOD", "REJECT", "Total"]);
+        expect(report.rows).toEqual([{ sku: FO, good_qty: 3.75, reject_qty: 0.5, total_qty: 4.25 }]);
+    });
+
+    test("the RM Ringkasan CSV keeps two decimals in the month columns (AC55)", async () => {
+        const text = await csv(`${BASE}/rm/summary/report/csv`, {
+            query: range,
+            columns: ["sku", "name", "period_2026-11_total", "period_2026-11_good"],
+        }, await RM_READ_TOKEN());
+
+        expect(text).toBe(lines([
+            "SKU,Nama,Nov 2026 Fisik,Nov 2026 Good",
+            `${FO},${R}Fo AAA,4.25,3.75`,
+        ]));
+    });
+
+    test("the RM Ringkasan print holds the month cells with two decimals (AC61)", async () => {
+        const report = await printed(`${BASE}/rm/summary/report/print`, { query: range }, await RM_READ_TOKEN());
+
+        expect(report.rows).toEqual([{
+            sku: FO,
+            name: `${R}Fo AAA`,
+            "period_2026-11_total": 4.25,
+            "period_2026-11_available": 3.75,
+            "period_2026-11_good": 3.75,
+            "period_2026-11_reject": 0.5,
+        }]);
+    });
 });
 
 describe("the 50,000 row cap (AC51, AB14)", () => {
@@ -295,6 +377,29 @@ describe("report rate limit (AB14, S15)", () => {
             env.NODE_ENV = previous;
             await redisClient.del(accountKey);
             await redisClient.del(ipKey);
+        }
+    });
+
+    test("the address budget counts two accounts behind one address: the thirty-first report answers 429", async () => {
+        const previous = env.NODE_ENV;
+        const accountKeys = [TEST_STAFF_ID, TEST_SUPERADMIN_ID].map((id) => rateLimitRequestKey("warehouse-item-stock-report", `account:${id}`));
+        const ipKey = rateLimitRequestKey("warehouse-item-stock-report-ip", "ip:127.0.0.1");
+        await redisClient.del(...accountKeys, ipKey);
+        env.NODE_ENV = "production";
+        try {
+            const tokens = [
+                await tokenWith([FG_READ]),
+                await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "staff", email: "second-account@test.local", perms: [FG_READ], is_system: false }),
+            ];
+            const body = { query: { search: `${P}ip`, period_month: "2026-11" } };
+            for (let index = 0; index < 30; index++) {
+                expect((await post(DAFTAR_CSV, body, tokens[index % 2]!)).status).toBe(200);
+            }
+            // The first account has 15 reports, so only the address budget refuses this one.
+            expect((await post(DAFTAR_CSV, body, tokens[0]!)).status).toBe(429);
+        } finally {
+            env.NODE_ENV = previous;
+            await redisClient.del(...accountKeys, ipKey);
         }
     });
 });

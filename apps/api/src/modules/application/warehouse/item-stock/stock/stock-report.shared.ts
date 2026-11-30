@@ -11,12 +11,6 @@ import type { ItemStockPageBalanceRow } from "./stock-read.shared.js";
 // D09: ids reach a batched reader in chunks of this size. Export-csv and the item reports use the same size.
 export const REPORT_ID_BATCH = 1_000;
 
-export const chunkIds = <T>(values: readonly T[], size: number = REPORT_ID_BATCH): T[][] => {
-    const parts: T[][] = [];
-    for (let index = 0; index < values.length; index += size) parts.push(values.slice(index, index + size));
-    return parts;
-};
-
 export type ReportLocation = { slug: string; name: string };
 export type SummaryReportField = (typeof ITEM_STOCK_SUMMARY_REPORT_FIELDS)[number];
 
@@ -70,7 +64,7 @@ export const monthKeysOf = (from: Date, count: number): string[] => Array.from({
 export const daftarColumns = (
     requested: readonly string[] | undefined,
     locations: readonly ReportLocation[],
-    showHold: boolean,
+    options: { showHold: boolean },
 ): ReportColumnDTO[] => {
     const locationLabels = new Map(locations.map((location) => [locationColumnKey(location.slug), location.name]));
     const defaults = [
@@ -78,7 +72,7 @@ export const daftarColumns = (
         "name",
         ...locations.map((location) => locationColumnKey(location.slug)),
         "good_qty",
-        ...(showHold ? ["hold_qty"] : []),
+        ...(options.showHold ? ["hold_qty"] : []),
         "reject_qty",
         "total_qty",
     ];
@@ -94,9 +88,9 @@ export const daftarColumns = (
 export const summaryColumns = (
     requested: readonly string[] | undefined,
     months: readonly string[],
-    showHold: boolean,
+    options: { showHold: boolean },
 ): ReportColumnDTO[] => {
-    const fields = ITEM_STOCK_SUMMARY_REPORT_FIELDS.filter((field) => field !== "hold" || showHold);
+    const fields = ITEM_STOCK_SUMMARY_REPORT_FIELDS.filter((field) => field !== "hold" || options.showHold);
     const defaults = [
         "sku",
         "name",
@@ -107,8 +101,10 @@ export const summaryColumns = (
         if (key === "sku") return { key, label: "SKU" };
         if (key === "name") return { key, label: "Nama" };
         const match = /^period_(\d{4}-\d{2})_(total|available|good|hold|reject)$/.exec(key);
-        if (!match || !known.has(match[1]!)) throw unknownColumn();
-        return { key, label: `${monthLabel(match[1]!)} ${SUMMARY_FIELD_LABELS[match[2] as SummaryReportField]}` };
+        if (!match) throw unknownColumn();
+        const [, month, field] = match;
+        if (!month || !field || !known.has(month)) throw unknownColumn();
+        return { key, label: `${monthLabel(month)} ${SUMMARY_FIELD_LABELS[field as SummaryReportField]}` };
     });
 };
 
