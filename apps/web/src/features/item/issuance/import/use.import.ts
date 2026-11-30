@@ -2,19 +2,23 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type {
+  QueryItemIssuanceImportTemplateDTO,
   RequestPreviewItemIssuanceImportDTO,
   ResponseEnqueueItemIssuanceImportDTO,
   ResponseItemIssuanceImportPreviewDTO,
 } from "@erp/shared/item/issuance/import/import.schema";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
+import { downloadBlob } from "@/lib/utils";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ITEM_ISSUANCE_KEY } from "../issuance.queries";
 import type { ItemIssuanceType } from "../issuance.service";
+import { issuanceImportTemplateFileName } from "./import-view";
 import { itemIssuanceImportQueries } from "./import.queries";
 import * as importService from "./import.service";
 
 const EXECUTE_FAILED_MESSAGE = "Import belum dijalankan. Coba lagi.";
 const PREVIEW_FAILED_MESSAGE = "File belum bisa diproses. Periksa format file lalu unggah lagi.";
+const TEMPLATE_FAILED_MESSAGE = "Template gagal diunduh. Coba lagi.";
 
 /** A header error is shown on the page with its message, which names the bad column (AC13, AC16b). */
 export const INVALID_CSV_FORMAT = "INVALID_CSV_FORMAT";
@@ -40,7 +44,15 @@ export function useActionItemIssuanceImport(type: ItemIssuanceType) {
     onError: () => setError({ message: EXECUTE_FAILED_MESSAGE }),
   });
 
-  return { preview, execute };
+  // "Unduh Template": the server builds the CSV; the client saves it under the server file name (BR13).
+  const template = useMutation<Blob, ApiClientError, QueryItemIssuanceImportTemplateDTO["mode"]>({
+    mutationKey: ["item.issuance.import", type, "template"],
+    mutationFn: (mode) => importService.template(type, mode),
+    onSuccess: (blob, mode) => downloadBlob(blob, issuanceImportTemplateFileName(type, mode)),
+    onError: () => setError({ message: TEMPLATE_FAILED_MESSAGE }),
+  });
+
+  return { preview, execute, template };
 }
 
 // ─── READ (preview of the import id in the URL, after a reload) ────
