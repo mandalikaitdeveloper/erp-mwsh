@@ -24,8 +24,8 @@ Entry points: the Forecast admin enters at `/forecast/settings`. The planner ent
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/settings` (`app/(application)/forecast/settings.tsx`) | Forecast Settings; the Auto card gets the margin input; Riwayat Pengaturan shows margin changes | `forecast:read` | save settings (`forecast:settings`) | planned |
-| `/forecast/rm` (`app/(application)/forecast/rm.tsx`) | Forecast RM, Master RM view; each row gets "Riwayat Model" | `forecast:rm:read` | open the model history (`forecast:rm:read`) | planned |
+| `/forecast/settings` (`app/(application)/forecast/settings.tsx`) | Forecast Settings; the Auto card gets the margin input; Riwayat Pengaturan shows margin changes | `forecast:read` | save settings (`forecast:settings`) | implemented |
+| `/forecast/rm` (`app/(application)/forecast/rm.tsx`) | Forecast RM, Master RM view; each row gets "Riwayat Model" | `forecast:rm:read` | open the model history (`forecast:rm:read`) | implemented |
 
 ## Elements
 
@@ -69,7 +69,7 @@ Floorplan: existing history panel. A `SETTINGS` entry gets one more before → a
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row "Margin Ganti Model" | `before.auto_switch_margin` → `after.auto_switch_margin`; absent shows "–" | existing history read | `forecast:read` | AC26 |
+| Row "Margin Ganti Model" | `before.auto_switch_margin` → `after.auto_switch_margin`; absent shows "—" (the panel's existing placeholder) | existing history read | `forecast:read` | AC26 |
 
 A user without `forecast:settings` sees both values read-only, as the other fields of the form.
 
@@ -136,4 +136,4 @@ States:
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Forecast Settings (existing) | adds `auto_switch_margin` | 422 → field `auto_switch_margin` | planned |
+| Forecast Settings (existing) | adds `auto_switch_margin` | 422 → field `auto_switch_margin` | implemented |

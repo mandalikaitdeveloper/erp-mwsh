@@ -11186,6 +11186,118 @@
               }
             }
           ]
+        },
+        {
+          "name": "Model switch margin",
+          "description": "Forecast RM Auto with FG Forecast inactive keeps the previous model unless the threshold or the margin says otherwise (docs/modules/forecast/model-switch-margin/).",
+          "item": [
+            {
+              "name": "Save settings with margin 2 (FG Forecast inactive)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "description": "Permission: forecast:settings. auto_switch_margin is optional: 0-100, at most 2 decimals; absent keeps the stored margin (BR8). Margin -1 or 100.01 gives 422.",
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_method\": \"MODEL\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": false,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety_stock_percentage\": 0,\n  \"auto_selection_metric\": \"MAPE\",\n  \"auto_mape_threshold\": 30,\n  \"auto_switch_margin\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Reject margin out of range (422)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "description": "Permission: forecast:settings. Expect 422 VALIDATION_ERROR on auto_switch_margin.",
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_method\": \"MODEL\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": false,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety_stock_percentage\": 0,\n  \"auto_selection_metric\": \"MAPE\",\n  \"auto_mape_threshold\": null,\n  \"auto_switch_margin\": -1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "RM model history",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "description": "Permission: forecast:rm:read. Decisions of one RM, newest period first, at most 36 (BR9, BR10). 404 for an unknown or deleted RM.",
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/{{rm_slug}}/model-history",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "{{rm_slug}}",
+                    "model-history"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
         }
       ]
     },

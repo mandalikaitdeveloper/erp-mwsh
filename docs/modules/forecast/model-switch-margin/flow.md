@@ -33,11 +33,11 @@ flowchart TD
 
 | Step | Rule | Detail | Status |
 |---|---|---|---|
-| History | BR2 | The run reads 14 months before M (`rm-forecast.run.shared.ts:48`). The engine history starts at the RM's first month with usage | planned |
-| Score | BR2 | For each scored model, take the one-step points of the engine history: point k forecasts month k from months 1 to k−1. Keep the last 6 points. MAPE is the mean APE of the kept points whose actual is not 0. MAE uses the same points. The first month never has a point; there is no penalty for a short history (user, design review r1) | planned |
-| Precision | BR13 | Round each MAPE to 2 decimals before every comparison. The margin and the threshold have at most 2 decimals | planned |
-| Lowest MAPE | BR4–BR8 | Ties keep the candidate order of the engine (`CONCRETE_MODELS`, `forecast.engine.ts:238-247`) | planned |
-| Settings | BR5, BR8 | `auto_mape_threshold` and `auto_switch_margin` are read once per run with the other run settings (`rm-forecast.run.shared.ts:557`) | planned |
+| History | BR2 | The run reads 14 months before M (`rm-forecast.run.shared.ts:48`). The engine history starts at the RM's first month with usage | implemented |
+| Score | BR2 | For each scored model, take the one-step points of the engine history: point k forecasts month k from months 1 to k−1. Keep the last 6 points. MAPE is the mean APE of the kept points whose actual is not 0. MAE uses the same points. The first month never has a point; there is no penalty for a short history (user, design review r1) | implemented |
+| Precision | BR13 | Round each MAPE to 2 decimals before every comparison. The margin and the threshold have at most 2 decimals | implemented |
+| Lowest MAPE | BR4–BR8 | Ties keep the candidate order of the engine (`CONCRETE_MODELS`, `forecast.engine.ts:238-247`) | implemented |
+| Settings | BR5, BR8 | `auto_mape_threshold` and `auto_switch_margin` are read once per run with the other run settings (`rm-forecast.run.shared.ts:557`) | implemented |
 
 ## Previous model (BR3)
 
@@ -98,7 +98,7 @@ sequenceDiagram
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| Forecast RM run, global and targeted (existing) | existing RM run queue (`forecast/rm/run/queue/run.queue.ts`) | POST run | existing: global Redis lock `GLOBAL_FORECAST_RM_RUN_LOCK_KEY`, targeted UUID job id; decisions use the RM row lock of the chunk and the unique key | unchanged | planned |
+| Forecast RM run, global and targeted (existing) | existing RM run queue (`forecast/rm/run/queue/run.queue.ts`) | POST run | existing: global Redis lock `GLOBAL_FORECAST_RM_RUN_LOCK_KEY`, targeted UUID job id; decisions use the RM row lock of the chunk and the unique key | unchanged | implemented |
 
 The change adds no queue, no cross-module call, and no activity log entry beyond the existing
 run and settings logs.

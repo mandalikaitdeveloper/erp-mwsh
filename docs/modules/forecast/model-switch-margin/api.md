@@ -7,10 +7,10 @@ and error cases. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/settings` | Global Forecast Settings; the response adds `auto_switch_margin` | `forecast:read` or `forecast:rm:read` (existing) | 200 | 401, 403 | planned |
-| PUT | `/api/app/forecast/settings` | Save the settings; the request adds optional `auto_switch_margin` (absent keeps the stored value, BR8) | `forecast:settings` (existing) | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/forecast/rm/:rm_slug/model-history` | Model decisions of one RM, newest period first, at most 36 | `forecast:rm:read` (existing) | 200 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/forecast/rm/run` (existing) | Queues a global or targeted Forecast RM run (202, existing status polling). In the RM mode the worker follows BR2–BR9 and BR13 | `forecast:rm:run` (existing) | 202 (unchanged) | unchanged | planned |
+| GET | `/api/app/forecast/settings` | Global Forecast Settings; the response adds `auto_switch_margin` | `forecast:read` or `forecast:rm:read` (existing) | 200 | 401, 403 | implemented |
+| PUT | `/api/app/forecast/settings` | Save the settings; the request adds optional `auto_switch_margin` (absent keeps the stored value, BR8) | `forecast:settings` (existing) | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/rm/:rm_slug/model-history` | Model decisions of one RM, newest period first, at most 36 | `forecast:rm:read` (existing) | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/forecast/rm/run` (existing) | Queues a global or targeted Forecast RM run (202, existing status polling). In the RM mode the worker follows BR2–BR9 and BR13 | `forecast:rm:run` (existing) | 202 (unchanged) | unchanged | implemented |
 
 The run request and response do not change. The client never sends a decision, a MAPE, or a
 previous model; the server computes all of them (S10).
@@ -28,9 +28,9 @@ MAPE values are percentages with 2 decimals: the values the run compared (BR13).
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 403 | `FORBIDDEN` | PUT settings without `forecast:settings`; model history without `forecast:rm:read` | planned |
-| 404 | `NOT_FOUND` | Model history of an unknown RM slug, or of an RM with `deleted_at` set | planned |
-| 422 | `VALIDATION_ERROR` | `auto_switch_margin` below 0, above 100, or with more than 2 decimals; `rm_slug` empty or longer than 150 | planned |
+| 403 | `FORBIDDEN` | PUT settings without `forecast:settings`; model history without `forecast:rm:read` | implemented |
+| 404 | `NOT_FOUND` | Model history of an unknown RM slug, or of an RM with `deleted_at` set | implemented |
+| 422 | `VALIDATION_ERROR` | `auto_switch_margin` below 0, above 100, or with more than 2 decimals; `rm_slug` empty or longer than 150 | implemented |
 
 ## Contract changes
 

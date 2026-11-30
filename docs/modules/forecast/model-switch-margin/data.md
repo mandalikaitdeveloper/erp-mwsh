@@ -44,8 +44,8 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ForecastSetting` (`forecast_settings`) | Adds `auto_switch_margin`, Decimal(5,2), default 2; adds `model_decisions_since`, timestamp, not null, default the migration time (the release date of BR3) | CHECK `forecast_settings_auto_switch_margin_check`: 0 ≤ value ≤ 100 (migration SQL) | – | planned |
-| `RmForecastModelDecision` (`rm_forecast_model_decisions`) | One decision per RM and run start period, Auto or manual, in the RM mode (BR9); the source of the previous model (BR3) | `@@unique([rm_id, year, month])`; FK `rm_id` → `raw_materials` `onDelete: Cascade`; CHECK `month BETWEEN 1 AND 12`, `year BETWEEN 2000 AND 2100`, `margin_used` 0–100 (migration SQL) | the unique index serves the read by RM, newest first | planned |
+| `ForecastSetting` (`forecast_settings`) | Adds `auto_switch_margin`, Decimal(5,2), default 2; adds `model_decisions_since`, timestamp, not null, default the migration time (the release date of BR3) | CHECK `forecast_settings_auto_switch_margin_check`: 0 ≤ value ≤ 100 (migration SQL) | – | implemented |
+| `RmForecastModelDecision` (`rm_forecast_model_decisions`) | One decision per RM and run start period, Auto or manual, in the RM mode (BR9); the source of the previous model (BR3) | `@@unique([rm_id, year, month])`; FK `rm_id` → `raw_materials` `onDelete: Cascade`; CHECK `month BETWEEN 1 AND 12`, `year BETWEEN 2000 AND 2100`, `margin_used` 0–100 (migration SQL) | the unique index serves the read by RM, newest first | implemented |
 
 `RMForecast` (`rm_forecasts`) does not change. The run reads `model_used` of month M−1 only when
 the RM has no decision before M and the row's `updated_at` is before
@@ -57,7 +57,7 @@ and `mape` as today.
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `ForecastModelDecisionReason` | `FORECAST_MODEL_DECISION_REASON` (with `ForecastModelDecisionReasonEnumSchema`) in `packages/shared/src/enums.ts`; the singular name lets `check:parity` pair it (`scripts/parity/enum-parity.ts:12`) | `NEW`, `THRESHOLD`, `MARGIN`, `KEPT`, `NO_MAPE`, `MARGIN_OFF`, `MANUAL` | planned |
+| `ForecastModelDecisionReason` | `FORECAST_MODEL_DECISION_REASON` (with `ForecastModelDecisionReasonEnumSchema`) in `packages/shared/src/enums.ts`; the singular name lets `check:parity` pair it (`scripts/parity/enum-parity.ts:12`) | `NEW`, `THRESHOLD`, `MARGIN`, `KEPT`, `NO_MAPE`, `MARGIN_OFF`, `MANUAL` | implemented |
 
 `bun run check:parity` fails when the two lists differ.
 
@@ -96,5 +96,6 @@ values of its row and keeps the frozen previous model (BR3, BR9, AC19).
   (`20261114102523_rm_forecast_period_check`).
 - `chosen_model`, `previous_model`, and `best_model` never hold `AUTO` or `PERCENTAGE`: CHECK
   `rm_forecast_model_decisions_concrete_model_check` (migration SQL).
-- MAPE columns are Decimal(9,2) and not negative: CHECK
-  `rm_forecast_model_decisions_mape_check` (migration SQL).
+- MAPE columns are Decimal(14,2) and not negative: CHECK `rm_forecast_model_decisions_mape_check`
+  (migration SQL). Migration `20261130084623_forecast_model_decision_mape_width` widened them from Decimal(9,2): a
+  6-point MAPE of 10,000,000% or more (tiny actuals) overflowed and failed the run chunk (finding O2 of the T8 report).
