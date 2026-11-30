@@ -1,0 +1,326 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { StockAdjustPanel } from "@/features/warehouse/item-stock/stock/components/stock-adjust-panel";
+import { periodMonthLabel } from "@/features/warehouse/item-stock/stock/components/stock-state";
+
+// The panel reads two feature hooks. Both are replaced, so each test checks what the panel sends and shows.
+const hooks = vi.hoisted(() => ({
+    mutateAsync: vi.fn(),
+    locations: [] as Array<{ slug: string; name: string }>,
+}));
+
+vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({
+    useFormItemStockAdjust: () => ({ mutateAsync: hooks.mutateAsync, isPending: false }),
+    useItemStockLocations: () => ({ data: { locations: hooks.locations }, isLoading: false, isError: false }),
+}));
+
+// The panel guards in-app navigation with the router blocker. The blocker stays idle in these tests.
+vi.mock("@tanstack/react-router", () => ({
+    useBlocker: () => ({ status: "idle", proceed: () => undefined, reset: () => undefined }),
+}));
+
+// The command list of SelectForm (cmdk) needs ResizeObserver, which jsdom lacks (same stub as the other UI tests).
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
+// The option list of cmdk calls scrollIntoView when it opens; jsdom has no such method.
+Element.prototype.scrollIntoView = vi.fn();
+
+const SBY = { slug: "gfg-sby", name: "Gudang Surabaya" };
+const PRD = { slug: "grm-prd", name: "Gudang Produksi RM" };
+const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";
+const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
+
+// Fake clock: Asia/Jakarta is December 2026, so the month list runs from 2026-06 to 2026-12.
+const CURRENT_MONTH = "2026-12";
+const MONTH_LIST = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
+
+// The item id is a UUID on the wire (the shared request schema), so each fixture item has a fixed UUID.
+const ID_GOR_30 = "00000000-0000-4000-8000-000000000001";
+const ID_FO_AAA = "00000000-0000-4000-8000-000000000002";
+const ID_GB_2 = "00000000-0000-4000-8000-000000000003";
+
+function itemRow(item_id: string, sku: string, name: string): ResponseItemStockItemDTO {
+    return { item_id, sku, name, balances: [], good_qty: 0, hold_qty: 0, reject_qty: 0, total_qty: 0, last_balance: null };
+}
+
+const FG = itemRow(ID_GOR_30, "GOR-30", "GORGEOUS 30ML");
+const RM = itemRow(ID_FO_AAA, "FO-AAA", "Fragrance AAA");
+const RM_GB2 = itemRow(ID_GB_2, "GB-2", "Botol Kaca");
+
+function renderPanel(row: ResponseItemStockItemDTO, type: "fg" | "rm") {
+    const onClose = vi.fn();
+    render(<StockAdjustPanel type={type} row={row} onClose={onClose} />);
+    return { onClose };
+}
+
+function trigger(id: string): HTMLElement {
+    const element = document.getElementById(id);
+    if (!element) throw new Error(`No select trigger with id ${id}`);
+    return element;
+}
+
+/** Opens a SelectForm by its field name and picks the option with this text. */
+function choose(fieldName: string, optionText: string) {
+    fireEvent.click(trigger(fieldName));
+    fireEvent.click(screen.getByRole("option", { name: optionText }));
+}
+
+// The field error of InputForm is a role=alert line in the same wrapper as the Qty input.
+function expectRefusalAtQty(alert: HTMLElement, message: string) {
+    expect(alert.textContent).toBe(message);
+    expect(alert.parentElement?.contains(screen.getByLabelText(/^Qty/))).toBe(true);
+}
+
+// The required mark adds "*" to the label text, so the field names match by prefix.
+function fill(qtyText: string, reason = "Adjust") {
+    fireEvent.change(screen.getByLabelText(/^Qty/), { target: { value: qtyText } });
+    fireEvent.change(screen.getByLabelText(/^Alasan/), { target: { value: reason } });
+}
+
+function save() {
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+}
+
+function bodyOf(call: number) {
+    return hooks.mutateAsync.mock.calls[call]?.[0];
+}
+
+/** Lets the pending form handlers finish before a second click or an assertion on a missing call. */
+async function settle() {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T03:00:00+07:00"));
+    hooks.mutateAsync.mockReset();
+    hooks.mutateAsync.mockResolvedValue({ replayed: false });
+    hooks.locations = [SBY, PRD];
+});
+
+afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+});
+
+describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () => {
+    it("AC2: offers no HOLD choice and only the modes IN and OUT", () => {
+        renderPanel(FG, "fg");
+        expect(screen.queryByText(/HOLD/)).toBeNull();
+        expect(document.getElementById("condition")).toBeNull();
+        fireEvent.click(trigger("mode"));
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["IN", "OUT"]);
+    });
+
+    it("AC2: sends the exact request body without a condition field", async () => {
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        expect(bodyOf(0)).toEqual({
+            item_id: ID_GOR_30,
+            location_slug: "gfg-sby",
+            period_month: CURRENT_MONTH,
+            mode: "IN",
+            qty: 2,
+            reason: "Adjust",
+            idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        });
+        expect(bodyOf(0)).not.toHaveProperty("stock_condition");
+    });
+
+    it("AC3: saves an RM quantity of 2,50 as 2.5", async () => {
+        renderPanel(RM, "rm");
+        choose("location_slug", SBY.name);
+        fill("2,50");
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        expect(bodyOf(0).qty).toBe(2.5);
+    });
+
+    it("AC3: refuses an FG quantity of 2,5 at the Qty field and sends nothing", async () => {
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2,5");
+        save();
+        expect(await screen.findByText("Qty FG harus bilangan bulat")).toBeTruthy();
+        await settle();
+        expect(hooks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("AC4: a saved IN 5 closes the panel once", async () => {
+        const { onClose } = renderPanel(RM, "rm");
+        choose("location_slug", PRD.name);
+        fill("5");
+        save();
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(bodyOf(0)).toMatchObject({ item_id: ID_FO_AAA, location_slug: "grm-prd", mode: "IN", qty: 5, reason: "Adjust" });
+    });
+});
+
+describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", () => {
+    it("AC5: OUT 6 in 2026-11 shows STOCK_INSUFFICIENT with the numbers of the response at the Qty field", async () => {
+        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(
+            400,
+            "Saldo GOOD di gudang ini 4. Jumlah 6 melebihi saldo itu.",
+            { code: "STOCK_INSUFFICIENT" },
+        ));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        choose("period_month", periodMonthLabel("2026-11"));
+        fireEvent.click(trigger("mode"));
+        fireEvent.click(screen.getByRole("option", { name: "OUT" }));
+        fill("6");
+        save();
+        const message = "Saldo GOOD di gudang ini 4. Jumlah 6 melebihi saldo itu.";
+        expectRefusalAtQty(await screen.findByRole("alert"), message);
+    });
+
+    it("AC6: OUT 11 against 10 shows the refusal at the same Qty field", async () => {
+        const message = "Saldo GOOD di gudang ini 10. Jumlah 11 melebihi saldo itu.";
+        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(400, message, { code: "STOCK_INSUFFICIENT" }));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fireEvent.click(trigger("mode"));
+        fireEvent.click(screen.getByRole("option", { name: "OUT" }));
+        fill("11");
+        save();
+        expectRefusalAtQty(await screen.findByRole("alert"), message);
+    });
+});
+
+describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC27)", () => {
+    it("AC16: lists the current month and the 6 before it, and no older month", () => {
+        renderPanel(FG, "fg");
+        fireEvent.click(trigger("period_month"));
+        const options = screen.getAllByRole("option").map((option) => option.textContent);
+        expect(options).toEqual(MONTH_LIST.map(periodMonthLabel));
+    });
+
+    it("AC16: a past month shows the warning", () => {
+        renderPanel(FG, "fg");
+        expect(screen.queryByText(PAST_MONTH_WARNING)).toBeNull();
+        choose("period_month", periodMonthLabel("2026-11"));
+        expect(screen.getByText(PAST_MONTH_WARNING)).toBeTruthy();
+    });
+
+    it("AC16: offers only the Warehouses that the read returns (no QC, no Dalam Perjalanan)", () => {
+        renderPanel(FG, "fg");
+        fireEvent.click(trigger("location_slug"));
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([SBY.name, PRD.name]);
+        expect(screen.queryByRole("option", { name: /QC|Dalam Perjalanan/ })).toBeNull();
+    });
+
+    it("AC16: RM item GB-2 IN 100 at gfg-sby saves", async () => {
+        renderPanel(RM_GB2, "rm");
+        choose("location_slug", SBY.name);
+        fill("100");
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        expect(bodyOf(0)).toMatchObject({ item_id: ID_GB_2, location_slug: "gfg-sby", mode: "IN", qty: 100 });
+    });
+
+    it("AC16: Enter in the Qty field saves, because Simpan is the submit button of the Qty form", () => {
+        renderPanel(RM_GB2, "rm");
+        const form = screen.getByLabelText(/^Qty/).closest("form") as HTMLFormElement;
+        const save = screen.getByRole("button", { name: "Simpan" });
+        expect(form.contains(save)).toBe(true);
+        expect(save.getAttribute("type")).toBe("submit");
+    });
+
+    it("AC16: the first focus goes to Qty", () => {
+        renderPanel(RM_GB2, "rm");
+        expect(document.activeElement).toBe(screen.getByLabelText(/^Qty/));
+    });
+
+    it("AC16: a close with changes asks Buang perubahan? before it closes", async () => {
+        const { onClose } = renderPanel(RM_GB2, "rm");
+        fill("3");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(await screen.findByText("Buang perubahan?")).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Buang" }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("AC16: a close without changes closes at once", () => {
+        const { onClose } = renderPanel(RM_GB2, "rm");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("Buang perubahan?")).toBeNull();
+    });
+});
+
+describe("stock adjust panel: double submit and the idempotency key (AC10, AC27, FS10, FS12)", () => {
+    it("AC10: a double click sends one request", async () => {
+        hooks.mutateAsync.mockReturnValue(new Promise(() => undefined));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalled());
+        await settle();
+        expect(hooks.mutateAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it("AC10: a retry after a lost answer reuses the key and the payload", async () => {
+        hooks.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(2));
+        expect(bodyOf(1)).toEqual(bodyOf(0));
+        expect(bodyOf(1).idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it("FS10: keeps the key while the payload is unchanged, and makes a new key when a refused payload changes", async () => {
+        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(400, "Qty tidak valid.", { code: "VALIDATION_FAILED" }));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText("Qty tidak valid.")).toBeTruthy();
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(2));
+        fill("3");
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(3));
+        const keys = hooks.mutateAsync.mock.calls.map((call) => call[0].idempotency_key);
+        expect(keys[1]).toBe(keys[0]);
+        expect(keys[2]).not.toBe(keys[0]);
+    });
+
+    it("FS10: a 409 IDEMPOTENCY_CONFLICT shows the server text and renews the key on the next submit", async () => {
+        const message = "Kunci idempotensi sudah dipakai untuk data lain.";
+        hooks.mutateAsync.mockRejectedValueOnce(new ApiClientError(409, message, { code: "IDEMPOTENCY_CONFLICT" }));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText(message)).toBeTruthy();
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(2));
+        expect(bodyOf(1).idempotency_key).not.toBe(bodyOf(0).idempotency_key);
+    });
+
+    it("AC27: an RM item adjusts at an FG-type Warehouse", async () => {
+        renderPanel(RM, "rm");
+        choose("location_slug", SBY.name);
+        fill("5");
+        save();
+        await waitFor(() => expect(hooks.mutateAsync).toHaveBeenCalledTimes(1));
+        expect(bodyOf(0)).toMatchObject({ item_id: ID_FO_AAA, location_slug: "gfg-sby", qty: 5 });
+    });
+});

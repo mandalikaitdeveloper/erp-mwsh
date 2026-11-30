@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
@@ -7,14 +7,10 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type { ApiClientError } from "@/lib/api";
-import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import type {
     QueryItemStockDTO,
     QueryItemStockSummaryDTO,
-    RequestItemStockReportDTO,
-    RequestItemStockSummaryReportDTO,
     ResponseAdjustItemStockDTO,
-    ResponseItemStockReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { ITEM_STOCK_QUERY_ROOT, itemStockQueries } from "./stock.queries";
@@ -62,17 +58,10 @@ export function useItemStockTableState(
     return { patch, search: input.value, setSearch: input.setValue };
 }
 
-// 4. WRITE — adjust. One idempotency key per panel open: it changes only when the panel opens again (S11).
-export function useFormItemStockAdjust(type: ItemStockType, open?: boolean) {
+// 4. WRITE — adjust. The Adjust panel owns the idempotency key (FS10): this hook sends the body it gets and refreshes.
+export function useFormItemStockAdjust(type: ItemStockType) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
-    const prevOpenRef = useRef<boolean | undefined>(open);
-
-    useEffect(() => {
-        if (open && !prevOpenRef.current) setIdempotencyKey(crypto.randomUUID());
-        prevOpenRef.current = open;
-    }, [open]);
 
     const mutation = useMutation<ResponseAdjustItemStockDTO, ApiClientError, ItemStockAdjustRequestDTO>({
         mutationKey: [ITEM_STOCK_QUERY_ROOT, type, "adjust"],
@@ -87,23 +76,5 @@ export function useFormItemStockAdjust(type: ItemStockType, open?: boolean) {
         },
     });
 
-    return { mutateAsync: mutation.mutateAsync, isPending: mutation.isPending, idempotencyKey };
-}
-
-// 5. ACTION — CSV and print of Daftar (export-csv, print-report). The browser saves the file under this name.
-export function useActionItemStockReport(type: ItemStockType) {
-    return useActionTableReport<RequestItemStockReportDTO, ResponseItemStockReportDTO>({
-        csv: (body) => stockService.reportCsv(type, body),
-        report: (body) => stockService.report(type, body),
-        filename: `stok-item-${type}.csv`,
-    });
-}
-
-// 6. ACTION — CSV and print of Ringkasan.
-export function useActionItemStockSummaryReport(type: ItemStockType) {
-    return useActionTableReport<RequestItemStockSummaryReportDTO, ResponseItemStockReportDTO>({
-        csv: (body) => stockService.summaryReportCsv(type, body),
-        report: (body) => stockService.summaryReport(type, body),
-        filename: `ringkasan-stok-item-${type}.csv`,
-    });
+    return { mutateAsync: mutation.mutateAsync, isPending: mutation.isPending };
 }
