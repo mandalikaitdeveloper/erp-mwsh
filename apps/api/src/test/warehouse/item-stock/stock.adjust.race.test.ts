@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
-import { lockItemStockItems } from "../../../lib/item-stock-ledger.js";
+import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../lib/item-stock-ledger.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import { adjustScope } from "../../../modules/application/warehouse/item-stock/stock/stock-write.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock } from "./stock.fixture.js";
@@ -110,5 +111,46 @@ describe("item stock adjust: held-lock and parallel races (AB1, AB2)", () => {
         expect(await adjustMovements(itemId)).toHaveLength(1);
         const balance = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } });
         expect(Number(balance.qty)).toBe(5);
+    });
+});
+
+describe("item stock adjust: concurrent idempotency (S11)", () => {
+    test("a request with the same key on another item answers IDEMPOTENCY_CONFLICT, not a posting conflict", async () => {
+        const first = await freshRm();
+        const second = await freshRm();
+        const rmWh = await prisma.warehouse.findUniqueOrThrow({ where: { slug: RM_WH }, select: { id: true } });
+        const key = randomUUID();
+        // The held posting stores the key first, on another item and with another hash. The service insert then
+        // waits on that uncommitted key, and the commit turns it into a unique violation on the key.
+        const held = await holdLock(async (tx) => {
+            await lockItemStockWarehouse(tx, rmWh.id);
+            await lockItemStockItems(tx, [first]);
+            await postItemStockEntries(
+                tx,
+                [{
+                    item_id: first,
+                    item_type: "RM",
+                    warehouse_id: rmWh.id,
+                    stock_condition: "GOOD",
+                    period_month: monthDate(monthKey(0)),
+                    delta: 5,
+                    idempotency_key: key,
+                }],
+                {
+                    posting_group_id: randomUUID(),
+                    actor: EMAIL,
+                    reason: "Adjust",
+                    idempotency: { scope: adjustScope(TEST_STAFF_ID), request_hash: "0".repeat(64) },
+                },
+            );
+        });
+        const pending = settle(adjust("RM", input(second, { idempotency_key: key, qty: 5 }), actor));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        const outcome = await pending;
+        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 409, code: "IDEMPOTENCY_CONFLICT" } });
+        expect(await adjustMovements(second)).toHaveLength(0);
+        expect(await prisma.itemStockBalance.count({ where: { item_id: second } })).toBe(0);
     });
 });

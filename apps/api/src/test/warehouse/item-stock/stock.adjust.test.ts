@@ -95,6 +95,23 @@ describe("item stock adjust: posting (AC2, AC3, AC4)", () => {
         expect(Number(rows[0]!.qty_after)).toBe(15);
     });
 
+    test("AC4: OUT 4 of an RM item falls from 10 to 6 and writes one OUT movement", async () => {
+        const itemId = await freshItem("RM");
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 10 }]);
+
+        const out = await adjust("RM", input(itemId, { mode: "OUT", qty: 4 }), actor);
+
+        expect(out.data.replayed).toBe(false);
+        expect(out.data.movement).toMatchObject({ movement_type: "OUT", qty: 4, qty_before: 10, qty_after: 6 });
+        expect(await balanceOf(itemId, RM_WH)).toBe(6);
+        const rows = await adjustMovements(itemId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ actor: EMAIL, movement_type: "OUT" });
+        expect(Number(rows[0]!.qty)).toBe(4);
+        expect(Number(rows[0]!.qty_before)).toBe(10);
+        expect(Number(rows[0]!.qty_after)).toBe(6);
+    });
+
     test("AC2: an adjust posts GOOD only; no HOLD or REJECT row is created", async () => {
         const itemId = await freshItem("FG");
 
@@ -177,6 +194,30 @@ describe("item stock adjust: idempotency (AC10, AB2 in sequence)", () => {
 
         expect(await adjustMovements(itemId)).toHaveLength(1);
         expect(await balanceOf(itemId, FG_WH)).toBe(5);
+    });
+
+    test("AC10: a replayed OUT answers the first movement when the balance is now 0", async () => {
+        const itemId = await freshItem("RM");
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 4 }]);
+        const request = input(itemId, { mode: "OUT", qty: 4 });
+        const first = await adjust("RM", request, actor);
+
+        const replay = await adjust("RM", request, actor);
+
+        expect(replay.data).toEqual({ ...first.data, replayed: true });
+        expect(await balanceOf(itemId, RM_WH)).toBe(0);
+        expect(await adjustMovements(itemId)).toHaveLength(1);
+    });
+
+    test("AC10: the same key on the other item type is refused with IDEMPOTENCY_CONFLICT", async () => {
+        const itemId = await freshItem("FG");
+        const request = input(itemId, { location_slug: FG_WH, qty: 5 });
+        await adjust("FG", request, actor);
+
+        await expect(adjust("RM", request, actor))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+
+        expect(await adjustMovements(itemId)).toHaveLength(1);
     });
 
     test("AC10: the key is scoped per actor; another actor's identical key posts its own movement", async () => {
@@ -265,6 +306,19 @@ describe("item stock adjust: tampered quantity (AB3)", () => {
 
         expect(await adjustMovements(fg)).toHaveLength(0);
         expect(await adjustMovements(rm)).toHaveLength(0);
+    });
+});
+
+describe("item stock adjust: quantity sign", () => {
+    test("a negative qty on IN is refused with STOCK_QTY_INVALID and does not post the negated delta", async () => {
+        const itemId = await freshItem("RM");
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 10 }]);
+
+        await expect(adjust("RM", input(itemId, { mode: "IN", qty: -5 }), actor))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_INVALID" });
+
+        expect(await balanceOf(itemId, RM_WH)).toBe(10);
+        expect(await adjustMovements(itemId)).toHaveLength(0);
     });
 });
 

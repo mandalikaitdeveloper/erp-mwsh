@@ -329,11 +329,13 @@ const WRITE_TX = { maxWait: 10_000, timeout: 30_000 };
 export async function adjust(itemType: ItemType, body: AdjustBody, actor: { id: string; email: string }): Promise<AdjustOutcome> {
     const key = body.idempotency_key.toLowerCase();
     const scope = adjustScope(actor.id);
-    const requestHash = adjustRequestHash(body);
+    const requestHash = adjustRequestHash(itemType, body);
     // The replay lookup runs before the month and balance checks (api.md → Behavior rules).
     const replay = await findAdjustReplay(prisma, scope, key, requestHash);
     if (replay) return replay;
 
+    // The sign comes from mode. A zero, negative, or non-finite qty would flip or void the posted delta.
+    if (!Number.isFinite(body.qty) || body.qty <= 0) throw new BadRequestError("Jumlah stok tidak valid", "STOCK_QTY_INVALID");
     const period = resolvePeriodMonth(body.period_month);
     assertAdjustPeriod(period);
 

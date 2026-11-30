@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ItemType } from "@prisma/client";
 import { currentPeriodMonth, periodMonthDiff } from "@erp/shared/lib/period-month";
 import {
     ITEM_STOCK_ADJUST_MAX_MONTHS_BACK,
@@ -24,8 +24,10 @@ export type AdjustReplayClient = Pick<Prisma.TransactionClient, "itemStockMoveme
 export const adjustScope = (actorId: string): string => `ITEM_STOCK_ADJUST:${actorId}`;
 
 // The payload that a key stands for. Two requests with one key and another payload are a conflict (BR9).
-export const adjustRequestHash = (body: AdjustBody): string =>
+// The item type is part of it: FG and RM share one idempotency scope (api.md → Behavior rules).
+export const adjustRequestHash = (itemType: ItemType, body: AdjustBody): string =>
     stockRequestHash({
+        item_type: itemType,
         item_id: body.item_id,
         location_slug: body.location_slug,
         period_month: body.period_month,
