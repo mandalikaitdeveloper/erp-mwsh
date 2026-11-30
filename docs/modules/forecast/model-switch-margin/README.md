@@ -1,6 +1,6 @@
 # Forecast Model Switch Margin
 
-Status: discovery (no plan yet)
+Status: designed (plan pending). Docs: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/` and `apps/api/src/lib/planning/forecast.engine.ts`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 Base path: `/api/app/forecast`
 Plans: none yet
@@ -160,8 +160,21 @@ QA scope: report needed: black box AC1–AC17, white box BR1–BR12.
 | AB1 | Settings without permission | A user without `forecast:settings` sends PUT `/forecast/settings` with a new margin | 403; the setting stays | S01 | planned | planned |
 | AB2 | Out-of-range margin | The client sends margin −1, above the maximum, or with more than 2 decimals | 422; the setting stays | S10 | planned | planned |
 | AB3 | History read without permission | A user without `forecast:rm:read` requests the model history of an RM | 403 | S01 | planned | planned |
-| AB4 | History of an unknown RM | A user requests the history of an RM slug that does not exist or is deleted | 404 `NOT_FOUND` | S09 | planned | planned |
+| AB4 | History of an unknown RM | A user requests the history of an RM slug that does not exist or is deleted | 404 `NOT_FOUND` | D11 | planned | planned |
 | AB5 | Parallel reruns | Two RM runs of the same period run at the same time | One decision row per RM and period; no duplicate | D14 | planned | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | `rm_forecast_model_decisions` rows are deleted only by cascade with their RM; a soft-deleted RM keeps them and its history read returns 404 | Audit rows of a run; `data.md` → Delete strategy |
+| D14 | One decision per RM and period by `@@unique([rm_id, year, month])`, written with an upsert inside the chunk transaction that holds the RM row lock | Parallel reruns give one row (AB5); `flow.md` |
+| H06 | Settings contract is additive (`auto_switch_margin` with default 2); the history snapshot field is optional for old rows. `ResponseForecastSettingSchema` is not `.strict()` (`packages/shared/src/forecast/settings/settings.schema.ts:54`) | Old clients and old snapshots still parse; `api.md` |
+| S01 | No new permission key: settings use `forecast:settings`, the history read uses `forecast:rm:read`, the run uses `forecast:rm:run` | Same owners as the neighbor endpoints (`rm-forecast.route.ts`, `/workorder/:rm_slug/history`) |
+| S10 | The server computes every decision value; the run request does not change | No client input can pick or explain a model |
+| D-1 | In the BR1 mode, a run with a manual model also scores MAPE over the 6-month window, and writes no decision | The MAPE column of Forecast RM then means one window in that mode; BR9 records Auto decisions only |
+| D-2 | The previous model is read from `rm_forecasts.model_used` of month M−1, not from the decisions table | It also covers manual runs and runs before this change (BR3); a rerun of M never changes the M−1 row |
+| D-3 | The model history read returns at most 36 periods, newest first, without paging | One decision per RM and month: 3 years fit one dialog (`ui.md` → List loading mode) |
 
 ## Coverage
 
@@ -202,6 +215,11 @@ QA scope: report needed: black box AC1–AC17, white box BR1–BR12.
 - ASSUMPTION: Decisions are kept without a time limit and are deleted only with their RM → the start bundle shows it.
 - ASSUMPTION: A setting change affects the next run only; stored forecasts are not recomputed (current Settings behavior) → the start bundle shows it.
 - ASSUMPTION: The Settings help text of the threshold changes from "Memprioritaskan model di bawah ambang" to a guard text for Forecast RM → the start bundle shows it.
+
+### Session 2026-11-30 (design)
+
+- Design default (no question asked): "Riwayat Model" is a direct row button in the AKSI column before "Reset Forecast", shown only while FG Forecast is inactive in Master RM (DS-G04: at most two row buttons) → the start bundle shows it.
+- Design default: D-1 (manual runs use the 6-month MAPE window in the BR1 mode) → the start bundle shows it.
 
 ## Ready
 
