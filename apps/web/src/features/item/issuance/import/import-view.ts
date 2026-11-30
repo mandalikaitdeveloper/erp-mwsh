@@ -4,7 +4,7 @@ import {
   type ResponseItemIssuanceImportPreviewRowDTO,
   type ResponseItemIssuanceImportStatusDTO,
 } from "@erp/shared/item/issuance/import/import.schema";
-import type { ItemIssuanceType } from "../issuance.service";
+import type { ItemIssuanceType } from "@/features/item/issuance/issuance.service";
 
 /** The "Hasil" text of a preview row (api.md → CSV and import format). */
 export const ISSUANCE_IMPORT_RESULT_LABEL: Record<ResponseItemIssuanceImportPreviewRowDTO["result"], string> = {
