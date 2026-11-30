@@ -209,6 +209,8 @@ Out of scope:
 - CODE review r1 (2026-11-30, s03-F1): S18 asks a `count()` check through the existing `assertReportSize` (400), not a cap + 1 read with 422. AB3 now follows S18 and reuses the primitive (DRY); the protection (no file above the cap) is unchanged. Cause: the design did not read the S18 rule row (lesson L355).
 - Live QA (2026-11-30, user): the one-column filter dialog looked poor. The dialog is wider (`sm:max-w-2xl`) and shows the filters in two columns once its body is 28rem wide (container query), so a narrow Orca pane also gets two columns. BR1 is unchanged.
 - Live QA (2026-11-30, user): "CSV Terpilih" and "Print PDF Terpilih" in "Aksi" beside the "CSV" and "Print PDF" buttons looked like the same action twice. Q → A: export in one place; the buttons follow the selection (user). Applied: BR4, AC10, AC12, ui.md, DS-B02.
+- Live QA (2026-11-30, user): the Sales Analytics "Channel" filter showed its chevron outside the box. Cause: `MultiSelectForm` (`apps/web/src/components/ui/form/multi.select.tsx:145`) places the icon `absolute` in a trigger without `relative`; an old bug of the shared primitive, fixed on this branch (no rule change).
+- Applied without a question: the export buttons carry an `sr-only` scope text, so the accessible name contains the visible label (WCAG 2.5.3).
 - Applied without a question: the issuance CSV keeps its import format (issuance BR11), so BR6 changes only the print; the selection menu of BR4 follows the Forecast selection labels (`report-actions.tsx:15-21`), with "Print PDF" as the user's term.
 
 ## Ready
