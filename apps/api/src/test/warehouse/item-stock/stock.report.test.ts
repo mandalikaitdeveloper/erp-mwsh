@@ -327,3 +327,20 @@ describe("report routes: authentication and permission (BR36, S01)", () => {
         });
     }
 });
+
+describe("S06: a report body over 16 MiB answers 413 before validation (api.md, Endpoints)", () => {
+    test("one Daftar and one Ringkasan report answer 413 PAYLOAD_TOO_LARGE and write no activity row", async () => {
+        const token = await tokenWith([FG_READ]);
+        const oversized = { query: { search: "x".repeat(17 * 1024 * 1024) } };
+        const count = () => prisma.loggingActivity.count({ where: { email: STAFF_EMAIL, description: { startsWith: "Laporan stok item" } } });
+        const before = await count();
+
+        const daftar = await post(DAFTAR_CSV, oversized, token);
+        const ringkasan = await post(RINGKASAN_PRINT, oversized, token);
+
+        expect(daftar.status).toBe(413);
+        expect(((await daftar.json()) as { code: string }).code).toBe("PAYLOAD_TOO_LARGE");
+        expect(ringkasan.status).toBe(413);
+        expect(await count()).toBe(before);
+    }, 180_000);
+});
