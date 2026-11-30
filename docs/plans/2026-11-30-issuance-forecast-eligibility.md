@@ -264,3 +264,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | contract | T4 | claude:claude-sonnet-5-5 (orca `ctx_ba71de2bb07c`) | b0c789a3a → 093f0e29b | `bun test src/forecast/rm src/auth` (RED, then GREEN); `packages/shared gate`; `check:parity`; turbo typecheck api+web | 0 (RED 1 by design) | gate 2087 pass; orchestrator rerun: 57 pass, 0 fail; tests assert values |
 | hand-off | T6 | claude:claude-opus-5-5 | 093f0e29b | contract SHA recorded | – | next BE (`issmode-be`), FE (`issmode-fe`) |
 | launch | T7 | opencode:9inf/deepseek-v4.1-flash-1017 (orca `ctx_bb7efd509395`) | 093f0e29b → – | worker-start | stopped (user switched be to claude:haiku; rate-limit retries) | 4 test files edited, uncommitted; patch saved, worktree restored clean |
+| smoke | O3 | claude:haiku (Claude Code 2.1.326, orca) | – | worker probe (`ctx_d5f4c2d10a6e`) | pass | commits 55e4da62d, 12c53e70a; bun 1.4.5, pg_isready 0, redis 6380 PONG; file gone |
