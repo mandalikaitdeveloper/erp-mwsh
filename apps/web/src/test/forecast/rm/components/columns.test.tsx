@@ -7,6 +7,7 @@ import { getPlanningColumns } from "@/features/forecast/rm/components/planning-c
 import { getForecastRmColumns } from "@/features/forecast/rm/components/columns";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { tabTo } from "../../keyboard";
 
 class ResizeObserverMock {
     observe() {}
@@ -398,18 +399,6 @@ const T1_SENTENCES = [
     "Kasus lain memakai aturan yang sudah ada.",
     "Bahan anchor juga menambah sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok.",
 ]
-const TABBABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]";
-/** Presses Tab (bounded) until `target` has focus; fails when `target` is not in the tab order (tabIndex -1). */
-async function tabTo(target: HTMLElement) {
-    const order = () => Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter((element) => element.tabIndex >= 0);
-    expect(order()).toContain(target);
-    for (let press = 0; press < 80 && document.activeElement !== target; press += 1) {
-        const stops = order();
-        const next = stops[(stops.indexOf(document.activeElement as HTMLElement) + 1) % stops.length];
-        await act(async () => { next.focus(); });
-    }
-    expect(document.activeElement).toBe(target);
-}
 
 test("AC13 T1: the Master RM Safety Stock hint is in the tab order and states the Model rule in full sentences", async () => {
     render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive /></QueryClientProvider>);

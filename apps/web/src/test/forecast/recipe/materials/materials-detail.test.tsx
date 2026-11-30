@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
 import { MaterialSummary } from "@/features/forecast/recipe/materials/components/material-summary";
 import { MaterialAllocations } from "@/features/forecast/recipe/materials/components/material-allocations";
+import { tabTo } from "../../keyboard";
 
 class ResizeObserverMock {
     observe() {}
@@ -11,19 +12,6 @@ class ResizeObserverMock {
     disconnect() {}
 }
 globalThis.ResizeObserver = ResizeObserverMock;
-
-const TABBABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]";
-/** Presses Tab (bounded) until `target` has focus; fails when `target` is not in the tab order (tabIndex -1). */
-async function tabTo(target: HTMLElement) {
-  const order = () => Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter((element) => element.tabIndex >= 0);
-  expect(order()).toContain(target);
-  for (let press = 0; press < 80 && document.activeElement !== target; press += 1) {
-      const stops = order();
-      const next = stops[(stops.indexOf(document.activeElement as HTMLElement) + 1) % stops.length];
-      await act(async () => { next.focus(); });
-  }
-  expect(document.activeElement).toBe(target);
-}
 
 const fixture: ResponseRecipeMaterialDTO = {
   material: { slug: "rm-a", barcode: "RM-A", name: "Material A", unit: "pcs" },

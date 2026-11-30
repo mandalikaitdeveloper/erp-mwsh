@@ -5,6 +5,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tan
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
+import { tabTo } from "../../keyboard";
 
 class ResizeObserverMock {
     observe() {}
@@ -484,18 +485,6 @@ const T2_SENTENCES = [
     "Kasus lain memakai aturan yang sudah ada.",
     "Bahan anchor juga menambah sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok.",
 ]
-const TABBABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]";
-/** Presses Tab (bounded) until `target` has focus; fails when `target` is not in the tab order (tabIndex -1). */
-async function tabTo(target: HTMLElement) {
-    const order = () => Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter((element) => element.tabIndex >= 0);
-    expect(order()).toContain(target);
-    for (let press = 0; press < 80 && document.activeElement !== target; press += 1) {
-        const stops = order();
-        const next = stops[(stops.indexOf(document.activeElement as HTMLElement) + 1) % stops.length];
-        await act(async () => { next.focus(); });
-    }
-    expect(document.activeElement).toBe(target);
-}
 
 async function expectSafetyHint(group?: string) {
     permission.adjust = true;
