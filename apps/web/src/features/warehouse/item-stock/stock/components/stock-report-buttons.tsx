@@ -1,6 +1,7 @@
 import { Can } from "@/components/auth/can";
 import { ReportButtons } from "@/components/ui/table/report-buttons";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import { printTableReportInHost } from "@/lib/utils/print-host";
 import { PERMISSIONS } from "@/shared/permissions";
 import type {
     RequestItemStockReportDTO,
@@ -18,6 +19,7 @@ function useDaftarReport(type: ItemStockType) {
     return useActionTableReport<RequestItemStockReportDTO, ResponseItemStockReportDTO>({
         csv: (body) => withReportRateLimitText(() => stockService.reportCsv(type, body)),
         report: (body) => withReportRateLimitText(() => stockService.report(type, body)),
+        print: printTableReportInHost,
         filename: `stok-item-${type}.csv`,
     });
 }
@@ -26,6 +28,7 @@ function useRingkasanReport(type: ItemStockType) {
     return useActionTableReport<RequestItemStockSummaryReportDTO, ResponseItemStockReportDTO>({
         csv: (body) => withReportRateLimitText(() => stockService.summaryReportCsv(type, body)),
         report: (body) => withReportRateLimitText(() => stockService.summaryReport(type, body)),
+        print: printTableReportInHost,
         filename: `ringkasan-stok-item-${type}.csv`,
     });
 }

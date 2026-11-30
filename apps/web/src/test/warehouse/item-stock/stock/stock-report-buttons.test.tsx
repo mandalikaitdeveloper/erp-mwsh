@@ -17,8 +17,17 @@ import {
 } from "@/features/warehouse/item-stock/stock/components/stock-report-buttons";
 import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stock/components/stock-state";
 import { ApiClientError } from "@/lib/api";
+import * as printHost from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
+
+// The report prints through the noopener host path, as the item and forecast reports do (FS03, L057). The spy
+// checks that entry point. jsdom has BroadcastChannel and randomUUID, so the real host path would open a host
+// tab; the spy hands the call to the popup stand-in below, which receives the HTML.
+vi.mock("@/lib/utils/print-host", async () => {
+    const { printTableReport } = await import("@/lib/utils/table-report");
+    return { printTableReportInHost: vi.fn(printTableReport) };
+});
 
 // The buttons run the real report hook. Only the service below it is faked, so the test reads the body the
 // screen sends, the popup the print writes, and the error text the toast holds (AC49–AC61).
@@ -166,6 +175,18 @@ describe("Daftar report buttons", () => {
         expect(html).toContain("<th>SKU</th><th>Nama</th>");
         expect(html).toContain("GOR-30");
         expect(html).toContain("Gorden &lt;Biru&gt;");
+    });
+
+    it("prints through the host print path, and the cells stay escaped (FS03)", async () => {
+        renderDaftar({ period_month: "2026-11" }, ["sku", "name"]);
+
+        fireEvent.click(screen.getByRole("button", { name: /^Print PDF/ }));
+
+        await waitFor(() => expect(printHost.printTableReportInHost).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(popup.document.write).toHaveBeenCalledTimes(1));
+        const html = String(popup.document.write.mock.calls[0]?.[0]);
+        expect(html).toContain("Gorden &lt;Biru&gt;");
+        expect(html).not.toContain("<Biru>");
     });
 
     it("shows the 400 text of an oversize report in an error toast (AC51)", async () => {
