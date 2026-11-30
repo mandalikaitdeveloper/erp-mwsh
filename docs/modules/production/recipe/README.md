@@ -7,7 +7,7 @@ Parent: [item module README](../../item/README.md) (BR1–BR27, Target T1–T7).
 Design: [ui.md](ui.md) (SA, 2026-11-30)
 Pattern: [item issuance README](../../item/issuance/README.md) (slice S1b: new data beside the old data, history by CSV)
 Purchase data: [item purchase README](../../item/purchase/README.md) (slice S2: the setting "Rencanakan Pembelian")
-Plans: none yet
+Plans: [S3a-1: docs/plans/2026-11-30-production-recipe.md](../../../plans/2026-11-30-production-recipe.md) (planned). S3a-2: none yet
 
 ## Purpose
 
