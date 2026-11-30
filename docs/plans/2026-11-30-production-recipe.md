@@ -320,3 +320,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review CODE branch r5 | – | codex:gpt-6-luna medium (Orca) | e936b2a54 | rejection check | APPROVED | `…-code-branch-r5.md` |
 | final verify 2 | – | orchestrator | e936b2a54 | check:bun; api build; api test parallel; test:migration; shared gate; web gate; test:ui; web build; parity --strict; check:security | 0 | api 9395 pass 0 fail; migration 0 fail; shared 2381; web logic 4722 (2 warn outside the branch); ui 3624; build ok; parity 0; security PASS (217 files); no dependency change |
 | QA report final evidence | T34 | claude:sonnet (Orca worker, QA) | 1cefcad13 | read-only greps | – | final verify numbers quoted; F1 rejection recorded; AC 79/79 automated, 29 live, 0 gap; BR 35/35; Result PASS, sign-off pending |
+| review QA final r2 | T35 | codex:gpt-6-luna medium (Orca, 5 slices) | 59ae12f6e, 3d35f7992 | prompt-review Team mode; 15 ACs sampled | APPROVED | full-scope run stopped without a verdict; slice A REVISE (AC4 API test accepted); B, D, E APPROVED; C confirmed the F1 rejection (`…-qa-final-r2.md`) |
+| be test AC4 | – | claude:haiku (Orca worker, be) | 3d35f7992 | RED (0 → 0.5: expected 422, got 200) → GREEN; recipe.save 19/19; gate 0 | 0 | test only |
+| review CODE branch r6 | – | codex:gpt-6-luna medium (Orca) | 3d35f7992 | delta (test only) | APPROVED | `…-code-branch-r6.md` |
+| QA report AC4 + r2 | T34 | claude:sonnet (Orca worker, QA) | f7717067a, a1c1004a4 | read-only greps | – | BB4 cites the API test; r2 APPROVED recorded |
+| final verify 3 | – | orchestrator | 3d35f7992 | bun run --cwd apps/api test (parallel) | 0 | 9396 pass, 0 fail; later commits change only docs/qa, docs/reviews, and the plan |
