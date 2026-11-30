@@ -67,7 +67,6 @@ const commonColumns = {
   UNIT: z.string().trim().min(1, "UNIT wajib diisi").max(100),
   STATUS: upperEnum(ITEM_STATUS, "ACTIVE"),
   OTHERS: importBool,
-  DESCRIPTION: csvText.pipe(z.string().max(2000)).optional().transform((value) => (value === "" ? undefined : value)),
 };
 
 // S2B purchase columns (BR1). Every one is optional: a blank cell gives no value, so a slice 1 file imports as before.
