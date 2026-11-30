@@ -22,7 +22,7 @@ Entry: unchanged. The FG item list needs `item:fg:read`; the RM item list needs 
 
 ## Screen design decisions (frontend-design, 2026-11-30)
 
-These decisions follow `docs/DESIGN.md` → Screen Patterns and the earlier item decisions. They come before the Elements tables (L326). Three of them are ERP decisions of the user that `docs/DESIGN.md` records in the same change.
+These decisions follow `docs/DESIGN.md` → Screen Patterns and the earlier item decisions. They come before the Elements tables (L326). Three of them are ERP decisions of the user that `docs/DESIGN.md` records in the same change: plan task T5 and note N2 ([plan](../../../plans/2026-11-30-item-ui-revisions.md)) write DS-G01, DS-F04, and DS-B02 before any `fe` task starts.
 
 | Screen | Decision | Rules |
 |---|---|---|
@@ -83,8 +83,9 @@ Trash view: unchanged (DS-B06). It shows no "CSV", "Print PDF", "Lainnya", or "A
 
 ```wireframe
 Catat Issuance Finish Goods                                            [x]
-Item *      [ FG-QA-001 — Parfum QA                                   ▾ ]
-Periode *   [ Okt 2026 ▾ ]
+Item        [ FG-QA-001 — Parfum QA                                   ▾ ]
+Periode     [ Okt 2026 ▾ ]
+(the form wrapper renders the required marks of Item and Periode, DS-O01)
 Qty per Channel
   ONLINE   Online                     [   12 ]  Terkunci
   OFFLINE  Offline                    [    3 ]

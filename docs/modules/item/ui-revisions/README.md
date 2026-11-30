@@ -150,7 +150,7 @@ Out of scope:
 |---|---|---|---|
 | AB1 | A user without the `import` key calls the template endpoint directly | 403; no SKU list | S01 |
 | AB2 | A request without a token calls the template endpoint | 401 | S01 |
-| AB3 | A template of a very large item list | The template obeys the export row cap (S18) and streams no more rows than the cap | S18 |
+| AB3 | A template of a very large item list | The endpoint reads at most `REPORT_MAX_ROWS` + 1 rows. Up to the cap it sends the file; above the cap it answers 422 and sends no file (S18) | S18 |
 | AB4 | An SKU cell that a spreadsheet reads as a formula | Not possible: an SKU cannot start with a formula character (`item.schema.ts:25-30`). The template still escapes cells as the issuance CSV does | OWASP CSV injection |
 | AB5 | A user without supplier read access shows the "Supplier" column and exports | The supplier cells stay hidden as today (purchase BR8) | purchase BR8 |
 | AB6 | A DESCRIPTION cell with a formula or 10,000 characters in an old import file | Ignored: the import does not read the column (BR7) | BR7 |
@@ -202,6 +202,7 @@ Out of scope:
 - Q: Item name column in the template? → A: SKU only (user). Applied: BR13.
 - Q: Scope of the browser validation fix? → A: Item forms only (user). Applied: BR10, Scope.
 - Revision 4 ("buat lengkap"): needs item recipe (BOM) data. Moved to slice S3a.
+- DESIGN+PLAN review r1 (2026-11-30): AB3 said "streams no more rows than the cap" next to a 422 in api.md. Clarified without a rule change: the endpoint reads at most cap + 1 rows and refuses above the cap (review w2-F1).
 - Applied without a question: the issuance CSV keeps its import format (issuance BR11), so BR6 changes only the print; the selection menu of BR4 follows the Forecast selection labels (`report-actions.tsx:15-21`), with "Print PDF" as the user's term.
 
 ## Ready
