@@ -3,6 +3,7 @@ import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-sa
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import { escapeLike } from "../../../../../lib/sql-like.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import type {
     QueryForecastRmDTO,
@@ -13,10 +14,11 @@ import type {
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import {
     buildForecastRmResponse,
+    buildSalesHistoryMap,
     type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
-import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
 import { fetchDirectIssuanceMap } from "./rm-forecast.issuance.shared.js";
+import { fetchBomEligibleRmIds, resolveRmUsageMap, rmUsageSourceOf, rmUsageTotal, type RmUsageSource } from "./rm-usage.shared.js";
 import {
     NO_RM_FORECAST_BUFFER,
     bufferedStoredFinal,
@@ -56,8 +58,6 @@ const DEFAULT_FORECAST_HORIZON = 4;
 
 const OPEN_PO_HISTORY_MONTHS = 24;
 
-// Escape LIKE wildcards so a search term matches literally (used with ESCAPE '\').
-const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 const OPEN_PO_HORIZON_MONTHS = 12;
 
 type OpenPoMonthlyRow = {
@@ -253,46 +253,22 @@ const fetchFgForecastActive = async (db: ForecastRmReadDb): Promise<boolean> => 
     return setting?.fg_forecast_active ?? true;
 };
 
-// Mixed page: Others RM read RM issuance, regular RM read FG issuance through the BOM.
-const fetchRmUsageSourceMap = async (
-    db: ForecastRmReadDb,
-    rmIds: string[],
-    periods: ForecastRmPeriod[],
-    directIssuanceRmIds: ReadonlySet<string>,
-): Promise<Map<string, number>> => {
-    const [issuanceMap, bomMap] = await Promise.all([
-        fetchDirectIssuanceMap(db, rmIds.filter((id) => directIssuanceRmIds.has(id)), periods),
-        fetchBomSalesMap(db, rmIds.filter((id) => !directIssuanceRmIds.has(id)), periods),
-    ]);
-    return new Map([...bomMap, ...issuanceMap]);
-};
-
-/** Latest calendar month that has any RM issuance; drives the Others default ordering. */
-const fetchLatestRmIssuancePeriod = async (
-    db: ForecastRmReadDb,
-): Promise<{ year: number; month: number } | null> => {
-    const rows = await db.$queryRaw<Array<{ year: number; month: number }>>(
-        Prisma.sql`SELECT year, month FROM rm_issuances ORDER BY year DESC, month DESC LIMIT 1`,
-    );
-    const row = rows[0];
-    return row ? { year: Number(row.year), month: Number(row.month) } : null;
-};
-
+// Safety average of the BR8 usage (BR9): the total of each window month, divided by the window length.
 const fetchRmAvgSales = async (
     db: ForecastRmReadDb,
     rmIds: string[],
     anchorYear: number,
     anchorMonth: number,
     months: number,
-    directIssuanceRmIds: ReadonlySet<string>,
+    usageSource: RmUsageSource,
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
     const periods = Array.from({ length: months }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
-    const sourceMap = await fetchRmUsageSourceMap(db, rmIds, periods, directIssuanceRmIds);
+    const usage = await resolveRmUsageMap(db, rmIds, periods, usageSource);
     const result = new Map<string, number>();
     for (const rmId of rmIds) {
         const total = periods.reduce(
-            (acc, p) => acc + (sourceMap.get(`${rmId}|${p.year}|${p.month}`) ?? 0),
+            (acc, p) => acc + rmUsageTotal(usage.get(`${rmId}|${p.year}|${p.month}`)),
             0,
         );
         result.set(rmId, total / months);
@@ -306,26 +282,15 @@ const fetchSalesHistory = async (
     startYear: number,
     startMonth: number,
     months: number,
-    directIssuanceRmIds: ReadonlySet<string>,
+    usageSource: RmUsageSource,
 ): Promise<Map<string, SalesHistory>> => {
     const periods: ForecastRmPeriod[] = Array.from(
         { length: months },
         (_, i) => shiftMonth(startYear, startMonth, -(months - i)),
     );
     if (rmIds.length === 0) return new Map();
-    const sourceMap = await fetchRmUsageSourceMap(db, rmIds, periods, directIssuanceRmIds);
-    const result = new Map<string, SalesHistory>();
-    for (const rmId of rmIds) {
-        result.set(
-            rmId,
-            periods.map((period) => ({
-                month: period.month,
-                year: period.year,
-                actual_sales: sourceMap.get(`${rmId}|${period.year}|${period.month}`) ?? 0,
-            })),
-        );
-    }
-    return result;
+    const usage = await resolveRmUsageMap(db, rmIds, periods, usageSource);
+    return buildSalesHistoryMap(rmIds, periods, usage);
 };
 
 export const getForecastRm = async (
@@ -370,12 +335,14 @@ export const getForecastRm = async (
     let rmIds: string[];
     let total: number;
 
+    // N8, BR11: the Others need_produce sort reads the stored RM need only while FG Forecast is inactive.
+    // While active, every Others sort goes through the planning scope (BOM demand, FG BOM need, one filter set).
+    const othersStoredNeed = useDirectIssuance && !fgForecastActive && query.sortBy === "need_produce";
     // BA10: while the buffer applies, the Others need_produce sort runs in SQL on the buffered value.
-    const bufferedOthersSort = useDirectIssuance && query.sortBy === "need_produce" && bufferContext.enabled;
-    if ((report || bufferedOthersSort) && useDirectIssuance) {
+    const bufferedOthersSort = othersStoredNeed && bufferContext.enabled;
+    if (othersStoredNeed && (report || bufferedOthersSort)) {
         const search = query.search ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')` : Prisma.empty;
-        const usesForecast = query.status !== undefined || query.sortBy === "need_produce";
-        const forecastJoin = usesForecast ? Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}` : Prisma.empty;
+        const forecastJoin = Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}`;
         const status = query.status ? Prisma.sql`AND f.status = ${query.status}::"ForecastStatus"` : Prisma.empty;
         const predicate = Prisma.sql`WHERE rm.deleted_at IS NULL AND rm.is_others = TRUE ${search} ${categorySql} ${status} ${selectedSql}`;
         const counts = await db.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total FROM raw_materials rm ${forecastJoin} ${predicate}`;
@@ -383,8 +350,6 @@ export const getForecastRm = async (
         validateCount(total);
         if (total === 0) return { items: [], total, page, take, query };
         const direction = query.sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
-        const latest = query.sortBy === "need_produce" ? null : await fetchLatestRmIssuancePeriod(db);
-        const issuanceJoin = latest ? Prisma.sql`LEFT JOIN (SELECT rm_id, SUM(qty) AS qty FROM rm_issuances WHERE year=${latest.year} AND month=${latest.month} GROUP BY rm_id) iss ON iss.rm_id=rm.id` : Prisma.empty;
         const buffered = bufferedNeedProduceSql({
             forecast: Prisma.sql`f`,
             rmId: Prisma.sql`rm.id`,
@@ -392,31 +357,9 @@ export const getForecastRm = async (
             buffer: bufferContext,
             stored: Prisma.sql`f.need_produce`,
         });
-        const order = query.sortBy === "need_produce" ? Prisma.sql`${buffered.expr} ${direction}, rm.id ASC` : latest ? Prisma.sql`COALESCE(iss.qty,0) DESC, rm.id ASC` : query.status || query.sortBy === "code" ? Prisma.sql`rm.barcode ${direction}, rm.id ASC` : Prisma.sql`rm.updated_at ${direction}, rm.id ASC`;
-        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM raw_materials rm ${forecastJoin} ${buffered.join} ${issuanceJoin} ${predicate} ORDER BY ${order} ${pagination}`;
+        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM raw_materials rm ${forecastJoin} ${buffered.join} ${predicate} ORDER BY ${buffered.expr} ${direction}, rm.id ASC ${pagination}`;
         rmIds = ids.map(row => row.id);
-    } else if (!useDirectIssuance) {
-        const scope = await fetchRmPlanningScope(db, {
-            search: query.search,
-            categorySlugs,
-            group: query.group,
-            visibility: query.visibility ?? "ALL",
-            status: query.status,
-            workOrderReview: query.work_order_review,
-            sortBy: query.sortBy,
-            sortOrder: query.sortOrder ?? "asc",
-            anchor: { month: anchorMonth, year: anchorYear },
-            activeMode: fgForecastActive,
-            buffer: bufferContext,
-            report,
-            skip,
-            take,
-        });
-        total = scope.total;
-        validateCount(total);
-        if (total === 0) return { items: [], total: 0, page, take, query };
-        rmIds = scope.rmIds;
-    } else if (query.sortBy === "need_produce") {
+    } else if (othersStoredNeed) {
         const forecastWhere: Prisma.RMForecastWhereInput = {
             year: anchorYear,
             month: anchorMonth,
@@ -437,77 +380,33 @@ export const getForecastRm = async (
         });
         rmIds = forecastPage.map((p) => p.rm_id);
     } else {
-        // Default ordering for Others: greatest latest-month RM issuance first,
-        // applied with or without a status filter. Status selects RMs that have
-        // an RM forecast row for the anchor; ordering stays issuance-based.
-        const latest = await fetchLatestRmIssuancePeriod(db);
-        if (latest) {
-            const isOthers = query.is_others ?? false;
-            const searchSql = query.search
-                ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')`
-                : Prisma.empty;
-            const statusJoin = query.status
-                ? Prisma.sql`JOIN rm_forecasts rmf ON rmf.rm_id = rm.id AND rmf.year = ${anchorYear} AND rmf.month = ${anchorMonth} AND rmf.status = ${query.status}::"ForecastStatus"`
-                : Prisma.empty;
-            const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
-                SELECT COUNT(*)::int AS total
-                FROM raw_materials rm
-                ${statusJoin}
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
-            `);
-            total = countRows[0]?.total ?? 0;
-            validateCount(total);
+        // The regular list, and the Others list outside the inactive need_produce sort (BR9, BR11, N8).
+        const scope = await fetchRmPlanningScope(db, {
+            search: query.search,
+            categorySlugs,
+            group: query.group,
+            visibility: query.visibility ?? "ALL",
+            status: query.status,
+            workOrderReview: query.work_order_review,
+            sortBy: query.sortBy,
+            sortOrder: query.sortOrder ?? "asc",
+            anchor: { month: anchorMonth, year: anchorYear },
+            activeMode: fgForecastActive,
+            buffer: bufferContext,
+            others: useDirectIssuance,
+            report,
+            skip,
+            take,
+        });
+        total = scope.total;
+        validateCount(total);
         if (total === 0) return { items: [], total: 0, page, take, query };
-            const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-                SELECT rm.id AS id
-                FROM raw_materials rm
-                ${statusJoin}
-                LEFT JOIN (
-                    SELECT rm_id, COALESCE(SUM(qty), 0) AS latest_qty
-                    FROM rm_issuances
-                    WHERE year = ${latest.year} AND month = ${latest.month}
-                    GROUP BY rm_id
-                ) iss ON iss.rm_id = rm.id
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
-                ORDER BY COALESCE(iss.latest_qty, 0) DESC, rm.id ASC
-                ${pagination}
-            `);
-            rmIds = pageRows.map((row) => row.id);
-        } else if (query.status) {
-            const forecastWhere: Prisma.RMForecastWhereInput = {
-                year: anchorYear,
-                month: anchorMonth,
-                status: query.status,
-                rm: rmWhere,
-            };
-            total = await db.rMForecast.count({ where: forecastWhere });
-            validateCount(total);
-        if (total === 0) return { items: [], total: 0, page, take, query };
-            const forecastPage = await db.rMForecast.findMany({
-                where: forecastWhere,
-                ...(report ? {} : { skip, take }),
-                orderBy: { rm: { barcode: query.sortOrder ?? "asc" } },
-                select: { rm_id: true },
-            });
-            rmIds = forecastPage.map((p) => p.rm_id);
-        } else {
-            total = await db.rawMaterial.count({ where: rmWhere });
-            validateCount(total);
-        if (total === 0) return { items: [], total: 0, page, take, query };
-            const rmPage = await db.rawMaterial.findMany({
-                where: rmWhere,
-                ...(report ? {} : { skip, take }),
-                orderBy: {
-                    [query.sortBy === "code" ? "barcode" : "updated_at"]:
-                        query.sortOrder ?? "asc",
-                },
-                select: { id: true },
-            });
-            rmIds = rmPage.map((p) => p.id);
-        }
+        rmIds = scope.rmIds;
     }
 
-    const outletSafetyStock = !useDirectIssuance ? await loadForecastOutletSafetyStock(db, anchorYear, anchorMonth) : new Map<string, number>();
+    // The planning overlay runs for every RM in active mode (FG_BOM). Inactive keeps the Others mapper (no overlay).
+    const planningOverlay = !useDirectIssuance || fgForecastActive;
+    const outletSafetyStock = planningOverlay ? await loadForecastOutletSafetyStock(db, anchorYear, anchorMonth) : new Map<string, number>();
     const orderedIds = rmIds;
     const items: ResponseForecastRmDTO[] = [];
     for (let offset = 0; offset < orderedIds.length; offset += 1000) {
@@ -525,8 +424,6 @@ export const getForecastRm = async (
         year: m.year,
         month: m.month,
     }));
-    const directIssuanceRmIds = new Set(orderedRms.filter((rm) => rm.is_others).map((rm) => rm.id));
-
     // Reports and exports show the months the screen shows (`sales_history_view`), else the months
     // of Forecast Settings; the screen gets the display window.
     const [safetyWindowMonths, salesHistoryMonths] = await Promise.all([
@@ -555,9 +452,9 @@ export const getForecastRm = async (
                 },
             }),
             loadOperationalRmStock(db, rmIds, anchorMonth, anchorYear),
-            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, directIssuanceRmIds),
+            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, rmUsageSourceOf(fgForecastActive)),
             fetchPreferredSupplierMap(db, rmIds),
-            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, directIssuanceRmIds),
+            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, rmUsageSourceOf(fgForecastActive)),
             db.rMWorkOrder.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear, ...GENERAL_WORK_ORDER_WHERE },
                 select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
@@ -597,9 +494,9 @@ export const getForecastRm = async (
         updated_by: row.updated_by, updated_at: row.updated_at,
     }]));
 
-    // Others consumers keep the engine mapper (no planning overlay). Regular RM gets the planning overlay.
+    // Inactive Others RM keep the engine mapper (no planning overlay). Every other RM gets the planning overlay.
     // The planning inputs load before the mapper: BA2 needs the anchor flag to skip the buffer.
-    const planning = !useDirectIssuance
+    const planning = planningOverlay
         ? await Promise.all([
               fetchPlanningOverrideMap(db, rmIds, readPeriods),
               fetchPlanningFinalizedKeys(db, rmIds, readPeriods),
@@ -655,9 +552,9 @@ export const getForecastRm = async (
             const response = batchItems[index];
             if (!response) return;
             const sourceEntry = planningSource.get(rm.id);
-            // BR7: the RM of a valid anchor group use the FG forecast path in both modes.
-            // Others RM have no BOM, so they always plan from their own RM forecast.
-            const mode = !rm.is_others && (fgForecastActive || sourceEntry?.anchor) ? "FG_BOM" : "RM_ENGINE";
+            // BR11: active mode plans every RM from FG_BOM. Inactive: the RM of a valid anchor group
+            // plans from FG_BOM (BR7), any other RM from its stored RM run.
+            const mode = fgForecastActive || (!rm.is_others && sourceEntry?.anchor) ? "FG_BOM" : "RM_ENGINE";
             const sourceMonthly =
                 mode === "FG_BOM"
                     ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)
@@ -717,11 +614,15 @@ export const getForecastRmDetail = async (
         fetchFgForecastActive(db),
     ]);
 
+    // BR11: an Others RM outside every BOM-eligible recipe is not in Forecast RM while active (404).
+    if (rm.is_others && fgForecastActive && !(await fetchBomEligibleRmIds(db, [rm_id])).has(rm_id)) {
+        throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+    }
     // Active mode projects from the FG BOM and does not require an RMForecast
     // row; nonactive keeps the existing "must be run first" behavior.
     // A group RM follows the FG path in both modes and needs no RM run (AC6b).
     const inValidGroup = fgForecastActive ? false : (await loadValidAnchorGroups(db, [rm_id])).length > 0;
-    const usesFgBom = !rm.is_others && (fgForecastActive || inValidGroup);
+    const usesFgBom = fgForecastActive || (!rm.is_others && inValidGroup);
     // BA2: an anchor group RM never gets the buffer (inValidGroup is false while FG Forecast is active, which BA1 covers).
     const bufferContext = inValidGroup && !rm.is_others
         ? NO_RM_FORECAST_BUFFER
@@ -744,8 +645,6 @@ export const getForecastRmDetail = async (
         year: m.year,
         month: m.month,
     }));
-    const directIssuanceRmIds = new Set(rm.is_others ? [rm_id] : []);
-
     const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, correction, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibility] =
         await Promise.all([
             db.rMForecast.findMany({
@@ -767,9 +666,9 @@ export const getForecastRmDetail = async (
                 },
             }),
             loadOperationalRmStock(db, [rm_id], month, year),
-            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, directIssuanceRmIds),
+            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, rmUsageSourceOf(fgForecastActive)),
             fetchPreferredSupplierMap(db, [rm_id]),
-            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, directIssuanceRmIds),
+            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, rmUsageSourceOf(fgForecastActive)),
             db.rMWorkOrder.findFirst({
                 where: { rm_id, month, year, ...GENERAL_WORK_ORDER_WHERE },
                 select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },

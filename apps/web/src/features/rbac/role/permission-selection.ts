@@ -22,6 +22,23 @@ export function permissionDiff(initial: ReadonlySet<string>, selected: ReadonlyS
     };
 }
 
+const RM_ISSUANCE_KEY_PREFIX = "inventory:rm-issuance:";
+
+/** BR4 (issuance mode): the keys of the scope "Inventory — RM Issuance". The editor hides that scope while FG Forecast is active. */
+export const isRmIssuanceKey = (key: string): boolean => key.startsWith(RM_ISSUANCE_KEY_PREFIX);
+
+/**
+ * BR4: the RM Issuance keys of `selected` become exactly the RM Issuance keys of `loaded` (the saved Role keys).
+ * Used while the scope is hidden, on a mode change, and for a copy: a source RM Issuance key never reaches the payload.
+ */
+export function pinRmIssuanceKeys(selected: ReadonlySet<string>, loaded: ReadonlySet<string>): Set<string> {
+    const next = new Set([...selected].filter((key) => !isRmIssuanceKey(key)));
+    loaded.forEach((key) => {
+        if (isRmIssuanceKey(key)) next.add(key);
+    });
+    return next;
+}
+
 /** "Salin dari Jabatan…": the selection becomes the source Role keys. The diff is against the saved set. */
 export function replacePermissionSelection(initial: ReadonlySet<string>, source: readonly string[]) {
     const selected = new Set(source);

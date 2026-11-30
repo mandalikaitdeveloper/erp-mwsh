@@ -12,6 +12,7 @@ import { DataTable } from "@/components/ui/table/data";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -46,6 +47,8 @@ export function RMList() {
         columnIds: query.visibleColumns === undefined ? [...RM_EXPORT_COLUMN_KEYS] : query.visibleColumns.split(",") });
 
     const { has } = usePermissions();
+    // BR14: with FG Forecast active the bulk "Others" action is hidden; the Others column stays.
+    const rmIssuanceEnabled = useRmIssuanceEnabled();
     const canWrite = has(PERMISSIONS.inventory.rmWrite);
     const canDelete = has(PERMISSIONS.inventory.rmDelete);
     const [createOpen, setCreateOpen] = useState(false);
@@ -101,7 +104,7 @@ export function RMList() {
             columnSettings={columnSettings}
             onClearSelection={selection.clearSelection}
             canManageData={canWrite}
-            othersAction={canWrite && hasSelected && (
+            othersAction={rmIssuanceEnabled && canWrite && hasSelected && (
                 <BulkOthersDialog
                     schema={RMBulkOthersFormSchema}
                     itemLabel="bahan baku"

@@ -35,6 +35,23 @@ describe("Forecast RM prodev_reservation (BR8, H06)", () => {
   });
 });
 
+describe("Forecast RM is_others (issuance-mode BR15, H06)", () => {
+  const field = ResponseForecastRmSchema.shape.is_others;
+
+  test("the field is optional, so old responses still parse", () => {
+    expect(field).toBeDefined();
+    expect(field.safeParse(undefined).success).toBe(true);
+  });
+
+  test("accepts a boolean, rejects null and a string", () => {
+    expect(field.parse(true)).toBe(true);
+    expect(field.parse(false)).toBe(false);
+    for (const bad of [null, "true", 1]) {
+      expect(field.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
 describe("Forecast RM note (rm-notes BR1, H06)", () => {
   const field = ResponseForecastRmSchema.shape.note;
   const note = { text: "Order maju", version: 1, updated_by: "a@b.c", updated_at: "2026-11-11T07:00:00.000Z" };
@@ -573,6 +590,29 @@ describe("Forecast RM category filter (rm-category-filter BR4, AC3)", () => {
     const tooMany = Array.from({ length: 51 }, (_, i) => `cat-${i}`).join(",");
     for (const value of [["botol"], "botol,botol", tooMany]) {
       expect(RequestForecastRmReportSchema.safeParse({ scope: "ALL", query: { category_slugs: value } }).success).toBe(false);
+    }
+  });
+});
+
+describe("Forecast RM sales history split (issuance-mode BR10, H06)", () => {
+  const item = ResponseForecastRmSchema.shape.sales_history.element;
+  const base = { month: 10, year: 2026, actual_sales: 120 };
+
+  test("an old item without rm_issuance and bom_usage still parses", () => {
+    expect(item.parse(base)).toEqual(base);
+  });
+
+  test("an item with both parts parses and keeps them", () => {
+    const parsed = item.parse({ ...base, rm_issuance: 80, bom_usage: 40 });
+    expect(parsed.rm_issuance).toBe(80);
+    expect(parsed.bom_usage).toBe(40);
+  });
+
+  test("each part is an optional number: a string or null is refused", () => {
+    expect(item.safeParse({ ...base, rm_issuance: undefined, bom_usage: undefined }).success).toBe(true);
+    for (const bad of ["5", null, Number.NaN]) {
+      expect(item.safeParse({ ...base, rm_issuance: bad }).success).toBe(false);
+      expect(item.safeParse({ ...base, bom_usage: bad }).success).toBe(false);
     }
   });
 });

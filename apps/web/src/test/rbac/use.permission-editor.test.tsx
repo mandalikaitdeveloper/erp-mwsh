@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { WAREHOUSE_ACCESS_REQUIRED_KEYS } from "@erp/shared/rbac/warehouse-access";
+import { createStore, Provider as JotaiProvider } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 
 const catalogMock = vi.fn();
 const detailMock = vi.fn();
@@ -525,5 +527,171 @@ describe("usePermissionEditor with satellite app items (sso-multi-app T14)", () 
         expect(result.current.selected).toEqual(new Set(["ecommerce:order:read", "ecommerce:old:read"]));
         expect(result.current.selected.has("ecommerce:legacy:read")).toBe(false);
         expect(result.current.copiedFrom?.id).toBe("r2");
+    });
+});
+
+describe("usePermissionEditor RM Issuance scope hidden (BR4, AC13, AC30)", () => {
+    const FG_READ = "inventory:fg-issuance:read";
+    const RM_READ = "inventory:rm-issuance:read";
+    const RM_WRITE = "inventory:rm-issuance:write";
+    const RM_LOCK = "inventory:rm-issuance:lock";
+    const CATALOG_KEYS = ["a", FG_READ, RM_READ, RM_WRITE, RM_LOCK];
+    // The target role was set up while FG Forecast was inactive: RM read and write, no FG read.
+    const TARGET_KEYS = ["a", RM_READ, RM_WRITE];
+    const SOURCE_KEYS = [FG_READ, RM_READ, RM_LOCK];
+    const AC30_KEYS = [FG_READ, RM_READ, RM_WRITE];
+    const sorted = (keys: Iterable<string>) => [...keys].sort();
+    const savedKeys = () => sorted((mutateMock.mock.calls[0]?.[0] as { body: { permissions: string[] } }).body.permissions);
+
+    const user = (enabled: boolean) => ({
+        id: "account-1",
+        email: "admin@example.com",
+        status: "ACTIVE" as const,
+        role: "admin",
+        permissions: [],
+        is_system: false,
+        profile: { first_name: "Admin", last_name: null, photo: null },
+        features: { rm_issuance_enabled: enabled },
+    });
+
+    async function ready(enabled: boolean) {
+        const store = createStore();
+        store.set(currentUserAtom, user(enabled));
+        const target = makeRole("r1", TARGET_KEYS);
+        catalogMock.mockReset().mockResolvedValue(CATALOG_KEYS.map((key) => ({ key, description: key, module: key.split(":")[0] })));
+        detailMock.mockReset().mockImplementation(async (id: string) => (id === "r1" ? target : makeRole(id, SOURCE_KEYS)));
+        mutateMock.mockReset();
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <JotaiProvider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></JotaiProvider>
+        );
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: target }), { wrapper });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        const setMode = (next: boolean) => act(() => { store.set(currentUserAtom, user(next)); });
+        return { result: hook.result, setMode };
+    }
+
+    test("Pilih semua with the scope hidden leaves the RM Issuance keys at the loaded keys in the diff and the payload", async () => {
+        const { result } = await ready(false);
+        act(() => result.current.toggleScope(CATALOG_KEYS));
+        expect(result.current.diff).toEqual({ added: [FG_READ], removed: [] });
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(["a", FG_READ, RM_READ, RM_WRITE]));
+    });
+
+    test("Kosongkan semua with the scope hidden keeps the loaded RM Issuance keys", async () => {
+        const { result } = await ready(false);
+        act(() => result.current.toggleScope(CATALOG_KEYS));
+        act(() => result.current.toggleScope(CATALOG_KEYS));
+        expect(result.current.diff).toEqual({ added: [], removed: ["a"] });
+        act(() => result.current.save());
+        expect(savedKeys()).toEqual(sorted([RM_READ, RM_WRITE]));
+    });
+
+    test("a bulk action, then the mode turns inactive before the save: the payload holds the loaded RM Issuance keys only", async () => {
+        const { result, setMode } = await ready(false);
+        act(() => result.current.toggleScope(CATALOG_KEYS));
+        setMode(true);
+        expect(result.current.diff.added).toEqual([FG_READ]);
+        expect(result.current.diff.removed).toEqual([]);
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(["a", FG_READ, RM_READ, RM_WRITE]));
+    });
+
+    test("after the scope shows again, an explicit removal of the write key is saved", async () => {
+        const { result, setMode } = await ready(false);
+        act(() => result.current.toggleScope(CATALOG_KEYS));
+        setMode(true);
+        act(() => result.current.toggleKey(RM_WRITE));
+        expect(result.current.diff.removed).toEqual([RM_WRITE]);
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(["a", FG_READ, RM_READ]));
+    });
+
+    test("each mode transition resets a pending RM Issuance change to the loaded keys", async () => {
+        const { result, setMode } = await ready(true);
+        act(() => result.current.toggleKey(RM_LOCK));
+        act(() => result.current.toggleKey(RM_WRITE));
+        expect(result.current.diff).toEqual({ added: [RM_LOCK], removed: [RM_WRITE] });
+        setMode(false);
+        expect(result.current.diff).toEqual({ added: [], removed: [] });
+        expect(sorted(result.current.selected)).toEqual(sorted(TARGET_KEYS));
+        setMode(true);
+        act(() => result.current.toggleKey(RM_LOCK));
+        setMode(false);
+        setMode(true);
+        expect(result.current.diff).toEqual({ added: [], removed: [] });
+        expect(sorted(result.current.selected)).toEqual(sorted(TARGET_KEYS));
+    });
+
+    test("with the scope shown a copy and a save follow the source keys (no regression)", async () => {
+        const { result } = await ready(true);
+        await act(async () => { await result.current.copyFrom("r2"); });
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(SOURCE_KEYS));
+    });
+
+    test("AC30 case 1: a copy and a save while the scope is hidden send one update with the three keys", async () => {
+        const { result } = await ready(false);
+        await act(async () => { await result.current.copyFrom("r2"); });
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(AC30_KEYS));
+        expect(savedKeys()).not.toContain(RM_LOCK);
+    });
+
+    test("AC30 case 2: a copy while hidden, the mode turns inactive, then the save sends one update with the three keys", async () => {
+        const { result, setMode } = await ready(false);
+        await act(async () => { await result.current.copyFrom("r2"); });
+        setMode(true);
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(AC30_KEYS));
+        expect(savedKeys()).not.toContain(RM_LOCK);
+    });
+
+    test("a copy started while hidden whose source answer is held until the scope shows again keeps the target RM Issuance keys", async () => {
+        const { result, setMode } = await ready(false);
+        let release: () => void = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        detailMock.mockImplementation(async (id: string) => {
+            if (id === "r2") await held;
+            return id === "r1" ? makeRole("r1", TARGET_KEYS) : makeRole(id, SOURCE_KEYS);
+        });
+        let copying: Promise<void> = Promise.resolve();
+        act(() => { copying = result.current.copyFrom("r2"); });
+        setMode(true);
+        await act(async () => { release(); await copying; });
+        expect(result.current.copiedFrom?.id).toBe("r2");
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(AC30_KEYS));
+    });
+
+    test("a copy started while the scope shows, whose mode turns active before the answer, keeps the target RM Issuance keys", async () => {
+        const { result, setMode } = await ready(true);
+        let release: () => void = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        detailMock.mockImplementation(async (id: string) => {
+            if (id === "r2") await held;
+            return id === "r1" ? makeRole("r1", TARGET_KEYS) : makeRole(id, SOURCE_KEYS);
+        });
+        let copying: Promise<void> = Promise.resolve();
+        act(() => { copying = result.current.copyFrom("r2"); });
+        setMode(false);
+        await act(async () => { release(); await copying; });
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(savedKeys()).toEqual(sorted(AC30_KEYS));
+    });
+
+    test("the auto-added list names no RM Issuance key while the scope is hidden", async () => {
+        const { result } = await ready(false);
+        act(() => result.current.toggleScope(CATALOG_KEYS));
+        expect(result.current.autoAdded.filter((key) => key.startsWith("inventory:rm-issuance:"))).toEqual([]);
     });
 });

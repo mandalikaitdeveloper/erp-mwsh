@@ -3,6 +3,7 @@ import { redisClient } from "../../../../../../config/redis.js";
 import { ParseCSV } from "../../../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../../lib/errors.js";
 import { assertIssuancePeriodClosed } from "../../internal/issuance-period.shared.js";
+import { assertRmIssuanceEnabledPlain, RM_ISSUANCE_DISABLED } from "../../internal/rm-issuance-mode.shared.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
 import {
@@ -20,6 +21,7 @@ const PREFIX = "rm:issuance:import";
 export const IMPORT_MAX_ROWS = 5000;
 
 export const preview = async (buffer: Buffer, ownerEmail: string): Promise<ResponseRMIssuanceImportPreviewDTO> => {
+    await assertRmIssuanceEnabledPlain(prisma);
     let rawRows: string[][];
     try {
         rawRows = ParseCSV(buffer);
@@ -58,7 +60,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
 
     const barcodes = [...new Set(parsedRows.map((row) => row.barcode).filter(Boolean))];
     const rawMaterials = await prisma.rawMaterial.findMany({
-        where: { barcode: { in: barcodes }, deleted_at: null, is_others: true },
+        where: { barcode: { in: barcodes }, deleted_at: null },
         select: { barcode: true },
     });
     const eligibleBarcodes = new Set(rawMaterials.map((rm) => rm.barcode));
@@ -108,6 +110,7 @@ export const execute = async (
     month: number,
     channelCode: string,
 ): Promise<ResponseEnqueueRMIssuanceImportDTO> => {
+    await assertRmIssuanceEnabledPlain(prisma);
     assertIssuancePeriodClosed(year, month);
     const lockKey = `${PREFIX}:lock:${importId}`;
     const locked = await redisClient.set(lockKey, "1", "EX", 1800, "NX");
@@ -166,7 +169,9 @@ export const getStatus = async (
         state,
         progress,
         ...(parsedResult?.success && { result: parsedResult.data }),
-        ...(state === "failed" && { failedReason: "IMPORT_FAILED" }),
+        ...(state === "failed" && {
+            failedReason: job.failedReason === RM_ISSUANCE_DISABLED ? RM_ISSUANCE_DISABLED : "IMPORT_FAILED",
+        }),
         ...(job.attemptsMade !== undefined && { attemptsMade: job.attemptsMade }),
     };
 };

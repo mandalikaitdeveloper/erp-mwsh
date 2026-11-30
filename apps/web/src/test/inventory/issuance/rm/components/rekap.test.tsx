@@ -21,6 +21,9 @@ vi.mock("@tanstack/react-router", () => ({
     ),
 }));
 
+// The rekap screen shows only while RM Issuance is enabled (BR4); the info page is tested in rm-issuance-disabled.test.tsx.
+vi.mock("@/features/auth/use.auth", () => ({ useRmIssuanceEnabled: () => true }));
+
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }),
 }));
@@ -62,7 +65,7 @@ describe("RMIssuanceRekap", () => {
 
     test("renders exactly one search input", () => {
         render(<RMIssuanceRekap />);
-        expect(screen.getAllByPlaceholderText("Cari nama produk...")).toHaveLength(1);
+        expect(screen.getAllByPlaceholderText("Cari nama atau barcode...")).toHaveLength(1);
     });
 
     test("renders the total count for pagination", () => {

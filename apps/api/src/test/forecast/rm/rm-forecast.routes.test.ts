@@ -1,6 +1,6 @@
 import { FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import { Prisma } from "@prisma/client";
-import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach } from "bun:test";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
@@ -16,6 +16,10 @@ import {
     ResponseForecastRmCountSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { z } from "zod";
+import { UnrecoverableError, Worker } from "bullmq";
+import { bullConnection, QUEUES } from "../../../config/queue.js";
+import { processForecastRmRunJob } from "../../../modules/application/forecast/rm/run/queue/run.worker.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
 import { redisClient } from "../../../config/redis.js";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -135,7 +139,10 @@ afterEach(async () => {
     await restoreRouteForecastSetting();
 });
 
+// T06: the settings singleton outlives this file. The file restores the row saved here after its tests.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
+    forecastSettingBefore = await snapshotForecastSetting();
     superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ROUTE_ACTOR_EMAIL });
     readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ROUTE_ACTOR_EMAIL });
@@ -144,6 +151,10 @@ beforeAll(async () => {
     finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     unfinalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:unfinalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     workOrderWriteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-write"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+});
+
+afterAll(async () => {
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
 });
 
 async function seedRmWithHistory(suffix: string) {
@@ -482,6 +493,73 @@ describe("POST /api/app/forecast/rm/run", () => {
         expect(enqueueParsed.success).toBe(true);
     });
 
+    // BE-SEC-05 (S02): the enqueue writes its own activity row, not only the worker row at completion.
+    test("202 writes one activity row for the enqueue (BE-SEC-05)", async () => {
+        const countEnqueueLogs = () => prisma.loggingActivity.count({ where: { description: { contains: "Forecast RM Run Enqueue" } } });
+        const before = await countEnqueueLogs();
+        const res = await app.request("/api/app/forecast/rm/run", {
+            method: "POST",
+            headers: json(runToken),
+            body: JSON.stringify({ start_month: 1, start_year: 2026, horizon: 1 }),
+        });
+        expect(res.status).toBe(202);
+        expect(await countEnqueueLogs()).toBe(before + 1);
+    });
+
+    // BR15, AC43: an Others RM is edited by hand only; a targeted run of it ends like a missing RM.
+    test("a targeted run of an Others RM ends failed and writes no row; its manual edit still succeeds (AC43, BR15)", async () => {
+        await useRmEngineMode();
+        const rm = await seedOthersRm("AC43");
+        const channel = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: `${CH_PREFIX}OTHAC43` } });
+        await prisma.rMIssuance.create({
+            data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month: 10, qty: 40, created_by: ROUTE_ACTOR_EMAIL },
+        });
+
+        const enqueueRes = await app.request("/api/app/forecast/rm/run", {
+            method: "POST",
+            headers: json(runToken),
+            body: JSON.stringify({ rm_slug: rm.slug, start_month: 11, start_year: 2026, horizon: 1 }),
+        });
+        expect(enqueueRes.status).toBe(202);
+        const { jobId } = (await enqueueRes.json()).data as { jobId: string };
+
+        // UnrecoverableError makes BullMQ fail the job at once, without the retry backoff.
+        const worker = new Worker(
+            QUEUES.RM_FORECAST_RUN,
+            async (job) => {
+                try {
+                    return await processForecastRmRunJob(job);
+                } catch (error) {
+                    throw new UnrecoverableError(error instanceof Error ? error.message : String(error));
+                }
+            },
+            { connection: bullConnection, concurrency: 1 },
+        );
+        await worker.waitUntilReady();
+        const job = await getForecastRmRunQueue().getJob(jobId);
+        for (let attempt = 0; attempt < 200 && (await job?.getState()) !== "failed"; attempt++) {
+            await Bun.sleep(25);
+        }
+        await worker.close();
+
+        const statusRes = await app.request(`/api/app/forecast/rm/run/${jobId}`, { headers: auth(runToken) });
+        expect(statusRes.status).toBe(200);
+        expect((await statusRes.json()).data.state).toBe("failed");
+        const failedJob = await getForecastRmRunQueue().getJob(jobId);
+        expect(failedJob?.failedReason).toContain("RM tidak ditemukan / tidak aktif");
+        expect(await prisma.rMForecast.count({ where: { rm_id: rm.id } })).toBe(0);
+
+        const edit = await app.request("/api/app/forecast/rm/manual-update", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 11, year: 2026, final_forecast: 250 }),
+        });
+        expect(edit.status).toBe(200);
+        const edited = await prisma.rMForecast.findFirst({ where: { rm_id: rm.id, month: 11, year: 2026 } });
+        expect(edited).toMatchObject({ status: "ADJUSTED" });
+        expect(Number(edited?.base_forecast)).toBe(250);
+    });
+
     test("422 when the run period passes year 2100 (FORECAST_PERIOD_RANGE_ERROR), like the FG run", async () => {
         const res = await app.request("/api/app/forecast/rm/run", {
             method: "POST",
@@ -625,14 +703,16 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         expect(row?.sales_history.at(-1)!.actual_sales).toBeCloseTo(424, 5);
     });
 
-    test("RM with no recipe linkage returns zero BOM sales and zero safety avg", async () => {
+    test("RM with no recipe linkage has zero BOM sales; its RM Issuance is the usage and the safety average (BR8, BR9)", async () => {
         await useRmEngineMode();
         const rm = await seedRmWithHistory("NORECIPE");
         const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.sales_history.at(-3)!.actual_sales).toBe(0);
-        expect(row?.recipe_safety_stock_avg).toBe(0);
+        // seedRmWithHistory: RM Issuance of 2025-m is 100 + m; 2025-10 is 110.
+        expect(row?.sales_history.at(-3)).toMatchObject({ actual_sales: 110, rm_issuance: 110, bom_usage: 0 });
+        // Window 2025-09..2025-12 = 109, 110, 111, 112.
+        expect(row?.recipe_safety_stock_avg).toBe(110.5);
     });
 
     test("recipe_safety_stock_avg is the BOM average over the default 4-month window, independent of the RM's own RMIssuance", async () => {
@@ -719,6 +799,8 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 
 describe("Forecast Others RM", () => {
     test("PR #159: lists Others in the main list and in the is_others=true view", async () => {
+        // BR11: an Others RM outside every recipe is listed only while FG Forecast is inactive.
+        await useRmEngineMode();
         const rm = await seedOthersRm("LIST");
         const regular = await app.request(
             "/api/app/forecast/rm?start_month=3&start_year=2026",
@@ -736,6 +818,8 @@ describe("Forecast Others RM", () => {
     });
 
     test("manual update creates and propagates twelve Others forecast rows", async () => {
+        // BE-SEC-04: an Others RM without a recipe is writable only while FG Forecast is inactive.
+        await useRmEngineMode();
         const rm = await seedOthersRm("EDIT");
         const res = await app.request("/api/app/forecast/rm/manual-update", {
             method: "PATCH",
@@ -751,6 +835,8 @@ describe("Forecast Others RM", () => {
     });
 
     test("saves safety percentage and computes Others safety stock from direct usage", async () => {
+        // Direct usage (RM Issuance) is the usage only while FG Forecast is inactive (BR8, BR11).
+        await useRmEngineMode();
         const rm = await seedOthersRm("SAFETY");
         const saved = await app.request("/api/app/forecast/rm/safety-percentage", {
             method: "PATCH",
@@ -771,6 +857,8 @@ describe("Forecast Others RM", () => {
     });
 
     test("exports Others rows as a UTF-8 BOM CSV", async () => {
+        // BR11: an Others RM outside every recipe is exported only while FG Forecast is inactive.
+        await useRmEngineMode();
         const rm = await seedOthersRm("EXPORT");
         const res = await app.request(
             `/api/app/forecast/rm/export?is_others=true&search=${encodeURIComponent(rm.name)}&start_month=3&start_year=2026`,
@@ -1264,5 +1352,37 @@ describe("RM category filter on the read routes (rm-category-filter BR4, AC3)", 
         expect((await post(reportBody(tooMany))).status).toBe(422);
         expect((await post(reportBody("botol,botol"))).status).toBe(422);
         expect((await post(reportBody("botol,kemasan"))).status).toBe(200);
+    });
+});
+
+describe("GET /api/app/forecast/rm/:rm_slug — FG Forecast mode (AC23, BR11)", () => {
+    test("404 for an Others RM outside every ACTIVE or FAVOURITE recipe while FG Forecast is active", async () => {
+        const rm = await seedOthersRm("GHOST");
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: rm.id,
+                month: 11,
+                year: 2026,
+                base_forecast: 40,
+                final_forecast: 40,
+                forecast_for: new Date(Date.UTC(2026, 10, 1)),
+                generated_in: new Date(Date.UTC(2026, 10, 1)),
+                is_actionable: true,
+                updated_by: ROUTE_ACTOR_EMAIL,
+            },
+        });
+        const previous = await snapshotForecastSetting();
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, fg_forecast_active: true },
+            update: { fg_forecast_active: true },
+        });
+
+        try {
+            const res = await app.request(`/api/app/forecast/rm/${rm.slug}?month=11&year=2026`, { headers: auth(readToken) });
+            expect(res.status).toBe(404);
+        } finally {
+            await restoreForecastSetting(previous);
+        }
     });
 });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { useMemo, useState } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
@@ -11,6 +11,14 @@ import { PermissionsDialog } from "@/features/rbac/role/components/permissions-d
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissionEditor } from "@/features/rbac/role/use.permission-editor";
 
+// The copy picker (cmdk) observes its list size.
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
+
 vi.mock("@/features/rbac/role/use.permission-editor", () => ({ usePermissionEditor: vi.fn() }));
 
 // The panel "Gudang" tests run the real editor hook on top of fake services (FQ03: mock the layer below).
@@ -18,11 +26,17 @@ const services = vi.hoisted(() => ({
     catalog: vi.fn(),
     detail: vi.fn(),
     updatePermissions: vi.fn(),
+    roleList: vi.fn(),
+    divisionTree: vi.fn(),
 }));
 vi.mock("@/features/rbac/permission/permission.service", () => ({ list: (...args: unknown[]) => services.catalog(...args) }));
+vi.mock("@/features/rbac/division/division.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/rbac/division/division.service")>()),
+    tree: (...args: unknown[]) => services.divisionTree(...args),
+}));
 vi.mock("@/features/rbac/role/role.service", () => ({
     detail: (...args: unknown[]) => services.detail(...args),
-    list: vi.fn().mockResolvedValue({ items: [], meta: { total: 0 } }),
+    list: (...args: unknown[]) => services.roleList(...args),
     updatePermissions: (...args: unknown[]) => services.updatePermissions(...args),
     create: vi.fn(),
     remove: vi.fn(),
@@ -96,25 +110,33 @@ const editorState = {
     warehouseChoice: { scope: "none", level: "view", slugs: [] } as { scope: string; level: string; slugs: string[] },
 };
 
-function renderDialog() {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const store = createStore();
-    store.set(currentUserAtom, {
+function viewerAccount(rmIssuanceEnabled: boolean) {
+    return {
         id: "account-1",
         email: "staff@example.com",
-        status: "ACTIVE",
+        status: "ACTIVE" as const,
         role: "operasional-staff",
         permissions: viewer.permissions,
         is_system: viewer.is_system,
         profile: { first_name: "Staff", last_name: null, photo: null },
-    });
-    return render(
+        features: { rm_issuance_enabled: rmIssuanceEnabled },
+    };
+}
+
+/** `rmIssuanceEnabled` is the `/api/auth/me` flag: false while FG Forecast is active (BR4). */
+function renderDialog({ rmIssuanceEnabled = false, targetRole = role }: { rmIssuanceEnabled?: boolean; targetRole?: ResponseRoleDTO } = {}) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const store = createStore();
+    store.set(currentUserAtom, viewerAccount(rmIssuanceEnabled));
+    const view = render(
         <JotaiProvider store={store}>
             <QueryClientProvider client={queryClient}>
-                <PermissionsDialog open onOpenChange={() => {}} role={role} />
+                <PermissionsDialog open onOpenChange={() => {}} role={targetRole} />
             </QueryClientProvider>
         </JotaiProvider>,
     );
+    const setMode = (next: boolean) => act(() => { store.set(currentUserAtom, viewerAccount(next)); });
+    return { ...view, store, setMode };
 }
 
 describe("PermissionsDialog", () => {
@@ -125,6 +147,8 @@ describe("PermissionsDialog", () => {
         editorState.warehouseChoice = { scope: "none", level: "view", slugs: [] };
         catalog = baseCatalog;
         services.updatePermissions.mockReset();
+        services.roleList.mockReset().mockResolvedValue({ items: [], meta: { total: 0 } });
+        services.divisionTree.mockReset().mockResolvedValue([]);
         viewer.permissions = [MANAGE, READ_ORDER];
         viewer.is_system = false;
         vi.mocked(usePermissionEditor).mockImplementation(({ onSaved }) => {
@@ -553,5 +577,165 @@ describe("PermissionsDialog", () => {
 
         expect(within(section).getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
         expect(within(section).getByText("Refund order").closest("label")?.textContent).toContain("Tidak bisa didelegasikan");
+    });
+
+    describe("RM Issuance scope while FG Forecast is active (BR4, AC13, AC30)", () => {
+        const FG_READ = "inventory:fg-issuance:read";
+        const RM_READ = "inventory:rm-issuance:read";
+        const RM_WRITE = "inventory:rm-issuance:write";
+        const RM_LOCK = "inventory:rm-issuance:lock";
+        const RM_SCOPE = "Inventory — RM Issuance";
+        const rmCatalog = [
+            ...baseCatalog,
+            { key: FG_READ, description: "Lihat pengeluaran FG", module: "inventory" },
+            { key: RM_READ, description: "Lihat data pengeluaran RM", module: "inventory" },
+            { key: RM_WRITE, description: "Tambah/edit pengeluaran RM", module: "inventory" },
+            { key: RM_LOCK, description: "Lock/unlock pengeluaran RM", module: "inventory" },
+        ];
+        const useRealEditor = async () => {
+            const real = await vi.importActual<typeof import("@/features/rbac/role/use.permission-editor")>("@/features/rbac/role/use.permission-editor");
+            vi.mocked(usePermissionEditor).mockImplementation(real.usePermissionEditor);
+        };
+        const saveButton = () => screen.getByRole("button", { name: "Simpan Hak Akses" });
+        // The bulk button of the toolbar; the scope panels carry buttons with the same name and `aria-pressed`.
+        const bulkButton = (name: string) => waitFor(() => {
+            const found = screen.getAllByRole("button", { name }).find((button) => !button.hasAttribute("aria-pressed"));
+            if (!found) throw new Error(`bulk button ${name} not found`);
+            return found;
+        });
+        const sentKeys = () => [...(services.updatePermissions.mock.calls[0]?.[1] as { permissions: string[] }).permissions].sort();
+        const setup = async (held: string[], options: { rmIssuanceEnabled?: boolean; targetRole?: ResponseRoleDTO } = {}) => {
+            await useRealEditor();
+            catalog = rmCatalog;
+            services.catalog.mockResolvedValue(rmCatalog);
+            services.detail.mockResolvedValue({ ...role, permissions: held });
+            services.updatePermissions.mockResolvedValue({ ...role, permissions: held });
+            viewer.permissions = [MANAGE, DIVISION_MANAGE, READ_ORDER, REFUND, FG_READ];
+            return renderDialog(options);
+        };
+
+        test("AC13: while hidden no RM Issuance key shows; after the mode turns inactive the key shows as granted", async () => {
+            const view = await setup([MANAGE, RM_WRITE]);
+
+            expect(await screen.findByRole("checkbox", { name: /Kelola jabatan/i })).toBeDefined();
+            expect(screen.queryByRole("region", { name: RM_SCOPE })).toBeNull();
+            expect(screen.queryByRole("checkbox", { name: /Tambah\/edit pengeluaran RM/ })).toBeNull();
+            expect(screen.queryByRole("button", { name: new RegExp(RM_SCOPE) })).toBeNull();
+
+            view.setMode(true);
+
+            const section = await screen.findByRole("region", { name: RM_SCOPE });
+            await waitFor(() => expect(within(section).getByRole("checkbox", { name: /Tambah\/edit pengeluaran RM/ }).getAttribute("data-state")).toBe("checked"));
+            expect(screen.getByRole("button", { name: new RegExp(RM_SCOPE) })).toBeDefined();
+        });
+
+        test("the search finds no RM Issuance key while the scope is hidden", async () => {
+            await setup([MANAGE, RM_WRITE]);
+            await screen.findByRole("checkbox", { name: /Kelola jabatan/i });
+            fireEvent.change(screen.getByRole("textbox", { name: "Cari permission" }), { target: { value: "pengeluaran RM" } });
+            expect(screen.queryByRole("checkbox", { name: /pengeluaran RM/ })).toBeNull();
+        });
+
+        test("the Pilih semua label and the count reflect the visible keys only", async () => {
+            // Five visible keys, all held; the Role also holds one hidden RM Issuance key.
+            const view = await setup([MANAGE, DIVISION_MANAGE, READ_ORDER, REFUND, FG_READ, RM_WRITE]);
+
+            expect(await bulkButton("Kosongkan semua")).toBeDefined();
+            expect(screen.getByText(/izin dipilih/).textContent).toBe("5 / 5 izin dipilih");
+
+            view.setMode(true);
+            expect(await bulkButton("Pilih semua")).toBeDefined();
+            expect(screen.getByText(/izin dipilih/).textContent).toBe("6 / 8 izin dipilih");
+        });
+
+        test("Pilih semua while hidden selects the visible keys and saves the loaded RM Issuance keys only", async () => {
+            await setup([MANAGE, DIVISION_MANAGE, RM_WRITE]);
+            fireEvent.click(await bulkButton("Pilih semua"));
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+
+            fireEvent.click(saveButton());
+
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            expect(sentKeys()).toEqual([FG_READ, DIVISION_MANAGE, MANAGE, READ_ORDER, REFUND, RM_WRITE].sort());
+        });
+
+        test("Kosongkan semua while hidden, then the mode turns inactive, then the save keeps the loaded RM Issuance keys", async () => {
+            const view = await setup([MANAGE, DIVISION_MANAGE, READ_ORDER, REFUND, FG_READ, RM_WRITE]);
+            fireEvent.click(await bulkButton("Kosongkan semua"));
+            view.setMode(true);
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+
+            // The editor shows the admin's own role: clearing Kelola jabatan asks for the lockout confirm first.
+            fireEvent.click(saveButton());
+            fireEvent.click(await screen.findByRole("button", { name: "Tetap Simpan" }));
+
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            expect(sentKeys()).toEqual([RM_WRITE]);
+        });
+
+        test("after the scope shows again an explicit removal of the write key is saved", async () => {
+            const view = await setup([MANAGE, RM_WRITE]);
+            await screen.findByRole("checkbox", { name: /Kelola jabatan/i });
+            view.setMode(true);
+            const section = await screen.findByRole("region", { name: RM_SCOPE });
+            fireEvent.click(within(section).getByRole("checkbox", { name: /Tambah\/edit pengeluaran RM/ }));
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+
+            fireEvent.click(saveButton());
+
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            expect(sentKeys()).toEqual([MANAGE]);
+        });
+
+        describe("AC30: a copy into a target that holds RM Issuance read and write", () => {
+            const SOURCE_ID = "00000000-0000-4000-8000-000000000010";
+            const DIVISION_ID = role.division.id;
+            const sourceRole: ResponseRoleDTO = {
+                ...role,
+                id: SOURCE_ID,
+                slug: "gudang-source",
+                name: "Gudang · Sumber",
+                permissions: [FG_READ, RM_READ, RM_LOCK],
+            };
+            const target: ResponseRoleDTO = { ...role, permissions: [RM_READ, RM_WRITE] };
+            const open = async () => {
+                services.roleList.mockResolvedValue({ items: [sourceRole], meta: { total: 1 } });
+                services.divisionTree.mockResolvedValue([{ id: DIVISION_ID, name: "Operasional", slug: "operasional", parent_id: null, roles: [], children: [] }]);
+                const view = await setup(target.permissions, { targetRole: target });
+                services.detail.mockImplementation(async (id: string) => (id === SOURCE_ID ? sourceRole : target));
+                await screen.findByRole("checkbox", { name: /Kelola jabatan/i });
+                return view;
+            };
+            const copy = async () => {
+                const trigger = await screen.findByRole("button", { name: /Salin dari Jabatan/ });
+                await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+                fireEvent.click(trigger);
+                fireEvent.click(await screen.findByRole("option", { name: /Gudang · Sumber/ }));
+                await screen.findByText(/Pilihan izin diganti dengan hak akses/);
+            };
+
+            test("case 1: copy and save while hidden send one update with the three keys", async () => {
+                await open();
+                await copy();
+                await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+
+                fireEvent.click(saveButton());
+
+                await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+                expect(sentKeys()).toEqual([FG_READ, RM_READ, RM_WRITE].sort());
+            });
+
+            test("case 2: copy while hidden, the mode turns inactive, then the save sends one update with the three keys", async () => {
+                const view = await open();
+                await copy();
+                view.setMode(true);
+                await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+
+                fireEvent.click(saveButton());
+
+                await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+                expect(sentKeys()).toEqual([FG_READ, RM_READ, RM_WRITE].sort());
+            });
+        });
     });
 });

@@ -46,6 +46,7 @@ import {
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { RequestRmWorkOrderSaveDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { assertWorkOrderPeriodOpen, mapWorkOrder } from "./internal/rm-work-order.shared.js";
+import { assertRmWritable } from "./internal/rm-write-eligibility.shared.js";
 import { WRITER_GATE, assertWorkOrderUnits, lockUnitsOfRmPeriod } from "../internal/sign-off/recommendation-gate.shared.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./internal/rm-work-order-source.shared.js";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
@@ -223,14 +224,16 @@ export const setPlanningVisibility = async (
 type WorkOrderSaveInput = RequestRmWorkOrderSaveDTO;
 
 const lockActiveWorkOrderRm = async (tx: Prisma.TransactionClient, rmSlug: string): Promise<{ id: string }> => {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id FROM "raw_materials"
+    const rows = await tx.$queryRaw<Array<{ id: string; is_others: boolean }>>(Prisma.sql`
+        SELECT id, is_others FROM "raw_materials"
         WHERE slug = ${rmSlug} AND deleted_at IS NULL
         FOR UPDATE
     `);
     const rm = rows[0];
     if (!rm) throw new NotFoundError("RM tidak ditemukan");
-    return rm;
+    // BE-SEC-04: an excluded Others RM answers the same 404 as the detail read.
+    await assertRmWritable(tx, [rm]);
+    return { id: rm.id };
 };
 
 

@@ -11,10 +11,12 @@ import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-cate
 import { RMSupplierTable } from "../rm-supplier-table";
 import type { SupplierOption } from "../supplier-picker";
 import { Can } from "@/components/auth/can";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = true }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[]; canEditForecast?: boolean }) {
     const form = useFormContext<RMFormValues>();
+    const rmIssuanceEnabled = useRmIssuanceEnabled();
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
@@ -74,13 +76,16 @@ export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = tr
                     />
                 </Field></Can>}
                 </div>
-                <div className="flex items-start gap-2 rounded-md bg-muted/50 p-3">
-                    <Checkbox id={`${idPrefix}-others`} checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />
-                    <div className="space-y-1">
-                        <label htmlFor={`${idPrefix}-others`} className="text-xs font-bold text-muted-foreground cursor-pointer">Others — dapat digunakan untuk RM Issuance</label>
-                        {form.formState.errors.is_others?.message && <p className="text-xs text-destructive">{form.formState.errors.is_others.message}</p>}
+                {/* BR14: with FG Forecast active the checkbox is hidden; the form value stays as loaded and is sent unchanged. */}
+                {rmIssuanceEnabled && (
+                    <div className="flex items-start gap-2 rounded-md bg-muted/50 p-3">
+                        <Checkbox id={`${idPrefix}-others`} checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />
+                        <div className="space-y-1">
+                            <label htmlFor={`${idPrefix}-others`} className="text-xs font-bold text-muted-foreground cursor-pointer">Others — tanpa resep; pemakaian dari RM Issuance</label>
+                            {form.formState.errors.is_others?.message && <p className="text-xs text-destructive">{form.formState.errors.is_others.message}</p>}
+                        </div>
                     </div>
-                </div>
+                )}
             </section>
         </>
     );

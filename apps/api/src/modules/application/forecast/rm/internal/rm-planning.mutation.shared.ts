@@ -14,6 +14,7 @@ import type {
     ResponseForecastRmMutationDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmPlanningMutationDb } from "./rm-forecast.db.shared.js";
+import { assertRmWritable } from "./rm-write-eligibility.shared.js";
 
 export type PlanningHorizonRequest = Required<
     Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">
@@ -28,11 +29,12 @@ export type PlanningVisibilityRequest = Required<
     Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">
 >;
 
-type LockedRmRow = { id: string };
+type LockedRmRow = { id: string; is_others: boolean };
 
 /**
  * Lock the selected RMs (regular and Others) in deterministic id order. Missing
  * or deleted RMs fail the whole request — no partial write reaches the DB.
+ * BE-SEC-04: an excluded Others RM fails the whole request too, while FG Forecast is active.
  */
 const lockPlanningRms = async (
     tx: Prisma.TransactionClient,
@@ -40,7 +42,7 @@ const lockPlanningRms = async (
 ): Promise<string[]> => {
     const unique = [...new Set(slugs)];
     const rows = await tx.$queryRaw<LockedRmRow[]>(Prisma.sql`
-        SELECT id FROM raw_materials
+        SELECT id, is_others FROM raw_materials
         WHERE slug IN (${Prisma.join(unique)}) AND deleted_at IS NULL
         ORDER BY id
         FOR UPDATE
@@ -48,6 +50,7 @@ const lockPlanningRms = async (
     if (rows.length !== unique.length) {
         throw new NotFoundError("Satu atau lebih RM tidak ditemukan / sudah dihapus");
     }
+    await assertRmWritable(tx, rows);
     return rows.map((row) => row.id);
 };
 

@@ -10,6 +10,7 @@ import {
     setPlanningVisibility,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.mutation.shared.js";
 import { finalizeForecastRmPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
+import { restoreForecastSetting, snapshotForecastSetting } from "./forecast-setting.snapshot.js";
 
 const ACTOR = "rm-planning-mutation@test.local";
 const RM_PREFIX = "RMMT-";
@@ -70,12 +71,24 @@ describe("setPlanningHorizon", () => {
     });
 
     test("PR #159: accepts an Others RM horizon and never creates a Work Order", async () => {
-        const others = await createRm("H-OTHERS", { isOthers: true });
-        const result = await setPlanningHorizon(prisma, { rm_slugs: [others.slug], total_need_horizon: 4 }, ACTOR);
-        expect(result.count).toBe(1);
-        const param = await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { rm_id: others.id } });
-        expect(param.total_need_horizon).toBe(4);
-        expect(await prisma.rMWorkOrder.count({ where: { rm_id: others.id } })).toBe(0);
+        // BE-SEC-04: an Others RM outside every recipe is accepted only while FG Forecast is inactive.
+        // The settings singleton is saved before and restored after this test.
+        const settingBefore = await snapshotForecastSetting();
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, fg_forecast_active: false },
+            update: { fg_forecast_active: false },
+        });
+        try {
+            const others = await createRm("H-OTHERS", { isOthers: true });
+            const result = await setPlanningHorizon(prisma, { rm_slugs: [others.slug], total_need_horizon: 4 }, ACTOR);
+            expect(result.count).toBe(1);
+            const param = await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { rm_id: others.id } });
+            expect(param.total_need_horizon).toBe(4);
+            expect(await prisma.rMWorkOrder.count({ where: { rm_id: others.id } })).toBe(0);
+        } finally {
+            await restoreForecastSetting(settingBefore);
+        }
     });
 });
 
