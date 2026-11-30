@@ -217,6 +217,46 @@ describe("me", () => {
     });
 });
 
+// ── me: rm_issuance_enabled (BR5) ─────────────────────────────────────
+async function setFgForecastActive(active: boolean) {
+    await prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, fg_forecast_active: active },
+        update: { fg_forecast_active: active },
+    });
+}
+
+describe("me and rm_issuance_enabled (BR5)", () => {
+    test("true when FG Forecast is inactive", async () => {
+        const acc = await createAccount("me-bR5-inactive@example.com");
+        await setFgForecastActive(false);
+        try {
+            const result = await me(acc.id);
+            expect(result.account.features?.rm_issuance_enabled).toBe(true);
+        } finally {
+            await setFgForecastActive(true);
+        }
+    });
+
+    test("false when FG Forecast is active", async () => {
+        const acc = await createAccount("me-bR5-active@example.com");
+        await setFgForecastActive(true);
+        const result = await me(acc.id);
+        expect(result.account.features?.rm_issuance_enabled).toBe(false);
+    });
+
+    test("false when no settings row exists", async () => {
+        const acc = await createAccount("me-bR5-norow@example.com");
+        await prisma.forecastSetting.deleteMany();
+        try {
+            const result = await me(acc.id);
+            expect(result.account.features?.rm_issuance_enabled).toBe(false);
+        } finally {
+            await prisma.forecastSetting.create({ data: {} });
+        }
+    });
+});
+
 // ── Role claims (#109) ────────────────────────────────────────────────
 describe("Role claims", () => {
     test("a staff login keeps the session shape and carries non-system claims", async () => {

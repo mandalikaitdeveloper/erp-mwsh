@@ -320,3 +320,51 @@ describe("deleteRole", () => {
         expect(await prisma.role.findUnique({ where: { id: free.roleId } })).toBeNull();
     });
 });
+
+// BR4 (server part) and plan N5: while FG Forecast is active, RM Issuance is off. The save keeps the stored
+// `inventory:rm-issuance:*` keys and ignores submitted ones. While FG Forecast is inactive, the submitted set is saved.
+describe("updateRolePermissions and RM Issuance keys (BR4)", () => {
+    const RM_READ = "inventory:rm-issuance:read";
+    const RM_WRITE = "inventory:rm-issuance:write";
+    const RM_LOCK = "inventory:rm-issuance:lock";
+
+    const storedKeys = async (roleId: string): Promise<string[]> =>
+        (await prisma.role.findUniqueOrThrow({ where: { id: roleId }, select: { permissions: true } })).permissions.sort();
+
+    beforeEach(async () => {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, fg_forecast_active: true },
+            update: { fg_forecast_active: true },
+        });
+    });
+
+    test("while FG Forecast is active, the save keeps stored RM Issuance keys and drops submitted ones", async () => {
+        const role = await createRoleFixture(PREFIX, "rm-active", { permissions: [RM_READ, RM_LOCK] });
+
+        const saved = await updateRolePermissions(role.roleId, ["supplier:read", RM_WRITE], TEST_SUPERADMIN_ID);
+
+        expect([...saved.permissions].sort()).toEqual([RM_LOCK, RM_READ, "supplier:read"]);
+        expect(await storedKeys(role.roleId)).toEqual([RM_LOCK, RM_READ, "supplier:read"]);
+    });
+
+    test("while FG Forecast is inactive, the save stores the submitted RM Issuance keys as sent", async () => {
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
+        const role = await createRoleFixture(PREFIX, "rm-inactive", { permissions: [RM_READ, RM_LOCK] });
+
+        await updateRolePermissions(role.roleId, ["supplier:read", RM_WRITE], TEST_SUPERADMIN_ID);
+
+        expect(await storedKeys(role.roleId)).toEqual([RM_WRITE, "supplier:read"]);
+    });
+
+    test("a missing settings row counts as active: the stored RM Issuance keys stay", async () => {
+        const role = await createRoleFixture(PREFIX, "rm-norow", { permissions: [RM_READ] });
+        await prisma.forecastSetting.deleteMany();
+        try {
+            await updateRolePermissions(role.roleId, ["supplier:read"], TEST_SUPERADMIN_ID);
+            expect(await storedKeys(role.roleId)).toEqual([RM_READ, "supplier:read"]);
+        } finally {
+            await prisma.forecastSetting.create({ data: {} });
+        }
+    });
+});
