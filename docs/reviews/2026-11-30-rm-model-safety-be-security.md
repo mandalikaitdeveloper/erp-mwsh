@@ -2,7 +2,9 @@ Skill: backend-security-review
 Scope: apps/api (shared Forecast and Prodev BOM arithmetic `apps/api/src/lib/planning/recipe-bom.utils.ts`, forecast BOM projection `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`; Forecast RM list and detail read `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`; tests and the golden set under `apps/api/src/test/`) and packages/shared (comment only: `packages/shared/src/forecast/recipe/recipe.schema.ts:58-61`). Track fork `cc963c0da`, reviewed range `cc963c0da..fe62ac6fc`. Scan base `248b98294`.
 Findings: SEC-1 (Low, S22, API4, A10): a recipe line with a large quantity makes every Forecast RM read that holds its RM answer an unattributed 400 (`rm-forecast.read.shared.ts:680`, `:854`). Disposition: accepted as a recorded risk by BR11 (user decision Q15, AB5); no code change in this track. No High or Medium finding.
 Remediation: none needed in this track. SEC-1 is a recorded risk. Its optional follow-up is a separate change and needs a user decision.
-Re-review: `security-quality: PASS (46 changed files, 1 security scope(s))` (exit 0). Codex scanned the numeric fix (`0ecfacd9c`) and test fixes (`fe62ac6fc`) together, at `fe62ac6fc` and again at `42097aa73`. Integration reproduced both results with `bun run check:security -- --base 248b98294 --head <commit>`. The scan found 0 findings and 0 evidence errors.
+Re-review: Integration (Codex) ran `bun run check:security -- --base 248b98294 --head bf9108088`: `security-quality: PASS (72 changed files, 2 security scope(s))`, exit 0. The base matches the freshly fetched `origin/main`.
+
+Track re-review: `security-quality: PASS (46 changed files, 1 security scope(s))` (exit 0). Codex scanned the numeric fix (`0ecfacd9c`) and test fixes (`fe62ac6fc`) together, at `fe62ac6fc` and again at `42097aa73`. Integration reproduced both results with `bun run check:security -- --base 248b98294 --head <commit>`. The scan found 0 findings and 0 evidence errors.
 Status: PASS
 
 # Security Review — rm-model-safety, backend track (T10 checkpoint)
