@@ -7,7 +7,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-export type ItemRowTarget = Pick<ResponseItemDTO, "id" | "sku" | "name">;
+/** The row fields of a row action. The Hapus confirm reads the recipe line count and the version (BR36). */
+export type ItemRowTarget = Pick<ResponseItemDTO, "id" | "sku" | "name" | "version" | "recipe_line_count">;
 
 export interface ItemRowActionsProps {
   row: ResponseItemDTO;

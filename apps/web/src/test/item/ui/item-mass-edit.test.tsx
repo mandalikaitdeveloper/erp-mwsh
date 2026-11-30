@@ -412,4 +412,26 @@ describe("FG bulk Rencanakan Pembelian (BR10, AC18, AC19)", () => {
     expect((await within(dialog).findByRole("alert")).textContent).toBe(REFUSED_TEXT);
     expect(screen.getByRole("dialog", { name: "Rencanakan Pembelian" })).toBeTruthy();
   });
+
+  it("keeps the panel open and names the blocking SKU and its recipes for a refused batch by recipe (BR30, AC58)", async () => {
+    setRows([{ ...ROW_ACTIVE, plan_purchase: true }, { ...ROW_DISCONTINUE, plan_purchase: true }]);
+    vi.mocked(planPurchase.bulkPlanPurchase.mutateAsync).mockRejectedValueOnce(new ApiClientError(409, "Conflict", {
+      success: false,
+      code: "COMPONENT_USED_IN_RECIPE",
+      message: "Dipakai di resep.",
+      details: { used_in: [{ sku: "KEM-GIF", recipes: ["GS15-B", "GS15-B5", "GS15-P"], recipes_total: 5 }] },
+    }));
+    render(<ItemListPage type="fg" />);
+    selectRows(2);
+
+    await chooseSelectionAction("Rencanakan Pembelian");
+    const dialog = await screen.findByRole("dialog", { name: "Rencanakan Pembelian" });
+    await chooseOption(dialog, "Rencanakan Pembelian", "Tidak");
+    fireEvent.click(simpanOf(dialog));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "Rencanakan Pembelian tidak bisa dimatikan. KEM-GIF dipakai di resep GS15-B, GS15-B5, GS15-P, dan 2 lainnya. Keluarkan bahan itu dari resep dulu.",
+    );
+    expect(screen.getByRole("dialog", { name: "Rencanakan Pembelian" })).toBeTruthy();
+  });
 });

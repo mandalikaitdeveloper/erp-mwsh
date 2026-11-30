@@ -618,6 +618,28 @@ describe("AC20a stale version (BR5)", () => {
   });
 });
 
+describe("refused Rencanakan Pembelian by a recipe in the FG Builder (BR30, AC56)", () => {
+  it("keeps the panel open and shows an Alert at its top that names the component's recipes", async () => {
+    state.update.mockRejectedValueOnce(new ApiClientError(409, "Dipakai di resep.", {
+      success: false,
+      code: "COMPONENT_USED_IN_RECIPE",
+      message: "Dipakai di resep.",
+      details: { used_in: [{ sku: "KEM-GIF", recipes: ["GS15-B", "GS15-B5", "GS15-P"], recipes_total: 5 }] },
+    }));
+    renderEdit();
+
+    await screen.findByText("GOR-30");
+    await goNext("Detail");
+    await goTinjau();
+    save();
+
+    expect(await screen.findByText(
+      "Rencanakan Pembelian tidak bisa dimatikan. KEM-GIF dipakai di resep GS15-B, GS15-B5, GS15-P, dan 2 lainnya. Keluarkan bahan itu dari resep dulu.",
+    )).toBeTruthy();
+    expect(state.navigate).not.toHaveBeenCalled();
+  });
+});
+
 describe("edit version (D12, F-1)", () => {
   it("sends the version the editor loaded, not a newer one from a refetch, and shows the stale message", async () => {
     state.update.mockRejectedValueOnce(

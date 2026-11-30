@@ -24,6 +24,7 @@ import {
 import type { ItemListState, ItemReportQuery } from "./item-list-state";
 import { ItemEmptyState, type ItemEmptyKind } from "./item-empty-state";
 import { ItemMassEditSheet, sharedItemValue, type MassEditChange, type MassEditTarget } from "./item-mass-edit-sheet";
+import { ItemTrashConfirm, type TrashRecipeNote } from "./item-trash-confirm";
 import { ItemFilterRow } from "./item-filter-row";
 import type { ItemReportColumnKey } from "./item-report-columns";
 import { fgPrintKeys, itemCsvKeys, rmPrintKeys } from "./item-report-keys";
@@ -31,7 +32,7 @@ import { ItemColumns } from "./table/columns";
 import type { ItemRowTarget } from "./table/row-actions";
 
 export interface ItemListActions {
-  trash: { mutateAsync: (target: { id: string; sku: string }) => Promise<unknown>; isPending: boolean };
+  trash: { mutateAsync: (target: { id: string; sku: string; recipe?: { version: number } }) => Promise<unknown>; isPending: boolean };
   restore: { mutateAsync: (target: { id: string; sku: string }) => Promise<unknown>; isPending: boolean };
   permanentDelete: { mutateAsync: (target: { id: string; sku: string }) => Promise<unknown>; isPending: boolean };
   cleanTrash: { mutateAsync: () => Promise<unknown>; isPending: boolean };
@@ -121,6 +122,8 @@ export function ItemListScreen({
     : (type === "fg" ? fgPrintKeys(visibleColumnIds) : rmPrintKeys(visibleColumnIds));
   const csvKeys = printKeys === undefined ? undefined : itemCsvKeys(type, printKeys);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  // The row whose Hapus confirm is open. Null means closed.
+  const [trashTarget, setTrashTarget] = useState<ItemRowTarget | null>(null);
   // The mass-edit side panel for Ubah Status or Ubah Others, for the selection or one row. Null means closed.
   const [massEdit, setMassEdit] = useState<MassEditTarget | null>(null);
 
@@ -161,13 +164,14 @@ export function ItemListScreen({
     run: async () => { await actions.permanentDelete.mutateAsync({ id: row.id, sku: row.sku }); },
   });
 
-  const askTrash = (row: ItemRowTarget) => setConfirm({
-    title: `Hapus ${entityNoun} ${row.sku}?`,
-    description: `"${row.name}" pindah ke Sampah. Pulihkan dari Sampah bila perlu.`,
-    confirmLabel: "Hapus",
-    variant: "destructive",
-    run: async () => { await actions.trash.mutateAsync({ id: row.id, sku: row.sku }); },
-  });
+  const askTrash = (row: ItemRowTarget) => setTrashTarget(row);
+
+  // An FG row with recipe lines has the recipe question. A row without lines, or a user without the read key, has none (BR36).
+  const trashRecipeOf = (row: ItemRowTarget): TrashRecipeNote | null => (
+    type === "fg" && row.recipe_line_count
+      ? { lineCount: row.recipe_line_count, canDelete: has(PERMISSIONS.production.recipeWrite) }
+      : null
+  );
 
   // A reversible action runs at once without a confirmation (DS-M03). The hook shows the error toast.
   const restoreRow = (row: ItemRowTarget) => {
@@ -326,6 +330,19 @@ export function ItemListScreen({
         onClose={() => setMassEdit(null)}
         onApply={applyMassEdit}
       />
+
+      {trashTarget && (
+        <ItemTrashConfirm
+          noun={entityNoun}
+          row={trashTarget}
+          recipe={trashRecipeOf(trashTarget)}
+          onTrash={(recipe) => actions.trash.mutateAsync(
+            recipe ? { id: trashTarget.id, sku: trashTarget.sku, recipe } : { id: trashTarget.id, sku: trashTarget.sku },
+          )}
+          onReload={onRefresh}
+          onClose={() => setTrashTarget(null)}
+        />
+      )}
 
       {confirm && (
         <ConfirmDialog

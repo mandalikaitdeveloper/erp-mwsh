@@ -236,7 +236,7 @@ describe("useActionFgItem", () => {
 
         expect(store.get(notificationAtom)).toMatchObject({
             title: "Kosongkan Sampah",
-            message: "1 produk dihapus permanen. 1 produk tetap di Sampah karena punya data issuance.",
+            message: "1 produk dihapus permanen. 1 produk tetap di Sampah karena punya data issuance atau resep.",
         });
     });
 
@@ -249,6 +249,70 @@ describe("useActionFgItem", () => {
 
         expect(store.get(errorAtom)).toMatchObject({ message: "Produk GOR-30 punya data issuance, jadi tidak bisa dihapus permanen." });
         expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("a permanentDelete that answers 409 ITEM_HAS_RECIPE names the SKU and the three steps (AC41)", async () => {
+        const error = new ApiClientError(409, "Item punya resep", { code: "ITEM_HAS_RECIPE" });
+        vi.mocked(fgService.permanentDelete).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "GOR-30" })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({
+            message: "Produk GOR-30 punya resep, jadi tidak bisa dihapus permanen. Pulihkan produk, hapus resepnya, lalu hapus lagi.",
+        });
+    });
+
+    it("a permanentDelete that answers 409 ITEM_IN_RECIPE names the recipes of the component (AC42)", async () => {
+        const error = new ApiClientError(409, "Item dipakai di resep", {
+            code: "ITEM_IN_RECIPE",
+            details: { recipes: ["KTB-GOR", "KTB-HOL"], recipes_total: 4 },
+        });
+        vi.mocked(fgService.permanentDelete).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "KA-0.4MM" })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({
+            message: "Item KA-0.4MM dipakai di resep KTB-GOR, KTB-HOL, dan 2 lainnya, jadi tidak bisa dihapus permanen.",
+        });
+    });
+
+    it("trash with the recipe sends its version, toasts that the recipe went too, and invalidates FG keys (AC76)", async () => {
+        vi.mocked(fgService.trash).mockResolvedValueOnce(itemRow());
+        const { result, store, invalidate } = setup(() => useActionFgItem());
+
+        await act(async () => { await result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30", recipe: { version: 3 } }); });
+
+        expect(vi.mocked(fgService.trash).mock.calls).toEqual([[ITEM_ID, { version: 3 }]]);
+        expect(store.get(notificationAtom)).toMatchObject({
+            title: "Hapus Produk",
+            message: "Produk GOR-30 dipindah ke Sampah dan resepnya dihapus",
+        });
+        expectFgKeysInvalidated(invalidate);
+    });
+
+    it("a refused trash with the recipe (403) raises no toast, because the dialog shows the Alert (AC79)", async () => {
+        const error = new ApiClientError(403, "Forbidden", { code: "FORBIDDEN" });
+        vi.mocked(fgService.trash).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionFgItem());
+
+        await act(async () => { await expect(result.current.trash.mutateAsync({ id: ITEM_ID, sku: "GOR-30", recipe: { version: 3 } })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("a refused batch of Rencanakan Pembelian by a recipe raises no toast, because the panel shows the Alert (AC56, AC58)", async () => {
+        const error = new ApiClientError(409, "Dipakai di resep", {
+            code: "COMPONENT_USED_IN_RECIPE",
+            details: { used_in: [{ sku: "KEM-GIF", recipes: ["GS15-B"], recipes_total: 1 }] },
+        });
+        vi.mocked(fgService.bulkPlanPurchase).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionFgPlanPurchase());
+
+        await act(async () => { await expect(result.current.bulkPlanPurchase.mutateAsync({ ids: [ITEM_ID], plan_purchase: false })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom).message).toBe("");
     });
 
     it("bulkStatus sends one body with every id, toasts the changed count, and invalidates FG keys", async () => {

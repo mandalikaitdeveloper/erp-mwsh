@@ -3,8 +3,10 @@ import { useSetAtom } from "jotai";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { renderItemReport } from "@/features/item/item-print";
-import { apiErrorCode, type ApiClientError } from "@/lib/api";
-import { cleanTrashResultMessage, itemHasIssuanceMessage, itemHasSuppliersSkus } from "../item-messages";
+import type { ApiClientError } from "@/lib/api";
+import {
+  cleanTrashResultMessage, componentUsedRefusal, itemHasSuppliersSkus, permanentDeleteRefusalText, trashRecipeRefusalText,
+} from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
   BulkOthersItemDTO,
@@ -100,14 +102,21 @@ export function useActionFgItem() {
   const setError = useSetAtom(errorAtom);
   const invalidate = useInvalidateItemFg();
 
-  // A single-row action takes the SKU for its toast. Only the id reaches the service.
-  const trash = useMutation<ResponseItemDTO, ApiClientError, { id: string; sku: string }>({
-    mutationFn: ({ id }) => fgService.trash(id),
-    onSuccess: (_item, { sku }) => {
-      setNotif({ title: "Hapus Produk", message: `Produk ${sku} dipindah ke Sampah` });
+  // A single-row action takes the SKU for its toast. Only the id and the recipe version reach the service.
+  // A recipe delete answers 409 STALE_VERSION or 403 in the Hapus dialog, so it raises no toast (BR36, AC79, AC81).
+  const trash = useMutation<ResponseItemDTO, ApiClientError, { id: string; sku: string; recipe?: { version: number } }>({
+    mutationFn: ({ id, recipe }) => (recipe ? fgService.trash(id, recipe) : fgService.trash(id)),
+    onSuccess: (_item, { sku, recipe }) => {
+      setNotif({
+        title: "Hapus Produk",
+        message: recipe ? `Produk ${sku} dipindah ke Sampah dan resepnya dihapus` : `Produk ${sku} dipindah ke Sampah`,
+      });
       invalidate();
     },
-    onError: () => setError({ message: "Produk belum dipindah ke Sampah. Coba lagi." }),
+    onError: (error, { recipe }) => {
+      if (recipe && trashRecipeRefusalText(error) !== undefined) return;
+      setError({ message: "Produk belum dipindah ke Sampah. Coba lagi." });
+    },
   });
 
   const restore = useMutation<ResponseItemDTO, ApiClientError, { id: string; sku: string }>({
@@ -122,7 +131,7 @@ export function useActionFgItem() {
   const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
     mutationFn: () => fgService.cleanTrash(),
     onSuccess: (result) => {
-      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "produk") });
+      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "produk", "punya data issuance atau resep") });
       invalidate();
     },
     onError: () => setError({ message: "Sampah belum dikosongkan. Coba lagi." }),
@@ -154,9 +163,7 @@ export function useActionFgItem() {
       invalidate();
     },
     onError: (error, { sku }) => setError({
-      message: apiErrorCode(error) === "ITEM_HAS_ISSUANCE"
-        ? itemHasIssuanceMessage("produk", sku)
-        : "Produk belum dihapus permanen. Coba lagi.",
+      message: permanentDeleteRefusalText(error, sku, "produk", "Item") ?? "Produk belum dihapus permanen. Coba lagi.",
     }),
   });
 
@@ -176,9 +183,10 @@ export function useActionFgPlanPurchase() {
       setNotif({ title: "Rencanakan Pembelian", message: `${result.count} produk diubah` });
       invalidate();
     },
-    // A refused batch shows its SKUs in the panel Alert, so it raises no toast (DS-M01).
+    // A refused batch (supplier or recipe) shows its SKUs in the panel Alert, so it raises no toast (DS-M01).
     onError: (error) => {
-      if (itemHasSuppliersSkus(error) === undefined) setError({ message: "Rencanakan Pembelian belum diubah. Coba lagi." });
+      const refused = itemHasSuppliersSkus(error) !== undefined || componentUsedRefusal(error) !== undefined;
+      if (!refused) setError({ message: "Rencanakan Pembelian belum diubah. Coba lagi." });
     },
   });
 

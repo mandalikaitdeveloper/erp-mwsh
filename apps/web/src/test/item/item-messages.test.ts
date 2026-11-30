@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/api";
 import {
-  DISCARD_CANCEL_LABEL, DISCARD_CONFIRM_LABEL, DISCARD_TITLE, itemHasSuppliersSkus, SIZE_NOT_FOUND_MESSAGE,
+  cleanTrashDescription, cleanTrashResultMessage, componentUsedMessage, componentUsedRefusal, DISCARD_CANCEL_LABEL,
+  DISCARD_CONFIRM_LABEL, DISCARD_TITLE, itemHasRecipeMessage, itemHasSuppliersSkus, itemInRecipeDetails,
+  itemInRecipeMessage, recipeNoteText, SIZE_NOT_FOUND_MESSAGE, trashRecipeRefusalText,
 } from "@/features/item/item-messages";
 
 const conflict = (body: unknown) => new ApiClientError(409, "Conflict", body);
@@ -42,5 +44,114 @@ describe("itemHasSuppliersSkus, the refused Rencanakan Pembelian batch (BR10, AC
 
   it("returns undefined for an error that is not an API error", () => {
     expect(itemHasSuppliersSkus(new Error("network"))).toBeUndefined();
+  });
+});
+
+describe("the permanent delete refusals of a recipe (BR26, AC41, AC42)", () => {
+  it("says the FG item has a recipe and names the three steps (AC41)", () => {
+    expect(itemHasRecipeMessage("GOR-30")).toBe(
+      "Produk GOR-30 punya resep, jadi tidak bisa dihapus permanen. Pulihkan produk, hapus resepnya, lalu hapus lagi.",
+    );
+  });
+
+  it("names the recipes that use the item and counts the rest (AC42)", () => {
+    expect(itemInRecipeMessage("Item", "KA-0.4MM", ["KTB-GOR", "KTB-HOL"], 4)).toBe(
+      "Item KA-0.4MM dipakai di resep KTB-GOR, KTB-HOL, dan 2 lainnya, jadi tidak bisa dihapus permanen.",
+    );
+  });
+
+  it("shows at most three recipe SKUs for a raw material (AC42, RM wording)", () => {
+    expect(itemInRecipeMessage("Bahan baku", "FO-AAA", ["GS15-B", "GS15-B5", "GS15-P", "GS15-X"], 5)).toBe(
+      "Bahan baku FO-AAA dipakai di resep GS15-B, GS15-B5, GS15-P, dan 2 lainnya, jadi tidak bisa dihapus permanen.",
+    );
+  });
+
+  it("reads the recipes and their total from a 409 ITEM_IN_RECIPE reply", () => {
+    const error = conflict({
+      success: false,
+      code: "ITEM_IN_RECIPE",
+      message: "Item dipakai di resep.",
+      details: { recipes: ["KTB-GOR", "KTB-HOL"], recipes_total: 4 },
+    });
+
+    expect(itemInRecipeDetails(error)).toEqual({ recipes: ["KTB-GOR", "KTB-HOL"], total: 4 });
+  });
+});
+
+describe("the Rencanakan Pembelian refusal of a recipe (BR30, AC56, AC58)", () => {
+  it("names the component, its recipes, and the count of the rest in one Alert text (AC56)", () => {
+    const error = conflict({
+      success: false,
+      code: "COMPONENT_USED_IN_RECIPE",
+      message: "Dipakai di resep.",
+      details: {
+        used_in: [{ sku: "KEM-GIF", recipes: ["GS15-B", "GS15-B5", "GS15-P"], recipes_total: 5 }],
+      },
+    });
+    const used = componentUsedRefusal(error);
+
+    expect(used).toEqual([{ sku: "KEM-GIF", recipes: ["GS15-B", "GS15-B5", "GS15-P"], total: 5 }]);
+    expect(componentUsedMessage(used ?? [])).toBe(
+      "Rencanakan Pembelian tidak bisa dimatikan. KEM-GIF dipakai di resep GS15-B, GS15-B5, GS15-P, dan 2 lainnya. Keluarkan bahan itu dari resep dulu.",
+    );
+  });
+
+  it("lists the blocking SKUs of a refused batch (AC58)", () => {
+    const used = [
+      { sku: "KEM-GIF", recipes: ["GS15-B"], total: 1 },
+      { sku: "KTB-HOL", recipes: ["GS15-B"], total: 1 },
+    ];
+
+    expect(componentUsedMessage(used)).toBe(
+      "Rencanakan Pembelian tidak bisa dimatikan. KEM-GIF dan KTB-HOL dipakai di resep. Keluarkan bahan itu dari resep dulu.",
+    );
+  });
+
+  it("returns undefined for another conflict, so the panel does not show the recipe Alert", () => {
+    expect(componentUsedRefusal(conflict({ success: false, code: "ITEM_HAS_SUPPLIERS", message: "x" }))).toBeUndefined();
+  });
+});
+
+describe("the Hapus confirmation with a recipe (BR36, AC76, AC79, AC80)", () => {
+  it("states the line count and offers the recipe choice to a user who may delete it (AC84)", () => {
+    expect(recipeNoteText(2, true)).toBe("Produk ini punya Resep (BOM) dengan 2 bahan.");
+    expect(recipeNoteText(1, true)).toBe("Produk ini punya Resep (BOM) dengan 1 bahan.");
+  });
+
+  it("says the recipe stays for a user who may only read it (AC79)", () => {
+    expect(recipeNoteText(2, false)).toBe(
+      "Produk ini punya Resep (BOM) dengan 2 bahan. Resep tetap tersimpan karena Anda tidak punya izin menghapusnya.",
+    );
+  });
+
+  it("shows the stale-version Alert text for a refused recipe delete (AC81)", () => {
+    expect(trashRecipeRefusalText(conflict({ success: false, code: "STALE_VERSION", message: "x" }))).toBe(
+      "Data produk atau resepnya sudah diubah orang lain. Muat ulang daftar, lalu coba lagi.",
+    );
+  });
+
+  it("shows the permission Alert text for a 403 of the recipe delete (AC79)", () => {
+    expect(trashRecipeRefusalText(new ApiClientError(403, "Forbidden", { code: "FORBIDDEN" }))).toBe(
+      "Anda tidak punya izin menghapus resep. Hapus tanpa resep, atau minta izin ke admin.",
+    );
+  });
+
+  it("returns undefined for other errors, so the toast path still runs", () => {
+    expect(trashRecipeRefusalText(new ApiClientError(500, "Server"))).toBeUndefined();
+  });
+});
+
+describe("the Kosongkan Sampah texts name the recipe reason (AC42)", () => {
+  it("adds the recipe sentence to the confirm text", () => {
+    expect(cleanTrashDescription("2", "produk", false)).toBe(
+      "Kosongkan Sampah? 2 produk di Sampah dihapus permanen. Produk yang punya data issuance tetap di Sampah."
+      + " Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi.",
+    );
+  });
+
+  it("names the reason of the skipped items in the result toast", () => {
+    expect(cleanTrashResultMessage({ count: 1, skipped: 2 }, "produk", "punya data issuance atau resep")).toBe(
+      "1 produk dihapus permanen. 2 produk tetap di Sampah karena punya data issuance atau resep.",
+    );
   });
 });

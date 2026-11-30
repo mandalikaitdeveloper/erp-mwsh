@@ -9,6 +9,7 @@ import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useActionFgItem, useActionFgItemReport, useActionFgPlanPurchase, useFgItems, useFgTrashTotal } from "@/features/item/fg/use.fg";
 import { validateItemListSearch } from "@/features/item/item-search";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
+import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
   BTL_ID, CATEGORIES, GOR_ID, GOR_NAME, READABLE_SUPPLIERS, itemRow, mutationStub, pageOf, queryStub, supplierLink,
@@ -229,7 +230,7 @@ describe("AC10 Trash and restore (BR9)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kosongkan Sampah" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(
-      "Kosongkan Sampah? 2 produk di Sampah dihapus permanen. Produk yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi.",
+      "Kosongkan Sampah? 2 produk di Sampah dihapus permanen. Produk yang punya data issuance tetap di Sampah. Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi.",
     )).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Kosongkan Sampah" }));
 
@@ -245,7 +246,7 @@ describe("AC10 Trash and restore (BR9)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kosongkan Sampah" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(
-      "Kosongkan Sampah? 1 produk di Sampah dihapus permanen, termasuk yang tidak tampil karena filter. Produk yang punya data issuance tetap di Sampah. SKU-nya bisa dipakai lagi.",
+      "Kosongkan Sampah? 1 produk di Sampah dihapus permanen, termasuk yang tidak tampil karena filter. Produk yang punya data issuance tetap di Sampah. Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi.",
     )).toBeTruthy();
   });
 
@@ -257,6 +258,100 @@ describe("AC10 Trash and restore (BR9)", () => {
 
     const call = state.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
     expect(call.search({ view: "main", page: 3 })).toEqual({ view: "trash", page: 1 });
+  });
+});
+
+describe("Hapus of an FG item with a recipe (BR36, AC76–AC80, AC84)", () => {
+  const RECIPE_READ = PERMISSIONS.production.recipeRead;
+  const RECIPE_WRITE = PERMISSIONS.production.recipeWrite;
+
+  function withRecipeLines(lineCount: number | null) {
+    vi.mocked(useFgItems).mockReturnValue(
+      queryStub(pageOf([itemRow({ recipe_line_count: lineCount, version: 3 })])) as unknown as ReturnType<typeof useFgItems>,
+    );
+  }
+
+  async function openHapus() {
+    openRowMenu("GOR-30");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus" }));
+    return screen.findByRole("dialog");
+  }
+
+  it("offers the recipe choice unticked and sends no recipe fields while it stays unticked (AC84)", async () => {
+    state.permissions = [...ALL_FG_KEYS, RECIPE_READ, RECIPE_WRITE];
+    withRecipeLines(2);
+    renderFg();
+
+    const dialog = await openHapus();
+    expect(within(dialog).getByText("Produk ini punya Resep (BOM) dengan 2 bahan.")).toBeTruthy();
+    const box = within(dialog).getByRole("checkbox", { name: "Hapus juga Resep (BOM)" });
+    expect(box.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+
+    expect(actions.trash.mutateAsync).toHaveBeenCalledWith({ id: GOR_ID, sku: "GOR-30" });
+  });
+
+  it("sends the recipe delete with the version the row shows once the box is ticked (AC76, AC84)", async () => {
+    state.permissions = [...ALL_FG_KEYS, RECIPE_READ, RECIPE_WRITE];
+    withRecipeLines(2);
+    renderFg();
+
+    const dialog = await openHapus();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus juga Resep (BOM)" }));
+    expect(within(dialog).getByText("Resep dihapus permanen.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+
+    expect(actions.trash.mutateAsync).toHaveBeenCalledWith({ id: GOR_ID, sku: "GOR-30", recipe: { version: 3 } });
+  });
+
+  it("tells a reader that the recipe stays and offers no choice (AC79)", async () => {
+    state.permissions = [...ALL_FG_KEYS, RECIPE_READ];
+    withRecipeLines(2);
+    renderFg();
+
+    const dialog = await openHapus();
+    expect(within(dialog).getByText(
+      "Produk ini punya Resep (BOM) dengan 2 bahan. Resep tetap tersimpan karena Anda tidak punya izin menghapusnya.",
+    )).toBeTruthy();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+  });
+
+  it("asks no recipe question for an FG item without a recipe (AC78)", async () => {
+    state.permissions = [...ALL_FG_KEYS, RECIPE_READ, RECIPE_WRITE];
+    withRecipeLines(0);
+    renderFg();
+
+    const dialog = await openHapus();
+    expect(within(dialog).getByText('"GORGEOUS TUBEROSE 30ML" pindah ke Sampah. Pulihkan dari Sampah bila perlu.')).toBeTruthy();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+  });
+
+  it("shows no recipe note to a user without the recipe read key, because the count is null (AC80)", async () => {
+    state.permissions = [...ALL_FG_KEYS];
+    withRecipeLines(null);
+    renderFg();
+
+    const dialog = await openHapus();
+    expect(within(dialog).queryByText(/Resep \(BOM\)/)).toBeNull();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+  });
+
+  it("keeps the dialog open and shows the stale-version Alert when the recipe delete answers 409 (AC81)", async () => {
+    state.permissions = [...ALL_FG_KEYS, RECIPE_READ, RECIPE_WRITE];
+    withRecipeLines(2);
+    vi.mocked(actions.trash.mutateAsync).mockRejectedValueOnce(
+      new ApiClientError(409, "Versi lama", { success: false, code: "STALE_VERSION", message: "Versi lama" }),
+    );
+    renderFg();
+
+    const dialog = await openHapus();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus juga Resep (BOM)" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+
+    // The Alert also holds the action Muat Ulang Daftar, so the text is checked as a part of its content.
+    expect((await within(dialog).findByRole("alert")).textContent)
+      .toContain("Data produk atau resepnya sudah diubah orang lain. Muat ulang daftar, lalu coba lagi.");
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
 

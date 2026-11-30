@@ -38,8 +38,11 @@ export const update = (id: string, body: RequestUpdateFgItemDTO): Promise<Respon
 
 // ─── ACTION (Trash lifecycle and bulk status) ──────────────────────
 // Trash and restore answer with the item. Clean Trash and bulk status answer with a changed count (N7).
-export const trash = (id: string): Promise<ResponseItemDTO> =>
-  apiFetch(`${BASE}/${id}`, { method: "DELETE" });
+// BR36, AC84: a Trash that also deletes the recipe sends delete_recipe and the version the screen saw.
+export const trash = (id: string, recipe?: { version: number }): Promise<ResponseItemDTO> =>
+  recipe === undefined
+    ? apiFetch(`${BASE}/${id}`, { method: "DELETE" })
+    : apiFetch(`${BASE}/${id}`, { method: "DELETE", searchParams: { delete_recipe: true, version: recipe.version } });
 
 export const restore = (id: string): Promise<ResponseItemDTO> =>
   apiFetch(`${BASE}/${id}/restore`, { method: "PATCH" });

@@ -13,7 +13,7 @@ import { formatNumber } from "@/lib/utils";
 import { useItemPanelGuard } from "../use-item-panel-guard";
 import { ItemPanelGuardDialogs } from "./item-panel-guard-dialogs";
 import { ITEM_STATUS_OPTIONS } from "./item-labels";
-import { itemHasSuppliersSkus } from "../item-messages";
+import { componentUsedMessage, componentUsedRefusal, itemHasSuppliersSkus } from "../item-messages";
 
 /** The value that keeps every row as it is. It is the first option and the preselected value of mixed rows. */
 const KEEP = "KEEP";
@@ -40,6 +40,14 @@ const PANEL_OF = {
 function refusalText(skus: readonly string[]): string {
   const list = skus.length > 0 ? `: ${skus.join(", ")}` : "";
   return `Rencanakan Pembelian tidak bisa dimatikan. Produk ini masih punya supplier${list}. Hapus suppliernya dulu.`;
+}
+
+/** The Alert text of a refused Rencanakan Pembelian batch: a supplier refusal or a recipe refusal (BR10, BR30). Null for other errors. */
+function planRefusalText(error: unknown): string | null {
+  const skus = itemHasSuppliersSkus(error);
+  if (skus !== undefined) return refusalText(skus);
+  const used = componentUsedRefusal(error);
+  return used === undefined ? null : componentUsedMessage(used);
 }
 
 /** The select's field name. SelectForm uses it as the element id, so it must be unique on the list page. */
@@ -123,20 +131,20 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
   const guard = useItemPanelGuard({ dirty, onClose });
 
   const { title, fieldLabel, options } = PANEL_OF[target.kind];
-  // The SKUs of a refused Rencanakan Pembelian batch. Null means no refusal is shown (BR10, AC19).
-  const [refusedSkus, setRefusedSkus] = useState<string[] | null>(null);
+  // The Alert of a refused Rencanakan Pembelian batch. Null means no refusal is shown (BR10, AC19, BR30).
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   // F-1: a double click sends one change. The isPending prop updates too late to block a second click.
   const apply = useSingleFlight(async (chosen: string) => {
     const next = changeOf(target, chosen);
     if (!next || overLimit) return;
-    setRefusedSkus(null);
+    setRefusal(null);
     try {
       await onApply(next);
       onClose();
     } catch (error) {
-      // A refused batch keeps the panel open and lists its SKUs. Other errors: the action hook shows them.
-      setRefusedSkus(itemHasSuppliersSkus(error) ?? null);
+      // A refused batch keeps the panel open and names its SKUs. Other errors: the action hook shows them.
+      setRefusal(planRefusalText(error));
     }
   });
 
@@ -158,9 +166,9 @@ function MassEditPanel({ target, isPending, onClose, onApply }: Omit<ItemMassEdi
                   </AlertDescription>
                 </Alert>
               )}
-              {target.kind === "plan" && refusedSkus !== null && (
+              {target.kind === "plan" && refusal !== null && (
                 <Alert variant="destructive" className="rounded-md">
-                  <AlertDescription>{refusalText(refusedSkus)}</AlertDescription>
+                  <AlertDescription>{refusal}</AlertDescription>
                 </Alert>
               )}
               <SelectForm
