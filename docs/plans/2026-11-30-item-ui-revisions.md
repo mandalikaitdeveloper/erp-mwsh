@@ -87,7 +87,7 @@ Notes (only decisions a skill template cannot show):
 ## Execution Context
 
 - Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
-- Transport: `cli` for workers (`claude -p` per `orchestrator/references/transports.md`; this session has no `ORCA_TERMINAL_HANDLE`); reviewers on the `cli` row `codex exec -s read-only` (L343)
+- Transport: workers as native Claude Code subagents (`claude:subagent` with the model of the roster, `transports.md` §2 last paragraph; this session has no `ORCA_TERMINAL_HANDLE`, decided by the orchestrator after the start bundle); reviewers on the `cli` row `codex exec -s read-only` (L343)
 - Orchestrator: this session, `claude:opus-5-5`
 - Doc author: orchestrator (SA and ARC docs)
 - Doc reviewer: `codex:gpt-6-luna` effort medium (user, start-feature step 4)
@@ -101,10 +101,10 @@ Notes (only decisions a skill template cannot show):
 - Team mode: team (`docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael` (user)
 - QA report: `docs/qa/2026-11-30-item-ui-revisions.md` (black box AC1–AC38, white box BR1–BR13)
-- Contract SHA: `PENDING`
+- Contract SHA: `95073ac96`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (O3)
+- Base commit: `a3a895b09` (`origin/staging`)
+- Environment per track: contract = no database (shared tests and type checks only); be = `flamboyan_itemuirev_be` (`.env`, Redis 6380 index 2) / `flamboyan_itemuirev_be_test` (`.env.test`, Redis 6380 index 1), test Redis 6380 started without persistence; fe = Vitest only, no database. No API or Vite dev server runs in the tracks. The QA clone `flamboyan_item_qa` with Redis 6381 serves the T22 live QA
 
 ## GitHub
 
@@ -123,3 +123,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review PLAN r1 | – | codex:gpt-6-luna (medium) | 3bd17da37 | `codex exec -s read-only` slices w1, w2 | 0 | REVISE: w1 F1 rejected (T5, N2), F2 accepted; w2 F1–F4 accepted; fixed in 209c269cd ([r1](../reviews/2026-11-30-item-ui-revisions-plan-r1.md)) |
 | review PLAN r2 | – | codex:gpt-6-luna (medium) | 209c269cd | `codex exec -s read-only` delta | 0 | APPROVED, no findings ([r2](../reviews/2026-11-30-item-ui-revisions-plan-r2.md)) |
 | self-review ARC | – | claude:opus-5-5 | 209c269cd | – | 0 | Plan checklist pass: every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group with black box, white box, sign-off; BR1–BR13 and AC1–AC38 map to Verifications (AC21 existing test, AC38 QA); no path in two tracks; the template endpoint has a consumer (api.md → Consumers); contract lock caller errors listed (N1) |
+| docs | T5 | claude:opus-5-5 (orchestrator) | 85e932593 → bf3dd9d50 | `bun run --cwd apps/web test src/test/arch/palette.arch.test.ts`; `rg -n -e 'one export menu' -e 'Semua Hasil Filter' .agents docs/DESIGN.md` | 0 / 1 (no hit) | DS-G01, DS-F04, DS-B02 ERP notes in DESIGN.md and design.rules.json (string edits only); list-and-table.md, component-map.md, data-table.md aligned; #584 T5 ticked |
+| contract | T4 | claude:subagent (sonnet) | bf3dd9d50 → 95073ac96 | `cd packages/shared && bun test src/item`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 / 0 / 0 / 2 | RED 3 load errors (missing exports) → GREEN 169 pass; orchestrator rerun 169 pass; typecheck error only in the N1 caller `apps/web/src/features/item/components/item-report-columns.ts:16` (T12). Note: the worker piped its RED run through `tail` (spec breach, no effect on the result). The item import row schemas still accept `DESCRIPTION`: T8 drops the ignored cells before the parse |
+| hand-off ARC | T7 | claude:opus-5-5 (orchestrator) | 95073ac96 | – | 0 | Contract SHA 95073ac96, design rule SHA bf3dd9d50; next BE and FE (Mikael). Boundary question not asked: execution mode 1 after the start bundle (user), same holder for every position |
+
