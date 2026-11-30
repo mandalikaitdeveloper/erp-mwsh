@@ -36,17 +36,22 @@ Callers (each one stops choosing a source by `is_others`):
 | RM run `fetchRmUsageMap` (`rm-forecast.run.shared.ts:576-583`) | BOM for regular, RM issuance for Others | `resolveRmUsageMap` |
 | List and detail history `fetchSalesHistory` (`rm-forecast.read.shared.ts:257-268`, `:528`, `:747`) | same split | `resolveRmUsageMap`, parts kept for the tooltip |
 | Safety average `fetchRmAvgSales` (`rm-forecast.read.shared.ts:281`) | same split | `resolveRmUsageMap` |
-| Default order, scope list `LATEST_DEMAND_JOIN` (`rm-planning.scope.shared.ts:145-171`) | latest FG month + latest RM month, Others only | one reference month, both parts summed per RM, grouped by `rm_id` |
-| Default order, `is_others=true` branch (`rm-forecast.read.shared.ts:270-278`, `:386-395`, `:440-472`) | latest RM issuance month | the same reference month and sum |
+| Default demand order, scope list `LATEST_DEMAND_JOIN` (`rm-planning.scope.shared.ts:145-171`, used only without a sort and outside FP_IMPORT, FP_LOCAL, TESTER, `:285`) | latest FG month + latest RM month, Others only | one reference month; inactive: both parts summed per RM; active: BOM only; one row per `rm_id` |
+| Default order, `is_others=true` branch without a sort (`rm-forecast.read.shared.ts:270-278`, `:386-395`, `:440-472`) | latest RM issuance month | the same reference month and usage |
 
-Reference month of every default order: the month before the read period (the run anchor). An
-RM with no usage in that month sorts after the others, by `rm.id`. No other month fills it.
+Reference month of a default demand order: the month before the read period (the run anchor).
+An RM with no usage in that month sorts after the others, by `rm.id`. No other month fills it.
+Unchanged: explicit sorts (`code`, `need_produce`, `updated_at`), and the name or anchor-first
+order of the FP_IMPORT, FP_LOCAL, and TESTER groups (`rm-planning.scope.shared.ts:120-134`).
 
 ## Run snapshot
 
 The RM run reads `fg_forecast_active` once, before it selects the RM. That one value decides
-the usage source, the Others scope, the accuracy metric (MAE or MAPE), and the safety stock
-(0 while active, as today). Settings changed during the run apply to the next run.
+the usage source, the Others scope, the accuracy metric (MAE or MAPE), and the persisted run safety stock. The persisted rule is
+unchanged: `rm_safety_stocks` quantity and ratio are computed (Z × MAE × lead-time factor) while
+active and stored as 0 while inactive (`rm-forecast.run.shared.ts:160-162`, `:429-431`,
+`:507-508`). The read-side safety of BR9 (window average) is a separate value. Settings changed
+during the run apply to the next run.
 
 ## RM Issuance write gate (one function)
 
@@ -60,10 +65,20 @@ the row is missing or the value is not `false`.
 | Save (`PUT /`) | first statement of the existing transaction | the settings `UPDATE` waits for the save, or the save waits and then reads the new value (or gets P2034 → existing 409) |
 | Lock (`POST /lock`) | first statement of a new transaction around `updateMany` | same |
 | Import preview, execute | plain read, no lock (no row is written) | the worker decides |
-| Import worker | first statement of ONE transaction that runs every chunk (max 5,000 rows) | all rows or none |
+| Import worker | first statement of ONE transaction that runs every chunk (max 5,000 rows) | all rows or none; a settings save waits until the import commits |
 
-A worker rejection throws BullMQ `UnrecoverableError` (no retry). The status endpoint maps it to
+A worker rejection throws BullMQ `UnrecoverableError` (no retry). The `failed` handler treats an
+`UnrecoverableError` as final and releases the execute lock (`issuance-import.worker.ts:98-113`
+today releases it only after the last attempt). The status endpoint maps the rejection to
 `failedReason: "RM_ISSUANCE_DISABLED"`.
+
+## Role editor while RM Issuance is off
+
+`role.service.ts` update (`:198-217`) reads the mode in its locked transaction. While RM Issuance
+is off, the saved set = the submitted keys without `inventory:rm-issuance:*`, plus the role's
+current `inventory:rm-issuance:*` keys read under the role row lock. So a stale editor, a copy
+from another role, or a concurrent grant never adds or drops an RM Issuance key. The web hides
+the scope and leaves those keys out of the diff.
 
 ## Settings change
 
@@ -75,8 +90,11 @@ The web, after a successful save:
 2. hydrates the flag through the same session guard as the shell bootstrap (`auth.shell.ts:87-96`);
 3. invalidates the RM Issuance list and rekap queries.
 
-A failed refetch keeps the old flag. Other sessions follow on their next bootstrap. A stale tab
-that gets 409 `RM_ISSUANCE_DISABLED` refetches the flag and shows the info page.
+A failed refetch keeps the old flag and shows a warning `Alert` with "Muat Ulang" on the settings
+page (DS-M07). Other sessions follow on their next bootstrap. A 409 `RM_ISSUANCE_DISABLED` is
+authoritative: the web sets the flag to false for the current session at once, then refetches
+`/api/auth/me`; a failed refetch keeps the false value. Only the response of the current session
+updates the flag (session guard).
 
 ## Rollout (user-run, D4)
 

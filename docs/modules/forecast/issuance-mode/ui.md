@@ -30,15 +30,15 @@ role editor; forecast admin → Forecast Settings.
 
 Floorplans stay as they are (known deviations kept); only the elements below change.
 
-| Route | Purpose | Route guard (unchanged) | Change | Status |
+| Route | Floorplan (DS-F01) | Route guard (unchanged) | Change | Status |
 |---|---|---|---|---|
-| `/inventory/issuance/rm` | RM Issuance list | `inventory:rm-issuance:read` | flag false → info page; the list query does not run | planned |
-| `/inventory/issuance/rm/rekap` | RM Issuance rekap | `inventory:rm-issuance:read` | flag false → info page; the rekap query does not run | planned |
-| `/inventory/issuance/rm/import` | RM Issuance import | `inventory:rm-issuance:import` | flag false → info page; job status shows `RM_ISSUANCE_DISABLED` | planned |
-| `/inventory/issuance/fg` | FG Issuance | `inventory:fg-issuance:read` | FG picker without PENDING | planned |
-| `/forecast/rm` | Forecast RM / Rekomendasi | `forecast:rm:read` | usage tooltip; FormulaHint text | planned |
-| `/forecast/settings` | Forecast Settings | `forecast:read` (save: `forecast:settings`) | refetch the flag after save | planned |
-| Role editor (RBAC) | Grant keys to a role | `system:role:read` keys (save: `system:role:manage`) | RM Issuance scope hidden while the flag is false; grants kept | planned |
+| `/inventory/issuance/rm` | list report | `inventory:rm-issuance:read` | flag false → info page; the list query does not run | planned |
+| `/inventory/issuance/rm/rekap` | list report | `inventory:rm-issuance:read` | flag false → info page; the rekap query does not run | planned |
+| `/inventory/issuance/rm/import` | wizard-like import page (existing deviation) | `inventory:rm-issuance:import` | flag false → info page; an import already in progress keeps its read-only progress panel until it ends | planned |
+| `/inventory/issuance/fg` | list report | `inventory:fg-issuance:read` | FG picker without PENDING | planned |
+| `/forecast/rm` | worklist | `forecast:rm:read` | usage tooltip; FormulaHint text | planned |
+| `/forecast/settings` | object page (form sections) | `forecast:read` (save: `forecast:settings`) | refetch the flag after save | planned |
+| Role editor (RBAC) | sheet over the role list | any RBAC read key (`role.route.ts:17-18`); save `system:role:manage` | RM Issuance scope hidden while the flag is false; the server keeps the role's RM Issuance keys | planned |
 
 The route guard runs first; the info page shows only to a user who passes it.
 
@@ -75,7 +75,9 @@ Floorplan: initial page with one info `Alert`, no table, no toolbar (DS-M01).
 |---|---|---|---|---|
 | RM picker | `rm_slug`, `rm_barcode`, `rm_name`, `rm_unit` | search → `GET /api/app/inventory/issuance/rm?search&take=50&sortBy=rm_name&sortOrder=asc` | `inventory:rm-issuance:read` | AC3, AC29 |
 | Periode, channel qty | `year`, `month`, `channels[].channel_code`, `channels[].qty` | Simpan → `PUT /api/app/inventory/issuance/rm` | `inventory:rm-issuance:write` | AC3, AC5, AC6 |
-| Save error 409 `RM_ISSUANCE_DISABLED` | message | close dialog, refetch the flag, show the info page | – | AC28 |
+| Saving | – | existing busy button (DS-M04) | – | – |
+| Save answer lost (network) | – | existing uncertain-outcome handling of the dialog, unchanged (DS-M07) | – | – |
+| Save error 409 `RM_ISSUANCE_DISABLED` | toast "RM Issuance nonaktif karena FG Forecast aktif" | set the flag false, close the dialog, show the info page, refetch the flag | – | AC28 |
 
 ### RM Issuance dialog Kunci (flag true)
 
@@ -83,6 +85,13 @@ Floorplan: initial page with one info `Alert`, no table, no toolbar (DS-M01).
 |---|---|---|---|---|
 | RM picker | as Catat | as Catat | `inventory:rm-issuance:read` | AC26 |
 | Periode, channel, action | `year`, `month`, `channel_code` (optional), `action` (`lock` \| `unlock`) | → `POST /api/app/inventory/issuance/rm/lock` | `inventory:rm-issuance:lock` | AC26 |
+| Error 409 `RM_ISSUANCE_DISABLED` | toast as Catat | as Catat | – | AC28 |
+
+### RM Issuance import, job status
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Progress panel, failed | `failedReason` `RM_ISSUANCE_DISABLED` → "Import dibatalkan: RM Issuance nonaktif karena FG Forecast aktif." | `GET /api/app/inventory/issuance/rm/import/status/:import_id`; no restart button while the flag is false | `inventory:rm-issuance:import` | AC36 |
 
 Picker states: loading → existing spinner; no hit → "Tidak ada RM"; a selected RM outside the 50
 hits stays selected (its label comes from the row or the last search).
@@ -109,15 +118,15 @@ Print and CSV keep the total only (BR10).
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | FG Forecast toggle + Simpan | `fg_forecast_active` | existing settings save; on success fetch `GET /api/auth/me` and hydrate the flag | `forecast:settings` | AC27 |
-| Refresh failure | – | keep the old flag; no message (the next bootstrap corrects it) | – | AC27 |
+| Flag refresh failed after a confirmed save | warning `Alert` "Pengaturan tersimpan, tetapi menu belum diperbarui." + "Muat Ulang" | Muat Ulang → refetch `GET /api/auth/me` | – | AC27 |
 
 ### Role editor
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Scope "Inventory — RM Issuance" | keys `inventory:rm-issuance:*` | hidden while the flag is false | `system:role:read` keys | AC13 |
-| Simpan role | visible selection | existing role update; payload adds the target role's current RM Issuance keys while hidden | `system:role:manage` | AC13 |
-| Salin dari role | source keys | never copies the source's RM Issuance keys while hidden; keeps the target's | `system:role:manage` | AC30 |
+| Scope "Inventory — RM Issuance" | keys `inventory:rm-issuance:*` | hidden while the flag is false; left out of the diff | any RBAC read key | AC13 |
+| Simpan role | visible selection | existing role update; the server keeps the role's current RM Issuance keys while off | `system:role:manage` | AC13, AC38 |
+| Salin dari role | source keys | the copy may include hidden keys; the server ignores them while off | `system:role:manage` | AC30 |
 
 ## Permission matrix
 
@@ -128,7 +137,9 @@ Print and CSV keep the total only (BR10).
 | Open RM Issuance URL, flag false (route guard) | allow (info page) | allow (info page) | deny | deny |
 | Catat / Kunci / Import, flag true (`:write`, `:lock`, `:import`) | allow | allow | deny | deny |
 | Catat / Kunci / Import, flag false | deny | deny | deny | deny |
-| Print / CSV RM Issuance, flag true (`:export`) | allow | allow | deny | deny |
+| Print RM Issuance, flag true (`inventory:rm-issuance:read`) | allow | allow | deny | deny |
+| CSV RM Issuance, flag true (`inventory:rm-issuance:export`) | allow | allow | deny | deny |
+| Open role editor (any RBAC read key) | deny | deny | deny | allow |
 | FG picker (`inventory:fg:read`) | allow | allow | deny | deny |
 | Read Forecast RM and tooltip (`forecast:rm:read`) | deny | allow | allow | deny |
 | Open Forecast Settings (`forecast:read`) | deny | allow | allow | deny |
