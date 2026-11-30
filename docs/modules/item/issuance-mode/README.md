@@ -4,7 +4,7 @@ Status: designed (branch `feature/item-issuance-mode`, from `origin/staging` eda
 Owner modules: backend `apps/api/src/modules/application/item/issuance/`; frontend `apps/web/src/features/item/issuance/`, `apps/web/src/features/item/` (RM list and form), `apps/web/src/components/layout/`, `apps/web/src/features/rbac/role/`; backend `apps/api/src/modules/application/rbac/role/` (key prefix)
 Base path: `/api/app/item/issuance/rm`
 Parent: [item issuance README](../issuance/README.md) (BR3 changes). Pattern: [forecast/issuance-mode](../../forecast/issuance-mode/README.md) (#609, BR1–BR5, BR14)
-Design: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md) (2026-11-30). Plans: pending
+Design: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md) (2026-11-30). Plans: [2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md)
 
 ## Purpose
 

@@ -1,6 +1,6 @@
 # Item issuance mode — UI
 
-Status: planned (plan pending)
+Status: planned ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
 
 The mode comes from `account.features.rm_issuance_enabled` of the bootstrap `GET /api/auth/me`
 (forecast/issuance-mode BR5). Every screen below reads that one flag through

@@ -1,6 +1,6 @@
 # Item issuance mode — API
 
-Status: planned (plan pending)
+Status: planned ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
 
 No new endpoint. The routes of item issuance ([../issuance/api.md](../issuance/api.md)) keep their
 paths, permissions, and bodies. Only the RM path (`{type} = rm`) changes. FG routes do not change.

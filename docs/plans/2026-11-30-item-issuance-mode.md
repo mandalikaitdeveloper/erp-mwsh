@@ -127,7 +127,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-30)
 - Transport: `orca` (Orca chat session; orca 1.4.282)
 - Orchestrator: `claude:claude-opus-5-5`
 - Doc author: `claude:claude-opus-5-5`
@@ -154,9 +154,10 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #55
+- Phase issues: SA #611 (closed at hand-off), ARC #612, BE #613, FE #614, QA #615
+- Issues: contract #616, be #617, fe #618, docs #619, qa #620
+- Branch cleanup: ask after merge (repo `erp-mwsh` keeps merged branches; `delete_branch_on_merge` off)
 
 ## Ledger
 
@@ -169,3 +170,4 @@ Notes:
 | self-review ARC | – | claude:claude-opus-5-5 | plan commit | feature-plan checklist | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; AC1–AC17 and BR1–BR6 map to T7–T10, T14–T17 (AC1–AC6 T7; AC7, AC8, AC10, AB1, AB2 T8; AC9, BR3 worker T9; AC17, AB3 T10; AC11, AC12 T15; AC13–AC15 T16; AC16 T17; BR3 web T14); no `fe` task before T6; no path in two tracks; no Prisma change |
 | review-PLAN | r1 | codex:gpt-6-luna (high) | 38f2ff63a | Orca worker ctx_8bf88ed3b2e8 | REVISE, 0 high / 1 medium | `docs/reviews/2026-11-30-item-issuance-mode-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | 305dd9952 | Orca worker ctx_70e8222c0fe8, delta | APPROVED, 0 open | `docs/reviews/2026-11-30-item-issuance-mode-plan-r2.md` |
+| start bundle | – | user | 74cc7c797 | docs + plan approved, mode 1 | 0 | user answer 2026-11-30 |

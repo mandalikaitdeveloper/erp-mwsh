@@ -1,6 +1,6 @@
 # Item issuance mode — flow
 
-Status: planned (plan pending)
+Status: planned ([2026-11-30-item-issuance-mode](../../../plans/2026-11-30-item-issuance-mode.md))
 
 ## Mode table
 
