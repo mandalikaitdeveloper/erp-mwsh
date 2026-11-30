@@ -97,6 +97,23 @@ describe("tab Stok of Detail Gudang: both item types (AC36)", () => {
     });
 });
 
+describe("tab Stok: HOLD shows when a row on the page is held (ui.md, hold_qty when held)", () => {
+    it("shows the HOLD column and the Hold total on an FG page with a held row", () => {
+        state({ data: answer([{ ...FG_ROW, hold_qty: 2 }]) });
+        renderSection();
+        expect(screen.getByText("HOLD")).toBeDefined();
+        expect(screen.getByTestId("stock-summary").textContent).toContain("Hold");
+    });
+
+    it("hides the HOLD column and the Hold total on an RM page without held rows", () => {
+        state({ data: answer([{ ...RM_ROW, hold_qty: 0 }]) });
+        renderSection({ ...QUERY, item_type: "RM" });
+        expect(screen.getByText("RM-001")).toBeDefined();
+        expect(screen.queryByText("HOLD")).toBeNull();
+        expect(screen.getByTestId("stock-summary").textContent).not.toContain("Hold");
+    });
+});
+
 describe("tab Stok: the month, the search, and the zero switch write the URL (AC36)", () => {
     it("a month change writes period_month to the URL and resets the page", () => {
         renderSection({ ...QUERY, period_month: "2026-11" });

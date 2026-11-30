@@ -43,6 +43,8 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
 
     const { data, isLoading, isFetching, error, refetch } = useWarehouseItemStockTab(slug, effectiveQuery, true);
     const { patch, search, setSearch } = useWarehouseItemStockTabTableState(query, navigate);
+    // HOLD shows when a row on the page is held, for either item type (ui.md, hold_qty when held).
+    const showHold = useMemo(() => (data?.items ?? []).some((row) => row.hold_qty > 0), [data]);
 
     const onSort = useCallback(
         (key: string) => {
@@ -54,8 +56,8 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
     );
 
     const columns = useMemo(
-        () => getWarehouseItemStockTabColumns({ itemType, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort }),
-        [itemType, query.sortBy, query.sortOrder, onSort],
+        () => getWarehouseItemStockTabColumns({ itemType, showHold, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort }),
+        [itemType, showHold, query.sortBy, query.sortOrder, onSort],
     );
 
     const period = useMemo(() => {
@@ -126,7 +128,7 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
                 {data && !errorMessage && (
                     <p data-testid="stock-summary" className="text-xs text-muted-foreground tabular-nums">
                         <span className="font-bold text-success">Good {formatQty(data.totals.total_good)}</span>
-                        {itemType === "RM" && (
+                        {showHold && (
                             <span className="font-bold text-warning"> · Hold {formatQty(data.totals.total_hold)}</span>
                         )}
                         <span className="font-bold text-destructive"> · Reject {formatQty(data.totals.total_reject)}</span>

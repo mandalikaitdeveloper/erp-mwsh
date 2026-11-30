@@ -10,12 +10,14 @@ type ItemType = NonNullable<QueryItemStockTabDTO["item_type"]>;
 
 interface Props {
     itemType: ItemType;
+    /** True when a row on the page is held (ui.md, hold_qty when held). */
+    showHold: boolean;
     sortBy: SortKey;
     sortOrder: SortOrder;
     onSort: (key: string) => void;
 }
 
-interface QtyColumnProps extends Omit<Props, "itemType"> {
+interface QtyColumnProps extends Omit<Props, "itemType" | "showHold"> {
     id: string;
     label: string;
     sortKey: SortKey;
@@ -57,7 +59,7 @@ function qtyColumn(props: QtyColumnProps): ColumnDef<Item> {
 }
 
 // DS-G02: the SKU is the first column and bold. DS-T02: numbers align right.
-// HOLD exists only for RM items. RM quantities keep up to two decimals (FD08).
+// RM quantities keep up to two decimals (FD08).
 export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[] {
     const isRm = props.itemType === "RM";
     const format = isRm ? (value: number) => formatQuantity(value) : (value: number) => formatNumber(value);
@@ -93,7 +95,7 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
         },
         qtyColumn({ ...qty, id: "good_qty", label: "GOOD", sortKey: "good_qty", read: (row) => row.good_qty }),
     ];
-    if (isRm) {
+    if (props.showHold) {
         columns.push(qtyColumn({ ...qty, id: "hold_qty", label: "HOLD", sortKey: "hold_qty", read: (row) => row.hold_qty }));
     }
     columns.push(
