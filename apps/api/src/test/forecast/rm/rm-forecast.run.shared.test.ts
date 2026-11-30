@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, test, expect } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, expect } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import {
     processRmRunChunk,
@@ -593,11 +594,16 @@ const runRequest = (overrides: { rm_slug?: string; model_used: "AUTO" | "SIMPLE_
 });
 
 describe("RM run usage follows FG Forecast mode (BR8, BR9, BR11, BR13)", () => {
-    beforeEach(cleanupRunUsage);
-    afterEach(async () => {
-        await cleanupRunUsage();
-        await setRunMode(false);
+    // T06: every test sets its own mode. The file restores the mode that was there before the describe.
+    let modeBefore: ForecastSettingSnapshot | undefined;
+    beforeAll(async () => {
+        modeBefore = await snapshotForecastSetting();
     });
+    afterAll(async () => {
+        if (modeBefore !== undefined) await restoreForecastSetting(modeBefore);
+    });
+    beforeEach(cleanupRunUsage);
+    afterEach(cleanupRunUsage);
 
     test("inactive: the run plans from the sum of RM Issuance and BOM usage over 14 months (AC19, BR8, BR9)", async () => {
         await setRunMode(false);

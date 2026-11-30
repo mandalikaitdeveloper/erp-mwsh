@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { runRmForecast } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import { resolveForecastRmRunStatus } from "../../../modules/application/forecast/rm/run/run.service.js";
+import { restoreForecastSetting, snapshotForecastSetting } from "./forecast-setting.snapshot.js";
 
 const EMPTY_PROGRESS = { processed_rm_count: 0, processed_record_count: 0 };
 
@@ -73,6 +74,7 @@ describe("RM run reads the FG Forecast mode once (BR11)", () => {
                 data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month, qty: 5, created_by: FLIP_ACTOR },
             });
         }
+        const settingBefore = await snapshotForecastSetting();
         await prisma.forecastSetting.upsert({
             where: { id: 1 },
             create: { id: 1, fg_forecast_active: true },
@@ -93,10 +95,7 @@ describe("RM run reads the FG Forecast mode once (BR11)", () => {
             expect(Number(forecast?.base_forecast)).toBe(10);
             expect(Number(safety?.safety_stock_quantity)).toBeCloseTo(0.55, 2);
         } finally {
-            const setting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
-            if (setting?.fg_forecast_active === false) {
-                await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: true } });
-            }
+            await restoreForecastSetting(settingBefore);
             await cleanupFlipFixtures();
         }
     });

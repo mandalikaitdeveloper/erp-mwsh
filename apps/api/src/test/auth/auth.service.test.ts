@@ -1,5 +1,6 @@
-import { afterAll, describe, test, expect } from "bun:test";
+import { afterAll, beforeAll, describe, test, expect } from "bun:test";
 import prisma from "../../config/prisma.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../forecast/rm/forecast-setting.snapshot.js";
 import { hashPassword } from "../../lib/password.js";
 import { decryptAccess, decryptRefresh } from "../../lib/paseto.js";
 import { login, refresh, logout, me } from "../../modules/auth/auth.service.js";
@@ -227,6 +228,15 @@ async function setFgForecastActive(active: boolean) {
 }
 
 describe("me and rm_issuance_enabled (BR5)", () => {
+    // T06: the settings singleton outlives this file. Restore the row saved before the describe.
+    let settingBefore: ForecastSettingSnapshot | undefined;
+    beforeAll(async () => {
+        settingBefore = await snapshotForecastSetting();
+    });
+    afterAll(async () => {
+        if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+    });
+
     test("true when FG Forecast is inactive", async () => {
         const acc = await createAccount("me-bR5-inactive@example.com");
         await setFgForecastActive(false);

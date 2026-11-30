@@ -11,6 +11,7 @@ import {
 import type { ForecastRmReadDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 import { resolveRmUsageMap } from "../../../modules/application/forecast/rm/internal/rm-usage.shared.js";
 import { updateGlobalSettings } from "../../../modules/application/forecast/settings/settings.service.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
 import { cleanupProdev } from "../../prodev/prodev.fixtures.js";
 import {
@@ -83,10 +84,10 @@ const ANCHOR = { year: 2026, month: 8 };
 // These fixtures exercise the independent RM engine source; pin the mode so the
 // active FG-BOM projection does not zero out an RM with no FG recipe.
 const FORECAST_SETTING_ID = 1;
-let previousFgForecastActive: boolean | null = null;
+// T06: the file saves the whole settings row before its tests and restores it after them.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
-    const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
-    previousFgForecastActive = setting?.fg_forecast_active ?? null;
+    forecastSettingBefore = await snapshotForecastSetting();
     await prisma.forecastSetting.upsert({
         where: { id: FORECAST_SETTING_ID },
         create: { id: FORECAST_SETTING_ID, fg_forecast_active: false },
@@ -94,14 +95,7 @@ beforeAll(async () => {
     });
 });
 afterAll(async () => {
-    if (previousFgForecastActive === null) {
-        await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
-    } else {
-        await prisma.forecastSetting.update({
-            where: { id: FORECAST_SETTING_ID },
-            data: { fg_forecast_active: previousFgForecastActive },
-        });
-    }
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
 });
 
 const cleanup = async (): Promise<void> => {
@@ -1057,7 +1051,7 @@ describe("resolveRmUsageMap — usage parts by FG Forecast mode (BR8, BR11)", ()
     afterEach(cleanupUsageFixtures);
 
     test("inactive: RM Issuance of every channel plus the BOM usage, for a regular and an Others RM (AC17, AC21)", async () => {
-        const usage = await resolveRmUsageMap(prisma, [fixture.box, fixture.tape], [USAGE_PERIOD], false);
+        const usage = await resolveRmUsageMap(prisma, [fixture.box, fixture.tape], [USAGE_PERIOD], "RM_ISSUANCE_AND_BOM");
 
         expect(usage.get(`${fixture.box}|2026|10`)).toEqual({ rm_issuance: 300, bom_usage: 700 });
         expect(usage.get(`${fixture.tape}|2026|10`)).toEqual({ rm_issuance: 40, bom_usage: 0 });
@@ -1065,7 +1059,7 @@ describe("resolveRmUsageMap — usage parts by FG Forecast mode (BR8, BR11)", ()
 
     test("active: the BOM usage only, and RM Issuance is zero for every RM (AC22, BR11)", async () => {
         await setFgForecastActive(true);
-        const usage = await resolveRmUsageMap(prisma, [fixture.box, fixture.tape, fixture.rec], [USAGE_PERIOD], true);
+        const usage = await resolveRmUsageMap(prisma, [fixture.box, fixture.tape, fixture.rec], [USAGE_PERIOD], "BOM_ONLY");
 
         expect(usage.get(`${fixture.box}|2026|10`)).toEqual({ rm_issuance: 0, bom_usage: 700 });
         expect(usage.get(`${fixture.tape}|2026|10`)).toEqual({ rm_issuance: 0, bom_usage: 0 });
@@ -1148,12 +1142,17 @@ describe("Forecast RM usage follows FG Forecast mode (BR8, BR9, BR11)", () => {
         await seedStoredRmForecast(fixture.box, USAGE_ANCHOR.month, USAGE_ANCHOR.year, 555);
         const issuanceBefore = await prisma.rMIssuance.count({ where: { rm_id: fixture.box } });
 
-        const settings = { forecast_method: "MODEL" as const, use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
-        await updateGlobalSettings({ ...settings, fg_forecast_active: true }, USAGE_ACTOR);
-        await updateGlobalSettings({ ...settings, fg_forecast_active: false }, USAGE_ACTOR);
+        const settingBefore = await snapshotForecastSetting();
+        try {
+            const settings = { forecast_method: "MODEL" as const, use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
+            await updateGlobalSettings({ ...settings, fg_forecast_active: true }, USAGE_ACTOR);
+            await updateGlobalSettings({ ...settings, fg_forecast_active: false }, USAGE_ACTOR);
 
-        expect(await prisma.rMIssuance.count({ where: { rm_id: fixture.box } })).toBe(issuanceBefore);
-        const stored = await prisma.rMForecast.findFirst({ where: { rm_id: fixture.box, month: USAGE_ANCHOR.month, year: USAGE_ANCHOR.year } });
-        expect(Number(stored?.base_forecast)).toBe(555);
+            expect(await prisma.rMIssuance.count({ where: { rm_id: fixture.box } })).toBe(issuanceBefore);
+            const stored = await prisma.rMForecast.findFirst({ where: { rm_id: fixture.box, month: USAGE_ANCHOR.month, year: USAGE_ANCHOR.year } });
+            expect(Number(stored?.base_forecast)).toBe(555);
+        } finally {
+            await restoreForecastSetting(settingBefore);
+        }
     });
 });

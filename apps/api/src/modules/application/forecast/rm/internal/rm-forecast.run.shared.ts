@@ -33,7 +33,7 @@ import {
     type SelectedRM,
 } from "./rm-forecast.types.shared.js";
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
-import { resolveRmUsageMap, rmUsageTotal } from "./rm-usage.shared.js";
+import { resolveRmUsageMap, rmUsageSourceOf, rmUsageTotal } from "./rm-usage.shared.js";
 
 export type RunForecastRmRequest = Pick<
     RequestForecastRmDTO,
@@ -608,7 +608,7 @@ export const runRmForecast = async (
 
     const [usageParts, currentStockRows, existingForecasts, preferredSuppliers, forecastParams] =
         await Promise.all([
-            resolveRmUsageMap(db, rmIds, histPeriods, setting.fg_forecast_active),
+            resolveRmUsageMap(db, rmIds, histPeriods, rmUsageSourceOf(setting.fg_forecast_active)),
             loadOperationalRmStock(db, rmIds, start_month, start_year),
             db.rMForecast.findMany({
                 where: {

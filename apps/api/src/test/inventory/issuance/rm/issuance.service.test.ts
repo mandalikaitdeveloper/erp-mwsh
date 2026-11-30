@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as rmIssuanceService from "../../../../modules/application/inventory/issuance/rm/issuance.service.js";
 import { RMIssuanceQtySchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import type { RequestRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { hold, lockWaiters, period, setFgForecastActive, waitUntil } from "./rm-issuance.fixture.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 
 const ACTOR = "test@rm-issuance.local";
 const RM_PREFIX = "ri-svc-rm-";
@@ -51,6 +52,12 @@ async function cleanup() {
 
 beforeEach(cleanup);
 // Default for this file: FG Forecast inactive, so RM Issuance accepts writes.
+// T06: the settings singleton outlives this file. Save it before the tests and restore it after them.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
+beforeAll(async () => { forecastSettingBefore = await snapshotForecastSetting(); });
+afterAll(async () => {
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+});
 beforeEach(async () => { await setFgForecastActive(false); });
 afterEach(cleanup);
 afterEach(async () => { await setFgForecastActive(true); });

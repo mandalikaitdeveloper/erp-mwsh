@@ -17,7 +17,7 @@ import {
     type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
 import { fetchDirectIssuanceMap } from "./rm-forecast.issuance.shared.js";
-import { fetchBomEligibleRmIds, resolveRmUsageMap, rmUsageTotal } from "./rm-usage.shared.js";
+import { fetchBomEligibleRmIds, resolveRmUsageMap, rmUsageSourceOf, rmUsageTotal, type RmUsageSource } from "./rm-usage.shared.js";
 import {
     NO_RM_FORECAST_BUFFER,
     bufferedStoredFinal,
@@ -261,11 +261,11 @@ const fetchRmAvgSales = async (
     anchorYear: number,
     anchorMonth: number,
     months: number,
-    fgForecastActive: boolean,
+    usageSource: RmUsageSource,
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
     const periods = Array.from({ length: months }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
-    const usage = await resolveRmUsageMap(db, rmIds, periods, fgForecastActive);
+    const usage = await resolveRmUsageMap(db, rmIds, periods, usageSource);
     const result = new Map<string, number>();
     for (const rmId of rmIds) {
         const total = periods.reduce(
@@ -283,14 +283,14 @@ const fetchSalesHistory = async (
     startYear: number,
     startMonth: number,
     months: number,
-    fgForecastActive: boolean,
+    usageSource: RmUsageSource,
 ): Promise<Map<string, SalesHistory>> => {
     const periods: ForecastRmPeriod[] = Array.from(
         { length: months },
         (_, i) => shiftMonth(startYear, startMonth, -(months - i)),
     );
     if (rmIds.length === 0) return new Map();
-    const usage = await resolveRmUsageMap(db, rmIds, periods, fgForecastActive);
+    const usage = await resolveRmUsageMap(db, rmIds, periods, usageSource);
     return buildSalesHistoryMap(rmIds, periods, usage);
 };
 
@@ -453,9 +453,9 @@ export const getForecastRm = async (
                 },
             }),
             loadOperationalRmStock(db, rmIds, anchorMonth, anchorYear),
-            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, fgForecastActive),
+            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, rmUsageSourceOf(fgForecastActive)),
             fetchPreferredSupplierMap(db, rmIds),
-            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, fgForecastActive),
+            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, rmUsageSourceOf(fgForecastActive)),
             db.rMWorkOrder.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear, ...GENERAL_WORK_ORDER_WHERE },
                 select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
@@ -667,9 +667,9 @@ export const getForecastRmDetail = async (
                 },
             }),
             loadOperationalRmStock(db, [rm_id], month, year),
-            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, fgForecastActive),
+            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, rmUsageSourceOf(fgForecastActive)),
             fetchPreferredSupplierMap(db, [rm_id]),
-            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, fgForecastActive),
+            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, rmUsageSourceOf(fgForecastActive)),
             db.rMWorkOrder.findFirst({
                 where: { rm_id, month, year, ...GENERAL_WORK_ORDER_WHERE },
                 select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },

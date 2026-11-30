@@ -1,6 +1,6 @@
 import { FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import { Prisma } from "@prisma/client";
-import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach } from "bun:test";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
@@ -16,6 +16,7 @@ import {
     ResponseForecastRmCountSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { z } from "zod";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
 import { redisClient } from "../../../config/redis.js";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -135,7 +136,10 @@ afterEach(async () => {
     await restoreRouteForecastSetting();
 });
 
+// T06: the settings singleton outlives this file. The file restores the row saved here after its tests.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
+    forecastSettingBefore = await snapshotForecastSetting();
     superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ROUTE_ACTOR_EMAIL });
     readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ROUTE_ACTOR_EMAIL });
@@ -144,6 +148,10 @@ beforeAll(async () => {
     finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     unfinalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:unfinalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     workOrderWriteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-write"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+});
+
+afterAll(async () => {
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
 });
 
 async function seedRmWithHistory(suffix: string) {
@@ -1291,7 +1299,7 @@ describe("GET /api/app/forecast/rm/:rm_slug — FG Forecast mode (AC23, BR11)", 
                 updated_by: ROUTE_ACTOR_EMAIL,
             },
         });
-        const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+        const previous = await snapshotForecastSetting();
         await prisma.forecastSetting.upsert({
             where: { id: 1 },
             create: { id: 1, fg_forecast_active: true },
@@ -1302,11 +1310,7 @@ describe("GET /api/app/forecast/rm/:rm_slug — FG Forecast mode (AC23, BR11)", 
             const res = await app.request(`/api/app/forecast/rm/${rm.slug}?month=11&year=2026`, { headers: auth(readToken) });
             expect(res.status).toBe(404);
         } finally {
-            await prisma.forecastSetting.upsert({
-                where: { id: 1 },
-                create: { id: 1, fg_forecast_active: previous?.fg_forecast_active ?? true },
-                update: { fg_forecast_active: previous?.fg_forecast_active ?? true },
-            });
+            await restoreForecastSetting(previous);
         }
     });
 });

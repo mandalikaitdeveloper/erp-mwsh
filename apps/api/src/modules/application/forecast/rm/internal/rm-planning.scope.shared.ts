@@ -148,12 +148,17 @@ const BOM_RECIPE_EXISTS_SQL = Prisma.sql`EXISTS (
 )`;
 
 /**
+ * Which usage parts the demand order reads. BOM_ONLY: FG Forecast is active. RM_PLUS_BOM: inactive.
+ */
+type RmDemandSource = "BOM_ONLY" | "RM_PLUS_BOM";
+
+/**
  * N7, BR8, BR9, BR11: the usage of one reference month per RM, one row per `rm_id`. The BOM part
  * equals `fetchBomSalesMap` (ACTIVE and FAVOURITE FG, quantity × size when `use_size_calc`); the RM
- * part equals `fetchDirectIssuanceMap` (every channel). Active mode reads the BOM part only and no
+ * part equals `fetchDirectIssuanceMap` (every channel). BOM_ONLY reads the BOM part only and no
  * `rm_issuances` row.
  */
-const rmDemandSql = (reference: { year: number; month: number }, activeMode: boolean): Prisma.Sql => {
+const rmDemandSql = (reference: { year: number; month: number }, source: RmDemandSource): Prisma.Sql => {
     const bomPart = Prisma.sql`
         SELECT ri.rm_id,
             SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS usage_qty
@@ -168,7 +173,7 @@ const rmDemandSql = (reference: { year: number; month: number }, activeMode: boo
             GROUP BY fi.fg_id
         ) iss ON iss.fg_id = ri.fg_id
         GROUP BY ri.rm_id`;
-    const issuancePart = activeMode
+    const issuancePart = source === "BOM_ONLY"
         ? Prisma.empty
         : Prisma.sql`
         UNION ALL
@@ -182,8 +187,8 @@ const rmDemandSql = (reference: { year: number; month: number }, activeMode: boo
 };
 
 /** Default-order join of the reference month (N7): `demand.demand_qty` per RM; no row ⇒ NULL. */
-const demandJoinSql = (reference: { year: number; month: number }, activeMode: boolean): Prisma.Sql =>
-    Prisma.sql`LEFT JOIN (${rmDemandSql(reference, activeMode)}) demand ON demand.rm_id = base.id`;
+const demandJoinSql = (reference: { year: number; month: number }, source: RmDemandSource): Prisma.Sql =>
+    Prisma.sql`LEFT JOIN (${rmDemandSql(reference, source)}) demand ON demand.rm_id = base.id`;
 
 /** Fallback after the demand step of an Others order (flow.md): barcode for `code` or a status filter, else updated_at. */
 const othersFallbackOrderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
@@ -332,7 +337,7 @@ export const fetchRmPlanningScope = async (
         const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             ${baseCte}
             SELECT base.id FROM base
-            ${demandJoinSql(reference, input.activeMode)}
+            ${demandJoinSql(reference, input.activeMode ? "BOM_ONLY" : "RM_PLUS_BOM")}
             ${filters}
             ORDER BY COALESCE(demand.demand_qty, 0) DESC, ${tieBreak}
             ${pagination}

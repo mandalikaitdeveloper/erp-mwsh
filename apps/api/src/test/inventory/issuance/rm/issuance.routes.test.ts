@@ -5,6 +5,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const BASE = "/api/app/inventory/issuance/rm";
@@ -36,6 +37,7 @@ async function upsertChannel(code: string) {
     });
 }
 
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
 let superToken: string;
 let noPermToken: string;
 let readToken: string;
@@ -100,10 +102,15 @@ beforeAll(async () => {
         perms: ["inventory:rm-issuance:write", "inventory:rm-issuance:read"], is_system: false, email: "staff@test.local",
     });
     // Default for this file: FG Forecast inactive, so RM Issuance accepts writes.
+    forecastSettingBefore = await snapshotForecastSetting();
     await setFgForecastActive(false);
 });
 
-afterAll(cleanup);
+// T06: the settings singleton outlives this file. Restore the row saved in beforeAll.
+afterAll(async () => {
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+    await cleanup();
+});
 
 describe("RM Issuance routes", () => {
     test("GET / requires auth", async () => {
