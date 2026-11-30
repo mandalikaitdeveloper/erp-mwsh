@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, createStore } from "jotai";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import type { ResponseProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
@@ -328,6 +328,20 @@ describe("recipe sheet (ui.md Edit sheet, BR9, BR11, BR32, BR33, BR35)", () => {
     expect((screen.getByRole("button", { name: "Keluarkan Bahan BTL-30" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
     expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Batal" })).toBeNull();
+  });
+
+  it("refuses a submit from a user without write, so no save request leaves the sheet (FS01)", async () => {
+    renderSheet({ canWrite: false });
+    await screen.findByText("Tidak valid");
+    const form = screen.getByRole("dialog").querySelector("form");
+    expect(form).not.toBeNull();
+
+    await act(async () => {
+      fireEvent.submit(form as HTMLFormElement);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(service.save).not.toHaveBeenCalled();
   });
 
   it("a confirmed 403 failure shows the server message in the sheet and no global toast", async () => {

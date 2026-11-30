@@ -128,7 +128,7 @@ function RecipeSheetEditor({ target, onClose }: { target: RecipeSheetTarget; onC
   };
 
   const onSubmit = form.handleSubmit((submitted) => {
-    if (!recipe || !isReady || save.isPending || outcome.kind !== "idle") return;
+    if (!canWrite || !recipe || !isReady || save.isPending || outcome.kind !== "idle") return;
     send(toRecipeSaveRequest(submitted, recipe.version), false);
   });
 
