@@ -37,7 +37,7 @@ vi.mock("@/features/inventory/rm/components/rm-supplier-table", () => ({ RMSuppl
 import { CreateRMBody } from "@/features/inventory/rm/components/form/create";
 import { EditRMBody } from "@/features/inventory/rm/components/form/edit";
 
-const OTHERS_LABEL = /Others — dapat digunakan untuk RM Issuance/;
+const OTHERS_LABEL = /Others — tanpa resep; pemakaian dari RM Issuance/;
 
 function renderWithQuery(node: React.ReactNode) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

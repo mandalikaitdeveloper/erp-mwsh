@@ -83,7 +83,7 @@ function RMIssuanceRekapScreen() {
             Pivot qty per channel untuk satu periode.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
@@ -138,14 +138,14 @@ function RMIssuanceRekapScreen() {
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="space-y-3 p-4 md:p-6">
-          <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
-            <div className="flex items-center gap-3">
-              <InputGroup className="w-full md:w-64 bg-card">
+          <div className="flex min-w-0 flex-col md:flex-row gap-3 md:items-center md:justify-between">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <InputGroup className="w-full min-w-0 md:w-64 bg-card">
                 <InputGroupAddon>
                   <Search className="h-4 w-4 text-muted-foreground" />
                 </InputGroupAddon>
                 <InputGroupInput
-                  placeholder="Cari nama produk..."
+                  placeholder="Cari nama atau barcode..."
                   value={table.search}
                   className="h-9 text-xs font-medium"
                   onChange={(e) => table.setSearch(e.target.value)}

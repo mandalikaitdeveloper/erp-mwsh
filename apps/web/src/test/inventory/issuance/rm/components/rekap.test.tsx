@@ -65,7 +65,7 @@ describe("RMIssuanceRekap", () => {
 
     test("renders exactly one search input", () => {
         render(<RMIssuanceRekap />);
-        expect(screen.getAllByPlaceholderText("Cari nama produk...")).toHaveLength(1);
+        expect(screen.getAllByPlaceholderText("Cari nama atau barcode...")).toHaveLength(1);
     });
 
     test("renders the total count for pagination", () => {
