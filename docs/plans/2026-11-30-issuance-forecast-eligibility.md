@@ -109,7 +109,7 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
 - Doc author: `claude:claude-opus-5-5` (the orchestrator)
 - Doc reviewer: `codex:gpt-6.2-sol` effort `high`
 - Main executor (contract; solo: may also run `be`): `claude:sonnet` (user, 2026-11-30)
-- Parallel executors: `be = claude:haiku` (user, 2026-11-30, mid-run: "Deeseek ganti claude: haiku saja"; was `opencode:9inf/deepseek-v4.1-flash-1017`, stopped during T7 on rate limits, no commit; partial test edits saved to `/tmp/issuance-mode/deepseek-T7-partial.patch` and reverted); `fe = claude:sonnet` (user, 2026-11-30)
+- Parallel executors: `be = claude:sonnet` from the be fix sec-2 batch (user, 2026-11-30: "Gunakan sonnet saja supaya lebih cepat"); before that `be = claude:haiku` (user, 2026-11-30, mid-run: "Deeseek ganti claude: haiku saja"; was `opencode:9inf/deepseek-v4.1-flash-1017`, stopped during T7 on rate limits, no commit; partial test edits saved to `/tmp/issuance-mode/deepseek-T7-partial.patch` and reverted); `fe = claude:sonnet` (user, 2026-11-30)
 - Code reviewer: `codex:gpt-6-luna` effort `medium`; fallback `antigravity:<gemini model>` (pick and probe in O3)
 - CODE review run shape (user, 2026-11-30): codex gpt-6-luna medium on the `cli` reviewer row (`codex exec -s read-only`), the diff split into slices of at most 5 related files, slices run in parallel through a runner script (`xargs -P`, L088); one review file per slice and round
 - Review cap: 5 (Full)
@@ -303,3 +303,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix-launch | be sec | claude:claude-haiku-5-5 (orca `ctx_136ad0bccdb3`, issmode-be2) | defd18482 → – | BE-SEC-01, -03, -04, -05 + role.route.test.ts restore + race mutation check | – | `/tmp/issuance-mode/spec-be-secfix.md` |
 | fix | be sec | claude:claude-haiku-5-5 (orca `ctx_136ad0bccdb3`, issmode-be2) | defd18482 → 14f3d14c7 | 5 commits; 1371 pass; api gate; parity; race mutation check RED (FOR SHARE removed → timeout) then restored | 0 | BE-SEC-01 escape, -03 RM row lock, -04 `assertRmWritable` (forecast + planning writes), -05 run enqueue log; role.route.test.ts restore |
 | fix-launch | be sec-2 | claude:claude-haiku-5-5 (orca `ctx_ec67c13d3b83`, issmode-be2) | 14f3d14c7 → – | BE-SEC-04 remaining writes (reset, work order) + `escapeLike` to `src/lib/` (5 copies) | – | `/tmp/issuance-mode/spec-be-fix3.md` |
+| fix-launch | be sec-2 | claude:claude-haiku-5-5 (`ctx_ec67c13d3b83`) | 14f3d14c7 → – | stopped by user switch to sonnet | – | no change, no commit |
+| fix-launch | be sec-2 | claude:claude-sonnet-5-5 (issmode-be2) | 14f3d14c7 → – | same spec | – | `/tmp/issuance-mode/spec-be-fix3.md` |
