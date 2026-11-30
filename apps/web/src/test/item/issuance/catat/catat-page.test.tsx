@@ -72,8 +72,12 @@ describe("Catat panel: side panel shell (AC29, AC31)", () => {
     open();
 
     expect(panel()).toBeTruthy();
-    expect(within(panel()).getByText("Item *")).toBeTruthy();
-    expect(within(panel()).getByText("Periode *")).toBeTruthy();
+    expect(within(panel()).queryByText("Item *")).toBeNull();
+    expect(within(panel()).queryByText("Periode *")).toBeNull();
+    for (const text of ["Item", "Periode"]) {
+      const label = within(panel()).getByText(text, { selector: "label" });
+      expect(label.querySelector("span")?.textContent).toBe("*");
+    }
     expect(qtyInput("SHOPEE").value).toBe("12");
     expect(qtyInput("TOKOPEDIA").value).toBe("5");
   });
