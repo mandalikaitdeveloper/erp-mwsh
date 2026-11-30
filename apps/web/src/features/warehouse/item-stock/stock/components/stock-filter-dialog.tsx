@@ -4,16 +4,29 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { ResponseItemStockLocationsDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
 import { countStockFilters, stockFilterResetPatch, type ItemStockSearch } from "./stock-state";
 
 const ALL = "ALL";
 const CONDITION_OPTIONS = [{ value: "GOOD", label: "GOOD" }, { value: "REJECT", label: "REJECT" }] as const;
 
-type Location = { slug: string; name: string };
+type Location = ResponseItemStockLocationsDTO["locations"][number];
 type DraftFilter = Pick<ItemStockSearch, "location_slug" | "stock_condition">;
 
-function FilterField({ label, children }: { label: string; children: ReactNode }) {
+interface FilterFieldProps {
+    label: string;
+    children: ReactNode;
+}
+
+interface StockFilterDialogProps {
+    type: ItemStockType;
+    search: ItemStockSearch;
+    locations: readonly Location[];
+    onApply: (patch: Partial<ItemStockSearch>) => void;
+}
+
+function FilterField({ label, children }: FilterFieldProps) {
     return (
         <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-muted-foreground">{label}</span>
@@ -23,12 +36,7 @@ function FilterField({ label, children }: { label: string; children: ReactNode }
 }
 
 /** The Filter button of the stock list and its dialog. The draft changes only on Terapkan (BR1, AC63). */
-export function StockFilterDialog({ type, search, locations, onApply }: {
-    type: ItemStockType;
-    search: ItemStockSearch;
-    locations: readonly Location[];
-    onApply: (patch: Partial<ItemStockSearch>) => void;
-}) {
+export function StockFilterDialog({ type, search, locations, onApply }: StockFilterDialogProps) {
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState<DraftFilter>({ location_slug: search.location_slug, stock_condition: search.stock_condition });
     const activeCount = countStockFilters(search);

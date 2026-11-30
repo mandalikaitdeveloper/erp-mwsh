@@ -5,8 +5,19 @@ import type { ItemStockType } from "../stock.service";
 
 export type StockEmptyKind = "none" | "filtered";
 
+interface StockEmptyStateProps {
+    type: ItemStockType;
+    kind: StockEmptyKind;
+}
+
+interface StockLoadErrorProps {
+    error: unknown;
+    disabled: boolean;
+    onRetry: () => void;
+}
+
 /** The two empty cases of the list (ui.md → States). An item with no stock is not an empty case: it shows 0. */
-export function StockEmptyState({ type, kind }: { type: ItemStockType; kind: StockEmptyKind }) {
+export function StockEmptyState({ type, kind }: StockEmptyStateProps) {
     if (kind === "filtered") {
         return (
             <div className="flex flex-col items-center gap-1 py-10 text-center">
@@ -25,7 +36,7 @@ export function StockEmptyState({ type, kind }: { type: ItemStockType; kind: Sto
 }
 
 /** The load failure of a list. A rate limit has its own text (ui.md → States). */
-export function StockLoadError({ error, disabled, onRetry }: { error: unknown; disabled: boolean; onRetry: () => void }) {
+export function StockLoadError({ error, disabled, onRetry }: StockLoadErrorProps) {
     const rateLimited = error instanceof ApiClientError && error.status === 429;
     return (
         <Alert variant="destructive" className="rounded-md">

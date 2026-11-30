@@ -332,3 +332,29 @@ describe("tab screens mount the report buttons", () => {
         });
     });
 });
+
+// A column set with no reportable column (the action column only) would send `columns: []`, which the shared schema refuses (FS06).
+describe("report buttons without a reportable column (FS06, DS-W03)", () => {
+    it.each([{ columns: [] }, { columns: ["actions"] }])("disables both Daftar report buttons for the visible columns $columns", ({ columns }) => {
+        renderDaftar({ period_month: "2026-11" }, columns);
+
+        expect((screen.getByRole("button", { name: /^CSV/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: /^Print PDF/ }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("disables both Ringkasan report buttons when only the action column is visible", () => {
+        renderRingkasan({ tab: "ringkasan", period_month: "2026-10", period_month_to: "2026-11" }, ["actions"]);
+
+        expect((screen.getByRole("button", { name: /^CSV/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: /^Print PDF/ }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("sends no report request while no column is reportable", () => {
+        renderDaftar({ period_month: "2026-11" }, []);
+
+        fireEvent.click(screen.getByRole("button", { name: /^CSV/ }));
+
+        expect(service.reportCsv).not.toHaveBeenCalled();
+        expect(service.report).not.toHaveBeenCalled();
+    });
+});

@@ -12,12 +12,18 @@ import type {
     QueryItemStockSummaryDTO,
     RequestAdjustItemStockFgDTO,
     RequestAdjustItemStockRmDTO,
+    RequestItemStockReportDTO,
+    RequestItemStockSummaryReportDTO,
     ResponseAdjustItemStockDTO,
+    ResponseItemStockReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { useActionTableReport } from "@/hooks/use-table-report-actions";
+import { printTableReportInHost } from "@/lib/utils/print-host";
 import { ITEM_STOCK_TAB_QUERY_ROOT } from "../tab/tab.queries";
 import { ITEM_STOCK_QUERY_ROOT, itemStockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";
 import type { ItemStockType } from "./stock.service";
+import { withReportRateLimitText } from "./stock-report";
 
 // READ gate: the key of the type (FG or RM). The API is the authority; this only keeps the query idle (UX).
 function useItemStockReader(type: ItemStockType) {
@@ -78,4 +84,24 @@ export function useFormItemStockAdjust(type: ItemStockType) {
     });
 
     return { mutateAsync: mutation.mutateAsync, isPending: mutation.isPending };
+}
+
+// 5. ACTION — report of Daftar (CSV and print). A 429 gets the report text (AC54), never the server text.
+export function useActionItemStockReport(type: ItemStockType) {
+    return useActionTableReport<RequestItemStockReportDTO, ResponseItemStockReportDTO>({
+        csv: (body) => withReportRateLimitText(() => stockService.reportCsv(type, body)),
+        report: (body) => withReportRateLimitText(() => stockService.report(type, body)),
+        print: printTableReportInHost,
+        filename: `stok-item-${type}.csv`,
+    });
+}
+
+// 6. ACTION — report of Ringkasan (CSV and print). A 429 gets the report text (AC54), never the server text.
+export function useActionItemStockSummaryReport(type: ItemStockType) {
+    return useActionTableReport<RequestItemStockSummaryReportDTO, ResponseItemStockReportDTO>({
+        csv: (body) => withReportRateLimitText(() => stockService.summaryReportCsv(type, body)),
+        report: (body) => withReportRateLimitText(() => stockService.summaryReport(type, body)),
+        print: printTableReportInHost,
+        filename: `ringkasan-stok-item-${type}.csv`,
+    });
 }

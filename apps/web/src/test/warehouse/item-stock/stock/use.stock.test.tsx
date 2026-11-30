@@ -16,15 +16,28 @@ vi.mock("@/features/warehouse/item-stock/stock/stock.service", () => ({
     summaryReport: vi.fn(),
 }));
 
+vi.mock("@/lib/utils/print-host", () => ({ printTableReportInHost: vi.fn() }));
+vi.mock("@/lib/utils/table-report", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    downloadTableReportCsv: vi.fn(),
+}));
+
 import * as service from "@/features/warehouse/item-stock/stock/stock.service";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import {
+    useActionItemStockReport,
+    useActionItemStockSummaryReport,
     useFormItemStockAdjust,
     useItemStockList,
     useItemStockTableState,
 } from "@/features/warehouse/item-stock/stock/use.stock";
+import { REPORT_RATE_LIMIT_MESSAGE } from "@/features/warehouse/item-stock/stock/stock-report";
 import { toItemStockAdjustRequest, type ItemStockAdjustFormValues } from "@/features/warehouse/item-stock/stock/stock.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { ApiClientError } from "@/lib/api";
+import { downloadTableReportCsv } from "@/lib/utils/table-report";
+import { printTableReportInHost } from "@/lib/utils/print-host";
+import { errorAtom } from "@/shared/store";
 
 const clients: QueryClient[] = [];
 const user = (id: string, permissions: string[]) => ({
@@ -116,6 +129,61 @@ describe("item stock adjust WRITE", () => {
         expect(vi.mocked(service.adjust).mock.calls).toEqual([["fg", body]]);
         expect(answer?.replayed).toBe(true);
         expect(spy).toHaveBeenCalledWith({ queryKey: [ITEM_STOCK_QUERY_ROOT], type: "all" });
+    });
+});
+
+describe("item stock report actions (B1)", () => {
+    const daftarBody = { query: { period_month: "2026-11", sortBy: "sku" as const, sortOrder: "asc" as const }, columns: ["sku"] };
+    const ringkasanBody = { query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku" as const, sortOrder: "asc" as const }, columns: ["sku"] };
+    const tableReport = { title: "Stok FG Item", columns: [{ key: "sku", label: "SKU" }], rows: [], total: 0 };
+
+    it("sends the Daftar CSV body to the service and downloads it as stok-item-<type>.csv", async () => {
+        const { Wrapper } = setup();
+        const blob = new Blob(["SKU\r\n"], { type: "text/csv" });
+        vi.mocked(service.reportCsv).mockResolvedValueOnce(blob);
+        const hook = renderHook(() => useActionItemStockReport("fg"), { wrapper: Wrapper });
+        await act(async () => {
+            await hook.result.current.exportCsv(daftarBody);
+        });
+        expect(vi.mocked(service.reportCsv).mock.calls).toEqual([["fg", daftarBody]]);
+        expect(vi.mocked(downloadTableReportCsv).mock.calls).toEqual([[blob, "stok-item-fg.csv"]]);
+    });
+
+    it("names the Ringkasan CSV ringkasan-stok-item-<type>.csv and sends its body to the summary service", async () => {
+        const { Wrapper } = setup();
+        const blob = new Blob(["SKU\r\n"], { type: "text/csv" });
+        vi.mocked(service.summaryReportCsv).mockResolvedValueOnce(blob);
+        const hook = renderHook(() => useActionItemStockSummaryReport("rm"), { wrapper: Wrapper });
+        await act(async () => {
+            await hook.result.current.exportCsv(ringkasanBody);
+        });
+        expect(vi.mocked(service.summaryReportCsv).mock.calls).toEqual([["rm", ringkasanBody]]);
+        expect(vi.mocked(downloadTableReportCsv).mock.calls).toEqual([[blob, "ringkasan-stok-item-rm.csv"]]);
+    });
+
+    it("maps a 429 of the Ringkasan CSV to the report rate-limit text, not the server text", async () => {
+        const { store, Wrapper } = setup();
+        vi.mocked(service.summaryReportCsv).mockRejectedValueOnce(new ApiClientError(429, "Too many requests"));
+        const hook = renderHook(() => useActionItemStockSummaryReport("fg"), { wrapper: Wrapper });
+        await act(async () => {
+            await hook.result.current.exportCsv(ringkasanBody);
+        });
+        expect(store.get(errorAtom).message).toBe(REPORT_RATE_LIMIT_MESSAGE);
+    });
+
+    it("prints the Daftar report through the host print path, which asks the service for the body", async () => {
+        const { Wrapper } = setup();
+        vi.mocked(service.report).mockResolvedValueOnce(tableReport);
+        const hook = renderHook(() => useActionItemStockReport("fg"), { wrapper: Wrapper });
+        await act(async () => {
+            await hook.result.current.printPdf(daftarBody);
+        });
+        expect(vi.mocked(printTableReportInHost)).toHaveBeenCalledTimes(1);
+        const [request] = vi.mocked(printTableReportInHost).mock.calls[0] ?? [];
+        await act(async () => {
+            await request?.();
+        });
+        expect(vi.mocked(service.report).mock.calls).toEqual([["fg", daftarBody]]);
     });
 });
 
