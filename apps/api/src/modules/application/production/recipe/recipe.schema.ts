@@ -4,6 +4,7 @@ export {
     QueryProductionRecipeComponentSchema,
     QueryProductionRecipeLookupSchema,
     QueryProductionRecipeSchema,
+    RequestProductionRecipeReportSchema,
     RequestSaveProductionRecipeSchema,
     ResponseProductionRecipeDeleteSchema,
 } from "@erp/shared/production/recipe/recipe.schema";

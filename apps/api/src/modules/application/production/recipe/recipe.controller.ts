@@ -2,13 +2,14 @@ import type { Context } from "hono";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { ParamProductionRecipeDTO, RequestSaveProductionRecipeDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { logActivity } from "../../../../lib/activity-logger.js";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { csvResponse, sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { ComponentReadAccess } from "./recipe-component.shared.js";
 import type { RecipeLookupQuery } from "./recipe-lookup.shared.js";
 import type { PeriodQuery } from "./recipe-history.shared.js";
 import type { RecipeListQuery } from "./recipe-read.shared.js";
+import { describeRecipeReport, type RecipeReportRequest } from "./recipe-report.shared.js";
 import { describeRecipeDelete, describeRecipeSave } from "./recipe-log.shared.js";
 import {
     deleteProductionRecipe,
@@ -16,6 +17,8 @@ import {
     getProductionRecipe,
     listProductionRecipes,
     lookupRecipeComponents,
+    reportProductionRecipe,
+    reportProductionRecipeCsv,
     saveProductionRecipe,
 } from "./recipe.service.js";
 
@@ -61,6 +64,21 @@ export async function lookupComponentsHandler(c: Context): Promise<Response> {
     const query = getValidated<RecipeLookupQuery>(c, "query");
     const { items, total } = await lookupRecipeComponents(query);
     return sendSuccess(c, { items, total, page: query.page, take: query.take });
+}
+
+// BR15, BR24: the report writes one activity row after the snapshot is read; the rows never enter the log.
+export async function reportCsvHandler(c: Context): Promise<Response> {
+    const request = getValidated<RecipeReportRequest>(c, "json");
+    const csv = await reportProductionRecipeCsv(request);
+    await logActivity(c, "CREATE", describeRecipeReport("csv", request));
+    return csvResponse(csv, "production-recipe-report.csv");
+}
+
+export async function reportPrintHandler(c: Context): Promise<Response> {
+    const request = getValidated<RecipeReportRequest>(c, "json");
+    const report = await reportProductionRecipe(request);
+    await logActivity(c, "CREATE", describeRecipeReport("print", request));
+    return sendSuccess(c, report);
 }
 
 // BR28, BR8: the commercial block follows the read keys of the actor. The service applies them per item type.

@@ -5,6 +5,7 @@ import type {
     ResponseProductionRecipeComponentDTO,
     ResponseProductionRecipeDTO,
     ResponseProductionRecipeListDTO,
+    ResponseProductionRecipeReportDTO,
 } from "@erp/shared/production/recipe/recipe.schema";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../../lib/locks.js";
@@ -13,6 +14,7 @@ import { readComponentDetail, type ComponentReadAccess } from "./recipe-componen
 import { resolvePeriod, type PeriodQuery } from "./recipe-history.shared.js";
 import { findRecipeComponents, type RecipeLookupQuery, type RecipeLookupResult } from "./recipe-lookup.shared.js";
 import { listRecipeItems, readRecipeDetail, type RecipeListQuery } from "./recipe-read.shared.js";
+import { readRecipeReport, serializeReportCsv, type RecipeReportRequest } from "./recipe-report.shared.js";
 import { findRecipeLoop, recipeLoopError } from "./recipe-loop.shared.js";
 import {
     bumpItemVersion,
@@ -105,4 +107,17 @@ export async function getComponentRecipe(
 /** GET lookup: the eligible components of the recipe sheet, one page (BR6, BR12). One statement, no transaction. */
 export async function lookupRecipeComponents(query: RecipeLookupQuery): Promise<RecipeLookupResult> {
     return findRecipeComponents(prisma, query);
+}
+
+/** POST report: the recipe lines of the filter or of the selection, one read-only snapshot (BR15, AC21–AC23). */
+export async function reportProductionRecipe(request: RecipeReportRequest): Promise<ResponseProductionRecipeReportDTO> {
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return readRecipeReport(tx, request);
+    }, READ_OPTIONS);
+}
+
+/** POST report/csv: the same rows as the print, as CSV bytes (BR15, AB2). */
+export async function reportProductionRecipeCsv(request: RecipeReportRequest): Promise<Buffer> {
+    return serializeReportCsv(await reportProductionRecipe(request));
 }
