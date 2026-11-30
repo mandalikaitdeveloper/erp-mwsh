@@ -15,6 +15,9 @@ There were zero high findings, zero medium findings and three low documentation 
 | F2 | Accepted | Include T1–T6, both extracted hint files, the caption wrapping and the keyboard-focusable shadcn Button in the frontend security summary. |
 | F3 | Accepted | Document the group-prefixed 400 for non-member safety overflow during recipe conversion in the anchor preview request. |
 
+Codex applied F1–F3 in `e7a6b1fe8`. Postman validation passed and the JSON comparison found one changed anchor-preview description against the approved snapshot.
+The security scan passed on 73 changed files across two scopes. The original integrated test evidence remains attributed to the O7 run.
+
 ## Reviewer verdict as received
 
 Verdict: APPROVED
