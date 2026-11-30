@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, createStore } from "jotai";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseProductionRecipeListItemDTO } from "@erp/shared/production/recipe/recipe.schema";
 import { RecipeList } from "@/features/production/recipe/components";
@@ -25,6 +25,10 @@ const service = vi.hoisted(() => ({
   exportCsv: vi.fn(),
   report: vi.fn(),
 }));
+
+// jsdom has no ResizeObserver; the Radix Switch of Size-Calc in the sheet needs it (test plumbing only).
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 // The router returns the search after the route's validateSearch, as the real router does.
 vi.mock("@tanstack/react-router", () => ({
@@ -354,5 +358,44 @@ describe("Empty and error states (DS-G06, FU04, L331)", () => {
 
     expect(await screen.findByText("Resep tidak dapat dimuat")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Muat Ulang Daftar" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Row menu opens the sheet and the delete confirm (ui.md, List, row actions; DS-G04)", () => {
+  it("opens the sheet from Ubah Resep, then the delete confirm from Hapus Resep on the tab with recipes", async () => {
+    service.detail.mockResolvedValue({
+      item_id: GOR_ID, sku: "GOR-30", name: "GORGEOUS TUBEROSE 30ML", unit: "PCS", status: "ACTIVE", description: "Parfum",
+      line_count: 2, lines: [LINE_FO, LINE_BTL], updated_by: "Mikael", updated_at: new Date("2026-11-20T03:00:00.000Z"), version: 3,
+    });
+    renderList();
+
+    await screen.findByText("GOR-30");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Pilih aksi GOR-30" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ubah Resep" }));
+
+    expect(await screen.findByRole("dialog", { name: "Resep — GORGEOUS TUBEROSE 30ML" })).toBeTruthy();
+    expect(service.detail).toHaveBeenCalledWith(GOR_ID);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Pilih aksi GOR-30" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Resep" }));
+
+    expect(await screen.findByText("Hapus resep GOR-30?")).toBeTruthy();
+    expect(service.destroy).not.toHaveBeenCalled();
+  });
+
+  it("opens an empty sheet from Buat Resep on the tab Belum Ada Resep", async () => {
+    state.search = { tab: "missing" };
+    service.list.mockImplementation(serve({ recipes: [], missing: [MYS_WITHOUT_RECIPE] }));
+    renderList();
+
+    await screen.findByText("MYS-50");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Pilih aksi MYS-50" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Buat Resep" }));
+
+    const sheet = await screen.findByRole("dialog", { name: "Resep — MYSTIC 50ML" });
+    expect(within(sheet).getByText("Buat Resep", { selector: "p" })).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: "Buat" })).toBeTruthy();
   });
 });
