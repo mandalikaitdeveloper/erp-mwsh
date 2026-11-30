@@ -67,6 +67,7 @@ interface MovementInput {
   before: number | string;
   after: number | string;
   condition?: string;
+  warehouseId?: string;
   postingGroup?: string;
   scope?: string | null;
   key?: string | null;
@@ -83,7 +84,7 @@ function insertMovement(f: Fixtures, v: MovementInput) {
        ("item_id","item_type","warehouse_id","stock_condition","period_month","movement_type","qty","qty_before","qty_after",
         "reason","actor","posting_group_id","idempotency_scope","idempotency_key","request_hash")
      VALUES ($1,$2::"ItemType",$3,$4::"StockCondition",$5::date,$6::"MovementType",$7,$8,$9,'Adjust','is@test.local',$10::uuid,$11,$12::uuid,$13)`,
-    [v.itemId, v.itemType, f.warehouse, v.condition ?? "GOOD", MONTH, v.type ?? "IN", v.qty, v.before, v.after,
+    [v.itemId, v.itemType, v.warehouseId ?? f.warehouse, v.condition ?? "GOOD", MONTH, v.type ?? "IN", v.qty, v.before, v.after,
       v.postingGroup ?? GROUP_A, v.scope ?? null, v.key ?? null, v.hash ?? null]);
 }
 
@@ -174,6 +175,7 @@ describe("Migration: item stock, foreign keys (BR3, BR19, BR27)", () => {
     expect(await refused(() => insertBalance(f, { itemId: missing, itemType: "FG", qty: 1 }))).toContain("item_stock_balances_item_id_item_type_fkey");
     expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 1, warehouseId: missing }))).toContain("item_stock_balances_warehouse_id_fkey");
     expect(await refused(() => insertMovement(f, { itemId: missing, itemType: "FG", qty: 1, before: 0, after: 1 }))).toContain("item_stock_movements_item_id_item_type_fkey");
+    expect(await refused(() => insertMovement(f, { itemId: f.fg, itemType: "FG", qty: 1, before: 0, after: 1, warehouseId: missing }))).toContain("item_stock_movements_warehouse_id_fkey");
   });
 
   test("AC21 FK part: Restrict refuses the delete of an item that has a balance or a movement", async () => {
