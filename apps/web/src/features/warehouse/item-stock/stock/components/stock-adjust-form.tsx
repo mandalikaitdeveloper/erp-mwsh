@@ -28,6 +28,18 @@ export interface AdjustAttempt {
     body: ItemStockAdjustRequestDTO;
 }
 
+/** The form values of a sent body. A reopened panel shows the lost answer's values, so a resend matches the body. */
+export function attemptFormValues(body: ItemStockAdjustRequestDTO): ItemStockAdjustFormValues {
+    return {
+        item_id: body.item_id,
+        location_slug: body.location_slug,
+        period_month: body.period_month,
+        mode: body.mode,
+        qty: String(body.qty),
+        reason: body.reason,
+    };
+}
+
 /**
  * The key of the next submit (FS10). The key stays while the payload is unchanged, so a repeat sends the same
  * body. A changed payload gets a new key. A lost answer keeps the attempt as it was sent (FS12), because the

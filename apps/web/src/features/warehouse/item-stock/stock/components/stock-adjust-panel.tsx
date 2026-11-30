@@ -18,7 +18,13 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { useFormItemStockAdjust, useItemStockLocations } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
 import { itemStockAdjustFormSchemas, type ItemStockAdjustFormValues } from "../stock.schema";
-import { ADJUST_MODE_OPTIONS, adjustPeriodOptions, nextAdjustAttempt, type AdjustAttempt } from "./stock-adjust-form";
+import {
+    ADJUST_MODE_OPTIONS,
+    adjustPeriodOptions,
+    attemptFormValues,
+    nextAdjustAttempt,
+    type AdjustAttempt,
+} from "./stock-adjust-form";
 import { currentPeriodMonth, periodMonthLabel } from "./stock-state";
 
 // Texts of the Adjust panel (ui.md → Adjust side panel and Messages).
@@ -37,13 +43,19 @@ export interface StockAdjustPanelProps {
     row: ResponseItemStockItemDTO;
     /** Closes the panel. The panel calls it after a saved adjust, a close without changes, and "Buang". */
     onClose: () => void;
+    /** The attempt of an earlier lost answer for this row, held by the list screen. The panel opens uncertain with it. */
+    lostAttempt: AdjustAttempt | null;
+    /** Keeps the attempt of a lost answer, so a reopened panel resends the same key and body (FS10, FS12). */
+    onLostAnswer: (attempt: AdjustAttempt) => void;
+    /** Drops the held attempt after a confirmed answer: a saved adjust or a refused one. */
+    onAttemptSettled: () => void;
 }
 
 /**
  * The Adjust side panel of one item (ui.md → Adjust side panel). One body per save: a double click sends one request,
  * and a changed payload gets a new key (FS10). A lost answer keeps the form read-only until "Kirim Ulang" or a close (FS12).
  */
-export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) {
+export function StockAdjustPanel({ type, row, onClose, lostAttempt, onLostAnswer, onAttemptSettled }: StockAdjustPanelProps) {
     const [now] = useState(() => new Date());
     const adjust = useFormItemStockAdjust(type);
     const locations = useItemStockLocations(type);
@@ -51,25 +63,31 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
     const currentPeriod = currentPeriodMonth(now);
     const form = useForm<ItemStockAdjustFormValues>({
         resolver: zodResolver(itemStockAdjustFormSchemas[type]),
-        defaultValues: { item_id: row.item_id, location_slug: "", period_month: currentPeriod, mode: "IN", qty: "", reason: "" },
+        defaultValues: lostAttempt
+            ? attemptFormValues(lostAttempt.body)
+            : { item_id: row.item_id, location_slug: "", period_month: currentPeriod, mode: "IN", qty: "", reason: "" },
     });
     const period = form.watch("period_month");
 
-    const [uncertain, setUncertain] = useState(false);
+    // A reopened panel after a lost answer starts uncertain: the values and the key are the ones that were sent.
+    const [uncertain, setUncertain] = useState(lostAttempt !== null);
     const [pageMessage, setPageMessage] = useState<string | null>(null);
     const [askUncertainClose, setAskUncertainClose] = useState(false);
-    const attemptRef = useRef<AdjustAttempt | null>(null);
+    const attemptRef = useRef<AdjustAttempt | null>(lostAttempt);
     // The close and the navigation questions (DS-O05). A lost answer adds its own question on top (DS-M07).
     const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
     const closePanel = () => (uncertain ? setAskUncertainClose(true) : guard.requestClose());
 
-    const showFailure = (error: unknown) => {
-        // A lost answer is not a failure: the save may have committed (DS-M07, FS12).
+    const showFailure = (error: unknown, attempt: AdjustAttempt) => {
+        // A lost answer is not a failure: the save may have committed (DS-M07, FS12). The list screen keeps the attempt.
         if (classifyMutationOutcome(error) === "uncertain") {
             setUncertain(true);
+            onLostAnswer(attempt);
             return;
         }
+        // A confirmed refusal ends the lost answer: a resend that failed for sure keeps no key of its own.
         setUncertain(false);
+        onAttemptSettled();
         // The server refused the key: the next submit sends a new key.
         if (apiErrorCode(error) === "IDEMPOTENCY_CONFLICT") attemptRef.current = null;
         if (apiErrorCode(error) === "STOCK_INSUFFICIENT" && error instanceof ApiClientError) {
@@ -88,9 +106,10 @@ export function StockAdjustPanel({ type, row, onClose }: StockAdjustPanelProps) 
             await adjust.mutateAsync(attempt.body);
             // The save is ours: the guard must not ask about the data it just saved.
             guard.allowLeave();
+            onAttemptSettled();
             onClose();
         } catch (error) {
-            showFailure(error);
+            showFailure(error, attempt);
         }
     });
 

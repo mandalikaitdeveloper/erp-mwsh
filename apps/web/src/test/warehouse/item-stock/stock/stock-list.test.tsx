@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseItemStockItemDTO, ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
@@ -12,6 +12,7 @@ import {
 } from "@/features/warehouse/item-stock/stock/components/stock-state";
 import type { ItemStockType } from "@/features/warehouse/item-stock/stock/stock.service";
 import { PERMISSIONS } from "@/shared/permissions";
+import { ApiOutcomeUnknownError } from "@/lib/api";
 
 // The screen reads the API through the feature hooks. The fakes below answer like the API would for the filters
 // and the paging the screen sends, so each test checks what the screen sends and shows.
@@ -26,6 +27,8 @@ const hooks = vi.hoisted(() => ({
     useItemStockList: vi.fn(),
     useItemStockSummary: vi.fn(),
     useItemStockLocations: vi.fn(),
+    useFormItemStockAdjust: vi.fn(),
+    adjustMutate: vi.fn(),
 }));
 
 // The Adjust panel guards the close and the navigation with the router blocker (ui.md, DS-O05). Idle in these tests.
@@ -175,6 +178,8 @@ beforeEach(() => {
     api.summaryItems = [];
     api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead, PERMISSIONS.warehouse.itemStockFgWrite]);
     hooks.useItemStockLocations.mockImplementation(() => ({ data: { locations: api.locations }, isError: false }));
+    hooks.adjustMutate.mockReset();
+    hooks.useFormItemStockAdjust.mockImplementation(() => ({ mutateAsync: hooks.adjustMutate, isPending: false }));
     hooks.useItemStockList.mockImplementation((_type: ItemStockType, query: Parameters<typeof listAnswer>[0]) => ({
         data: listAnswer(query), isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
     }));
@@ -288,6 +293,76 @@ describe("Adjust panel from the list (AC16, AC27)", () => {
         const row = screen.getByRole("row", { name: new RegExp(NEW_01) });
         fireEvent.click(within(row).getByRole("button", { name: "Adjust" }));
         expect(await screen.findByRole("heading", { name: "Adjust Stok RM" })).toBeTruthy();
+    });
+});
+
+describe("Adjust after a lost answer (FS10, FS12)", () => {
+    const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
+    // The request schema needs a UUID item id; the fixture row id is not one.
+    const NEW_01_ID = "00000000-0000-4000-8000-000000000009";
+
+    beforeEach(() => {
+        api.items = [{ ...stockRow(NEW_01, []), item_id: NEW_01_ID }];
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead, PERMISSIONS.warehouse.itemStockFgWrite]);
+    });
+
+    function openAdjust() {
+        const row = screen.getByRole("row", { name: new RegExp(NEW_01) });
+        fireEvent.click(within(row).getByRole("button", { name: "Adjust Stok" }));
+    }
+
+    /** Picks Gudang Surabaya, types Qty and Alasan, and clicks Simpan. */
+    function fillAndSave(qty: string) {
+        fireEvent.click(document.getElementById("location_slug") as HTMLElement);
+        fireEvent.click(screen.getByRole("option", { name: SBY.name }));
+        fireEvent.change(screen.getByLabelText(/^Qty/), { target: { value: qty } });
+        fireEvent.change(screen.getByLabelText(/^Alasan/), { target: { value: "Opname" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    }
+
+    /** Closes the panel after a lost answer: Batal, then the confirmation "Tutup". */
+    async function closeUncertain() {
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        expect(screen.queryByRole("heading", { name: "Adjust Stok FG" })).toBeNull();
+    }
+
+    it("reopens the panel with the lost answer and resends the same key and body", async () => {
+        hooks.adjustMutate.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
+        hooks.adjustMutate.mockResolvedValueOnce({ replayed: false });
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        openAdjust();
+        fillAndSave("2");
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        await closeUncertain();
+
+        openAdjust();
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(hooks.adjustMutate).toHaveBeenCalledTimes(2));
+        expect(hooks.adjustMutate.mock.calls[1][0]).toEqual(hooks.adjustMutate.mock.calls[0][0]);
+    });
+
+    it("clears the lost answer after the resend succeeds, so the next open sends a new key", async () => {
+        hooks.adjustMutate.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
+        hooks.adjustMutate.mockResolvedValueOnce({ replayed: true });
+        hooks.adjustMutate.mockResolvedValueOnce({ replayed: false });
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        openAdjust();
+        fillAndSave("2");
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        await closeUncertain();
+
+        openAdjust();
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(screen.queryByRole("heading", { name: "Adjust Stok FG" })).toBeNull());
+
+        openAdjust();
+        fillAndSave("2");
+        await waitFor(() => expect(hooks.adjustMutate).toHaveBeenCalledTimes(3));
+        expect(hooks.adjustMutate.mock.calls[2][0].idempotency_key).not.toBe(hooks.adjustMutate.mock.calls[0][0].idempotency_key);
     });
 });
 

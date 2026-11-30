@@ -56,7 +56,7 @@ const RM_GB2 = itemRow(ID_GB_2, "GB-2", "Botol Kaca");
 
 function renderPanel(row: ResponseItemStockItemDTO, type: "fg" | "rm") {
     const onClose = vi.fn();
-    render(<StockAdjustPanel type={type} row={row} onClose={onClose} />);
+    render(<StockAdjustPanel type={type} row={row} onClose={onClose} lostAttempt={null} onLostAnswer={vi.fn()} onAttemptSettled={vi.fn()} />);
     return { onClose };
 }
 

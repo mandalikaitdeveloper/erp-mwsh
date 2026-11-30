@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
 import { StockAdjustPanel } from "./stock-adjust-panel";
+import type { AdjustAttempt } from "./stock-adjust-form";
 import { StockDaftar } from "./stock-daftar";
 import { StockRingkasan } from "./stock-ringkasan";
 import { ITEM_STOCK_TABS, stockTitleOf, type ItemStockSearch } from "./stock-state";
@@ -16,10 +17,21 @@ export interface StockListScreenProps {
     onSearchChange: (patch: Partial<ItemStockSearch>) => void;
 }
 
+/** The key of a row's lost answer: one per type and item. */
+function lostKeyOf(type: ItemStockType, row: ResponseItemStockItemDTO): string {
+    return `${type}:${row.item_id}`;
+}
+
+function withoutKey(record: Record<string, AdjustAttempt>, key: string): Record<string, AdjustAttempt> {
+    return Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
+}
+
 /** The item stock screen of one type: the title and the two tabs, Daftar and Ringkasan, kept in the URL (`tab`). */
 export function StockListScreen({ type, search, onSearchChange }: StockListScreenProps) {
     // The row whose Adjust panel is open. The panel is local state: it has no URL of its own (ui.md, Side panels).
     const [adjusting, setAdjusting] = useState<ResponseItemStockItemDTO | null>(null);
+    // The attempts of lost answers, per row (type and item). A reopened panel resends the same key and body (FS10, FS12).
+    const [lostAttempts, setLostAttempts] = useState<Record<string, AdjustAttempt>>({});
     const changeTab = (value: string) => {
         const tab = ITEM_STOCK_TABS.find((item) => item === value);
         if (tab) onSearchChange({ tab });
@@ -54,7 +66,14 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
             </Tabs>
 
             {adjusting && (
-                <StockAdjustPanel type={type} row={adjusting} onClose={() => setAdjusting(null)} />
+                <StockAdjustPanel
+                    type={type}
+                    row={adjusting}
+                    onClose={() => setAdjusting(null)}
+                    lostAttempt={lostAttempts[lostKeyOf(type, adjusting)] ?? null}
+                    onLostAnswer={(attempt) => setLostAttempts((prev) => ({ ...prev, [lostKeyOf(type, adjusting)]: attempt }))}
+                    onAttemptSettled={() => setLostAttempts((prev) => withoutKey(prev, lostKeyOf(type, adjusting)))}
+                />
             )}
         </div>
     );
