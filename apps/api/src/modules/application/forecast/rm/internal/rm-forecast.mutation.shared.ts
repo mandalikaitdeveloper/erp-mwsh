@@ -8,6 +8,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import type { ForecastRmMutationDb } from "./rm-forecast.db.shared.js";
+import { assertRmWritable } from "./rm-write-eligibility.shared.js";
 import {
     calculateNeedProduce,
     getTrend,
@@ -177,6 +178,7 @@ export const updateManualRmForecast = async (
         select: { id: true, is_others: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+    await assertRmWritable(db, [rm]);
     const rm_id = rm.id;
     const isOthers = rm.is_others;
     const month = Number(body.month);
@@ -314,6 +316,7 @@ export const updateSafetyRatioRm = async (
         select: { id: true, is_others: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+    await assertRmWritable(db, [rm]);
     const rm_id = rm.id;
     const isOthers = rm.is_others;
     const month = Number(body.month);
@@ -492,9 +495,10 @@ export const upsertTotalNeedHorizonRm = async (
 ): Promise<ResponseForecastRmMutationDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true },
+        select: { id: true, is_others: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+    await assertRmWritable(db, [rm]);
     const horizon = Number(body.total_need_horizon);
     await db.rawMaterialForecastParam.upsert({
         where: { rm_id: rm.id },
@@ -516,9 +520,10 @@ export const upsertSafetyPercentageRm = async (
     // raw_material_forecast_params tidak punya updated_by; audit dicatat logActivity di controller.
     const rm = await db.rawMaterial.findFirst({
         where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true },
+        select: { id: true, is_others: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+    await assertRmWritable(db, [rm]);
     const safetyPercentage = Number(body.safety_percentage);
     await db.rawMaterialForecastParam.upsert({
         where: { rm_id: rm.id },

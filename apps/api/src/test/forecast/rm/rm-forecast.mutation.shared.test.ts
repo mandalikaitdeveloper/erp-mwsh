@@ -8,6 +8,11 @@ import {
 import type { ForecastRmMutationDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 
 const mutationDelegates = { $executeRaw: async () => 1 };
+// BE-SEC-04: the write guard reads the mode. These fakes run while FG Forecast is inactive, so no write is excluded.
+const modeDelegates = {
+    forecastSetting: { findUnique: async () => ({ fg_forecast_active: false }) } as never,
+    fGRecipeItem: {} as never,
+};
 
 function fakeDb(
     overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED" }> = {},
@@ -15,6 +20,7 @@ function fakeDb(
     const status = overrides.status ?? "FINALIZED";
     return {
         rawMaterial: { findFirst: async () => ({ id: "rm-1", is_others: false }) } as never,
+        ...modeDelegates,
         rawMaterialForecastParam: { upsert: async () => ({}) } as never,
         $transaction: (async (fn: (tx: unknown) => unknown) =>
             fn({
@@ -78,6 +84,7 @@ const fakeOthersDb = (
     rawMaterial: {
         findFirst: async () => ({ id: "rm-others-1", is_others: true }),
     } as never,
+    ...modeDelegates,
     rawMaterialForecastParam: { upsert: async () => ({}) } as never,
     $transaction: (async (fn: (tx: unknown) => unknown) => fn({
         $queryRaw: async () => existingRow
@@ -210,7 +217,8 @@ describe("upsertSafetyPercentageRm", () => {
     test("upserts the RM forecast parameter", async () => {
         const captured: { value: { where: unknown; create: unknown; update: unknown } | null } = { value: null };
         const db = {
-            rawMaterial: { findFirst: async () => ({ id: "rm-others-1" }) } as never,
+            rawMaterial: { findFirst: async () => ({ id: "rm-others-1", is_others: true }) } as never,
+            ...modeDelegates,
             rawMaterialForecastParam: {
                 upsert: async (args: { where: unknown; create: unknown; update: unknown }) => {
                     captured.value = args;
@@ -238,6 +246,7 @@ describe("upsertSafetyPercentageRm", () => {
     test("throws NotFoundError for a missing RM", async () => {
         const db = {
             rawMaterial: { findFirst: async () => null } as never,
+            ...modeDelegates,
             rawMaterialForecastParam: { upsert: async () => ({}) } as never,
             $transaction: (async () => undefined) as never,
         } satisfies ForecastRmMutationDb;
