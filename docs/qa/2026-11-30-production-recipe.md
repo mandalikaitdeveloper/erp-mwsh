@@ -53,7 +53,7 @@ Changes after the QA report commit `2355dbea6` (Q4 and Q5 closed):
 - `459f38ca8`: the shared `escapeLike` and `ESCAPE` on six `ILIKE` predicates. Two tests check a literal `%` and `_`.
 - `e936b2a54`: BE security re-review, section 17.
 - `59ae12f6e`: review records r4 and r5, QA final r1, and the ledger.
-- `3d35f7992`: the API test for AC4 (test only). Scoped `recipe.save` run: 19 of 19 pass. API gate: exit 0.
+- `3d35f7992`: the API test for AC4 (test only). Scoped `recipe.save` run: 19 of 19 pass. API gate: exit 0. Full API suite on `3d35f7992` (`bun run --cwd apps/api test`, parallel): 9396 pass, 0 fail, 619 files.
 
 The CODE review covers the head code: `docs/reviews/2026-11-30-production-recipe-code-branch-r4.md` (REVISE, finding R4-1 rejected with evidence) and `docs/reviews/2026-11-30-production-recipe-code-branch-r5.md` (APPROVED on `e936b2a54`).
 
@@ -264,7 +264,7 @@ CODE review (another model family): `codex:gpt-6-luna` (effort medium).
 | Branch r3 | delta `703d31bbc` | APPROVED | `docs/reviews/2026-11-30-production-recipe-code-branch-r3.md` |
 | Branch r4 | the head code after `2355dbea6` | REVISE (finding R4-1 rejected with evidence) | `docs/reviews/2026-11-30-production-recipe-code-branch-r4.md` |
 | Branch r5 | `e936b2a54` | APPROVED | `docs/reviews/2026-11-30-production-recipe-code-branch-r5.md` |
-| QA final review r2 | `59ae12f6e` | In progress: 4 slices of `codex:gpt-6-luna` (effort medium). The full-scope run stopped without a verdict. Slice A REVISE (AC4 accepted, fixed in `3d35f7992`). Slice B APPROVED (AC41, AC56, AC64, AC77, AC82). Slice C confirmed the rejection of F1 and AC12, AC31, AC84. Slice D APPROVED (AC21, AC43, AC52). Slice E pending (AC4 and CODE r6 of `3d35f7992`) | `docs/reviews/2026-11-30-production-recipe-qa-final-r2.md` (written by the orchestrator) |
+| QA final review r2 | `59ae12f6e` | APPROVED: 15 ACs sampled (AC3, AC4, AC6, AC12, AC21, AC23, AC31, AC41, AC43, AC52, AC56, AC64, AC77, AC82, AC84). 5 slices of `codex:gpt-6-luna` (effort medium). The full-scope run stopped without a verdict. Slice A REVISE (AC4 accepted, fixed in `3d35f7992`). Slice B APPROVED (AC41, AC56, AC64, AC77, AC82). Slice C confirmed the rejection of F1 and AC12, AC31, AC84. Slice D APPROVED (AC21, AC43, AC52). Slice E APPROVED (AC4, CODE r6), no finding. It ran on `3d35f7992` and read `recipe.save.test.ts:131-153`, `recipe.schema.test.ts:39-50`, and `production-recipe.migration.test.ts:132-144` | `docs/reviews/2026-11-30-production-recipe-qa-final-r2.md` (written by the orchestrator) |
 
 Track reviews: `…-code-be-r1.md` (REVISE, then fixed), `…-code-be-r2.md` APPROVED, `…-code-fe-r1.md`, `…-code-fe-r2.md` APPROVED.
 
