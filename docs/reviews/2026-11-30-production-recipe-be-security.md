@@ -103,7 +103,7 @@ Section result: pass, with F1 and F2 open.
 
 ### F1 (medium): duplicate recipe lines on a retried Append import (candidate C1)
 
-Status: fixed in 355ee90bb (the fix proposal below is the design that the commit follows). The chunk transaction writes one marker row per FG group with its lines. A retry skips a group with a marker and rebuilds its result. The rebuilt outcome is the mode ("appended" or "replaced"): the marker holds no outcome, so the first run's created or appended split is not kept. Tests: `apps/api/src/test/production/recipe/import/import.retry.test.ts` (Append held retry, Replace held retry, one marker per group, marker of another import).
+Fix state: fixed in 355ee90bb (the fix proposal below is the design that the commit follows). The chunk transaction writes one marker row per FG group with its lines. A retry skips a group with a marker and rebuilds its result. The rebuilt outcome is the mode ("appended" or "replaced"): the marker holds no outcome, so the first run's created or appended split is not kept. Tests: `apps/api/src/test/production/recipe/import/import.retry.test.ts` (Append held retry, Replace held retry, one marker per group, marker of another import).
 
 Trigger: a retry of the import job after the DB commit of a chunk, and before `saveImportGroups` writes the group to Redis. Two triggers:
 
@@ -130,7 +130,7 @@ Test first, after the contract change: a worker test with a failing `saveImportG
 
 ### F2 (medium): import accepts a recipe group with more than 100 lines
 
-Status: fixed in 355ee90bb. The classify step adds a row error to each row of a group over 100 lines (`lineLimitMessage`). The execute re-checks the group in `refusalsOf`, so a snapshot made before the check is refused too. Tests: `apps/api/src/test/production/recipe/import/import.line-limit.test.ts`. The D09 preview test now uses 100 lines per group (the larger group is refused before the loop check and changes the statement count).
+Fix state: fixed in 355ee90bb. The classify step adds a row error to each row of a group over 100 lines (`lineLimitMessage`). The execute re-checks the group in `refusalsOf`, so a snapshot made before the check is refused too. Tests: `apps/api/src/test/production/recipe/import/import.line-limit.test.ts`. The D09 preview test now uses 100 lines per group (the larger group is refused before the loop check and changes the statement count).
 
 Evidence:
 
@@ -148,7 +148,7 @@ Test first: a preview of 101 lines for one FG item gives a skipped group with a 
 
 ### F3 (low): report batches run in parallel without a limit
 
-Status: fixed in 73ecf158d. The 1,000-id batches run one after another. Each batch still reads its items and lines together, so a report holds at most two reads at a time. Test: `apps/api/src/test/production/recipe/recipe.report.batches.test.ts` (1,001 FG items, at most 2 reads in flight; RED showed 4 before the fix).
+Fix state: fixed in 73ecf158d. The 1,000-id batches run one after another. Each batch still reads its items and lines together, so a report holds at most two reads at a time. Test: `apps/api/src/test/production/recipe/recipe.report.batches.test.ts` (1,001 FG items, at most 2 reads in flight; RED showed 4 before the fix).
 
 Source: `recipe-report.shared.ts:111`. `Promise.all` runs every batch of 1,000 ids at once. Up to 50 batches with 2 queries each may wait for the Prisma pool together. The rows stay bounded (D10). The cost is pool pressure and memory.
 
