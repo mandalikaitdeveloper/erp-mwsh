@@ -281,7 +281,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
       "enforcement": "review",
-      "message": "Tailwind breakpoints: base below 768px, md from 768px, lg from 1024px, xl from 1280px. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs full screen below sm. Page padding belongs to the app shell. Fiori sizes are a reference only."
+      "message": "Tailwind breakpoints: base below 768px, md from 768px, lg from 1024px, xl from 1280px. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs full screen below sm. Page padding belongs to the app shell. Fiori sizes are a reference only. A filter dialog may show two columns by the width of its own body (container query @md, 28rem; ERP, user decision 2026-11-30)."
     },
     {
       "id": "DS-E04",

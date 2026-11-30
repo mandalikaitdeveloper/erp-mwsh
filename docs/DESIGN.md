@@ -322,7 +322,10 @@ Aturan:
   1 at base, up to 2 from `md`, up to 3 from `lg`. A form dialog SHOULD be
   full screen below `sm` (640px). Page padding belongs to the app shell
   (`p-4 md:p-6`), not to a feature. The Fiori sizes (S, M, L, XL) are a
-  reference only; these breakpoints win.
+  reference only; these breakpoints win. **ERP** (user decision 2026-11-30):
+  a filter dialog may show its filters in two columns by the width of its
+  own body (container query `@md`, 28rem), so a narrow pane also gets two
+  columns; one column stays on a phone.
 
 ## Elevation & Depth
 
