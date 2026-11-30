@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { UnrecoverableError, type Job } from "bullmq";
 import prisma from "../../../../config/prisma.js";
 import { redisClient } from "../../../../config/redis.js";
@@ -6,6 +6,7 @@ import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import {
     createIssuanceImportStatus,
     ISSUANCE_IMPORT_PREVIEW_PREFIX,
+    ISSUANCE_IMPORT_STATUS_PREFIX,
     readIssuanceImportStatus,
     writeIssuanceImportStatus,
 } from "../../../../modules/application/item/issuance/import/import-status.shared.js";
@@ -241,6 +242,48 @@ describe("RM job: counts and status during the run", () => {
 
         expect(during).toMatchObject({ state: "running", processed: 500, written: 0, unchanged: 0, skipped_locked: 0, failed: 0 });
         expect(await statusOf(payload.import_id)).toMatchObject({ state: "completed", processed: 501, written: 501 });
+    });
+});
+
+describe("RM job: progress writes inside the transaction (L1, D14)", () => {
+    // Counts the `running` status writes with progress: the writes of the open transaction. The first write (processed 0)
+    // and the `completed` write are outside it. 10,001 entries = 21 batches of 500.
+    const progressWrites = async (type: Type, count: number) => {
+        const ids = await seedItems(type, count);
+        const payload = await queueImport(type, ids, ids.map((_, index) => index + 1));
+        const saved = ImportCacheService.save;
+        // The FG worker mutates one status object: copy it at call time.
+        const written: ResponseItemIssuanceImportStatusDTO[] = [];
+        const spy = spyOn(ImportCacheService, "save").mockImplementation((...args: Parameters<typeof saved>) => {
+            if (args[0] === ISSUANCE_IMPORT_STATUS_PREFIX) {
+                written.push(structuredClone((args[2] as { status: ResponseItemIssuanceImportStatusDTO }).status));
+            }
+            return saved.apply(ImportCacheService, args);
+        });
+        try {
+            const result = await processItemIssuanceImportJob(jobOf(payload.import_id, type));
+            const writes = written.filter((status) => status.state === "running" && status.processed > 0);
+            return { result, writes, payload };
+        } finally {
+            spy.mockRestore();
+        }
+    };
+
+    test("an RM job of 21 batches writes the running status at most ceil(21 / 10) times, never for the last batch, and ends with the right counts", async () => {
+        const { result, writes, payload } = await progressWrites("RM", 10_001);
+
+        expect(writes.length).toBeGreaterThan(0);
+        expect(writes.length).toBeLessThanOrEqual(Math.ceil(21 / 10));
+        expect(writes.every((status) => status.processed < 10_001)).toBe(true);
+        expect(result).toMatchObject({ state: "completed", total: 10_001, processed: 10_001, written: 10_001, failed: 0 });
+        expect(await statusOf(payload.import_id)).toMatchObject({ state: "completed", processed: 10_001, written: 10_001, failed: 0 });
+        expect(await rowCount()).toBe(10_001);
+    });
+
+    test("an FG job keeps its status write on every batch", async () => {
+        const { writes } = await progressWrites("FG", 1_501);
+
+        expect(writes.map((status) => status.processed)).toEqual([500, 1_000, 1_500, 1_501]);
     });
 });
 

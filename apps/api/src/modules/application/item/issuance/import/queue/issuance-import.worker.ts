@@ -45,6 +45,8 @@ const BATCH_FAILED_MESSAGE = "Batch gagal diproses; entry di batch ini tidak dit
 const FG_BATCH_TRANSACTION = { maxWait: 10_000, timeout: 60_000 };
 // At most 50,000 entries = 100 batches (ITEM_ISSUANCE_IMPORT_MAX_ENTRIES); T9 measured the time (plan, flow.md).
 const RM_JOB_TRANSACTION = { maxWait: 10_000, timeout: 600_000 };
+// L1: the RM job writes its progress status after the first batch and then every 10th batch (at most 10 writes for 100 batches).
+const RM_PROGRESS_EVERY = 10;
 
 const RELEASE_LOCK = "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end";
 
@@ -124,10 +126,16 @@ const runInOneTransaction = async (run: Run, status: ResponseItemIssuanceImportS
             addWarnings(status, rejected.map(previewErrorWarning));
             absorb(status, await applyIssuanceImportBatch(tx, type, { year: cache.year, month: cache.month }, batch, actorEmail));
             status.processed = Math.min(start + slice.length, cache.entries.length);
-            await writeIssuanceImportStatus(importId, actorEmail, {
-                type,
-                status: { ...emptyStatus(importId, cache.entries.length), processed: status.processed },
-            });
+            // L1: a Redis write inside the open transaction holds it longer. Write the progress after the first
+            // batch and then once per RM_PROGRESS_EVERY batches; the last batch writes nothing (the final status follows the commit).
+            const batchNumber = start / ISSUANCE_IMPORT_BATCH_SIZE;
+            const isLast = status.processed === cache.entries.length;
+            if (batchNumber % RM_PROGRESS_EVERY === 0 && !isLast) {
+                await writeIssuanceImportStatus(importId, actorEmail, {
+                    type,
+                    status: { ...emptyStatus(importId, cache.entries.length), processed: status.processed },
+                });
+            }
         }
     }, RM_JOB_TRANSACTION);
 };
