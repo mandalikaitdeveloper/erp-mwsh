@@ -184,11 +184,12 @@ async function assertWarehouseKeysActive(tx: Prisma.TransactionClient, slugs: st
     }
 }
 
-// BR4: every RM Issuance key starts with this prefix. While RM Issuance is off, the stored keys stay and submitted ones are dropped.
-const RM_ISSUANCE_KEY_PREFIX = "inventory:rm-issuance:";
+// BR4, BR6: every RM Issuance key starts with one of these prefixes (the inventory ones and the item ones).
+// While FG Forecast is active, the stored keys of each prefix stay and the submitted ones are dropped.
+const RM_ISSUANCE_KEY_PREFIXES = ["inventory:rm-issuance:", "item:rm-issuance:"] as const;
 
 function keepStoredRmIssuanceKeys(submitted: string[], stored: string[]): string[] {
-    const isRmIssuanceKey = (key: string): boolean => key.startsWith(RM_ISSUANCE_KEY_PREFIX);
+    const isRmIssuanceKey = (key: string): boolean => RM_ISSUANCE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
     return [...submitted.filter((key) => !isRmIssuanceKey(key)), ...stored.filter(isRmIssuanceKey)];
 }
 
