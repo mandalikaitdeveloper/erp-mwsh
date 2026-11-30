@@ -81,14 +81,17 @@ Safety Stock line, so that it shows and reduces Net Stock. Forecast FG does not 
   FG gets the gross forecast and the group % safety on every line of that read (`:126-136`). The
   group % safety is ROUND(mean gross forecast over the member cover horizon × % ÷ 100) (`:198-209`).
   A member RM uses paired FG stock × recipe multiplier as planning stock (`:267-275`).
-- Exists. A group is valid only when each member FG recipe holds just its member RM and the
-  anchor RM (`rm/anchor-group/anchor-group.read.shared.ts:50-55`); an invalid group is dropped from
-  every read (`:249-253`). So a member FG has no line outside its group, and every RM planning read
-  that reaches a member line loads the group.
-- Exists. The `need_produce` sort reads the candidates in batches of at most 1,000 before
-  pagination (`rm/internal/rm-planning.scope.shared.ts:315-320`, `:338-339`). The page values come
-  from a second read of the page RM (`rm/internal/rm-forecast.read.shared.ts:511-514`, `:600-610`).
-  Each read loads the groups of its RM, so both see the same member lines.
+- Exists. A group is valid only when each member FG recipe holds its member RM and no other RM
+  than the anchor RM; the anchor line is optional (`rm/anchor-group/anchor-group.read.shared.ts:50-55`).
+  `loadValidAnchorGroups` drops an invalid group (`:249-253`); the preview answers 409 for one
+  (`rm/anchor-group/anchor-group.service.ts:165-167`). So in RM planning a member FG has no line
+  outside its group, and every read that reaches a member line loads the group.
+- Exists. The `need_produce` sort reads the candidates in batches of at most 1,000, with horizon 2,
+  before pagination (`rm/internal/rm-planning.scope.shared.ts:315-320`, `:338-339`). The page values
+  come from a second read of the page RM with the request horizon
+  (`rm/internal/rm-forecast.read.shared.ts:511-514`, `:600-610`). Both reads load the same groups.
+  An anchor need counts Prodev supply finished inside its horizon (`rm-planning.source.shared.ts:277-289`),
+  so a sort value can differ from the shown need. This exists today.
 - Exists. The BOM guard runs where Recipe and materials turn a converted value into a number:
   Recipe through `convertBomAmount` (`recipe/recipe.service.ts:63-67`), materials through
   `bomPeriodToAmount` and `bomValueToAmount` (`recipe/materials/materials.service.ts:99-105`,
@@ -208,13 +211,13 @@ no other FG. Stok fisik of RM R 1,000.
 | AC10 | BR8 | a) FG Forecast inactive, the FG X data, issuance 650, 700, 750, 800, % Safety FG 20, window 4. Projection: safety line 145 (BR8b), M1 read 300 (not reduced). b) FG Forecast inactive, RM R outside any group: mode `RM_ENGINE`; Safety Stock and need equal the values before. | `/forecast/recipe`, `/forecast/rm` | API test (planned) |
 | AC11 | BR7 | Given the common data, Forecast FG of FG X: M1 300, Safety Stock FC 70, Total Demand 580, Need Produce 300, all unchanged. No stored row changes. | `/forecast` | API test (planned) |
 | AC12 | BR9 | Given AC1 with FG X rows `FINALIZED` and RM R rows `FINALIZED` for 11/2026, horizon 4, Open PO 0, Di QC 0, no Prodev supply, and a reader with `forecast:rm:workorder-write`. RM R: Safety Stock 160, need M1 440, `recommendation_quantity` 160 (also 160 before, because the total stays). With a stored Work Order of quantity 600, the dialog opens with 600. Without one, it opens with 160 and shows Net Stock 840. | `/forecast/rm` | QA black box |
-| AC13 | BR10 | T1, T2, T3, and T5 open through their existing help trigger, reachable by keyboard; T4 shows in the cell. They state: T1 and T2: the formula names "safety FG"; a Model FG on the first month of its run uses Base M1 times the sum of % Safety sistem and % Safety manual, at least 0, rounded to whole FG; the M1 need drops by that part, at least 0; on a later month it uses Safety Stock FC; FG read as anchor members use the group %. T2 also names the anchor exception for FG Forecast inactive. T3: the RM Safety Stock can differ from this column; on a later month the RM uses this column's value; anchor members in Forecast RM are excluded; Model gets no Toko and Gudang. T4 and T5: the Model case and its condition. No text says "tidak ditambahkan lagi" or "tidak menambahkannya lagi". | `/forecast/rm`, `/forecast`, `/forecast/recipe`, `/forecast/recipe/materials/$rm_slug` | UI and logic tests (planned); visual |
+| AC13 | BR10 | T1, T2, T3, and T5 open through their existing help trigger, reachable by keyboard; T4 shows in the cell. They state: T1 and T2: the formula names "safety FG"; S is Base M1 times the sum of % Safety sistem and % Safety manual, at least 0, on the first month of the run; the M1 need uses Final M1 minus S, at least 0, before the FG stock allocation; the Model safety FG is S rounded to whole FG; the RM value is safety FG times recipe; a later month uses Safety Stock FC; anchor members use the group %; the sources when FG Forecast is inactive. T3: the same S, at least 0; the RM uses Final M1 minus S and rounded S; the RM value can differ from this column; a later month uses this column; anchor members in Forecast RM are excluded; with FG Forecast inactive the RM does not use this value; Model gets no Toko and Gudang. T4 and T5: the Model case and its condition. No text says "tidak ditambahkan lagi" or "tidak menambahkannya lagi". | `/forecast/rm`, `/forecast`, `/forecast/recipe`, `/forecast/recipe/materials/$rm_slug` | UI and logic tests (planned); visual |
 | AC14 | BR3, BR5 | Given the common data with FG opening stock 250. RM R: need 0, 120, 190, 190 and Safety Stock 160. Before: 100, 180, 190, 190 and 0. Both sums are 660. | `/forecast/rm` | API test (planned) |
 | AC15 | BR7 | Given the common data, RM R is the anchor RM of valid group G, FG X is not a member, and the member FG of G have no forecast rows in any month of the cover horizon 11/2026–2/2027, so the members add no need and no safety. The anchor preview: `anchor.stock_unit_need` M1 440 (before 600). `GET /forecast/rm` of RM R: `planning.safety_stock` 160 (before 0). | `/forecast/settings` (anchor preview), `/forecast/rm` | API test (planned) |
 | AC16 | BR6, BR7 | Given the common data with FG opening stock 250, PS1 on, paired RM Q (1 per FG, RM stock 100) and RM R. RM Q: need 220, 90, 95, 95 (before 300, 90, 95, 95), Safety Stock 80 (before 0), planning stock 350 shown as RM 100 + FG 250, Net Stock 270 (before 350). RM R: AC14 values. | `/forecast/rm` | API test (planned) |
 | AC17 | BR3, BR4 | Given FG F: Base 10, % sistem 5, % manual 0, a planner Final M1 of 10, stock 0, recipe 1. Projection: S = 0.5, M1 read 9.5, net M1 ROUND(9.5) = 10, safety line ROUND(0.5) = 1. RM: need M1 10, Safety Stock 1, sum 11. Before: 10 and 0, sum 10. | `/forecast/rm` | API test (planned) |
 | AC18 | BR2, BR3 | a) A legacy Final M1 of −5, Base 100, % sistem 35, % manual 0: M1 read 0, safety line 35. Before: 0 and 0. b) Base 1,000, % sistem 35, % manual 999.99, Final 1, recipe 999,999,999,999: S = 10,349.9, safety line 10,350, converted 10,349,999,999,989,650. `GET /forecast/recipe` and `GET /forecast/recipe/materials/:rm_slug` answer 400 "Hasil perhitungan BOM melebihi batas angka yang didukung" (existing guard). The regular RM read has no guard (Open questions). | `/forecast/recipe`, `/forecast/recipe/materials/$rm_slug` | API test (planned) |
-| AC19 | BR7 | a) Given AC1 and RM S with an unchanged `need_produce` 500. `GET /forecast/rm/:rm_slug` and `GET /forecast/rm/planning/report` give RM R the AC1 and AC2 values. `sortBy=need_produce` with `sortOrder=desc` lists RM S before RM R; before, RM R (600) came first. b) Given the AC9 c fixture and `take` 1: the sort and the page read both load group G, so RM M shows its member values on the page that the sort ranks it on. | `/forecast/rm` | API test (planned) |
+| AC19 | BR7 | a) Given AC1 and RM S with an unchanged `need_produce` 500. `GET /forecast/rm/:rm_slug` and `GET /forecast/rm/planning/report` give RM R the AC1 and AC2 values. `sortBy=need_produce` with `sortOrder=desc` lists RM S before RM R; before, RM R (600) came first. b) Given the AC9 c fixture with yield 2 and anchor conversion 1, no supply and no override, RM T with need 230, FG Forecast active, `sortBy=need_produce`, `sortOrder=desc`, `take` 1. Page 1: RM M with need 270 and `planning.safety_stock` 27. Page 2: RM T 230. Page 3: RM A 135. | `/forecast/rm` | API test (planned) |
 
 QA scope: report needed: black box AC1–AC19, white box BR1–BR10.
 
@@ -295,3 +298,6 @@ SA part done: `ui.md` written in the design commit. Next: ARC (DESIGN review loo
   (`rm-forecast.read.shared.ts:676-679`). An extreme value gives an imprecise number instead of 400.
   This exists today for the monthly need; the safety line adds one more input. — owner: user,
   blocks: nothing; a separate change.
+- The `need_produce` sort reads with horizon 2, the page with the request horizon. An anchor RM
+  with Prodev supply finished inside the page horizon can show a need that differs from its sort
+  value. This exists today and this change keeps it. — owner: user, blocks: nothing; a separate change.
