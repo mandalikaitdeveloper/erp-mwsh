@@ -208,13 +208,21 @@ export async function summary(itemType: ItemType, query: QueryItemStockSummaryDT
     };
 }
 
+// S22, D10: the most live STANDARD Warehouses the lookup holds. Over the bound it refuses; a cut list would hide Warehouses.
+export const ITEM_STOCK_LOCATIONS_MAX = 500;
+
 // Live STANDARD Warehouses for the filter, the panels, and the import page (api.md → Endpoints).
 export async function locations(): Promise<ResponseItemStockLocationsDTO> {
+    // One row more than the bound proves the bound is passed (take has a hard maximum, D10).
     const rows = await prisma.warehouse.findMany({
         where: { deleted_at: null, stock_role: "STANDARD" },
         select: { slug: true, name: true },
         orderBy: [{ name: "asc" }, { slug: "asc" }],
+        take: ITEM_STOCK_LOCATIONS_MAX + 1,
     });
+    if (rows.length > ITEM_STOCK_LOCATIONS_MAX) {
+        throw new BadRequestError(`Gudang lebih dari ${ITEM_STOCK_LOCATIONS_MAX}, daftar lokasi tidak dapat ditampilkan`, "STOCK_LOCATIONS_TOO_MANY");
+    }
     return { locations: rows };
 }
 

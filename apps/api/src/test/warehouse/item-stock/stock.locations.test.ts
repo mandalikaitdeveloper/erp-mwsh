@@ -43,3 +43,46 @@ describe("GET /api/app/warehouse/item-stock/{fg,rm}/locations", () => {
         expect(slugs).not.toContain(IN_TRANSIT_SLUG);
     });
 });
+
+// S22, D10: the lookup holds at most LOCATIONS_MAX live STANDARD Warehouses. Over the bound it refuses; it never cuts the list.
+describe("GET /api/app/warehouse/item-stock/{fg,rm}/locations: bound (S22, D10)", () => {
+    const BULK = "isb-";
+    const LOCATIONS_MAX = 500;
+
+    const liveStandard = () => prisma.warehouse.count({ where: { deleted_at: null, stock_role: "STANDARD" } });
+
+    // Removes the Warehouses of an earlier case, then adds Warehouses until the live STANDARD count is `total`.
+    const fillTo = async (total: number) => {
+        await cleanupItemStock(BULK);
+        const missing = total - (await liveStandard());
+        if (missing > 0) {
+            await prisma.warehouse.createMany({
+                data: Array.from({ length: missing }, (_, index) => ({ slug: `${BULK}${index}`, name: `ISB ${index}`, type: ["FINISH_GOODS" as const] })),
+            });
+        }
+    };
+
+    beforeAll(async () => {
+        await cleanupItemStock(BULK);
+    });
+
+    afterAll(() => cleanupItemStock(BULK));
+
+    test("answers 400 when more live STANDARD Warehouses exist than the bound", async () => {
+        await fillTo(LOCATIONS_MAX + 1);
+
+        const res = await get("/api/app/warehouse/item-stock/fg/locations", await tokenWith([FG_READ]));
+
+        expect(res.status).toBe(400);
+        expect((await res.json()).code).toBe("STOCK_LOCATIONS_TOO_MANY");
+    });
+
+    test("answers 200 with every row when the count equals the bound", async () => {
+        await fillTo(LOCATIONS_MAX);
+
+        const res = await get("/api/app/warehouse/item-stock/rm/locations", await tokenWith([RM_READ]));
+
+        expect(res.status).toBe(200);
+        expect(ResponseItemStockLocationsSchema.parse((await res.json()).data).locations).toHaveLength(LOCATIONS_MAX);
+    });
+});
