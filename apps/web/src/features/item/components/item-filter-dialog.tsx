@@ -135,8 +135,10 @@ export function ItemFilterDialog({ state, type }: { state: ItemListState; type: 
         <DialogHeader>
           <DialogTitle>Filter {ITEM_ENTITY_LABEL[type]}</DialogTitle>
         </DialogHeader>
-        <div className="grid grid-cols-1 gap-4 py-4 md:grid-cols-2">
-          <ItemFilterFields type={type} draft={draft} onChange={changeDraft} />
+        <div className="@container py-4">
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
+            <ItemFilterFields type={type} draft={draft} onChange={changeDraft} />
+          </div>
         </div>
         <DialogFooter className="flex flex-row items-center justify-between gap-2 border-t pt-4 sm:justify-between">
           <Button variant="ghost" size="sm" disabled={countItemFilters(draft) === 0} onClick={() => setDraft({})}>
