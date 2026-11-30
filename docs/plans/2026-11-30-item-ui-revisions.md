@@ -152,3 +152,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review CODE r3 (fix-only) | – | codex:gpt-6-luna (medium) | 5f90659f2 | `codex exec -s read-only` fix delta | 0 | APPROVED ([r3](../reviews/2026-11-30-item-ui-revisions-code-branch-r3.md)) |
 | qa white box | T23 | claude:opus-5-5 | 5f90659f2 | – | 0 | WB1–WB13 PASS in `docs/qa/2026-11-30-item-ui-revisions.md` |
 
+| self-review QA | T24 | claude:opus-5-5 | ac3b8e18f | – | 0 | docs/qa/README.md checklist: every AC1–AC38 has a BB row (BB1–BB38, plus BB39–BB42 for r2, BR12, AB3, 429); every BR1–BR13 has a WB row; every finding Q1–Q7 has a status; no secret in the evidence |
