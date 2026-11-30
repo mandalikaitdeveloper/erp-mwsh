@@ -5,7 +5,8 @@ import {
     type RequestItemStockSummaryReportDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { ApiClientError } from "@/lib/api";
-import { currentPeriodMonth, toRingkasanQuery, type ItemStockSearch } from "./stock-state";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import { toRingkasanQuery, type ItemStockSearch } from "./stock-state";
 
 /** The text of a report that the rate limit refuses (ui.md → Messages). It replaces the server message. */
 export const REPORT_RATE_LIMIT_MESSAGE = "Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.";

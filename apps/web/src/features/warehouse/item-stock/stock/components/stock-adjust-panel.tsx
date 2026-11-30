@@ -26,7 +26,9 @@ import {
     nextAdjustAttempt,
     type AdjustAttempt,
 } from "./stock-adjust-form";
-import { currentPeriodMonth, itemStockWriteKeyOf, periodMonthLabel } from "../stock-state";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import { formatPeriodMonthLabel } from "@/shared/period-month-options";
+import { itemStockWriteKeyOf } from "../stock-state";
 
 // Texts of the Adjust panel (ui.md → Adjust side panel and Messages).
 const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";
@@ -165,7 +167,7 @@ export function StockAdjustPanel({ type, row, onClose, lostAttempt, onLostAnswer
                                 name="period_month"
                                 label="Bulan"
                                 required
-                                options={periods.map((value) => ({ value, label: periodMonthLabel(value) }))}
+                                options={periods.map((value) => ({ value, label: formatPeriodMonthLabel(value) }))}
                                 disabled={fieldsDisabled}
                             />
                             {period < currentPeriod && (

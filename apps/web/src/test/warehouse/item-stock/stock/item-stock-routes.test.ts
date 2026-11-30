@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { SearchSchemaInput } from "@tanstack/react-router";
-import { createMemoryHistory, createRouter } from "@tanstack/react-router";
+import { createMemoryHistory, createRouter, isRedirect } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,6 +104,30 @@ describe.each(ROUTES)("%s item stock route validateSearch (FD04)", (_label, rout
         expect(validateSearchOf(route, { location_slug: 123 })).toMatchObject({ location_slug: "123" });
     });
 
+    it("drops a Ringkasan end month before the start month and keeps the start month", () => {
+        const search = validateSearchOf(route, { tab: "ringkasan", period_month: "2026-11", period_month_to: "2026-10" });
+
+        expect(search).toMatchObject({ period_month: "2026-11" });
+        expect(search.period_month_to).toBeUndefined();
+    });
+
+    it("drops a Ringkasan range of 13 months and keeps the start month", () => {
+        const search = validateSearchOf(route, { tab: "ringkasan", period_month: "2026-01", period_month_to: "2027-01" });
+
+        expect(search).toMatchObject({ period_month: "2026-01" });
+        expect(search.period_month_to).toBeUndefined();
+    });
+
+    it("keeps a Ringkasan range of exactly 12 months", () => {
+        expect(validateSearchOf(route, { period_month: "2026-01", period_month_to: "2026-12" })).toMatchObject({ period_month_to: "2026-12" });
+    });
+
+    it("drops a huge Ringkasan range, so no column count grows past the maximum", () => {
+        const search = validateSearchOf(route, { tab: "ringkasan", period_month: "2026-01", period_month_to: "9999-12" });
+
+        expect(search.period_month_to).toBeUndefined();
+    });
+
     it("drops a key that the route does not know", () => {
         const search = validateSearchOf(route, { foo: "bar", search: "GOR" });
 
@@ -111,6 +135,17 @@ describe.each(ROUTES)("%s item stock route validateSearch (FD04)", (_label, rout
         expect(search).toMatchObject({ search: "GOR" });
     });
 });
+
+// Returns the redirect options when the guard redirects, or `null` when it passes.
+function redirectOf(run: () => void): { to?: string; search?: unknown; replace?: boolean } | null {
+    try {
+        run();
+    } catch (error) {
+        if (isRedirect(error)) return error.options;
+        throw error;
+    }
+    return null;
+}
 
 /** Calls the guard of a route as the router does. The guard reads only the store from the context. */
 function runBeforeLoad(route: ItemStockRoute, store: ReturnType<typeof createStore>): void {
@@ -128,13 +163,13 @@ describe.each(ROUTES)("%s item stock route guard (FQ04)", (_label, route, ownKey
     it("redirects a user without any item stock read key", () => {
         const store = createStore();
         store.set(currentUserAtom, userWith([]));
-        expect(() => runBeforeLoad(route, store)).toThrow();
+        expect(redirectOf(() => runBeforeLoad(route, store))).toMatchObject({ to: "/" });
     });
 
     it("redirects a user who holds only the read key of the other type", () => {
         const store = createStore();
         store.set(currentUserAtom, userWith([otherKey]));
-        expect(() => runBeforeLoad(route, store)).toThrow();
+        expect(redirectOf(() => runBeforeLoad(route, store))).toMatchObject({ to: "/" });
     });
 
     it("passes a user with the read key of this type", () => {

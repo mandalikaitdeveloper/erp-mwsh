@@ -7,7 +7,8 @@ import type {
     ResponseItemStockSummaryItemDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
-import { periodMonthLabel, type ItemStockSearch } from "../stock-state";
+import { formatPeriodMonthLabel } from "@/shared/period-month-options";
+import type { ItemStockSearch } from "../stock-state";
 
 type Sort = Pick<ItemStockSearch, "sortBy" | "sortOrder">;
 type LocationRef = { slug: string; name: string };
@@ -98,7 +99,7 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
                             <span className="text-xs text-muted-foreground">
                                 <span>Belum SO bulan ini</span>
                                 {" · "}
-                                <span>Saldo terakhir {periodMonthLabel(last.period_month)}: </span>
+                                <span>Saldo terakhir {formatPeriodMonthLabel(last.period_month)}: </span>
                                 <span className="tabular-nums">{fmt(last.total_qty)}</span>
                             </span>
                         )}
@@ -161,8 +162,8 @@ export function getStockRingkasanColumns(props: RingkasanColumnsProps): ColumnDe
     for (const period of props.months) {
         columns.push({
             id: `month-${period}`,
-            meta: { label: periodMonthLabel(period) },
-            header: rightAlignedHeader(periodMonthLabel(period)),
+            meta: { label: formatPeriodMonthLabel(period) },
+            header: rightAlignedHeader(formatPeriodMonthLabel(period)),
             cell: ({ row }) => {
                 const month = row.original.months.find((entry) => entry.period_month === period);
                 if (!month) return <span className="text-xs text-muted-foreground">0</span>;

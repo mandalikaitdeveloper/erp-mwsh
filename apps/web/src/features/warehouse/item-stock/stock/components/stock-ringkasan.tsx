@@ -12,7 +12,8 @@ import type { ItemStockType } from "../stock.service";
 import { getStockRingkasanColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockRingkasanReportButtons } from "./stock-report-buttons";
-import { currentPeriodMonth, monthsInRange, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
+import { currentPeriodMonth, periodMonthRange } from "@erp/shared/lib/period-month";
+import { sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
 
 interface StockRingkasanProps {
     type: ItemStockType;
@@ -41,7 +42,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
 
     const rows = summary.data?.items ?? [];
     const total = summary.data?.total ?? 0;
-    const months = monthsInRange(query.period_month ?? currentPeriodMonth(), query.period_month_to ?? currentPeriodMonth());
+    const months = periodMonthRange(query.period_month ?? currentPeriodMonth(), query.period_month_to ?? currentPeriodMonth());
     const sort = { sortBy: search.sortBy, sortOrder: search.sortOrder };
     const columns = getStockRingkasanColumns({
         type,

@@ -8,13 +8,12 @@ import {
     ItemStockRouteSearchSchema,
     applyStockSearchPatch,
     countStockFilters,
-    currentPeriodMonth,
-    monthsInRange,
     stockFilterResetPatch,
     toDaftarQuery,
     toRingkasanQuery,
     type ItemStockSearch,
 } from "@/features/warehouse/item-stock/stock/stock-state";
+import { currentPeriodMonth, periodMonthRange } from "@erp/shared/lib/period-month";
 import { PERMISSIONS } from "@/shared/permissions";
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
@@ -130,17 +129,48 @@ describe("toRingkasanQuery", () => {
     });
 });
 
-describe("monthsInRange", () => {
+describe("toRingkasanQuery month range (FD04)", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("sets the end month to the start month when the end is before the start", () => {
+        const search = { ...searchOf({ tab: "ringkasan", period_month: "2026-11" }), period_month_to: "2026-10" };
+        expect(toRingkasanQuery(search).period_month_to).toBe("2026-11");
+    });
+
+    it("sets the end month to the start month when the range is longer than 12 months", () => {
+        const search = { ...searchOf({ tab: "ringkasan", period_month: "2026-01" }), period_month_to: "2027-01" };
+        expect(toRingkasanQuery(search).period_month_to).toBe("2026-01");
+    });
+
+    it("keeps a range of exactly 12 months", () => {
+        const search = { ...searchOf({ tab: "ringkasan", period_month: "2026-01" }), period_month_to: "2026-12" };
+        expect(toRingkasanQuery(search).period_month_to).toBe("2026-12");
+    });
+
+    it("checks the end month against the defaulted start month", () => {
+        // 2026-10-31T18:00:00Z is 2026-11-01 01:00 in Jakarta, so the start defaults to 2026-11.
+        vi.setSystemTime(new Date("2026-10-31T18:00:00Z"));
+        const search = searchOf({ tab: "ringkasan", period_month_to: "2026-10" });
+        expect(toRingkasanQuery(search)).toMatchObject({ period_month: "2026-11", period_month_to: "2026-11" });
+    });
+});
+
+describe("periodMonthRange (Ringkasan columns)", () => {
     it("lists every month from the first to the last, inclusive", () => {
-        expect(monthsInRange("2026-10", "2026-12")).toEqual(["2026-10", "2026-11", "2026-12"]);
+        expect(periodMonthRange("2026-10", "2026-12")).toEqual(["2026-10", "2026-11", "2026-12"]);
     });
 
     it("crosses a year end", () => {
-        expect(monthsInRange("2026-11", "2027-01")).toEqual(["2026-11", "2026-12", "2027-01"]);
+        expect(periodMonthRange("2026-11", "2027-01")).toEqual(["2026-11", "2026-12", "2027-01"]);
     });
 
-    it("returns only the end month when the start is after it", () => {
-        expect(monthsInRange("2026-12", "2026-11")).toEqual(["2026-11"]);
+    it("gives no month when the start is after the end, so the query is clamped first", () => {
+        expect(periodMonthRange("2026-12", "2026-11")).toEqual([]);
     });
 });
 

@@ -181,6 +181,7 @@ describe("item stock service: reports (export-csv, print-report)", () => {
     it("rejects an invalid report body with no request sent", async () => {
         await expect(stockService.reportCsv("fg", { bogus: 1 } as never)).rejects.toThrow();
         await expect(stockService.summaryReportCsv("fg", { bogus: 1 } as never)).rejects.toThrow();
+        await expect(stockService.summaryReport("fg", { bogus: 1 } as never)).rejects.toThrow();
         await expect(stockService.report("fg", { bogus: 1 } as never)).rejects.toThrow();
         expect(apiFetchBlobMock.mock.calls).toStrictEqual([]);
         expect(apiFetchMock.mock.calls).toStrictEqual([]);

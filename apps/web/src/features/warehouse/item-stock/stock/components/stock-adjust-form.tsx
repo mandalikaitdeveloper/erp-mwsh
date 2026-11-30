@@ -4,7 +4,7 @@ import {
     type RequestAdjustItemStockRmDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { toItemStockAdjustRequest, type ItemStockAdjustFormValues } from "../stock.schema";
-import { currentPeriodMonth } from "../stock-state";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 
 export const ADJUST_MODE_OPTIONS: { value: string; label: string }[] = [
     { value: "IN", label: "IN" },

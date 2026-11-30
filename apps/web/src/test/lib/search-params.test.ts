@@ -48,6 +48,12 @@ describe("parseSearchFieldByField", () => {
         expect(parseSearchFieldByField(schema, { foo: "bar", search: "GOR" })).toStrictEqual({ search: "GOR", page: 1, mode: "IN" });
     });
 
+    it("does not let an undefined value overwrite a default", () => {
+        const optionalMode = z.object({ mode: z.enum(["IN", "OUT"]).optional() });
+
+        expect(parseSearchFieldByField(optionalMode, { mode: undefined }, { defaults: { mode: "IN" } })).toStrictEqual({ mode: "IN" });
+    });
+
     it("uses the schema defaults when every field is invalid", () => {
         expect(parseSearchFieldByField(schema, { page: "x", mode: "BAD" })).toStrictEqual({ page: 1, mode: "IN" });
     });

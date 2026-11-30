@@ -22,7 +22,7 @@ export function parseSearchFieldByField<Schema extends z.ZodObject>(
   const known = Object.keys(schema.shape);
   let candidate = Object.fromEntries(
     Object.entries(raw)
-      .filter(([key]) => known.includes(key))
+      .filter(([key, value]) => known.includes(key) && value !== undefined)
       .map(([key, value]) => [key, textKeys.includes(key) && typeof value === "number" ? String(value) : value]),
   );
   for (;;) {

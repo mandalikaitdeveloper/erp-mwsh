@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { currentPeriodMonth, periodMonthDiff } from "@erp/shared/lib/period-month";
 import {
+    ITEM_STOCK_SUMMARY_MAX_MONTHS,
     ITEM_STOCK_SUMMARY_SORT_KEYS,
     QueryItemStockSchema,
     QueryItemStockSummarySchema,
@@ -18,8 +20,17 @@ export type ItemStockTab = (typeof ITEM_STOCK_TABS)[number];
 export const ItemStockRouteSearchSchema = QueryItemStockSchema.extend({
     tab: z.enum(ITEM_STOCK_TABS).catch("daftar"),
     period_month_to: QueryItemStockSummarySchema.shape.period_month_to,
-});
+}).superRefine(checkRingkasanRange);
 export type ItemStockSearch = z.infer<typeof ItemStockRouteSearchSchema>;
+
+// The range rule is the one of the shared Ringkasan query. Its issue on period_month_to drops only that field (FD04).
+function checkRingkasanRange(query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void {
+    const range = QueryItemStockSummarySchema.safeParse({ period_month: query.period_month, period_month_to: query.period_month_to });
+    if (range.success) return;
+    for (const issue of range.error.issues) {
+        if (issue.path[0] === "period_month_to") ctx.addIssue({ code: "custom", path: ["period_month_to"], message: issue.message });
+    }
+}
 
 // The parent route has no validateSearch, so the router merges its raw search into the child result.
 // Every known key is set to undefined here, so an invalid raw value never survives (FD04).
@@ -32,9 +43,6 @@ const TEXT_KEYS = ["search", "location_slug"] as const;
 export function validateItemStockSearch(raw: Record<string, unknown>): ItemStockSearch {
     return { ...UNSET_ITEM_STOCK_KEYS, ...parseSearchFieldByField(ItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
-
-const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
-const MONTH_SHORT_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] as const;
 
 export function stockTitleOf(type: ItemStockType): string {
     return type === "fg" ? "Stok FG Item" : "Stok RM Item";
@@ -76,39 +84,6 @@ export function sortPatchOf<K extends ItemStockSearch["sortBy"]>(
     return { sortBy, sortOrder, page: 1 };
 }
 
-/** The current month of Asia/Jakarta, as `YYYY-MM`. The server uses the same month (BR7). */
-export function currentPeriodMonth(now: Date = new Date()): string {
-    const jakarta = new Date(now.getTime() + JAKARTA_OFFSET_MS);
-    return `${jakarta.getUTCFullYear()}-${String(jakarta.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function monthIndexOf(period: string): number {
-    const [year, month] = period.split("-").map(Number);
-    return year * 12 + (month - 1);
-}
-
-function periodOfIndex(index: number): string {
-    const year = Math.floor(index / 12);
-    const month = (index % 12) + 1;
-    return `${year}-${String(month).padStart(2, "0")}`;
-}
-
-/** Every month from `from` to `to`, both included. A start after the end gives the end month only. */
-export function monthsInRange(from: string, to: string): string[] {
-    const start = monthIndexOf(from);
-    const end = monthIndexOf(to);
-    if (end < start) return [to];
-    const months: string[] = [];
-    for (let index = start; index <= end; index += 1) months.push(periodOfIndex(index));
-    return months;
-}
-
-/** The column head of one month: `Okt 2026`. */
-export function periodMonthLabel(period: string): string {
-    const [year, month] = period.split("-").map(Number);
-    return `${MONTH_SHORT_ID[month - 1]} ${year}`;
-}
-
 /** The list query of Daftar. The tab and the Ringkasan range are not part of it. */
 export function toDaftarQuery(search: ItemStockSearch): QueryItemStockDTO {
     return withoutUndefined({
@@ -123,6 +98,13 @@ export function toDaftarQuery(search: ItemStockSearch): QueryItemStockDTO {
     });
 }
 
+/** The end month of Ringkasan. An end before the start, or a range over the maximum, falls back to the start (FD04). */
+function rangeEndOf(from: string, to: string | undefined): string {
+    if (to === undefined) return from;
+    const months = periodMonthDiff(from, to) + 1;
+    return months < 1 || months > ITEM_STOCK_SUMMARY_MAX_MONTHS ? from : to;
+}
+
 /** The query of Ringkasan. Its sort has SKU and name only, so another sort key falls back to SKU. */
 export function toRingkasanQuery(search: ItemStockSearch): QueryItemStockSummaryDTO {
     const period_month = search.period_month ?? currentPeriodMonth();
@@ -130,7 +112,7 @@ export function toRingkasanQuery(search: ItemStockSearch): QueryItemStockSummary
     return withoutUndefined({
         search: search.search,
         period_month,
-        period_month_to: search.period_month_to ?? period_month,
+        period_month_to: rangeEndOf(period_month, search.period_month_to),
         page: search.page,
         take: search.take,
         sortBy,

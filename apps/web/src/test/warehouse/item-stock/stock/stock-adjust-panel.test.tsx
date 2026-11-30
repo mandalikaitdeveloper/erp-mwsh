@@ -5,7 +5,7 @@ import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { StockAdjustPanel } from "@/features/warehouse/item-stock/stock/components/stock-adjust-panel";
-import { periodMonthLabel } from "@/features/warehouse/item-stock/stock/stock-state";
+import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 
 // The panel reads two feature hooks. Both are replaced, so each test checks what the panel sends and shows.
 const hooks = vi.hoisted(() => ({
@@ -183,7 +183,7 @@ describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", (
         ));
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
-        choose("period_month", periodMonthLabel("2026-11"));
+        choose("period_month", formatPeriodMonthLabel("2026-11"));
         fireEvent.click(trigger("mode"));
         fireEvent.click(screen.getByRole("option", { name: "OUT" }));
         fill("6");
@@ -234,13 +234,13 @@ describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC2
         renderPanel(FG, "fg");
         fireEvent.click(trigger("period_month"));
         const options = screen.getAllByRole("option").map((option) => option.textContent);
-        expect(options).toEqual(MONTH_LIST.map(periodMonthLabel));
+        expect(options).toEqual(MONTH_LIST.map(formatPeriodMonthLabel));
     });
 
     it("AC16: a past month shows the warning", () => {
         renderPanel(FG, "fg");
         expect(screen.queryByText(PAST_MONTH_WARNING)).toBeNull();
-        choose("period_month", periodMonthLabel("2026-11"));
+        choose("period_month", formatPeriodMonthLabel("2026-11"));
         expect(screen.getByText(PAST_MONTH_WARNING)).toBeTruthy();
     });
 
