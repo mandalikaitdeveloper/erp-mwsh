@@ -80,7 +80,11 @@ describe("AC78 (BR48): Clean Trash keeps a Warehouse with item stock history", (
     test("one protected and one free trashed Warehouse: deleted 1, skipped 1, the protected rows unchanged", async () => {
         await newWarehouse({ slug: `${PREFIX}lama-a`, name: "GRD lama a", types: ["RAW_MATERIAL"] });
         const b = await protectedWarehouse(`${PREFIX}lama-b`);
+        // IN 5 (protectedWarehouse), then OUT 5: the balance is 0, but the history keeps two movements.
+        await postStock(b.warehouseId, [{ itemId: b.itemId, itemType: "RM", period: CURRENT(), delta: -5 }]);
         const before = await stockRows(b.warehouseId);
+        expect(before.movements).toBe(2);
+        expect(before.balances.map((row) => Number(row.qty))).toEqual([0]);
         await warehouseService.softDelete(`${PREFIX}lama-a`, ACTOR);
         await warehouseService.softDelete(`${PREFIX}lama-b`, ACTOR);
 
@@ -149,6 +153,31 @@ describe("AC81 (BR48): a delete that reaches the foreign key answers WAREHOUSE_H
         expect(mapped).toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_ITEM_STOCK", message: "Gudang punya riwayat stok item" });
         expect(await prisma.warehouse.count({ where: { id: w.warehouseId } })).toBe(1);
         expect((await stockRows(w.warehouseId)).balances.length).toBeGreaterThan(0);
+    });
+
+    test("a foreign key of another table refuses the delete and the mapper answers 409 WAREHOUSE_REFERENCED", async () => {
+        const warehouseId = await newWarehouse({ slug: `${PREFIX}ref`, name: "GRD ref", types: ["RAW_MATERIAL"] });
+        await warehouseService.softDelete(`${PREFIX}ref`, ACTOR);
+        // The outlet link is added after the trash: the service refuses to trash an active supplier of an outlet.
+        const outlet = await prisma.outlet.create({ data: { slug: `${PREFIX}outlet-ref`, code: "GRD-OUT-REF", name: "GRD Outlet Ref" } });
+        await prisma.outletWarehouse.create({ data: { outlet_id: outlet.id, warehouse_id: warehouseId, priority: 1 } });
+
+        // The guard query is bypassed here: the outlet link is the foreign key that refuses the delete, not item stock.
+        const failure = await prisma.$transaction(async (tx) => {
+            await tx.warehouse.deleteMany({ where: { id: warehouseId } });
+        }).then(() => undefined, (err: unknown) => err);
+
+        expect(failure).toBeDefined();
+        expect(scopedWarehouseService.mapCleanTrashError(failure)).toMatchObject({
+            statusCode: 409,
+            code: "WAREHOUSE_REFERENCED",
+            message: "Gudang masih direferensikan dokumen lain",
+        });
+        expect(await prisma.warehouse.count({ where: { id: warehouseId } })).toBe(1);
+    });
+
+    test("an error that is not a foreign key error is not mapped: the mapper answers null", () => {
+        expect(scopedWarehouseService.mapCleanTrashError(new Error("koneksi putus"))).toBeNull();
     });
 });
 

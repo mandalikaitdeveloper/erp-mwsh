@@ -646,9 +646,9 @@ const isItemStockForeignKey = (err: Error): boolean => {
     return ITEM_STOCK_CONSTRAINT.test(`${err.message} ${JSON.stringify(meta) ?? ""}`);
 };
 
-// Maps a delete that reached a foreign key to its business error. Any other error passes through unchanged.
-export const mapCleanTrashError = (err: unknown): unknown => {
-    if (!isPrismaForeignKeyError(err)) return err;
+// Maps a delete that reached a foreign key to its business error. Any other error maps to null: the caller rethrows it.
+export const mapCleanTrashError = (err: unknown): ConflictError | null => {
+    if (!isPrismaForeignKeyError(err)) return null;
     if (err instanceof Error && isItemStockForeignKey(err)) {
         return new ConflictError("Gudang punya riwayat stok item", "WAREHOUSE_HAS_ITEM_STOCK");
     }
@@ -717,7 +717,7 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number; ski
             return { deleted: result.count, skipped };
         }, { maxWait: 10_000, timeout: 30_000 });
     } catch (err) {
-        throw mapCleanTrashError(err);
+        throw mapCleanTrashError(err) ?? err;
     }
 };
 
