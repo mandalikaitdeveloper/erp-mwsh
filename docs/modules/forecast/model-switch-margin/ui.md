@@ -11,7 +11,7 @@ existing list. It adds no route.
 
 ```mermaid
 flowchart LR
-  settings["/forecast/settings · Engine Forecast · Auto"] -->|"Simpan"| settings
+  settings["/forecast/settings · Engine Forecast · Auto"] -->|"Simpan Pengaturan"| settings
   settings -->|"Riwayat (existing)"| cfghist["/forecast/settings · Riwayat Pengaturan"]
   rm["/forecast/rm · Master RM (FG Forecast tidak aktif)"] -->|"Riwayat Model (baris)"| history{{"Dialog Riwayat Model"}}
   history -->|"Tutup"| rm
@@ -42,7 +42,7 @@ Engine Forecast @muted
 Auto · Metrik aktif: MAPE @muted
 Batas Ambang MAPE (%) | Margin Ganti Model (poin %)
 Help: pengaman dan margin @muted
-Simpan @primary
+Simpan Pengaturan @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -51,7 +51,7 @@ Simpan @primary
 | Help text under the threshold | – | – | – | AC4 |
 | Margin Ganti Model (poin %) | `auto_switch_margin` (0–100, 2 decimals; the form starts from the stored value and always sends it) | save → `PUT /api/app/forecast/settings` | `forecast:settings` | AC8, AC15, AC25 |
 | Help text under the margin | – | – | – | AC1, AC3 |
-| Simpan (existing) | – | `PUT /api/app/forecast/settings` | `forecast:settings` | AC15 |
+| Simpan Pengaturan (existing) | – | `PUT /api/app/forecast/settings` | `forecast:settings` | AC15 |
 
 UI text (DS-W):
 

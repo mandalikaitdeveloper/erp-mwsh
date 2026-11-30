@@ -21,7 +21,7 @@ flowchart TD
   score --> any{"Any candidate with a MAPE?"}
   any -->|"no"| fallback["Current fallback model (BR12) · NO_MAPE"]
   any -->|"yes"| off{"Margin = 0?"}
-  off -->|"yes"| lowest0["Lowest MAPE, ties in candidate order (BR8) · MARGIN_OFF; the previous model is still found and frozen (BR3)"]
+  off -->|"yes"| lowest0["Lowest MAPE, ties in candidate order (BR8) · MARGIN_OFF, the previous model is still found and frozen (BR3)"]
   off -->|"no"| prev{"Previous model (BR3) with a MAPE now?"}
   prev -->|"no"| best1["Lowest MAPE (BR4) · NEW"]
   prev -->|"yes"| guard{"Threshold set and previous MAPE > threshold? (BR5)"}
@@ -44,7 +44,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   m["RM X, run period M"] --> own{"Decision of RM X for period M exists?"}
-  own -->|"yes"| frozen["Use its previous_model (frozen at the first run of M; may be none)"]
+  own -->|"yes"| frozen["Use its previous_model (frozen at the first run of M, may be none)"]
   own -->|"no"| earlier{"Latest decision of RM X with period < M?"}
   earlier -->|"yes"| dec["Its chosen_model"]
   earlier -->|"no"| row{"rm_forecasts of RM X at M−1, updated_at before model_decisions_since, concrete model?"}

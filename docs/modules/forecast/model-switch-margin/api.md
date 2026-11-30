@@ -17,12 +17,9 @@ previous model; the server computes all of them (S10).
 
 ## Model history response
 
-One object: `rm_slug`, `rm_code`, `rm_name`, and `items`. Each item: `year`, `month`,
-`previous_model` (nullable), `previous_mape` (nullable), `best_model` (nullable), `best_mape`
-(nullable), `chosen_model`, `chosen_mape` (nullable), `reason`, `margin_used`,
-`threshold_used` (nullable), `updated_at`. Models use the existing `ForecastModel` enum without
-`AUTO` and `PERCENTAGE`. `reason` uses the new `ForecastModelDecisionReason` enum (`data.md`).
-MAPE values are percentages with 2 decimals: the values the run compared (BR13).
+Source of truth: `ResponseRmModelHistorySchema` in
+`packages/shared/src/forecast/rm/rm-model-history.schema.ts`. One RM with its decisions, newest period first,
+at most 36. MAPE values are percentages with 2 decimals: the values the run compared (BR13).
 
 ## Error cases
 
