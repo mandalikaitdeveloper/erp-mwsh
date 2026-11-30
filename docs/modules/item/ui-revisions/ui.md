@@ -36,7 +36,7 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns and the earlier item
 | Size combobox (FG Builder, step Detail) | "Buat baru: <text>" shows only when the text is a whole number above 0. Otherwise the list shows "Ukuran tidak ditemukan" (README BR9) | DS-O04, W03 |
 | Item forms | Every item form sets `noValidate`, so only the form messages show (README BR10). Other forms keep the Known Deviation | DS-N02 |
 | Leave guard of an item side panel | Navigation with unsaved changes asks "Buang perubahan?" with "Buang" (destructive) and "Batal", the same dialog as a close (README BR11) | DS-O05, W04 |
-| Catat issuance | Side panel (`Sheet`, right, `sm:max-w-xl`) over the issuance list or rekap, opened by `?panel=catat&item_id&year&month`. Floorplan: object create and edit in a side panel. ERP decision (user, 2026-11-30): a side panel may hold one fixed list of quantity fields (one per channel, no add or remove). Footer: "Batal", "Simpan" (success). The body is one column: Item, Periode, then the channel table (code and name, quantity right-aligned, "Terkunci" or "Nonaktif" pill) and the total row. The DS-M07 states move from the page unchanged. Closing the panel keeps the list search (README BR12) | DS-F04 (ERP note), O05, M07, B01 |
+| Catat issuance | Side panel (`Sheet`, right, `sm:max-w-xl`) over the issuance list or rekap, opened by `?panel=catat&catat_item_id&catat_year&catat_month`. The panel keys have their own names because the rekap already uses `year` and `month` for its period (`packages/shared/src/item/issuance/issuance.schema.ts:139-141`); closing the panel removes only the panel keys. Floorplan: object create and edit in a side panel. ERP decision (user, 2026-11-30): a side panel may hold one fixed list of quantity fields (one per channel, no add or remove). Footer: "Batal", "Simpan" (success). The body is one column: Item, Periode, then the channel table (code and name, quantity right-aligned, "Terkunci" or "Nonaktif" pill) and the total row. The DS-M07 states move from the page unchanged. Closing the panel keeps the list search (README BR12) | DS-F04 (ERP note), O05, M07, B01 |
 | Issuance import, step Unggah | "Unduh Template" keeps its two items. Each item downloads the server CSV (README BR13). The step uses one column below `md` and has no horizontal overflow at 1024 px (README BR2) | DS-L05, L07 |
 
 ## Elements
@@ -79,7 +79,7 @@ Trash view: unchanged (DS-B06). It shows no "CSV", "Print PDF", "Lainnya", or "A
 | Toolbar | as the shared toolbar above; no "Pilih Kolom" | "CSV" (import format), "Print PDF" (visible columns) | `POST /api/app/item/issuance/{fg,rm}/report/{csv,print}` and `/rekap/report/{csv,print}` (existing) | `export` for CSV, read for print | AC9, AC17 |
 | "Catat" (header, empty state, row) | `item_id`, `year`, `month` | opens the Catat side panel | – | write | AC29, AC30 |
 
-### Catat side panel `?panel=catat&item_id&year&month`
+### Catat side panel `?panel=catat&catat_item_id&catat_year&catat_month`
 
 ```wireframe
 Catat Issuance Finish Goods                                            [x]

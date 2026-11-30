@@ -203,6 +203,7 @@ Out of scope:
 - Q: Scope of the browser validation fix? → A: Item forms only (user). Applied: BR10, Scope.
 - Revision 4 ("buat lengkap"): needs item recipe (BOM) data. Moved to slice S3a.
 - DESIGN+PLAN review r1 (2026-11-30): AB3 said "streams no more rows than the cap" next to a 422 in api.md. Clarified without a rule change: the endpoint reads at most cap + 1 rows and refuses above the cap (review w2-F1).
+- Execution T16 (2026-11-30, ARC): the Catat panel URL keys `item_id`, `year`, `month` collided with the rekap period keys `year` and `month` (`issuance.schema.ts:139-141`): closing the panel would reset the rekap month. Decided without a rule change: the panel uses `catat_item_id`, `catat_year`, `catat_month` on the list and the rekap (ui.md). BR12 is unchanged.
 - Applied without a question: the issuance CSV keeps its import format (issuance BR11), so BR6 changes only the print; the selection menu of BR4 follows the Forecast selection labels (`report-actions.tsx:15-21`), with "Print PDF" as the user's term.
 
 ## Ready
