@@ -1,6 +1,6 @@
 # Item stock
 
-Status: discovery finished after round 3 (no plan yet). Waiting for the Ready stop. Not signed.
+Status: ready (2026-11-30); split in S7-0, S7a, S7b (this job) and S7c (later), see Slices. No plan yet.
 Owner modules (the module `warehouse` is decided, round 1, Q2; the names are accepted, round 3, Q4): backend `apps/api/src/modules/application/warehouse/item-stock/`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`. The stock ledger stays in `apps/api/src/lib/stock-ledger.ts`.
 Base path: `/api/app/warehouse/item-stock` (`/fg` and `/rm` per type). Web route: `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`.
 Plans: none.
@@ -18,6 +18,21 @@ Item stock is transactional data. About 11 files write stock and about 14 files 
 An item may hold stock in any warehouse, FG or RM. The stock of an item is the sum of its old records (round 2, Q1 and Q3). Each item stores its own old code, so the layer finds its old records (round 2, Q2).
 
 The user chose "recipe first, stock discovery in parallel" (S3a on `feature/item-recipe`). RM Recommendation on items (S3b) needs item stock. S3b moves in its own slice and reads through this layer (round 1, Q4).
+
+## Slices
+
+Tier: Full. The change adds a module surface under `warehouse`, a new contract in `@erp/shared` used by both apps, a Prisma change (old code on `items`, item column on new documents), stock and data integrity, and cross-module behavior (`docs/ai-development-flow.md` §2).
+
+The user split the work at the Ready stop (2026-11-30, "S7-0 + S7a + S7b"). This job holds S7-0, S7a, and S7b, in this order, as three PRs into `staging`. S7c comes later with its own small discovery. One requirement document serves all parts. A row of S7c carries "S7c" in its status or "Covered by" column.
+
+| Part | Scope | Needs | Rows |
+|---|---|---|---|
+| S7-0 | S0.2: the direct SQL on the stock tables of the core files moves behind `lib/stock-ledger.ts`, and the four files that S0.2 omits join it. No behavior change; it can ship alone. It has no screen | nothing | AC23 (all 85 stock test files pass unchanged) |
+| S7a | Layer, map, and reads: the item layer (read the sum, post by item, lock by item), the old code on items and its rules, the two item stock screens with "Daftar" and "Ringkasan", the stock tab of Detail Gudang, the permission keys and the grant, the menu, the role lock and the delete guard. S3b can read through it | S7-0 | BR1–BR10, BR18–BR22, BR24–BR28, BR30, BR32, BR33; AC1–AC11, AC18–AC23, AC25–AC30, AC35, AC36, AC39; AB4, AB6, AB7, AB10, AB11 |
+| S7b | Item adjust and reject: the adjust dialog and the reject dialogs on the item screens, the record rule BR29, the condition documents that hold the item | S7a | BR14, BR15, BR23 (adjust, reject), BR29, BR31 (condition document); AC16, AC17, AC24, AC31, AC32, AC37, AC41; AB1, AB2, AB3, AB5 (adjust), AB8, AB12 |
+| S7c (later) | Transfer, opname, and carry on items: new transfer and opname documents hold the item, the item picker, the opname list and balance, the carry job. A11 (the opname balance of a pair item) stays open and belongs here. A small discovery runs first | S7a (S7b is not needed) | BR11, BR12, BR13, BR23 (transfer, opname), BR31 (transfer, opname); AC12–AC15, AC33, AC34, AC38, AC40; AB5 (transfer), AB9; A11 |
+
+Order: S7-0, then S7a, then S7b. S7c may run beside S7b after S7a (separate folders, two worktrees). BR16 (QC), BR17 (integration), and the readers of S3b, S8, S10 move in their own slices and are in no part. Production gets nothing before the last slice (BR22).
 
 ## Problem and impact
 
@@ -288,21 +303,6 @@ Out of scope:
 - Stock valuation and cost.
 - A change of the exact-month rule (user decision 2026-11-13; ARC may still pick the row structure).
 
-## Tier and slices (proposal for the Ready stop)
-
-Tier: Full. The change adds a module surface under `warehouse`, a new contract in `@erp/shared` used by both apps, a Prisma change (old code on `items`, item column on new documents), stock and data integrity, and cross-module behavior (`docs/ai-development-flow.md` §2).
-
-The requirement is large: 33 rules and 41 examples. S3a had 36 rules and split in two at its Ready stop. This proposal splits item stock in four parts. One requirement document serves all parts. A row names its part. The user decides at the Ready stop.
-
-| Part | Scope | Needs | Rows |
-|---|---|---|---|
-| S7-0 | S0.2: the direct SQL on the stock tables of the core files moves behind `lib/stock-ledger.ts`, and the four files that S0.2 omits join it. No behavior change; it can ship alone | nothing | AC23 (all 85 stock test files pass unchanged) |
-| S7a | Layer, map, and reads: the item layer (read the sum, post by item, lock by item), the old code on items and its rules, the two item stock screens with "Daftar" and "Ringkasan", the stock tab of Detail Gudang, the permission keys and the grant, the menu, the role lock and the delete guard. S3b can read through it | S7-0 | BR1–BR10, BR18–BR22, BR24–BR28, BR30, BR32, BR33; AC1–AC11, AC18–AC23, AC25–AC30, AC35, AC36, AC39; AB4, AB6, AB7, AB10, AB11 |
-| S7b | Item adjust and reject: the adjust dialog and the reject dialogs on the item screens, the record rule BR29, the condition documents that hold the item | S7a | BR14, BR15, BR23, BR29, BR31 (condition document); AC16, AC17, AC24, AC31, AC32, AC37, AC41; AB1, AB2, AB3, AB5 (adjust), AB8, AB12 |
-| S7c | Transfer, opname, and carry on items: new transfer and opname documents hold the item, the item picker, the opname list and balance, the carry job | S7a (S7b is not needed) | BR11, BR12, BR13, BR23 (transfer and opname writes), BR31 (transfer, opname); AC12–AC15, AC33, AC34, AC38, AC40; AB5 (transfer), AB9 |
-
-Order: S7-0, then S7a, then S7b and S7c (they touch separate folders and can run in two worktrees). BR16 (QC), BR17 (integration), and the readers of S3b, S8, S10 move in their own slices and are in no part. Each part is one PR into `staging`. Production gets nothing before the last slice (BR22).
-
 ## Business rules
 
 Rows carry an old behavior of the code (L327) unless the status says "decided". Every row is carried or decided by the user (rounds 1–3), except BR13 (the record of the opname balance, A11).
@@ -319,9 +319,9 @@ Rows carry an old behavior of the code (L327) unless the status says "decided". 
 | BR8 | A Warehouse with an active stock opname refuses every other posting. | `stock-ledger.ts:187-207`; opname README BR9 | service | carried |
 | BR9 | A posting that carries an idempotency key stores it. The same key and payload return the first result. The same key with another payload is refused. | `stock-ledger.ts:380-434` (S11) | DB unique + service | carried |
 | BR10 | Operational stock is GOOD outside QC_INCOMING Warehouses. HOLD and REJECT are not operational. HOLD and GOOD at a QC Warehouse show as "Di QC". | `forecast.stock.shared.ts:31-36`, `:95-100` | read | carried; the forecast reader moves in S3b and S8 |
-| BR11 | Stock between Send and Receive sits in "Dalam Perjalanan" and counts as stock in the Forecast. A daily job writes its month row, with no movement. | ADR 0009 decisions 2, 5, 6 | service + job | carried |
-| BR12 | A transfer document holds items of one type: FG items only, or RM items only. A truck with both needs two documents. It moves stock between two live STANDARD Warehouses along a "Dipasok dari" route. The Warehouse type does not have to match the document type. | transfer README BR1; `transfer.shared.ts:259`; user round 2, Q1 and Q3; user round 3, Q3 (option 2, not the recommended one) | service | decided |
-| BR13 | A stock opname lists the items of the Warehouse type, plus any other item with a nonzero balance there. It snapshots the GOOD balance at "Mulai hitung", counts blind, and posts the difference through the ledger after approval. The balance of an item with two old records is the balance of the record that BR29 picks at that Warehouse. The physical surplus of an item with a zero balance, outside the list, is recorded by an adjust IN. | `count.service.ts:44-71`; opname README Purpose; user round 3, Q2 (option 1); A11 for the record of the balance | service | decided; the record of the balance is ASSUMPTION A11 |
+| BR11 | Stock between Send and Receive sits in "Dalam Perjalanan" and counts as stock in the Forecast. A daily job writes its month row, with no movement. | ADR 0009 decisions 2, 5, 6 | service + job | carried ; S7c |
+| BR12 | A transfer document holds items of one type: FG items only, or RM items only. A truck with both needs two documents. It moves stock between two live STANDARD Warehouses along a "Dipasok dari" route. The Warehouse type does not have to match the document type. | transfer README BR1; `transfer.shared.ts:259`; user round 2, Q1 and Q3; user round 3, Q3 (option 2, not the recommended one) | service | decided ; S7c |
+| BR13 | A stock opname lists the items of the Warehouse type, plus any other item with a nonzero balance there. It snapshots the GOOD balance at "Mulai hitung", counts blind, and posts the difference through the ledger after approval. The balance of an item with two old records is the balance of the record that BR29 picks at that Warehouse. The physical surplus of an item with a zero balance, outside the list, is recorded by an adjust IN. | `count.service.ts:44-71`; opname README Purpose; user round 3, Q2 (option 1); A11 for the record of the balance | service | decided; the record of the balance is ASSUMPTION A11 ; S7c |
 | BR14 | Manual adjust posts GOOD IN or OUT at any live STANDARD Warehouse, or at an FG outlet. It refuses a QC Warehouse and a month older than 6 months. | `fg/stock/stock.service.ts:227`, `:498`; `rm/stock/stock.service.ts:243`, `:501`; opname README → Codebase findings; user round 2, Q3 | service | decided |
 | BR15 | FG reject moves GOOD to REJECT with a condition document at any live Warehouse except a QC Warehouse, or at an outlet. A reversal restores it once. Reject is for FG items only, as today. | `reject.service.ts:102`, `:111-113`, `:265`, `:327`; `schema.prisma:1503` | service + DB | carried; place widened (user, round 3, Q4, A3) |
 | BR16 | A PO receipt goes to HOLD at the QC Warehouse. A quality decision moves HOLD to GOOD or REJECT. A handover moves GOOD to the destination Warehouse. | `incoming.service.ts:828`, `:1504`; `handover.service.ts:727` | service | moves in S4 (user round 1, Q4) |
@@ -339,7 +339,7 @@ Rows carry an old behavior of the code (L327) unless the status says "decided". 
 | BR28 | The stock of an item at a location, condition, and month is the sum of its old records there (the FG record plus the paired RM record). Two records at one location and month add up. | user round 2, Q1 ("bisa warehouse manapun dan ditambah"; reading shown to the user, no objection) | read | decided |
 | BR29 | A new posting for an item with two old records uses one record. At an FG-type Warehouse it uses the FG record. At every other Warehouse it uses the RM record. HOLD always uses the RM record. An item with one old record always uses it. The OUT of a posting is limited by the balance of the chosen record. It never draws on the other record. The item total (the sum of both records, BR28) is shown, but one posting cannot use it as one balance. A refused OUT names the balance of the record that limits it. | `warehouse-destination.ts:10-13` (a both-type Warehouse is RM); CHECK `fg_stocks_condition_check` | service | decided (user, round 3, Q1) |
 | BR30 | The old FG and RM stock screens and their keys stay live. They write the same rows with old ids, and keep their own type checks. | user round 2, Q4 (option 1); A8 | route | decided |
-| BR31 | A new transfer, opname, and condition document holds the item. A document created before this slice keeps its old ids, stays readable, and keeps working. | user round 2, Q4 (option 1) | service + DB | decided |
+| BR31 | A new transfer, opname, and condition document holds the item. A document created before this slice keeps its old ids, stays readable, and keeps working. | user round 2, Q4 (option 1) | service + DB | decided; condition document in S7b, transfer and opname in S7c |
 | BR32 | The Warehouse type keeps its other jobs: outlet supply, the QC Warehouse rule, and the list filters. It no longer limits which items a Warehouse holds. | user round 2, Q3; `outlet-supply.service.ts:64`; `warehouses_qc_incoming_type_check` | service | decided (user, round 3, Q4, A6) |
 | BR33 | Item stock has two screens, one for FG items and one for RM items, each with the tabs "Daftar" and "Ringkasan". Both lists are paged with the list window of ADR 0013. Their menu entries sit in the group "Gudang" beside the old entries. The old names return in the last slice. The stock tab of Detail Gudang shows items of both types. | user round 2, Q5 (option 2); round 1, Q4 (the stock tab is core) | UI | decided; names and routes accepted (user, round 3, Q4, A7) |
 
@@ -358,10 +358,10 @@ Rows carry an old behavior of the code (L327) unless the status says "decided". 
 | AC9 | BR8 | Given an opname in COUNTING at `gfg-sby`, when an adjust posts at `gfg-sby`, then the answer is 409 `STOCK_WAREHOUSE_FROZEN`. The same adjust at `gfg-cbb` succeeds | - | service test |
 | AC10 | BR9 | Given one idempotency key, when the same adjust is sent twice, then one movement exists and the second answer equals the first. When the second request has another qty, then it is refused | - | service + race test |
 | AC11 | BR10 | Given item `FO-AAA` with GOOD 8 at `grm-prd`, GOOD 5 and HOLD 3 at `gudang-qc`, when the Forecast reads it, then operational stock is 8 and "Di QC" is 8 | RM Recommendation | read test (S3b) |
-| AC12 | BR11 | Given GOOD 10 at `grm-prd`, when a transfer of 6 is sent, then `grm-prd` is 4, "Dalam Perjalanan" is 6, and the Forecast stock is 10. When `grm-kdn` receives 6, then transit is 0 and `grm-kdn` is +6 | Transfer detail | service test |
-| AC13 | BR11 | Given 6 in "Dalam Perjalanan" in 2026-11 and no 2026-12 row, when the carry job runs in 2026-12, then 2026-12 holds 6 and no movement is written. A second run changes nothing | - | job test |
-| AC14 | BR12 | Given RM item `FO-AAA` with GOOD 10 at `grm-prd`, when a transfer of 4 goes from `grm-prd` to `gfg-sby` (an FG-type Warehouse), then it is accepted. Given `gfg-cbb` is not supplied from `gfg-sby`, then a transfer between them answers 400 `STOCK_TRANSFER_ROUTE_INVALID` | Transfer form | service test |
-| AC15 | BR13 | Given `gfg-sby` with item A in 2026-11 at 12 and item B only in 2026-10 at 7, when "Mulai hitung" runs, then the snapshot is 12 and 7. When B is counted 9, then the approved posting is IN 2. A trashed item is not in the snapshot | Opname detail | service test |
+| AC12 | BR11 | Given GOOD 10 at `grm-prd`, when a transfer of 6 is sent, then `grm-prd` is 4, "Dalam Perjalanan" is 6, and the Forecast stock is 10. When `grm-kdn` receives 6, then transit is 0 and `grm-kdn` is +6 | Transfer detail | service test (S7c) |
+| AC13 | BR11 | Given 6 in "Dalam Perjalanan" in 2026-11 and no 2026-12 row, when the carry job runs in 2026-12, then 2026-12 holds 6 and no movement is written. A second run changes nothing | - | job test (S7c) |
+| AC14 | BR12 | Given RM item `FO-AAA` with GOOD 10 at `grm-prd`, when a transfer of 4 goes from `grm-prd` to `gfg-sby` (an FG-type Warehouse), then it is accepted. Given `gfg-cbb` is not supplied from `gfg-sby`, then a transfer between them answers 400 `STOCK_TRANSFER_ROUTE_INVALID` | Transfer form | service test (S7c) |
+| AC15 | BR13 | Given `gfg-sby` with item A in 2026-11 at 12 and item B only in 2026-10 at 7, when "Mulai hitung" runs, then the snapshot is 12 and 7. When B is counted 9, then the approved posting is IN 2. A trashed item is not in the snapshot | Opname detail | service test (S7c) |
 | AC16 | BR14 | Given a posting date 7 months back, when an adjust posts, then it is refused. An adjust at `gudang-qc` is refused. Given RM item `GB-2`, when an adjust IN 100 posts at `gfg-sby` through the item layer, then it succeeds | Adjust dialog | service test |
 | AC17 | BR15 | Given FG GOOD 10 at `gfg-sby`, when 4 are rejected, then GOOD is 6 and REJECT is 4 with one condition document. A reversal returns 10 and 0. A second reversal of the same document is refused. A reject at `gudang-qc` is refused | Reject dialog | service test |
 | AC18 | BR16 | Given the QC and PO paths of S4, when the stock slice ships, then their code and tests do not change (they call the old ledger entry as before) | - | S4 tests unchanged |
@@ -379,15 +379,15 @@ Rows carry an old behavior of the code (L327) unless the status says "decided". 
 | AC30 | BR28 | Given pair `KTB-OTB` with RM 165,740 and FG 84,465 at `gfg-sby` in 2026-08, when its item stock opens for 2026-08, then `gfg-sby` shows 250,205. For 2026-11 it shows FG 11,800 at `gfg-sby` and 3,800 at `gfg-cbb`, total 15,600. Given pair `GS15-B` in 2026-11, then the total is 747 + 280 = 1,027 | Stock list | service test |
 | AC31 | BR29 | Given pair `GS15-B` with FG 201 at `gfg-cbb` and RM 78 at `grm-prd`, when OUT 10 posts at `gfg-cbb` and OUT 10 at `grm-prd`, then the FG record is 191 at `gfg-cbb`, the RM record is 68 at `grm-prd`, and the item total is 1,007. When HOLD 3 posts at `gudang-qc`, then the RM record holds HOLD 3 | Adjust dialog | service test |
 | AC32 | BR28, BR29 | Given `KTB-OTB` at `gfg-sby` in 2026-08 with FG 84,465 and RM 165,740, when the stock list opens, then it shows the item total 250,205. When OUT 200,000 posts at `gfg-sby` (an FG-type Warehouse), then it is refused with `STOCK_INSUFFICIENT` because the FG record holds 84,465. The total 250,205 is shown but one posting cannot use it. No balance changes and no record is drawn on. A posting of OUT 84,465 succeeds and leaves FG 0 and RM 165,740. The refusal message names the limiting balance. Proposal for `ui.md` (Indonesian): "Saldo record FG di gudang ini 84.465. Jumlah 200.000 melebihi saldo itu. Total item di gudang ini 250.205 (FG 84.465, RM 165.740), tetapi satu transaksi memakai satu record." The adjust dialog also shows the balance of the record that the posting uses | Adjust dialog | service test + UI test |
-| AC33 | BR12 | Given a transfer document of type RM, when a line with FG item `GOR-30` is added, then it is refused with a message that names the document type; the status code follows the existing transfer validation (L292, design). Given FG items A (5) and B (3) in a document of type FG from `grm-prd` to `gfg-sby`, then both lines are accepted although `grm-prd` is an RM-type Warehouse. A truck with FG item A and RM item `FO-AAA` needs two documents | Transfer form | service test |
-| AC34 | BR13 | Given `gfg-sby` (FG-type) with RM item `PB10M-BL` at GOOD 500 in 2026-11 and RM item `PB10M-GG` at 0, when "Mulai hitung" runs, then the snapshot lists every live FG item, and lists `PB10M-BL` with system qty 500, and does not list `PB10M-GG`. When staff find 20 of `PB10M-GG` on the shelf, then they record them with an adjust IN 20 after the opname, not in the opname | Opname detail | service test |
-| AC40 | BR13, BR29 | Given pair `KTB-OTB` with FG 11,800 at `gfg-sby` in 2026-11 and a stale RM row of 165,740 at `gfg-sby` in 2026-08, when an opname of `gfg-sby` starts for 2026-12, then the system qty of `KTB-OTB` is 11,800 (the FG record, A11), not 177,540. When 11,800 are counted, then the difference is 0 and the posting does not refuse. Given RM item `GB-2` with one RM record (15,000 at `gfg-sby` in 2026-08), then its system qty is 15,000 and a count of 0 posts OUT 15,000 on the RM record | Opname detail | service test |
+| AC33 | BR12 | Given a transfer document of type RM, when a line with FG item `GOR-30` is added, then it is refused with a message that names the document type; the status code follows the existing transfer validation (L292, design). Given FG items A (5) and B (3) in a document of type FG from `grm-prd` to `gfg-sby`, then both lines are accepted although `grm-prd` is an RM-type Warehouse. A truck with FG item A and RM item `FO-AAA` needs two documents | Transfer form | service test (S7c) |
+| AC34 | BR13 | Given `gfg-sby` (FG-type) with RM item `PB10M-BL` at GOOD 500 in 2026-11 and RM item `PB10M-GG` at 0, when "Mulai hitung" runs, then the snapshot lists every live FG item, and lists `PB10M-BL` with system qty 500, and does not list `PB10M-GG`. When staff find 20 of `PB10M-GG` on the shelf, then they record them with an adjust IN 20 after the opname, not in the opname | Opname detail | service test (S7c) |
+| AC40 | BR13, BR29 | Given pair `KTB-OTB` with FG 11,800 at `gfg-sby` in 2026-11 and a stale RM row of 165,740 at `gfg-sby` in 2026-08, when an opname of `gfg-sby` starts for 2026-12, then the system qty of `KTB-OTB` is 11,800 (the FG record, A11), not 177,540. When 11,800 are counted, then the difference is 0 and the posting does not refuse. Given RM item `GB-2` with one RM record (15,000 at `gfg-sby` in 2026-08), then its system qty is 15,000 and a count of 0 posts OUT 15,000 on the RM record | Opname detail | service test (S7c) |
 | AC39 | BR32 | Given an RM-type Warehouse `grm-prd`, when an outlet is supplied from it, then the request is refused as today (`outlet-supply.service.ts:64`). Given `gudang-qc`, then QC Incoming still needs the RAW_MATERIAL type (`warehouses_qc_incoming_type_check`). The Warehouse list filter by type still works | Warehouse screens | route test |
 | AC41 | BR14, BR15 | Given one user and the item adjust route, when the user sends requests above the rate limit of the route, then the answer is 429. The same for the reject route | - | QA black box |
 | AC35 | BR25 | Given an FG item whose old FG has a paired RM, when its stock opens, then both records are read (FG by code, RM by the pair link). Given two items that claim one old record, then the second save is refused | Item form | service + route test |
 | AC36 | BR33, BR27 | Given the Detail Gudang stock tab of `gfg-sby`, when it opens, then it shows FG items and RM items (both tabs), with no 422 for an RM item. Given the FG item stock screen with 30 rows and 25 per page, then page 2 shows 5 rows and the tabs "Daftar" and "Ringkasan" exist | Stock tab, item stock screens | route + UI test |
 | AC37 | BR30 | Given RM item `GB-2`, when the old RM adjust screen adjusts it at `gfg-sby`, then it is refused as today. The same adjust through the item layer succeeds (AC16) | Old RM stock screen | route test |
-| AC38 | BR31 | Given a transfer created before the slice (lines with `fg_id`), when it is received after the slice, then it posts to the old FG record as before. A new transfer holds the item | Transfer detail | service test |
+| AC38 | BR31 | Given a transfer created before the slice (lines with `fg_id`), when it is received after the slice, then it posts to the old FG record as before. A new transfer holds the item | Transfer detail | service test (S7c) |
 
 QA scope: black box AC1–AC41; white box BR1–BR33. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
 
@@ -401,11 +401,11 @@ The module touches stock, so the section is required.
 | AB2 | Double submit | The same adjust key sent twice, in sequence and in parallel | One movement; the second answer equals the first | S11, BR9 | race test | planned |
 | AB3 | Tampered quantity | Delta 0, NaN, 3 decimals on an RM, 2,147,483,648 on an FG | Refused; no balance changes | S10, BR3 | service test | planned |
 | AB4 | Cross-scope read | A user reads the stock of a Warehouse outside the scope | 404; not in the list | S09, BR24 | route test | planned |
-| AB5 | Freeze bypass | A transfer receive or an adjust through the item layer, or through the old screen, at a frozen Warehouse | 409 `STOCK_WAREHOUSE_FROZEN` for each path | BR8 | service tests | planned |
+| AB5 | Freeze bypass | A transfer receive or an adjust through the item layer, or through the old screen, at a frozen Warehouse | 409 `STOCK_WAREHOUSE_FROZEN` for each path | BR8 | service tests | planned; adjust in S7b, transfer receive in S7c |
 | AB6 | Delete versus posting | Clean Trash runs while a posting writes the same item | The posting commits and the item stays, or the delete commits and the posting fails. Never a stock row without its item | BR19, D14 | race test | planned |
 | AB7 | Wrong old record | An item reads or posts to a record of another good (the 8 collisions, an unpaired RM with the same barcode, a pair) | Never: each item reads and writes its mapped records only | BR25 | map test | planned |
 | AB8 | HOLD without an RM record | A posting puts HOLD on an item that has no RM record, or on an FG record | Refused; no balance changes | BR2, BR29 | service test | planned |
-| AB9 | Carry repeat | The carry job runs twice, or parallel to a posting | One row per key; no lost update | J03, BR11 | job test | planned |
+| AB9 | Carry repeat | The carry job runs twice, or parallel to a posting | One row per key; no lost update | J03, BR11 | job test | planned (S7c) |
 | AB10 | Formula in export | An item name starts with `=` in a stock CSV export or print | The export escapes it | export-csv | export test | planned (if the stock screens export) |
 | AB11 | Map hijack | An editor with `item:fg:write` sets the old code of an item to the code of another good, to read or move its stock | Refused: one old record maps to one item, and the old code does not change once the item has stock history | BR25, S01 | route test | planned |
 | AB12 | Two records, one overdraw | Two parallel OUT postings on a pair at one location, one on each record | The balance of each record never goes below 0; the lock order covers both records | D12–D14, BR29 | race test | planned |
@@ -472,9 +472,17 @@ Accepted answers of round 3, Q4 (formerly ASSUMPTION A2–A10; A1 was absorbed b
 - A9: an FG item finds its RM record by the pair link, not by code equality. An old record maps to at most one item. The old code of an item cannot change once the item has stock history (BR25, AB11).
 - A10: production volume equals the development scale until the read-only production recount script runs before the release (slices-todo S1). Transfer, opname, and condition documents may exist in production, so the old-id path of BR31 stays.
 
-ASSUMPTION row (new in this step; it follows from round 3, Q1 and Q2; the Ready stop shows it):
+ASSUMPTION row (new after round 3; it follows from round 3, Q1 and Q2). At the Ready stop the user moved it to S7c (see "Ready stop" below); it stays open:
 
 - ASSUMPTION A11: the opname balance of an item with two old records is the balance of the record that BR29 picks at that Warehouse, not the sum of both records. Reason: the posting of the opname difference is limited to that record (BR29). With the sum, the opname of `gfg-sby` for 2026-12 would show `KTB-OTB` at 11,800 (FG, 2026-11) + 165,740 (RM, a stale row of 2026-08) = 177,540. A count of 11,800 would then post OUT 165,740 on the FG record and be refused, and no screen could post the RM record at an FG-type Warehouse. The snapshot reads the latest row at or before the count month per record (`count.service.ts:52-56`, `:66-70`). Default: the record of BR29. Applied: BR13, AC40.
+
+Ready stop (user, 2026-11-30):
+
+- "Ready untuk masuk design?" → A: "Ya" (user). Applied: `## Ready` (signed), status line.
+- A11 (the opname balance of a pair item) → A: "kenapa tidak kita bahas stock scopes dulu saja, untuk SO kita bahas nanti" (user). A11 stays open and belongs to S7c (opname). It is not part of this job. Applied: Slices (S7c row), the S7c mark on BR13 and AC40, `## Ready`.
+- Split → A: "S7-0 + S7a + S7b" (user). This job holds S7-0, then S7a, then S7b, as three PRs into `staging`. S7c (transfer, opname, carry, A11) comes later with its own small discovery. Applied: Slices, the S7c marks on BR11, BR12, BR13, AC12–AC15, AC33, AC34, AC38, AC40, AB9.
+- GitHub tracking → A: "ya" (user). The orchestrator creates the milestone and the phase issues.
+- The orchestrator added the PRD row (`ready`, Next SA) in `docs/prd/README.md`. This document does not touch it.
 
 ## Definition of Ready check
 
@@ -491,18 +499,14 @@ ASSUMPTION row (new in this step; it follows from round 3, Q1 and Q2; the Ready 
 | 7 | No rule assumes an organization boundary or isolation between deployments (S09) | Pass | No BR names an organization or tenant; the module follows ADR 0008 Warehouse scope only |
 | 8 | The feature fits the tier; if not, the split or higher tier is proposed now | Pass, with a proposal | Tier Full. The 33 rules are many; the split S7-0, S7a, S7b, S7c is in "Tier and slices" |
 
-Result: the Definition of Ready holds. The user decides the split and the ASSUMPTION A11 at the Ready stop.
+Result: the Definition of Ready holds. At the Ready stop the user chose the split S7-0, S7a, S7b (S7c later) and moved A11 to S7c.
 
 ## Ready
 
-Not signed. The `Ready:` line is written only after the user answers the Ready stop (`feature-discovery` step 7). The message of the stop:
+Ready: 2026-11-30, Mikael (SA) — the Definition of Ready holds (`feature-discovery` step 7). The user answered "Ya" at the Ready stop. The split is S7-0, S7a, S7b in this job, and S7c later (Slices).
+Next: SA — the screens of S7a and S7b need `ui.md` requirements (`feature-design` step 6, part A). The SA hand-off to `ARC` follows after that.
 
-```text
-Ready untuk masuk design? Ringkasan: stok item lewat satu lapisan item di atas tabel FG dan RM lama, 33 rules, 41 examples, 1 ASSUMPTION.
-ya / ubah <apa>
-```
-
-With the message, the stop also asks whether to split the work (S7-0, S7a, S7b, S7c, table in "Tier and slices") and whether A11 stands.
+The open ASSUMPTION: A11 (the opname balance of a pair item) stays open. The user moved it to S7c (opname), so it is not part of S7-0, S7a, or S7b. The start bundle for this job shows it as "belongs to S7c".
 
 ## Open items
 
