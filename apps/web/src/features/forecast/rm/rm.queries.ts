@@ -78,6 +78,7 @@ export const forecastRmQueries = {
         queryOptions({
             queryKey: forecastRmKeys.modelHistory(rm_slug),
             queryFn: () => forecastRmService.getModelHistory(rm_slug),
+            staleTime: 30_000,
         }),
     runStatus: (jobId: string) =>
         queryOptions({

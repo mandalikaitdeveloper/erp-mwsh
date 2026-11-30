@@ -136,6 +136,10 @@ describe("forecastRmQueries.modelHistory", () => {
         expect(forecastRmKeys.modelHistory("kain-katun")).toEqual(key);
     });
 
+    it("stays fresh for 30 seconds (ui.md list loading mode)", () => {
+        expect(forecastRmQueries.modelHistory("kain-katun").staleTime).toBe(30_000);
+    });
+
     it("keeps one key per RM", () => {
         expect(forecastRmQueries.modelHistory("a").queryKey).not.toEqual(forecastRmQueries.modelHistory("b").queryKey);
     });
