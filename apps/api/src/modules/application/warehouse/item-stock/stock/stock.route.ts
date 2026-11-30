@@ -42,6 +42,12 @@ const reportBodyLimit = bodyLimit({
     maxSize: REPORT_MAX_BODY_BYTES,
     onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); },
 });
+// S06: an adjust body is under 2 KB (a reason of 500 characters and the fixed fields). A larger body is refused before it is parsed.
+const ITEM_STOCK_ADJUST_MAX_BODY_BYTES = 16 * 1024;
+const adjustBodyLimit = bodyLimit({
+    maxSize: ITEM_STOCK_ADJUST_MAX_BODY_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Body permintaan melebihi 16 KB"); },
+});
 
 const fg = createStockHandlers("FG");
 const rm = createStockHandlers("RM");
@@ -55,8 +61,8 @@ route.get("/rm", requirePerm(keys.itemStockRmRead), limitReads, validate("query"
 route.get("/rm/summary", requirePerm(keys.itemStockRmRead), limitReads, validate("query", QueryItemStockSummarySchema), rm.summary);
 route.get("/rm/locations", requirePerm(keys.itemStockRmRead), rm.locations);
 
-route.post("/fg/adjust", requirePerm(keys.itemStockFgWrite), limitWrites, validate("json", RequestAdjustItemStockFgSchema), fg.adjust);
-route.post("/rm/adjust", requirePerm(keys.itemStockRmWrite), limitWrites, validate("json", RequestAdjustItemStockRmSchema), rm.adjust);
+route.post("/fg/adjust", requirePerm(keys.itemStockFgWrite), limitWrites, adjustBodyLimit, validate("json", RequestAdjustItemStockFgSchema), fg.adjust);
+route.post("/rm/adjust", requirePerm(keys.itemStockRmWrite), limitWrites, adjustBodyLimit, validate("json", RequestAdjustItemStockRmSchema), rm.adjust);
 
 route.post("/fg/report/csv", requirePerm(keys.itemStockFgRead), limitReports, reportBodyLimit, validate("json", RequestItemStockReportSchema), fg.daftarCsv);
 route.post("/fg/report/print", requirePerm(keys.itemStockFgRead), limitReports, reportBodyLimit, validate("json", RequestItemStockReportSchema), fg.daftarPrint);

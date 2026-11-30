@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { ResponseAdjustItemStockSchema } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { ACTOR, cleanupItemStock, monthKey, newItem, newWarehouse, post, tokenWith, trashItem } from "./stock.fixture.js";
 
@@ -125,6 +126,22 @@ for (const route of ROUTES) {
             expect(row.description).not.toMatch(/[\u0000-\u001f\u007f]/u);
             const movement = await prisma.itemStockMovement.findFirstOrThrow({ where: { item_id: itemId } });
             expect(movement.reason).toBe("Koreksi\nstok\u0007");
+        });
+
+        test("S06: 413 for an adjust body over 16 KB, before the parser runs, and no movement row", async () => {
+            const itemId = await freshItem(route.type);
+            const before = await movementCount();
+            // Valid JSON with trailing spaces: only the size is over the limit.
+            const payload = `${JSON.stringify(body(itemId, route.slug))}${" ".repeat(20 * 1024)}`;
+
+            const res = await app.request(route.path, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${await tokenWith([route.own])}`, "Content-Type": "application/json" },
+                body: payload,
+            });
+
+            expect(res.status).toBe(413);
+            expect(await movementCount()).toBe(before);
         });
 
         test("AB8: a body with stock_condition HOLD answers 422 and changes no balance", async () => {
