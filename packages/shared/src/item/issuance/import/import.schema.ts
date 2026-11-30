@@ -85,6 +85,10 @@ export const RequestPreviewItemIssuanceImportSchema = z.object({
 }).strict();
 export type RequestPreviewItemIssuanceImportDTO = z.input<typeof RequestPreviewItemIssuanceImportSchema>;
 
+// BR13: the template download. `single` gives `SKU,QTY`; `multi` gives `SKU` and every active channel code.
+export const QueryItemIssuanceImportTemplateSchema = z.object({ mode: z.enum(ITEM_ISSUANCE_IMPORT_MODE) }).strict();
+export type QueryItemIssuanceImportTemplateDTO = z.infer<typeof QueryItemIssuanceImportTemplateSchema>;
+
 export const ResponseItemIssuanceImportPreviewRowSchema = z.object({
   source_row: z.number().int().min(2),
   sku: z.string(),

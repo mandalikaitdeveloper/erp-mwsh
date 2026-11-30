@@ -1,19 +1,43 @@
 import { describe, expect, test } from "bun:test";
 import {
-  ITEM_CSV_COLUMNS, ITEM_CSV_TEXT_MARKER, decodeItemCsvText, encodeItemCsvText, ItemImportFgRowSchema, ItemImportPreviewResponseSchema,
+  ITEM_CSV_COLUMNS, ITEM_CSV_IGNORED_COLUMNS, ITEM_CSV_REQUIRED_COLUMNS, ITEM_CSV_TEXT_MARKER, decodeItemCsvText, encodeItemCsvText, ItemImportFgRowSchema, ItemImportPreviewResponseSchema,
   ItemImportPreviewRowSchema, ItemImportRmRowSchema, ItemImportStatusSchema, RequestExecuteItemImportSchema,
 } from "./import.schema.ts";
 
 describe("item CSV columns (BR11, S2B BR1)", () => {
   test("one column set per type; the purchase columns come after the slice 1 columns", () => {
     expect(ITEM_CSV_COLUMNS.FG).toEqual([
-      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS", "DESCRIPTION",
+      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "SIZE", "GENDER", "OTHERS",
       "PLAN PURCHASE", "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
     ]);
     expect(ITEM_CSV_COLUMNS.RM).toEqual([
-      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS", "DESCRIPTION",
+      "SKU", "NAME", "CATEGORY", "UNIT", "STATUS", "MIN STOCK", "OTHERS",
       "SUPPLIER", "SUPPLIER NAME", "PRICE", "CURRENCY", "MOQ", "LEAD TIME",
     ]);
+  });
+});
+
+describe("item CSV description column (BR7, AC18)", () => {
+  test("AC18: neither template header holds DESCRIPTION", () => {
+    expect(ITEM_CSV_COLUMNS.FG as readonly string[]).not.toContain("DESCRIPTION");
+    expect(ITEM_CSV_COLUMNS.RM as readonly string[]).not.toContain("DESCRIPTION");
+  });
+  test("BR7: the ignored import headers are DESCRIPTION only", () => {
+    expect([...ITEM_CSV_IGNORED_COLUMNS]).toEqual(["DESCRIPTION"]);
+  });
+});
+
+describe("item CSV required columns (BR5)", () => {
+  test("keeps the values of the former import service constant", () => {
+    expect({ FG: [...ITEM_CSV_REQUIRED_COLUMNS.FG], RM: [...ITEM_CSV_REQUIRED_COLUMNS.RM] }).toEqual({
+      FG: ["SKU", "NAME", "CATEGORY", "UNIT", "SIZE", "GENDER"],
+      RM: ["SKU", "NAME", "CATEGORY", "UNIT"],
+    });
+  });
+  test("every required column is a template column of its type", () => {
+    for (const type of ["FG", "RM"] as const) {
+      for (const column of ITEM_CSV_REQUIRED_COLUMNS[type]) expect(ITEM_CSV_COLUMNS[type] as readonly string[]).toContain(column);
+    }
   });
 });
 

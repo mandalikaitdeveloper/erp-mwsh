@@ -6,7 +6,7 @@ import {
   BulkStatusItemSchema, QueryItemSchema, ResponseCleanTrashItemSchema, ResponseBulkStatusItemSchema, RequestCreateFgItemSchema, RequestCreateRmItemSchema,
   RequestReportFgItemSchema, RequestReportRmItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema, ResponseReportFgItemSchema, ResponseReportRmItemSchema,
   BulkPlanPurchaseItemSchema, ResponseBulkPlanPurchaseItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema,
-  ITEM_FG_REPORT_COLUMN_KEYS, ITEM_RM_REPORT_COLUMN_KEYS,
+  ITEM_FG_REPORT_COLUMN_KEYS, ITEM_RM_REPORT_COLUMN_KEYS, ITEM_REQUIRED_REPORT_COLUMN_KEYS,
 } from "./item.schema.ts";
 
 const fg = { sku: "A10M-GOR", name: "Gorgeous", category: "Perfume", unit: "Pcs", size: 30, gender: "UNISEX" };
@@ -207,13 +207,26 @@ describe("bulk status and report", () => {
   });
   test("S2B BR1, BR10: the report keys add the purchase keys after the slice 1 keys, in CSV order", () => {
     expect([...ITEM_FG_REPORT_COLUMN_KEYS]).toEqual([
-      "sku", "name", "category", "unit", "status", "size", "gender", "is_others", "description",
+      "sku", "name", "category", "unit", "status", "size", "gender", "is_others",
       "plan_purchase", "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
     ]);
     expect([...ITEM_RM_REPORT_COLUMN_KEYS]).toEqual([
-      "sku", "name", "category", "unit", "status", "min_stock", "is_others", "description",
+      "sku", "name", "category", "unit", "status", "min_stock", "is_others",
       "supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time",
     ]);
+  });
+  test("BR7: a report body with description is refused with 400, for both types", () => {
+    expect(RequestReportFgItemSchema.safeParse({ scope: "ALL", columns: ["sku", "description"] }).success).toBe(false);
+    expect(RequestReportRmItemSchema.safeParse({ scope: "ALL", columns: ["sku", "description"] }).success).toBe(false);
+  });
+  test("BR5: the required report keys per type are the keys of the required CSV columns", () => {
+    expect([...ITEM_REQUIRED_REPORT_COLUMN_KEYS.FG]).toEqual(["sku", "name", "category", "unit", "size", "gender"]);
+    expect([...ITEM_REQUIRED_REPORT_COLUMN_KEYS.RM]).toEqual(["sku", "name", "category", "unit"]);
+    for (const key of ITEM_REQUIRED_REPORT_COLUMN_KEYS.FG) expect(ITEM_FG_REPORT_COLUMN_KEYS as readonly string[]).toContain(key);
+    for (const key of ITEM_REQUIRED_REPORT_COLUMN_KEYS.RM) expect(ITEM_RM_REPORT_COLUMN_KEYS as readonly string[]).toContain(key);
+  });
+  test("BR7: the create schemas keep description", () => {
+    expect(RequestCreateRmItemSchema.parse({ ...rm, description: "Note" })).toMatchObject({ description: "Note" });
   });
   test("S2B: the report request and response accept the purchase keys; plan_purchase is FG only", () => {
     const purchase = ["supplier_code", "supplier_name", "unit_price", "currency", "min_buy", "lead_time"];
