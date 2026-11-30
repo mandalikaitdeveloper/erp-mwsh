@@ -123,6 +123,7 @@ Only the orchestrator writes the ledger; workers and QA report their rows to it 
   - contract: feature worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/FIX-BUG-Issuance-Forecast-Settings`; no database (shared tests and type checks only)
   - be: worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/issmode-be`; dev DB `flamboyan_issmode_be`; test DB `flamboyan_issmode_be_test`; test Redis `localhost:6380` index 15 (`REDIS_PORT=6380`, `REDIS_DB=15` in `.env.test`; index empty, 2026-11-30); no API or Vite server
   - fe: worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/issmode-fe`; no database, no Redis (Vitest only)
+  - be-auth (user, 2026-11-30: T11 in parallel): worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/issmode-be2`, branch `bugfix/issuance-forecast-eligibility-be-auth` from 093f0e29b; dev DB `flamboyan_issmode_be2`; test DB `flamboyan_issmode_be2_test`; test Redis `localhost:6380` index 14; merged into the be branch by the orchestrator
   - O7 baseline: the orchestrator reuses the be slot after the be track settles
 
 ## GitHub
