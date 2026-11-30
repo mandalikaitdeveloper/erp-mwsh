@@ -23,7 +23,11 @@ vi.mock("@/features/inventory/issuance/rm/issuance.service", () => ({
 }));
 
 import * as issuanceService from "@/features/inventory/issuance/rm/issuance.service";
+import * as authService from "@/features/auth/auth.service";
+import { rmIssuanceEnabledAtom } from "@/features/auth/auth.store";
+import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
+import { makeIssuanceUser, seedRmIssuance } from "./rm-issuance-flag";
 import {
     useRMIssuanceList,
     useRMIssuanceRekap,
@@ -214,5 +218,79 @@ describe("useRMIssuanceRekapTableState default period", () => {
         const { result } = renderHook(() => useRMIssuanceRekapTableState(), { wrapper });
 
         expect(result.current.queryParams).toMatchObject({ year: 2026, month: 3 });
+    });
+});
+
+describe("409 RM_ISSUANCE_DISABLED on save, lock, and unlock (BR3, BR4, AC28)", () => {
+    const saveBody = { rm_slug: "rm-alkohol-01", year: 2026, month: 7, channels: [{ channel_code: "WEB", qty: 1.5 }] };
+    const disabled = () => new ApiClientError(409, "RM Issuance nonaktif karena FG Forecast aktif", { success: false, code: "RM_ISSUANCE_DISABLED" });
+
+    function signedInWrapper(enabled = true) {
+        const { store, wrapper } = makeWrapper();
+        seedRmIssuance(store, enabled);
+        return { store, wrapper };
+    }
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("save: sets the flag false, shows the toast, and refetches /api/auth/me", async () => {
+        const { store, wrapper } = signedInWrapper();
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        saveBulkMock.mockRejectedValueOnce(disabled());
+        const { result } = renderHook(() => useFormRMIssuance(), { wrapper });
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+        await expect(result.current.saveBulk.mutateAsync(saveBody)).rejects.toBeInstanceOf(ApiClientError);
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+        expect(store.get(errorAtom).message).toBe("RM Issuance nonaktif karena FG Forecast aktif");
+        await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+        expect(me).toHaveBeenCalledWith("TOKEN-OF-issuance-user");
+    });
+
+    it("lock and unlock: the same reaction for both actions", async () => {
+        for (const action of ["lock", "unlock"] as const) {
+            const { store, wrapper } = signedInWrapper();
+            const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+            lockMock.mockRejectedValueOnce(disabled());
+            const { result } = renderHook(() => useActionRMIssuance(), { wrapper });
+
+            await expect(result.current.lock.mutateAsync({ rm_slug: "rm-alkohol-01", year: 2026, month: 7, action })).rejects.toBeInstanceOf(ApiClientError);
+
+            expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+            expect(store.get(errorAtom).message).toBe("RM Issuance nonaktif karena FG Forecast aktif");
+            await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+            me.mockRestore();
+        }
+    });
+
+    it("a failed /api/auth/me refetch keeps the flag false and does not surface as a second error", async () => {
+        const { store, wrapper } = signedInWrapper();
+        const me = vi.spyOn(authService, "me").mockRejectedValue(new ApiClientError(500, "boom"));
+        saveBulkMock.mockRejectedValueOnce(disabled());
+        const { result } = renderHook(() => useFormRMIssuance(), { wrapper });
+
+        await expect(result.current.saveBulk.mutateAsync(saveBody)).rejects.toBeInstanceOf(ApiClientError);
+
+        await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+    });
+
+    it("another 409 (a locked row) and a 500 leave the flag alone and do not refetch", async () => {
+        const { store, wrapper } = signedInWrapper();
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        saveBulkMock.mockRejectedValueOnce(new ApiClientError(409, "Data pengeluaran terkunci", { code: "ISSUANCE_LOCKED" }));
+        lockMock.mockRejectedValueOnce(new ApiClientError(500, "Server gagal mengunci"));
+        const form = renderHook(() => useFormRMIssuance(), { wrapper });
+        const action = renderHook(() => useActionRMIssuance(), { wrapper });
+
+        await expect(form.result.current.saveBulk.mutateAsync(saveBody)).rejects.toBeInstanceOf(ApiClientError);
+        await expect(action.result.current.lock.mutateAsync({ rm_slug: "rm-alkohol-01", year: 2026, month: 7, action: "lock" })).rejects.toBeInstanceOf(ApiClientError);
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(me).not.toHaveBeenCalled();
+        expect(store.get(errorAtom).message).toBe("");
     });
 });

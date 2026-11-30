@@ -14,6 +14,10 @@ vi.mock("@/features/inventory/issuance/rm/import/import.service", () => ({
 }));
 
 import * as importService from "@/features/inventory/issuance/rm/import/import.service";
+import * as authService from "@/features/auth/auth.service";
+import { rmIssuanceEnabledAtom } from "@/features/auth/auth.store";
+import { ApiClientError } from "@/lib/api";
+import { makeIssuanceUser, seedRmIssuance } from "../rm-issuance-flag";
 import {
     useFormRMIssuanceImportUpload,
     useFormRMIssuanceImportExecute,
@@ -34,7 +38,7 @@ function makeWrapper() {
             <JotaiProvider store={store}>{children}</JotaiProvider>
         </QueryClientProvider>
     );
-    return { wrapper, queryClient };
+    return { wrapper, queryClient, store };
 }
 
 afterEach(() => vi.clearAllMocks());
@@ -108,5 +112,85 @@ describe("useRMIssuanceImportStatus", () => {
 
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(invalidate).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("RM_ISSUANCE_DISABLED in the import flow (BR3, BR4, AC36)", () => {
+    const disabled = () => new ApiClientError(409, "RM Issuance nonaktif karena FG Forecast aktif", { success: false, code: "RM_ISSUANCE_DISABLED" });
+    const body = { import_id: "x", year: 2026, month: 7, channel_code: "ALL" };
+
+    function signedIn(enabled = true) {
+        const { store, wrapper, queryClient } = makeWrapper();
+        seedRmIssuance(store, enabled);
+        return { store, wrapper, queryClient };
+    }
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("preview 409: sets the flag false and refetches /api/auth/me", async () => {
+        const { store, wrapper } = signedIn();
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        previewMock.mockRejectedValueOnce(disabled());
+        const { result } = renderHook(() => useFormRMIssuanceImportUpload(), { wrapper });
+
+        await expect(result.current.mutateAsync(new File(["BARCODE,QTY"], "x.csv"))).rejects.toBeInstanceOf(ApiClientError);
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+        await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+    });
+
+    it("execute 409 (no jobId in the answer): sets the flag false and refetches /api/auth/me", async () => {
+        const { store, wrapper } = signedIn();
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        executeMock.mockRejectedValueOnce(disabled());
+        const { result } = renderHook(() => useFormRMIssuanceImportExecute(), { wrapper });
+
+        await expect(result.current.mutateAsync(body)).rejects.toBeInstanceOf(ApiClientError);
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+        await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+    });
+
+    it("another preview error leaves the flag alone", async () => {
+        const { store, wrapper } = signedIn();
+        const me = vi.spyOn(authService, "me");
+        previewMock.mockRejectedValueOnce(new ApiClientError(400, "Format CSV tidak valid"));
+        const { result } = renderHook(() => useFormRMIssuanceImportUpload(), { wrapper });
+
+        await expect(result.current.mutateAsync(new File(["x"], "x.csv"))).rejects.toBeInstanceOf(ApiClientError);
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(me).not.toHaveBeenCalled();
+    });
+
+    it("AC36: a status failed with RM_ISSUANCE_DISABLED sets the flag false once and refetches /api/auth/me", async () => {
+        const { store, wrapper, queryClient } = signedIn();
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        getStatusMock.mockResolvedValue({ import_id: "x", state: "failed", progress: 0, failedReason: "RM_ISSUANCE_DISABLED", attemptsMade: 1 } as never);
+        const { result } = renderHook(() => useRMIssuanceImportStatus("x"), { wrapper });
+
+        await waitFor(() => expect(result.current.data?.failedReason).toBe("RM_ISSUANCE_DISABLED"));
+
+        await waitFor(() => expect(store.get(rmIssuanceEnabledAtom)).toBe(false));
+        await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+        // the failed job wrote nothing: the list and rekap stay as they are
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(invalidate).not.toHaveBeenCalled();
+        expect(me).toHaveBeenCalledTimes(1);
+    });
+
+    it("a status failed for another reason leaves the flag alone", async () => {
+        const { store, wrapper } = signedIn();
+        const me = vi.spyOn(authService, "me");
+        getStatusMock.mockResolvedValue({ import_id: "x", state: "failed", progress: 0, failedReason: "IMPORT_FAILED" } as never);
+        const { result } = renderHook(() => useRMIssuanceImportStatus("x"), { wrapper });
+
+        await waitFor(() => expect(result.current.data?.state).toBe("failed"));
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(me).not.toHaveBeenCalled();
     });
 });

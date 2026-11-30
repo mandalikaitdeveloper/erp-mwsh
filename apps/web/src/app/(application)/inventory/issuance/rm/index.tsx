@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
 import type { jotaiStore } from "@/lib/store";
 import { AlertTriangle } from "lucide-react";
 import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
-import { QueryRMIssuanceSchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
+import { rmIssuanceEnabledAtom } from "@/features/auth/auth.store";
+import { QueryRMIssuanceSchema, type QueryRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { RMIssuanceList } from "@/features/inventory/issuance/rm/components";
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { requirePermission } from "@/features/auth/require-permission";
@@ -18,12 +20,20 @@ export function guardRMIssuanceRoute(store: Store): void {
   requirePermission(store, PERMISSIONS.inventory.rmIssuanceRead);
 }
 
+/** Prefetches the list only while RM Issuance is enabled; the info page needs no query (BR4, AC12). */
+export async function loadRMIssuanceList(
+  context: { store: Store; queryClient: QueryClient },
+  search: QueryRMIssuanceDTO,
+): Promise<void> {
+  if (!context.store.get(rmIssuanceEnabledAtom)) return;
+  await context.queryClient.query({ ...rmIssuanceQueries.list(search), staleTime: "static" });
+}
+
 export const Route = createFileRoute("/(application)/inventory/issuance/rm/")({
   validateSearch: (search) => QueryRMIssuanceSchema.parse(search),
   loaderDeps: ({ search }) => ({ search }),
   beforeLoad: ({ context }) => guardRMIssuanceRoute(context.store),
-  loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(rmIssuanceQueries.list(deps.search)),
+  loader: ({ context, deps }) => loadRMIssuanceList(context, deps.search),
   component: () => (
     <IssuanceShell>
       <RMIssuanceList />

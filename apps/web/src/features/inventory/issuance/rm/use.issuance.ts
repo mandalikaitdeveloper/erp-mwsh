@@ -3,12 +3,14 @@ import { RequestRMIssuanceReportSchema, RequestRMIssuanceRekapReportSchema, type
 import { useEffect, useCallback, useMemo } from "react";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
+import { useSetAtom, useStore } from "jotai";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { disableRmIssuance, refreshMeFeatures } from "@/features/auth/auth.shell";
 import { rmIssuanceQueries, RM_ISSUANCE_QUERY_ROOT } from "./issuance.queries";
+import { isRmIssuanceDisabledError, RM_ISSUANCE_DISABLED_TOAST } from "./issuance-mode";
 import { channelQueries } from "../channel/channel.queries";
 import * as issuanceService from "./issuance.service";
 import type {
@@ -35,9 +37,39 @@ export function useRMIssuanceRekap(params: QueryRMIssuanceRekapDTO | undefined) 
     return useQuery(rmIssuanceQueries.rekap(params));
 }
 
+/**
+ * Reaction to "RM Issuance is off" (BR3, BR4, N6). A 409 `RM_ISSUANCE_DISABLED` of a write (`fromError`, with the toast) or a
+ * worker status of the same name (`fromWorker`) is authoritative: the flag turns false at once, so the pages show the info
+ * page, and `/api/auth/me` is read again under the session guard. A failed read keeps the false value.
+ */
+export function useRmIssuanceDisabled() {
+    const store = useStore();
+    const qc = useQueryClient();
+    const setError = useSetAtom(errorAtom);
+
+    const fromWorker = useCallback(() => {
+        disableRmIssuance(store, qc);
+        void refreshMeFeatures(store, qc).catch(() => undefined);
+    }, [store, qc]);
+
+    /** Returns true when `error` was the rejection; any other error is left to the caller. */
+    const fromError = useCallback(
+        (error: unknown): boolean => {
+            if (!isRmIssuanceDisabledError(error)) return false;
+            setError({ message: RM_ISSUANCE_DISABLED_TOAST });
+            fromWorker();
+            return true;
+        },
+        [setError, fromWorker],
+    );
+
+    return { fromError, fromWorker };
+}
+
 export function useFormRMIssuance() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
+    const disabled = useRmIssuanceDisabled();
     const invalidate = () =>
         qc.invalidateQueries({ queryKey: [...RM_ISSUANCE_QUERY_ROOT], type: "all" });
 
@@ -48,6 +80,9 @@ export function useFormRMIssuance() {
             setNotif({ title: "Simpan Pengeluaran", message: "Data pengeluaran RM berhasil disimpan" });
             invalidate();
         },
+        onError: (error) => {
+            disabled.fromError(error);
+        },
     });
 
     return { saveBulk };
@@ -57,6 +92,7 @@ export function useActionRMIssuance() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
+    const disabled = useRmIssuanceDisabled();
     const invalidate = () =>
         qc.invalidateQueries({ queryKey: [...RM_ISSUANCE_QUERY_ROOT], type: "all" });
 
@@ -69,6 +105,9 @@ export function useActionRMIssuance() {
                 message: `${data.affected} baris terpengaruh`,
             });
             invalidate();
+        },
+        onError: (error) => {
+            disabled.fromError(error);
         },
     });
 

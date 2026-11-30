@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { useActionIssuanceReport, buildIssuanceReportRequest } from "../use.issuance";
 import { useMemo, useState } from "react";
@@ -25,11 +26,18 @@ import {
 import { RMIssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
+import { RMIssuanceDisabled } from "./rm-issuance-disabled";
 import { defaultFormPeriod, defaultListRange } from "../../issuance-period";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
+/** The list screen, or the info page while FG Forecast is active (BR4, AC12). The screen's queries run only when it renders. */
 export function RMIssuanceList() {
+    const enabled = useRmIssuanceEnabled();
+    return enabled ? <RMIssuanceListScreen /> : <RMIssuanceDisabled />;
+}
+
+function RMIssuanceListScreen() {
     usePageTitle("Pengeluaran RM");
     const table = useRMIssuanceTableState();
     const { options: channelOptions } = useActiveChannels();
