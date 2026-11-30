@@ -5,8 +5,9 @@ import type {
 } from "@erp/shared/production/recipe/recipe.schema";
 import { PRODUCTION_RECIPE_REPORT_COLUMN_KEYS } from "@erp/shared/production/recipe/recipe.schema";
 import type { ReportCellDTO } from "@erp/shared/report/report.schema";
-import { assertReportSize, assertSelectedMembership, limitTableReports } from "../../../../lib/table-report.js";
+import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import { chunk } from "../../../../lib/utils/chunk.js";
+import { limitTableReports } from "../../../../middleware/report-rate-limit.js";
 import { listConditions } from "./recipe-read.shared.js";
 
 // The table report of the recipe (docs/modules/production/recipe/README.md BR15, BR13; flow.md → Reads).

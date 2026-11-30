@@ -6,7 +6,7 @@ import { PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { requirePerm } from "../../../../../middleware/permission.js";
 import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { validate } from "../../../../../lib/validator.js";
-import { limitTableReports } from "../../../../../lib/table-report.js";
+import { limitTableReports } from "../../../../../middleware/report-rate-limit.js";
 import {
     QueryItemStockSchema,
     QueryItemStockSummarySchema,

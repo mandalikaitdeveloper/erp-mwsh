@@ -3,7 +3,8 @@ import { yearMonthRange, type YearMonth } from "@erp/shared/lib/period-month";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
-import { clientIpIdentity, limitTableReports, serializeTableReportCsv } from "../../../../lib/table-report.js";
+import { clientIpIdentity, serializeTableReportCsv } from "../../../../lib/table-report.js";
+import { limitTableReports } from "../../../../middleware/report-rate-limit.js";
 import { resolveListPeriodRange } from "./issuance-period.shared.js";
 import {
     eligibleClause,
