@@ -8,7 +8,7 @@ import { CatatPanel } from "@/features/item/issuance/catat/catat-panel";
 import { useFormItemIssuance, useItemIssuanceEligibleItems, useItemIssuanceEntry } from "@/features/item/issuance/use.issuance";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { queryStub } from "../../fixtures";
-import { GOR_ID } from "../ui/issuance-fixtures";
+import { GOR_ID, MYS_ID } from "../ui/issuance-fixtures";
 
 // T16: the Catat side panel (ui.md → Catat side panel). It keeps the T15 cases of the former Catat page (N7).
 // The mutation hook and the entry query are mocked; the form is real.
@@ -306,6 +306,27 @@ describe("Catat panel: unsaved changes (DS-O05)", () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
+  });
+});
+
+describe("Catat panel: URL target change while mounted (DS-O05)", () => {
+  const entryFor = (itemId: string, sku: string, name: string) =>
+    ResponseItemIssuanceEntryFgSchema.parse({ item_id: itemId, sku, name, year: 2026, month: 10, channels: BASE });
+
+  it("follows a new URL target: the entry query and the shown item move to the new target", () => {
+    vi.mocked(useItemIssuanceEntry).mockImplementation(((_type: "fg" | "rm", params?: { item_id: string }) => ({
+      ...entryResult,
+      ...queryStub(params?.item_id === MYS_ID
+        ? entryFor(MYS_ID, "MYS-30", "MYSTIQUE 30ML")
+        : entryFor(GOR_ID, "GOR-30", "GORGEOUS TUBEROSE 30ML")),
+    })) as never);
+    const { rerender } = render(<CatatPanel type="fg" target={{ item_id: GOR_ID, year: 2026, month: 10 }} onClose={onClose} />);
+    expect(screen.getByText("GOR-30 — GORGEOUS TUBEROSE 30ML")).toBeTruthy();
+
+    rerender(<CatatPanel type="fg" target={{ item_id: MYS_ID, year: 2026, month: 10 }} onClose={onClose} />);
+
+    expect(screen.getByText("MYS-30 — MYSTIQUE 30ML")).toBeTruthy();
+    expect(vi.mocked(useItemIssuanceEntry).mock.calls.at(-1)).toEqual(["fg", { item_id: MYS_ID, year: 2026, month: 10 }]);
   });
 });
 

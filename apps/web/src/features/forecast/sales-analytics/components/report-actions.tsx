@@ -24,12 +24,15 @@ export function FilteredReportActions({ isPending, onExport, onPrint }: Props) {
     );
 }
 
-/** A menu item of the "Aksi" menu of the selection (BR4). */
-export function SelectedReportAction({ isPending, onExport }: Pick<Props, "isPending" | "onExport">) {
+/** Menu items of the "Aksi" menu of the selection (BR4). */
+export function SelectedReportAction({ isPending, onExport, onPrint }: Props) {
     return (
         <Can perm={PERMISSIONS.forecast.read}>
             <DropdownMenuItem disabled={isPending} onSelect={onExport}>
                 <Download aria-hidden="true" /> CSV Terpilih
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={isPending} onSelect={onPrint}>
+                <Printer aria-hidden="true" /> Print PDF Terpilih
             </DropdownMenuItem>
         </Can>
     );

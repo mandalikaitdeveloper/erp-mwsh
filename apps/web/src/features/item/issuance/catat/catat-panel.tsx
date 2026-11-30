@@ -57,7 +57,13 @@ function clampPeriod(year: number | undefined, month: number | undefined): Issua
  * "Simpan" sends only the changed channels. A change of item or period, and a close, ask before they drop typed
  * quantities (DS-O05). A lost answer keeps the form read-only until "Kirim Ulang" or a close (DS-M07).
  */
-export function CatatPanel({ type, target, onClose }: CatatPanelProps) {
+export function CatatPanel(props: CatatPanelProps) {
+  // A new URL target remounts the body, so the selection and the form start from the new target (DS-O05).
+  const { item_id, year, month } = props.target;
+  return <CatatPanelBody key={`${item_id ?? ""}|${year ?? ""}|${month ?? ""}`} {...props} />;
+}
+
+function CatatPanelBody({ type, target, onClose }: CatatPanelProps) {
   const { save } = useFormItemIssuance(type);
   // From a row the item is read-only text; without one the user picks it (ui.md).
   const [itemFromRow] = useState(target.item_id !== undefined);

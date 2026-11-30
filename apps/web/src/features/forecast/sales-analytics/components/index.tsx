@@ -66,7 +66,11 @@ export function SalesAnalyticsPage() {
             selectedCount={selection.selectedCount}
             columnSettings={columnSettings}
             selectionMenu={canReport ? (
-                <SelectedReportAction isPending={report.isPending} onExport={() => void report.exportCsv(reportOptions("SELECTED"))} />
+                <SelectedReportAction
+                    isPending={report.isPending}
+                    onExport={() => void report.exportCsv(reportOptions("SELECTED"))}
+                    onPrint={() => void report.printPdf(reportOptions("SELECTED"))}
+                />
             ) : undefined}
             reports={(
                 <FilteredReportActions

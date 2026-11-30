@@ -31,7 +31,7 @@ type EnhancedCreatableComboboxProps = {
     allowCreate?: boolean;
     /** Decides whether the typed text may become a new value. Without it every text may (BR9). */
     canCreate?: (text: string) => boolean;
-    /** Shown in the list when the typed text matches no option and `canCreate` refuses it. */
+    /** Shown in the list when no option matches the typed text exactly and `canCreate` refuses it. */
     emptyText?: string;
     valueParser?: (value: string) => string | number;
     disabled?: boolean;
@@ -97,8 +97,13 @@ export function EnhancedCreatableCombobox({
         }
     };
 
+    // With canCreate, only an exact option value or label blocks Buat baru (BR9).
+    // Without canCreate, a substring match blocks it, as before.
+    const exactSearch = searchValue.trim().toLowerCase();
     const hasMatchingOption = options.some((option) =>
-        option.label.toLowerCase().includes(searchValue.toLowerCase()),
+        canCreate
+            ? option.label.toLowerCase() === exactSearch || String(option.value).toLowerCase() === exactSearch
+            : option.label.toLowerCase().includes(searchValue.toLowerCase()),
     );
 
     return (
