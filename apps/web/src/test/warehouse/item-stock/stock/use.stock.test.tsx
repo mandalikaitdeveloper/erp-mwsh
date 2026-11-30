@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 
@@ -126,12 +126,17 @@ const command: ItemStockAdjustCommand = toItemStockAdjustCommand(formValues);
 const emptyList = { items: [], total: 0, page: 1, take: 25, locations: [], period_month: "2026-11" };
 const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("fetch failed"));
 
+const LIST_KEY = itemStockQueries.list("u1", "fg", query).queryKey;
+
 function setupAdjust(onRefreshResult?: (fresh: boolean) => void) {
     const { store, client, Wrapper } = setup();
     store.set(currentUserAtom, user("u1", [FG_READ]));
+    vi.mocked(service.list).mockResolvedValue(emptyList);
     const hook = renderHook(() => {
         const slot = useCommandAttemptSlot<ItemStockAdjustCommand, string | null, ItemStockAdjustTarget>();
         const outcome = useFormItemStockAdjust("fg", { slot, rowKey: ROW_KEY, sku: "GOR-30", onRefreshResult });
+        // The Daftar read of the type is mounted, as on the list screen: the refresh after a commit refetches it.
+        useQuery(itemStockQueries.list("u1", "fg", query));
         return { slot, outcome };
     }, { wrapper: Wrapper });
     return { store, client, hook };
@@ -232,8 +237,7 @@ describe("item stock adjust WRITE: the outcome layer (FS12, FQ08)", () => {
     it("a saved adjust refreshes the cached item stock reads after the commit, and reports the refresh as fresh", async () => {
         const onRefreshResult = vi.fn();
         const { client, hook } = setupAdjust(onRefreshResult);
-        vi.mocked(service.list).mockResolvedValue(emptyList);
-        await client.fetchQuery(itemStockQueries.list("u1", "fg", query));
+        await waitFor(() => expect(client.getQueryData(LIST_KEY)).toEqual(emptyList));
         vi.mocked(service.adjust).mockResolvedValue(adjustAnswer(false));
 
         expect(await sendOf(hook, "submit")).toBeNull();
@@ -245,8 +249,9 @@ describe("item stock adjust WRITE: the outcome layer (FS12, FQ08)", () => {
     it("a refresh that fails after a saved adjust keeps the success and reports a stale read, not an error", async () => {
         const onRefreshResult = vi.fn();
         const { client, hook } = setupAdjust(onRefreshResult);
-        vi.mocked(service.list).mockResolvedValueOnce(emptyList).mockRejectedValue(new ApiClientError(500, "Gagal", null));
-        await client.fetchQuery(itemStockQueries.list("u1", "fg", query));
+        await waitFor(() => expect(client.getQueryData(LIST_KEY)).toEqual(emptyList));
+        // The refetch after the commit fails: the mounted read is the one that refreshes.
+        vi.mocked(service.list).mockRejectedValue(new ApiClientError(500, "Gagal", null));
         vi.mocked(service.adjust).mockResolvedValue(adjustAnswer(false));
 
         expect(await sendOf(hook, "submit")).toBeNull();

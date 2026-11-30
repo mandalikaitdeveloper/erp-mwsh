@@ -65,6 +65,7 @@ const SBY = { slug: "gfg-sby", name: "Gudang Surabaya" };
 const PRD = { slug: "grm-prd", name: "Gudang Produksi RM" };
 const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";
 const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
+const UNCERTAIN_CLOSE_TITLE = "Tutup tanpa memastikan status?";
 const DISCARD_TITLE = "Buang perubahan?";
 
 // Fake clock: Asia/Jakarta is December 2026, so the month list runs from 2026-06 to 2026-12.
@@ -223,7 +224,7 @@ describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () 
         save();
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(bodyOf(0)).toMatchObject({ item_id: ID_FO_AAA, location_slug: "grm-prd", mode: "IN", qty: 5, reason: "Adjust" });
-        expect(getDefaultStore().get(notificationAtom)).toEqual({ title: "Adjust Stok RM Item", message: "Stok berhasil diadjust" });
+        expect(getDefaultStore().get(notificationAtom)).toEqual({ title: "Adjust Stok RM Item", message: "Stok RM item diadjust" });
     });
 });
 
@@ -290,11 +291,12 @@ describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC2
         expect(options).toEqual(MONTH_LIST.map(formatPeriodMonthLabel));
     });
 
-    it("AC16: a past month shows the warning", () => {
+    it("AC16: a past month shows the warning in the warning variant", () => {
         renderPanel(FG, "fg");
         expect(screen.queryByText(PAST_MONTH_WARNING)).toBeNull();
         choose("period_month", formatPeriodMonthLabel("2026-11"));
-        expect(screen.getByText(PAST_MONTH_WARNING)).toBeTruthy();
+        const warning = screen.getByText(PAST_MONTH_WARNING).closest("[role='status']") as HTMLElement;
+        expect(warning.className).toContain("bg-warning/10");
     });
 
     it("AC16: offers only the Warehouses that the read returns (no QC, no Dalam Perjalanan)", () => {
@@ -344,6 +346,62 @@ describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC2
     });
 });
 
+describe("stock adjust panel: the form states of the lookups and the fields (FF06, FD03, DS-O04, FU04)", () => {
+    it("FD03: a missing Lokasi shows its message at the field and sends nothing", async () => {
+        renderPanel(FG, "fg");
+        fill("2");
+        save();
+        // The message of the shared request schema (location_slug, empty).
+        expect(await screen.findByText("Slug gudang tidak valid")).toBeTruthy();
+        await settle();
+        expect(hooks.adjust).not.toHaveBeenCalled();
+    });
+
+    it("FF06: a server 422 on location_slug shows its message at the Lokasi field", async () => {
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", {
+            code: "VALIDATION_ERROR",
+            details: [{ path: ["location_slug"], message: "Gudang tidak valid untuk stok item" }],
+        }));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        const message = await screen.findByText("Gudang tidak valid untuk stok item");
+        expect(message.parentElement?.contains(document.getElementById("location_slug"))).toBe(true);
+    });
+
+    it("FF06: a server issue on a field the panel does not show goes to the message line", async () => {
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", {
+            code: "VALIDATION_ERROR",
+            details: [{ path: ["item_id"], message: "Item tidak valid" }],
+        }));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText("Item tidak valid")).toBeTruthy();
+    });
+
+    it("DS-O04: the form has no native validation, so the Zod messages of the fields show", () => {
+        renderPanel(FG, "fg");
+        const form = screen.getByLabelText(/^Qty/).closest("form") as HTMLFormElement;
+        expect(form.noValidate).toBe(true);
+    });
+
+    it("FU04: while the Warehouses load, Simpan is disabled", () => {
+        hooks.locationsLoading = true;
+        renderPanel(FG, "fg");
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("FU04: a failed Warehouse read shows Coba Lagi, which reads the Warehouses again", () => {
+        hooks.locationsError = true;
+        renderPanel(FG, "fg");
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(hooks.refetchLocations).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("stock adjust panel: double submit and the idempotency key (AC10, AC27, FS10, FS12)", () => {
     it("AC10: a double click sends one request", async () => {
         hooks.adjust.mockReturnValue(new Promise(() => undefined));
@@ -385,15 +443,19 @@ describe("stock adjust panel: double submit and the idempotency key (AC10, AC27,
     });
 
     it("FS10: keeps the key while the payload is unchanged, and makes a new key when a refused payload changes", async () => {
-        const refused = () => new ApiClientError(400, "Qty tidak valid.", { code: "VALIDATION_FAILED" });
-        hooks.adjust.mockRejectedValueOnce(refused()).mockRejectedValueOnce(refused());
+        // Two refusals with different texts: the second text shows that the second refusal reached the sheet.
+        hooks.adjust
+            .mockRejectedValueOnce(new ApiClientError(400, "Qty tidak valid.", { code: "VALIDATION_FAILED" }))
+            .mockRejectedValueOnce(new ApiClientError(400, "Qty tidak valid. Coba lagi.", { code: "VALIDATION_FAILED" }));
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
         fill("2");
         save();
         expect(await screen.findByText("Qty tidak valid.")).toBeTruthy();
+        // The sheet frees the slot in an effect after it shows the refusal: wait for that effect before the next submit.
+        await settle();
         save();
-        await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(2));
+        expect(await screen.findByText("Qty tidak valid. Coba lagi.")).toBeTruthy();
         await settle();
         fill("3");
         save();
@@ -423,5 +485,21 @@ describe("stock adjust panel: double submit and the idempotency key (AC10, AC27,
         save();
         await waitFor(() => expect(hooks.adjust).toHaveBeenCalledTimes(1));
         expect(bodyOf(0)).toMatchObject({ item_id: ID_FO_AAA, location_slug: "gfg-sby", qty: 5 });
+    });
+
+    it("DS-M07: a navigation away from an uncertain panel asks with the uncertain text, not Buang perubahan?", async () => {
+        // The router holds the navigation when the lost answer arrives: the blocker opens with the uncertain state.
+        hooks.adjust.mockImplementationOnce(() => {
+            hooks.blocked = true;
+            return Promise.reject(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
+        });
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        expect(await screen.findByText(UNCERTAIN_CLOSE_TITLE)).toBeTruthy();
+        expect(screen.queryByText(DISCARD_TITLE)).toBeNull();
+        expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
     });
 });

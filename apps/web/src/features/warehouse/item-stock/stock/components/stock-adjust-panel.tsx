@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, type Path } from "react-hook-form";
 import { useSetAtom } from "jotai";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
@@ -27,7 +27,7 @@ import {
     type ItemStockAdjustCommand,
     type ItemStockAdjustFormValues,
 } from "../stock.schema";
-import { itemStockRowKeyOf, itemStockWriteKeyOf } from "../stock-state";
+import { itemStockObjectOf, itemStockRowKeyOf, itemStockWriteKeyOf } from "../stock-state";
 import { ADJUST_MODE_OPTIONS, adjustOutcomeDescription, adjustPeriodOptions, attemptFormValues } from "./stock-adjust-form";
 
 // Texts of the Adjust panel (ui.md → Adjust side panel and Messages).
@@ -38,6 +38,17 @@ const DISCARD_DESCRIPTION = "Isian yang belum disimpan akan hilang.";
 const CLOSE_UNCERTAIN_TITLE = "Tutup tanpa memastikan status?";
 const CLOSE_UNCERTAIN_DESCRIPTION = "Periksa daftar stok sebelum mengadjust lagi agar tidak ganda.";
 const FAILED_SAVE_MESSAGE = "Adjust belum tersimpan. Periksa isian lalu coba lagi.";
+const RENDERED_FIELDS: readonly string[] = ["location_slug", "period_month", "mode", "qty", "reason"];
+
+/**
+ * The form field of a server issue. A field the panel does not show goes to the form root, which the panel shows as a
+ * message (FF06). An issue without a path goes to the message line through `onUnmappedIssue`.
+ */
+function mapAdjustPath(path: string | Array<string | number>): Path<ItemStockAdjustFormValues> | null {
+    const name = Array.isArray(path) ? path.join(".") : path;
+    if (name === "") return null;
+    return (RENDERED_FIELDS.includes(name) ? name : "root") as Path<ItemStockAdjustFormValues>;
+}
 
 export interface StockAdjustPanelProps {
     type: ItemStockType;
@@ -92,7 +103,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
     // The save is ours: the guard must not ask about it, and the user sees the result as a toast (DS-W03).
     const finish = () => {
         guard.allowLeave();
-        setNotif({ title: type === "fg" ? "Adjust Stok FG Item" : "Adjust Stok RM Item", message: "Stok berhasil diadjust" });
+        setNotif({ title: type === "fg" ? "Adjust Stok FG Item" : "Adjust Stok RM Item", message: `${itemStockObjectOf(type)} diadjust` });
         onClose();
     };
 
@@ -103,7 +114,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
             form.setError("qty", { type: "server", message: error.message });
             return;
         }
-        const handled = handleApiFormError(error, form.setError);
+        const handled = handleApiFormError(error, form.setError, { mapPath: mapAdjustPath, onUnmappedIssue: setPageMessage });
         if (!handled) setPageMessage(error instanceof ApiClientError && error.message ? error.message : FAILED_SAVE_MESSAGE);
     };
 
@@ -177,7 +188,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                         <SheetTitle>{title}</SheetTitle>
                     </SheetHeader>
 
-                    <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+                    <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex min-h-0 flex-1 flex-col">
                         <div className="flex flex-col gap-5 overflow-auto px-4">
                             {uncertain && (
                                 <MutationOutcomeNotice
@@ -199,6 +210,11 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                     <AlertDescription>{pageMessage}</AlertDescription>
                                 </Alert>
                             )}
+                            {form.formState.errors.root?.message && (
+                                <Alert variant="destructive" className="rounded-md">
+                                    <AlertDescription>{form.formState.errors.root.message}</AlertDescription>
+                                </Alert>
+                            )}
                             {failureMessage && (
                                 <Alert variant="destructive" className="rounded-md">
                                     <AlertDescription>{failureMessage}</AlertDescription>
@@ -218,20 +234,38 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                 options={locationOptions}
                                 canSearching
                                 disabled={fieldsDisabled}
+                                isLoading={locations.isLoading}
+                                error={form.formState.errors.location_slug}
                             />
+                            {locations.isError && (
+                                <Alert variant="destructive" className="rounded-md">
+                                    <AlertDescription className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <span>Daftar lokasi gagal dimuat.</span>
+                                        <Button type="button" variant="outline" size="sm" onClick={() => void locations.refetch()}>Coba Lagi</Button>
+                                    </AlertDescription>
+                                </Alert>
+                            )}
                             <SelectForm
                                 name="period_month"
                                 label="Bulan"
                                 required
                                 options={periods.map((value) => ({ value, label: formatPeriodMonthLabel(value) }))}
                                 disabled={fieldsDisabled}
+                                error={form.formState.errors.period_month}
                             />
                             {period < currentPeriod && (
-                                <Alert role="status" className="rounded-md">
+                                <Alert role="status" variant="warning" className="rounded-md">
                                     <AlertDescription>{PAST_MONTH_WARNING}</AlertDescription>
                                 </Alert>
                             )}
-                            <SelectForm name="mode" label="Mode" required options={ADJUST_MODE_OPTIONS} disabled={fieldsDisabled} />
+                            <SelectForm
+                                name="mode"
+                                label="Mode"
+                                required
+                                options={ADJUST_MODE_OPTIONS}
+                                disabled={fieldsDisabled}
+                                error={form.formState.errors.mode}
+                            />
                             <InputForm
                                 name="qty"
                                 label="Qty"
@@ -258,7 +292,7 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                     </Button>
                                 )
                             ) : (
-                                <Button type="submit" variant="success" disabled={saving}>
+                                <Button type="submit" variant="success" disabled={saving || locations.isLoading}>
                                     {saving ? "Menyimpan..." : "Simpan"}
                                 </Button>
                             ))}
@@ -293,11 +327,11 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
             <ConfirmDialog
                 open={guard.leave.open}
                 onOpenChange={guard.leave.onOpenChange}
-                title={DISCARD_TITLE}
-                description={DISCARD_DESCRIPTION}
-                confirmLabel="Buang"
+                title={uncertain ? CLOSE_UNCERTAIN_TITLE : DISCARD_TITLE}
+                description={uncertain ? CLOSE_UNCERTAIN_DESCRIPTION : DISCARD_DESCRIPTION}
+                confirmLabel={uncertain ? "Tutup" : "Buang"}
                 cancelLabel="Batal"
-                variant="destructive"
+                variant={uncertain ? "default" : "destructive"}
                 onConfirm={guard.leave.onConfirm}
             />
         </>
