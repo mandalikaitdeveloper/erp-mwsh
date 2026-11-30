@@ -721,6 +721,8 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 
 describe("Forecast Others RM", () => {
     test("PR #159: lists Others in the main list and in the is_others=true view", async () => {
+        // BR11: an Others RM outside every recipe is listed only while FG Forecast is inactive.
+        await useRmEngineMode();
         const rm = await seedOthersRm("LIST");
         const regular = await app.request(
             "/api/app/forecast/rm?start_month=3&start_year=2026",
@@ -775,6 +777,8 @@ describe("Forecast Others RM", () => {
     });
 
     test("exports Others rows as a UTF-8 BOM CSV", async () => {
+        // BR11: an Others RM outside every recipe is exported only while FG Forecast is inactive.
+        await useRmEngineMode();
         const rm = await seedOthersRm("EXPORT");
         const res = await app.request(
             `/api/app/forecast/rm/export?is_others=true&search=${encodeURIComponent(rm.name)}&start_month=3&start_year=2026`,

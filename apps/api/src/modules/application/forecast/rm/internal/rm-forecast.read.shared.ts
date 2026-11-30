@@ -254,17 +254,6 @@ const fetchFgForecastActive = async (db: ForecastRmReadDb): Promise<boolean> => 
     return setting?.fg_forecast_active ?? true;
 };
 
-/** Latest calendar month that has any RM issuance; drives the Others default ordering. */
-const fetchLatestRmIssuancePeriod = async (
-    db: ForecastRmReadDb,
-): Promise<{ year: number; month: number } | null> => {
-    const rows = await db.$queryRaw<Array<{ year: number; month: number }>>(
-        Prisma.sql`SELECT year, month FROM rm_issuances ORDER BY year DESC, month DESC LIMIT 1`,
-    );
-    const row = rows[0];
-    return row ? { year: Number(row.year), month: Number(row.month) } : null;
-};
-
 // Safety average of the BR8 usage (BR9): the total of each window month, divided by the window length.
 const fetchRmAvgSales = async (
     db: ForecastRmReadDb,
@@ -347,12 +336,14 @@ export const getForecastRm = async (
     let rmIds: string[];
     let total: number;
 
+    // N8, BR11: the Others need_produce sort reads the stored RM need only while FG Forecast is inactive.
+    // While active, every Others sort goes through the planning scope (BOM demand, FG BOM need, one filter set).
+    const othersStoredNeed = useDirectIssuance && !fgForecastActive && query.sortBy === "need_produce";
     // BA10: while the buffer applies, the Others need_produce sort runs in SQL on the buffered value.
-    const bufferedOthersSort = useDirectIssuance && query.sortBy === "need_produce" && bufferContext.enabled;
-    if ((report || bufferedOthersSort) && useDirectIssuance) {
+    const bufferedOthersSort = othersStoredNeed && bufferContext.enabled;
+    if (othersStoredNeed && (report || bufferedOthersSort)) {
         const search = query.search ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')` : Prisma.empty;
-        const usesForecast = query.status !== undefined || query.sortBy === "need_produce";
-        const forecastJoin = usesForecast ? Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}` : Prisma.empty;
+        const forecastJoin = Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}`;
         const status = query.status ? Prisma.sql`AND f.status = ${query.status}::"ForecastStatus"` : Prisma.empty;
         const predicate = Prisma.sql`WHERE rm.deleted_at IS NULL AND rm.is_others = TRUE ${search} ${categorySql} ${status} ${selectedSql}`;
         const counts = await db.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total FROM raw_materials rm ${forecastJoin} ${predicate}`;
@@ -360,8 +351,6 @@ export const getForecastRm = async (
         validateCount(total);
         if (total === 0) return { items: [], total, page, take, query };
         const direction = query.sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
-        const latest = query.sortBy === "need_produce" ? null : await fetchLatestRmIssuancePeriod(db);
-        const issuanceJoin = latest ? Prisma.sql`LEFT JOIN (SELECT rm_id, SUM(qty) AS qty FROM rm_issuances WHERE year=${latest.year} AND month=${latest.month} GROUP BY rm_id) iss ON iss.rm_id=rm.id` : Prisma.empty;
         const buffered = bufferedNeedProduceSql({
             forecast: Prisma.sql`f`,
             rmId: Prisma.sql`rm.id`,
@@ -369,31 +358,9 @@ export const getForecastRm = async (
             buffer: bufferContext,
             stored: Prisma.sql`f.need_produce`,
         });
-        const order = query.sortBy === "need_produce" ? Prisma.sql`${buffered.expr} ${direction}, rm.id ASC` : latest ? Prisma.sql`COALESCE(iss.qty,0) DESC, rm.id ASC` : query.status || query.sortBy === "code" ? Prisma.sql`rm.barcode ${direction}, rm.id ASC` : Prisma.sql`rm.updated_at ${direction}, rm.id ASC`;
-        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM raw_materials rm ${forecastJoin} ${buffered.join} ${issuanceJoin} ${predicate} ORDER BY ${order} ${pagination}`;
+        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM raw_materials rm ${forecastJoin} ${buffered.join} ${predicate} ORDER BY ${buffered.expr} ${direction}, rm.id ASC ${pagination}`;
         rmIds = ids.map(row => row.id);
-    } else if (!useDirectIssuance) {
-        const scope = await fetchRmPlanningScope(db, {
-            search: query.search,
-            categorySlugs,
-            group: query.group,
-            visibility: query.visibility ?? "ALL",
-            status: query.status,
-            workOrderReview: query.work_order_review,
-            sortBy: query.sortBy,
-            sortOrder: query.sortOrder ?? "asc",
-            anchor: { month: anchorMonth, year: anchorYear },
-            activeMode: fgForecastActive,
-            buffer: bufferContext,
-            report,
-            skip,
-            take,
-        });
-        total = scope.total;
-        validateCount(total);
-        if (total === 0) return { items: [], total: 0, page, take, query };
-        rmIds = scope.rmIds;
-    } else if (query.sortBy === "need_produce") {
+    } else if (othersStoredNeed) {
         const forecastWhere: Prisma.RMForecastWhereInput = {
             year: anchorYear,
             month: anchorMonth,
@@ -414,74 +381,28 @@ export const getForecastRm = async (
         });
         rmIds = forecastPage.map((p) => p.rm_id);
     } else {
-        // Default ordering for Others: greatest latest-month RM issuance first,
-        // applied with or without a status filter. Status selects RMs that have
-        // an RM forecast row for the anchor; ordering stays issuance-based.
-        const latest = await fetchLatestRmIssuancePeriod(db);
-        if (latest) {
-            const isOthers = query.is_others ?? false;
-            const searchSql = query.search
-                ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')`
-                : Prisma.empty;
-            const statusJoin = query.status
-                ? Prisma.sql`JOIN rm_forecasts rmf ON rmf.rm_id = rm.id AND rmf.year = ${anchorYear} AND rmf.month = ${anchorMonth} AND rmf.status = ${query.status}::"ForecastStatus"`
-                : Prisma.empty;
-            const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
-                SELECT COUNT(*)::int AS total
-                FROM raw_materials rm
-                ${statusJoin}
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
-            `);
-            total = countRows[0]?.total ?? 0;
-            validateCount(total);
+        // The regular list, and the Others list outside the inactive need_produce sort (BR9, BR11, N8).
+        const scope = await fetchRmPlanningScope(db, {
+            search: query.search,
+            categorySlugs,
+            group: query.group,
+            visibility: query.visibility ?? "ALL",
+            status: query.status,
+            workOrderReview: query.work_order_review,
+            sortBy: query.sortBy,
+            sortOrder: query.sortOrder ?? "asc",
+            anchor: { month: anchorMonth, year: anchorYear },
+            activeMode: fgForecastActive,
+            buffer: bufferContext,
+            others: useDirectIssuance,
+            report,
+            skip,
+            take,
+        });
+        total = scope.total;
+        validateCount(total);
         if (total === 0) return { items: [], total: 0, page, take, query };
-            const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-                SELECT rm.id AS id
-                FROM raw_materials rm
-                ${statusJoin}
-                LEFT JOIN (
-                    SELECT rm_id, COALESCE(SUM(qty), 0) AS latest_qty
-                    FROM rm_issuances
-                    WHERE year = ${latest.year} AND month = ${latest.month}
-                    GROUP BY rm_id
-                ) iss ON iss.rm_id = rm.id
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
-                ORDER BY COALESCE(iss.latest_qty, 0) DESC, rm.id ASC
-                ${pagination}
-            `);
-            rmIds = pageRows.map((row) => row.id);
-        } else if (query.status) {
-            const forecastWhere: Prisma.RMForecastWhereInput = {
-                year: anchorYear,
-                month: anchorMonth,
-                status: query.status,
-                rm: rmWhere,
-            };
-            total = await db.rMForecast.count({ where: forecastWhere });
-            validateCount(total);
-        if (total === 0) return { items: [], total: 0, page, take, query };
-            const forecastPage = await db.rMForecast.findMany({
-                where: forecastWhere,
-                ...(report ? {} : { skip, take }),
-                orderBy: { rm: { barcode: query.sortOrder ?? "asc" } },
-                select: { rm_id: true },
-            });
-            rmIds = forecastPage.map((p) => p.rm_id);
-        } else {
-            total = await db.rawMaterial.count({ where: rmWhere });
-            validateCount(total);
-        if (total === 0) return { items: [], total: 0, page, take, query };
-            const rmPage = await db.rawMaterial.findMany({
-                where: rmWhere,
-                ...(report ? {} : { skip, take }),
-                orderBy: {
-                    [query.sortBy === "code" ? "barcode" : "updated_at"]:
-                        query.sortOrder ?? "asc",
-                },
-                select: { id: true },
-            });
-            rmIds = rmPage.map((p) => p.id);
-        }
+        rmIds = scope.rmIds;
     }
 
     // The planning overlay runs for every RM in active mode (FG_BOM). Inactive keeps the Others mapper (no overlay).
