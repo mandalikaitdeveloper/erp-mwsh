@@ -107,6 +107,16 @@ describe("fgService Trash lifecycle", () => {
         expect(apiFetchMock.mock.calls).toEqual([[`/item/fg/${ITEM_ID}`, { method: "DELETE" }]]);
     });
 
+    it("DELETEs with delete_recipe and the version the screen saw when the recipe goes too (BR36, AC84)", async () => {
+        apiFetchMock.mockResolvedValueOnce(null);
+
+        await fgService.trash(ITEM_ID, { version: 3 });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            [`/item/fg/${ITEM_ID}`, { method: "DELETE", searchParams: { delete_recipe: true, version: 3 }, throwOnUnknownOutcome: true }],
+        ]);
+    });
+
     it("PATCHes /item/fg/:id/restore to bring one item back", async () => {
         apiFetchMock.mockResolvedValueOnce(null);
 
