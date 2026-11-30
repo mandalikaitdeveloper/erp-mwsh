@@ -32,8 +32,8 @@ const tokens = { fgRead: "", fgExport: "", rmRead: "", rmExport: "" };
 
 const seedFg = (sku: string, name = `${PREFIX}Parfum`) =>
     createItem({ type: "FG", data: { sku, name, category: CATEGORY, unit: UNIT, size: SIZE, gender: "UNISEX" } }, "seed@test.local");
-const seedRm = (sku: string) =>
-    createItem({ type: "RM", data: { sku, name: `${PREFIX}Botol`, category: CATEGORY, unit: UNIT, is_others: true } }, "seed@test.local");
+const seedRm = (sku: string, isOthers = true) =>
+    createItem({ type: "RM", data: { sku, name: `${PREFIX}Botol`, category: CATEGORY, unit: UNIT, is_others: isOthers } }, "seed@test.local");
 
 let activeId = 0;
 let inactiveId = 0;
@@ -136,6 +136,21 @@ describe("rekap CSV (BR11, AC17 export half, AB6)", () => {
         expect(response.status).toBe(200);
         expect(header).toEqual(["SKU", ...(await activeCodes())]);
         expect(row![header!.indexOf(ACTIVE)]).toBe("4.5");
+    });
+
+    test("BR1: the RM rekap CSV holds an item with Others off and skips an RM item in Trash", async () => {
+        const off = await seedRm(`${PREFIX}PKG-BOX-50`, false);
+        const trashed = await seedRm(`${PREFIX}PKG-TRASH`, false);
+        await issue(off.id, "RM", activeId, 120);
+        await issue(trashed.id, "RM", activeId, 9);
+        await prisma.item.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
+
+        const response = await post("rm/rekap/report/csv", tokens.rmExport, REKAP);
+        const [header, ...body] = parseCsv(await response.text());
+        const mine = body.filter((cells) => cells[0]?.startsWith(PREFIX));
+
+        expect(response.status).toBe(200);
+        expect(mine.map((cells) => [cells[0], cells[header!.indexOf(ACTIVE)]])).toEqual([[`${PREFIX}PKG-BOX-50`, "120"]]);
     });
 
     test("a channel without a record is a 0 cell", async () => {

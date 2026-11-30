@@ -27,8 +27,6 @@ import type {
 export type IssuanceType = (typeof ITEM_TYPE)[number];
 
 const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "ITEM_NOT_FOUND");
-const itemNotEligible = () =>
-    new BadRequestError("Item Raw Material harus berstatus Others untuk menerima pengeluaran", "ITEM_NOT_ELIGIBLE");
 const channelNotFound = () => new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
 
 // This module's own copy of the current helper (no cross-feature import, A02). A unique violation,
@@ -46,8 +44,7 @@ export const throwIssuanceWriteError = (error: unknown): never => {
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
 
-// BR3: FG items are live in any status; RM items are live with Others on.
-export const eligibleClause = (type: IssuanceType): Prisma.Sql => (type === "RM" ? Prisma.sql`AND it.is_others = TRUE` : Prisma.empty);
+// Live items of the path type, in any status, qualify; the Others flag has no effect (BR1, BR2).
 export const searchClause = (search: string | undefined): Prisma.Sql => {
     if (!search) return Prisma.empty;
     const pattern = `%${escapeLike(search)}%`;
@@ -142,7 +139,6 @@ export const listItemIssuance = async (type: IssuanceType, query: QueryItemIssua
             ${channelJoin}
             WHERE it.type = ${type}::"ItemType"
               AND it.deleted_at IS NULL
-              ${eligibleClause(type)}
               ${searchClause(query.search)}
             GROUP BY it.id
         `,
@@ -221,7 +217,6 @@ export const rekapItemIssuance = async (type: IssuanceType, query: QueryItemIssu
                    AND iss.month = ${query.month}
             WHERE it.type = ${type}::"ItemType"
               AND it.deleted_at IS NULL
-              ${eligibleClause(type)}
               ${searchClause(query.search)}
             GROUP BY it.id
         `,
@@ -266,20 +261,16 @@ export const rekapItemIssuance = async (type: IssuanceType, query: QueryItemIssu
 
 // ---- Item check, entry, and lookup ---------------------------------------------------------
 
-type CheckedItem = { id: string; sku: string; name: string; is_others: boolean };
+type CheckedItem = { id: string; sku: string; name: string };
 
 // The item must be live and of the path type; an item of the other type or in Trash is 404 (BR2, BR3).
 const readLiveItem = async (type: IssuanceType, itemId: string, db: Prisma.TransactionClient): Promise<CheckedItem> => {
     const item = await db.item.findFirst({
         where: { id: itemId, type, deleted_at: null },
-        select: { id: true, sku: true, name: true, is_others: true },
+        select: { id: true, sku: true, name: true },
     });
     if (!item) throw itemNotFound();
     return item;
-};
-
-const assertEligible = (type: IssuanceType, item: CheckedItem): void => {
-    if (type === "RM" && !item.is_others) throw itemNotEligible();
 };
 
 const buildEntry = async (
@@ -319,7 +310,6 @@ const buildEntry = async (
 export const getItemIssuanceEntry = async (type: IssuanceType, query: QueryItemIssuanceEntryDTO): Promise<ResponseItemIssuanceEntryFgDTO> => {
     assertIssuancePeriodClosed(query.year, query.month);
     const item = await readLiveItem(type, query.item_id, prisma);
-    assertEligible(type, item);
     return buildEntry(item, query.year, query.month, prisma);
 };
 
@@ -328,7 +318,6 @@ export const listEligibleIssuanceItems = async (type: IssuanceType, query: Query
         where: {
             type,
             deleted_at: null,
-            ...(type === "RM" && { is_others: true }),
             ...(query.search && {
                 OR: [
                     { sku: { contains: query.search, mode: "insensitive" } },
@@ -359,14 +348,13 @@ export const saveItemIssuance = async (
 
     try {
         return await prisma.$transaction(async (tx) => {
-            // FOR SHARE: a parallel Trash, Others change, or permanent delete waits for this save (D14).
-            const [locked] = await tx.$queryRaw<Array<{ id: string; sku: string; name: string; is_others: boolean }>>`
-                SELECT id, sku, name, is_others FROM items
+            // FOR SHARE: a parallel Trash or permanent delete waits for this save (D14).
+            const [locked] = await tx.$queryRaw<CheckedItem[]>`
+                SELECT id, sku, name FROM items
                 WHERE id = ${data.item_id} AND type = ${type}::"ItemType" AND deleted_at IS NULL
                 FOR SHARE
             `;
             if (!locked) throw itemNotFound();
-            assertEligible(type, locked);
 
             const channels = await tx.issuanceChannel.findMany({ where: { code: { in: codes } } });
             const channelByCode = new Map(channels.map((channel) => [channel.code, channel]));

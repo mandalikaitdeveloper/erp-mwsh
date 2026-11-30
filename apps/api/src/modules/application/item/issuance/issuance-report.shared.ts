@@ -9,7 +9,6 @@ import { rateLimiter } from "../../../../middleware/rate.limit.js";
 import { escapeCell } from "../shared/item-report.shared.js";
 import { resolveListPeriodRange } from "./issuance-period.shared.js";
 import {
-    eligibleClause,
     groupByItem,
     issuanceInclude,
     itemSelect,
@@ -200,7 +199,6 @@ export const reportIssuancePeriodRows = async (
                 ${channelJoin}
                 WHERE it.type = ${type}::"ItemType"
                   AND it.deleted_at IS NULL
-                  ${eligibleClause(type)}
                   ${searchClause(query.search)}
                   ${selectedClause(selected)}
                 GROUP BY it.id
@@ -286,7 +284,6 @@ export const reportIssuanceRekapRows = async (
                        AND iss.month = ${query.month}
                 WHERE it.type = ${type}::"ItemType"
                   AND it.deleted_at IS NULL
-                  ${eligibleClause(type)}
                   ${searchClause(query.search)}
                   ${selectedClause(selected)}
                 GROUP BY it.id
