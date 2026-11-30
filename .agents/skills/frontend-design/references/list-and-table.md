@@ -55,8 +55,9 @@ Follow [Trash views](#trash-views) for deleted records (DS-B06).
 - Keep available main, create, add, and delete actions visible. Use a neutral variant if the page already has a primary action.
 - **ERP:** A selection-dependent action may appear when the user selects rows. Keep it in the same toolbar.
 - **ERP:** show "CSV" and "Print PDF" as direct buttons for all filtered rows (DS-B02).
-- **ERP:** with selected rows, put the bulk actions and "CSV Terpilih" and "Print PDF Terpilih" in one
-  selection menu beside the count. Put other data actions (import, sync) in "Lainnya".
+- **ERP:** with selected rows, the same buttons read "CSV (<n>)" and "Print PDF (<n>)" and report only the
+  selected rows. Put the bulk actions in one selection menu "Aksi" beside the count. Put other data
+  actions (import, sync) in "Lainnya".
 
 ## Trash views
 

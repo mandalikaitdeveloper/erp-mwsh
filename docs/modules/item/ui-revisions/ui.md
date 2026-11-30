@@ -9,7 +9,8 @@ flowchart LR
   L[FG / RM item list] -->|Filter| FD[Filter dialog: Terapkan]
   FD --> L
   L -->|CSV / Print PDF| R[File or print window: visible columns]
-  L -->|select rows: Aksi| M[Selection menu: bulk actions, CSV Terpilih, Print PDF Terpilih]
+  L -->|select rows: Aksi| M[Selection menu: bulk actions only]
+  L -->|select rows: CSV n / Print PDF n| R
   L -->|Lainnya: Import| IM[Item import page]
   L -->|Tambah / Ubah| SP[FG Builder / RM side panel: one column]
   IL[Issuance list / rekap] -->|Catat or row Catat| CP[Catat side panel]
@@ -29,7 +30,7 @@ These decisions follow `docs/DESIGN.md` → Screen Patterns and the earlier item
 | FG and RM item lists | Floorplan stays list report. The filter area holds the search box (live, debounced) and one "Filter" button. The button uses `variant="default"` and a count badge while a filter is active, as `ForecastFilterDialog`. No other filter control stays in the row. "Atur Ulang" leaves the row; "Reset Semua" in the dialog clears the filters (README BR1) | DS-F02, G01 (ERP note) |
 | Filter dialog | A `Dialog` (`sm:max-w-2xl`) with the `SelectFilter` controls and the supplier combobox in two columns when the dialog body is at least 28rem wide (container query `@md:grid-cols-2`; one column on a phone), in the old row order (user, 2026-11-30, after the live QA in a 536 px pane). Footer: "Reset Semua" (left, ghost), "Batal", "Terapkan" (primary). The dialog edits a draft; "Terapkan" writes every value to the URL at once and resets the page to 1. ERP decision (user, 2026-11-30): a filter dialog applies on "Terapkan"; the search box stays live | DS-G01 (ERP note), B01, O01 |
 | Shared report toolbar (`ListReportToolbar`, every caller) | Right group, in order: reload (icon), column settings, "CSV", "Print PDF", "Lainnya". "CSV" and "Print PDF" are `outline` `sm` buttons with the `Download` and `Printer` icons; a caller may render its own button there (for example a CSV menu with modes). "Lainnya" holds the data actions of the screen (Import, Sheet sync, Kunci atau Buka Kunci) and, below `xl`, the reload. The "Ekspor" popover and its scope groups go away (README BR3) | DS-B02 (ERP note), B04 |
-| Selection state of the same toolbar | Left group: title with count, then "<n> terpilih", "Batalkan Pilihan", and one `DropdownMenu` button "Aksi". The menu lists the bulk actions of the screen, a separator, then "CSV Terpilih" and "Print PDF Terpilih". A caller without bulk actions shows only the two report items. Every action keeps its permission check; a menu without items is hidden (README BR4) | DS-B02, G05, W01 |
+| Selection state of the same toolbar | Left group: title with count, then "<n> terpilih", "Batalkan Pilihan", and one `DropdownMenu` button "Aksi". The menu lists the bulk actions of the screen only. A caller without bulk actions shows no "Aksi". With selected rows, the "CSV" and "Print PDF" buttons read "CSV (<n>)" and "Print PDF (<n>)" and report the selected rows; without a selection they report all filtered rows. Every action keeps its permission check (README BR4, user 2026-11-30) | DS-B02, G05, W01 |
 | Item report columns | No column picker. The list passes `onVisibleColumnIdsChange` to `DataTable`, as Forecast. Print PDF: the visible columns that have a report key, in table order. CSV: the required import columns first, then the visible optional ones in table order. The "Supplier" column maps to the six supplier keys; "Others" maps to `is_others`. The buttons stay disabled until the visible columns are known (README BR5) | `list-and-table.md` → Export |
 | Item issuance report columns | No "Pilih Kolom" group. Print PDF: the visible columns. CSV: the import format, unchanged (README BR6) | issuance BR11 |
 | FG Builder, RM side panel, supplier cards, mass edit | One column in every step and card: `grid-cols-1` only. The review step lists one label and value per row (README BR8) | DS-O01 |
@@ -59,7 +60,7 @@ Produk (124)  3 terpilih [x] [Aksi v]        [↻] [Kolom v] [CSV] [Print PDF] [
 | "CSV" | required import columns + visible optional columns, all filtered rows | download | `POST /api/app/item/{fg,rm}/report/csv` (existing; columns from the screen) | read | AC7, AC14–AC16 |
 | "Print PDF" | visible columns, all filtered rows | print window | `POST /api/app/item/{fg,rm}/report/print` (existing) | read | AC7, AC13, AC16 |
 | "Lainnya" | – | "Import" link | – | read (page); write runs the import | AC8 |
-| "Aksi" menu | selected ids | "Ubah Status", "Ubah Others", "Rencanakan Pembelian" (FG), "CSV Terpilih", "Print PDF Terpilih" | existing bulk and report endpoints | write (bulk), read (reports) | AC10, AC12 |
+| "Aksi" menu | selected ids | "Ubah Status", "Ubah Others", "Rencanakan Pembelian" (FG) | existing bulk endpoints | write | AC10, AC12 |
 
 Trash view: unchanged (DS-B06). It shows no "CSV", "Print PDF", "Lainnya", or "Aksi".
 
@@ -118,7 +119,7 @@ The template, the export CSV, and the print lose DESCRIPTION (README BR7). The i
 |---|---|---|---|---|---|
 | Filter, CSV, Print PDF on item lists | allow | allow | deny | deny | deny |
 | "Aksi" bulk items on item lists | deny | allow | deny | deny | deny |
-| "CSV Terpilih", "Print PDF Terpilih" on item lists | allow | allow | deny | deny | deny |
+| "CSV (<n>)", "Print PDF (<n>)" for selected rows on item lists | allow | allow | deny | deny | deny |
 | Print PDF on issuance lists | deny | deny | allow | allow | allow |
 | CSV on issuance lists | deny | deny | allow with `export` | allow with `export` | allow with `export` |
 | Open Catat side panel and save | deny | deny | deny | allow | deny |

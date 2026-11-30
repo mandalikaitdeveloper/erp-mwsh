@@ -648,9 +648,11 @@ screen that differs is a Known Deviation.
   Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares
   the toolbar with other actions.
   **ERP** (user decision 2026-11-30): "CSV" and "Print PDF" are direct buttons
-  in that export place and report all filtered rows. With selected rows, one
-  selection menu beside the count holds the bulk actions and "CSV Terpilih" and
-  "Print PDF Terpilih". "Lainnya" holds the other data actions (import, sync).
+  in that export place and report all filtered rows. With selected rows, the
+  same buttons read "CSV (<n>)" and "Print PDF (<n>)" and report only the
+  selected rows; export lives in one place. One selection menu "Aksi" beside the
+  count holds the bulk actions only. "Lainnya" holds the other data actions
+  (import, sync).
   A report uses the visible table columns, in table order; a CSV that must
   import again also keeps its required import columns.
   Row actions sit in the row.
