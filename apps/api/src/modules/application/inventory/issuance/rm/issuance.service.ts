@@ -396,6 +396,14 @@ export const lock = async (
     try {
         const result = await prisma.$transaction(async (tx) => {
             await assertRmIssuanceEnabled(tx);
+            // BE-SEC-03: the RM read above runs before this transaction. FOR SHARE keeps a soft delete from
+            // committing between that read and the lock, as the save does.
+            const [lockedRm] = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT id FROM raw_materials
+                WHERE id = ${rm.id} AND deleted_at IS NULL
+                FOR SHARE
+            `;
+            if (!lockedRm) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
             return tx.rMIssuance.updateMany({ where, data: lockData });
         });
         return { affected: result.count };

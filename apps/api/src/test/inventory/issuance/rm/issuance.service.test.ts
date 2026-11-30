@@ -590,4 +590,22 @@ describe("rmIssuanceService held-lock races (BR3, BR2)", () => {
         expect(await save).toMatchObject({ statusCode: 409 });
         expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
     });
+
+    // BE-SEC-03: the RM read of lock() happens before its transaction. A soft delete that commits in between must
+    // answer 404 and change no row. The lock takes the RM row FOR SHARE, so it waits on the uncommitted delete.
+    test("a lock whose RM is soft deleted after the lock read answers 404 and changes no row (BE-SEC-03)", async () => {
+        const rm = await createEligibleRM("LockDelete", { is_others: false });
+        const ch = await createChannel("LockDelete");
+        const cur = period(0);
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        const holder = await hold((tx) => tx.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } }));
+        const locking = rmIssuanceService.lock({ rm_slug: rm.slug, ...cur, action: "lock" }, ACTOR).then(() => null, (error: unknown) => error);
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1).catch(() => undefined);
+        } finally {
+            await holder.release();
+        }
+        expect(await locking).toMatchObject({ statusCode: 404, code: "RM_NOT_FOUND" });
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id, locked_at: { not: null } } })).toBe(0);
+    });
 });
