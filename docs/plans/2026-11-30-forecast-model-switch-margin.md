@@ -181,8 +181,8 @@ threshold unless a row says otherwise.
 - Team mode: `solo`
 - Positions: `SA=kujangga; ARC=kujangga; BE=kujangga; FE=kujangga; QA=kujangga`
 - QA report: `docs/qa/2026-11-30-forecast-model-switch-margin.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `63ba60560` (T4a `ef6596be3` + T4b `63ba60560`)
+- Fork SHA (track worktrees start here): `63ba60560`
 - Base commit: `23d09a2a4` (approved plan commit)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
   Postgres `127.0.0.1:55440` (Docker `erp-pos-demo-postgres-1`, user `erp`); Redis test `127.0.0.1:6380` (Docker `erp-test-redis`, no persistence).
@@ -212,3 +212,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | readiness | O3 | antigravity:gemini-4-neon-high (orca, AGY 1.5.20) | `23d09a2a4` | read-only reviewer probe in `msm-review` | pass: `worker_done` with verdict line; `git status` empty before and after | Orca `ctx_cbd10a4f67ff` |
 | readiness | O3 | codex:gpt-6.1-sol (orca, Codex 0.172.0) | – | used for DESIGN r1–r4 and PLAN r1–r3 | pass: every round returned a parsable verdict; review worktree clean | review files |
 | readiness | O3 | orchestrator | `23d09a2a4` | Docker Redis `erp-test-redis` on 6380 started (user approved); 4 track databases created from `template0` with locale C (the container's `template1` has an unknown collation version); contract env written; `migrate deploy` on both contract databases; `prisma generate`; `apps/api` build; scoped tests 39 pass | pass | this plan → Environment per track |
+| task | T4a phase A | claude:opus (orca `ctx_e6d6f5cbf245`) | `a958d85ef` → uncommitted | schema edit; `prisma validate` | checkpoint; schema valid | report in Orca; `prisma format` run on a copy only (L182) |
+| migration | T4a | orchestrator | uncommitted | `prisma migrate diff --from-config-datasource --to-schema` (non-interactive, L085) into `20261130080058_forecast_model_switch_margin` | 0; SQL had 3 unintended `DROP INDEX` | `/tmp/forecast-model-switch-margin/` |
+| task | T4a | claude:opus (orca `ctx_18026ac63f6c`) | `a958d85ef` → `ef6596be3` | migrate deploy dev and test, migrate status, generate, `test:migration`, shared test and gate, `check:parity` + `MANUAL` mutation, turbo typecheck api and web | pass; `test:migration` exit 1 with the new file 13/13 and 8 failures outside T4a (5 DB-name guards that want `flamboyan_test` or the CI database; 3 expect SQLSTATE 23001 where the Postgres 16.15 container returns 23503), rerun by the orchestrator | RED → GREEN migration 8 → 13 pass, shared 2 files → 89 pass; process slip: one RED run was piped, then rerun unpiped |
+| task | T4b | claude:opus (orca `ctx_874878dd6346`) | `ef6596be3` → `63ba60560` | contract test; turbo typecheck api and web | pass; orchestrator reran the contract test (4 pass) and the shared tests (89 pass) | RED: `auto_switch_margin` Decimal string rejected; GREEN: 2 as a number |
+| hand-off | T6 | orchestrator | `63ba60560` | contract SHA recorded | contract-locked (solo) | this plan → Execution Context |
