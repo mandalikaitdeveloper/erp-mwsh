@@ -46,7 +46,7 @@ Eligible RM in both modes: `deleted_at IS NULL`. `is_others` never filters.
 
 | Method and path | Change | Permission | Consumer | Rules |
 |---|---|---|---|---|
-| Role permission update (`role.route.ts:20-27`) | request and response unchanged; while RM Issuance is off the server keeps the role's current `inventory:rm-issuance:*` keys and ignores submitted ones (flow.md → Role editor) | `system:role:manage` | role editor `PermissionsDialog` | BR4 |
+| `PUT /api/app/rbac/roles/:id/permissions` (`role.route.ts:20-27`) | request and response unchanged; while RM Issuance is off the server keeps the role's current `inventory:rm-issuance:*` keys and ignores submitted ones (flow.md → Role editor) | `system:role:manage` | role editor `PermissionsDialog` | BR4 |
 
 ## Error cases
 
