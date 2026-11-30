@@ -54,7 +54,7 @@ export const update = (
 // ─── ACTION (trash lifecycle) ──────────────────────────────────────
 // Endpoint shapes follow the BE route/controller SOURCE. Warehouse mirrors the
 // RM route: soft-delete DELETE /:slug → {deleted:true}; restore PATCH
-// /restore/:slug → {restored:true}; purge DELETE /clean → {deleted:N}.
+// /restore/:slug → {restored:true}; purge DELETE /clean → {deleted, skipped}.
 //
 // Supply guards (flamboyan 496581e): soft-delete 400s if the warehouse still
 // supplies any ACTIVE outlet ("Gudang masih menjadi pemasok outlet aktif: …"),

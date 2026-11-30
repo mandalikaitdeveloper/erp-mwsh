@@ -201,7 +201,7 @@ describe("DS-B06 Sampah view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kosongkan Sampah" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(
-      "Kosongkan Sampah? 7 produk di Sampah dihapus permanen, termasuk yang tidak tampil karena filter. Produk yang punya data issuance tetap di Sampah. Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi.",
+      "Kosongkan Sampah? 7 produk di Sampah dihapus permanen, termasuk yang tidak tampil karena filter. Produk yang punya data issuance atau riwayat stok tetap di Sampah. Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi.",
     )).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Kosongkan Sampah" }));
 

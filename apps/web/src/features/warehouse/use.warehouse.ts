@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
 import { warehouseQueries } from "./warehouse.queries";
 import * as warehouseService from "./warehouse.service";
 import {
@@ -19,13 +20,15 @@ import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.qu
 
 /**
  * The toast of Kosongkan Sampah (BR48, AC83). The kept count shows only when item stock history kept a Warehouse.
- * Wording follows `cleanTrashResultMessage` in the item feature, with the Warehouse reason.
+ * The shared formatter (`lib/clean-trash-message.ts`) builds the text.
  */
-function cleanWarehouseResultMessage({ deleted, skipped = 0 }: ResponseCleanWarehouseDTO): string {
-    const removed = `${deleted} gudang dihapus permanen`;
-    if (skipped === 0) return removed;
-    const kept = `${skipped} gudang tetap di Sampah karena punya riwayat stok item.`;
-    return deleted === 0 ? `Tidak ada gudang yang dihapus. ${kept}` : `${removed}. ${kept}`;
+function cleanWarehouseResultMessage({ deleted, skipped }: ResponseCleanWarehouseDTO): string {
+    return cleanTrashResultMessage(
+        { count: deleted, skipped },
+        "gudang",
+        "punya riwayat stok item",
+        "Tidak ada gudang yang dihapus.",
+    );
 }
 
 // `useSearch` resolves `from` against the route ID (group included);

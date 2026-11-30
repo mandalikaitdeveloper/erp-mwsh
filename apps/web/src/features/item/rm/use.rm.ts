@@ -4,7 +4,8 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { renderItemReport } from "@/features/item/item-print";
 import type { ApiClientError } from "@/lib/api";
-import { cleanTrashResultMessage, permanentDeleteRefusalText } from "../item-messages";
+import { cleanTrashResultMessage } from "@/lib/clean-trash-message";
+import { permanentDeleteRefusalText } from "../item-messages";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type {
   BulkOthersItemDTO,
@@ -121,7 +122,7 @@ export function useActionRmItem() {
   const cleanTrash = useMutation<ResponseCleanTrashItemDTO, ApiClientError, void>({
     mutationFn: () => rmService.cleanTrash(),
     onSuccess: (result) => {
-      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "bahan baku", "punya data issuance atau dipakai di resep") });
+      setNotif({ title: "Kosongkan Sampah", message: cleanTrashResultMessage(result, "bahan baku", "punya data issuance, riwayat stok, atau dipakai di resep") });
       invalidate();
     },
     onError: () => setError({ message: "Sampah belum dikosongkan. Coba lagi." }),

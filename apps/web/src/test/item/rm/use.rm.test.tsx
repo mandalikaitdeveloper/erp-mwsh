@@ -185,7 +185,7 @@ describe("useActionRmItem", () => {
         await act(async () => { await result.current.cleanTrash.mutateAsync(); });
 
         expect(store.get(notificationAtom)).toMatchObject({
-            message: "1 bahan baku dihapus permanen. 2 bahan baku tetap di Sampah karena punya data issuance atau dipakai di resep.",
+            message: "1 bahan baku dihapus permanen. 2 bahan baku tetap di Sampah karena punya data issuance, riwayat stok, atau dipakai di resep.",
         });
     });
 
@@ -212,6 +212,16 @@ describe("useActionRmItem", () => {
         await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" })).rejects.toBe(error); });
 
         expect(store.get(errorAtom)).toMatchObject({ message: "Bahan baku FO-NEW punya data issuance, jadi tidak bisa dihapus permanen." });
+    });
+
+    it("a permanentDelete that answers 409 ITEM_HAS_STOCK names the SKU and the stock history (AC21)", async () => {
+        const error = new ApiClientError(409, "Item punya stok", { code: "ITEM_HAS_STOCK" });
+        vi.mocked(rmService.permanentDelete).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({ message: "Bahan baku FO-NEW punya riwayat stok, jadi tidak bisa dihapus permanen." });
     });
 
     it("bulkStatus sends one body with the ids and the status, and toasts the changed count", async () => {
