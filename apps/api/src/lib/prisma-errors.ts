@@ -60,6 +60,12 @@ const rawQuerySqlState = (err: Prisma.PrismaClientKnownRequestError): unknown =>
     return cause !== null && "originalCode" in cause ? cause.originalCode : null;
 };
 
+// A unique violation from the ORM (P2002) or from a raw query (P2010 with SQLSTATE 23505).
+export function isPrismaUniqueConflict(err: unknown): boolean {
+    if (isPrismaUniqueError(err)) return true;
+    return isPrismaError(err) && err.code === "P2010" && rawQuerySqlState(err) === "23505";
+}
+
 export function isPrismaSerializationError(err: unknown): boolean {
     if (!isPrismaError(err)) return false;
     if (err.code === "P2034" || err.code === "P2028") return true;

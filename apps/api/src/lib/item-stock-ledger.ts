@@ -1,6 +1,6 @@
 import { Prisma, type ItemType, type StockCondition, type WarehouseStockRole } from "@prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "./errors.js";
-import { isPrismaUniqueError } from "./prisma-errors.js";
+import { isPrismaUniqueConflict, isPrismaUniqueErrorOn } from "./prisma-errors.js";
 
 // Item stock posting primitive (docs/modules/warehouse/item-stock/flow.md → Item ledger). It copies the
 // algorithm of lib/stock-ledger.ts for the item tables (BR30: the old ledger stays unchanged). The caller owns
@@ -138,9 +138,10 @@ export async function postItemStockEntries(
     if (entries.length === 0) throw new RangeError("Item stock posting requires at least one entry");
     assertIdempotencyShape(entries, context);
     const deltas = new Map(entries.map((entry) => [entry, normalizeDelta(entry)]));
-    await assertLiveTargets(tx, entries);
+    // Replays answer first, so a retry still gets its stored result after an item or Warehouse went to Trash (S11).
     const replays = await findReplays(tx, entries, context);
     const fresh = entries.filter((entry) => !replays.has(entry));
+    if (fresh.length > 0) await assertLiveTargets(tx, fresh);
     const balances = new Map<ItemStockEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>();
     const movementIds = new Map<ItemStockEntry, number>();
 
@@ -159,8 +160,17 @@ export async function postItemStockEntries(
     });
 }
 
+// A value that is not a number makes Decimal throw. The caller gets STOCK_QTY_INVALID instead.
+function parseDelta(value: Prisma.Decimal.Value): Prisma.Decimal {
+    try {
+        return new Prisma.Decimal(value);
+    } catch {
+        throw invalidQty();
+    }
+}
+
 function normalizeDelta(entry: ItemStockEntry): Prisma.Decimal {
-    const delta = new Prisma.Decimal(entry.delta);
+    const delta = parseDelta(entry.delta);
     if (!delta.isFinite() || delta.isZero()) throw invalidQty();
     const places = entry.item_type === "FG" ? 0 : 2;
     if (delta.decimalPlaces() > places) throw invalidQty();
@@ -311,7 +321,7 @@ async function writeBalances(tx: Prisma.TransactionClient, rowsByKey: Map<string
                 VALUES ${Prisma.join(inserts)}
             `;
         } catch (err) {
-            if (isPrismaUniqueError(err)) throw postingConflict();
+            if (isPrismaUniqueConflict(err)) throw postingConflict();
             throw err;
         }
     }
@@ -366,7 +376,8 @@ async function insertMovements(
             },
         });
     } catch (err) {
-        if (isPrismaUniqueError(err)) throw postingConflict();
+        // Only the posting group key is a posting conflict. The idempotency key reaches the caller's replay handler (S11).
+        if (isPrismaUniqueErrorOn(err, "posting_group_id")) throw postingConflict();
         throw err;
     }
     // RETURNING follows the VALUES order in PostgreSQL. Check it, so a mismatch fails and never misreports an id.

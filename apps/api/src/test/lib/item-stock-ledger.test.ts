@@ -68,7 +68,7 @@ const ctx = (reason = "Adjust", extra: Partial<ItemStockContext> = {}): ItemStoc
 const entry = (
     itemId: string,
     itemType: ItemType,
-    delta: number,
+    delta: Prisma.Decimal.Value,
     options: { period?: Date; condition?: StockCondition; key?: string; warehouseId?: string } = {},
 ): ItemStockEntry => ({
     item_id: itemId,
@@ -184,9 +184,10 @@ describe("AC3 and AB3: FG whole numbers, RM two decimals, and no tampered quanti
         expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 2.5 }]);
     });
 
-    const tampered: Array<[string, ItemType, number, string]> = [
+    const tampered: Array<[string, ItemType, Prisma.Decimal.Value, string]> = [
         ["a zero delta", "RM", 0, "STOCK_QTY_INVALID"],
         ["a NaN delta", "RM", Number.NaN, "STOCK_QTY_INVALID"],
+        ["a non-numeric delta", "RM", "abc", "STOCK_QTY_INVALID"],
         ["three decimals on an RM", "RM", 2.505, "STOCK_QTY_INVALID"],
         ["a huge FG quantity", "FG", 1e16, "STOCK_QTY_OUT_OF_RANGE"],
     ];
@@ -194,7 +195,7 @@ describe("AC3 and AB3: FG whole numbers, RM two decimals, and no tampered quanti
         test(`AB3: refuses ${name} and writes no balance and no movement`, async () => {
             const item = await newItem(type);
 
-            await expect(post([entry(item, type, delta)])).rejects.toMatchObject({ code });
+            await expect(post([entry(item, type, delta)])).rejects.toMatchObject({ statusCode: 400, code });
 
             expect(await balances(item)).toEqual([]);
             expect(await movementsOf(item)).toEqual([]);
@@ -272,6 +273,8 @@ describe("AB1: parallel OUT calls against one unit of stock: one succeeds", () =
         const results = await Promise.allSettled(pending);
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const refused = results.flatMap((result) => (result.status === "rejected" ? [(result.reason as { code: string }).code] : []));
+        expect(refused).toEqual(Array(4).fill("STOCK_INSUFFICIENT"));
         expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 0 }]);
     });
 });
@@ -372,5 +375,103 @@ describe("readItemStockBalances and assertItemStockCovers", () => {
         await check([entry(rm, "RM", -4, { period: NOV })]);
 
         expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 10 }, { month: "2026-12", qty: 4 }]);
+    });
+});
+
+describe("ledger refusals: targets, range, replay, and conflicts", () => {
+    test("a Warehouse id that matches no Warehouse is refused with STOCK_LOCATION_NOT_FOUND", async () => {
+        const rm = await newItem("RM");
+
+        await expect(post([entry(rm, "RM", 5, { warehouseId: randomUUID() })]))
+            .rejects.toMatchObject({ statusCode: 404, code: "STOCK_LOCATION_NOT_FOUND" });
+
+        expect(await movementsOf(rm)).toEqual([]);
+    });
+
+    test("an item id that matches no item is refused with STOCK_ITEM_NOT_FOUND", async () => {
+        await expect(post([entry(randomUUID(), "RM", 5)]))
+            .rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+    });
+
+    test("an FG item posted as RM is refused with STOCK_ITEM_NOT_FOUND and posts nothing", async () => {
+        const fg = await newItem("FG");
+
+        await expect(post([entry(fg, "RM", 5)]))
+            .rejects.toMatchObject({ statusCode: 404, code: "STOCK_ITEM_NOT_FOUND" });
+
+        expect(await movementsOf(fg)).toEqual([]);
+    });
+
+    test("a delta that lifts the balance above the limit is refused with STOCK_QTY_OUT_OF_RANGE", async () => {
+        const rm = await newItem("RM");
+        await post([entry(rm, "RM", "9999999999999999.99")], ctx("Setup"));
+
+        await expect(post([entry(rm, "RM", "0.01")]))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("a posting group reused for the same item and Warehouse is refused with STOCK_POSTING_CONFLICT", async () => {
+        const rm = await newItem("RM");
+        const context = ctx("Setup");
+        await post([entry(rm, "RM", 5)], context);
+
+        await expect(post([entry(rm, "RM", 3)], context))
+            .rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
+
+        expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 5 }]);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("a balance row written outside the item lock makes the raw insert refuse with STOCK_POSTING_CONFLICT", async () => {
+        const rm = await newItem("RM");
+        const held = await holdLock(async (tx) => {
+            await tx.itemStockBalance.create({
+                data: { item_id: rm, item_type: "RM", warehouse_id: warehouse.id, stock_condition: "GOOD", period_month: NOV, qty: 0 },
+            });
+        });
+        // The posting skips the item lock on purpose. Its raw INSERT then waits on the held row and fails with 23505.
+        const pending = prisma.$transaction((tx) => postItemStockEntries(tx, [entry(rm, "RM", 5)], ctx()), TX);
+        await waitForLockWaiters(1);
+        await held.release();
+
+        await expect(pending).rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
+
+        expect(await movementsOf(rm)).toEqual([]);
+    });
+
+    test("a retry of a posted key still replays after its item went to Trash", async () => {
+        const rm = await newItem("RM");
+        const key = randomUUID();
+        const request = { scope: "ist-adjust", request_hash: "a".repeat(64) };
+        const first = await post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+        await prisma.item.update({ where: { id: rm }, data: { deleted_at: new Date() } });
+
+        const replay = await post([entry(rm, "RM", 5, { key })], ctx("Adjust", { idempotency: request }));
+
+        expect(replay[0]!.movement_id).toBe(first[0]!.movement_id);
+        expect(await movementsOf(rm)).toHaveLength(1);
+    });
+
+    test("a replay race on the idempotency key reaches the caller as the unique error", async () => {
+        const first = await newItem("RM");
+        const second = await newItem("RM");
+        const key = randomUUID();
+        const held = await holdLock(async (tx) => {
+            await lockForPosting(tx, warehouse.id, [first]);
+            await postItemStockEntries(tx, [entry(first, "RM", 5, { key })], ctx("Adjust", {
+                idempotency: { scope: "ist-adjust", request_hash: "e".repeat(64) },
+            }));
+        });
+        const pending = post([entry(second, "RM", 5, { key })], ctx("Adjust", {
+            idempotency: { scope: "ist-adjust", request_hash: "f".repeat(64) },
+        }));
+        await waitForLockWaiters(1);
+        await held.release();
+
+        await expect(pending).rejects.toMatchObject({ code: "P2002" });
+
+        expect(await movementsOf(second)).toEqual([]);
     });
 });
