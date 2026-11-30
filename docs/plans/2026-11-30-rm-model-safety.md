@@ -142,9 +142,9 @@ The orchestrator is the only ledger writer (flow §7); workers and QA report the
 - Positions: `SA=kujangga; ARC=kujangga; BE=kujangga; FE=kujangga; QA=kujangga`
 - QA report: `docs/qa/2026-11-30-rm-model-safety.md` (black box AC1–AC19, white box BR1–BR11)
 - Contract SHA: `n/a` (no contract change; hand-off SHA = the approved plan commit)
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Fork SHA (track worktrees start here): `cc963c0da`
+- Base commit: `248b98294` (origin/main at branch start)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): be = worktree `../mackerel-be` on `bugfix/rm-model-safety-line-be`, dev `flamboyan_rms_be`, test `flamboyan_rms_be_test` (Postgres 127.0.0.1:55440), Redis 127.0.0.1:6380 index 9 (dbsize 0 at assignment, L105), no API or Vite port (tests only); fe = worktree `../mackerel-fe` on `bugfix/rm-model-safety-line-fe`, Vitest only, no database or Redis. One owner per slot; the orchestrator reuses the be slot in O7 only after the be track settles
 
 ## Ledger
 
