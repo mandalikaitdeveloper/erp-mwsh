@@ -209,7 +209,9 @@ The change raises or lowers RM purchase quantities. It adds no input.
 
 ## Ready
 
-Ready: 2026-11-30, user (solo). The Definition of Ready holds; the user accepted the three ASSUMPTION rows at the Ready stop.  Next: SA (`ui.md` requirements for the help texts of BR10, `feature-design` step 6 part A).
+Ready: 2026-11-30, user (solo). The Definition of Ready holds; the user accepted the three ASSUMPTION rows at the Ready stop.
+
+Next: SA (`ui.md` requirements for the help texts of BR10, `feature-design` step 6 part A).
 
 ## Open questions
 
