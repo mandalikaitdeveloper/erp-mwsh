@@ -1,8 +1,8 @@
 # Item stock
 
-Status: discovery, round 3 (no plan yet). Not Ready.
-Owner modules (proposed; the module `warehouse` is decided, round 1, Q2): backend `apps/api/src/modules/application/warehouse/item-stock/`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`. The stock ledger stays in `apps/api/src/lib/stock-ledger.ts`.
-Base path (proposed): `/api/app/warehouse/item-stock` (`/fg` and `/rm` per type). Web route (proposed): `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`.
+Status: discovery finished after round 3 (no plan yet). Waiting for the Ready stop. Not signed.
+Owner modules (the module `warehouse` is decided, round 1, Q2; the names are accepted, round 3, Q4): backend `apps/api/src/modules/application/warehouse/item-stock/`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`. The stock ledger stays in `apps/api/src/lib/stock-ledger.ts`.
+Base path: `/api/app/warehouse/item-stock` (`/fg` and `/rm` per type). Web route: `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`.
 Plans: none.
 Parent: [item module README](../../item/README.md), [slices-todo](../../item/slices-todo.md) §6 "S7 — Stock, stock ledger, and warehouse", §8 D3, D6, D7, D11, D13.
 Neighbors: [transfer](../transfer/README.md), [stock opname](../stock-opname/README.md), [ux-flow](../ux-flow/README.md), [access scope](../access-scope/README.md).
@@ -34,9 +34,9 @@ The status words show what the round 1 and round 2 answers did to each point.
 
 1. **Stock cannot stand beside the old stock.** Answered by round 1, Q1: one storage, so no copy. The evidence stays: 19 ledger call sites in 9 files, 2 files that write balances without the ledger, and 14 reader files (Codebase findings → Writers, Readers). 85 API test files touch the stock tables. [Certain]
 2. **The slice has no production value alone.** Production gets the item master only after the last slice (item README:179). Round 1, Q1 and Q4 keep the cost down: the old screens stay, and later slices call the layer. [Likely]
-3. **Items have no link to the old tables, but the layer needs a map.** The map is not one to one by SKU. 8 FG codes equal the barcode of a different RM, and 5 of them hold stock on both sides. 77 pairs become one item. Answered by round 2, Q2 (the item stores its old code, BR25) and Q1 (the sum, BR28). The write side stays open: round 3, Q1. [Certain, development data]
+3. **Items have no link to the old tables, but the layer needs a map.** The map is not one to one by SKU. 8 FG codes equal the barcode of a different RM, and 5 of them hold stock on both sides. 77 pairs become one item. Answered by round 2, Q2 (the item stores its old code, BR25) and Q1 (the sum, BR28). The write side is answered by round 3, Q1 (BR29). [Certain, development data]
 4. **A cut-over is not one slice.** Not applicable after round 1, Q1: there is no cut-over and no freeze.
-5. **A new item has no old record, so it cannot hold stock.** `fg_stocks.fg_id` and `rm_stocks.rm_id` are foreign keys to `finish_goods` and `raw_materials` (`schema.prisma:1405`, `:1427`). Under round 1, Q1 the layer writes these rows. An item with no old record has no row to write. A new good needs its old FG or RM record and its old code first, until the last slice (ASSUMPTION A4, BR25). [Certain]
+5. **A new item has no old record, so it cannot hold stock.** `fg_stocks.fg_id` and `rm_stocks.rm_id` are foreign keys to `finish_goods` and `raw_materials` (`schema.prisma:1405`, `:1427`). Under round 1, Q1 the layer writes these rows. An item with no old record has no row to write. A new good needs its old FG or RM record and its old code first, until the last slice (accepted answer A4, BR25). [Certain]
 6. **S0.2 does not cover all core files.** Round 1, Q1 needs one path to the stock tables. S0.2 names 9 files (`slices-todo.md:132-135`) and omits `inventory/fg/stock`, `inventory/rm/stock`, `inventory/fg/stock/reject`, and `purchase/po/receipt` (Codebase findings → S0.2). [Certain]
 7. **The data is from the development database.** It holds no transfer, no opname document, no condition document, no HOLD, no REJECT, and no outlet stock. Movements start on 2026-10-08. Production counts can differ. Slices-todo S1 plans a read-only production recount script; it is not built. [Certain]
 8. **The research has limits.** The sources are vendor documents and practitioner posts, read as search result summaries. No source says that mainstream ERP stores one balance row per month. The monthly rows are a local choice (user decision, 2026-11-13). [Guessing]
@@ -194,7 +194,7 @@ No stock table read: `warehouse/my-tasks` (counts transfers and opnames only), `
 
 **Items per Warehouse in 2026-11 (round 3, Q2).** GOOD rows of the month, items with a nonzero balance and items with any row: `gfg-bali` FG 141 and 174; `gfg-bdg` FG 138 and 165; `gfg-cbb` FG 185 and 215; `gfg-sby` FG 161 and 189; `grm-kdn` RM 212 and 236; `grm-prd` RM 285 and 288. Live items: 374 FG and 451 RM, so 825 in total. Today an opname of an FG Warehouse lists all 374 live FG and an opname of an RM Warehouse lists all 451 live RM (`count.service.ts:44-71`).
 
-**Transfer rules that the answers touch (round 3, Q3).** Transfer README BR1 (one entity type per document) has the source "user (first answer); ASSUMPTION A1". BR3 (Warehouse type must match) has the source "user Q4" of that module (`docs/modules/warehouse/transfer/README.md:277-279`). Round 2, Q3 replaces BR3. BR1 is open.
+**Transfer rules that the answers touch (round 3, Q3).** Transfer README BR1 (one entity type per document) has the source "user (first answer); ASSUMPTION A1". BR3 (Warehouse type must match) has the source "user Q4" of that module (`docs/modules/warehouse/transfer/README.md:277-279`). Round 2, Q3 replaces BR3: the Warehouse type no longer has to match the document type. Round 3, Q3 keeps BR1: one item type per document. Code that enforces both today: `transfer.shared.ts:248-252` (type of the Warehouse) and `StockTransfer.entity_type` (`schema.prisma:1561`). No other doc or code states a different rule for the new case.
 
 ### Practice
 
@@ -218,9 +218,9 @@ The user answered that any item type may hold stock in any warehouse. Each exist
 
 | Check | Path:line | Today | After this slice | Row |
 |---|---|---|---|---|
-| Transfer: Warehouse type must match the entity | `transfer.shared.ts:226`, `:248-252`; picker `transfer.service.ts:176` | RM lines need RAW_MATERIAL, FG lines need FINISH_GOODS | The type check goes. STANDARD role, live Warehouse, and the supply route stay (`transfer.shared.ts:259`) | BR12 |
-| Transfer: one entity type per document | transfer README BR1 (`user (first answer); ASSUMPTION A1`); `schema.prisma:1561` | RM lines only, or FG lines only | Open: round 3, Q3 | BR12, AC33 |
-| Opname snapshot | `count.service.ts:47`, `:61` | Lists every live FG if the Warehouse has FINISH_GOODS, every live RM if it has RAW_MATERIAL | Open: round 3, Q2 | BR13, AC34 |
+| Transfer: Warehouse type must match the entity | `transfer.shared.ts:226`, `:248-252`; picker `transfer.service.ts:176` | RM lines need RAW_MATERIAL, FG lines need FINISH_GOODS | The Warehouse type no longer has to match the document type: an RM document may use an FG-type Warehouse, and the reverse. STANDARD role, live Warehouse, and the supply route stay (`transfer.shared.ts:259`). Today's code (`:248-252`) and transfer README BR3 say the opposite; the user's round 2 answers replace both | BR12 |
+| Transfer: one entity type per document | transfer README BR1 (`user (first answer); ASSUMPTION A1`); `schema.prisma:1561` | RM lines only, or FG lines only | Stays (round 3, Q3). The document keeps its type; a line with an item of the other type is refused. A truck with FG and RM items needs two documents. The item picker lists items of the document type with stock at the source, whatever its Warehouse type | BR12, AC33 |
+| Opname snapshot | `count.service.ts:47`, `:61` | Lists every live FG if the Warehouse has FINISH_GOODS, every live RM if it has RAW_MATERIAL | The items of the Warehouse type, plus any other item with a nonzero balance there (round 3, Q2). The balance is the one of the record that BR29 picks (A11) | BR13, AC34, AC40 |
 | FG adjust | `fg/stock/stock.service.ts:227`, `:498` | FINISH_GOODS Warehouse or outlet | Item layer: any live STANDARD Warehouse, or an FG outlet. The old screen keeps its check (A8) | BR14 |
 | RM adjust | `rm/stock/stock.service.ts:243`, `:501` | RAW_MATERIAL Warehouse | Item layer: any live STANDARD Warehouse. The old screen keeps its check (A8) | BR14, AC16 |
 | FG reject | `reject.service.ts:102`, `:111-113` | FINISH_GOODS Warehouse or outlet; QC_INCOMING refused | Item layer: any live Warehouse except QC_INCOMING, or an outlet | BR15 |
@@ -244,19 +244,21 @@ The user decided Q1 and Q4 (round 1) and Q1–Q5 (round 2). The design is one it
 - Every core writer takes an item. The old screens and keys stay and write the same rows (BR30). New documents hold the item (BR31).
 - The first task of the plan is S0.2 for the core files and the four files that S0.2 omits.
 
-For round 3, the recommended defaults are: a posting for a pair uses the record of the Warehouse type, and HOLD uses the RM record (BR29); a stock opname lists the items of the Warehouse types plus every other item with a nonzero balance there; and a transfer may mix FG and RM items.
+The user decided the rest in round 3: a posting for a pair uses the record of the Warehouse type, and HOLD uses the RM record (BR29, round 3, Q1); a stock opname lists the items of the Warehouse types plus every other item with a nonzero balance there (BR13, round 3, Q2); and a transfer document keeps one item type (BR12, round 3, Q3, not the recommended option). The user accepted A2–A10 as answers (round 3, Q4).
+
+One consequence needs the user's eye at the Ready stop (A11). The item total is shown as a sum, but a posting is limited to one record. A stale RM row at an FG Warehouse would then block the opname of a pair. A11 makes the opname use the same record as the posting.
 
 ## Actors and permissions
 
-Keys follow the module `warehouse` (round 1, Q2). The names below are proposals (ASSUMPTION A3). The grant is a data migration: each role that holds an old key gets the matching new key at the same action, as item README BR15 did.
+Keys follow the module `warehouse` (round 1, Q2). The names below are accepted (round 3, Q4, A3). The grant is a data migration: each role that holds an old key gets the matching new key at the same action, as item README BR15 did.
 
 | Actor | Can | Permission key | Level | Scope (S05) | Status |
 |---|---|---|---|---|---|
-| Inventory user | Read FG item stock lists and summaries | `warehouse:item-stock:fg:read` (proposed; old `inventory:fg-stock:read`) | view | all warehouses and outlets | proposed |
-| Inventory user | Adjust FG item stock | `warehouse:item-stock:fg:write` (old `inventory:fg-stock:write`) | manage | all warehouses and outlets | proposed |
-| Inventory user | Reject FG item stock and reverse it | `warehouse:item-stock:fg:reject`, `warehouse:item-stock:fg:reverse-reject` | full | all locations | proposed |
-| Inventory user | Read RM item stock lists and summaries | `warehouse:item-stock:rm:read` (old `inventory:rm-stock:read`) | view | all warehouses | proposed |
-| Inventory user | Adjust RM item stock | `warehouse:item-stock:rm:write` (old `inventory:rm-stock:write`) | manage | all warehouses | proposed |
+| Inventory user | Read FG item stock lists and summaries | `warehouse:item-stock:fg:read` (old `inventory:fg-stock:read`) | view | all warehouses and outlets | decided |
+| Inventory user | Adjust FG item stock | `warehouse:item-stock:fg:write` (old `inventory:fg-stock:write`) | manage | all warehouses and outlets | decided |
+| Inventory user | Reject FG item stock and reverse it | `warehouse:item-stock:fg:reject`, `warehouse:item-stock:fg:reverse-reject` | full | all locations | decided |
+| Inventory user | Read RM item stock lists and summaries | `warehouse:item-stock:rm:read` (old `inventory:rm-stock:read`) | view | all warehouses | decided |
+| Inventory user | Adjust RM item stock | `warehouse:item-stock:rm:write` (old `inventory:rm-stock:write`) | manage | all warehouses | decided |
 | Warehouse staff | Read stock of a Warehouse (the tab, now items) | `warehouse:stock:read` with `warehouse:read:<slug>` scope (ADR 0008) | view | own Warehouse or all | exists |
 | Warehouse staff and head | Transfer stock | `warehouse:transfer:*` (8 keys, `permissions.ts:139-146`) | per key | per Warehouse side | exists |
 | Warehouse staff and head | Count and approve stock opname | `warehouse:opname:read`, `:write`, `:approve`, `:tolerance` | per key | per Warehouse | exists |
@@ -286,9 +288,24 @@ Out of scope:
 - Stock valuation and cost.
 - A change of the exact-month rule (user decision 2026-11-13; ARC may still pick the row structure).
 
+## Tier and slices (proposal for the Ready stop)
+
+Tier: Full. The change adds a module surface under `warehouse`, a new contract in `@erp/shared` used by both apps, a Prisma change (old code on `items`, item column on new documents), stock and data integrity, and cross-module behavior (`docs/ai-development-flow.md` §2).
+
+The requirement is large: 33 rules and 41 examples. S3a had 36 rules and split in two at its Ready stop. This proposal splits item stock in four parts. One requirement document serves all parts. A row names its part. The user decides at the Ready stop.
+
+| Part | Scope | Needs | Rows |
+|---|---|---|---|
+| S7-0 | S0.2: the direct SQL on the stock tables of the core files moves behind `lib/stock-ledger.ts`, and the four files that S0.2 omits join it. No behavior change; it can ship alone | nothing | AC23 (all 85 stock test files pass unchanged) |
+| S7a | Layer, map, and reads: the item layer (read the sum, post by item, lock by item), the old code on items and its rules, the two item stock screens with "Daftar" and "Ringkasan", the stock tab of Detail Gudang, the permission keys and the grant, the menu, the role lock and the delete guard. S3b can read through it | S7-0 | BR1–BR10, BR18–BR22, BR24–BR28, BR30, BR32, BR33; AC1–AC11, AC18–AC23, AC25–AC30, AC35, AC36, AC39; AB4, AB6, AB7, AB10, AB11 |
+| S7b | Item adjust and reject: the adjust dialog and the reject dialogs on the item screens, the record rule BR29, the condition documents that hold the item | S7a | BR14, BR15, BR23, BR29, BR31 (condition document); AC16, AC17, AC24, AC31, AC32, AC37, AC41; AB1, AB2, AB3, AB5 (adjust), AB8, AB12 |
+| S7c | Transfer, opname, and carry on items: new transfer and opname documents hold the item, the item picker, the opname list and balance, the carry job | S7a (S7b is not needed) | BR11, BR12, BR13, BR23 (transfer and opname writes), BR31 (transfer, opname); AC12–AC15, AC33, AC34, AC38, AC40; AB5 (transfer), AB9 |
+
+Order: S7-0, then S7a, then S7b and S7c (they touch separate folders and can run in two worktrees). BR16 (QC), BR17 (integration), and the readers of S3b, S8, S10 move in their own slices and are in no part. Each part is one PR into `staging`. Production gets nothing before the last slice (BR22).
+
 ## Business rules
 
-Rows carry an old behavior of the code (L327) unless the status says "decided" or "proposed". A "proposed" row waits for the user (round 3).
+Rows carry an old behavior of the code (L327) unless the status says "decided". Every row is carried or decided by the user (rounds 1–3), except BR13 (the record of the opname balance, A11).
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
@@ -303,28 +320,28 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | BR9 | A posting that carries an idempotency key stores it. The same key and payload return the first result. The same key with another payload is refused. | `stock-ledger.ts:380-434` (S11) | DB unique + service | carried |
 | BR10 | Operational stock is GOOD outside QC_INCOMING Warehouses. HOLD and REJECT are not operational. HOLD and GOOD at a QC Warehouse show as "Di QC". | `forecast.stock.shared.ts:31-36`, `:95-100` | read | carried; the forecast reader moves in S3b and S8 |
 | BR11 | Stock between Send and Receive sits in "Dalam Perjalanan" and counts as stock in the Forecast. A daily job writes its month row, with no movement. | ADR 0009 decisions 2, 5, 6 | service + job | carried |
-| BR12 | A transfer moves stock between two live STANDARD Warehouses along a "Dipasok dari" route. The Warehouse type does not limit the items. Whether one transfer may mix FG and RM items follows round 3, Q3. | `transfer.shared.ts:259`; user round 2, Q1 and Q3 | service | decided; mixing proposed |
-| BR13 | A stock opname snapshots the GOOD balance of the items of one Warehouse at "Mulai hitung", counts blind, and posts the difference through the ledger after approval. Which items are listed follows round 3, Q2. | `count.service.ts:44-71`; opname README Purpose | service | carried; list proposed |
+| BR12 | A transfer document holds items of one type: FG items only, or RM items only. A truck with both needs two documents. It moves stock between two live STANDARD Warehouses along a "Dipasok dari" route. The Warehouse type does not have to match the document type. | transfer README BR1; `transfer.shared.ts:259`; user round 2, Q1 and Q3; user round 3, Q3 (option 2, not the recommended one) | service | decided |
+| BR13 | A stock opname lists the items of the Warehouse type, plus any other item with a nonzero balance there. It snapshots the GOOD balance at "Mulai hitung", counts blind, and posts the difference through the ledger after approval. The balance of an item with two old records is the balance of the record that BR29 picks at that Warehouse. The physical surplus of an item with a zero balance, outside the list, is recorded by an adjust IN. | `count.service.ts:44-71`; opname README Purpose; user round 3, Q2 (option 1); A11 for the record of the balance | service | decided; the record of the balance is ASSUMPTION A11 |
 | BR14 | Manual adjust posts GOOD IN or OUT at any live STANDARD Warehouse, or at an FG outlet. It refuses a QC Warehouse and a month older than 6 months. | `fg/stock/stock.service.ts:227`, `:498`; `rm/stock/stock.service.ts:243`, `:501`; opname README → Codebase findings; user round 2, Q3 | service | decided |
-| BR15 | FG reject moves GOOD to REJECT with a condition document at any live Warehouse except a QC Warehouse, or at an outlet. A reversal restores it once. Reject is for FG items only, as today. | `reject.service.ts:102`, `:111-113`, `:265`, `:327`; `schema.prisma:1503` | service + DB | carried; place widened (A3) |
+| BR15 | FG reject moves GOOD to REJECT with a condition document at any live Warehouse except a QC Warehouse, or at an outlet. A reversal restores it once. Reject is for FG items only, as today. | `reject.service.ts:102`, `:111-113`, `:265`, `:327`; `schema.prisma:1503` | service + DB | carried; place widened (user, round 3, Q4, A3) |
 | BR16 | A PO receipt goes to HOLD at the QC Warehouse. A quality decision moves HOLD to GOOD or REJECT. A handover moves GOOD to the destination Warehouse. | `incoming.service.ts:828`, `:1504`; `handover.service.ts:727` | service | moves in S4 (user round 1, Q4) |
 | BR17 | An integration client posts FG documents at its outlets. The Integration API reads outlet FG stock by SKU and keeps its wire shape. | `stock-document.service.ts:200`; item README BR18 | service | moves in S11 (user round 1, Q4) |
 | BR18 | A Warehouse role cannot change after any stock row or movement exists, including stock written through the item layer. | `warehouse.service.ts:84-100` | service | carried |
-| BR19 | An item with stock history cannot be deleted permanently. Clean Trash skips it. The FK to the item is Restrict, not Cascade. | `fg.service.ts:741-753`; `item-trash.shared.ts:66`; Odoo practice | service + FK | proposed (A5) |
+| BR19 | An item with stock history cannot be deleted permanently. Clean Trash skips it. The FK to the item is Restrict, not Cascade. | `fg.service.ts:741-753`; `item-trash.shared.ts:66`; Odoo practice | service + FK | decided (user, round 3, Q4, A5) |
 | BR20 | Each core reader (stock tab, stock screens, transfer picker, opname snapshot) reads stock through the item layer by the exact month and the same condition rules. The other readers keep their code until their slice. | `forecast.stock.shared.ts`; BR7, BR10; user round 1, Q4 | read | decided |
 | BR21 | Storage stays in `fg_stocks` and `rm_stocks` until the last slice. The item layer and the old code read and write the same rows. So there is one number per stock, no copy, no freeze, and no reconciliation. | user round 1, Q1; L026; dual-write practice | design of the layer | decided |
 | BR22 | The stock slice does not change production behavior. Production keeps the old FG and RM stock until the last slice. | item README:179 (Rollout); user, request of 2026-11-30 | release | decided |
 | BR23 | Each stock change writes the activity log. | AGENTS.md → Backend rules | controller | carried |
 | BR24 | A user reads the stock of a Warehouse only inside the access scope of the role. | ADR 0008; `docs/product-context.md` (Warehouse access scope) | route + service | carried |
-| BR25 | Each item stores its own old code ("kode lama"): the old FG code or the old RM barcode. An FG item finds its FG record by the code and its RM record by the pair link of that FG. An RM item finds its RM record by the code. An old record maps to at most one item. An item without an old code holds no stock until the last slice, and a posting for it is refused. | user round 2, Q2 (option 1); item README:42, BR3; `schema.prisma:1405`, `:1427` (FK) | service + DB | decided; pair-link and uniqueness details A9 |
+| BR25 | Each item stores its own old code ("kode lama"): the old FG code or the old RM barcode. An FG item finds its FG record by the code and its RM record by the pair link of that FG. An RM item finds its RM record by the code. An old record maps to at most one item. An item without an old code holds no stock until the last slice, and a posting for it is refused. | user round 2, Q2 (option 1); item README:42, BR3; `schema.prisma:1405`, `:1427` (FK) | service + DB | decided; pair-link, uniqueness, and immutability (user, round 3, Q4, A9) |
 | BR26 | The layer offers the functions that later slices call: post by item, read by item and month, lock by item. This slice does not change the code of S3b, S4, S8, S10, and S11. | user round 1, Q4 | lib | decided |
 | BR27 | Any item may hold stock in any live STANDARD Warehouse, FG or RM, in an FG, an RM, or both-type Warehouse. The Warehouse type does not limit the items in the item layer. | user round 2, Q1 and Q3 (replaces round 1, Q3 "FG bought in FG, RM, QC") | service | decided |
 | BR28 | The stock of an item at a location, condition, and month is the sum of its old records there (the FG record plus the paired RM record). Two records at one location and month add up. | user round 2, Q1 ("bisa warehouse manapun dan ditambah"; reading shown to the user, no objection) | read | decided |
-| BR29 | A new posting for an item with two old records uses one record. At an FG-type Warehouse it uses the FG record. At every other Warehouse it uses the RM record. HOLD always uses the RM record. An item with one old record always uses it. The OUT of a posting is limited by the balance of the chosen record, or draws on the other record when round 3, Q1 option 2 applies. | `warehouse-destination.ts:10-13` (a both-type Warehouse is RM); CHECK `fg_stocks_condition_check` | service | proposed (round 3, Q1) |
+| BR29 | A new posting for an item with two old records uses one record. At an FG-type Warehouse it uses the FG record. At every other Warehouse it uses the RM record. HOLD always uses the RM record. An item with one old record always uses it. The OUT of a posting is limited by the balance of the chosen record. It never draws on the other record. The item total (the sum of both records, BR28) is shown, but one posting cannot use it as one balance. A refused OUT names the balance of the record that limits it. | `warehouse-destination.ts:10-13` (a both-type Warehouse is RM); CHECK `fg_stocks_condition_check` | service | decided (user, round 3, Q1) |
 | BR30 | The old FG and RM stock screens and their keys stay live. They write the same rows with old ids, and keep their own type checks. | user round 2, Q4 (option 1); A8 | route | decided |
 | BR31 | A new transfer, opname, and condition document holds the item. A document created before this slice keeps its old ids, stays readable, and keeps working. | user round 2, Q4 (option 1) | service + DB | decided |
-| BR32 | The Warehouse type keeps its other jobs: outlet supply, the QC Warehouse rule, and the list filters. It no longer limits which items a Warehouse holds. | user round 2, Q3; `outlet-supply.service.ts:64`; `warehouses_qc_incoming_type_check` | service | proposed (A6) |
-| BR33 | Item stock has two screens, one for FG items and one for RM items, each with the tabs "Daftar" and "Ringkasan". Both lists are paged with the list window of ADR 0013. Their menu entries sit in the group "Gudang" beside the old entries. The old names return in the last slice. The stock tab of Detail Gudang shows items of both types. | user round 2, Q5 (option 2); round 1, Q4 (the stock tab is core) | UI | decided; names proposed (A7) |
+| BR32 | The Warehouse type keeps its other jobs: outlet supply, the QC Warehouse rule, and the list filters. It no longer limits which items a Warehouse holds. | user round 2, Q3; `outlet-supply.service.ts:64`; `warehouses_qc_incoming_type_check` | service | decided (user, round 3, Q4, A6) |
+| BR33 | Item stock has two screens, one for FG items and one for RM items, each with the tabs "Daftar" and "Ringkasan". Both lists are paged with the list window of ADR 0013. Their menu entries sit in the group "Gudang" beside the old entries. The old names return in the last slice. The stock tab of Detail Gudang shows items of both types. | user round 2, Q5 (option 2); round 1, Q4 (the stock tab is core) | UI | decided; names and routes accepted (user, round 3, Q4, A7) |
 
 ## Acceptance criteria
 
@@ -360,16 +377,19 @@ Rows carry an old behavior of the code (L327) unless the status says "decided" o
 | AC28 | BR21, BR30 | Given FG `GOR-30` with GOOD 10 at `gfg-sby` and an item for it, when the old FG stock screen adjusts IN 5 on the same FG and Warehouse, then the item stock shows 15 and no second balance exists | Old and new stock list | cross-module test |
 | AC29 | BR25 | Given item `NEW-01` with no old code, when an adjust posts for it, then it is refused with a clear message and no row exists | Adjust dialog | service test |
 | AC30 | BR28 | Given pair `KTB-OTB` with RM 165,740 and FG 84,465 at `gfg-sby` in 2026-08, when its item stock opens for 2026-08, then `gfg-sby` shows 250,205. For 2026-11 it shows FG 11,800 at `gfg-sby` and 3,800 at `gfg-cbb`, total 15,600. Given pair `GS15-B` in 2026-11, then the total is 747 + 280 = 1,027 | Stock list | service test |
-| AC31 | BR29 | Given pair `GS15-B` with FG 201 at `gfg-cbb` and RM 78 at `grm-prd`, when OUT 10 posts at `gfg-cbb` and OUT 10 at `grm-prd`, then the FG record is 191 at `gfg-cbb`, the RM record is 68 at `grm-prd`, and the item total is 1,007. When HOLD 3 posts at `gudang-qc`, then the RM record holds HOLD 3 | Adjust dialog | service test (pending round 3, Q1 for the OUT limit) |
-| AC32 | BR29 | Given `KTB-OTB` at `gfg-sby` in 2026-08 with FG 84,465 and RM 165,740, when OUT 200,000 posts there, then option 1 refuses it with `STOCK_INSUFFICIENT` (the FG record holds 84,465), and option 2 draws FG 84,465 and RM 115,535, leaving RM 50,205 | Adjust dialog | service test (pending round 3, Q1) |
-| AC33 | BR12 | Given a transfer with FG item A (5) and RM item B (12.50), when it is saved, then option 1 of round 3, Q3 accepts both lines, and option 2 refuses it because the types differ | Transfer form | service test (pending round 3, Q3) |
-| AC34 | BR13 | Given `gfg-sby` with RM item `PB10M-BL` at GOOD 500 in 2026-11 and RM item `PB10M-GG` at 0, when "Mulai hitung" runs, then option 1 of round 3, Q2 lists `PB10M-BL` with system qty 500 and does not list `PB10M-GG` (unless its type is counted) | Opname detail | service test (pending round 3, Q2) |
+| AC31 | BR29 | Given pair `GS15-B` with FG 201 at `gfg-cbb` and RM 78 at `grm-prd`, when OUT 10 posts at `gfg-cbb` and OUT 10 at `grm-prd`, then the FG record is 191 at `gfg-cbb`, the RM record is 68 at `grm-prd`, and the item total is 1,007. When HOLD 3 posts at `gudang-qc`, then the RM record holds HOLD 3 | Adjust dialog | service test |
+| AC32 | BR28, BR29 | Given `KTB-OTB` at `gfg-sby` in 2026-08 with FG 84,465 and RM 165,740, when the stock list opens, then it shows the item total 250,205. When OUT 200,000 posts at `gfg-sby` (an FG-type Warehouse), then it is refused with `STOCK_INSUFFICIENT` because the FG record holds 84,465. The total 250,205 is shown but one posting cannot use it. No balance changes and no record is drawn on. A posting of OUT 84,465 succeeds and leaves FG 0 and RM 165,740. The refusal message names the limiting balance. Proposal for `ui.md` (Indonesian): "Saldo record FG di gudang ini 84.465. Jumlah 200.000 melebihi saldo itu. Total item di gudang ini 250.205 (FG 84.465, RM 165.740), tetapi satu transaksi memakai satu record." The adjust dialog also shows the balance of the record that the posting uses | Adjust dialog | service test + UI test |
+| AC33 | BR12 | Given a transfer document of type RM, when a line with FG item `GOR-30` is added, then it is refused with a message that names the document type; the status code follows the existing transfer validation (L292, design). Given FG items A (5) and B (3) in a document of type FG from `grm-prd` to `gfg-sby`, then both lines are accepted although `grm-prd` is an RM-type Warehouse. A truck with FG item A and RM item `FO-AAA` needs two documents | Transfer form | service test |
+| AC34 | BR13 | Given `gfg-sby` (FG-type) with RM item `PB10M-BL` at GOOD 500 in 2026-11 and RM item `PB10M-GG` at 0, when "Mulai hitung" runs, then the snapshot lists every live FG item, and lists `PB10M-BL` with system qty 500, and does not list `PB10M-GG`. When staff find 20 of `PB10M-GG` on the shelf, then they record them with an adjust IN 20 after the opname, not in the opname | Opname detail | service test |
+| AC40 | BR13, BR29 | Given pair `KTB-OTB` with FG 11,800 at `gfg-sby` in 2026-11 and a stale RM row of 165,740 at `gfg-sby` in 2026-08, when an opname of `gfg-sby` starts for 2026-12, then the system qty of `KTB-OTB` is 11,800 (the FG record, A11), not 177,540. When 11,800 are counted, then the difference is 0 and the posting does not refuse. Given RM item `GB-2` with one RM record (15,000 at `gfg-sby` in 2026-08), then its system qty is 15,000 and a count of 0 posts OUT 15,000 on the RM record | Opname detail | service test |
+| AC39 | BR32 | Given an RM-type Warehouse `grm-prd`, when an outlet is supplied from it, then the request is refused as today (`outlet-supply.service.ts:64`). Given `gudang-qc`, then QC Incoming still needs the RAW_MATERIAL type (`warehouses_qc_incoming_type_check`). The Warehouse list filter by type still works | Warehouse screens | route test |
+| AC41 | BR14, BR15 | Given one user and the item adjust route, when the user sends requests above the rate limit of the route, then the answer is 429. The same for the reject route | - | QA black box |
 | AC35 | BR25 | Given an FG item whose old FG has a paired RM, when its stock opens, then both records are read (FG by code, RM by the pair link). Given two items that claim one old record, then the second save is refused | Item form | service + route test |
 | AC36 | BR33, BR27 | Given the Detail Gudang stock tab of `gfg-sby`, when it opens, then it shows FG items and RM items (both tabs), with no 422 for an RM item. Given the FG item stock screen with 30 rows and 25 per page, then page 2 shows 5 rows and the tabs "Daftar" and "Ringkasan" exist | Stock tab, item stock screens | route + UI test |
 | AC37 | BR30 | Given RM item `GB-2`, when the old RM adjust screen adjusts it at `gfg-sby`, then it is refused as today. The same adjust through the item layer succeeds (AC16) | Old RM stock screen | route test |
 | AC38 | BR31 | Given a transfer created before the slice (lines with `fg_id`), when it is received after the slice, then it posts to the old FG record as before. A new transfer holds the item | Transfer detail | service test |
 
-QA scope: black box AC1–AC38 once round 3 fixes AC31–AC34; white box BR1–BR33. `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC41; white box BR1–BR33. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190). `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -387,7 +407,7 @@ The module touches stock, so the section is required.
 | AB8 | HOLD without an RM record | A posting puts HOLD on an item that has no RM record, or on an FG record | Refused; no balance changes | BR2, BR29 | service test | planned |
 | AB9 | Carry repeat | The carry job runs twice, or parallel to a posting | One row per key; no lost update | J03, BR11 | job test | planned |
 | AB10 | Formula in export | An item name starts with `=` in a stock CSV export or print | The export escapes it | export-csv | export test | planned (if the stock screens export) |
-| AB11 | Map hijack | An editor with `item:fg:write` sets the old code of an item to the code of another good, to read or move its stock | Refused: one old record maps to one item, and the old code does not change once the item has stock history | BR25, S01 | route test | planned (A9) |
+| AB11 | Map hijack | An editor with `item:fg:write` sets the old code of an item to the code of another good, to read or move its stock | Refused: one old record maps to one item, and the old code does not change once the item has stock history | BR25, S01 | route test | planned |
 | AB12 | Two records, one overdraw | Two parallel OUT postings on a pair at one location, one on each record | The balance of each record never goes below 0; the lock order covers both records | D12–D14, BR29 | race test | planned |
 
 ## SOP decisions
@@ -398,19 +418,19 @@ None yet. D3 and D11 go to `ARC` (Open questions for ARC).
 
 | # | Category | Status | Source |
 |---|---|---|---|
-| C1 | Problem and outcome | Clear | user round 1, Q1 and Q4; Problem and impact (success signal) |
-| C2 | Actors, permissions, scope | Partial | Existing keys (`permissions.ts:52-63`, `:134-146`, `:158`). Six new keys proposed (A3); the user confirms in round 3, Q4 |
-| C3 | Scope and non-goals | Clear | user round 1 and round 2; Scope |
-| C4 | Rules and examples | Partial | BR1–BR33 with AC1–AC38. BR12, BR13, BR29 and AC31–AC34 wait for round 3, Q1–Q3 |
-| C5 | Data, lifecycle, delete strategy | Partial | Storage stays (round 1, Q1); the map and old codes decided (round 2, Q2); the sum rule decided (round 2, Q1). BR29 and BR19 wait for round 3 (Q1, Q4). D11 is for ARC |
+| C1 | Problem and outcome | Clear | user round 1, Q1 and Q4; Problem and impact (problem, actors, outcome, success signal) |
+| C2 | Actors, permissions, scope | Clear | Existing keys (`permissions.ts:52-63`, `:134-146`, `:158`). Six new keys, their levels, and their grant: user round 3, Q4 (A3). Row scope: ADR 0008 (BR24) |
+| C3 | Scope and non-goals | Clear | user rounds 1–3; Scope; Tier and slices |
+| C4 | Rules and examples | Clear | BR1–BR33, each with at least one of AC1–AC41 (check in "Definition of Ready check"); one ASSUMPTION row (A11) |
+| C5 | Data, lifecycle, delete strategy | Clear | Storage stays (user round 1, Q1); the old code and the map (round 2, Q2); the sum (round 2, Q1); the record rule (round 3, Q1); the delete guard (round 3, Q4, A5). The end shape of the tables is D3 and D11 for ARC at the last slice |
 | C6 | States and transitions | Clear | Opname, transfer, QC, and condition document states stay as they are (their module docs) |
-| C7 | UX flow and list mode | Clear | user round 2, Q5 (two screens, tabs, paged, menu in "Gudang"); stock tab decided (round 1, Q4); empty and error states follow `docs/DESIGN.md` and are written in `ui.md` |
-| C8 | Edge, failure, and abuse cases | Partial | AB1–AB12. AB12 and AC32 wait for round 3, Q1 |
-| C9 | Integrations and background work | Clear | Carry job is core and writes through the layer (round 2, Q4); QC, outlet, integration, and forecast keep their paths (round 1, Q4); the job retry rule stays (J03) |
-| C10 | Non-functional, privacy, compliance | Partial | Development volume known (Data). Production volume Missing (A10 covers it); no personal data |
-| C11 | Impact on modules and the contract | Partial | Writers, readers, slices, and the effect table listed. The new contract (routes, DTOs) is design; the open list is in "Open questions for ARC". Clear after round 3 |
-| C12 | Terminology | Partial | "item stock", "stok item", and "kode lama" are new. Names of the screens proposed (A7). `docs/product-context.md` gets them in design |
-| C13 | Completion signal | Partial | AC list exists; AC31–AC34 wait for round 3 |
+| C7 | UX flow and list mode | Clear | user round 2, Q5 (two screens, tabs "Daftar" and "Ringkasan", paged, menu in "Gudang"); stock tab (round 1, Q4); names and routes (round 3, Q4, A7); empty and error states follow `docs/DESIGN.md` and are written in `ui.md` |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB12; AC32 (refusal of one record), AC40 (stale RM row) |
+| C9 | Integrations and background work | Clear | The carry job writes through the layer (round 2, Q4); QC, outlet, integration, and forecast keep their paths (round 1, Q4); the retry and lock rules of the job stay (J03) |
+| C10 | Non-functional, privacy, compliance | Clear | Development volume (Data). Production volume: accepted answer "production volume = development scale until the recount script runs" (user round 3, Q4, A10). The recount script is an open item for ARC and the plan. No personal data. Export cap 50,000 follows S18 |
+| C11 | Impact on modules and the contract | Clear | Writers, readers, slices, and the table "Effect of any item in any warehouse". Contract changes: routes under `/api/app/warehouse/item-stock`, DTOs in `packages/shared/src/warehouse/item-stock/`, six permission keys, the old code field on `items`, the item column on new transfer, opname, and condition documents |
+| C12 | Terminology | Clear | "stok item", "kode lama", and the screen names "Stok FG Item" and "Stok RM Item" are approved (user round 3, Q4, A7). `docs/product-context.md` gets them in design |
+| C13 | Completion signal | Clear | AC1–AC41; each is an automated test, a UI test, or a QA black box case (AC41) |
 
 ## Clarifications
 
@@ -419,70 +439,75 @@ None yet. D3 and D11 go to `ARC` (Open questions for ARC).
 Round 1 (answers of the user, 2026-11-30):
 
 - Q1 (transition model) → A: option 1, "Ledger berbasis item di atas tabel lama (branch by abstraction)". Item stock is read and written through one item-based layer. Storage stays `fg_stocks` and `rm_stocks` (SKU map) until the last slice. One number, no freeze. Not a cut-over, not a read-only bridge, not a dual write (user). Applied: Purpose, Problem and impact, Scope, BR21, BR25, BR26, AC22, AC28, AC29, weak points 1 and 4, Recommendation, S0.2 finding.
-- Q2 (location) → A: option 1, module `warehouse`. The requirement doc moved to `docs/modules/warehouse/item-stock/` (user). Applied: header, links, Actors and permissions (proposed keys), Codebase findings (menu and route facts), Open questions for ARC.
+- Q2 (location) → A: option 1, module `warehouse`. The requirement doc moved to `docs/modules/warehouse/item-stock/` (user). Applied: header, links, Actors and permissions (keys), Codebase findings (menu and route facts), Open questions for ARC.
 - Q3 (FG item "Rencanakan Pembelian") → A: option 1. It may hold stock in FG, RM, and QC warehouses; the quantity is an integer; HOLD only at a QC Warehouse (user). **Replaced in round 2, Q3:** any item type may sit in any warehouse. The integer rule of FG items stays (BR3). The HOLD rule is now BR2.
 - Q4 (scope) → A: option 1, core only: ledger, balance, adjust, transfer, opname, reject, the stock tab, and the stock screens. QC and PO (S4), outlet (S10), integration (S11), and forecast (S3b, S8) move in their own slices (user). Applied: Scope, Writers and Readers (column "Slice"), BR16, BR17, BR20, BR26, AC18, AC19.
 - Q5 (opening balance) → N/A. Q1 keeps the old storage and its balances. No first balance is entered, so no opening balance exists.
 
 Round 2 (answers of the user, 2026-11-30):
 
-- Q1 (pairs: which record holds the item stock) → A: "iya kerena sekarang melalui items jadi bisa warehouse manapun dan ditambah" (user). Reading shown to the user with data, no objection: an item may hold stock in any warehouse, and the item stock is the sum of all its old records (the FG record and the paired RM record), also when both sit at the same location and month. Applied: BR1 context, BR27, BR28, AC30, Codebase findings (data note), weak point 3. The 2026-08 and 2026-09 overlap of 8 pairs stays a known data note (a possible double entry, [Guessing]); it is not a rule. Example: `KTB-OTB` at `gfg-sby` in 2026-08 shows 165,740 + 84,465 = 250,205. The month 2026-11 has no overlap at one location (`GS15-B` and `GS15-W` sit at different locations). Write side: BR29, proposed in round 3, Q1.
+- Q1 (pairs: which record holds the item stock) → A: "iya kerena sekarang melalui items jadi bisa warehouse manapun dan ditambah" (user). Reading shown to the user with data, no objection: an item may hold stock in any warehouse, and the item stock is the sum of all its old records (the FG record and the paired RM record), also when both sit at the same location and month. Applied: BR1 context, BR27, BR28, AC30, Codebase findings (data note), weak point 3. The 2026-08 and 2026-09 overlap of 8 pairs stays a known data note (a possible double entry, [Guessing]); it is not a rule. Example: `KTB-OTB` at `gfg-sby` in 2026-08 shows 165,740 + 84,465 = 250,205. The month 2026-11 has no overlap at one location (`GS15-B` and `GS15-W` sit at different locations). Write side: BR29, decided in round 3, Q1.
 - Q2 (8 SKU collisions) → A: option 1. The item stores its own "kode lama". The RM side of each `A10M-*` collision gets a new SKU and the old code `A10M-xxx`. `PB15-HS` stays two items unless the user pairs them in the old data first. An item without an old code holds no stock until the last slice. One old code finds both records of a pair (user). Applied: BR25, AC26, AC29, AC35, AB7, AB11, Open questions for ARC. Refinement from the code, for confirmation (A9): an FG item finds its RM record by the pair link, not by code equality, because 8 unpaired RM barcodes equal an FG code.
 - Q3 (40 RM rows in FG warehouses) → A: option 2, "Praktik nyata, boleh di mana saja". An RM item may hold stock in any warehouse. With Q1, any item type may sit in any warehouse. This replaces round 1, Q3 ("FG bought in FG, RM, QC"). The integer quantity of FG items stays (user). Applied: BR2, BR12, BR13, BR14, BR15, BR27, BR32, BR33, AC2, AC14, AC16, AC17, AC27, AC36, the table "Effect of any item in any warehouse". The 40 rows become valid history, and the opname question (round 3, Q2) follows.
 - Q4 (writers) → A: option 1. Every core writer (adjust, transfer, opname, reject, carry) accepts items and writes through the item layer. The old screens and old keys stay live and write the same rows with old ids. New documents hold the item. Old documents keep old ids. S0.2 for the core files plus the four missed files is the first task (user). Applied: BR30, BR31, AC28, AC37, AC38, Recommendation, ARC list.
 - Q5 (screens) → A: option 2. Two screens, one for FG items and one for RM items, each with the tabs "Daftar" and "Ringkasan". The lists are paged (ADR 0013 window). The menu entries sit in the group "Gudang" beside the old entries. The old names return in the last slice (user). Applied: BR33, AC36, C7.
 
-ASSUMPTION rows (defaults that apply until the user answers; the start bundle shows them). Round 3, Q4 asks the user to confirm A2–A10 in one answer.
 
-- ASSUMPTION A1 (absorbed): a transfer of an FG item between an RM Warehouse and an FG Warehouse is allowed. Round 2, Q3 decided it: BR12, BR27.
-- ASSUMPTION A2: the stock condition document list (`inventory/stock-condition`) moves with FG reject, because it lists the reject documents. It is a core stock screen.
-- ASSUMPTION A3: the permission keys of item stock are `warehouse:item-stock:fg:{read,write,reject,reverse-reject}` and `warehouse:item-stock:rm:{read,write}`, with levels view, manage, full, full, view, manage. Reject exists for FG items only. A data migration grants each role the new key at the same action as its old key.
-- ASSUMPTION A4: an item with no old code holds no stock until the last slice. A new good needs its old FG or RM record and its old code first. It follows from round 1, Q1 and round 2, Q2, and the FK on `fg_stocks.fg_id` and `rm_stocks.rm_id`. Applied: BR25, AC29.
-- ASSUMPTION A5: BR19 (an item with stock history is never deleted permanently) follows the FG precedent and the Odoo practice.
-- ASSUMPTION A6: the Warehouse type stays and keeps its other jobs (outlet supply, the QC Warehouse rule, list filters). It no longer limits which items a Warehouse holds. Applied: BR32.
-- ASSUMPTION A7: the routes are `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`. The menu entries are "Stok FG Item" and "Stok RM Item" in the group "Gudang". The old names ("Stok FG", "Stok RM") return in the last slice. The Detail Gudang stock tab shows items of both types in this slice.
-- ASSUMPTION A8: the old FG and RM screens keep their type checks (BR30). The item layer is open (BR27). So a row can exist that the old screens cannot create. Applied: AC37.
-- ASSUMPTION A9: the map rules of BR25: an FG item finds its RM record by the pair link; an old record maps to at most one item; the old code of an item cannot change once the item has stock history.
-- ASSUMPTION A10: the volume of production equals the development scale until the read-only production recount runs before the release (slices-todo S1). Transfer, opname, and condition documents may exist in production, so the old-id path of BR31 stays.
+Round 3 (answers of the user, 2026-11-30):
 
-## Round 3 questions (waiting for the user)
+- Q1 (write target of a pair) → A: option 1. The posting target follows the Warehouse type. An FG-type Warehouse uses the FG record. Any other Warehouse uses the RM record. HOLD always uses the RM record. An OUT is limited to the balance of that one record. `KTB-OTB` OUT 200,000 at `gfg-sby` in 2026-08 is refused with `STOCK_INSUFFICIENT` because the FG record holds 84,465 (user). Applied: BR29, AC31, AC32 (the item total 250,205 is shown but one posting cannot use it; the message that names the limiting balance), AB12, Recommendation.
+- Q2 (opname list) → A: option 1. An opname lists the items of the Warehouse type, plus any other item with a nonzero balance there. The physical surplus of a zero-balance item is recorded by an adjust IN (user). Applied: BR13, AC34, AC40, the effect table.
+- Q3 (mixed transfer) → A: option 2, not the recommended option. One item type per transfer document stays (transfer README BR1). A truck with FG and RM items needs two documents (user). Applied: BR12, AC33, the effect table (two transfer rows), the transfer notes in Data. The Warehouse type no longer has to match the document type: the user's round 2 answers replace transfer README BR3 and the check in `transfer.shared.ts:248-252`. No other doc or code states a different rule for the new case. `StockTransfer.entity_type` stays, so the exactly-one-of CHECK is the only transfer CHECK that changes (ARC).
+- Q4 (confirmation) → A: "Terima semua". A2–A10 are accepted as answers. No ASSUMPTION row of round 2 is left (user). Applied: the statuses of BR15, BR19, BR25, BR32, BR33, the actor table, C2, C10, C12. A10 closes C10 as an accepted answer; the recount script is an open item for ARC and the plan.
 
-**Q1 — Target tulis pasangan: Saat item punya dua record lama, record mana yang dipakai posting baru di sebuah gudang, dan bagaimana OUT yang melebihi saldo record itu?**
-Kenapa penting: pembacaan menjumlahkan kedua record (BR28), tetapi satu posting hanya menulis satu baris. Tanpa aturan, OUT di lokasi yang punya dua record bisa ditolak padahal jumlah item cukup, atau menulis ke record yang salah. Hari ini 8 pasangan tumpang di satu lokasi dan bulan (semua di `gfg-sby`, 2026-08 atau 2026-09); bulan 2026-11 tidak ada tumpang. `fg_stocks` melarang HOLD, jadi HOLD tidak bisa ke record FG.
-1. Record menurut jenis gudang; OUT dibatasi saldo record itu (rekomendasi) — di gudang bertipe FG pakai record FG, di gudang lain (RM, QC, dua tipe) pakai record RM, HOLD selalu record RM. OUT 200,000 di `gfg-sby` 2026-08 untuk `KTB-OTB` (FG 84,465 + RM 165,740 = 250,205) ditolak `STOCK_INSUFFICIENT`, dan pesan menyebut saldo record. Aturan sederhana, satu record per posting, kunci urut tetap. Kasus tumpang hanya di histori. [`lib/warehouse-destination.ts:10-13` (gudang dua tipe dianggap RM); CHECK `fg_stocks_condition_check`; sama dengan `postStockEntries` yang menolak saldo di bawah 0, `stock-ledger.ts:140-146`] [Kemungkinan Besar]
-2. Record menurut jenis gudang; OUT berlebih mengambil dari record lain — OUT 200,000 di contoh itu mengambil FG 84,465 dan RM 115,535 (sisa RM 50,205), dua baris movement dalam satu posting. Cocok dengan angka jumlah di layar. Posting menyentuh dua record dan dua kunci. [BR28; `stock-ledger.ts:270-332`]
-3. Selalu record FG untuk pasangan, kecuali HOLD yang ke record RM — satu aturan tanpa melihat gudang. OUT di gudang RM atas stok yang hanya ada di record RM (mis. `GS15-B` RM 78 di `grm-prd`) ditolak karena saldo FG di lokasi itu 0, padahal stok item ada. 747 RM `GS15-B` tidak bisa dikeluarkan lewat item. [Data: `GS15-B` RM 747 di `grm-kdn` dan `grm-prd`] [Menebak]
+Accepted answers of round 3, Q4 (formerly ASSUMPTION A2–A10; A1 was absorbed by BR12 and BR27):
 
-**Q2 — Cakupan opname: Item mana yang didaftar opname sebuah gudang, sekarang bahwa item mana pun boleh di gudang mana pun?**
-Kenapa penting: snapshot opname hari ini mendaftar semua FG hidup bila gudang bertipe FG dan semua RM hidup bila bertipe RM (`count.service.ts:47`, `:61`). Jika item mana pun boleh di mana saja, 40 baris RM di `gfg-sby` tidak pernah terhitung lagi, dan daftar hitung bisa jadi 825 item. Data 2026-11: item dengan saldo tak-nol per gudang 141 sampai 185 FG di gudang FG dan 212 sampai 285 RM di gudang RM; item hidup 374 FG dan 451 RM.
-1. Item bertipe gudang ditambah item lain yang bersaldo tak-nol di sana (rekomendasi) — daftar hari ini tetap, ditambah otomatis tiap item lain yang punya saldo GOOD tak-nol di gudang itu. Item di luar tipe dengan saldo nol tidak muncul; kelebihan fisiknya dicatat dengan adjust IN. Tidak ada daftar 825 baris. `AC34`. [`count.service.ts:44-71`; data 2026-11]
-2. Semua item hidup, FG dan RM, di setiap gudang — satu aturan, tanpa pengecualian. Lembar hitung `gfg-bali` naik dari 374 ke 825 baris dengan 451 RM bersaldo 0, dan gudang RM dari 451 ke 825. Staf menghitung baris nol. [Data: 374 FG, 451 RM hidup]
-3. Staf memilih jenis item di "Mulai hitung" — satu pilihan "FG", "RM", atau "Keduanya" per opname, bawaan dari tipe gudang. Item di luar pilihan tidak terhitung dan saldonya tidak berubah. Perlu satu setelan baru di dokumen opname. [Menebak]
+- A2: the stock condition document list (`inventory/stock-condition`) moves with FG reject, because it lists the reject documents. It is a core stock screen.
+- A3: the permission keys of item stock are `warehouse:item-stock:fg:{read,write,reject,reverse-reject}` and `warehouse:item-stock:rm:{read,write}`, with levels view, manage, full, full, view, manage. Reject exists for FG items only. A data migration grants each role the new key at the same action as its old key.
+- A4: an item with no old code holds no stock until the last slice. A new good needs its old FG or RM record and its old code first (BR25, AC29).
+- A5: an item with stock history is never deleted permanently (BR19).
+- A6: the Warehouse type stays and keeps its other jobs (outlet supply, the QC Warehouse rule, list filters). It no longer limits which items a Warehouse holds (BR32).
+- A7: the routes are `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`. The menu entries are "Stok FG Item" and "Stok RM Item" in the group "Gudang". The old names return in the last slice. The Detail Gudang stock tab shows items of both types in this slice.
+- A8: the old FG and RM screens keep their type checks (BR30). The item layer is open (BR27). So a row can exist that the old screens cannot create (AC37).
+- A9: an FG item finds its RM record by the pair link, not by code equality. An old record maps to at most one item. The old code of an item cannot change once the item has stock history (BR25, AB11).
+- A10: production volume equals the development scale until the read-only production recount script runs before the release (slices-todo S1). Transfer, opname, and condition documents may exist in production, so the old-id path of BR31 stays.
 
-**Q3 — Campuran di transfer: Bolehkah satu dokumen transfer berisi item FG dan item RM sekaligus?**
-Kenapa penting: aturan hari ini "satu transfer = satu tipe entity" (`StockTransfer.entity_type`, `schema.prisma:1561`) berasal dari jawaban awal dan asumsi A1 di dokumen transfer, bukan dari angka atau aturan data. Dengan item, baris transfer memegang item, dan cek tipe gudang sudah hilang (BR12). Ini mengubah satu dokumen untuk satu truk, satu daftar kemas, satu persetujuan.
-1. Boleh campur (rekomendasi) — dokumen baru boleh berisi baris item FG dan RM. `entity_type` tidak dipakai lagi pada dokumen baru, dan dokumen lama tetap. Satu daftar kemas per pengiriman. `AC33`. [transfer README BR1: `user (first answer); ASSUMPTION A1`; jawaban ronde 2 Q1 dan Q3]
-2. Satu tipe per dokumen tetap — staf membuat dua transfer untuk kiriman campuran. Tidak ada perubahan pada alur persetujuan dan cetak. Dua dokumen untuk satu truk. [transfer README BR1]
-3. Campur hanya untuk item FG yang punya "Rencanakan Pembelian" dengan item RM — pengecualian sempit untuk pasangan yang dikirim bersama bahan. Aturan lebih rumit untuk diuji dan dijelaskan. [Menebak]
+ASSUMPTION row (new in this step; it follows from round 3, Q1 and Q2; the Ready stop shows it):
 
-**Q4 — Konfirmasi asumsi: Apakah default A2–A10 (daftar di bawah) berlaku?**
-Kenapa penting: sembilan default ini mengisi celah yang tidak ada jawaban user. Tanpa konfirmasi, mulai bundel (start bundle) menampilkannya sebagai ASSUMPTION. Ringkasan:
-A2 daftar dokumen kondisi stok ikut reject; A3 enam key baru (`warehouse:item-stock:fg:{read,write,reject,reverse-reject}`, `warehouse:item-stock:rm:{read,write}`), hibah dari key lama lewat migrasi data, reject hanya item FG; A4 item tanpa kode lama tidak punya stok sampai slice terakhir; A5 item dengan histori stok tidak dihapus permanen; A6 tipe gudang tetap dipakai untuk pasokan outlet, aturan Gudang QC, dan filter daftar, tetapi tidak membatasi item; A7 rute `/warehouse/item-stock/fg` dan `/rm`, menu "Stok FG Item" dan "Stok RM Item" di grup "Gudang", tab stok Detail Gudang beralih ke item (nama lama kembali di slice terakhir); A8 layar lama tetap memakai cek tipe gudangnya, lapisan item terbuka; A9 aturan peta (record RM dicari lewat tautan pasangan, satu record lama untuk satu item, kode lama tidak berubah setelah ada histori stok); A10 volume produksi dianggap sama dengan dev sampai skrip hitung ulang produksi dijalankan sebelum rilis, dan dokumen transfer/opname produksi mungkin ada.
-1. Terima semua A2–A10 (rekomendasi) — semuanya mengikuti jawaban Anda atau preseden kode (A3 pola BR15 item README, A5 pola `fg.service.ts:741-753`, A9 dari 8 barcode RM yang sama dengan kode FG). Setelah ini Ready bisa dijalankan bila Q1–Q3 terjawab. [jawaban ronde 1 dan 2; item README BR15]
-2. Terima semua kecuali yang Anda sebut — tulis nomor asumsi yang diubah dan isinya; saya terapkan di BR dan AC terkait. [-]
-3. Bahas satu per satu di ronde 4 — Ready tertunda satu ronde lagi. [-]
+- ASSUMPTION A11: the opname balance of an item with two old records is the balance of the record that BR29 picks at that Warehouse, not the sum of both records. Reason: the posting of the opname difference is limited to that record (BR29). With the sum, the opname of `gfg-sby` for 2026-12 would show `KTB-OTB` at 11,800 (FG, 2026-11) + 165,740 (RM, a stale row of 2026-08) = 177,540. A count of 11,800 would then post OUT 165,740 on the FG record and be refused, and no screen could post the RM record at an FG-type Warehouse. The snapshot reads the latest row at or before the count month per record (`count.service.ts:52-56`, `:66-70`). Default: the record of BR29. Applied: BR13, AC40.
+
+## Definition of Ready check
+
+`feature-discovery/references/coverage.md` §4, checked on 2026-11-30 after round 3.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | `Problem and impact` names the problem, the actors, the outcome, and the success signal | Pass | Problem and impact: problem, who has it, outcome, success signal, non-goals, affected modules |
+| 2 | Every coverage category is `Clear` or `N/A` (or "cukup" with `ASSUMPTION` rows) | Pass | Coverage: 13 Clear, 0 Partial, 0 Missing, 0 N/A. C10 is Clear by accepted answer A10 |
+| 3 | Every `BRn` has at least one `ACn` and passes §2 | Pass, with a note | BR1 AC1; BR2 AC2; BR3 AC3; BR4 AC4; BR5 AC5, AC6; BR6 AC7; BR7 AC8; BR8 AC9; BR9 AC10; BR10 AC11; BR11 AC12, AC13; BR12 AC14, AC33; BR13 AC15, AC34, AC40; BR14 AC16; BR15 AC17; BR16 AC18; BR17 AC19; BR18 AC20; BR19 AC21; BR20 AC22; BR21 AC22, AC28; BR22 AC23; BR23 AC24; BR24 AC25; BR25 AC26, AC29, AC35; BR26 AC18, AC19; BR27 AC14, AC16, AC27; BR28 AC30, AC32; BR29 AC31, AC32; BR30 AC28, AC37; BR31 AC38; BR32 AC39; BR33 AC36. Note on §2 "singular": BR13, BR25, and BR29 hold more than one sentence; each sentence has its own example. `feature-design` may split the rows |
+| 4 | Every question is answered or is an `ASSUMPTION` row | Pass | Round 1 Q1–Q5, round 2 Q1–Q5, round 3 Q1–Q4 answered. One ASSUMPTION row: A11 |
+| 5 | Each `Practice:` default has a source, or the question said `[Guessing]` | Pass, with a note | Every `Practice:` line has a URL. The sources were read as search result summaries, not in full. The one line without a source (month rows) is marked [Guessing] and is not a default of a question |
+| 6 | Stock, money, or posted documents → the `Abuse cases` rows exist | Pass | AB1–AB12, with AB4 (cross-scope read) and the 429 case in AC41 |
+| 7 | No rule assumes an organization boundary or isolation between deployments (S09) | Pass | No BR names an organization or tenant; the module follows ADR 0008 Warehouse scope only |
+| 8 | The feature fits the tier; if not, the split or higher tier is proposed now | Pass, with a proposal | Tier Full. The 33 rules are many; the split S7-0, S7a, S7b, S7c is in "Tier and slices" |
+
+Result: the Definition of Ready holds. The user decides the split and the ASSUMPTION A11 at the Ready stop.
 
 ## Ready
 
-Not Ready. After round 3 the Definition of Ready holds if Q1–Q4 are answered, A2–A10 become confirmed or ASSUMPTION rows, and C2, C4, C5, C8, C11, C12, C13 are set to Clear (C10 stays Partial under A10, which the "cukup" rule allows as an ASSUMPTION row).
+Not signed. The `Ready:` line is written only after the user answers the Ready stop (`feature-discovery` step 7). The message of the stop:
 
-## Open questions
+```text
+Ready untuk masuk design? Ringkasan: stok item lewat satu lapisan item di atas tabel FG dan RM lama, 33 rules, 41 examples, 1 ASSUMPTION.
+ya / ubah <apa>
+```
 
-- Round 3 Q1 write target for a pair item — owner: user, blocks: BR29, AC31, AC32, AB12, C4, C5, C8.
-- Round 3 Q2 opname item list — owner: user, blocks: BR13, AC34, C4.
-- Round 3 Q3 mixed transfer — owner: user, blocks: BR12, AC33, C4.
-- Round 3 Q4 confirmation of A2–A10 — owner: user, blocks: C2, C11, C12.
-- Production counts (stock rows, movements, pairs with stock, RM in FG Warehouses, outlet stock rows, transfer and opname documents) — owner: user, blocks: C10. Covered by A10 until the recount runs.
+With the message, the stop also asks whether to split the work (S7-0, S7a, S7b, S7c, table in "Tier and slices") and whether A11 stands.
+
+## Open items
+
+- Read-only production recount script (slices-todo S1): stock rows, movements, pairs with stock, RM rows in FG-type Warehouses, outlet stock rows, transfer, opname, and condition documents. Owner: ARC and the plan. A10 covers the gap until it runs.
+- The 40 stale RM rows at FG-type Warehouses. The 32 RM-only rows join the first opname of `gfg-sby` or `gfg-bdg` (BR13, Q2) and are counted. The 8 rows of pairs stay as history: no screen posts them (the item layer uses the FG record at an FG-type Warehouse, and the old RM adjust refuses an FG-type Warehouse). They show only in the sum of 2026-07 to 2026-09. Decide in the plan whether the recount script lists them for a one-time cleanup.
 
 ## Open questions for ARC
 
@@ -490,17 +515,20 @@ Not Ready. After round 3 the Definition of Ready holds if Q1–Q4 are answered, 
 - D11: `entity_id` in `stock_movements`, `stock_condition_documents`, and `stock_opname_items` has no FK (`schema.prisma:1437-1522`, `:3719-3739`). For the transition, keep the old ids and map by the item map. The end shape is for the last slice. New condition documents and opname lines hold the item (BR31): decide the column.
 - Where the item layer lives. `lib/` never imports `src/modules/`, and a feature never imports another feature service (A08, `docs/conventions/discovery.md` §4). Transfer and opname call the layer, so it cannot sit inside `warehouse/item-stock`. Options: a function set in `lib/` that takes `tx`, or a `warehouse/internal` shared file as `transfer.shared.ts` does.
 - The map storage (BR25): a field for the old code on `items`, unique per old record, immutable once the item has stock history (A9), and the pair link lookup for the RM record. Which migration adds it, and the item screens, import, export, and print that then change (S1, S2B).
-- The record rule of BR29 as code: the table per Warehouse type (`fg_stocks` at an FG-type Warehouse, `rm_stocks` elsewhere, HOLD always `rm_stocks`), and the lock order over two records of one item (L346; `stock-ledger.ts:55-67`, `TABLES` `:48-51`).
-- The sum read of BR28: a read over both records per location, condition, and month, in one query per page (D09). The same rule for the stock tab, the screens, the transfer picker, and the opname snapshot.
+- The record rule of BR29 as code: the table per Warehouse type (`fg_stocks` at an FG-type Warehouse, `rm_stocks` elsewhere, HOLD always `rm_stocks`), a Warehouse with both types resolves to RM (`warehouse-destination.ts:10-13`), and the lock order over the two records of one item (L346; `stock-ledger.ts:55-67`, `TABLES` `:48-51`). An OUT never draws on the other record. AB12 tests two parallel postings.
+- The sum read of BR28: a read over both records per location, condition, and month, in one query per page (D09). The same read for the stock tab, the screens, and the transfer picker. The opname snapshot reads one record (A11).
+- The opname list of BR13: the Warehouse type items plus every other item with a nonzero latest balance at that Warehouse, in one statement per type (D09, `count.service.ts:44-71`).
 - The integer rule of BR3 against the RM record: `rm_stocks.qty` is `Decimal(18,2)`, and an old RM screen can write decimals to the RM record of a pair (BR30). The layer shows the stored value. Decide whether the old RM screen must refuse decimals for a pair.
 - Row structure: one row per item, location, condition, and month (BR1, BR7), or a running balance per ledger entry. The exact-month rule is a business rule; the structure is not. For the last slice.
 - FK from the stock rows to `items` at the last slice: `Restrict`, not `Cascade` (BR19). Today both stock tables cascade (`schema.prisma:1405`, `:1427`).
-- New documents hold the item (BR31): `stock_transfer_items` needs an item column, and the exactly-one-of CHECK changes (`schema.prisma:1597-1627`). `StockTransfer.entity_type` follows round 3, Q3. Old documents keep old ids and stay readable.
+- New documents hold the item (BR31): `stock_transfer_items` needs an item column, and the exactly-one-of CHECK changes (`schema.prisma:1597-1627`). `StockTransfer.entity_type` stays (round 3, Q3), so the document type and the line item type must agree. Old documents keep old ids and stay readable.
 - Note for S4: QC incoming and handover still read the Warehouse type for the destination kind and the QC rule (`warehouse-destination.ts:10-13`, `incoming.service.ts:419-422`, `handover.service.ts:274-281`). S4 decides how they use the type once any item may sit anywhere.
 - `MovementEntityType` (FG, RM) and the movement rows: the movement of an item write keeps the old record id and type (storage stays).
 - Route segment `item-stock` is a new static sibling of `/warehouse/$slug`; add it to the active-menu exclusion (`sidebar.config.ts:681-683`) and check the warehouse slug rule.
 - The retention job of `items` (D11 in the item README) must skip an item with stock history (BR19).
 - The carry job passes (`PASSES`, `carry.service.ts:17-18`) for items, and the system "Dalam Perjalanan" rows.
-- The old screens (BR30) list stock by the location filters of their own type checks (`rm/stock/stock.service.ts:243`); they may not offer an FG-type Warehouse as a location for RM rows. Decide whether the old location filters change (A8 says no).
+- The old screens (BR30) list stock by the location filters of their own type checks (`rm/stock/stock.service.ts:243`); they may not offer an FG-type Warehouse as a location for RM rows. A8 says the old screens do not change.
+- The refusal message of BR29 and the adjust dialog show the balance of the posting record (AC32). The Indonesian text is a proposal for `ui.md`.
 - Test fixtures: 85 API test files create stock rows by `fg_id` or `rm_id`; they stay valid under the layer.
 - Permission keys (A3): add the six keys to `permissions.ts`, `permission-levels.ts`, and `permission-dependencies.ts`, and write the grant migration (L243).
+- The recount script and the stale RM rows (Open items).
