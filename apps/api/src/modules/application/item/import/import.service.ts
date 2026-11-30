@@ -16,6 +16,8 @@ import {
 } from "./import-status.shared.js";
 import {
     ITEM_CSV_COLUMNS,
+    ITEM_CSV_IGNORED_COLUMNS,
+    ITEM_CSV_REQUIRED_COLUMNS,
     ITEM_IMPORT_MAX_BYTES,
     ITEM_IMPORT_MAX_ROWS,
     ItemImportFgRowSchema,
@@ -32,12 +34,6 @@ import { enqueueItemImport } from "./queue/item-import.queue.js";
 
 // Preview in the API process, execute and status around the BullMQ job (flow.md → Import).
 // Controllers own the activity log (A04).
-
-// SKU, NAME, CATEGORY, and UNIT, plus the columns that have no default (FG: SIZE and GENDER).
-const REQUIRED_COLUMNS: Record<ItemTypeValue, readonly string[]> = {
-    FG: ["SKU", "NAME", "CATEGORY", "UNIT", "SIZE", "GENDER"],
-    RM: ["SKU", "NAME", "CATEGORY", "UNIT"],
-};
 
 const previewExpired = () => new NotFoundError("Sesi import tidak ditemukan atau sudah kedaluwarsa", "NOT_FOUND");
 
@@ -56,14 +52,15 @@ const HEADER_SHOWN_MAX = 100;
 const shownHeader = (header: string): string => (header.length > HEADER_SHOWN_MAX ? `${header.slice(0, HEADER_SHOWN_MAX)}...` : header);
 
 const checkHeaders = (type: ItemTypeValue, headers: string[]): void => {
-    const allowed: readonly string[] = ITEM_CSV_COLUMNS[type];
+    // BR7: an old file may hold an ignored header; the import accepts it and never reads its cells.
+    const allowed: readonly string[] = [...ITEM_CSV_COLUMNS[type], ...ITEM_CSV_IGNORED_COLUMNS];
     const seen = new Set<string>();
     for (const header of headers) {
         if (!allowed.includes(header)) throw new BadRequestError(`Header '${shownHeader(header)}' tidak dikenal untuk item ${type}`);
         if (seen.has(header)) throw new BadRequestError(`Header '${shownHeader(header)}' duplikat`);
         seen.add(header);
     }
-    for (const required of REQUIRED_COLUMNS[type]) {
+    for (const required of ITEM_CSV_REQUIRED_COLUMNS[type]) {
         if (!seen.has(required)) throw new BadRequestError(`Header wajib '${required}' tidak ditemukan`);
     }
 };
@@ -109,7 +106,7 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
         return {
             record: {
                 sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
-                description: data.DESCRIPTION ?? null, size: data.SIZE, gender: data.GENDER, min_stock: null, is_others: othersOf(cells, data.OTHERS),
+                size: data.SIZE, gender: data.GENDER, min_stock: null, is_others: othersOf(cells, data.OTHERS),
                 plan_purchase: data["PLAN PURCHASE"] ?? null, purchase: purchaseOf(data),
             },
         };
@@ -120,7 +117,7 @@ const parseRow = (type: ItemTypeValue, cells: Record<string, string>): ParsedRow
     return {
         record: {
             sku: data.SKU, name: data.NAME, category: data.CATEGORY, unit: data.UNIT, status: data.STATUS,
-            description: data.DESCRIPTION ?? null, size: null, gender: null, min_stock: data["MIN STOCK"], is_others: othersOf(cells, data.OTHERS),
+            size: null, gender: null, min_stock: data["MIN STOCK"], is_others: othersOf(cells, data.OTHERS),
             purchase: purchaseOf(data),
         },
     };
@@ -166,7 +163,10 @@ export const preview = async (
     // An absent optional column is a blank cell: the row schema gives it its default.
     const parsed = dataRows.map(({ cells: values, row }) => {
         const byHeader: Record<string, string> = Object.fromEntries(ITEM_CSV_COLUMNS[type].map((column) => [column, ""]));
-        headers.forEach((header, index) => { byHeader[header] = values[index] ?? ""; });
+        // AB6: an ignored column is dropped before the row schema, so its cell is never read.
+        headers.forEach((header, index) => {
+            if (!(ITEM_CSV_IGNORED_COLUMNS as readonly string[]).includes(header)) byHeader[header] = values[index] ?? "";
+        });
         return { row, sku: byHeader.SKU!.trim(), supplier_code: supplierCellOf(byHeader), parsed: parseRow(type, byHeader) };
     });
 

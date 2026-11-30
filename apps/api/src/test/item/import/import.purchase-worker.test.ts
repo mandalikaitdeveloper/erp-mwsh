@@ -126,7 +126,6 @@ const record = (sku: string, extra: Partial<ItemImportRecord> = {}): ItemImportR
     category: `${PREFIX}Botol`,
     unit: UNIT,
     status: "ACTIVE",
-    description: null,
     size: null,
     gender: null,
     min_stock: 5,

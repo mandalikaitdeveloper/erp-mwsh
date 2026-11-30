@@ -23,7 +23,6 @@ export const ItemImportRecordSchema = z.object({
     category: z.string(),
     unit: z.string(),
     status: z.enum(ITEM_STATUS),
-    description: z.string().nullable(),
     size: z.number().int().nullable(),
     gender: z.enum(GENDER).nullable(),
     min_stock: z.number().nullable(),

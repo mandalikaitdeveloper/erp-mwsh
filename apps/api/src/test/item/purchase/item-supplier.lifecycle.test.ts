@@ -150,7 +150,7 @@ describe("FG item export with supplier rows (AC28 S2B, BR16)", () => {
         const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await exported.arrayBuffer());
         const lines = text.replace(/^\uFEFF/, "").split("\r\n");
         expect(lines[0]!.split(",")).toEqual([...ITEM_CSV_COLUMNS.FG]);
-        expect(lines[1]!.split(",").slice(9)).toEqual([
+        expect(lines[1]!.split(",").slice(8)).toEqual([
             "TRUE",
             `${PREFIX}SUP-1`,
             `${PREFIX}PT Kaca Jaya`,

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { logActivity } from "../../../../../lib/activity-logger.js";
-import { sendSuccess } from "../../../../../lib/api.response.js";
+import { csvResponse, sendSuccess } from "../../../../../lib/api.response.js";
 import { PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
 import { GetUploadedFile } from "../../../../../lib/get.file.js";
 import { getValidated } from "../../../../../lib/validator.js";
@@ -11,6 +11,7 @@ import {
     ITEM_ISSUANCE_IMPORT_MAX_BYTES,
     RequestPreviewItemIssuanceImportSchema,
     type ParamItemIssuanceImportDTO,
+    type QueryItemIssuanceImportTemplateDTO,
     type RequestExecuteItemIssuanceImportDTO,
 } from "./import.schema.js";
 
@@ -52,4 +53,13 @@ export const executeHandler = (type: ItemTypeValue) => async (c: Context) => {
 export const getStatusHandler = (type: ItemTypeValue) => async (c: Context) => {
     const { import_id } = getValidated<ParamItemIssuanceImportDTO>(c, "param");
     return sendSuccess(c, await importService.getStatus(type, import_id, actorOf(c)), 200);
+};
+
+const TEMPLATE_FILE_MODE = { single: "satu-channel", multi: "semua-channel" } as const;
+
+// BR13: a read, so no activity log (A04).
+export const templateHandler = (type: ItemTypeValue) => async (c: Context) => {
+    const { mode } = getValidated<QueryItemIssuanceImportTemplateDTO>(c, "query");
+    const file = await importService.buildImportTemplate(type, mode);
+    return csvResponse(file, `template-import-issuance-${type.toLowerCase()}-${TEMPLATE_FILE_MODE[mode]}.csv`);
 };
