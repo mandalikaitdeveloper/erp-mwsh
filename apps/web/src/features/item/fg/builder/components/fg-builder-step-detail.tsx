@@ -6,10 +6,10 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { ITEM_GENDER_OPTIONS, ITEM_STATUS_OPTIONS } from "@/features/item/components/item-labels";
 import { SIZE_NOT_FOUND_MESSAGE } from "@/features/item/item-messages";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
-import type { FgBuilderFormValues } from "../builder.schema";
+import { isFgSizeText, type FgBuilderFormValues } from "../builder.schema";
 
-// BR9: a new size is a whole number above 0. The same rule as the schema of builder.schema.ts (sizeText).
-const isNewSize = (text: string) => /^\d+$/.test(text.trim()) && Number(text.trim()) > 0;
+// BR9: the combobox passes the raw typed text; the schema trims it first, so the rule trims too.
+const canCreateSize = (text: string) => isFgSizeText(text.trim());
 
 interface FgBuilderStepDetailProps {
   control: Control<FgBuilderFormValues>;
@@ -29,7 +29,7 @@ export function FgBuilderStepDetail({ control }: FgBuilderStepDetailProps) {
         isLoading={sizes.isLoading}
         isError={sizes.isError}
         refetch={sizes.refetch}
-        canCreate={isNewSize}
+        canCreate={canCreateSize}
         emptyText={SIZE_NOT_FOUND_MESSAGE}
         required
       />
