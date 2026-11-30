@@ -14,7 +14,8 @@ import { readComponentDetail, type ComponentReadAccess } from "./recipe-componen
 import { resolvePeriod, type PeriodQuery } from "./recipe-history.shared.js";
 import { findRecipeComponents, type RecipeLookupQuery, type RecipeLookupResult } from "./recipe-lookup.shared.js";
 import { listRecipeItems, readRecipeDetail, type RecipeListQuery } from "./recipe-read.shared.js";
-import { readRecipeReport, serializeReportCsv, type RecipeReportRequest } from "./recipe-report.shared.js";
+import { serializeTableReportCsv } from "../../../../lib/table-report.js";
+import { readRecipeReport, type RecipeReportRequest } from "./recipe-report.shared.js";
 import { findRecipeLoop, recipeLoopError } from "./recipe-loop.shared.js";
 import {
     bumpItemVersion,
@@ -119,5 +120,5 @@ export async function reportProductionRecipe(request: RecipeReportRequest): Prom
 
 /** POST report/csv: the same rows as the print, as CSV bytes (BR15, AB2). */
 export async function reportProductionRecipeCsv(request: RecipeReportRequest): Promise<Buffer> {
-    return serializeReportCsv(await reportProductionRecipe(request));
+    return serializeTableReportCsv(await reportProductionRecipe(request));
 }

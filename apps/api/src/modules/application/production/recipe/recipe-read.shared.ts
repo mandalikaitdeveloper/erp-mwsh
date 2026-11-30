@@ -94,8 +94,11 @@ function toLine(row: LineWithComponent): ResponseProductionRecipeLineDTO {
 /** A `contains` pattern for ILIKE: the LIKE wildcards of the text match themselves (bound, D04). */
 export const containsPattern = (text: string): string => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
+// The filter fields of the list. The table report takes the same fields (recipe.report, BR15).
+export type RecipeListFilter = Partial<Pick<RecipeListQuery, "recipe_state" | "search" | "category_id" | "size" | "status">>;
+
 // The filter of the list, as SQL. Every value is bound; the sort key comes from a closed set (D04, D05).
-function listConditions(query: RecipeListQuery): Prisma.Sql[] {
+export function listConditions(query: RecipeListFilter): Prisma.Sql[] {
     const conditions: Prisma.Sql[] = [
         Prisma.sql`i.type = 'FG'`,
         Prisma.sql`i.deleted_at IS NULL`,
