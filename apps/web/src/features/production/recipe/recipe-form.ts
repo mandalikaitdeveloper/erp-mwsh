@@ -1,0 +1,58 @@
+import { z } from "zod";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import {
+    PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH,
+    PRODUCTION_RECIPE_MAX_LINES,
+    ProductionRecipeQuantitySchema,
+    RequestSaveProductionRecipeSchema,
+    type RequestSaveProductionRecipeDTO,
+} from "@erp/shared/production/recipe/recipe.schema";
+
+// The Indonesian UI writes a decimal comma; the wire takes a number with a dot (BR3).
+const QUANTITY_TEXT = /^\d+(?:[.,]\d+)?$/;
+
+export function parseRecipeQuantity(text: string): number {
+    return Number(text.trim().replace(",", "."));
+}
+
+const RecipeFormLineSchema = z.object({
+    component_item_id: z.guid("Bahan tidak valid"),
+    quantity: z.string().trim().superRefine((text, ctx) => {
+        if (!QUANTITY_TEXT.test(text)) {
+            ctx.addIssue({ code: "custom", message: "Kuantitas wajib berupa angka" });
+            return;
+        }
+        // The shared rule owns the limits (BR3); the form shows its message.
+        const parsed = ProductionRecipeQuantitySchema.safeParse(parseRecipeQuantity(text));
+        if (!parsed.success) ctx.addIssue({ code: "custom", message: parsed.error.issues[0]?.message ?? "Kuantitas tidak valid" });
+    }),
+    use_size_calc: z.boolean(),
+});
+
+// The version is not a field: the sheet passes the version it loaded to the converter (BR33).
+export const RecipeFormSchema = RequestSaveProductionRecipeSchema.omit({ version: true, items: true }).extend({
+    description: z.string().trim().max(PRODUCTION_RECIPE_DESCRIPTION_MAX_LENGTH, "Keterangan maksimal 500 karakter"),
+    items: z.array(RecipeFormLineSchema)
+        .min(1, "Resep minimal punya 1 bahan baku")
+        .max(PRODUCTION_RECIPE_MAX_LINES, `Resep maksimal ${PRODUCTION_RECIPE_MAX_LINES} bahan`),
+});
+export type RecipeFormValues = z.input<typeof RecipeFormSchema>;
+
+// Form text → wire body (numbers, null for a blank description). Call it after the form schema accepted the input.
+export function toRecipeSaveRequest(values: RecipeFormValues, version: number): RequestSaveProductionRecipeDTO {
+    const description = values.description.trim();
+    return {
+        version,
+        description: description === "" ? null : description,
+        items: values.items.map((line) => ({
+            component_item_id: line.component_item_id,
+            quantity: parseRecipeQuantity(line.quantity),
+            use_size_calc: line.use_size_calc,
+        })),
+    };
+}
+
+// BR33: a save with an old version answers 409 with the code STALE_VERSION and changes nothing.
+export function isStaleRecipeVersion(error: unknown): boolean {
+    return error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === "STALE_VERSION";
+}
