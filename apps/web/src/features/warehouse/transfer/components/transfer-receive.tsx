@@ -50,13 +50,13 @@ export function TransferReceive({ slug }: Props) {
   const fields = useFieldArray({ control: form.control, name: "items" });
 
   useEffect(() => {
-    if (!transfer) return;
-    form.reset({ expected_version: transfer.version, items: (transfer.items ?? []).map((item) => ({ line_id: item.id, qty: 0 })) });
-  }, [form, transfer?.slug, transfer?.version]);
+    if (!transfer || form.formState.isDirty) return;
+    form.reset({ expected_version: transfer.version, items: (transfer.items ?? []).map((item) => ({ line_id: item.id, qty: item.free_qty })) });
+  }, [form, form.formState.isDirty, transfer?.slug, transfer?.version]);
 
   const save = async (values: TransferReceiveFormValues) => {
     try {
-      const result = await receive.mutateAsync(toReceiveRequest(values));
+      const result = await receive.mutateAsync(toReceiveRequest({ ...values, items: values.items.filter((line) => line.qty > 0) }));
       await navigate({ to: "/warehouse/transfer/$slug", params: { slug: result.slug } });
     } catch (error) {
       const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
@@ -66,14 +66,17 @@ export function TransferReceive({ slug }: Props) {
 
   if (detail.isPending) return <div aria-label="Memuat penerimaan" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
   if (detail.isError || !transfer) return <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
+  const stale = form.formState.isDirty && form.getValues("expected_version") !== transfer.version;
   return <TransferFormPage
     backLink={<Link to="/warehouse/transfer/$slug" params={{ slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>}
     title={`Catat Penerimaan: ${transfer.document_number}`}
     description={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · Tanggal kirim: ${transfer.sent_at ? formatWib(transfer.sent_at) : "—"}`}
   >
+    {stale && <Alert><AlertDescription>Data transfer berubah. Kembali ke detail dan buka ulang penerimaan untuk memeriksa jumlah terbaru.</AlertDescription></Alert>}
     <Form methods={form} noValidate onSubmit={form.handleSubmit(save)}>
       <div className="flex flex-col gap-5">
       <TransferFormSection title="Barang">
+        <p className="text-sm text-muted-foreground">Jumlah awal adalah saran berdasarkan sisa. Periksa jumlah barang yang benar-benar diterima.</p>
         {form.formState.errors.items?.message && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items.message}</p>}
         <Table>
           <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead>Kondisi</TableHead><TableHead className="text-right">Dikirim</TableHead><TableHead className="text-right">Sudah Diterima</TableHead><TableHead className="text-right">Sisa</TableHead><TableHead className="w-44 text-right">Jumlah Diterima</TableHead></TableRow></TableHeader>
@@ -83,18 +86,18 @@ export function TransferReceive({ slug }: Props) {
               if (!item) return null;
               return <TableRow key={field.id}>
                 <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
-                <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
+                <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.sent_qty)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.received_qty)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.free_qty)}</TableCell>
-                <TableCell className="text-right"><InputForm control={form.control} name={`items.${index}.qty`} aria-label={`Jumlah diterima ${item.item.name}`} type="number" min="0" max={item.free_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" error={form.formState.errors.items?.[index]?.qty} /></TableCell>
+                <TableCell className="text-right"><InputForm disabled={item.free_qty === 0} control={form.control} name={`items.${index}.qty`} aria-label={`Jumlah diterima ${item.item.name}`} type="number" min="0" max={item.free_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" error={form.formState.errors.items?.[index]?.qty} /><p className="mt-1 text-xs text-muted-foreground">Selisih: {formatQuantity(Math.max(0, item.free_qty - (form.watch(`items.${index}.qty`) || 0)))}</p></TableCell>
               </TableRow>;
             })}
           </TableBody>
         </Table>
       </TransferFormSection>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferReceive}><Button type="submit" disabled={receive.isPending}>{receive.isPending ? "Menyimpan..." : "Simpan Penerimaan"}</Button></Can></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferReceive}><Button type="submit" disabled={receive.isPending || stale}>{receive.isPending ? "Menyimpan..." : "Simpan Penerimaan"}</Button></Can></div>
       </div>
     </Form>
   </TransferFormPage>;
