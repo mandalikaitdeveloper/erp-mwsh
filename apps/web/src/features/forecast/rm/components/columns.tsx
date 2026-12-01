@@ -11,6 +11,7 @@ import { ForecastModelSummary } from "../../components/forecast-model-summary";
 import { FormulaHint, RowActions, SkuCell } from "./column-cells";
 import { getPlanningColumns } from "./planning-columns";
 import { getSafetyRatioColumn } from "./safety-ratio-column";
+import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
 import {
   formatForecastPeriod,
   formatQty,
@@ -278,8 +279,8 @@ export function getForecastRmColumns({
                 Safety Stok
                 <FormulaHint
                   title="Safety Stock"
-                  formula="Safety Stock = Σ (Safety Stock FC FG × resep BOM)"
-                  description="Safety Stock FC dari Forecast FG periode M1; FG tanpa Safety Stock FC memberi 0. Metode Model sudah memuat Safety Stock FC di Forecast M1, jadi tidak ditambahkan lagi di sini. Safety Stock Toko dan Gudang masuk lewat Forecast M1, bukan di sini. Anggota grup anchor memakai % safety grup."
+                  formula="Kontribusi resep = Σ (safety FG × resep BOM)"
+                  description={RM_SAFETY_HINT_DESCRIPTION}
                 />
               </span>
             ),

@@ -1,5 +1,6 @@
 import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
 import { AlertCircle, CheckCircle2, Database, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -9,7 +10,7 @@ import { bomSafetySummary } from "../../bom-safety-text";
 
 function FormulaHint({ label, children }: { label: string; children: string }) {
   return <Tooltip>
-    <TooltipTrigger asChild><button type="button" aria-label={`Rumus ${label}`} className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Info className="size-3.5" aria-hidden /></button></TooltipTrigger>
+    <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label={`Rumus ${label}`} className="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-transparent hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"><Info className="size-3.5" aria-hidden /></Button></TooltipTrigger>
     <TooltipContent variant="light" className="p-3">{children}</TooltipContent>
   </Tooltip>;
 }
@@ -34,7 +35,7 @@ export function MaterialSummary({ data }: { data: ResponseRecipeMaterialDTO }) {
         </div>
         <dl className="grid grid-cols-2 gap-3">
           <div className="min-w-0 rounded-md border border-border bg-card p-3">
-            <dt className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">{data.complete ? "Total kebutuhan" : "Kebutuhan diketahui"}<FormulaHint label="total kebutuhan">{`Jumlah kebutuhan material seluruh produk selama horizon Forecast + Safety Stock (${bomSafetySummary(data.safety_source, data.safety_window_months)}), dalam satuan material.`}</FormulaHint></dt>
+            <dt className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">{data.complete ? "Total kebutuhan" : "Kebutuhan diketahui"}<FormulaHint label="total kebutuhan">{bomSafetySummary(data.safety_source, data.safety_window_months)}</FormulaHint></dt>
             <dd className="break-words text-xl font-bold tabular-nums text-foreground sm:text-2xl">{bomQuantity.format(data.total_requirement)}</dd>
           </div>
           <div className="min-w-0 rounded-md border border-border bg-card p-3">

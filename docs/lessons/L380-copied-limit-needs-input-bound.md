@@ -1,4 +1,4 @@
-# L371 — Check a copied limit against this module's input bound
+# L380 — Check a copied limit against this module's input bound
 
 Date: 2026-11-30 · Area: process · Source: review · Status: active
 Keywords: timeout, limit, copy, neighbor, transaction, design

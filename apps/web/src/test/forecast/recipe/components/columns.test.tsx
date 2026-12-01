@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { recipeColumns } from "@/features/forecast/recipe/components/table/columns";
+import { recipeBomColumns } from "@/features/forecast/recipe/components/recipe-bom-columns";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 function TestTable({ data }: { data: ResponseFGRecipeDTO[] }) {
@@ -49,5 +51,31 @@ describe("recipeColumns", () => {
     it("renders item count badge when item_count > 0", () => {
         render(<TestTable data={[{ ...BASE, item_count: 3 }]} />);
         expect(screen.getByText("3 Baris Bahan")).toBeDefined();
+    });
+});
+
+describe("AC13 T4: recipeBomColumns safety caption", () => {
+    function renderSafetyCell(calculation: NonNullable<ResponseFGRecipeDTO["calculation"]>) {
+        const column = recipeBomColumns({ start_month: 11, start_year: 2026, horizon: 4 }).find((item) => item.id === "bom-safety-stock");
+        const cell = column?.cell as ((context: never) => ReactNode) | undefined;
+        render(<div>{cell?.({ row: { original: { ...BASE, calculation } } } as never)}</div>);
+    }
+    const month = { month: 11, year: 2026, amount: { available: true as const, value: 220 } };
+    const calculation = {
+        period: { start_month: 11, start_year: 2026, horizon: 4 }, eligible: true,
+        history: [month, month, month, month], forecast: [month],
+        safety_stock: { available: true as const, value: 80 }, ingredients: [],
+    };
+
+    it("wraps the FORECAST caption and states the Model case and FG Others", () => {
+        renderSafetyCell({ ...calculation, safety_source: "FORECAST" });
+        const caption = screen.getByText("= Safety Stock FC, atau bagian safety M1 bila FG Model di bulan pertama run. FG Others 0");
+        expect(caption.className).toContain("whitespace-normal");
+        expect(caption.className).not.toContain("whitespace-nowrap");
+        expect(screen.queryByText("= Safety Stock FC (Forecast FG)")).toBeNull();
+    });
+    it("keeps the AVG_SALES caption", () => {
+        renderSafetyCell({ ...calculation, safety_source: "AVG_SALES", safety_window_months: 4 });
+        expect(screen.getByText("= rata-rata Sales 4 bln × %Safety FG")).toBeTruthy();
     });
 });

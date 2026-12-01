@@ -1,4 +1,4 @@
-# L374 — Throttle Redis writes inside a long database transaction
+# L383 — Throttle Redis writes inside a long database transaction
 
 Date: 2026-11-30 · Area: backend · Source: security · Status: active
 Keywords: redis, transaction, progress, status, lock, worker, import

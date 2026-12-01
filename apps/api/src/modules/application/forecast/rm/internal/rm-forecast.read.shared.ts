@@ -2,6 +2,7 @@ import { readRmNotes } from "./rm-note.read.shared.js";
 import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-safety-stock.shared.js";
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { escapeLike } from "../../../../../lib/sql-like.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
@@ -570,9 +571,10 @@ export const getForecastRm = async (
                 monthsWindow,
                 readMonths,
                 sourceMonthly,
+                // rm-model-safety BR11: the RM safety passes the BOM guard, so a value above the bound answers 400.
                 sourceSafety:
                     mode === "FG_BOM"
-                        ? sourceEntry?.safety.toNumber() ?? 0
+                        ? (sourceEntry ? bomDecimalToNumber(sourceEntry.safety) : 0)
                         : response.effective_safety_stock,
                 overrides: overrideMap,
                 locked: lockedKeys,
@@ -745,9 +747,10 @@ export const getForecastRmDetail = async (
         monthsWindow,
         readMonths,
         sourceMonthly,
+        // rm-model-safety BR11: the same BOM guard as the list row.
         sourceSafety:
             mode === "FG_BOM"
-                ? sourceEntry?.safety.toNumber() ?? 0
+                ? (sourceEntry ? bomDecimalToNumber(sourceEntry.safety) : 0)
                 : response.effective_safety_stock,
         overrides: overrideMap,
         locked: lockedKeys,

@@ -1,4 +1,4 @@
-# L373 — A hidden form field sends its loaded value
+# L382 — A hidden form field sends its loaded value
 
 Date: 2026-11-30 · Area: frontend · Source: security · Status: active
 Keywords: hidden
