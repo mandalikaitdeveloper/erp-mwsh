@@ -3,7 +3,7 @@
 Date: 2026-11-30 · Branch: `bugfix/rm-model-safety-line` (QA commit on `kujangga/qa-forecast-safety-stock`) · Plan: [2026-11-30-rm-model-safety](../plans/2026-11-30-rm-model-safety.md)
 Modules: [forecast/rm-model-safety](../modules/forecast/rm-model-safety/README.md)
 Head commit (product snapshot under test): `ab1bf49255c77e7e605b44c12fc835000c024831` (r1 evidence re-verified on `c99947aaa`) · Team mode: solo · QA holder: kujangga (independent QA execution by Antigravity Gemini 4 Neon)
-Result: PENDING (owner black box sign-off by `kujangga` at the end stop) · Sign-off: PENDING
+Result: PASS · Sign-off: `kujangga`, 2026-12-01 (solo mode, owner answer at the end stop)
 All agent QA evidence is complete as of 2026-12-01 on HEAD `c99947aaa`.
 
 Scope: [README → Acceptance criteria](../modules/forecast/rm-model-safety/README.md#acceptance-criteria) — black box AC1–AC19 and AB1–AB5, white box BR1–BR11 and AB1–AB5, security review evidence, and CODE review records.
@@ -170,5 +170,5 @@ Zero product code defects and zero open high or medium findings remain after r1 
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
 All agent QA evidence is complete (2026-12-01, HEAD `c99947aaa`).
-QA sign-off: PENDING (`kujangga`, solo mode, at the end stop).
-Black box sign-off (solo mode): PENDING (`kujangga`, at the end stop).
+QA sign-off: `kujangga`, 2026-12-01 (solo mode, owner answer at the end stop).
+Black box sign-off (solo mode): `kujangga`, 2026-12-01. The owner signed after the merge of main (`f6c8a9639`); the full verify of the merged head is in the plan ledger.
