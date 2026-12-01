@@ -60,8 +60,16 @@ export type QueryItemStockDTO = z.infer<typeof QueryItemStockSchema>;
 // ─── Query: Ringkasan and Kartu Stok ──────────────────────────────────
 // Both months default to the current Asia/Jakarta month. The range is 1 to 12 months, and no month is after the
 // current month: the report has no future balance (api.md → Request rules).
-const periodMonthDefault = PeriodMonthSchema.default(() => currentPeriodMonth());
+// No month is before 2000-01: Postgres refuses a year such as 0000 with 22008 (security review F1).
+// The check stays here, not in the shared PeriodMonthSchema that other modules use.
+export const ITEM_STOCK_MIN_PERIOD_MONTH = "2000-01";
+const itemStockMonth = PeriodMonthSchema.refine(
+  (month) => month >= ITEM_STOCK_MIN_PERIOD_MONTH,
+  `Bulan tidak boleh sebelum ${ITEM_STOCK_MIN_PERIOD_MONTH}`,
+);
+const periodMonthDefault = itemStockMonth.default(() => currentPeriodMonth());
 
+// A missing month counts as the current month, so one month alone still meets the range rules.
 const checkMonthRange = (query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void => {
   const current = currentPeriodMonth();
   for (const key of ["period_month", "period_month_to"] as const) {
@@ -70,8 +78,7 @@ const checkMonthRange = (query: { period_month?: string | undefined; period_mont
       ctx.addIssue({ code: "custom", path: [key], message: "Bulan tidak boleh melewati bulan ini" });
     }
   }
-  if (query.period_month === undefined || query.period_month_to === undefined) return;
-  const months = periodMonthDiff(query.period_month, query.period_month_to) + 1;
+  const months = periodMonthDiff(query.period_month ?? current, query.period_month_to ?? current) + 1;
   if (months < 1) ctx.addIssue({ code: "custom", path: ["period_month_to"], message: "Bulan akhir tidak boleh sebelum bulan awal" });
   else if (months > ITEM_STOCK_SUMMARY_MAX_MONTHS) {
     ctx.addIssue({ code: "custom", path: ["period_month_to"], message: `Rentang bulan maksimal ${ITEM_STOCK_SUMMARY_MAX_MONTHS} bulan` });
@@ -247,8 +254,8 @@ const reportQuery = z.strictObject({
 // The months stay optional here: the service defaults them to the current Asia/Jakarta month.
 const summaryReportQuery = z.strictObject({
   search,
-  period_month: PeriodMonthSchema.optional(),
-  period_month_to: PeriodMonthSchema.optional(),
+  period_month: itemStockMonth.optional(),
+  period_month_to: itemStockMonth.optional(),
   sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).optional(),
   sortOrder: sortOrder.optional(),
 }).superRefine(checkMonthRange);

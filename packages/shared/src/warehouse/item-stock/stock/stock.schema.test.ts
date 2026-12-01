@@ -298,6 +298,35 @@ describe("report requests (BR36, AB13)", () => {
     expect(RequestItemStockSummaryReportSchema.safeParse({ query: { period_month: nextMonth } }).success).toBe(false);
   });
 
+  test("security F1: a month before 2000-01 is refused; 2000-01 passes the lower bound", () => {
+    const message = "Bulan tidak boleh sebelum 2000-01";
+    for (const query of [
+      { period_month: "0000-01", period_month_to: "0000-02" },
+      { period_month: "1999-12" },
+      { period_month_to: "1999-12" },
+    ]) {
+      const result = RequestItemStockSummaryReportSchema.safeParse({ query });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues.map((issue) => issue.message)).toContain(message);
+    }
+    expect(RequestItemStockSummaryReportSchema.safeParse({ query: { period_month: "2000-01", period_month_to: "2000-01" } }).success).toBe(true);
+    expect(RequestItemStockSummaryReportSchema.safeParse({ query: { period_month: "2000-01", period_month_to: "2000-12" } }).success).toBe(true);
+  });
+
+  test("security F1: the Ringkasan and Kartu Stok queries refuse a month before 2000-01", () => {
+    for (const schema of [QueryItemStockSummarySchema, QueryItemStockCardSchema]) {
+      expect(schema.safeParse({ period_month: "0000-01", period_month_to: "0000-02" }).success).toBe(false);
+      expect(schema.safeParse({ period_month: "1999-12", period_month_to: "1999-12" }).success).toBe(false);
+      expect(schema.safeParse({ period_month: "2000-01", period_month_to: "2000-01" }).success).toBe(true);
+    }
+  });
+
+  test("one month alone holds the range rules against the default current month", () => {
+    expect(RequestItemStockSummaryReportSchema.safeParse({ query: { period_month: monthsAgo(12) } }).success).toBe(false);
+    expect(RequestItemStockSummaryReportSchema.safeParse({ query: { period_month: monthsAgo(11) } }).success).toBe(true);
+    expect(RequestItemStockSummaryReportSchema.safeParse({ query: { period_month_to: monthsAgo(1) } }).success).toBe(false);
+  });
+
   test("the fixed column keys match api.md", () => {
     expect([...ITEM_STOCK_REPORT_COLUMN_KEYS]).toEqual(["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty"]);
     expect([...ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS]).toEqual(["sku", "name", "opening", "in", "out", "closing", "available"]);
