@@ -364,3 +364,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review QA final r2 | T32 | codex:gpt-6-luna high (2 slices) | 08d304922 | – | REVISE | r2b low accepted; R2a-1 rejected (README:33 test-name evidence) |
 | review QA final r3 | T32 | codex:gpt-6-luna high | 409ded71c | – | APPROVED | 20 ACs sampled over the rounds |
 | self-review QA | T32 | orchestrator for QA (Mikael) | 409ded71c | docs/qa/README.md checklist | – | every AC has a BB row, every BR a WB row, every finding a status (Q7 low open, documented S7c limit) |
+| QA sign-off | T33 | user (QA holder Mikael) | this commit | end stop | – | "Sign-off, push + PR"; push and PR to staging follow |
+| close-out | – | orchestrator | this commit | lessons.ts check | 0 | Lessons: none new on this branch (L366 covers the plan-gate order; L118/L280 cover the lesson renumber of #622). Fold due: 19 active lessons |

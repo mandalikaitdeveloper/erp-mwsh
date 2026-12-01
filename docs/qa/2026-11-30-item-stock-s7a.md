@@ -3,7 +3,7 @@
 Date: 2026-12-01 · Branch: `feature/item-stock` · Plan: [2026-11-30-item-stock-s7a](../plans/2026-11-30-item-stock-s7a.md)
 Modules: [warehouse → item-stock](../modules/warehouse/item-stock/README.md)
 Head commit: `b1078dffb` (the commit before this report) · Last code commit tested: `b1078dffb` (a test-only change after `57e8110c1`; production code is the same as at `57e8110c1`) · Team mode: team · QA holder: Mikael
-Result: PASS · Sign-off: pending (Mikael)
+Result: PASS · Sign-off: Mikael Aditya N, 2026-12-01
 
 ## Summary
 
@@ -266,4 +266,4 @@ Not run live (the automated tests cover each one): AC2 (adjust part), AC5, AC7, 
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence. The live files hold none; the first line of `data.json` names the seed account without a password.
 
-QA sign-off: pending (Mikael). The QA final review rounds r1 and r2 are recorded above. The sign-off follows the end stop (T33).
+QA sign-off: Mikael Aditya N, 2026-12-01 (end stop answer "Sign-off, push + PR", after QA final review r3 APPROVED, head `0dfce0c7e`).
