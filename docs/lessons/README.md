@@ -418,3 +418,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L388 | 2026-12-01 | database | Before a design plans a hand-written FK, validate the relation in a scratch Prisma schema first. | composite, foreign-key, prisma, validate, hand-written, drift, design | active |
 | L389 | 2026-12-01 | database | Map a foreign key error with isPrismaForeignKeyError; never match only P2003, because RESTRICT raises P2039. | P2039, P2003, restrict, foreign-key, adapter-pg, 23001, isPrismaForeignKeyError | active |
 | L390 | 2026-12-01 | process | Copy each ui.md list loading mode value, staleTime included, into the api-client task Verification. | staleTime, maxPages, page-size, list-loading-mode, api-client, queries, plan | active |
+| L391 | 2026-12-01 | process | When a contract lock refines a request schema, also export its unrefined base for the FF02 form. | superRefine, refine, extend, FF02, base-schema, contract-lock, zod4 | active |
