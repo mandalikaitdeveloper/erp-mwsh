@@ -355,3 +355,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review CODE QA delta | – | codex:gpt-6-luna high (2 slices) | 3d73ef266 | 2a271a076; 10ed02794, eb5b38296, e005a9a4c | APPROVED | – |
 | merge staging | – | orchestrator | this commit | git merge --no-ff origin/staging (#621 merged as 50e9675ed) | 0 | no file change: the branch already held the recipe commits |
 | live QA re-check | T30 | claude:haiku (Agent subagent) | 57e8110c1 | R02, R05, R07, R08 | 4 PASS | single empty state; message "Saldo GOOD di gudang ini 5. Jumlah 6 melebihi saldo itu."; range text; Ringkasan CSV without Hold; viewport 284 px (layout not rechecked); observation [Menebak]: the Sampai picker may disable the next-year button |
+| QA report | T30, T31 | claude:sonnet (Orca worker, QA) | 62cee7737, 3c57d40d4 | read-only greps | – | AC 41 in scope, 0 gap, BR 28/28; Q6 closed (picker max = current month) |
+| final verify (code) | – | orchestrator | 4a1afb697 (code of 57e8110c1) | api parallel; migration; shared, api, web gates; ui; builds; parity; greps; check:security | 1 fail (old) | api 9652 pass, 1 fail reject.service.test.ts:402; migration 0 fail; logic 4900; ui 3724; web build 0; parity 0; greps no hit; security PASS (168 files) |
+| review QA final r1 | T32 | codex:gpt-6-luna high (4 slices) | 3c57d40d4 | prompt-review Team mode | REVISE | qa2, qa3 APPROVED; qa1 Q1 and qa4 Q1 medium accepted |
+| fix old date tests | – | claude:haiku (Orca worker, BE) | b1078dffb | user choice: fix on this branch; first-day and mid-month pins pass; full api 9653 pass, 0 fail | 0 | reject fixture vs current-month row; receipt UTC seed vs Jakarta reversal; observation outside S7a: purchase.coverage.shared.ts:282 UTC month |
+| review CODE old tests | – | codex:gpt-6-luna high | b1078dffb | delta | APPROVED | – |
+| QA report fixes | T30 | claude:sonnet (Orca worker, QA) | 08d304922, 409ded71c | read-only | – | C05 FAIL and R05 PASS recorded; Q8 closed; BB4 live claim limited |
+| review QA final r2 | T32 | codex:gpt-6-luna high (2 slices) | 08d304922 | – | REVISE | r2b low accepted; R2a-1 rejected (README:33 test-name evidence) |
+| review QA final r3 | T32 | codex:gpt-6-luna high | 409ded71c | – | APPROVED | 20 ACs sampled over the rounds |
+| self-review QA | T32 | orchestrator for QA (Mikael) | 409ded71c | docs/qa/README.md checklist | – | every AC has a BB row, every BR a WB row, every finding a status (Q7 low open, documented S7c limit) |
