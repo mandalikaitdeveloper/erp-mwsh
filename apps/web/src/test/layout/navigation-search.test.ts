@@ -57,9 +57,9 @@ describe("local navigation matching", () => {
     });
 
     it.each([
-        // "Stok Raw Material" (Data master › Gudang, item stock) has no "bahan baku" keyword, so only the English words reach it.
+        // "Stok Raw Material" (Data master › Gudang, item stock) has both the English and the Indonesian keyword.
         ["raw material", ["Stok Raw Material", "Stok RM", "Summary Stok RM"]],
-        ["bahan baku", ["Stok RM", "Summary Stok RM"]],
+        ["bahan baku", ["Stok Raw Material", "Stok RM", "Summary Stok RM"]],
     ])("finds RM stock with %s", (query, titles) => {
         expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(titles);
     });
@@ -70,8 +70,12 @@ describe("local navigation matching", () => {
         expect(searchNavigation(catalog(), "stok finish goods").map(entry => entry.item.url)).toContain("/warehouse/item-stock/fg");
     });
 
-    it.each(["finished goods", "barang jadi"])("finds FG stock with %s", query => {
-        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(["Stok FG", "Summary Stok FG"]);
+    it.each([
+        // "finished goods" is not a keyword of "Stok Finish Goods": only the legacy FG entries carry it.
+        ["finished goods", ["Stok FG", "Summary Stok FG"]],
+        ["barang jadi", ["Stok Finish Goods", "Stok FG", "Summary Stok FG"]],
+    ])("finds FG stock with %s", (query, titles) => {
+        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(titles);
     });
 
     it("matches PO as a prefix word, never as the middle of import", () => {

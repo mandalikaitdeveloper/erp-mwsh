@@ -11,7 +11,7 @@ import type { ResponseItemStockCardMovementDTO } from "@erp/shared/warehouse/ite
 import { StockLoadError } from "../../stock/components/stock-empty-state";
 import { stockTitleOf, validateItemStockSearch, withoutUndefined } from "../../stock/stock-state";
 import type { ItemStockCardType } from "../card.service";
-import { toCardQuery, type ItemStockCardSearch } from "../card-state";
+import { isItemStockCardItemId, toCardQuery, type ItemStockCardSearch } from "../card-state";
 import { useItemStockCard, useItemStockCardTableState } from "../use.card";
 import { getCardColumns } from "./card-columns";
 import { CardFilterRow } from "./card-filter-row";
@@ -131,6 +131,8 @@ export function KartuStokScreen({ type, itemId, search, onSearchChange }: KartuS
     usePageTitle("Kartu Stok");
     const card = useItemStockCard(type, itemId, toCardQuery(search));
     const { patch } = useItemStockCardTableState(search, onSearchChange);
+    // A bad route id is the same state as an unknown item: the read stays idle and the page says so (F1).
+    const itemMissing = !isItemStockCardItemId(itemId) || apiErrorCode(card.error) === "STOCK_ITEM_NOT_FOUND";
     const errorCode = apiErrorCode(card.error);
     const item = card.data?.item;
 
@@ -144,7 +146,7 @@ export function KartuStokScreen({ type, itemId, search, onSearchChange }: KartuS
                 <BackLink type={type} />
             </header>
 
-            {errorCode === "STOCK_ITEM_NOT_FOUND" ? (
+            {itemMissing ? (
                 <Card className="min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
                     <CardContent className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
                         <CardEmptyText>Item tidak ditemukan.</CardEmptyText>

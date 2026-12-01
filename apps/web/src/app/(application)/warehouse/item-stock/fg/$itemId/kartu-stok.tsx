@@ -3,7 +3,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { requirePermission } from "@/features/auth/require-permission";
 import { itemStockCardQueries } from "@/features/warehouse/item-stock/card/card.queries";
-import { toCardQuery, validateItemStockCardSearch } from "@/features/warehouse/item-stock/card/card-state";
+import { isItemStockCardItemId, toCardQuery, validateItemStockCardSearch } from "@/features/warehouse/item-stock/card/card-state";
 import { KartuStokScreen } from "@/features/warehouse/item-stock/card/components/card-screen";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -15,7 +15,8 @@ export const Route = createFileRoute("/(application)/warehouse/item-stock/fg/$it
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, params, deps }) => {
         const user = context.store.get(currentUserAtom);
-        if (!user) return;
+        // A bad id never prefetches: the page shows "Item tidak ditemukan." without a request (F1).
+        if (!user || !isItemStockCardItemId(params.itemId)) return;
         // A failed prefetch is not a route error: the page reads again and shows its own 404 and error states (ui.md → States).
         return context.queryClient
             .query({ ...itemStockCardQueries.card(user.id, "fg", params.itemId, toCardQuery(deps.search)), staleTime: "static" })

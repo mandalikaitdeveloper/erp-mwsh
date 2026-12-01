@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { withListWindow } from "@erp/shared/lib/boundary";
 import { PeriodMonthSchema } from "@erp/shared/lib/period-month";
-import { QueryItemStockCardSchema, type QueryItemStockCardDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import {
+    ParamItemStockCardSchema,
+    QueryItemStockCardSchema,
+    type QueryItemStockCardDTO,
+} from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { parseSearchFieldByField } from "@/lib/search-params";
 import { checkMonthRangeSearch, monthRangeOf, withoutUndefined } from "../stock/stock-state";
 
@@ -38,6 +42,14 @@ export function validateItemStockCardSearch(raw: Record<string, unknown>): ItemS
  */
 export function applyCardSearchPatch(prev: ItemStockCardSearch, patch: Partial<ItemStockCardSearch>): ItemStockCardSearch {
     return withoutUndefined({ ...prev, page: 1, ...patch });
+}
+
+/**
+ * The route `$itemId` passes the shared param rule of the API before any read (FA02, FS11). A typed or pasted link with a
+ * bad id never reaches the API: the page shows its "Item tidak ditemukan." state without a request.
+ */
+export function isItemStockCardItemId(itemId: string): boolean {
+    return ParamItemStockCardSchema.safeParse({ itemId }).success;
 }
 
 /** The Kartu Stok query of the URL. Without a Warehouse the server picks the default one (BR16). Both months are always sent. */
