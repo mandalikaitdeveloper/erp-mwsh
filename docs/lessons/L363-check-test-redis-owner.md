@@ -17,28 +17,14 @@ together with Docker; the cause of the stop is unknown. The isolation test also 
 
 ## Rule
 
-Before a full parallel API suite, send PING to Redis on 6380 and on 6379; the isolation test needs both.
+Before a full parallel API suite, confirm that the test Redis answers on 6380 and a Redis on 6379.
 
 ## Guard
 
-None yet. The slot rules belong to `docs/ai-development-flow.md` §6.4. They set the Redis index per
-worktree, one runner per database and index pair, and the owner row in the ledger. Before any run starts, confirm
-its effective Postgres target and Redis host, port, and index. `.env.test` values win, and a variable
-that `.env.test` lacks comes from the environment (`apps/api/scripts/test-parallel.ts:309`). A
-parallel worker K uses index K (`apps/api/src/test/preload.ts:13`), and `flushRedis` empties the index
-of its run (`apps/api/src/test/setup.ts:230-232`). Keep a serial run off every index of a parallel
-suite on the same Redis, whichever run starts first.
-
-This lesson adds one check before a full parallel suite:
-
-1. Read `REDIS_HOST` from `.env.test`.
-2. Find the process on port 6380 with `lsof -nP -iTCP:6380 -sTCP:LISTEN`. Check that it is the
-   managed test Redis or a Redis that you started for this run.
-3. Send `PING` to that host on port 6380.
-4. Send `PING` to that host on port 6379.
-5. Check that each port answers `PONG`.
-6. If a port gave no `PONG`, start a temporary Redis without persistence on it. Then repeat steps 3 to 5.
-7. After the run, stop only a temporary Redis that you started, and only when no other run uses it.
+None yet. Follow-up: put a two-port check into `backend-testing`, with its own review. Until then,
+`docs/ai-development-flow.md` §6.4 owns the slot rules: the Redis index per worktree and one runner per
+database and index pair. A `PONG` alone does not show which Redis answered. Match the server to the
+managed test Redis, like the integration run (plan ledger, row `env O7 disposable parallel slot`).
 
 ## Evidence
 

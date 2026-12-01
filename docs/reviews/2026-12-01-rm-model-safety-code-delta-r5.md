@@ -66,12 +66,13 @@ Limitations: Saya tidak menjalankan tes atau gate sesuai batas dispatch. Hasil l
 ## Dispositions
 
 The review cap is reached with one medium finding open (M32). `docs/ai-development-flow.md` §5 makes this a
-stop for the owner. Findings M27–M29 and M31 of round 4 are fixed. The rest of round 5 waits for the owner.
+stop for the owner. On 2026-12-01 the owner chose: shorten L363 and run one more round (round 6). M32 and
+M33–M35 came from the step-by-step procedure in the L363 Guard, so the coordinator removed it.
 
 | ID | Severity | Disposition |
 |---|---|---|
-| M32 | medium | Open at the cap. Owner decision pending |
-| M33 | low | Accepted. Waits for the owner decision on L363 |
-| M34 | low | Accepted. Waits for the owner decision on L363 |
-| M35 | low | Accepted. Waits for the owner decision on L363 |
-| M36 | low | Accepted. Waits for the owner decision on L363 |
+| M32 | medium | Fixed by removal. The L363 Guard has no recovery procedure now. The rule asks to confirm the test Redis on 6380, not only a `PONG`. The Guard says that a `PONG` alone does not identify the server, and points to the server match of plan ledger row `env O7 disposable parallel slot` |
+| M33 | low | Fixed by removal. The Guard no longer states the environment fallback |
+| M34 | low | Fixed by removal. The numbered steps are gone |
+| M35 | low | Fixed by removal. The stop step is gone |
+| M36 | low | Fixed. The Guard paragraph has four sentences |
