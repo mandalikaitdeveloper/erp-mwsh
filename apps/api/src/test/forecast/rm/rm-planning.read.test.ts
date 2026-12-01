@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
+import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import prisma from "../../../config/prisma.js";
 import * as forecastService from "../../../modules/application/forecast/forecast.service.js";
 import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
@@ -401,4 +402,283 @@ test("AC16: Toko and Gudang reach the BOM and RM only through a PERCENTAGE M1 ro
     } finally {
         await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
     }
+});
+
+// rm-model-safety (T7): the RM wire values of GET /forecast/rm for the README acceptance criteria.
+// Common data: FG X, period 11/2026, M1 row LINEAR_REGRESSION and the first month of its run, Base M1 200,
+// Safety FC 70, % sistem 35, % manual 5, Manual Ratio 10, stored Final M1 300, M2 90, M3 95, M4 95, FG
+// opening stock 0. RM R uses 2 per FG X and no other FG; Stok fisik of RM R 1,000. "Before T6" names the
+// value before commit 8f48a95c6, when a Model M1 row kept S inside M1 and its safety line was 0.
+describe("GET /forecast/rm — Model safety line (rm-model-safety)", () => {
+    const NOV = { month: 11, year: 2026 };
+    const NOV_QUERY = { start_month: 11, start_year: 2026, horizon: 4 };
+    const LATER_MONTHS = [{ month: 12, year: 2026 }, { month: 1, year: 2027 }, { month: 2, year: 2027 }];
+
+    type ModelFgInput = {
+        base: string;
+        final: string;
+        actionable: boolean;
+        manualRatio?: string;
+        later?: number[];
+        safety?: { quantity: string; ratio: string; additional: string } | null;
+        fgStock?: number;
+        recipe?: string;
+        rmStock?: number;
+    };
+
+    const COMMON: ModelFgInput = {
+        base: "200",
+        final: "300",
+        actionable: true,
+        manualRatio: "10",
+        later: [90, 95, 95],
+        safety: { quantity: "70", ratio: "35", additional: "5" },
+        recipe: "2",
+        rmStock: 1000,
+    };
+
+    async function seedModelFg(suffix: string, input: ModelFgInput): Promise<{ rmCode: string; rmSlug: string; rmId: string; fgId: string }> {
+        const rmCode = `${RM_PREFIX}MS-${suffix}`;
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: rmCode, slug: rmCode.toLowerCase(), name: `RM model safety ${suffix}`, is_others: false },
+        });
+        const fg = await prisma.finishGood.create({
+            data: { code: `${FG_PREFIX}MS-${suffix}`, slug: `${FG_PREFIX}ms-${suffix}`.toLowerCase(), name: `FG model safety ${suffix}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
+        });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({
+            data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(input.recipe ?? "1"), use_size_calc: false },
+        });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, ...NOV,
+                base_forecast: new Prisma.Decimal(input.base),
+                final_forecast: new Prisma.Decimal(input.final),
+                additional_ratio: new Prisma.Decimal(input.manualRatio ?? "0"),
+                model_used: "LINEAR_REGRESSION", is_actionable: input.actionable, status: "DRAFT",
+                forecast_for: monthDate(NOV.month, NOV.year), generated_in: monthDate(NOV.month, NOV.year),
+            },
+        });
+        for (const [index, final] of (input.later ?? []).entries()) {
+            const period = LATER_MONTHS[index]!;
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, ...period,
+                    base_forecast: new Prisma.Decimal(final), final_forecast: new Prisma.Decimal(final),
+                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    forecast_for: monthDate(period.month, period.year), generated_in: monthDate(NOV.month, NOV.year),
+                },
+            });
+        }
+        if (input.safety) {
+            await prisma.fGSafetyStock.create({
+                data: {
+                    fg_id: fg.id, ...NOV, mean_absolute_error: 0, z_value_used: 1.65,
+                    safety_stock_quantity: new Prisma.Decimal(input.safety.quantity),
+                    safety_stock_ratio: new Prisma.Decimal(input.safety.ratio),
+                    additional_ratio: new Prisma.Decimal(input.safety.additional),
+                },
+            });
+        }
+        if (input.fgStock) {
+            await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMPR-LOC", period_month: monthDate(NOV.month, NOV.year), qty: input.fgStock } });
+        }
+        if (input.rmStock) {
+            await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: "RMPR-LOC", period_month: monthDate(NOV.month, NOV.year), qty: input.rmStock } });
+        }
+        return { rmCode, rmSlug: rm.slug, rmId: rm.id, fgId: fg.id };
+    }
+
+    const readRm = async (rmCode: string): Promise<ResponseForecastRmDTO> => {
+        const list = await getForecastRm(prisma, { ...NOV_QUERY, search: rmCode });
+        expect(list.items).toHaveLength(1);
+        return list.items[0]!;
+    };
+
+    /** The RM wire values the acceptance criteria name: `planning.monthly[].source_need` and `planning.safety_stock`. */
+    const needAndSafety = (row: ResponseForecastRmDTO) => ({
+        source: row.planning?.source,
+        need: row.planning?.monthly.map((month) => month.source_need),
+        safety: row.planning?.safety_stock,
+    });
+
+    test("AC1: RM R need 440, 180, 190, 190 and Safety Stock 160 on the list and the detail (before T6: 600, 180, 190, 190 and 0)", async () => {
+        const { rmCode, rmSlug } = await seedModelFg("AC1", COMMON);
+
+        const row = await readRm(rmCode);
+        const detail = await getForecastRmDetail(prisma, rmSlug, NOV.month, NOV.year, 4);
+
+        for (const item of [row, detail]) {
+            expect(needAndSafety(item)).toEqual({ source: "FG_BOM", need: [440, 180, 190, 190], safety: 160 });
+        }
+    });
+
+    test("AC2: RM R Net Stock 840, current_stock 1,000, Total Demand 1,160, need_produce 440 (before T6: Net Stock 1,000, Total Demand 1,160, need_produce 600)", async () => {
+        const { rmCode, rmSlug } = await seedModelFg("AC2", COMMON);
+
+        const row = await readRm(rmCode);
+        const detail = await getForecastRmDetail(prisma, rmSlug, NOV.month, NOV.year, 4);
+
+        for (const item of [row, detail]) {
+            expect(item).toMatchObject({ net_stock: 840, current_stock: 1000, total_demand: 1160, need_produce: 440, effective_safety_stock: 160 });
+        }
+    });
+
+    test("AC3: a planner Final M1 of 400 gives RM R need M1 640 and Safety Stock 160 (before T6: 800 and 0)", async () => {
+        const { rmCode } = await seedModelFg("AC3", { ...COMMON, final: "400" });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [640, 180, 190, 190], safety: 160 });
+    });
+
+    test.each([
+        { final: "50", before: "need M1 100, Safety Stock 0, sum 660" },
+        { final: "0", before: "need M1 0, Safety Stock 0, sum 560" },
+    ])("AC4: a planner Final M1 of $final gives RM R need M1 0, Safety Stock 160, sum 720 (before T6: $before)", async ({ final }) => {
+        const { rmCode } = await seedModelFg(`AC4-${final}`, { ...COMMON, final });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [0, 180, 190, 190], safety: 160 });
+        expect(row.total_demand).toBe(720);
+    });
+
+    test("AC6: an M1 row outside the first month of its run gives RM R need M1 300 and Safety Stock 140 from Safety FC 70 (before T6: 300 and 0)", async () => {
+        // The run started 10/2026, so the 11/2026 row is not actionable: S = 0 and the line is ROUND(Safety FC).
+        const { rmCode } = await seedModelFg("AC6", {
+            base: "150", final: "150", actionable: false, manualRatio: "0",
+            safety: { quantity: "70", ratio: "35", additional: "0" }, recipe: "2",
+        });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [300, 0, 0, 0], safety: 140 });
+    });
+
+    test("AC7: FG opening stock 1,000 covers every month; RM need 0 in every month and Safety Stock 70 (before T6: need 0 and Safety Stock 0)", async () => {
+        // S = 200 × 35 ÷ 100 = 70 on the first month; the Safety FC 50 is not read (BR4).
+        const { rmCode } = await seedModelFg("AC7", {
+            base: "200", final: "270", actionable: true, manualRatio: "0", later: [100, 100, 100],
+            safety: { quantity: "50", ratio: "35", additional: "0" }, fgStock: 1000, recipe: "1",
+        });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [0, 0, 0, 0], safety: 70 });
+    });
+
+    test.each([
+        { manual: "-50", final: "170" },
+        { manual: "-100", final: "70" },
+    ])("AC8: % manual $manual gives S = 0: RM need M1 $final and Safety Stock 0, unchanged (before T6: the same)", async ({ manual, final }) => {
+        const { rmCode } = await seedModelFg(`AC8${manual}`, {
+            base: "200", final, actionable: true, manualRatio: "0",
+            safety: { quantity: "70", ratio: "35", additional: manual }, recipe: "1",
+        });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [Number(final), 0, 0, 0], safety: 0 });
+    });
+
+    test("AC9 d: the global method PERCENTAGE keeps the AC1 values; the M1 row model decides (before T6: 600, 180, 190, 190 and 0)", async () => {
+        const { rmCode } = await seedModelFg("AC9D", COMMON);
+        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: { forecast_method: true } });
+        try {
+            await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { forecast_method: "PERCENTAGE" } });
+
+            const row = await readRm(rmCode);
+
+            expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [440, 180, 190, 190], safety: 160 });
+        } finally {
+            await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+        }
+    });
+
+    test("AC10 b: FG Forecast inactive reads RM R in RM_ENGINE: need 100 per month from its RM forecast and Safety Stock 1,450 from the recipe average (before T6: the same)", async () => {
+        const { rmCode, rmId, fgId } = await seedModelFg("AC10B", COMMON);
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}AC10B`, name: "Model safety actual", created_by: ACTOR } });
+        await prisma.fGIssuance.createMany({
+            data: [650, 700, 750, 800].map((qty, index) => ({ fg_id: fgId, channel_id: channel.id, year: 2026, month: 7 + index, qty, created_by: ACTOR })),
+        });
+        await prisma.rMForecast.createMany({
+            data: [NOV, ...LATER_MONTHS].map((period) => ({
+                rm_id: rmId, ...period, status: "DRAFT" as const,
+                base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100),
+                forecast_for: monthDate(period.month, period.year), generated_in: monthDate(NOV.month, NOV.year),
+            })),
+        });
+        const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: { safety_window_months: true } });
+        try {
+            await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { safety_window_months: 4 } });
+            await setMode(false);
+
+            const row = await readRm(rmCode);
+
+            // Recipe average: (650 + 700 + 750 + 800) × 2 ÷ 4 = 1,450. The Model safety line 80 × 2 = 160 does not apply.
+            expect(needAndSafety(row)).toEqual({ source: "RM_ENGINE", need: [100, 100, 100, 100], safety: 1450 });
+        } finally {
+            await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+        }
+    });
+
+    test("AC14: FG opening stock 250 gives RM R need 0, 120, 190, 190 and Safety Stock 160, sum 660 (before T6: 100, 180, 190, 190 and 0, sum 660)", async () => {
+        const { rmCode } = await seedModelFg("AC14", { ...COMMON, fgStock: 250 });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [0, 120, 190, 190], safety: 160 });
+        expect(row.total_demand).toBe(660);
+    });
+
+    test("AC17 a: S = 0.5 gives RM need M1 ROUND(9.5) = 10 and Safety Stock ROUND(0.5) = 1, sum 11 (before T6: 10 and 0, sum 10)", async () => {
+        const { rmCode } = await seedModelFg("AC17A", {
+            base: "10", final: "10", actionable: true, manualRatio: "0",
+            safety: { quantity: "3", ratio: "5", additional: "0" }, recipe: "1",
+        });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [10, 0, 0, 0], safety: 1 });
+        expect(row.total_demand).toBe(11);
+    });
+
+    test("AC18 c: without an fg_safety_stocks row RM R keeps need M1 600 and Safety Stock 0 (before T6: the same)", async () => {
+        const { rmCode } = await seedModelFg("AC18C", { ...COMMON, safety: null });
+
+        const row = await readRm(rmCode);
+
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [600, 180, 190, 190], safety: 0 });
+    });
+
+    // CODE review be r1 BB1: S needs more than the default 20 significant digits of Prisma.Decimal (D07).
+    test("BB1: S = 6,253,696,628,994,647.99 × 144.03 ÷ 100 = 9,007,199,254,740,991.499997 gives RM R Safety Stock 9,007,199,254,740,991 on the list and the detail, not 400 (BR2, BR4, BR11)", async () => {
+        // With 20 digits S becomes …991.5, the half-up line …992 is above the bound, and the read answers 400.
+        const { rmCode, rmSlug } = await seedModelFg("BB1", {
+            base: "6253696628994647.99", final: "1", actionable: true,
+            safety: { quantity: "1", ratio: "35", additional: "109.03" }, recipe: "1",
+        });
+
+        const row = await readRm(rmCode);
+        const detail = await getForecastRmDetail(prisma, rmSlug, NOV.month, NOV.year, 4);
+
+        for (const item of [row, detail]) {
+            expect(needAndSafety(item)).toEqual({ source: "FG_BOM", need: [0, 0, 0, 0], safety: 9007199254740991 });
+        }
+    });
+
+    // CODE review be r1 BA2: the BOM product keeps every digit until the floor of each line.
+    test("BA2: a later-month Model M1 with Safety FC 8,000,000,000,000,001 and recipe 0.999999 gives RM R Safety Stock 7,999,992,000,000,000 (BR4, BR6)", async () => {
+        // 8,000,000,000,000,001 × 0.999999 = 7,999,992,000,000,000.999999; 20 digits round it to …001 before the floor.
+        const { rmCode } = await seedModelFg("BA2", {
+            base: "10", final: "10", actionable: false,
+            safety: { quantity: "8000000000000001", ratio: "35", additional: "0" }, recipe: "0.999999",
+        });
+
+        const row = await readRm(rmCode);
+
+        // Need M1: FLOOR(10 × 0.999999) = 9.
+        expect(needAndSafety(row)).toEqual({ source: "FG_BOM", need: [9, 0, 0, 0], safety: 7999992000000000 });
+    });
 });

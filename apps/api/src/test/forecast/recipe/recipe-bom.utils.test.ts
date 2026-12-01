@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import {
   allocateBomForecast,
   calculateBomSafety,
@@ -6,11 +7,24 @@ import {
   convertFgAllocation,
   createBomTotals,
   accumulateBomAllocation,
+  bomDecimalToNumber,
   bomTotalsToWire,
+  bomValueToAmount,
+  decimalProduct,
 } from "../../../lib/planning/recipe-bom.utils.js";
 
 const available = (value: number) => ({ available: true as const, value });
 const missing = { available: false as const, value: null };
+const BOM_BOUND_ERROR = { statusCode: 400, code: "BAD_REQUEST", message: "Hasil perhitungan BOM melebihi batas angka yang didukung" };
+
+const thrownBy = (run: () => unknown): unknown => {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+};
 
 const projection = {
   history: [
@@ -50,6 +64,54 @@ describe("convertBomAmount", () => {
     expect(() => convertBomAmount(available(1e15), "1e15", false, null)).toThrow(
       "Hasil perhitungan BOM melebihi batas angka yang didukung",
     );
+  });
+});
+
+// rm-model-safety BR11, AB5: the materials allocation guard. The API cannot reach it alone, because the materials
+// total adds every allocation and fails first with the same message (plan N6).
+describe("bomValueToAmount", () => {
+  test("rejects a converted value above Number.MAX_SAFE_INTEGER with 400 and the BOM bound message", () => {
+    // AC18 b: safety line 10,350 × recipe 999,999,999,999 = 10,349,999,999,989,650.
+    for (const known of ["10349999999989650", "9007199254740992"]) {
+      expect(thrownBy(() => bomValueToAmount({ known: new Prisma.Decimal(known), complete: true }))).toMatchObject({
+        statusCode: 400, code: "BAD_REQUEST", message: "Hasil perhitungan BOM melebihi batas angka yang didukung",
+      });
+    }
+  });
+
+  test("keeps a complete value at Number.MAX_SAFE_INTEGER", () => {
+    expect(bomValueToAmount({ known: new Prisma.Decimal(Number.MAX_SAFE_INTEGER), complete: true })).toEqual(available(Number.MAX_SAFE_INTEGER));
+  });
+});
+
+// CODE review be r1 BB2: the guard compares the Decimal magnitude with the bound before the number conversion.
+// toNumber() turns 9,007,199,254,740,991.01 into 9,007,199,254,740,991, so a guard after it lets the value pass.
+describe("bomDecimalToNumber", () => {
+  test("keeps Number.MAX_SAFE_INTEGER and rejects Number.MAX_SAFE_INTEGER + 0.01 with 400 and the BOM bound message", () => {
+    expect(bomDecimalToNumber(new Prisma.Decimal("9007199254740991"))).toBe(Number.MAX_SAFE_INTEGER);
+    expect(bomDecimalToNumber(new Prisma.Decimal("-9007199254740991"))).toBe(-Number.MAX_SAFE_INTEGER);
+
+    for (const value of ["9007199254740991.01", "-9007199254740991.01"]) {
+      expect(thrownBy(() => bomDecimalToNumber(new Prisma.Decimal(value)))).toMatchObject(BOM_BOUND_ERROR);
+    }
+  });
+});
+
+// CODE review be r1 BA2: the BOM product keeps every digit until the floor of each line. The default 20 significant
+// digits round 7,999,992,000,000,000.999999 up to …001 before the floor.
+describe("BOM product precision", () => {
+  test("Safety FC 8,000,000,000,000,001 × recipe 0.999999 keeps 7,999,992,000,000,000.999999 and floors to …000", () => {
+    expect(decimalProduct(8000000000000001, "0.999999", false, null).toFixed()).toBe("7999992000000000.999999");
+    expect(convertBomAmount(available(8000000000000001), "0.999999", false, null)).toEqual(available(7999992000000000));
+  });
+
+  test("the materials and RM planning allocation floors each line from the full product", () => {
+    const allocation = convertFgAllocation([{ quantity: "0.999999", use_size_calc: false }], {
+      history: [], forecast: [], safety_stock: available(8000000000000001),
+    }, null);
+
+    expect(allocation.safety_stock.known.toFixed()).toBe("7999992000000000");
+    expect(bomValueToAmount(allocation.safety_stock)).toEqual(available(7999992000000000));
   });
 });
 
@@ -94,6 +156,13 @@ describe("convertFgAllocation", () => {
 });
 
 describe("BOM totals accumulation", () => {
+  test("rejects a safety total above the safe integer when converting totals to the response", () => {
+    const totals = createBomTotals([], []);
+    totals.safety_stock.known = new Prisma.Decimal("9007199254740992");
+
+    expect(thrownBy(() => bomTotalsToWire(totals))).toMatchObject(BOM_BOUND_ERROR);
+  });
+
   test("keeps known sums and flags incompleteness, counting distinct FG", () => {
     const totals = createBomTotals(
       projection.history.map(({ month, year }) => ({ month, year })),

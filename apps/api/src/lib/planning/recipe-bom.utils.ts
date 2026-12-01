@@ -8,6 +8,13 @@ export type BomAmount = ResponseFGRecipeBOMDTO["safety_stock"];
 
 const MAX_BOM_MAGNITUDE = Number.MAX_SAFE_INTEGER;
 
+/**
+ * D07: a product at or below the bound needs up to 22 significant digits (16 whole digits and the 6 recipe
+ * decimals). The global Prisma.Decimal keeps 20 and rounds 7,999,992,000,000,000.999999 up to …001 before the
+ * floor. This clone keeps every digit until the floor of each line; the global setting stays.
+ */
+const PreciseDecimal = Prisma.Decimal.clone({ precision: 40 });
+
 const multiplier = (useSize: boolean, size: number | null): number =>
   useSize ? (size ?? 0) : 1;
 
@@ -17,14 +24,14 @@ export const decimalProduct = (
   useSize: boolean,
   size: number | null,
 ): Prisma.Decimal =>
-  new Prisma.Decimal(value).mul(quantity).mul(multiplier(useSize, size));
+  new PreciseDecimal(value).mul(quantity).mul(multiplier(useSize, size));
 
+// Compare the Decimal itself: toNumber() rounds 9,007,199,254,740,991.01 down to the bound.
 const toWireNumber = (value: Prisma.Decimal): number => {
-  const num = value.toNumber();
-  if (!value.isFinite() || !Number.isFinite(num) || Math.abs(num) > MAX_BOM_MAGNITUDE) {
+  if (!value.isFinite() || value.abs().gt(MAX_BOM_MAGNITUDE)) {
     throw new BadRequestError("Hasil perhitungan BOM melebihi batas angka yang didukung");
   }
-  return num;
+  return value.toNumber();
 };
 
 export const convertBomAmount = (

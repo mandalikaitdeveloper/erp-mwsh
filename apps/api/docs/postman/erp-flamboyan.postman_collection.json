@@ -8535,7 +8535,7 @@
                     }
                   ]
                 },
-                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
@@ -8602,7 +8602,7 @@
                     }
                   ]
                 },
-                "description": " Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
@@ -8678,7 +8678,7 @@
             {
               "name": "Material detail",
               "request": {
-                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. Legacy BOM: minimum effective horizon 4; ACTIVE only; chronological FG stock allocation; round net Forecast then floor per ingredient; missing Forecast zero; Safety from latest 3 actual issuance months (Others fallback 25%). Exact-month RM stock clamped zero; production bookings unavailable. Native supplier currency and commercial permission preserved.",
+                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. The same guard covers total requirement.",
                 "method": "GET",
                 "header": [
                   {
@@ -9185,7 +9185,7 @@
                     "csv"
                   ]
                 },
-                "description": "Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
               },
               "response": []
             },
@@ -9228,7 +9228,7 @@
                     "print"
                   ]
                 },
-                "description": "Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
               },
               "response": []
             }
@@ -10100,6 +10100,127 @@
           "name": "RM",
           "item": [
             {
+              "name": "Forecast RM detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/{{rm_slug}}?month=11&year=2026&horizon=4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "{{rm_slug}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    }
+                  ]
+                },
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+              }
+            },
+            {
+              "name": "Forecast RM planning report",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/planning/report?start_month=11&start_year=2026&horizon=4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "planning",
+                    "report"
+                  ],
+                  "query": [
+                    {
+                      "key": "start_month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    }
+                  ]
+                },
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+              }
+            },
+            {
+              "name": "Forecast RM export",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/rm/export?start_month=11&start_year=2026&horizon=4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "rm",
+                    "export"
+                  ],
+                  "query": [
+                    {
+                      "key": "start_month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    }
+                  ]
+                },
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+              }
+            },
+            {
               "name": "Forecast RM Report CSV (ALL)",
               "request": {
                 "method": "POST",
@@ -10138,7 +10259,7 @@
                     "csv"
                   ]
                 },
-                "description": "Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
               },
               "response": []
             },
@@ -10181,7 +10302,7 @@
                     "print"
                   ]
                 },
-                "description": "Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
               },
               "response": []
             },
@@ -10298,6 +10419,7 @@
                 {
                   "name": "Preview anchor group",
                   "request": {
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST. If a non-member FG safety line times its recipe exceeds that bound, the preview returns 400 BAD_REQUEST with the prefix \"Grup anchor <nama>: \".",
                     "method": "GET",
                     "header": [
                       {
@@ -10428,6 +10550,7 @@
                 {
                   "name": "Recommendation TESTER tab",
                   "request": {
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER.",
                     "method": "GET",
                     "header": [
                       {
@@ -10475,7 +10598,7 @@
                   "name": "Master RM filtered by RM category",
                   "request": {
                     "method": "GET",
-                    "description": "rm-category-filter: category_slugs is one comma-separated list of 1-50 RM category slugs. The same field filters /export, /planning/report, and the report POST bodies. 400 for a malformed list.",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. rm-category-filter: category_slugs is one comma-separated list of 1-50 RM category slugs. The same field filters /export, /planning/report, and the report POST bodies. 400 for a malformed list.",
                     "header": [
                       {
                         "key": "Authorization",

@@ -612,7 +612,9 @@ describe("delivery tries every checked address (T21, S22)", () => {
         const client = await clientOn(v6.port, "qv6");
         const session = await pending(client);
 
-        const result = await processBackchannelLogoutJob(deliveryJob(session.sid));
+        // The host decides what `localhost` resolves to (/etc/hosts). Resolve both loopback addresses here,
+        // IPv4 first, so the test runs the same on every host. The IPv4 attempt is refused, then ::1 answers.
+        const result = await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["127.0.0.1", "::1"] });
 
         await v6.stop(true);
         expect(result).toEqual({ status: "sent" });
