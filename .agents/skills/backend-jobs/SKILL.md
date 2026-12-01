@@ -60,6 +60,8 @@ Runs on a timetable?                                         → repeatable job 
 - [ ] Processor is idempotent; `jobId` is deterministic (J03).
 - [ ] `attempts` + exponential `backoff`; final failures users need are stored in Postgres (J05, J10).
 - [ ] Redis locks use `SET … EX … NX` and are released in `finally` or the worker `failed` handler.
+- [ ] When the step after a `SET NX` request marker fails, free the marker by compare-and-delete (L364).
+- [ ] Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches (L383).
 - [ ] No `queue.add` inside a `prisma.$transaction` callback (J02, D03).
 - [ ] Worker registered in `src/worker.ts`; `concurrency` set on purpose (DB pool, external quotas).
 - [ ] Production Redis: `noeviction` and persistence (J08).

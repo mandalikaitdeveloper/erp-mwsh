@@ -40,7 +40,8 @@ export * from "@erp/shared/suppliers/supplier.schema";
   schema, or a named `type XDTO = Partial<…>`. The consumer derives it inline:
   `validate("json", RequestSupplierSchema.partial())` in the route,
   `data: Partial<RequestSupplierDTO>` in the service signature.
-- **What the gates see (L348).** R005 in `packages/shared` fails a mechanical derivative: a
+- **What the gates see (L348).** After a symbol moves to another package, plant one violation
+  and prove that each gate that checked it still fails. R005 in `packages/shared` fails a mechanical derivative: a
   `.partial()`/`.pick()`/`.omit()`/`.required()` chain on a schema name, or a `Partial<…>` type.
   A chain with `.extend()`, `.strict()`, or `.refine()` passes: review checks that shape difference.
   `packages/shared/scripts/conventions/r005-baseline.ts` is empty since #550. Do not add an entry:

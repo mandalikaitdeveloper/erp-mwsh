@@ -109,3 +109,4 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 | Assuming a new key works for superadmin because the seed enumerates keys | Fine today only because of the `is_system` bypass | The bypass is the guarantee; keep it |
 | Actor taken from the request body | A user acts as someone else | `(c.get("user") as RequestUser).email` / `.id` |
 | Permission checked only in the frontend | The API is open to any client | The backend `requirePerm` is the boundary |
+| A role save drops the keys of a scope that a mode hides | The keys are lost when the mode flips back | The server keeps that scope's stored keys under the role lock (L357) |

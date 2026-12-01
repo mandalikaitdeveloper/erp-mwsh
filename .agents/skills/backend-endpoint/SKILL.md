@@ -39,6 +39,7 @@ or method, or change the meaning of a status code or error `code` (H06).
   for uses.
 - Safe → add an optional response field, add an optional request field, add an endpoint.
 - A change that relaxes a stored invariant also relaxes the old bound in every `@erp/shared` response schema (L041).
+- Before you widen an `@erp/shared` union, grep `apps/api` and `apps/web` for its narrowings and `Record` indexes (L351).
 
 ### 3. Change from the inside out
 

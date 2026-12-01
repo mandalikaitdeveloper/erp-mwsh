@@ -564,6 +564,8 @@ probe was in the wrong place. Verify the target before any delete.
 - Wait for a file or a process with one background `until` loop; never chain `sleep` calls (L011).
 - Never pipe a check that guards a commit; a pipe returns the exit code of its last command (L297).
 - A script that imports a service closes Redis and Prisma before exit; run it with a time limit (L043).
+- Print an env URL only through `new URL()`: host, port, and database. Never redact it with `sed` (L372).
+- In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target (L386).
 
 ## 8.2 No hooks
 

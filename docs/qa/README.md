@@ -30,7 +30,8 @@ Cover, for each AC:
 - States: the empty, loading, and error states of the screen (`docs/DESIGN.md`).
 
 Each case has an ID `BB<n>`, the AC it proves, the steps, the expected result, the actual
-result, PASS or FAIL, and evidence (screenshot path, response excerpt, or test name). Store screenshots,
+result, PASS or FAIL, and evidence (screenshot path, response excerpt, or test name).
+Mark a case PASS only when a saved assertion checks each Expected clause (L379). Store screenshots,
 the harness and its state under `.design-board/qa/<topic>/`, never `/tmp`: a restart deletes `/tmp` (L208). Never put
 a password, token, cookie, or reset link in the evidence.
 

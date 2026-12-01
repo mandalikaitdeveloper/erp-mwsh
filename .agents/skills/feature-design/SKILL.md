@@ -84,6 +84,7 @@ Before a design loosens or moves a validation rule, grep the migrations for CHEC
 Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
 Before a design adds a stock location, name what writes its balance row in each new month. Every stock read uses the rows of its exact month (L238).
 Before moving static registry keys to data, grep every helper import and key parser; name each in the design (L202).
+Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound (L380).
 
 ### 2. Ask the design choices
 
@@ -166,6 +167,8 @@ inline session or the orchestrator writes it, a docs worker never does.
 A change that touches two modules updates both folders. Cross-module calls go in `flow.md` of
 the calling module.
 
+Before the plan approval, write a new domain term in the module docs. Change `docs/product-context.md` only in a plan task (L366).
+
 ### 6. Check before you show it
 
 Part A — requirement files (`SA` in team mode; `README.md` and the `ui.md` requirements):
@@ -190,6 +193,8 @@ Part B — technical files and the whole folder (`ARC` in team mode; after part 
 - [ ] Build a content fingerprint from the screen's own row scope and every field it shows, as JSON tuples. A text delimiter on free text cannot tell `null` from the text "null" (L267).
 - [ ] For each rule ID the docs cite, read its rule row; the docs cover each of its clauses (L226).
 - [ ] State the lock of each check before a side effect; without a lock, name the cleanup and plan its test (L233).
+- [ ] When the design restates an existing rule, quote its path:line and check the polarity of each condition (L360).
+- [ ] Before the design reads "the previous run" from a result table, list what overwrites or deletes its rows (L368).
 - [ ] The design part of the `module-documentation` checklist passes.
 
 ### 7. Commit and review

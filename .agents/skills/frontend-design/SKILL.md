@@ -106,6 +106,7 @@ Short form of the binding rules. The reference files hold the detail.
 - Finishing actions go in the footer. Other page actions go in the header, at the right.
 - A semantic button variant carries its meaning only. "Hapus" is `destructive` and always confirms.
 - Icon-only buttons are for actions every user knows, with `aria-label` and `Tooltip`.
+- A help tooltip describes the changed case only. It says that every other case keeps its existing rule (L375).
 
 **Messages (DS-M)**
 - Success: toast. Field problem: at the field. Page status: `Alert`. Decision: dialog.

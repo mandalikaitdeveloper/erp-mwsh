@@ -246,7 +246,7 @@ agent stays read-only. Solo mode at the last fetched ref proceeds with a note.
 | `user.email belum diatur` | Ask the user to run `git config user.email <email>`. Edit nothing until it is set |
 | `posisi belum terdaftar — jalankan start-feature` | Ask the position question below. Write the registration request for `ARC`. Stay read-only |
 | `memegang: <codes>` | Act only for these positions |
-| `<ref> tidak terjangkau` or `tidak bisa dibaca` | Say so. Stay read-only until `git fetch origin <branch>` works |
+| `<ref> tidak terjangkau`, `salinan terakhir`, or `tidak bisa dibaca` | Say so. Fetch the ref over HTTPS with `gh auth git-credential` (L371). Stay read-only until a fetch works |
 
 The position question, as one multi-select choice (Claude Code `AskUserQuestion`):
 

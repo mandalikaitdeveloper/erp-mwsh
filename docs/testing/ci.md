@@ -15,6 +15,8 @@ services. The GitHub runner uses service containers, because it has no host serv
   (`oven-sh/setup-bun` with `bun-version-file`). Every job installs with
   `bun install --frozen-lockfile`.
 - Tests use a real Postgres and a real Redis. Never skip them in CI.
+- A local check reads a policy file at the same revision as the CI check of the same PR (`policyRef`, L349).
+- Before you route CI jobs to a runner, compare their peak memory with its RAM. Cap the runner memory (L385).
 - A draft PR runs no job. Mark the PR ready for review to start the run (`ready_for_review`).
 - A push to `main` or `staging` runs every job, so every commit on them is fully checked.
 - On a pull request, `changes` runs `scripts/ci-changes.ts` on `git diff <base>...<head>` and

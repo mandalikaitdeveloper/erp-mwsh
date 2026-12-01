@@ -49,6 +49,10 @@ tests on in-memory ts-morph projects).
 | Migration with a data contract | `src/test/migration/` + `bun run test:migration` |
 | Critical calculation with approved examples | A golden fixture set in `src/test/golden/` (T13 below) |
 
+- Keep the anonymous 401 test. Prove that a new handler fails first with an authenticated request (L370).
+- Check the server version and the observed SQLSTATE before you assert a restricted-delete error (L369).
+- In an overflow test, keep every other guarded sum below the bound, so only the tested guard answers (L374).
+
 ## Environment and isolation
 
 `bun test` forces `NODE_ENV=test` and loads `apps/api/.env.test` on top of `.env` (Bun built-in).
@@ -64,6 +68,7 @@ tests on in-memory ts-morph projects).
     Add a case in `src/test/setup.reset.test.ts`.
   - When a required field has no default, set the row up in `beforeEach` of each test file that writes it.
     Or restore it in `finally`. Say which one in a comment.
+  - A test file that writes a singleton row saves the row first and restores it after its tests (L361).
 - `ARCH_ONLY=1` skips all of it (architecture tests only).
 - Migration tests (`src/test/migration/`) skip the reset and manage their own disposable schema.
 - Validate rewritten transaction boundaries before executing migration SQL inside a rollback test (L154).
@@ -84,6 +89,7 @@ Rules:
 - One runner per test database and Redis index at a time (`docs/ai-development-flow.md` §6.4).
   Record the owner before you start; release it after the process exits.
 - When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first (L133).
+- Do not use `mock.module` in `apps/api` tests. It leaks into later files of the run (L362).
 
 ## Run
 
@@ -99,6 +105,7 @@ bun run check:arch                                               # architecture 
 bun run --cwd ../../packages/shared test                         # contract tests
 ```
 
+Before a full parallel API suite, confirm that the test Redis answers on 6380 and a Redis on 6379 (L378).
 Run the affected files while you work, with the package timeout:
 `bun test --serial --timeout 60000 <files>` (L029). Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).

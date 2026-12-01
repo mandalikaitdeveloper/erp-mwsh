@@ -84,6 +84,8 @@ The form owns validation, field errors, the form-level message, and the pending 
 caller owns success (close the dialog or navigate). Full dialog example and the idempotency
 key pattern (FS10): `references/form-component.md`.
 
+When a flag hides a form field, submit its loaded value, not the current form value (L382).
+
 ## 5. Server errors, dialogs, unsaved changes
 
 | Case | Rule | Code |
