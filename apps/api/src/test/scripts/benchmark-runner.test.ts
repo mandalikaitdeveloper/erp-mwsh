@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client, Pool } from "pg";
 import { assertBenchTarget, type BenchTarget } from "../../../scripts/benchmark/guard.js";
-import { FIXTURE_ID_LIMIT, loadFixtures, removeFixtures, type LoadResult } from "../../../scripts/benchmark/fixtures.js";
+import { FIXTURE_ID_LIMIT, loadFixtures, removeFixtures, resetFixtures, type LoadResult } from "../../../scripts/benchmark/fixtures.js";
 import { nearestRank, summarizeLatencies } from "../../../scripts/benchmark/stats.js";
 import { buildCases, TAKE, type FlowCase } from "../../../scripts/benchmark/flows.js";
 import {
@@ -88,7 +91,11 @@ describe("L1: sampler failure", () => {
 
 describe("LockSampler", () => {
     let fixtures: LoadResult;
-    beforeAll(async () => { fixtures = await loadFixtures(target, { size: 1_000, finishGoods: FG_COUNT, locations: 12, warehouses: 2 }); });
+    beforeAll(async () => {
+        // Earlier files in the same serial run leave rows in the fixture tables (the preload reset runs once per run). Empty them first.
+        await resetFixtures(target);
+        fixtures = await loadFixtures(target, { size: 1_000, finishGoods: FG_COUNT, locations: 12, warehouses: 2 });
+    });
     afterAll(async () => { await removeFixtures(target); });
 
     test("counts a session that waits for a row lock and stops in finally", async () => {
@@ -358,11 +365,16 @@ describe("cold start helpers", () => {
     });
 
     test("restartPostgres refuses a data directory of another port before it restarts anything", async () => {
-        const directory = "/tmp/large-data-benchmark/runner-restart-test";
-        await Bun.write(`${directory}/postmaster.pid`, `1\n${directory}\n1\n5999\n/tmp\n`);
-        await Bun.write(`${directory}/postgresql.conf`, "include 'postgresql.vps-profile.conf'\n");
-        const { restartPostgres } = await import("../../../scripts/benchmark/runner.js");
+        // A unique directory per run: a fixed /tmp path can belong to another user on a shared runner (EACCES).
+        const directory = mkdtempSync(join(tmpdir(), "large-data-benchmark-restart-"));
+        try {
+            await Bun.write(`${directory}/postmaster.pid`, `1\n${directory}\n1\n5999\n/tmp\n`);
+            await Bun.write(`${directory}/postgresql.conf`, "include 'postgresql.vps-profile.conf'\n");
+            const { restartPostgres } = await import("../../../scripts/benchmark/runner.js");
 
-        await expect(restartPostgres(directory, target)).rejects.toThrow("does not match the benchmark URL port");
+            await expect(restartPostgres(directory, target)).rejects.toThrow("does not match the benchmark URL port");
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
     });
 });

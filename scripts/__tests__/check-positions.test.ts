@@ -622,7 +622,7 @@ describe("mergeResolutionFiles (real git)", () => {
             run(dir, "merge", "-q", "--no-commit", "main");
             writeFileSync(join(dir, "evil.ts"), "x\n");
             run(dir, "add", "evil.ts");
-            run(dir, "commit", "-q", "--no-edit");
+            run(dir, "commit", "-q", "-m", "evil merge");
             const evil = run(dir, "rev-parse", "HEAD");
             expect(mergeResolutionFiles(evil, dir)).toEqual(["evil.ts"]);
 
@@ -633,7 +633,7 @@ describe("mergeResolutionFiles (real git)", () => {
             Bun.spawnSync(["git", "merge", "-q", "--no-edit", "main"], { cwd: dir });
             writeFileSync(join(dir, "shared.ts"), "A\nb\nc\nd\ne\nF\n");
             run(dir, "add", "shared.ts");
-            run(dir, "commit", "-q", "--no-edit");
+            run(dir, "commit", "-q", "-m", "conflict merge");
             expect(mergeResolutionFiles(run(dir, "rev-parse", "HEAD"), dir)).toEqual(["shared.ts"]);
 
             // An octopus merge (three parents) falls back to the first-parent diff.

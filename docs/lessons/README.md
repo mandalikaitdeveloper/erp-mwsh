@@ -412,3 +412,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L382 | 2026-11-30 | frontend | When a flag hides a form field, submit its loaded value, not the current form value. | hidden | active |
 | L383 | 2026-11-30 | backend | Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches. | redis, transaction, progress, status, lock, worker, import | active |
 | L384 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |
+| L385 | 2026-12-01 | tooling | Before routing CI jobs to a runner, compare their peak memory with its RAM; cap the runner memory. | self-hosted runner, CI, memory, OOM, turbo, concurrency, heap, swap, MemoryMax, VPS | active |
+| L386 | 2026-12-01 | tooling | In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target. | zsh, word splitting, loop, cd, worktree, git merge, main checkout, shell | active |

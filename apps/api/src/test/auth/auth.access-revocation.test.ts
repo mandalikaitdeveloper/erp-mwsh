@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { redisClient } from "../../config/redis.js";
@@ -27,6 +27,12 @@ beforeAll(async () => {
     roleA = await createRoleFixture(PREFIX, "a", { permissions: ["supplier:read"] });
     roleB = await createRoleFixture(PREFIX, "b", { permissions: ["supplier:read"] });
     superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+});
+beforeEach(async () => {
+    // Every login here comes from the same test IP (127.0.0.1). The serial run flushes Redis once, not per file, so
+    // logins of earlier files count against the per-IP limit of 30 per 15 minutes. Clear the login counters first.
+    const keys = await redisClient.keys("login_attempts:*");
+    if (keys.length > 0) await redisClient.del(...keys);
 });
 afterEach(() => {
     spies.forEach((spy) => spy.mockRestore());

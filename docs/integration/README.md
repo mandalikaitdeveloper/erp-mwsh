@@ -428,7 +428,7 @@ Response berisi `items`, `total`, `page`, dan `take`. Setiap item adalah satu ba
 - `id`: UUID grup. Nilai ini opak dan tidak berubah bila nama berubah. Pakai sebagai kunci baris. `UNGROUPED` memakai `null`.
 - `name`: nama grup. `UNGROUPED` memakai `null`.
 - `member_count`: jumlah FG yang belum dihapus di bagian itu, semua status (juga `DISCONTINUE`). Grup tanpa anggota memberi 0.
-- `members`: `slug`, `code`, `name`, `role`, dan `status` per FG. Urutan `role`: `MAIN_BOTTLE`, `VIAL`, `ATOMIZER`, `SINGLE`, tanpa role; lalu `code` naik. `slug` adalah kunci baris FG.
+- `members`: `slug`, `code`, `name`, `role`, dan `status` per FG. Urutan `role`: `MAIN_BOTTLE`, `VIAL`, `ATOMIZER`, `SINGLE`, tanpa role; lalu `code` naik dalam urutan byte (collation C). `slug` adalah kunci baris FG.
 
 ERP mengirim semua grup, juga grup dari proyeksi Prodev yang masih terbuka. FG yang sudah dihapus tidak muncul.
 Response tidak berisi angka issuance, persentase forecast, peringatan, versi, `deleted_at`, atau data pengguna.
@@ -436,7 +436,7 @@ Response tidak berisi angka issuance, persentase forecast, peringatan, versi, `d
 ### Urutan
 
 1. Bagian GROUP diurut menurut total issuance FG anggota di bulan tutup terakhir (bulan sebelum bulan berjalan, zona Asia/Jakarta), semua kanal, terbesar dulu.
-2. Total yang sama, termasuk grup tanpa issuance, diurut nama grup A–Z, lalu `id`.
+2. Total yang sama, termasuk grup tanpa issuance, diurut nama grup dalam urutan byte (collation C), lalu `id`.
 3. `UNGROUPED` selalu terakhir. Urutan stabil antar halaman. ERP tidak mengirim angka issuance; hanya urutannya.
 
 ### Pencarian

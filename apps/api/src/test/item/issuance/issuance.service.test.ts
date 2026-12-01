@@ -32,7 +32,9 @@ const PREFIX = "IIS-";
 const ACTOR = "item-issuance@test.local";
 const UNIT = `${PREFIX}PCS`;
 const CATEGORY = `${PREFIX}Cat`;
-const SIZE = 9961;
+// A size value that no other test file uses. recipe.fixture.ts shares 9961, and its rows can outlive that file in the
+// serial run, so this file's cleanup failed on items_size_id_fkey.
+const SIZE = 9970;
 const CLOSED = { year: 2026, month: 10 };
 
 type Type = "FG" | "RM";

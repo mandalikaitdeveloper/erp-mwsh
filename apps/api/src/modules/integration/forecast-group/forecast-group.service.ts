@@ -68,7 +68,8 @@ const fillSections = (keys: SectionKeyRow[], bySection: Map<string, SectionMembe
     });
 };
 
-// Role order of BR9, shared by both member reads.
+// Role order of BR9, shared by both member reads. Codes follow it in byte order (COLLATE "C"), not the
+// database collation: glibc en_US.utf8 is slow on long 4-byte codes, and the 5 s guard cancels that sort (57014).
 const roleOrder = (column: Prisma.Sql): Prisma.Sql =>
     Prisma.sql`CASE ${column}::text WHEN 'MAIN_BOTTLE' THEN 0 WHEN 'VIAL' THEN 1 WHEN 'ATOMIZER' THEN 2 WHEN 'SINGLE' THEN 3 ELSE 4 END`;
 
@@ -95,6 +96,7 @@ export const page = async (
         if (skip >= total) return { total, items: [] as ResponseIntegrationForecastGroupSectionDTO[] };
 
         // Issuance sums come from one grouped aggregate. They only order the sections and never leave the query (BR8, AB5).
+        // Equal totals sort by name key in byte order (COLLATE "C"), the same as the member codes (see roleOrder).
         const keys = await tx.$queryRaw<SectionKeyRow[]>`
             SELECT s.id, s.name FROM (
                 SELECT g.id::text AS id, g.name AS name, 0 AS section_rank, g.name_key AS name_key,
@@ -113,7 +115,7 @@ export const page = async (
                 UNION ALL
                 SELECT NULL::text, NULL::text, 1, ''::text, 0::bigint WHERE ${ungroupedExists(pattern)}
             ) s
-            ORDER BY s.section_rank ASC, s.issued DESC, s.name_key ASC, s.id ASC
+            ORDER BY s.section_rank ASC, s.issued DESC, s.name_key COLLATE "C" ASC, s.id ASC
             LIMIT ${take} OFFSET ${skip}`;
 
         const groupIds = keys.flatMap((key) => (key.id === null ? [] : [key.id]));
@@ -130,7 +132,7 @@ export const page = async (
                     FROM unnest(${groupIds}::text[]) WITH ORDINALITY AS k(group_id, ord)
                     CROSS JOIN LATERAL (
                         SELECT (COUNT(*) OVER ())::int AS member_total,
-                            (ROW_NUMBER() OVER (ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)}, f.code))::int AS member_rank,
+                            (ROW_NUMBER() OVER (ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)}, f.code COLLATE "C"))::int AS member_rank,
                             f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
                         FROM finish_good_forecast_params fp
                         JOIN finish_goods f ON f.id = fp.fg_id
@@ -155,7 +157,7 @@ export const page = async (
                 FROM finish_goods f
                 LEFT JOIN finish_good_forecast_params fp ON fp.fg_id = f.id
                 WHERE f.deleted_at IS NULL AND fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)}
-                ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code ASC
+                ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code COLLATE "C" ASC
                 LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}`;
             bySection.set(UNGROUPED_KEY, {
                 member_count: rows[0]?.member_total ?? 0,

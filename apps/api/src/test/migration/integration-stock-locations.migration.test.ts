@@ -3,14 +3,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Run only this path: bun test --serial src/test/migration/integration-stock-locations.migration.test.ts
 // Part 1 reads the catalog and the migration file. Part 2 writes fixtures inside one transaction, then rolls back.
 const client = new Client({ connectionString: env.DATABASE_URL });
 
 const UNIQUE_VIOLATION = "23505";
-// ON DELETE RESTRICT answers 23001 (restrict_violation) or 23503 (foreign_key_violation), by PostgreSQL version.
-const RESTRICT_CODES = ["23001", "23503"];
 const CLIENT_ID = "e1000000-0000-4000-8000-000000000001";
 const OUTLET_ID = "e2000000-0000-4000-8000-000000000001";
 const MIGRATIONS = join(import.meta.dir, "../../../prisma/migrations");
@@ -89,7 +88,7 @@ describe("integration_stock_locations migration: data", () => {
         const clientDelete = await sqlState(`DELETE FROM "integration_clients" WHERE "id" = '${CLIENT_ID}'`);
         const outletDelete = await sqlState(`DELETE FROM "outlets" WHERE "id" = '${OUTLET_ID}'`);
 
-        expect(RESTRICT_CODES).toContain(clientDelete ?? "no error");
-        expect(RESTRICT_CODES).toContain(outletDelete ?? "no error");
+        expect(RESTRICT_SQLSTATES).toContain(clientDelete ?? "no error");
+        expect(RESTRICT_SQLSTATES).toContain(outletDelete ?? "no error");
     });
 });
