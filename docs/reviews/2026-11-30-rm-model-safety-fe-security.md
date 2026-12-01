@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/forecast (rm/components, components, recipe), apps/web/src/test/forecast
 Findings: none. The frontend changes six Indonesian help texts (T1–T6) and their tests. `forecast-safety-hints.ts` provides the Model and Percentage hints. `rm-safety-hint.ts` shares the RM description between Master RM and Recommendation. The Recipe BOM caption uses `whitespace-normal`. The materials summary uses a shadcn `Button` tooltip trigger with a visible keyboard focus ring. The reviewed changes retain the existing permissions and API calls.
 Remediation: not needed.
-Re-review: Integration (Codex) ran `bun run check:security -- --base 248b98294 --head e7a6b1fe8` after the three documentation corrections. Result: `security-quality: PASS (73 changed files, 2 security scope(s))`, exit 0.
+Re-review: After the merge of `origin/main` `b5484b2d5` and the test fix `a1f72a9a4`, the coordinator ran `bun run check:security -- --base b5484b2d5 --head a1f72a9a4`. Result: `security-quality: PASS (88 changed files, 2 security scope(s))`, exit 0. The conflict fix and `a1f72a9a4` touched only `apps/web/src/test/forecast/rm/components/columns.test.tsx`. Main changes auto-merged into `rm-forecast.read.shared.ts` and `columns.tsx`. Earlier: Integration (Codex) at `e7a6b1fe8`, PASS (73 changed files, 2 scopes).
 
 Historical integration scans used the same base. Both `bf9108088` (records) and `2718e191c` (O7 gate after the Postman correction) passed with 72 changed files and two scopes.
 
