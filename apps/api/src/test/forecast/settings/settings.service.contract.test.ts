@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
+import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
+import { getGlobalSettings } from "../../../modules/application/forecast/settings/settings.service.js";
 
 const servicePath =
     "../../../modules/application/forecast/settings/settings.service.js";
@@ -34,6 +36,16 @@ test("forecast settings service exposes the Task 5 functional API", async () => 
             "updatePercentages",
         ].sort(),
     );
+});
+
+test("the GET settings response body parses with the shared response schema", async () => {
+    // The preload reset recreates the singleton settings row with its schema defaults.
+    const body: unknown = JSON.parse(JSON.stringify(await getGlobalSettings()));
+
+    const parsed = ResponseForecastSettingSchema.safeParse(body);
+
+    expect(parsed.error?.issues ?? []).toEqual([]);
+    expect(parsed.data?.auto_switch_margin).toBe(2);
 });
 
 test("bootstrap confirmation persistence stays batched", async () => {

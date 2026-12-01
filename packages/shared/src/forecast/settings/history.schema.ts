@@ -30,6 +30,8 @@ const settingsSnapshotSchema = z.object({
   warehouse_safety_stock_percentage: z.number().optional(),
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
+  // Optional: snapshots written before the auto switch margin existed (AC26).
+  auto_switch_margin: z.number().min(0).max(100).optional(),
 });
 
 const groupMemberSnapshotSchema = z.object({

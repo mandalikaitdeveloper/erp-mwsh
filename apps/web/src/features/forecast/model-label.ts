@@ -12,7 +12,12 @@ const modelNames: Record<ForecastDisplayModelDTO, string> = {
     THETA: "Theta",
 };
 
-export function formatForecastModelLabel(value: unknown): string | null {
+export function formatForecastModelName(value: unknown): string | null {
     const model = ForecastDisplayModelSchema.safeParse(value);
-    return model.success ? `Model · ${modelNames[model.data]}` : null;
+    return model.success ? modelNames[model.data] : null;
+}
+
+export function formatForecastModelLabel(value: unknown): string | null {
+    const name = formatForecastModelName(value);
+    return name === null ? null : `Model · ${name}`;
 }

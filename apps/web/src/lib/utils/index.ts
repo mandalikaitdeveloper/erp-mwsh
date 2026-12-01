@@ -65,6 +65,17 @@ export function formatQuantity(value?: number | null, decimals = 2) {
     }).format(value);
 }
 
+export function formatPercent(value?: number | null, decimals = 2) {
+    if (value === null || value === undefined || Number.isNaN(value)) {
+        return "–";
+    }
+
+    return `${new Intl.NumberFormat("id-ID", {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+    }).format(value)}%`;
+}
+
 export * from "./password";
 
 export * from "./currency";

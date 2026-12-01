@@ -5,9 +5,15 @@ import type {
     ResponseForecastRmRunDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
+import type { ForecastModelDecisionReasonDTO } from "@erp/shared/enums";
+import { FORECAST_AUTO_SWITCH_MARGIN_DEFAULT } from "@erp/shared/forecast/settings/settings.schema";
 import {
+    CONCRETE_MODELS,
     runForecastEngine,
+    type ConcreteForecastModel,
     type ForecastAccuracyMetric,
+    type ForecastEngineOptions,
+    type ForecastModelDecision,
     type ForecastModelKey,
 } from "../../../../../lib/planning/forecast.engine.js";
 import {
@@ -45,6 +51,8 @@ const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
 const FORECAST_HISTORY_MONTHS = 14;
+/** One-step points that score a model in the RM mode (BR2). */
+const RM_MODE_SCORING_WINDOW = 6;
 
 export type ForecastRmSkipReason =
     | "NO_ANCHOR_ISSUANCE"
@@ -75,11 +83,21 @@ export type SafetyStockRmSeed = {
     avg_forecast: number;
 };
 
+/** The model decision of one RM for its run period (BR9): the Auto pick, or `MANUAL` for a chosen model. */
+export type RmModelDecision = Omit<ForecastModelDecision, "reason"> & {
+    reason: ForecastModelDecisionReasonDTO;
+};
+
+/** The previous model per RM id (BR3); null when the RM has none. */
+export type RmPreviousModels = ReadonlyMap<string, ConcreteForecastModel | null>;
+
 export type PreparedRmRun = {
     batch: BatchRmRow[];
     ssSeed: Map<string, SafetyStockRmSeed>;
     skippedRmIds: string[];
     skippedReasons: Map<string, ForecastRmSkipReason>;
+    /** RM mode only (BR1): one decision per RM in the batch. */
+    decisions: Map<string, RmModelDecision>;
 };
 
 export type PrepareRmRunCandidatesArgs = {
@@ -92,6 +110,10 @@ export type PrepareRmRunCandidatesArgs = {
     modelUsed: ForecastModelKey;
     selectionMetric: ForecastAccuracyMetric;
     mapeThreshold: number | null;
+    /** Auto switch margin of the RM mode (BR6, BR8). */
+    switchMargin: number;
+    /** Read before scoring (BR3); the RM mode only. */
+    previousModels: RmPreviousModels;
     useLeadTime: boolean;
     fgForecastActive: boolean;
     issuanceMap: Map<string, number>;
@@ -110,6 +132,8 @@ export const prepareRmRunCandidates = ({
     modelUsed,
     selectionMetric,
     mapeThreshold,
+    switchMargin,
+    previousModels,
     useLeadTime,
     fgForecastActive,
     issuanceMap,
@@ -121,6 +145,9 @@ export const prepareRmRunCandidates = ({
     const ssSeed = new Map<string, SafetyStockRmSeed>();
     const skippedRmIds: string[] = [];
     const skippedReasons = new Map<string, ForecastRmSkipReason>();
+    const decisions = new Map<string, RmModelDecision>();
+    // BR1: the RM mode is the RM run while FG Forecast is inactive; every other run keeps its pick (BR11).
+    const rmMode = !fgForecastActive;
 
     for (const rm of rms) {
         const rawHistory = histPeriods.map(
@@ -141,11 +168,29 @@ export const prepareRmRunCandidates = ({
         const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
         const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
 
-        const { forecasted: rawForecasted, modelActuallyUsed, mae: engineMae, mape: engineMape } = runForecastEngine(
+        const previousModel = previousModels.get(rm.id) ?? null;
+        const engineOptions: ForecastEngineOptions = rmMode
+            ? {
+                  selectionMetric,
+                  mapeThreshold,
+                  metricMode: "ROLLING",
+                  scoringWindow: RM_MODE_SCORING_WINDOW,
+                  ...(modelUsed === "AUTO"
+                      ? { incumbent: { previousModel, margin: switchMargin, threshold: mapeThreshold } }
+                      : {}),
+              }
+            : { selectionMetric, mapeThreshold, metricMode: "ROLLING" };
+        const {
+            forecasted: rawForecasted,
+            modelActuallyUsed,
+            mae: engineMae,
+            mape: engineMape,
+            decision: autoDecision,
+        } = runForecastEngine(
             modelUsed,
             engineHistory.length >= 2 ? engineHistory : [0, 0],
             horizon,
-            { selectionMetric, mapeThreshold, metricMode: "ROLLING" },
+            engineOptions,
         );
 
         const forecasted = rawForecasted.map(roundForecastQuantity);
@@ -199,9 +244,72 @@ export const prepareRmRunCandidates = ({
             total_forecast: totalFc,
             avg_forecast: firstForecastVal,
         });
+
+        if (rmMode) {
+            // The engine returns a decision only for Auto with an incumbent. A chosen model gets
+            // MANUAL: the frozen previous model without its MAPE, and no best model (BR9, AC29).
+            decisions.set(rm.id, autoDecision ?? {
+                previousModel,
+                previousMape: null,
+                bestModel: null,
+                bestMape: null,
+                chosenModel: modelActuallyUsed,
+                chosenMape: mape,
+                reason: "MANUAL",
+            });
+        }
     }
 
-    return { batch, ssSeed, skippedRmIds, skippedReasons };
+    return { batch, ssSeed, skippedRmIds, skippedReasons, decisions };
+};
+
+type PreviousModelDb = Pick<Prisma.TransactionClient, "$queryRaw">;
+
+const isConcreteModel = (value: string | null): value is ConcreteForecastModel =>
+    value !== null && (CONCRETE_MODELS as readonly string[]).includes(value);
+
+/**
+ * The previous model of each RM for run period M, in one query (BR3, D09). Order of
+ * `flow.md` → Previous model: the frozen `previous_model` of the RM's decision of M; else the
+ * `chosen_model` of its latest decision before M; else `rm_forecasts.model_used` of M−1 when
+ * that row holds a concrete model and was last written before `model_decisions_since` (D-2).
+ */
+export const readRmPreviousModels = async (
+    db: PreviousModelDb,
+    rmIds: string[],
+    period: ForecastRmPeriod,
+): Promise<Map<string, ConcreteForecastModel | null>> => {
+    if (rmIds.length === 0) return new Map();
+    const previousPeriod = shiftMonth(period.year, period.month, -1);
+    const rows = await db.$queryRaw<Array<{ rm_id: string; previous_model: string | null }>>`
+        SELECT "input"."rm_id",
+               CASE
+                   WHEN "own"."rm_id" IS NOT NULL THEN "own"."previous_model"::text
+                   ELSE COALESCE("earlier"."chosen_model", "legacy"."model_used")::text
+               END AS "previous_model"
+        FROM unnest(${rmIds}::text[]) AS "input"("rm_id")
+        LEFT JOIN "rm_forecast_model_decisions" AS "own"
+               ON "own"."rm_id" = "input"."rm_id"
+              AND "own"."year" = ${period.year}::smallint
+              AND "own"."month" = ${period.month}::smallint
+        LEFT JOIN LATERAL (
+            SELECT "decision"."chosen_model"
+            FROM "rm_forecast_model_decisions" AS "decision"
+            WHERE "decision"."rm_id" = "input"."rm_id"
+              AND ("decision"."year", "decision"."month") < (${period.year}::smallint, ${period.month}::smallint)
+            ORDER BY "decision"."year" DESC, "decision"."month" DESC
+            LIMIT 1
+        ) AS "earlier" ON TRUE
+        LEFT JOIN "rm_forecasts" AS "legacy"
+               ON "legacy"."rm_id" = "input"."rm_id"
+              AND "legacy"."year" = ${previousPeriod.year}::smallint
+              AND "legacy"."month" = ${previousPeriod.month}::smallint
+              AND "legacy"."model_used" NOT IN ('AUTO', 'PERCENTAGE')
+              AND "legacy"."updated_at" < (
+                  SELECT "setting"."model_decisions_since" FROM "forecast_settings" AS "setting" WHERE "setting"."id" = 1
+              )
+    `;
+    return new Map(rows.map((row) => [row.rm_id, isConcreteModel(row.previous_model) ? row.previous_model : null]));
 };
 
 export type ResolveEmptyBatchOutcomeArgs = {
@@ -335,12 +443,92 @@ export type ProcessRmRunChunkArgs = {
     generatedIn: string;
     actorEmail: string;
     fgForecastActive: boolean;
+    /** RM mode only (BR1, BR9); absent while FG Forecast is active (BR11). */
+    modelDecisions?: RmRunModelDecisions;
+};
+
+/** The previous models read before scoring, the decisions, and the settings the run used. */
+export type RmRunModelDecisions = {
+    previousModels: RmPreviousModels;
+    decisions: ReadonlyMap<string, RmModelDecision>;
+    margin: number;
+    threshold: number | null;
 };
 
 export type ProcessRmRunChunkResult = {
     recordCount: number;
     rmCount: number;
     skippedRmIds: string[];
+};
+
+const findChangedPreviousModels = async (
+    tx: Prisma.TransactionClient,
+    rmIds: string[],
+    preparedPreviousModels: RmPreviousModels,
+    period: ForecastRmPeriod,
+): Promise<Set<string>> => {
+    const current = await readRmPreviousModels(tx, rmIds, period);
+    return new Set(
+        rmIds.filter((id) => (current.get(id) ?? null) !== (preparedPreviousModels.get(id) ?? null)),
+    );
+};
+
+type RmModelDecisionWrite = {
+    decisions: Array<{ rmId: string; decision: RmModelDecision }>;
+    period: ForecastRmPeriod;
+    margin: number;
+    threshold: number | null;
+    actorEmail: string;
+};
+
+/**
+ * One statement for the chunk (D09). A rerun of period M replaces the values and never
+ * changes `previous_model`: the first run of M froze it (BR3, BR9).
+ */
+const upsertRmModelDecisions = async (
+    tx: Prisma.TransactionClient,
+    { decisions, period, margin, threshold, actorEmail }: RmModelDecisionWrite,
+): Promise<void> => {
+    if (decisions.length === 0) return;
+    await tx.$executeRaw`
+        INSERT INTO "rm_forecast_model_decisions" (
+            "rm_id", "year", "month",
+            "previous_model", "previous_mape", "best_model", "best_mape",
+            "chosen_model", "chosen_mape", "reason",
+            "margin_used", "threshold_used", "updated_by", "created_at", "updated_at"
+        )
+        SELECT "input"."rm_id", ${period.year}::smallint, ${period.month}::smallint,
+               "input"."previous_model"::"ForecastModel", "input"."previous_mape",
+               "input"."best_model"::"ForecastModel", "input"."best_mape",
+               "input"."chosen_model"::"ForecastModel", "input"."chosen_mape",
+               "input"."reason"::"ForecastModelDecisionReason",
+               ${margin}::numeric, ${threshold}::numeric, ${actorEmail}::text,
+               NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+        FROM unnest(
+            ${decisions.map((row) => row.rmId)}::text[],
+            ${decisions.map((row) => row.decision.previousModel)}::text[],
+            ${decisions.map((row) => row.decision.previousMape)}::numeric[],
+            ${decisions.map((row) => row.decision.bestModel)}::text[],
+            ${decisions.map((row) => row.decision.bestMape)}::numeric[],
+            ${decisions.map((row) => row.decision.chosenModel)}::text[],
+            ${decisions.map((row) => row.decision.chosenMape)}::numeric[],
+            ${decisions.map((row) => row.decision.reason)}::text[]
+        ) AS "input"(
+            "rm_id", "previous_model", "previous_mape", "best_model", "best_mape",
+            "chosen_model", "chosen_mape", "reason"
+        )
+        ON CONFLICT ("rm_id", "year", "month") DO UPDATE SET
+            "previous_mape"  = EXCLUDED."previous_mape",
+            "best_model"     = EXCLUDED."best_model",
+            "best_mape"      = EXCLUDED."best_mape",
+            "chosen_model"   = EXCLUDED."chosen_model",
+            "chosen_mape"    = EXCLUDED."chosen_mape",
+            "reason"         = EXCLUDED."reason",
+            "margin_used"    = EXCLUDED."margin_used",
+            "threshold_used" = EXCLUDED."threshold_used",
+            "updated_by"     = EXCLUDED."updated_by",
+            "updated_at"     = NOW() AT TIME ZONE 'UTC'
+    `;
 };
 
 export const processRmRunChunk = async ({
@@ -356,6 +544,7 @@ export const processRmRunChunk = async ({
     generatedIn,
     actorEmail,
     fgForecastActive,
+    modelDecisions,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
     const lockedRms = await tx.$queryRaw<
         Array<{ id: string; deleted_at: Date | null; is_others: boolean }>
@@ -366,12 +555,19 @@ export const processRmRunChunk = async ({
         ORDER BY id ASC
         FOR UPDATE
     `;
-    // BR15: an RM that became Others after the selection is skipped like a deleted RM.
-    const eligibleRmIds = new Set(
-        lockedRms
-            .filter((rm) => rm.deleted_at === null && !rm.is_others)
-            .map((rm) => rm.id),
-    );
+    // Recheck deletion and Others status under the row lock before reading model history.
+    const activeRmIds = lockedRms
+        .filter((rm) => rm.deleted_at === null && !rm.is_others)
+        .map((rm) => rm.id);
+    // D14, AB5: read the previous models again under the RM lock. A run of M−1 or of M that
+    // committed after the first read changed the previous model of an RM: skip that RM.
+    const changedRmIds = modelDecisions
+        ? await findChangedPreviousModels(tx, activeRmIds, modelDecisions.previousModels, {
+              year: startYear,
+              month: startMonth,
+          })
+        : new Set<string>();
+    const eligibleRmIds = new Set(activeRmIds.filter((id) => !changedRmIds.has(id)));
     const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));
     if (isTargetedRun && concurrentlySkippedRmIds.length > 0) {
         throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
@@ -548,6 +744,24 @@ export const processRmRunChunk = async ({
         `;
     }
 
+    if (modelDecisions) {
+        // D-4: a decision only for an RM whose month-M row the upsert returned; a FINALIZED
+        // month M keeps its forecast and its decision (BR9, AC22).
+        const writtenStartRmIds = new Set(
+            result.filter((row) => row.month === startMonth && row.year === startYear).map((row) => row.rm_id),
+        );
+        await upsertRmModelDecisions(tx, {
+            decisions: [...writtenStartRmIds].flatMap((rmId) => {
+                const decision = modelDecisions.decisions.get(rmId);
+                return decision ? [{ rmId, decision }] : [];
+            }),
+            period: { year: startYear, month: startMonth },
+            margin: modelDecisions.margin,
+            threshold: modelDecisions.threshold,
+            actorEmail,
+        });
+    }
+
     return {
         recordCount: result.length,
         rmCount: new Set(result.map((row) => row.rm_id)).size,
@@ -557,7 +771,12 @@ export const processRmRunChunk = async ({
 
 const getRunSetting = async (
     db: ForecastRmRunDb,
-): Promise<{ use_lead_time: boolean; fg_forecast_active: boolean; auto_mape_threshold: number | null }> => {
+): Promise<{
+    use_lead_time: boolean;
+    fg_forecast_active: boolean;
+    auto_mape_threshold: number | null;
+    auto_switch_margin: number;
+}> => {
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
     return setting
         ? {
@@ -566,8 +785,14 @@ const getRunSetting = async (
               auto_mape_threshold: setting.auto_mape_threshold === null
                   ? null
                   : Number(setting.auto_mape_threshold),
+              auto_switch_margin: Number(setting.auto_switch_margin),
           }
-        : { use_lead_time: false, fg_forecast_active: true, auto_mape_threshold: null };
+        : {
+              use_lead_time: false,
+              fg_forecast_active: true,
+              auto_mape_threshold: null,
+              auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
+          };
 };
 
 export const runRmForecast = async (
@@ -653,8 +878,13 @@ export const runRmForecast = async (
         if (fp.z_value !== null) zValueMap.set(fp.rm_id, Number(fp.z_value));
     }
     const selectionMetric: ForecastAccuracyMetric = setting.fg_forecast_active ? "MAE" : "MAPE";
+    // BR1: only the RM mode reads the previous models (one query before scoring, BR3, D09).
+    const rmMode = !setting.fg_forecast_active;
+    const previousModels: RmPreviousModels = rmMode
+        ? await readRmPreviousModels(db, rmIds, { year: start_year, month: start_month })
+        : new Map();
 
-    const { batch, ssSeed, skippedRmIds, skippedReasons } = prepareRmRunCandidates({
+    const { batch, ssSeed, skippedRmIds, skippedReasons, decisions } = prepareRmRunCandidates({
         rms,
         isTargetedRun: Boolean(rm_slug),
         anchor,
@@ -664,6 +894,8 @@ export const runRmForecast = async (
         modelUsed: model_used,
         selectionMetric,
         mapeThreshold: setting.auto_mape_threshold,
+        switchMargin: setting.auto_switch_margin,
+        previousModels,
         useLeadTime: setting.use_lead_time,
         fgForecastActive: setting.fg_forecast_active,
         issuanceMap,
@@ -688,6 +920,14 @@ export const runRmForecast = async (
 
     const rmIdsForRun = [...new Set(batch.map((r) => r.rm_id))].sort();
     const rowsByRm = groupRmRowsByRm(batch);
+    const modelDecisions: RmRunModelDecisions | undefined = rmMode
+        ? {
+              previousModels,
+              decisions,
+              margin: setting.auto_switch_margin,
+              threshold: setting.auto_mape_threshold,
+          }
+        : undefined;
 
     let processedRecordCount = 0;
     let processedRmCount = 0;
@@ -711,6 +951,7 @@ export const runRmForecast = async (
                         generatedIn: generatedInStr,
                         actorEmail,
                         fgForecastActive: setting.fg_forecast_active,
+                        modelDecisions,
                     }),
                 { timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS },
             );
