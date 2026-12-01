@@ -51,8 +51,15 @@ its hand-off.
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end. Fast: the verify output goes here.
+Bug: `rejectService — Asia/Jakarta business date (SEC-BE-05) > a reject and its reverse for today post at 00:30 WIB on the first day of a month` fails with P2002 (`fg_stocks_fg_id_location_id_stock_condition_period_month_key`) on every day of December 2026.
+Root cause: `period` (`reject.service.test.ts:17-18`) is the first day of the run month, and `beforeEach` (`:45-46`) creates the `ids.wh` row for it. Line 402 created the same key for 2026-12-01. Evidence: the P2002 output (ledger row `task T1 RED`); `git blame` gives `a38ce4fad5` (`:17-18`) and `b5f1d3d198` (`:402`).
+Fix: line 402 upserts the December row on `fg_stock_period_unique` with qty 10 (`6d3d9ef88`).
+Test: the same test — failed before (27 pass, 1 fail, P2002), passes after (28 pass, 0 fail).
+Verification: affected file 28/0; API typecheck 0 errors; `check:security` PASS (2 changed files, 0 security scopes). The full gate follows in `branch-finish` §2.
+Security: none — checked: the diff changes one test file and this plan; no production source, route, permission, or secret.
+Review: PENDING (codex:gpt-6.2-sol, effort high).
+Related risks: none found. A grep of `apps/api/src/test` found no other today-based period next to a fixed-month row.
 
 QA report: n/a — a test-only change with no endpoint, screen, or form change (`docs/qa/README.md` → When a report is required).
 
-Lessons: PENDING
+Lessons: none — a one-line test fix; the clock-pinning rule exists (L183, L293). A new id here would also collide with L356–L364 of PR #627.
