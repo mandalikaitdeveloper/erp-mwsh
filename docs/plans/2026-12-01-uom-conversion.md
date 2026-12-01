@@ -143,3 +143,4 @@ Notes:
 | verify | T4 | claude:opus-5-5 | 971a65c6e | `shasum -a 256` vs `_prisma_migrations.checksum` on both contract DBs; `bun test src/master/unit-conversion src/item` | 0 | checksum equal on dev and test; no `DROP` in migration.sql; 216 pass; tree clean |
 | launch | be-1 (T7, T11) | claude:sonnet (orca) | 971a65c6e | `worker-start` ctx_e6077fd9177d | 0 | `/tmp/uom-conversion/specs/be-1.md` |
 | launch | fe-1 (T14) | codex:gpt-6.1-terra (orca) | 971a65c6e | `worker-start` ctx_148550016545 | 0 | `/tmp/uom-conversion/specs/fe-1.md` |
+| task | T14 | codex:gpt-6.1-terra (orca) | 971a65c6e → 6eb793062 | `bun run --cwd apps/web test:logic src/test/master-unit-conversion`; `bun run --cwd apps/web typecheck` | 0 | RED missing modules → GREEN 3 tests (exact call list of 6 service calls, keys, maxPages 10, skipToken, invalidation); orchestrator rerun: 2 files pass |
