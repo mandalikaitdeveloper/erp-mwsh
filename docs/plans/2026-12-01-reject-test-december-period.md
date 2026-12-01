@@ -50,6 +50,8 @@ its hand-off.
 | task | T1 GREEN | claude:opus-5-5 | `cbce6c981` → T1 commit | Same test command; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck:heap` | 0, 0 | 28 pass, 0 fail. Typecheck 0 errors. Line 404 upserts the December row on `fg_stock_period_unique`. No lesson: see `## Record` → Lessons. |
 | security | bug-fix §7 | claude:opus-5-5 | `6d3d9ef88` | `check:security -- --base b5484b2d5 --head HEAD`, added-line scan | PASS | 2 changed files, 0 security scopes. No production source, route, permission, or secret. |
 | review-CODE | r1 | codex:gpt-6.2-sol high | `b5484b2d5` → `2999f0f09` | Read-only Orca dispatch `ctx_5ebec82d625b` in `reject-december-review` | APPROVED at `2999f0f09`, 0 high/medium open, 5 low | [Verdict and dispositions](../reviews/2026-12-01-reject-test-december-period-code-branch-r1.md). B1–B5 fixed in the plan; round 2 checks them. |
+| verify | backend final | claude:opus-5-5 | `2999f0f09` | `backend-verify.ts --skip security` (the script fetches over SSH) | 0 | Bun, Prisma, migrate, conventions 0/0, architecture 74/0, API typecheck, shared gate 2089/0, API tests 8580 pass and 0 fail (566 files), strict parity 0/0, web typecheck. Later commits change only the plan and review records; no file under `apps/`. Slot: `rejdec` and `rejdec_test` on localhost:5432, Redis 6380 (`rms-rejdec-redis`) and 6379 (`rms-rejdec-control`), both answered PONG. |
+| review-CODE | r2 | codex:gpt-6.2-sol high | `2999f0f09` → `04f4c19a1` | Read-only Orca dispatch `ctx_8e03ac2aa6a9` in `reject-december-review` | APPROVED at `04f4c19a1`, 0 high/medium open, 4 low | [Verdict and dispositions](../reviews/2026-12-01-reject-test-december-period-code-branch-r2.md). B1–B4 fixed, B5 partly fixed; B6–B9 accepted. |
 
 ## Record
 
