@@ -57,4 +57,6 @@ Verdict (round): REVISE — 1 high, 4 medium open before dispositions.
   fix: Add a deterministic route-level race: hold a transaction while the key is not committed, start the parallel requests, wait for the lock waiter, then release the lock and assert one movement and a replay response.
   disposition: accepted (L381: one held-lock race test per write path). Combined with the S2-F1 test.
 
+Correction after the fix (2026-12-01): the S2-F1 caller part was already correct. `findAdjustReplay` (`stock-write.shared.ts:44-49`) reads by (scope, key) and throws IDEMPOTENCY_CONFLICT for another hash, so the catch at `stock.service.ts:476-480` never reaches STOCK_POSTING_CONFLICT for a key race. The orchestrator misread the helper. The fix added the held-lock route races (a) and (b) only; removing the guard once made them fail. Lesson L393 is retired.
+
 Candidate lessons: S3-F1 — a report that chunks ids with Promise.all on one transaction client has no aggregate time bound; check L-index before writing. S2-F1 — a concurrent replay path must re-read by key, not by the losing request hash.
