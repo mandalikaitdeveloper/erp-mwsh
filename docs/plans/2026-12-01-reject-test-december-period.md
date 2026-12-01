@@ -1,0 +1,56 @@
+# Plan: reject test December period
+
+Date: 2026-12-01 · Branch: `bugfix/reject-test-december-period` (flow §2.0) · Tier: Bug · Job: bugfix
+Modules: `-` (test fixture of `inventory`; no module doc changes)
+
+## Brief
+
+- Goal: `rejectService — Asia/Jakarta business date (SEC-BE-05)` fails on every day of December 2026, so the API suite and CI are red.
+- Expected result: the test passes on any date, and the full API suite is green again.
+- Non-goals: no product code, no other test, no change to the reject business date rule.
+
+## Design
+
+- Symptom: `reject.service.test.ts:402` throws P2002 on `fg_stocks_fg_id_location_id_stock_condition_period_month_key`.
+  Seen in the full API suite on 2026-12-01 (plan `2026-11-30-rm-model-safety` ledger, rows `verify backend test run 2` and `verify backend final`).
+- Trigger: run the file on any day of December 2026, Asia/Jakarta.
+- Expected result and source: the test fixes its own clock (`:397-403`), so its result must not depend on the run date.
+- Root cause: `:17-18` set `period` to the first day of the current Jakarta month, and `beforeEach` creates the `ids.wh` row for it (`:45-46`).
+  `:402` creates the same key for 2026-12-01, so in December 2026 the two rows collide. From `a38ce4fad5` and `b5f1d3d198` (2026-10-16).
+- Fix: `:402` upserts the December row on `fg_stock_period_unique` with qty 10. In December it overwrites the fixture row; in other months it creates the row.
+  Assertions `:404-409` stay. No other file has a today-based period next to a fixed-month row (grep of `apps/api/src/test`).
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | BE | tests | `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts` | `backend-testing` | `bun run --cwd apps/api test src/test/inventory/fg/stock/reject/reject.service.test.ts` (fails first with P2002 in December 2026); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck:heap` | – |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING
+- Review cap: 5 (Bug)
+- Finish: PENDING
+- Team mode: solo
+- Positions: SA=n/a; ARC=kujangga; BE=kujangga; FE=n/a; QA=n/a
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Bug only: the `bug-fix` report goes here at the end. Fast: the verify output goes here.
+
+QA report: n/a — a test-only change with no endpoint, screen, or form change (`docs/qa/README.md` → When a report is required).
+
+Lessons: PENDING
