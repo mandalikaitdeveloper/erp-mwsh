@@ -1,7 +1,7 @@
 # Plan mini — CI drift repair
 
 - Job: chore · Branch: `chore/ci-drift-repair` (from `staging` 50e9675ed) · Tier: Fast (plan mini)
-- Plan approved: 2026-12-01, Mikael (Plan stop); T4 added and approved 2026-12-01 ("VPS + saklar balik"); T5 added and approved 2026-12-01 ("Batasi beban di VPS ini"); T6 added and approved 2026-12-01 ("Hybrid: sop-gate di GitHub"); T7 added 2026-12-01 (measured fit for T6); T8 added and approved 2026-12-01 (COLLATE "C"); T8 AC21 seed change approved 2026-12-01 ("Kode ASCII, nama emoji"); a hybrid frontend-ui runner on a second VPS was dropped 2026-12-01 (user: "skip hybrid")
+- Plan approved: 2026-12-01, Mikael (Plan stop); T4 added and approved 2026-12-01 ("VPS + saklar balik"); T5 added and approved 2026-12-01 ("Batasi beban di VPS ini"); T6 added and approved 2026-12-01 ("Hybrid: sop-gate di GitHub"); T7 added 2026-12-01 (measured fit for T6); T8 added and approved 2026-12-01 (COLLATE "C"); T8 AC21 seed change approved 2026-12-01 ("Kode ASCII, nama emoji"); T8 group `name_key` order in byte order approved 2026-12-01 (CODE review slice B low finding: "Pakai COLLATE \"C\" juga"); a hybrid frontend-ui runner on a second VPS was dropped 2026-12-01 (user: "skip hybrid")
 - Reviewer: codex:gpt-6-luna effort high (another model family; the change touches `.github/workflows/` and `scripts/`)
 - Team mode: team; positions: BE=Mikael (tests and CI); this session acts for BE
 - Executor: claude:haiku (Orca worker); orchestrator: this session
