@@ -217,13 +217,16 @@ describe("TransferForm", () => {
   it("shows the item name and missing SKU or barcode", async () => {
     const original = mocks.itemOptions[0]!.code;
     mocks.itemOptions[0]!.code = "";
-    renderForm(true);
-    await goToItems();
-    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
-    fireEvent.click(await screen.findByRole("option", { name: /Barang A/ }));
-    expect(screen.getAllByText(/Barang A/).length).toBeGreaterThan(0);
-    mocks.itemOptions[0]!.code = original;
+    try {
+      renderForm(true);
+      await goToItems();
+      fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+      fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+      fireEvent.click(await screen.findByRole("option", { name: /Barang A/ }));
+      expect(screen.getByText("SKU/Barcode belum tersedia")).toBeTruthy();
+    } finally {
+      mocks.itemOptions[0]!.code = original;
+    }
   });
 
   it("keeps searched item label and stock after selecting result outside default page", async () => {
