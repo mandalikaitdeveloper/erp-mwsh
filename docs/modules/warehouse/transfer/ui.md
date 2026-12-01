@@ -97,7 +97,7 @@ Nomor | Jenis | Gudang Asal | Gudang Tujuan | Status | Selisih Terbuka | Tanggal
 
 Floorplan: object page in create or edit mode. A page, not a dialog: the form has line items
 (DS-F04). Two groups: "Informasi Transfer" and "Barang". The available stock is helper text under
-the quantity. "Keluarkan" removes an unsaved line (DS-W) and is an outline button. Footer: Simpan
+the quantity. "Hapus" removes an unsaved line. The user chose this label for this screen. Footer: Simpan
 Draf, Simpan dan Ajukan (primary), Batal.
 
 ```wireframe
@@ -106,7 +106,7 @@ Informasi Transfer: Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
 Informasi Transfer: Catatan
 Barang | Tambah Barang @muted
 Barang | Kondisi | Jumlah @table
-Pilih barang | Baik | 1 (Stok tersedia: n) | Keluarkan @muted
+Pilih barang | Good | 1 (Stok tersedia: n) | Hapus @muted
 Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
 ```
 
@@ -442,3 +442,95 @@ Status: implemented.
 | Load error of the list, the detail, and the three form pages | `Alert`: "Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi." with the button "Coba Lagi"; never the raw error text (DS-W03) | Q7 |
 | Status tab and badge of `DRAFT`, footer button | "Draf", "Simpan Draf" (KBBI spelling) | Q8 |
 | Column of the free difference in the bukti penerimaan and the berita acara selisih | "Selisih" (README term); every printout column uses the names of the Detail Barang table above | Q9 |
+
+## UI revision — 2026-12-01
+
+Status: implemented (docs/plans/2026-12-01-transfer-ui.md). These screens revise the layouts above.
+Existing endpoints, permission keys, warehouse scope, and stock posting transitions remain authoritative. Stock validation is deferred.
+
+```mermaid
+flowchart LR
+  list["Transfer Stok"] -->|"Buat"| form["Informasi → Barang → Ringkasan"]
+  list -->|"Nomor atau langkah"| detail["Detail transfer"]
+  list -->|"Siapkan"| prepare["Siapkan barang"]
+  list -->|"Catat penerimaan"| receive["Catat penerimaan"]
+  form -->|"Simpan atau ajukan"| detail
+  detail --> prepare
+  detail --> receive
+  prepare --> detail
+  receive --> detail
+```
+
+### List — list report
+
+```wireframe
+Transfer Stok | Buat Transfer Stok @primary
+Perlu Tindakan Saya | Semua
+Cari nomor | Status | Jenis | Gudang asal | Gudang tujuan | Atur Ulang
+Transfer Stok (n) | Muat ulang | Kolom
+Nomor | Asal → Tujuan | Status | Langkah berikutnya | Selisih | Tanggal @table
+```
+
+Default to `my_tasks`, including when the URL lacks a status. Keep `all` explicitly representable in URL state. Preserve explicit status links and pagination. The status filter selects the existing status groups. A next-step link opens preparation, receipt, or the relevant detail section. It never executes a mutation. Keep all available steps when more than one exists. Show the identifier and next step first on narrow screens; keep remaining data accessible. Keep distinct empty, loading, and error states.
+
+### Create and edit — wizard
+
+```wireframe
+Kembali | Transfer Stok Baru
+1 Informasi Transfer → 2 Barang → 3 Ringkasan
+Jenis barang | Gudang asal | Gudang tujuan | Catatan
+Kembali | Simpan Draf | Lanjut @primary
+```
+
+The information step uses scoped source options. Select the only eligible source when there is exactly one. Preserve valid explicit selections. The items step shows item, condition, available stock, and quantity. Confirm before a source or type change clears items. The read-only summary shows all entered values and links back to each step. Submit from the summary. Offer draft saving when the existing draft schema is valid. Warn before leaving with unsaved input. Show Good with `text-success` and Reject with `text-destructive`, with text labels. Retain server validation and the existing submission flow.
+
+### Detail — object page
+
+```wireframe
+Kembali | Nomor | Status | Cetak
+Gudang asal → Gudang tujuan | Jenis
+Langkah berikutnya | Peran dan gudang yang menunggu | Aksi yang diizinkan
+Progres transfer
+Barang | Penerimaan | Selisih | Riwayat
+```
+
+Place the next-step card before supporting details. Show the responsible role and warehouse from `next_steps`. Keep existing action permissions, separation-of-duties rules, confirmation dialogs, and section actions. Support multiple concurrent next steps. Keep the document and status visible in the header.
+
+### Prepare and receive — object pages
+
+```wireframe
+Kembali | Siapkan Barang / Catat Penerimaan | Nomor
+Gudang asal → Gudang tujuan
+Barang | Kondisi | Jumlah terkait | Jumlah input @table
+Batal | Simpan @primary
+```
+
+Show Good and Reject with their semantic colors. On receipt, prefill each input from `free_qty`, not the original sent quantity. Show the remaining difference as the user adjusts quantities. Keep existing validation and approval behavior. Keep table inputs usable on desktop and mobile.
+
+### Elements and permissions
+
+| Screen | Data and action | Existing permission | Requirements |
+|---|---|---|---|
+| List | Filter, page, next steps, document and warehouse names; GET `/api/app/warehouse/transfer` | `warehouse:transfer:read` | UI1, UI2 |
+| Create and edit | Source and destination options, item options, draft save and submit | `warehouse:transfer:write` and warehouse scope | UI3–UI7 |
+| Detail | Status, steps, role, warehouse, items, receipts, differences and history | Existing transfer keys and scope | UI2, UI3, UI9 |
+| Prepare | Requested and prepared quantities, save and request send | `warehouse:transfer:prepare` and source scope | UI3 |
+| Receive | Sent, received, free and entered quantities; save receipt | `warehouse:transfer:receive` and destination scope | UI3, UI8 |
+
+Existing permission matrix and endpoint tables above remain in force. No new access is granted by UI navigation.
+
+### Design clarifications after review
+
+- The route search represents `all` explicitly. Map it to an omitted API `status_group` without changing shared API semantics.
+- An empty task view offers “Lihat Semua”. A bare back link opens the default task view.
+- Show counts for both main views. The status filter uses existing group counts where available.
+- SUBMIT, REQUEST_SEND, APPROVE_SEND, and SEND open the detail next-step card. PREPARE opens prepare. RECEIVE opens receive. APPROVE_RECEIPT opens detail `#penerimaan`. APPROVE_LOSS and CONFIRM_RETURN open detail `#selisih`.
+- A draft requires type, source, destination, and at least one valid item. Show draft save when those fields are valid.
+- Confirm a pending type or source change before applying it. Cancel retains the old value and items. Automatic selection never opens this confirmation.
+- Receipt quantities are suggested values. Explain that staff must verify them. Show difference as free quantity minus entered quantity. A zero-free line is read-only and excluded from the request. Preserve edited input on a version refetch and surface stale data for review.
+- Keep existing available-stock information. Stock validation belongs to the deferred live stock change.
+- Use compact progress labels on mobile. Keep item identity and editable quantity visible. Allow horizontal scrolling for supporting columns.
+
+### Item and actor clarity
+
+Show item name and SKU/Barcode together on each selected line. If the code is absent, show “SKU/Barcode belum tersedia”. In detail, pair the sender with the source warehouse. For each receipt show the destination warehouse, the person who recorded it, and the deciding person when present. Keep each receipt separate.
