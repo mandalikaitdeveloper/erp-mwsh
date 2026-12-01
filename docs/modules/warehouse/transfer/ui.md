@@ -446,7 +446,7 @@ Status: implemented.
 ## UI revision — 2026-12-01
 
 Status: planned (docs/plans/2026-12-01-transfer-ui.md). These screens revise the layouts above.
-Existing permission keys, warehouse scope, and stock posting transitions remain authoritative. Draft save gains server-side stock validation.
+Existing endpoints, permission keys, warehouse scope, and stock posting transitions remain authoritative. Stock validation is deferred.
 
 ```mermaid
 flowchart LR
@@ -528,5 +528,5 @@ Existing permission matrix and endpoint tables above remain in force. No new acc
 - A draft requires type, source, destination, and at least one valid item. Show draft save when those fields are valid.
 - Confirm a pending type or source change before applying it. Cancel retains the old value and items. Automatic selection never opens this confirmation.
 - Receipt quantities are suggested values. Explain that staff must verify them. Show difference as free quantity minus entered quantity. A zero-free line is read-only and excluded from the request. Preserve edited input on a version refetch and surface stale data for review.
-- Validate each entered quantity against the selected item's current Good or Reject balance. The server repeats the check on draft save and on send. The saved draft does not reserve stock.
+- Keep existing available-stock information. Stock validation belongs to the deferred live stock change.
 - Use compact progress labels on mobile. Keep item identity and editable quantity visible. Allow horizontal scrolling for supporting columns.

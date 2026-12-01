@@ -698,7 +698,7 @@ DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `
 
 ### Problem and impact
 
-Warehouse staff need a clearer transfer flow on desktop and mobile. The change covers the transfer list, create and edit, detail, preparation, and receipt screens. The change also validates source stock in the backend. Architecture changes remain outside this change.
+Warehouse staff need a clearer transfer flow on desktop and mobile. The change covers the transfer list, create and edit, detail, preparation, and receipt screens. Stock validation and live stock design are deferred. Backend and architecture changes remain outside this change.
 
 ### Codebase findings
 
@@ -738,11 +738,11 @@ UI scope and user choices: clear. Existing business rules, permissions, lifecycl
 
 ### Ready
 
-Ready: 2026-12-01, user. The UI revision keeps existing permissions and stock posting rules. The subsequent stock-validation revision is in discovery.
+Ready: 2026-12-01, user. The UI revision keeps existing permissions and stock posting rules. Stock validation is deferred by user decision.
 
-### Stock validation revision — Ready 2026-12-01, user
+### Deferred stock validation — 2026-12-01
 
-The user reports that a transfer draft can be saved with a quantity above the source balance. The supplied screenshot shows 2,221,231 against available stock 30. The frontend must validate the selected item's Good or Reject balance. The backend must reject insufficient stock on save and check again on send. Stock is not reserved between these checks. The user selected Claude Haiku as backend executor.
+The user reports that a transfer draft can be saved with a quantity above the source balance. The supplied screenshot shows 2,221,231 against available stock 30. A later change must validate the selected item's Good or Reject balance in the frontend and backend. Stock is not reserved between these checks. The user deferred this work pending the live stock design.
 
 Codebase finding: draft `create` and `edit` resolve items without comparing their quantities to stock. The stock ledger already checks nonnegative balances during send. A saved draft can become stale because other transactions can consume stock before send. Existing idempotent replays and partial edit requests require explicit cases in the design and tests.
 
@@ -763,7 +763,12 @@ User decisions: check at save and send without reservation. Backend executor: Cl
 - On submit, prepare, request send, and approve send, keep existing rules. On send, the existing ledger checks `prepared_qty` for each item and condition atomically.
 - A successful idempotent replay returns its stored result without rechecking stock. A changed payload with the same key follows the existing conflict rule.
 - Multiple drafts may each use the same balance. Saving a draft does not reserve it. Concurrent stock movements can make the draft stale.
-- Compare current-month source balances by item and condition with Decimal precision. A missing balance is zero. Scope checks precede balance reads.
+- Compare source balances by item and condition with Decimal precision. The period rule is pending the user decision on month rollover. Scope checks precede balance reads.
 - Examples: RM 10.00 against 10.00 succeeds; 10.01 fails. Good 30 and Reject 3 allow Good 30 plus Reject 3, but reject Reject 4.
 - Abuse: 2,221,231 against 30 fails without a document. Out-of-scope source exposes no balance. Same-key concurrent creates yield one document. A save concurrent with send does not deadlock; a later send still cannot create a negative balance.
 - Error contract for a new save: HTTP 422, `VALIDATION_ERROR`, with existing `details` entries `{path: ["items", index, "qty"], message: ...}`. The message identifies the condition and available amount. An edit with unchanged lines may report a form-level error if no line path is present in the request. Existing send error remains `STOCK_INSUFFICIENT`.
+
+- When an edit omits items, report insufficient saved lines in a form-level message naming each affected item, condition, and available balance. The wizard sends its item lines and maps indexed errors to fields.
+- Reject soft-deleted items. Include items whose only positive stock is Reject. An out-of-scope edit returns no balance details. A successful replay after a stock change returns the stored response.
+
+**User decision:** Live stock will not be stored monthly. Only Stock Opname results will be stored monthly. Defer the live stock design and FE and BE stock validation to a separate change. The rules and examples above are discovery notes, not scope for this UI revision.
