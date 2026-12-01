@@ -698,7 +698,7 @@ DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `
 
 ### Problem and impact
 
-Warehouse staff need a clearer transfer flow on desktop and mobile. The change covers the transfer list, create and edit, detail, preparation, and receipt screens. Backend, shared contracts, and architecture are outside this change.
+Warehouse staff need a clearer transfer flow on desktop and mobile. The change covers the transfer list, create and edit, detail, preparation, and receipt screens. The change also validates source stock in the backend. Architecture changes remain outside this change.
 
 ### Codebase findings
 
@@ -738,4 +738,21 @@ UI scope and user choices: clear. Existing business rules, permissions, lifecycl
 
 ### Ready
 
-Ready: 2026-12-01, user. The UI revision keeps the existing business rules and contract.
+Ready: 2026-12-01, user. The UI revision keeps existing permissions and stock posting rules. The subsequent stock-validation revision is in discovery.
+
+### Stock validation revision — discovery in progress
+
+The user reports that a transfer draft can be saved with a quantity above the source balance. The supplied screenshot shows 2,221,231 against available stock 30. The frontend must validate the selected item's Good or Reject balance. The backend must reject insufficient stock on save and check again on send. Stock is not reserved between these checks. The user selected Claude Haiku as backend executor.
+
+Codebase finding: draft `create` and `edit` resolve items without comparing their quantities to stock. The stock ledger already checks nonnegative balances during send. A saved draft can become stale because other transactions can consume stock before send. Existing idempotent replays and partial edit requests require explicit cases in the design and tests.
+
+#### Stock validation rules and examples
+
+| Rule | Requirement | Example |
+|---|---|---|
+| SV1 | Validate draft create and edit against source stock for each item and condition. | Good 30 and Reject 3: Good 31 and Reject 4 fail; Good 30 and Reject 3 pass. |
+| SV2 | Validate the resulting draft on partial edits, including source changes and unchanged lines. | Changing the source fails if an existing line exceeds its new source balance. |
+| SV3 | Validate the current stock again at send without reserving stock at save. | A valid draft saved at 30 fails send when available stock falls to 20. |
+| SV4 | Preserve idempotent replay and enforce existing authorization and warehouse scope. | Replaying a successful save returns its stored result without making a second document. |
+
+User decisions: check at save and send without reservation. Backend executor: Claude Haiku, high effort, USD 10 maximum.

@@ -446,7 +446,7 @@ Status: implemented.
 ## UI revision — 2026-12-01
 
 Status: planned (docs/plans/2026-12-01-transfer-ui.md). These screens revise the layouts above.
-Existing endpoints, permission keys, warehouse scope, and business transitions remain authoritative.
+Existing permission keys, warehouse scope, and stock posting transitions remain authoritative. Draft save gains server-side stock validation.
 
 ```mermaid
 flowchart LR
@@ -518,3 +518,15 @@ Show Good and Reject with their semantic colors. On receipt, prefill each input 
 | Receive | Sent, received, free and entered quantities; save receipt | `warehouse:transfer:receive` and destination scope | UI3, UI8 |
 
 Existing permission matrix and endpoint tables above remain in force. No new access is granted by UI navigation.
+
+### Design clarifications after review
+
+- The route search represents `all` explicitly. Map it to an omitted API `status_group` without changing shared API semantics.
+- An empty task view offers “Lihat Semua”. A bare back link opens the default task view.
+- Show counts for both main views. The status filter uses existing group counts where available.
+- SUBMIT, REQUEST_SEND, APPROVE_SEND, and SEND open the detail next-step card. PREPARE opens prepare. RECEIVE opens receive. APPROVE_RECEIPT opens detail `#penerimaan`. APPROVE_LOSS and CONFIRM_RETURN open detail `#selisih`.
+- A draft requires type, source, destination, and at least one valid item. Show draft save when those fields are valid.
+- Confirm a pending type or source change before applying it. Cancel retains the old value and items. Automatic selection never opens this confirmation.
+- Receipt quantities are suggested values. Explain that staff must verify them. Show difference as free quantity minus entered quantity. A zero-free line is read-only and excluded from the request. Preserve edited input on a version refetch and surface stale data for review.
+- Validate each entered quantity against the selected item's current Good or Reject balance. The server repeats the check on draft save and on send. The saved draft does not reserve stock.
+- Use compact progress labels on mobile. Keep item identity and editable quantity visible. Allow horizontal scrolling for supporting columns.
