@@ -390,8 +390,12 @@ Historical menu search review replies and ledger rows retain their original iden
 | L360 | 2026-11-30 | process | When a design restates an existing rule, quote its path:line and check the polarity of each condition before the review. | design, existing rule, polarity, safety stock, fgForecastActive, module docs, review | active |
 | L361 | 2026-11-30 | backend | A test file that writes a singleton row saves it first and restores it after its tests. | forecast_settings, singleton, preload, serial run, test isolation, restore, afterAll | active |
 | L362 | 2026-11-30 | backend | Do not use mock.module in apps/api tests; it leaks into later files of the run. | bun test, mock.module, leak, serial run, test isolation, BullMQ queue test | active |
-| L363 | 2026-11-30 | process | Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound. | timeout, limit, copy, neighbor, transaction, design | active |
-| L364 | 2026-11-30 | process | Plan one held-lock race test for each write path that takes a mode gate, not one per feature. | race, held-lock, FOR | active |
-| L365 | 2026-11-30 | frontend | When a flag hides a form field, submit its loaded value, not the current form value. | hidden | active |
-| L366 | 2026-11-30 | backend | Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches. | redis, transaction, progress, status, lock, worker, import | active |
-| L367 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |
+| L363 | 2026-11-30 | docs | When a write bumps a version, document its replay as stale 409; claim idempotency only through a stored key. | replay, version, idempotency, S11, STALE_VERSION, SOP, D12 | active |
+| L364 | 2026-11-30 | backend | Free a Redis SET NX request marker by compare-and-delete when the step after it fails. | SET NX, marker, enqueue, compare-and-delete, import, J03, retry, BullMQ | active |
+| L365 | 2026-11-30 | backend | Do not add an EXISTS on a table that the same query already joins for the same key. | EXISTS, semi join, JOIN, COUNT, report, stale statistics, dead tuples, planner, parallel suite, flaky | active |
+| L366 | 2026-11-30 | process | Before the plan approval, write a new domain term in the module docs; change docs/product-context.md in a plan task. | check:plan-gate, product-context, design, vocabulary, planning paths, plan gate, branch-finish | active |
+| L367 | 2026-11-30 | process | Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound. | timeout, limit, copy, neighbor, transaction, design | active |
+| L368 | 2026-11-30 | process | Plan one held-lock race test for each write path that takes a mode gate, not one per feature. | race, held-lock, FOR | active |
+| L369 | 2026-11-30 | frontend | When a flag hides a form field, submit its loaded value, not the current form value. | hidden | active |
+| L370 | 2026-11-30 | backend | Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches. | redis, transaction, progress, status, lock, worker, import | active |
+| L371 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |

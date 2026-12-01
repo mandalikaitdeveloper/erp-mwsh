@@ -7,6 +7,7 @@ import {
   RequestReportFgItemSchema, RequestReportRmItemSchema, RequestUpdateFgItemSchema, RequestUpdateRmItemSchema, ResponseItemSchema, ResponseReportFgItemSchema, ResponseReportRmItemSchema,
   BulkPlanPurchaseItemSchema, ResponseBulkPlanPurchaseItemSchema, RequestCreateFgItemBodySchema, RequestUpdateFgItemBodySchema,
   ITEM_FG_REPORT_COLUMN_KEYS, ITEM_RM_REPORT_COLUMN_KEYS, ITEM_REQUIRED_REPORT_COLUMN_KEYS,
+  QueryTrashFgItemSchema,
 } from "./item.schema.ts";
 
 const fg = { sku: "A10M-GOR", name: "Gorgeous", category: "Perfume", unit: "Pcs", size: 30, gender: "UNISEX" };
@@ -403,5 +404,52 @@ describe("item purchase data (S2: BR1, BR2, BR4, BR6, BR10)", () => {
     expect(BulkPlanPurchaseItemSchema.safeParse({ ids: ids(501), plan_purchase: false }).success).toBe(false);
     expect(ResponseBulkPlanPurchaseItemSchema.parse({ count: 2 })).toEqual({ count: 2 });
     expect(ResponseBulkPlanPurchaseItemSchema.safeParse({ count: -1 }).success).toBe(false);
+  });
+});
+
+describe("production recipe additions (BR26, BR36)", () => {
+  const itemBase = {
+    id: "00000000-0000-4000-8000-000000000001", sku: "GOR-30", type: "FG", name: "N", category: { id: 1, slug: "perfume", name: "Perfume" }, unit: "Pcs",
+    status: "ACTIVE", description: null, size: 30, gender: "UNISEX", min_stock: null, is_others: false, version: 1,
+    updated_by: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null,
+  };
+
+  test("N3: the response holds recipe_line_count as an optional nullable integer", () => {
+    expect(ResponseItemSchema.parse(itemBase).recipe_line_count).toBeUndefined();
+    expect(ResponseItemSchema.parse({ ...itemBase, recipe_line_count: 0 }).recipe_line_count).toBe(0);
+    expect(ResponseItemSchema.parse({ ...itemBase, recipe_line_count: 12 }).recipe_line_count).toBe(12);
+    expect(ResponseItemSchema.parse({ ...itemBase, recipe_line_count: null }).recipe_line_count).toBeNull();
+    expect(ResponseItemSchema.safeParse({ ...itemBase, recipe_line_count: -1 }).success).toBe(false);
+    expect(ResponseItemSchema.safeParse({ ...itemBase, recipe_line_count: 1.5 }).success).toBe(false);
+    expect(ResponseItemSchema.safeParse({ ...itemBase, recipe_line_count: "3" }).success).toBe(false);
+  });
+
+  test("AC82: a Trash request without delete_recipe needs no version, as before", () => {
+    expect(QueryTrashFgItemSchema.parse({})).toEqual({ delete_recipe: false });
+    expect(QueryTrashFgItemSchema.parse({ delete_recipe: "false" })).toEqual({ delete_recipe: false });
+  });
+
+  test("AC82: delete_recipe without version is refused with the issue on version", () => {
+    const result = QueryTrashFgItemSchema.safeParse({ delete_recipe: "true" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["version"]);
+  });
+
+  test("AC82: version without delete_recipe is refused", () => {
+    expect(QueryTrashFgItemSchema.safeParse({ version: "3" }).success).toBe(false);
+    expect(QueryTrashFgItemSchema.safeParse({ delete_recipe: "false", version: "3" }).success).toBe(false);
+  });
+
+  test("BR36: delete_recipe with a version of 1 or more is accepted; the query strings convert", () => {
+    expect(QueryTrashFgItemSchema.parse({ delete_recipe: "true", version: "3" })).toEqual({ delete_recipe: true, version: 3 });
+    expect(QueryTrashFgItemSchema.parse({ delete_recipe: true, version: 1 })).toEqual({ delete_recipe: true, version: 1 });
+  });
+
+  test("BR36: a bad version, a bad boolean, and an unknown field are refused", () => {
+    for (const version of ["0", "-1", "1.5", "abc"]) {
+      expect(QueryTrashFgItemSchema.safeParse({ delete_recipe: "true", version }).success).toBe(false);
+    }
+    expect(QueryTrashFgItemSchema.safeParse({ delete_recipe: "maybe" }).success).toBe(false);
+    expect(QueryTrashFgItemSchema.safeParse({ delete_recipe: "true", version: "1", extra: "x" }).success).toBe(false);
   });
 });

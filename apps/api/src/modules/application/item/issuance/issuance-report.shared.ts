@@ -1,12 +1,11 @@
 import { Prisma } from "@prisma/client";
-import type { Context, MiddlewareHandler } from "hono";
-import { getConnInfo } from "hono/bun";
+import type { MiddlewareHandler } from "hono";
 import { yearMonthRange, type YearMonth } from "@erp/shared/lib/period-month";
 import { REPORT_MAX_ROWS, type ReportCellDTO, type ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { clientIpIdentity, serializeTableReportCsv } from "../../../../lib/table-report.js";
 import { rateLimiter } from "../../../../middleware/rate.limit.js";
-import { escapeCell } from "../shared/item-report.shared.js";
 import { resolveListPeriodRange } from "./issuance-period.shared.js";
 import {
     groupByItem,
@@ -29,16 +28,8 @@ import type {
 // multi import format: `SKU` plus the active channel codes, so the file imports again (BR11, AC17).
 // The controller owns the activity log (A04).
 
-// S15: rate limit identity by the trusted connection address, as `middleware/rate.limit.ts` does.
-// A forwarded header can be spoofed, so it is never read.
-export const clientIpIdentity = (c: Context): string => {
-    let ip = "127.0.0.1";
-    try {
-        const address = getConnInfo(c).remote.address;
-        if (address) ip = address;
-    } catch { /* No connection info (for example in a unit test): use the shared fallback bucket. */ }
-    return `ip:${ip}`;
-};
+// The S15 identity lives in `lib/table-report.ts`. The re-export keeps the existing import path of the tests.
+export { clientIpIdentity };
 
 // Security F2, S15: each report reads up to 50,000 rows; 30 per account per minute and 30 per client IP per minute
 // (rules.md S15: per account and per IP). The import template download shares both limiters (T9, N3).
@@ -330,20 +321,12 @@ export const reportIssuanceRekapRows = async (
 
 // ---- CSV and log text ------------------------------------------------------------------------
 
-// UTF-8 BOM, CRLF line ends, formula-safe cells (S18, AB6). The BOM is the `\uFEFF` escape (L187).
-const serializeReportCsv = (report: ResponseTableReportDTO): Buffer => {
-    const lines = [
-        report.columns.map((column) => escapeCell(column.label)).join(","),
-        ...report.rows.map((row) => report.columns.map((column) => escapeCell(row[column.key] ?? null)).join(",")),
-    ];
-    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
-};
-
+// UTF-8 BOM, CRLF line ends, formula-safe cells (S18, AB6): the shared serializer in `lib/table-report.ts`.
 export const reportIssuancePeriodCsv = async (type: IssuanceType, request: IssuancePeriodReportRequest): Promise<Buffer> =>
-    serializeReportCsv(await reportIssuancePeriodRows(type, request, "csv"));
+    serializeTableReportCsv(await reportIssuancePeriodRows(type, request, "csv"));
 
 export const reportIssuanceRekapCsv = async (type: IssuanceType, request: IssuanceRekapReportRequest): Promise<Buffer> =>
-    serializeReportCsv(await reportIssuanceRekapRows(type, request, "csv"));
+    serializeTableReportCsv(await reportIssuanceRekapRows(type, request, "csv"));
 
 // BR17, S02: the log names the type, tab, format, scope, and column count. It holds no SKU or row value.
 export const describeIssuanceReport = (

@@ -1,4 +1,4 @@
-# L364 — Plan one held-lock race test per gated write path
+# L368 — Plan one held-lock race test per gated write path
 
 Date: 2026-11-30 · Area: process · Source: review · Status: active
 Keywords: race, held-lock, FOR

@@ -197,6 +197,17 @@ describe("AC9 RM list rows (BR8)", () => {
 
     expect(actions.trash.mutateAsync).toHaveBeenCalledWith({ id: RM_ID, sku: "BTL-30" });
   });
+
+  it("keeps the RM Hapus dialog as it was: no recipe question and no checkbox (AC85)", async () => {
+    renderRm();
+
+    openRowMenu("BTL-30");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(`"${BOTOL}" pindah ke Sampah. Pulihkan dari Sampah bila perlu.`)).toBeTruthy();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    expect(within(dialog).queryByText(/Resep \(BOM\)/)).toBeNull();
+  });
 });
 
 describe("AC24 bulk Others (BR22)", () => {

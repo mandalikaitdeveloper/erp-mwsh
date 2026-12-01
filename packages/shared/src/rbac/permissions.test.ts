@@ -202,6 +202,22 @@ test("forecastRecipe permission keys are registered", () => {
   expect(keys).toContain("forecast:recipe:write");
 });
 
+test("production recipe keys are registered in the new group production (BR12)", () => {
+  expect(PERMISSIONS.production.recipeRead).toBe("production:recipe:read");
+  expect(PERMISSIONS.production.recipeWrite).toBe("production:recipe:write");
+  const keys = getAllPermissionKeys();
+  expect(keys).toContain("production:recipe:read");
+  expect(keys).toContain("production:recipe:write");
+  const production = getAllPermissions().filter((permission) => permission.module === "production");
+  expect(production.map((permission) => permission.key).sort()).toEqual(["production:recipe:read", "production:recipe:write"]);
+  for (const permission of production) expect(permission.description.trim().length).toBeGreaterThan(10);
+  expect(isValidPermissionKey("production:recipe:read")).toBe(true);
+  expect(isValidPermissionKey("production:recipe:delete")).toBe(false);
+  // The legacy keys stay: the old screen and the grant migration still use them.
+  expect(keys).toContain("forecast:recipe:read");
+  expect(keys).toContain("forecast:recipe:write");
+});
+
 test("prodev permission keys are registered with Indonesian descriptions", () => {
   expect(PERMISSIONS.prodev.read).toBe("prodev:read");
   expect(PERMISSIONS.prodev.manage).toBe("prodev:manage");

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useFieldArray, useForm, type FieldErrors, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -13,8 +14,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { handleApiFormError } from "@/lib/utils/error";
 import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "@/features/item/components/item-panel-guard-dialogs";
 import {
-  FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE, SKU_TAKEN_UNCERTAIN_MESSAGE,
-  staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
+  componentUsedMessage, componentUsedRefusal, FAILED_SAVE_MESSAGE, RELOAD_FAILED_MESSAGE, SKU_TAKEN_MESSAGE,
+  SKU_TAKEN_UNCERTAIN_MESSAGE, staleVersionMessage, UNCERTAIN_MESSAGE, UNCERTAIN_TITLE, type ItemSaveOutcome, itemSaveFailure,
 } from "@/features/item/item-messages";
 import { useCheckItemData } from "@/features/item/use-check-item-data";
 import { savedRefreshFailedMessage } from "@/features/item/item-refresh-notice";
@@ -60,6 +61,8 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   const { create, update, reload, refreshAfterSave } = useFormFgItem();
   const [step, setStep] = useState<FgBuilderStep>("identitas");
   const [formMessage, setFormMessage] = useState<string | null>(null);
+  // A refused Rencanakan Pembelian by a recipe: the panel stays open and names the component (BR30, AC56).
+  const [componentUsedNotice, setComponentUsedNotice] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ItemSaveOutcome>(IDLE);
   const [askUncertainClose, setAskUncertainClose] = useState(false);
   // D12 / F-1: the item and its version are taken with the field values at mount. A refetch does not move them.
@@ -102,6 +105,12 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   // A server error opens the step of its field. Unmapped messages show above the buttons.
   // A resend that answers SKU_TAKEN stays uncertain (DS-M07). The first send opens the field.
   const showSubmitError = (error: unknown, resend: boolean) => {
+    const used = componentUsedRefusal(error);
+    if (used !== undefined) {
+      setOutcome(IDLE);
+      setComponentUsedNotice(componentUsedMessage(used));
+      return;
+    }
     const failure = itemSaveFailure(error);
     if (failure === "uncertain") {
       setOutcome({ status: "uncertain", skuTaken: false });
@@ -137,6 +146,7 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
   // A resend sends the same payload and version: the server decides whether the first send saved (DS-M07).
   const save = useSingleFlight(async (input: FgBuilderFormValues, resend: boolean) => {
     setFormMessage(null);
+    setComponentUsedNotice(null);
     try {
       if (loadedItem) {
         await update.mutateAsync({
@@ -190,6 +200,11 @@ export function FgBuilderForm({ item, onClose, onSavedRefreshFailed }: FgBuilder
       <FgBuilderPanelShell title={title} onRequestClose={closePanel}>
         <Form methods={form} noValidate onSubmit={form.handleSubmit((values) => save(values, false), onInvalid)} className="flex min-h-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4">
+            {componentUsedNotice !== null && (
+              <Alert variant="destructive" className="rounded-md">
+                <AlertDescription>{componentUsedNotice}</AlertDescription>
+              </Alert>
+            )}
             {uncertain && (
               <MutationOutcomeNotice
                 title={UNCERTAIN_TITLE}

@@ -21475,6 +21475,44 @@
               }
             },
             {
+              "name": "Trash with Recipe Delete",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/item/fg/{{item_id}}?delete_recipe=true&version=1",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "item",
+                    "fg",
+                    "{{item_id}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "delete_recipe",
+                      "value": "true"
+                    },
+                    {
+                      "key": "version",
+                      "value": "1",
+                      "description": "The item version that the list showed. Required with delete_recipe, refused without it (422)."
+                    }
+                  ]
+                },
+                "description": "BR36: moves the FG item to Trash and hard deletes its recipe in one transaction. Needs item:fg:delete and production:recipe:write (403 FORBIDDEN without the second). 409 STALE_VERSION on an old version."
+              }
+            },
+            {
               "name": "Restore",
               "request": {
                 "method": "PATCH",
@@ -23666,6 +23704,505 @@
                     "item",
                     "issuance",
                     "rm",
+                    "import",
+                    "status",
+                    "{{import_id}}"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Production",
+      "description": "Modul production, base: /api/app/production. Docs: docs/modules/production/recipe/README.md",
+      "item": [
+        {
+          "name": "Recipe",
+          "description": "Resep (BOM) of an FG item, base: /api/app/production/recipe. Keys: production:recipe:read and production:recipe:write. Docs: docs/modules/production/recipe/api.md",
+          "item": [
+            {
+              "name": "List",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe?recipe_state=with_recipe&page=1&take=50&sortBy=updated_at&sortOrder=desc&start_month=11&start_year=2026&horizon=4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe"
+                  ],
+                  "query": [
+                    {
+                      "key": "recipe_state",
+                      "value": "with_recipe",
+                      "description": "all, with_recipe, or without_recipe"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "updated_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    },
+                    {
+                      "key": "search",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "category_id",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "size",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "",
+                      "disabled": true,
+                      "description": "ACTIVE or DISCONTINUE"
+                    },
+                    {
+                      "key": "start_month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    }
+                  ]
+                },
+                "description": "List report of FG items by tab (recipe_state). Needs production:recipe:read. Empty query items are disabled: a blank value answers 422."
+              }
+            },
+            {
+              "name": "Detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/{{item_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "{{item_id}}"
+                  ]
+                },
+                "description": "One recipe for the edit sheet. The item_id is an FG item. An RM item, a trashed item, or a NEW_LAUNCHING FG answers 404."
+              }
+            },
+            {
+              "name": "Save",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/{{item_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "{{item_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"version\": 1,\n  \"description\": \"Resep contoh\",\n  \"items\": [\n    {\n      \"component_item_id\": \"{{component_item_id}}\",\n      \"quantity\": 1.5,\n      \"use_size_calc\": false\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Replaces the description and all lines in one write. Send the item version that the sheet loaded. 409 STALE_VERSION on an old version. 400 INVALID_RECIPE_COMPONENT or RECIPE_LOOP. Needs production:recipe:write."
+              }
+            },
+            {
+              "name": "Delete",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/{{item_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "{{item_id}}"
+                  ]
+                },
+                "description": "Deletes the recipe and its lines. The FG item stays. 404 when the recipe does not exist."
+              }
+            },
+            {
+              "name": "Component Lookup",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/lookup/components?page=1&take=50&recipe_item_id={{item_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "lookup",
+                    "components"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    },
+                    {
+                      "key": "recipe_item_id",
+                      "value": "{{item_id}}",
+                      "description": "Excludes the FG item itself"
+                    }
+                  ]
+                },
+                "description": "Eligible components: live items with Others off, RM items or FG items with Rencanakan Pembelian on. Needs production:recipe:write."
+              }
+            },
+            {
+              "name": "Component Detail",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/components/{{component_item_id}}?start_month=11&start_year=2026&horizon=4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "components",
+                    "{{component_item_id}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "start_month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    }
+                  ]
+                },
+                "description": "Component detail page data: allocation to the FG items that use it. Commercial data only with the supplier keys."
+              }
+            },
+            {
+              "name": "Report CSV",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"recipe_state\": \"with_recipe\"\n  },\n  \"columns\": [\n    \"fg_sku\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"rm_sku\",\n    \"rm_name\",\n    \"rm_unit\",\n    \"quantity\",\n    \"use_size_calc\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "scope ALL (filters) or SELECTED (selected_ids). 400 REPORT_TOO_LARGE over 50,000 rows. 409 when the selection changed. Rate limit: 30 per 60 s per account and per client IP."
+              }
+            },
+            {
+              "name": "Report Print (SELECTED)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "report",
+                    "print"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"recipe_state\": \"with_recipe\"\n  },\n  \"columns\": [\n    \"fg_sku\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"rm_sku\",\n    \"rm_name\",\n    \"rm_unit\",\n    \"quantity\",\n    \"use_size_calc\"\n  ],\n  \"selected_ids\": [\n    \"{{item_id}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Print data of the same rows and columns. Same limits as Report CSV."
+              }
+            },
+            {
+              "name": "Import Preview (multipart file)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/import/preview",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "import",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": ""
+                    }
+                  ]
+                },
+                "description": "CSV headers: FG SKU, RM SKU, QUANTITY, USE SIZE CALC (FG NAME, FG UNIT, RM NAME, RM UNIT, DESCRIPTION are ignored). File up to 10 MiB and 50,000 data rows. A file group over 100 lines is a row error."
+              }
+            },
+            {
+              "name": "Import Preview By Id",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/import/preview/{{import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "import",
+                    "preview",
+                    "{{import_id}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Import Execute",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/import/execute",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
+                    "import",
+                    "execute"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"import_id\": \"{{import_id}}\",\n  \"mode\": \"replace\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "mode is replace or append. A repeat answers 202 with the same job. Another mode answers 409. Append refuses a group when stored lines plus file lines exceed 100."
+              }
+            },
+            {
+              "name": "Import Status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/production/recipe/import/status/{{import_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "production",
+                    "recipe",
                     "import",
                     "status",
                     "{{import_id}}"

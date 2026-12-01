@@ -185,7 +185,22 @@ describe("useActionRmItem", () => {
         await act(async () => { await result.current.cleanTrash.mutateAsync(); });
 
         expect(store.get(notificationAtom)).toMatchObject({
-            message: "1 bahan baku dihapus permanen. 2 bahan baku tetap di Sampah karena punya data issuance.",
+            message: "1 bahan baku dihapus permanen. 2 bahan baku tetap di Sampah karena punya data issuance atau dipakai di resep.",
+        });
+    });
+
+    it("a permanentDelete that answers 409 ITEM_IN_RECIPE names the recipes that use the raw material (AC42)", async () => {
+        const error = new ApiClientError(409, "Item dipakai di resep", {
+            code: "ITEM_IN_RECIPE",
+            details: { recipes: ["KTB-GOR", "KTB-HOL"], recipes_total: 4 },
+        });
+        vi.mocked(rmService.permanentDelete).mockRejectedValueOnce(error);
+        const { result, store } = setup(() => useActionRmItem());
+
+        await act(async () => { await expect(result.current.permanentDelete.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" })).rejects.toBe(error); });
+
+        expect(store.get(errorAtom)).toMatchObject({
+            message: "Bahan baku FO-NEW dipakai di resep KTB-GOR, KTB-HOL, dan 2 lainnya, jadi tidak bisa dihapus permanen.",
         });
     });
 

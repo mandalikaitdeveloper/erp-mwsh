@@ -2,7 +2,9 @@ import type { Prisma } from "@prisma/client";
 import type { ResponseItemDTO } from "@erp/shared/item/item.schema";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError } from "../../../../lib/errors.js";
-import { ITEM_INCLUDE, itemNotFound, mapItem, type ItemTypeValue } from "./item.shared.js";
+import { deleteRecipeOfItem, findRecipeUsage } from "../../../../lib/recipe-usage.js";
+import type { CleanTrashSkips } from "./item-log.shared.js";
+import { ITEM_INCLUDE, itemNotFound, mapItem, staleVersion, type ItemTypeValue } from "./item.shared.js";
 
 // Trash, restore, and Clean Trash of items (BR9). Controllers own the activity log (A04).
 
@@ -61,53 +63,130 @@ export const trashItem = (type: ItemTypeValue, id: string, actorEmail: string) =
 export const restoreItem = (type: ItemTypeValue, id: string, actorEmail: string) =>
     changeTrashState("RESTORE", type, id, actorEmail);
 
-// BR26, BR13: one conditional delete of one item of the type in Trash. A count of 0 means 404 or 409.
+// BR36, AC76–AC83: the Trash of an FG item with the recipe delete, in one transaction (flow.md → Trash with the recipe).
+// The item row lock comes first and the only one. No advisory lock: the path removes edges only. The caller checks
+// `production:recipe:write` before this call (AB18). The header delete cascades to the lines (BR10).
+export const trashItemWithRecipe = (
+    id: string,
+    actorEmail: string,
+    version: number,
+): Promise<{ item: ResponseItemDTO; removedLines: number }> =>
+    prisma.$transaction(async (tx) => {
+        const [locked] = await tx.$queryRaw<Array<{ deleted_at: Date | null; version: number }>>`
+            SELECT deleted_at, version FROM items WHERE id = ${id} AND type = 'FG'::"ItemType" FOR UPDATE`;
+        if (!locked) throw itemNotFound();
+        if (locked.deleted_at !== null) throw wrongState("TRASH");
+        if (locked.version !== version) throw staleVersion();
+        const removedLines = await deleteRecipeOfItem(tx, id);
+        const { count } = await tx.item.updateMany({
+            where: { id, type: "FG", deleted_at: null },
+            data: { deleted_at: new Date(), version: { increment: 1 }, updated_by: actorEmail },
+        });
+        if (count !== 1) throw wrongState("TRASH");
+        const row = await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_INCLUDE });
+        // The recipe is gone, so its line count is 0 (api.md → DELETE /api/app/item/fg/:id).
+        return { item: { ...mapItem(row), recipe_line_count: 0 }, removedLines };
+    });
+
+// The three reasons that keep a Trash item (BR26): issuance, the FG recipe, and a use as component.
+type TrashReasons = { has_issuance: boolean; has_recipe: boolean; is_component: boolean };
+
+// D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.
+const lockTrashRow = (tx: Prisma.TransactionClient, type: ItemTypeValue, id: string) => tx.$queryRaw<Array<{ sku: string }>>`
+    SELECT sku FROM items
+    WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL
+    FOR UPDATE`;
+
+// Read after the lock, in its own statement. A statement uses the snapshot of its start, so a line that a save
+// commits during the wait is seen only by a later statement (flow.md → Item delete paths, N10).
+const readTrashReasons = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw<TrashReasons[]>`
+    SELECT
+        EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
+        EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
+        EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
+    FROM items
+    WHERE items.id = ${id}`;
+
+// BR26: the order of flow.md → Item delete paths: issuance, then the FG recipe, then a use as component.
+// Any line of a recipe blocks, also a line of an FG item in Trash (the Restrict FK refuses it too).
+async function refuseIfReferenced(tx: Prisma.TransactionClient, id: string, reasons: TrashReasons): Promise<void> {
+    if (reasons.has_issuance) {
+        throw new ConflictError("Item tidak dapat dihapus permanen karena masih memiliki data pengeluaran", "ITEM_HAS_ISSUANCE");
+    }
+    if (reasons.has_recipe) {
+        throw new ConflictError("Item tidak dapat dihapus permanen karena masih memiliki resep", "ITEM_HAS_RECIPE");
+    }
+    if (reasons.is_component) {
+        const [usage] = await findRecipeUsage(tx, [id], { liveRecipesOnly: false });
+        throw new ConflictError("Item tidak dapat dihapus permanen karena dipakai di resep", "ITEM_IN_RECIPE", {
+            recipes: usage?.recipes ?? [],
+            recipes_total: usage?.recipes_total ?? 0,
+        });
+    }
+}
+
+// BR26, BR13: one permanent delete of one item of the type in Trash. A missing Trash row means 404 or 409.
 // The SKU is free again afterwards (BR2). A live item or an item of the other type stays.
-// The Restrict FK refuses an item with issuance: P2010 or P2003 maps to 409 ITEM_HAS_ISSUANCE (no count first).
+// Lock, then read the reasons, then delete. The Restrict FK stays the last guard (N10: generic 409 CONFLICT).
 export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promise<{ sku: string }> => {
     try {
         return await prisma.$transaction(async (tx) => {
-            const rows = await tx.$queryRaw<Array<{ sku: string }>>`
-                DELETE FROM items
-                WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL
-                RETURNING sku`;
-            const [deleted] = rows;
-            if (deleted) return deleted;
-            const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
-            if (!current || current.type !== type) throw itemNotFound();
-            throw new ConflictError("Item belum ada di Trash", "CONFLICT");
+            const [held] = await lockTrashRow(tx, type, id);
+            if (!held) {
+                const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
+                if (!current || current.type !== type) throw itemNotFound();
+                throw new ConflictError("Item belum ada di Trash", "CONFLICT");
+            }
+            const [reasons] = await readTrashReasons(tx, id);
+            await refuseIfReferenced(tx, id, reasons!);
+            await tx.$executeRaw`DELETE FROM items WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL`;
+            return { sku: held.sku };
         });
     } catch (error) {
         if (isItemRestrictViolation(error)) {
-            throw new ConflictError(
-                "Item tidak dapat dihapus permanen karena masih memiliki data pengeluaran",
-                "ITEM_HAS_ISSUANCE",
-            );
+            throw new ConflictError("Item tidak dapat dihapus permanen karena masih dipakai data lain", "CONFLICT");
         }
         throw error;
     }
 };
 
-export type CleanTrashResult = { count: number; skipped: number; skus: string[] };
+export type CleanTrashResult = { count: number; skipped: number; skus: string[]; skips: CleanTrashSkips };
 
-// N6, D14: locks the Trash rows of the type in id order, counts the rows with issuance as `skipped`, and
-// deletes the other locked ids in one statement (its RETURNING gives `count` and the SKUs for the log).
+// N6, D14, F2 (BR26): lock every Trash row of the type in id order first. Then read the three reasons in a new
+// statement: a statement sees only the commits made before it starts, so a save that commits during the wait is
+// seen. A protected row is counted in `skips` (once, under its first reason), never refused with a 409.
+// The rows that are not protected are deleted in one statement (its RETURNING gives `count` and the SKUs).
 // A restore of a locked row waits for the commit: it then finds the row gone (404), or restores a skipped
-// row after the answer. The answer describes the locked snapshot. A new issuance row for a trashed item is
-// impossible (BR3); the FK refuses a row that slipped through (409 CONFLICT, mapped by the caller).
+// row after the answer. The FK stays the last guard; no writer can add a reference to a locked row (each needs its row lock).
 export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemTypeValue): Promise<CleanTrashResult> {
-    const locked = await tx.$queryRaw<Array<{ id: string; has_issuance: boolean }>>`
-        SELECT id, EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance
-        FROM items
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM items
         WHERE type = ${type}::"ItemType" AND deleted_at IS NOT NULL
         ORDER BY id
         FOR UPDATE`;
-    const skipped = locked.filter((row) => row.has_issuance).length;
-    const ids = locked.filter((row) => !row.has_issuance).map((row) => row.id);
-    if (ids.length === 0) return { count: 0, skipped, skus: [] };
+    const lockedIds = locked.map((row) => row.id);
+    const skips: CleanTrashSkips = { issuance: 0, recipe: 0, component: 0 };
+    if (lockedIds.length === 0) return { count: 0, skipped: 0, skus: [], skips };
+    const reasons = await tx.$queryRaw<Array<{ id: string; has_issuance: boolean; has_recipe: boolean; is_component: boolean }>>`
+        SELECT id,
+            EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
+            EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
+            EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
+        FROM items
+        WHERE id = ANY(${lockedIds}::text[])
+        ORDER BY id`;
+    const ids: string[] = [];
+    for (const row of reasons) {
+        if (row.has_issuance) skips.issuance += 1;
+        else if (row.has_recipe) skips.recipe += 1;
+        else if (row.is_component) skips.component += 1;
+        else ids.push(row.id);
+    }
+    const skipped = skips.issuance + skips.recipe + skips.component;
+    if (ids.length === 0) return { count: 0, skipped, skus: [], skips };
     const rows = await tx.$queryRaw<Array<{ sku: string }>>`
         DELETE FROM items WHERE id = ANY(${ids}::text[]) RETURNING sku`;
-    return { count: rows.length, skipped, skus: rows.map((row) => row.sku).sort() };
+    return { count: rows.length, skipped, skus: rows.map((row) => row.sku).sort(), skips };
 }
 
 // The SKU is free again afterwards (BR2). Other types and live items stay.

@@ -1,5 +1,6 @@
 import { ITEM_MAX_SUPPLIERS, ITEM_MAX_SUPPLIERS_MESSAGE } from "@erp/shared/item/item-supplier.schema";
 import type { ItemTypeValue } from "../shared/item.shared.js";
+import { COMPONENT_USED_IN_RECIPE_MESSAGE } from "../shared/item-recipe-usage.shared.js";
 import type { SupplierReadAccess } from "../shared/item-supplier.shared.js";
 import type { ItemImportRecord } from "./import.schema.js";
 
@@ -28,6 +29,8 @@ export type PurchaseCheckInput = {
     // The stored item of the SKU; undefined for a new SKU.
     item: PurchaseItem | undefined;
     access: SupplierReadAccess;
+    // BR30: a live recipe uses the stored item as a component. The caller reads it under the item lock.
+    usedInRecipe?: boolean;
 };
 
 const supplierError = (code: string, supplier: PurchaseSupplier | undefined): string | null => {
@@ -36,7 +39,7 @@ const supplierError = (code: string, supplier: PurchaseSupplier | undefined): st
 };
 
 // Returns the row error of the first failing rule, or null when the purchase cells pass.
-export const purchaseRowError = ({ type, record, supplier, item, access }: PurchaseCheckInput): string | null => {
+export const purchaseRowError = ({ type, record, supplier, item, access, usedInRecipe = false }: PurchaseCheckInput): string | null => {
     const purchase = record.purchase ?? null;
 
     // BR3: the code must match a supplier that is not in Trash.
@@ -62,6 +65,11 @@ export const purchaseRowError = ({ type, record, supplier, item, access }: Purch
     if (purchase !== null && item !== undefined && supplier !== undefined) {
         const linked = item.suppliers.some((row) => row.supplier_id === supplier.id);
         if (!linked && item.suppliers.length >= ITEM_MAX_SUPPLIERS) return ITEM_MAX_SUPPLIERS_MESSAGE;
+    }
+
+    // BR30: the setting turns off on a component of a live recipe (last, after the supplier rules).
+    if (type === "FG" && record.plan_purchase === false && item?.plan_purchase === true && usedInRecipe) {
+        return COMPONENT_USED_IN_RECIPE_MESSAGE;
     }
 
     return null;

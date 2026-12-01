@@ -11,6 +11,8 @@ import {
 } from "../../../modules/application/item/retention/item-retention.service.js";
 import { ITEM_RETENTION_LOCK_KEY } from "../../../modules/application/item/retention/item-retention.queue.js";
 import { processItemRetentionJob } from "../../../modules/application/item/retention/item-retention.worker.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 
 // T12: retention of items in Trash (BR2, BR9, AC11, D11, D14, J03).
 
@@ -82,6 +84,11 @@ async function holdTransaction(work: (tx: Parameters<Parameters<typeof prisma.$t
 }
 
 async function cleanup(): Promise<void> {
+    // Lines go before the recipes and the recipes before the items (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({
+        where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
+    });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: `${PREFIX}CH` } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
@@ -153,6 +160,61 @@ describe("item retention: archive (AC11, BR9)", () => {
 
         expect(created.sku).toBe(`${PREFIX}SKU`);
         expect(await archivedSkus()).toEqual([`${PREFIX}SKU`]);
+    });
+});
+
+async function seedTrashedFg(sku: string, daysInTrash: number): Promise<string> {
+    const item = await createItem(
+        { type: "FG", data: { sku, name: `${PREFIX}Parfum`, category: `${PREFIX}Parfum`, unit: UNIT, size: SIZE, gender: "WOMEN" } },
+        ACTOR,
+    );
+    await prisma.item.update({ where: { id: item.id }, data: { deleted_at: daysAgo(daysInTrash) } });
+    return item.id;
+}
+
+// BR26, AC42: retention skips an item with a recipe (FG) or a use as component (RM); the rest moves.
+describe("item retention: items of a recipe (BR26, AC42)", () => {
+    test("AC42 keeps the RM component and the FG item with its recipe after 91 days; a plain RM moves", async () => {
+        const component = await seedTrashed(`${PREFIX}FO-AAA`, 91);
+        const plain = await seedTrashed(`${PREFIX}OLD-02`, 91);
+        const gift = await seedTrashedFg(`${PREFIX}GOR-30`, 91);
+        await seedRecipe(gift, [lineOf(component, 1)]);
+
+        const count = await archiveTrashedItems(NOW);
+
+        expect(count).toBe(1);
+        expect(await liveIds()).toEqual([`${PREFIX}FO-AAA`, `${PREFIX}GOR-30`]);
+        expect(await archivedSkus()).toEqual([`${PREFIX}OLD-02`]);
+        expect(await prisma.itemArchive.count({ where: { id: plain } })).toBe(1);
+        expect(await prisma.productionRecipeLine.count({ where: { component_item_id: component } })).toBe(1);
+        expect(await prisma.productionRecipe.count({ where: { item_id: gift } })).toBe(1);
+    });
+});
+
+// F2 (BR26, D14): a recipe save that commits while retention waits for the lock is seen; the item is skipped.
+describe("item retention: a recipe save during the lock wait (BR26, D14)", () => {
+    test("the save holds the RM component and adds a line; retention waits, then skips it without an error", async () => {
+        const component = await seedTrashed(`${PREFIX}RACE-K1`, 91);
+        const gift = await createItem(
+            { type: "FG", data: { sku: `${PREFIX}GS-R`, name: `${PREFIX}Parfum`, category: `${PREFIX}Parfum`, unit: UNIT, size: SIZE, gender: "WOMEN" } },
+            ACTOR,
+        );
+        await seedRecipe(gift.id, []);
+        const save = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${component} FOR UPDATE`;
+            await tx.productionRecipeLine.create({ data: { recipe_item_id: gift.id, component_item_id: component, quantity: 1 } });
+        });
+        try {
+            const retention = archiveTrashedItems(NOW);
+            await waitForLockWaiters(1);
+            await save.release();
+
+            expect(await retention).toBe(0);
+        } finally {
+            await save.release();
+        }
+        expect(await liveIds()).toEqual([`${PREFIX}GS-R`, `${PREFIX}RACE-K1`]);
+        expect(await prisma.productionRecipeLine.count({ where: { component_item_id: component } })).toBe(1);
     });
 });
 
@@ -240,7 +302,7 @@ describe("item retention: job processor (J03)", () => {
 
         const result = await processItemRetentionJob(fakeJob, NOW);
 
-        expect(result).toEqual({ archived: 1, purged: 1, skipped: false });
+        expect(result).toEqual({ archived: 1, purged: 1, markers_purged: 0, skipped: false });
         expect(await archivedSkus()).toEqual([`${PREFIX}OLD`]);
         expect(await redisClient.get(ITEM_RETENTION_LOCK_KEY)).toBeNull();
         const logs = await prisma.loggingActivity.findMany({ where: { email: "system@system.local", activity: "CLEAN", description: { contains: "Retensi item" } } });
@@ -253,7 +315,7 @@ describe("item retention: job processor (J03)", () => {
 
         const result = await processItemRetentionJob(fakeJob, NOW);
 
-        expect(result).toEqual({ archived: 0, purged: 0, skipped: true });
+        expect(result).toEqual({ archived: 0, purged: 0, markers_purged: 0, skipped: true });
         expect(await archivedSkus()).toEqual([]);
         expect(await redisClient.get(ITEM_RETENTION_LOCK_KEY)).toBe("other-run");
     });
@@ -261,7 +323,7 @@ describe("item retention: job processor (J03)", () => {
     test("an empty run moves nothing and writes no log", async () => {
         const result = await processItemRetentionJob(fakeJob, NOW);
 
-        expect(result).toEqual({ archived: 0, purged: 0, skipped: false });
+        expect(result).toEqual({ archived: 0, purged: 0, markers_purged: 0, skipped: false });
         const logs = await prisma.loggingActivity.count({ where: { email: "system@system.local", description: { contains: "Retensi item" } } });
         expect(logs).toBe(0);
     });
