@@ -685,11 +685,22 @@ describe("sidebar permission filtering", () => {
         const fgReader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.fgIssuanceRead]));
         const fgUrls = itemsOf(fgReader, "Issuance")[0]?.items?.map((item) => item.url);
         expect(fgUrls).toEqual(["/item/issuance/fg"]);
-        const rmReader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.rmIssuanceRead]));
+        // N7: the item RM issuance menu shows only while the RM Issuance flag is true.
+        const rmReader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.rmIssuanceRead]), false, { rmIssuanceEnabled: true });
         expect(itemsOf(rmReader, "Issuance")[0]?.items?.map((item) => item.url)).toEqual(["/item/issuance/rm"]);
         const denied = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.item.fgIssuanceWrite, PERMISSIONS.item.rmIssuanceImport]));
         expect(itemsOf(denied, "Issuance")).toHaveLength(0);
         expect(itemsByUrl(denied, "/item/issuance/fg")).toHaveLength(0);
+    });
+
+    it("hides the item RM issuance menu while the RM Issuance flag is false or missing and keeps the FG menu (AC11, BR4)", () => {
+        const rmReader = canFrom([PERMISSIONS.item.rmIssuanceRead]);
+        expect(itemsByUrl(filterSidebarGroups(SIDEBAR_GROUPS, rmReader, false, { rmIssuanceEnabled: false }), "/item/issuance/rm")).toHaveLength(0);
+        expect(itemsByUrl(filterSidebarGroups(SIDEBAR_GROUPS, rmReader), "/item/issuance/rm")).toHaveLength(0);
+        const both = canFrom([PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.item.rmIssuanceRead]);
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, both, false, { rmIssuanceEnabled: false });
+        expect(itemsByUrl(groups, "/item/issuance/rm")).toHaveLength(0);
+        expect(itemsByUrl(groups, "/item/issuance/fg")).toHaveLength(1);
     });
 
     it("hides Issuance without FG read, RM read, or channel manage", () => {

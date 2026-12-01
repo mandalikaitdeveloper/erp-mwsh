@@ -14,6 +14,7 @@ import { ListReportToolbar, ToolbarMenuItem } from "@/components/ui/table/list-r
 import { ReportButtons, type ReportScope } from "@/components/ui/table/report-buttons";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { formatNumber } from "@/lib/utils";
@@ -109,6 +110,9 @@ export function ItemListScreen({
   const entity = ITEM_ENTITY_LABEL[type];
   const entityNoun = entity.toLowerCase();
   const trashCount = trashTotal ?? 0;
+  // BR5: the RM list offers Ubah Others only while RM Issuance is on. The FG list always offers it.
+  const rmIssuanceEnabled = useRmIssuanceEnabled();
+  const canBulkOthers = type === "fg" || rmIssuanceEnabled;
 
   const selection = useTableReportSelection({
     actor: user?.id ?? null,
@@ -233,7 +237,9 @@ export function ItemListScreen({
       selectionMenu={canWrite && !isTrash && (
         <>
           <ToolbarMenuItem afterMenuClose={() => openStatus(selection.selectedIds)}>Ubah Status</ToolbarMenuItem>
-          <ToolbarMenuItem afterMenuClose={() => openOthers(selection.selectedIds)}>Ubah Others</ToolbarMenuItem>
+          {canBulkOthers && (
+            <ToolbarMenuItem afterMenuClose={() => openOthers(selection.selectedIds)}>Ubah Others</ToolbarMenuItem>
+          )}
           {bulkPlanPurchase && (
             <ToolbarMenuItem afterMenuClose={() => openPlan(selection.selectedIds)}>Rencanakan Pembelian</ToolbarMenuItem>
           )}

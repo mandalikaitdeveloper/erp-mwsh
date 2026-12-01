@@ -45,7 +45,7 @@ vi.mock("@/features/inventory/issuance/rm/import/use.import", () => ({
 import { RMIssuanceList } from "@/features/inventory/issuance/rm/components";
 import { RMIssuanceRekap } from "@/features/inventory/issuance/rm/components/rekap";
 import { RMIssuanceImport } from "@/features/inventory/issuance/rm/import/components";
-import { RMIssuanceDisabled } from "@/features/inventory/issuance/rm/components/rm-issuance-disabled";
+import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disabled";
 import * as issuanceHooks from "@/features/inventory/issuance/rm/use.issuance";
 import * as importHooks from "@/features/inventory/issuance/rm/import/use.import";
 
@@ -111,9 +111,16 @@ beforeEach(() => {
 
 describe("RMIssuanceDisabled (BR4, AC12)", () => {
     test("is an info Alert with the heading and no action", () => {
-        render(<RMIssuanceDisabled />);
+        render(<RMIssuanceDisabled title="Pengeluaran RM" />);
 
         expect(screen.getByRole("heading", { name: "Pengeluaran RM" })).toBeTruthy();
+        expectInfoPageOnly();
+    });
+
+    test("shows the title it receives", () => {
+        render(<RMIssuanceDisabled title="Item RM" />);
+
+        expect(screen.getByRole("heading", { name: "Item RM" })).toBeTruthy();
         expectInfoPageOnly();
     });
 });

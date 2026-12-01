@@ -81,16 +81,18 @@ describe("FG template, single channel (AC34)", () => {
 });
 
 describe("RM template (AC35)", () => {
-    test("lists only RM items with Others on, with the RM file name", async () => {
+    test("lists every live RM item whatever its Others flag, with the RM file name", async () => {
         await seedRm(`${PREFIX}R-1`, true);
         await seedRm(`${PREFIX}R-2`, false);
+        const trashed = await seedRm(`${PREFIX}R-3`, false);
+        await prisma.item.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
 
         const response = await download("RM", "?mode=single", tokens.rmImport!);
         const lines = linesOf(await response.text());
 
         expect(response.status).toBe(200);
         expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="template-import-issuance-rm-satu-channel.csv"');
-        expect(ownLines(lines)).toEqual([`${PREFIX}R-1,`]);
+        expect(ownLines(lines)).toEqual([`${PREFIX}R-1,`, `${PREFIX}R-2,`]);
     });
 });
 
@@ -238,7 +240,7 @@ describe("row cap (AB3, S18)", () => {
 
         expect(wheres).toHaveLength(2);
         expect(wheres[0]).toEqual(wheres[1]);
-        expect(wheres[0]).toEqual({ type: "RM", deleted_at: null, is_others: true });
+        expect(wheres[0]).toEqual({ type: "RM", deleted_at: null });
     });
 });
 

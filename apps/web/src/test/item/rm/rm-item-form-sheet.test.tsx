@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { act } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ITEM_PREFERRED_REQUIRED_MESSAGE, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
 import { RmItemFormSheet } from "@/features/item/rm/components/rm-item-form-sheet";
 import { ApiClientError } from "@/lib/api";
+import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
 import { itemRow } from "../fixtures";
 
 const state = vi.hoisted(() => ({
@@ -72,6 +74,8 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   state.pending = false;
+  // FG Forecast is inactive here, so the form shows the Others checkbox (BR5). The flag-false cases live in ui/rm-item-form.test.tsx.
+  seedRmIssuance(getDefaultStore(), true);
   state.createAsync.mockResolvedValue(itemRow({ type: "RM" }));
   state.updateAsync.mockResolvedValue(itemRow({ type: "RM" }));
 });

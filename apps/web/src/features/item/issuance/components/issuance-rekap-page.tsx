@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { usePageTitle } from "@/components/providers/page-title";
+import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disabled";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { useActionItemIssuanceRekapReport, useItemIssuanceAllChannels, useItemIssuanceRekap } from "../use.issuance";
 import type { ItemIssuanceType } from "../issuance.service";
 import { IssuanceRekapColumns } from "./issuance-columns";
@@ -10,8 +12,18 @@ import { IssuanceListScreen } from "./issuance-list-screen";
 import { rekapReportRequest } from "./issuance-report";
 import { CatatPanel } from "../catat/catat-panel";
 
-/** Tab "Rekap Bulanan" (BR10, BR20): the quantity per channel of one month, paged. */
+/**
+ * Tab "Rekap Bulanan" (BR10, BR20): the quantity per channel of one month, paged. While FG Forecast is active, the RM page is
+ * the info page and no query runs (BR4, AC12); the FG page does not depend on the mode.
+ */
 export function IssuanceRekapPage({ type }: { type: ItemIssuanceType }) {
+  const rmEnabled = useRmIssuanceEnabled();
+  return type === "rm" && !rmEnabled
+    ? <RMIssuanceDisabled title={`Rekap ${ISSUANCE_TITLE.rm}`} />
+    : <IssuanceRekapContent type={type} />;
+}
+
+function IssuanceRekapContent({ type }: { type: ItemIssuanceType }) {
   usePageTitle(`Rekap ${ISSUANCE_TITLE[type]}`);
   const state = useIssuanceRekapState(type);
   const { query } = state;

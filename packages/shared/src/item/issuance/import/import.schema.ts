@@ -13,6 +13,8 @@ export const ITEM_ISSUANCE_IMPORT_HEADERS = { sku: "SKU", qty: "QTY" } as const;
 export const ITEM_ISSUANCE_IMPORT_MODE = ["single", "multi"] as const;
 export const ITEM_ISSUANCE_IMPORT_ROW_RESULT = ["write", "unchanged", "locked", "error"] as const;
 export const ITEM_ISSUANCE_IMPORT_STATE = ["queued", "running", "completed", "failed"] as const;
+// BR3: the worker rejected an RM job because the RM Issuance mode is inactive. The worker and the web share this list.
+export const ITEM_ISSUANCE_IMPORT_FAILED_CODE = ["RM_ISSUANCE_DISABLED"] as const;
 export const ITEM_ISSUANCE_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 export const ITEM_ISSUANCE_IMPORT_MAX_ROWS = 5_000;
 export const ITEM_ISSUANCE_IMPORT_MAX_ENTRIES = 50_000;
@@ -166,5 +168,7 @@ export const ResponseItemIssuanceImportStatusSchema = z.object({
     message: z.string(),
   }).strict()).max(ITEM_ISSUANCE_IMPORT_MAX_WARNINGS),
   failed_reason: z.string().nullable(),
+  // A status stored before the release has no field: it reads as null. The DTO is the input type, so a writer may omit the field.
+  failed_code: z.enum(ITEM_ISSUANCE_IMPORT_FAILED_CODE).nullable().default(null),
 }).strict();
-export type ResponseItemIssuanceImportStatusDTO = z.infer<typeof ResponseItemIssuanceImportStatusSchema>;
+export type ResponseItemIssuanceImportStatusDTO = z.input<typeof ResponseItemIssuanceImportStatusSchema>;

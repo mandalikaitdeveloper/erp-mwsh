@@ -7,7 +7,6 @@ import { clientIpIdentity, serializeTableReportCsv } from "../../../../lib/table
 import { limitTableReports } from "../../../../middleware/report-rate-limit.js";
 import { resolveListPeriodRange } from "./issuance-period.shared.js";
 import {
-    eligibleClause,
     groupByItem,
     issuanceInclude,
     itemSelect,
@@ -185,7 +184,6 @@ export const reportIssuancePeriodRows = async (
                 ${channelJoin}
                 WHERE it.type = ${type}::"ItemType"
                   AND it.deleted_at IS NULL
-                  ${eligibleClause(type)}
                   ${searchClause(query.search)}
                   ${selectedClause(selected)}
                 GROUP BY it.id
@@ -271,7 +269,6 @@ export const reportIssuanceRekapRows = async (
                        AND iss.month = ${query.month}
                 WHERE it.type = ${type}::"ItemType"
                   AND it.deleted_at IS NULL
-                  ${eligibleClause(type)}
                   ${searchClause(query.search)}
                   ${selectedClause(selected)}
                 GROUP BY it.id

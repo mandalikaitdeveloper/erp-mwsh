@@ -24,11 +24,11 @@ export type IssuanceImportBatchResult = {
     warnings: IssuanceImportWarning[];
 };
 
-type LockedItem = { id: string; is_others: boolean };
+type LockedItem = { id: string };
 type ChannelRow = { id: number; code: string; is_active: boolean };
 type ExistingRecord = { item_id: string; channel_id: number; qty: string; locked: boolean };
 
-const ITEM_GONE_MESSAGE = "Item sudah tidak bisa menerima pengeluaran (dihapus, bukan Others, atau tipe berbeda)";
+const ITEM_GONE_MESSAGE = "Item sudah tidak bisa menerima pengeluaran (dihapus atau tipe berbeda)";
 const CHANNEL_GONE_MESSAGE = "Channel tidak ditemukan atau sudah tidak aktif";
 const LOCKED_MESSAGE = "Dilewati: data periode ini sudah terkunci";
 const RACE_LOCKED_MESSAGE = "Dilewati: data terkunci saat import diproses";
@@ -47,10 +47,10 @@ export const applyIssuanceImportBatch = async (
         result.warnings.push({ row: entry.source_row, sku: entry.sku, channel_code: entry.channel_code, message });
     };
 
-    // 1. Lock the items in id order. A parallel Trash, Others change, or permanent delete waits for this batch.
+    // 1. Lock the items in id order. A parallel Trash or permanent delete waits for this batch.
     const itemIds = [...new Set(entries.map((entry) => entry.item_id))].sort();
     const items = await tx.$queryRaw<LockedItem[]>`
-        SELECT id, is_others FROM items
+        SELECT id FROM items
         WHERE id = ANY(${itemIds}::text[]) AND type = ${type}::"ItemType" AND deleted_at IS NULL
         ORDER BY id
         FOR SHARE
@@ -71,7 +71,7 @@ export const applyIssuanceImportBatch = async (
     const candidates: Array<{ entry: IssuanceImportEntry; channelId: number }> = [];
     for (const entry of entries) {
         const item = itemById.get(entry.item_id);
-        if (!item || (type === "RM" && !item.is_others)) { fail(entry, ITEM_GONE_MESSAGE); continue; }
+        if (!item) { fail(entry, ITEM_GONE_MESSAGE); continue; }
         const channel = channelByCode.get(entry.channel_code);
         if (!channel || !channel.is_active) { fail(entry, CHANNEL_GONE_MESSAGE); continue; }
         candidates.push({ entry, channelId: channel.id });

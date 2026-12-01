@@ -23,6 +23,8 @@ import {
     rekapItemIssuance,
     saveItemIssuance,
 } from "../../../modules/application/item/issuance/issuance.service.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../forecast/rm/forecast-setting.snapshot.js";
+import { setFgForecastActive } from "./issuance-mode.fixture.js";
 
 // T6: item issuance service (BR1-BR7, BR12, BR20; AC1-AC8, AC10, AC18, AC28; AB4; D09; N2).
 
@@ -64,12 +66,21 @@ async function cleanup(): Promise<void> {
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PREFIX } } });
 }
 
-beforeAll(cleanup);
+// RM writes need FG Forecast inactive (BR3). The settings row is a singleton: save it, restore it after (L361).
+let settingBefore: ForecastSettingSnapshot | undefined;
+beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+    await cleanup();
+    await setFgForecastActive(false);
+});
 beforeEach(async () => {
     await cleanup();
     await seedChannels();
 });
-afterAll(cleanup);
+afterAll(async () => {
+    await cleanup();
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+});
 
 const save = (type: Type, itemId: string, channels: Array<[string, number]>, period = CLOSED) =>
     saveItemIssuance(
@@ -192,29 +203,52 @@ describe("AC2 type isolation (BR2)", () => {
     });
 });
 
-describe("AC3 RM eligibility (BR3)", () => {
-    test("an RM item with Others off is refused, and after Others is set on the same save succeeds", async () => {
-        const rm = await seedRm(`${PREFIX}FO-AAA`, false);
+describe("RM item with Others off (BR1, BR2; AC2, AC3, AC4)", () => {
+    test("AC4 a save succeeds whether Others is off or on, and the rekap shows the quantity", async () => {
+        const off = await seedRm(`${PREFIX}PKG-BOX-50`, false);
+        const on = await seedRm(`${PREFIX}OTH-TAPE`, true);
 
-        const refused = await rejection(save("RM", rm.id, [[SHOPEE, 2]]));
-        await prisma.item.update({ where: { id: rm.id }, data: { is_others: true } });
-        await save("RM", rm.id, [[SHOPEE, 2]]);
+        await save("RM", off.id, [[SHOPEE, 300]]);
+        await save("RM", on.id, [[SHOPEE, 2]]);
+        const rekap = await rekapQuery("RM", { sortBy: "sku", sortOrder: "asc" });
 
-        expect(refused).toMatchObject({ statusCode: 400, code: "ITEM_NOT_ELIGIBLE" });
-        expect(await qtyOf(rm.id, SHOPEE)).toBe(2);
+        expect(await qtyOf(off.id, SHOPEE)).toBe(300);
+        expect(rekap.items.map((row) => [row.sku, row.total_qty])).toEqual([[`${PREFIX}OTH-TAPE`, 2], [`${PREFIX}PKG-BOX-50`, 300]]);
     });
 
-    test("the list hides an RM item whose Others is off and shows it again when Others is on", async () => {
+    test("AC2 the list over 2026-04 to 2026-10 shows an Others-off RM item with its total", async () => {
+        const rm = await seedRm(`${PREFIX}PKG-BOX-50`, false);
+        await save("RM", rm.id, [[SHOPEE, 120]]);
+
+        const listed = await listQuery("RM", { start_year: 2026, start_month: 4 });
+
+        expect(ResponseItemIssuanceSchema.safeParse(listed).success).toBe(true);
+        expect(listed.items.map((row) => [row.sku, row.total_qty])).toEqual([[`${PREFIX}PKG-BOX-50`, 120]]);
+    });
+
+    test("the list ignores the Others flag: an item turned off or on shows in both states", async () => {
         const rm = await seedRm(`${PREFIX}FO-BBB`, true);
         await save("RM", rm.id, [[SHOPEE, 2]]);
 
         await prisma.item.update({ where: { id: rm.id }, data: { is_others: false } });
-        const hidden = await listQuery("RM");
+        const off = await listQuery("RM");
         await prisma.item.update({ where: { id: rm.id }, data: { is_others: true } });
-        const shown = await listQuery("RM");
+        const on = await listQuery("RM");
 
-        expect(hidden.items).toHaveLength(0);
-        expect(shown.items).toHaveLength(1);
+        expect(off.items).toHaveLength(1);
+        expect(on.items).toHaveLength(1);
+    });
+
+    test("AC3 an RM item in Trash with issuance rows is not listed, in the list or the rekap", async () => {
+        const rm = await seedRm(`${PREFIX}PKG-BOX-50`, false);
+        await save("RM", rm.id, [[SHOPEE, 120]]);
+        await prisma.item.update({ where: { id: rm.id }, data: { deleted_at: new Date() } });
+
+        const listed = await listQuery("RM", { start_year: 2026, start_month: 4 });
+        const rekap = await rekapQuery("RM");
+
+        expect(listed.items).toHaveLength(0);
+        expect(rekap.items).toHaveLength(0);
     });
 });
 
@@ -428,15 +462,16 @@ describe("entry and eligible items (N8)", () => {
         expect(mine(empty.channels).map((channel) => [channel.channel_code, channel.qty])).toEqual([[SHOPEE, null], [TOKO, null]]);
     });
 
-    test("the entry of an RM item with Others off answers ITEM_NOT_ELIGIBLE; an RM entry parses", async () => {
+    test("the entry of an RM item parses whether Others is off or on", async () => {
         const off = await seedRm(`${PREFIX}FO-OFF`, false);
         const on = await seedRm(`${PREFIX}FO-ON`, true);
 
-        const error = await rejection(getItemIssuanceEntry("RM", { item_id: off.id, ...CLOSED }));
-        const entry = await getItemIssuanceEntry("RM", { item_id: on.id, ...CLOSED });
+        const offEntry = await getItemIssuanceEntry("RM", { item_id: off.id, ...CLOSED });
+        const onEntry = await getItemIssuanceEntry("RM", { item_id: on.id, ...CLOSED });
 
-        expect(error).toMatchObject({ statusCode: 400, code: "ITEM_NOT_ELIGIBLE" });
-        expect(ResponseItemIssuanceEntryRmSchema.safeParse(entry).success).toBe(true);
+        expect(ResponseItemIssuanceEntryRmSchema.safeParse(offEntry).success).toBe(true);
+        expect(ResponseItemIssuanceEntryRmSchema.safeParse(onEntry).success).toBe(true);
+        expect(offEntry.item_id).toBe(off.id);
     });
 
     test("the entry of an item of the other type or in Trash answers 404", async () => {
@@ -448,7 +483,7 @@ describe("entry and eligible items (N8)", () => {
         expect(await rejection(getItemIssuanceEntry("FG", { item_id: fg.id, ...CLOSED }))).toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 
-    test("the lookup returns live FG items of any status, and RM items only with Others on", async () => {
+    test("the lookup returns live FG items of any status, and every live RM item whatever its Others flag", async () => {
         const live = await seedFg(`${PREFIX}LK-A`);
         const discontinued = await seedFg(`${PREFIX}LK-B`);
         const trashed = await seedFg(`${PREFIX}LK-C`);
@@ -462,9 +497,20 @@ describe("entry and eligible items (N8)", () => {
         const limited = await listEligibleIssuanceItems("FG", { search: PREFIX, take: 1 });
 
         expect(fg.map((row) => row.sku)).toEqual([live.sku, discontinued.sku]);
-        expect(rm.map((row) => row.sku)).toEqual([`${PREFIX}LK-RM-ON`]);
+        expect(rm.map((row) => row.sku)).toEqual([`${PREFIX}LK-RM-OFF`, `${PREFIX}LK-RM-ON`]);
         expect(fg[0]).toEqual({ item_id: live.id, sku: live.sku, name: `${PREFIX}Parfum`, unit: UNIT });
         expect(limited).toHaveLength(1);
+    });
+});
+
+describe("AC1 RM picker (BR1)", () => {
+    test("a search for PKG shows an RM item with Others off", async () => {
+        await seedRm(`${PREFIX}PKG-BOX-50`, false);
+        await seedRm(`${PREFIX}OTH-TAPE`, true);
+
+        const found = await listEligibleIssuanceItems("RM", { search: `${PREFIX}PKG`, take: 25 });
+
+        expect(found.map((row) => row.sku)).toEqual([`${PREFIX}PKG-BOX-50`]);
     });
 });
 

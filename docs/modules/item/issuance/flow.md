@@ -33,7 +33,7 @@ sequenceDiagram
   W->>A: PUT /api/app/item/issuance/{type}
   A->>A: requirePerm item:{type}-issuance:write, validate shared schema, period closed
   A->>D: transaction
-  D-->>A: SELECT item FOR SHARE (live, type, Others for RM)
+  D-->>A: SELECT item FOR SHARE (live, type; RM: mode gate first, issuance-mode flow.md)
   A->>D: read channels by code (exist, active)
   A->>D: INSERT … ON CONFLICT (item_id, channel_id, year, month) DO UPDATE … WHERE locked_at IS NULL
   D-->>A: row count
@@ -60,7 +60,7 @@ sequenceDiagram
    2. Read the existing records of the batch keys `FOR UPDATE` in key order.
    3. Classify again: a locked record → `skipped_locked` with a warning; an equal value or a 0 over no record → `unchanged`.
    4. One `INSERT … SELECT FROM unnest(…) ON CONFLICT (item_id, channel_id, year, month) DO UPDATE … WHERE item_issuances.locked_at IS NULL` for the `write` entries.
-   A failed batch rolls back as a whole; its entries become `failed` and the next batch continues. The counts go to the job status.
+   FG: a failed batch rolls back as a whole; its entries become `failed` and the next batch continues. RM (since 2026-11-30): one transaction for every batch, all or nothing ([issuance-mode flow.md](../issuance-mode/flow.md) → RM import worker). The counts go to the job status.
 4. **Status.** `GET …/import/status/:import_id` reads the job progress and result.
 
 ## Item delete paths (BR13)
