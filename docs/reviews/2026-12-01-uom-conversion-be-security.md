@@ -2,15 +2,15 @@
 
 Scope: `apps/api` unit conversion track `be` (T7 `lib/unit-ratio.ts`, T8 service, T9 route and controller, T10 item create, edit, read, and import, T11 unit delete). Diff: `git diff 971a65c6e..HEAD -- apps/api scripts` at `b89c50038`. Skill: `backend-security-review`.
 
-Findings: no high and no medium finding. Two low findings stay open and have a proposed fix (see Findings detail).
+Findings: no high and no medium finding. Two low findings, both accepted: F1 (S26, L139) log text with control characters; F2 (S22) no trigram index on `unit_conversions.name`.
 
-Remediation: none applied in this launch (checkpoint). The continuation launch applies F1 and F2 below.
+Remediation: F1 fixed in commit `96eed8446` (`fix(master): T12 F1 log text without control characters`). `unit-conversion.controller.ts` passes the conversion name and every unit name of the three activity logs through `withoutControlChars`. The route test "writes CREATE, UPDATE, and DELETE rows without the control characters of a name or a unit name" failed first (log held `\r\n` and `\t`) and passes after the fix. F2: accepted, fixed by the contract owner (migration), not in this track.
 
-Re-review: this launch changes no source. Affected API tests (9 files, 170 tests) exit 0, `bun run --cwd apps/api typecheck` exit 0, `bun test scripts/__tests__/check-security-quality.test.ts` exit 0. The `check:security -- --base 971a65c6e --head HEAD` scan runs after this commit (O7); the orchestrator records its output.
+Re-review: run after commit `96eed8446`. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error, arch 80 pass, typecheck clean). `bun run --cwd apps/api test src/test/master/` exit 0 (146 pass, 0 fail). `bun run --cwd apps/api test src/test/item/` exit 0 (708 pass, 0 fail). `bun run --cwd apps/api test src/test/lib/unit-ratio.test.ts` exit 0 (15 pass). `bun test scripts/__tests__/check-security-quality.test.ts` exit 0 (31 pass). `bun run check:parity` exit 0 (0 error, 0 warn). `bun run check:security -- --base 971a65c6e --head HEAD` exit 0, output: `security-quality: PASS (23 changed files, 1 security scope(s))`.
 
 ## Findings detail
 
-Section result: 0 high, 0 medium, 2 low.
+Section result: 0 high, 0 medium, 2 low. F1 is fixed in `96eed8446`. F2 is accepted and fixed by the contract owner (migration), not in this track.
 
 ### Routes reviewed: 6
 
@@ -18,12 +18,12 @@ Section result: 0 high, 0 medium, 2 low.
 
 ### 🟡 Should fix (low)
 
-1. **`unit-conversion.controller.ts:18-76` — the activity log holds user text with control characters (S26, L139).**
+1. **F1 (fixed in `96eed8446`) — `unit-conversion.controller.ts:18-76` — the activity log holds user text with control characters (S26, L139).**
    `createHandler`, `updateHandler`, and `deleteHandler` put the conversion name and the unit names in the log description. The name schema (`.trim().min(1).max(100)`) allows line breaks, tabs, and other control characters. The log row is stored as text and the log viewer shows it. A user with `master:unit:create` or `update` can forge a second log line in the description.
    Risk: log forging, low impact (the row is still in the actor's own identity; no secret leaks).
    Fix: apply `withoutControlChars` (`apps/api/src/lib/log-text.ts`) to the conversion name and to each unit name in `levelText`, `describeChange`, and the three `logActivity` calls. L139 says to strip in every log of the controller. Add one route test with a name that carries `\n`.
 
-2. **`unit-conversion.service.ts:199` — free-text `search` on `name` has no trigram index (S22, D10).**
+2. **F2 (accepted, fixed by the contract owner (migration), not in this track) — `unit-conversion.service.ts:199` — free-text `search` on `name` has no trigram index (S22, D10).**
    `list` runs `name contains ..., mode insensitive` on `unit_conversions`, and the table has only the `lower(name)` unique index. The query is bounded (`take` max 100, `withListWindow` caps `page × take` at 10,000, fixed order). The table is small master data, so the scan is cheap today.
    Risk: low. A large table would make each search a sequential scan.
    Fix: either add a `gin_trgm_ops` index on `name` in a later migration (the migration owner is another task), or record in `docs/modules/master/unit-conversion/` that the table stays small. This launch owns no migration and changes no doc; the orchestrator decides.
@@ -43,14 +43,14 @@ Section result: 0 high, 0 medium, 2 low.
 - A02 Misconfiguration / API8: not found. Checked: no CORS, header, or body-limit change; no new env variable; no debug or documentation route. The item bodies keep the existing `bodyLimit` (route test shows 413).
 - A03 Supply chain: n/a. The diff adds no dependency and changes no lockfile, so `check:audit` does not apply.
 - A04 Cryptography: n/a. The change touches no secret, token, password, or key.
-- A05 Injection: found, low (F1). Checked: no `$queryRawUnsafe`; the only raw SQL (`bulk.upsert.ts` lock statement, `LockedItemRow` read) is a tagged template with a bound `ANY(${...}::text[])`; `search` uses the Prisma `contains` binding; no `orderBy` from user input (fixed order). Open: the control characters in the activity description (F1, S26, L139). CSV and sheet formula escaping: n/a, no export.
+- A05 Injection: found, low (F1). Checked: no `$queryRawUnsafe`; the only raw SQL (`bulk.upsert.ts` lock statement, `LockedItemRow` read) is a tagged template with a bound `ANY(${...}::text[])`; `search` uses the Prisma `contains` binding; no `orderBy` from user input (fixed order). The control characters in the activity description (F1, S26, L139) are fixed in `96eed8446`. CSV and sheet formula escaping: n/a, no export.
 - A06 Insecure design / API6: not found. Checked: abuse-case walk below; the server computes every factor and value (the strict request schemas refuse a computed field, AB7); `Decimal(16,6)` columns with CHECK constraints from T4; exact `bigint` ratio arithmetic with no `Number` on a value (`unit-ratio.ts`). Rate limit on a scriptable flow: n/a, no login, export, or message route.
 - A07 Authentication / API2: n/a. The change adds no login, refresh, token, or credential path. The route group keeps one identity: PASETO access token behind `authenticate` (S20).
 - A08 Data integrity: not found. Checked: every `POST`, `PUT`, `DELETE` handler writes `logActivity` with the old and new values (BR9); the 255-character column is safe because `describeFor` cuts at 252 characters plus an ellipsis, so a 19-level conversion does not fail the log; no posted record or history table gains an update or delete path. Gap (J02): no outbox; the change enqueues no job.
-- A09 Logging and alerting: found, low (F1). Checked: the log descriptions hold names and unit names, no secret; `updated_by` is an email, not a secret. Open: control characters (F1). Alerting: no rule exists; nothing added.
+- A09 Logging and alerting: found, low (F1). Checked: the log descriptions hold names and unit names, no secret; `updated_by` is an email, not a secret. Control characters (F1) are fixed in `96eed8446`. Alerting: no rule exists; nothing added.
 - A10 Exceptional conditions: not found. Checked: all failures are `AppError` subclasses (`ConflictError`, `NotFoundError`, `ValidationError`, `BadRequestError`); P2002 on the name index, P2003 (restricting FK), and P2025 map to 409, 422, and 404; an unknown Prisma error rethrows to `errorHandler`; no hand-thrown 500; no internal text in a message. `foreignKeyUpdateError` and `foreignKeyDeleteError` read the current row to pick the right 409.
 - API3 Object properties: not found. Checked: every body goes through `validate("json", ...)` with `.strict()` schemas; responses are mapped DTOs (`mapDetail`, list item map); no credential field; the optional `unit_conversion_id` of the item body is a number, null, or omitted (N3), and the server writes `unit_id` from the unit name, not from the body.
-- API4 Resource consumption: found, low (F2). Checked: `take` max 100, `withListWindow` (`page × take` ≤ 10,000), at most 19 levels, 100-character name, quantity ≤ 1,000,000,000 with at most 6 decimals; the 60 s request timeout stays; the transaction has no custom timeout; `bigint` work for 19 levels stays small. Open: no trigram index for `search` (F2).
+- API4 Resource consumption: found, low (F2). Checked: `take` max 100, `withListWindow` (`page × take` ≤ 10,000), at most 19 levels, 100-character name, quantity ≤ 1,000,000,000 with at most 6 decimals; the 60 s request timeout stays; the transaction has no custom timeout; `bigint` work for 19 levels stays small. Open here: no trigram index for `search` (F2). The contract owner fixes it with a migration, outside this track.
 - API9 Inventory: not found. Checked: the new route is under `/api/app/master/unit-conversion`, no public route, no integration route (so no `openapi.v1.json` change). Postman collection: the plan row for it belongs to another task; not checked here.
 - API10 Third-party APIs: n/a. The change calls no third-party API.
 
