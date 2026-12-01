@@ -164,7 +164,9 @@ jobs:
   sop-gate:
     needs: changes
     if: needs.changes.outputs.gate == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    # The API typecheck needs more memory than the self-hosted runner can give (T6): this job stays on a
+    # GitHub-hosted runner unless the repository variable CI_RUNS_ON_SOP_GATE names another one.
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON_SOP_GATE || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     env:
       DATABASE_URL: postgresql://user:pass@localhost:5432/db
@@ -193,8 +195,7 @@ jobs:
         working-directory: apps/api
 
       - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
-        # One package at a time: the self-hosted runner has 2 vCPU and 7.4 GB RAM (T5).
-        run: bunx turbo run gate --concurrency=1
+        run: bunx turbo run gate
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 

@@ -1,7 +1,7 @@
 # Plan mini — CI drift repair
 
 - Job: chore · Branch: `chore/ci-drift-repair` (from `staging` 50e9675ed) · Tier: Fast (plan mini)
-- Plan approved: 2026-12-01, Mikael (Plan stop); T4 added and approved 2026-12-01 ("VPS + saklar balik"); T5 added and approved 2026-12-01 ("Batasi beban di VPS ini")
+- Plan approved: 2026-12-01, Mikael (Plan stop); T4 added and approved 2026-12-01 ("VPS + saklar balik"); T5 added and approved 2026-12-01 ("Batasi beban di VPS ini"); T6 added and approved 2026-12-01 ("Hybrid: sop-gate di GitHub")
 - Reviewer: codex:gpt-6-luna effort high (another model family; the change touches `.github/workflows/` and `scripts/`)
 - Team mode: team; positions: BE=Mikael (tests and CI); this session acts for BE
 - Executor: claude:haiku (Orca worker); orchestrator: this session
@@ -29,6 +29,7 @@ CI runs again on 2026-12-01 after a long stop. The `staging` head 50e9675ed is r
 | T3 | Give the evil-merge commit in `check-positions.test.ts` an explicit message (`-m`), so it does not depend on the git version | `scripts/__tests__/check-positions.test.ts` | `bun run test:scripts` |
 | T4 | Run the CI jobs on the self-hosted runner `erp-ci-1` (VPS 43.173.27.51, 2 vCPU, Docker, user gha-runner; label `erp-ci`, set up 2026-12-01): every `runs-on` of `.github/workflows/sop-gate.yml` reads `${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}`, so setting the repo variable `CI_RUNS_ON` to `"ubuntu-24.04"` moves CI back to GitHub-hosted runners without a code change; raise `timeout-minutes` of sop-gate, backend-integration, frontend-ui, backend-migration from 20 to 45 (one 2-vCPU runner, jobs run one after another) | `.github/workflows/sop-gate.yml` | `bun run check:workflow`; the PR's CI runs on `erp-ci-1` (job log names the runner) |
 | T5 | Fit the CI load to the 2-vCPU / 7.4 GB runner (user, 2026-12-01: "Batasi beban di VPS ini"; the VPS stopped answering SSH during sop-gate, [Likely] three parallel typechecks with a 4 GB heap each): run `bunx turbo run gate --concurrency=1` in sop-gate (keep the 4096 MB heap: one typecheck at a time). Server (orchestrator, outside the repo, after the VPS restart): swap 8 GB, check the kernel log for the OOM | `.github/workflows/sop-gate.yml` | `bun run check:workflow`; the PR's sop-gate finishes on erp-ci-1 and SSH stays responsive during it |
+| T6 | Hybrid runners (user, 2026-12-01: "Hybrid: sop-gate di GitHub"): the self-hosted run killed `bun run gate` of apps/api with exit 137 at the 5.5 GB service cap; the API typecheck needs more memory than the VPS can give. The sop-gate job runs on `${{ fromJSON(vars.CI_RUNS_ON_SOP_GATE || '"ubuntu-24.04"') }}`; the other jobs stay on erp-ci-1. The gate runs in parallel again on the hosted runner (T5's `--concurrency=1` removed) | `.github/workflows/sop-gate.yml` | `bun run check:workflow`; the PR's sop-gate runs on a GitHub-hosted runner, the other jobs on erp-ci-1 |
 
 ## Record
 
