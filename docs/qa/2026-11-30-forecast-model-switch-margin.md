@@ -125,7 +125,7 @@ The backend CODE slices A, B1 and B2 were approved. The frontend CODE review clo
 | Q4 | Low / backend | The prior review recorded the misleading targeted concurrent-skip error and the missing query-count helper. Batch query counts and execution plans are in the T8/T10 ledger. |
 | Q5 | Low / frontend | Forecast RM cache cleanup at logout remains the existing FE security follow-up. |
 
-Independent QA review approved the evidence. Round two verified closure of all five documentation findings at `ab75616d3`. [Final review](../reviews/2026-11-30-forecast-model-switch-margin-qa-final-r2.md)
+Round two closed all five earlier documentation findings at `ab75616d3`. On 1 December, the independent reviewer approved the integrated patch and QA closure at `e3cd1d5cb` with zero findings. [Round two](../reviews/2026-11-30-forecast-model-switch-margin-qa-final-r2.md) · [Final integration review](../reviews/2026-12-01-forecast-model-switch-margin-qa-final-r3.md)
 
 ## Restricted-delete investigation (Q1)
 
