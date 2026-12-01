@@ -7,6 +7,8 @@ Plans: [2026-11-25-po-number-edit](../../../plans/2026-11-25-po-number-edit.md)
 
 Other files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md).
 
+Planned change: [po-number-format](../po-number-format/README.md) replaces BR1, BR8, BR9, and BR10 (the number form, the number after a date change, and the manual number). The rows below stay as they are until that plan is implemented.
+
 ## Purpose
 
 A Purchase Order can be worked on in one month for the needs of an earlier month. For example, a

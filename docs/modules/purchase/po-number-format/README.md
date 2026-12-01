@@ -1,9 +1,11 @@
 # PO number format per PO category
 
-Status: ready (discovery passed the Ready stop on 2026-12-01; no plan yet)
+Status: planned (plan pending)
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
-Base path: `/api/app/purchase/po` (no new endpoint expected; `feature-design` decides)
+Base path: `/api/app/purchase/po` (no new endpoint)
 Plans: none yet
+
+Other files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md).
 
 ## Purpose
 
@@ -299,7 +301,19 @@ QA scope: report needed: black box AC1–AC38, white box BR1–BR16 (form, confi
 
 ## SOP decisions
 
-`feature-design` fills this section. Discovery makes no design choice.
+| Rule | Decision | Reason |
+|---|---|---|
+| S10 | The request carries only the mode and the 3-digit sequence value (`po_number_change`). The server builds every number from the PO category, the configuration, and the PO date | A document number is an authority field; the client cannot choose a prefix or a date (AB6) |
+| H06 | Breaking change of the amend request: `po_number` is removed, `po_number_change` is added. The web app changes in the same branch. `number_series` on the detail response is additive | BR13: the user gives only the sequence value. The request schema is strict, so the old field gets 400 (AC29) |
+| D13 | New table `purchase_order_number_sequences` with CHECKs; derived registry columns `series_key` and `series_value`; guard trigger `purchase_order_numbers_series_guard` with an advisory lock, not a unique index | One PO may hold one value in two numbers (BR10), and two legacy POs share one value (Q19). A trigger with its own lock is the repo pattern (L321, `purchase_order_numbers_equivalent_check`) |
+| D14 | Lock order of a number write: PO row, then the one sequence row of the target series, then the advisory locks of the registry insert | Every writer takes one sequence row, so no cycle exists ([data.md](data.md)) |
+| D11 | The sequence table is never deleted by the application. No stored number is migrated | A counter; BR15 |
+| S02 | No change: the `AMENDED` change row and the activity log of the amend carry the old and the new number | Existing amend audit |
+| S05 | No change: the amend key of the PO category. The number prefix gives no permission | AB5 |
+| S11 | No new key: the change action keeps `expected_version` (po-number-edit BR14); approve and submit keep their existing guards | The number is given inside those existing writes |
+| - (BR7) | The fragrance prefix is the environment value `PURCHASE_FRAGRANCE_PO_PREFIX`, checked at the API start | Q9; the pattern of `apps/api/src/config/env.ts` |
+| - (BR5) | No sequence backfill. `last_value` starts at 0 and the search skips every held value | Old numbers were typed by users and have gaps and shared values (Codebase findings) |
+| DS-F04, DS-B05, DS-O02, DS-O03 | The edit stays in the "Ubah PO" sheet; one icon-only pencil opens it; the number choice uses the existing `ToggleGroup`; the pencil is hidden on a blocked PO | D1; [ui.md](ui.md) |
 
 ## Coverage
 
@@ -355,6 +369,14 @@ QA scope: report needed: black box AC1–AC38, white box BR1–BR16 (form, confi
 - ASSUMPTION A5: a legacy number that matches the format of its PO, for example `POI20261003001`, is a conforming number. A `PRO...` number, a suffix number, and `ALK120260506` are non-conforming numbers; the user decides per PO whether to change one → default applies (shown at the Ready stop)
 - ASSUMPTION A6: when BR10 would rebuild a retired number of the same PO, the PO gets the next automatic number of that year instead → default applies (shown at the Ready stop). Basis: a number text is given once (po-number-edit BR11)
 - ASSUMPTION A7: a configured fragrance prefix with a wrong form stops the API start (AC14), as `envalid` does for every invalid value (`apps/api/src/config/env.ts:10`). `api.md` sets the error codes of AC15 and AC30 → default applies (shown at the Ready stop)
+
+### Design session 2026-12-01
+
+- D1: What does the pencil open? → A: the existing "Ubah PO" sheet, at the section "Tanggal & Nomor PO"; no new dialog (user)
+- D2 (agent, shown in the start bundle): the number choice in the sheet has the options "Tetap" (or "Otomatis" when the date changes), "Format baru" (only for a non-conforming number), and "Urutan manual". The mock showed radio buttons; the design uses the existing `ToggleGroup` block, because the repo has no radio block (DS-N04)
+- D3 (agent, shown in the start bundle): the amend request changes shape (`po_number` out, `po_number_change` in). This is a breaking contract change (H06); the web app changes in the same branch
+- D4 (agent): the error codes of ASSUMPTION A7 are `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` and `PURCHASE_ORDER_NUMBER_EXHAUSTED`, both 409; AC30 gets 400, because the request has no field for a prefix or a date ([api.md](api.md))
+- D5 (agent): a fragrance PO whose stored number is not in the fragrance format of its prefix gets the next automatic number when its PO date moves (BR10, second sentence); it holds no sequence value to keep ([flow.md](flow.md))
 
 ## Ready
 

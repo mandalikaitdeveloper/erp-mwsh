@@ -5,6 +5,8 @@ Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `p
 Base path: `/api/app/purchase` (no new endpoint)
 Plans: [2026-11-26-po-number-six-digits](../../../plans/2026-11-26-po-number-six-digits.md)
 
+Planned change: [po-number-format](../po-number-format/README.md) replaces BR1, BR6, BR7, and BR3 for PO numbers. The Purchase receipt rules (BR2, BR3) stay. The rows below stay as they are until that plan is implemented.
+
 ## Purpose
 
 The monthly sequence part of the purchase order (PO) number and the Purchase receipt number
