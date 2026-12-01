@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   QueryConvertUnitSchema,
   QueryUnitConversionSchema,
+  refineUnitConversionLevels,
   RequestCreateUnitConversionSchema,
+  RequestUnitConversionBaseSchema,
+  RequestUnitConversionLevelSchema,
   RequestUnitConversionParamSchema,
+  RequestUpdateUnitConversionBaseSchema,
   RequestUpdateUnitConversionSchema,
   ResponseConvertUnitSchema,
   ResponseUnitConversionListItemSchema,
@@ -130,6 +135,55 @@ describe("unit conversion update (D12)", () => {
     const repeated = RequestUpdateUnitConversionSchema.safeParse({ ...create, version: 1, levels: [level, level] });
     expect(issuePaths(repeated)).toContain("levels.1.child_unit_id");
     expect(RequestUpdateUnitConversionSchema.safeParse({ ...create, version: 1, units: [] }).success).toBe(false);
+  });
+});
+
+describe("FF02: the base schemas stay extendable for the web form", () => {
+  const repeatedChild = [level, { parent_unit_id: 2, parent_quantity: 1, child_unit_id: 2, child_quantity: 100 }];
+  const baseChild = [level, { parent_unit_id: 2, parent_quantity: 1, child_unit_id: 1, child_quantity: 100 }];
+  const selfLink = [{ ...level, parent_unit_id: 2, child_unit_id: 2 }];
+
+  test("the level schema is exported and stays strict", () => {
+    expect(RequestUnitConversionLevelSchema.safeParse(level).success).toBe(true);
+    expect(RequestUnitConversionLevelSchema.safeParse({ ...level, factor: 2 }).success).toBe(false);
+  });
+  test("the create base schema accepts `.extend()` and keeps the field rules", () => {
+    const form = RequestUnitConversionBaseSchema.extend({ note: z.string().optional() });
+    expect(form.parse({ ...create, note: "x" })).toEqual({ ...create, note: "x" });
+    expect(form.safeParse({ ...create, name: "   " }).success).toBe(false);
+    expect(form.safeParse({ ...create, extra: 1 }).success).toBe(false);
+  });
+  test("the update base schema accepts `.extend()` and keeps the version rule", () => {
+    const form = RequestUpdateUnitConversionBaseSchema.extend({ note: z.string().optional() });
+    expect(form.parse({ ...create, version: 2, note: "x" })).toEqual({ ...create, version: 2, note: "x" });
+    expect(form.safeParse(create).success).toBe(false);
+    expect(form.safeParse({ ...create, version: 0 }).success).toBe(false);
+  });
+  test("a base schema carries no level refinement", () => {
+    expect(RequestUnitConversionBaseSchema.safeParse({ ...create, levels: repeatedChild }).success).toBe(true);
+    expect(RequestUpdateUnitConversionBaseSchema.safeParse({ ...create, version: 1, levels: selfLink }).success).toBe(true);
+  });
+  test("the refined schemas still refuse a repeated child, child = parent, and child = base", () => {
+    for (const levels of [repeatedChild, baseChild, selfLink]) {
+      expect(RequestCreateUnitConversionSchema.safeParse({ ...create, levels }).success).toBe(false);
+      expect(RequestUpdateUnitConversionSchema.safeParse({ ...create, version: 1, levels }).success).toBe(false);
+    }
+  });
+  test("refineUnitConversionLevels gives the same issues and paths on an extended schema", () => {
+    const createForm = RequestUnitConversionBaseSchema.extend({ note: z.string().optional() }).superRefine(refineUnitConversionLevels);
+    const updateForm = RequestUpdateUnitConversionBaseSchema.extend({ note: z.string().optional() }).superRefine(refineUnitConversionLevels);
+    for (const levels of [repeatedChild, baseChild, selfLink]) {
+      const server = RequestCreateUnitConversionSchema.safeParse({ ...create, levels });
+      const created = createForm.safeParse({ ...create, levels });
+      const updated = updateForm.safeParse({ ...create, version: 1, levels });
+      expect(issuePaths(server).length).toBeGreaterThan(0);
+      expect(created.error?.issues).toEqual(server.error?.issues);
+      expect(updated.error?.issues).toEqual(server.error?.issues);
+    }
+  });
+  test("an extended schema without a level problem passes the refinement", () => {
+    const form = RequestUnitConversionBaseSchema.extend({ note: z.string().optional() }).superRefine(refineUnitConversionLevels);
+    expect(form.safeParse({ ...create, note: "x" }).success).toBe(true);
   });
 });
 

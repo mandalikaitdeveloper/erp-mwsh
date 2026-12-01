@@ -171,6 +171,7 @@ const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
   (`FOR UPDATE`) → balance rows sorted by entity, location, condition, period.
 - `FOR UPDATE SKIP LOCKED` lets several workers take different rows of a queue table.
 - After you lock ids from an unlocked read, check that each id came back; else 404 (L045).
+- Map a foreign key error with `isPrismaForeignKeyError`; a RESTRICT foreign key fails with P2039, not P2003 (L389).
 - Lowercase a UUID before you compare or sort it against a value that PostgreSQL returned (L040).
 
 ## Advisory locks

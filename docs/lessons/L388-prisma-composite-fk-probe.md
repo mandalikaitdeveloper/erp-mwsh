@@ -17,7 +17,7 @@ Before a design plans a hand-written FK, validate the relation in a scratch Pris
 
 ## Guard
 
-None yet. The Plan gate blocks a skill edit before the start bundle. The plan of this job adds the rule line to `.agents/skills/feature-design/SKILL.md` step 1. That step is read before a design adds a database invariant.
+The rule line in `.agents/skills/feature-design/SKILL.md` step 1, read before a design adds a database invariant (records task T21).
 
 ## Evidence
 

@@ -57,10 +57,10 @@ So one child unit is `parent_quantity ÷ child_quantity` parent units.
 | Each parent is the base or a child of the same conversion; no cycle | BR2, BR3, BR10 | – (needs other rows) | tree check on every save (422) |
 | Quantities in bounds | BR18 | CHECK `> 0 AND <= 1000000000` on both quantities; the column scale is 6 | the shared schema refuses first (422) |
 | At most 20 units per conversion | BR18 | – | the shared schema refuses more than 19 levels (422) |
-| The item unit equals the base unit of its conversion | BR7, BR14 | composite FK `items (unit_conversion_id, unit_id)` → `unit_conversions (id, base_unit_id)`, `onDelete: Restrict, onUpdate: Restrict`, declared in `schema.prisma`; `@@unique([id, base_unit_id])` on `unit_conversions`. A null `unit_conversion_id` skips the check (Postgres MATCH SIMPLE) | 422 before the write; P2003 → 422 or 409 |
-| A used conversion keeps its base unit | BR11 | the same composite FK (`ON UPDATE RESTRICT`) | 409 before the write; P2003 → 409 |
-| A used conversion is not deleted | BR12 | the same composite FK (`ON DELETE RESTRICT`) | 409 before the write; P2003 → 409 |
-| A used unit is not deleted | BR13 | the FK `Restrict` of `items.unit_id`, `unit_conversions.base_unit_id`, and both level unit FKs | count check (409); P2003 → 409 |
+| The item unit equals the base unit of its conversion | BR7, BR14 | composite FK `items (unit_conversion_id, unit_id)` → `unit_conversions (id, base_unit_id)`, `onDelete: Restrict, onUpdate: Restrict`, declared in `schema.prisma`; `@@unique([id, base_unit_id])` on `unit_conversions`. A null `unit_conversion_id` skips the check (Postgres MATCH SIMPLE) | 422 before the write; FK error (P2003 or P2039) → 422 or 409 |
+| A used conversion keeps its base unit | BR11 | the same composite FK (`ON UPDATE RESTRICT`) | 409 before the write; FK error (P2003 or P2039) → 409 |
+| A used conversion is not deleted | BR12 | the same composite FK (`ON DELETE RESTRICT`) | 409 before the write; FK error (P2003 or P2039) → 409 |
+| A used unit is not deleted | BR13 | the FK `Restrict` of `items.unit_id`, `unit_conversions.base_unit_id`, and both level unit FKs | count check (409); FK error (P2003 or P2039) → 409 |
 
 Prisma declares the composite FK itself, so `migrate dev` and `migrate diff` never propose to drop
 it (L014). Probe 2026-12-01, Prisma CLI 7.9.1: `prisma validate` accepts an optional relation
