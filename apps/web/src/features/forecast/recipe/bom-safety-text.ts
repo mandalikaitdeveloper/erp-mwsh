@@ -9,12 +9,13 @@ type SafetySource = ResponseFGRecipeBOMDTO["safety_source"];
 export function bomSafetySourceLabel(source: SafetySource, windowMonths: number | undefined): string {
     return source === "AVG_SALES"
         ? `= rata-rata Sales ${windowMonths ?? "N"} bln × %Safety FG`
-        : "= Safety Stock FC (Forecast FG)";
+        : "= Safety Stock FC, atau bagian safety M1 bila FG Model di bulan pertama run. FG Others 0";
 }
 
-/** Short sentence for the materials "Total kebutuhan" help text. */
+/** Whole hint of the materials "Total kebutuhan" help text, by Safety Stock source. */
 export function bomSafetySummary(source: SafetySource, windowMonths: number | undefined): string {
+    const base = "Jumlah kebutuhan material seluruh produk selama horizon Forecast ditambah Safety Stock, dalam satuan material.";
     return source === "AVG_SALES"
-        ? `rata-rata pengeluaran FG ${windowMonths ?? "N"} bulan terakhir × %Safety FG ÷ 100 × BOM`
-        : "Safety Stock FC × BOM";
+        ? `${base} Safety Stock memakai rata-rata pengeluaran FG ${windowMonths ?? "N"} bulan terakhir × %Safety FG ÷ 100 × BOM.`
+        : `${base} Safety Stock memakai Safety Stock FC × BOM. FG Model di bulan pertama run memakai bagian safety M1 yang dibulatkan ke unit FG, lalu × BOM. FG Others memberi 0.`;
 }

@@ -389,6 +389,47 @@ describe("anchor groups: preview", () => {
         expect(body.members[0]).toMatchObject({ fg_net_demand: 562_500, rm_uncovered_need: 500_000 });
     });
 
+    test("rm-model-safety AC15: a non-member Model FG X gives the anchor stock_unit_need M1 440 (before T6: 600)", async () => {
+        await setMode(true);
+        // The member FG has no forecast row in the cover horizon 11/2026–2/2027, so the members add no need.
+        const { anchor, member } = await fixture();
+        const created = ItemEnvelopeSchema.parse(
+            await (await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) })).json(),
+        ).data;
+        // FG X of the common data, outside the group, with 2 RM R (the anchor) per FG X: Base M1 200, % sistem 35,
+        // % manual 5, Manual Ratio 10, Final M1 300 on the first month of its run, Safety FC 70, M2 90, M3 95, M4 95,
+        // FG stock 0. S = 80, M1 read 220, so the anchor need M1 is 220 × 2 = 440.
+        const fgX = await prisma.finishGood.create({
+            data: { code: `${FG_PREFIX}X${counter}`, slug: `${FG_PREFIX}x${counter}`.toLowerCase(), name: `AGR FG X ${counter}`, is_others: false, status: "ACTIVE" },
+        });
+        await prisma.fGRecipe.create({ data: { fg_id: fgX.id } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fgX.id, rm_id: anchor.id, quantity: new Prisma.Decimal(2) } });
+        const months = [{ month: 11, year: 2026, base: 200, final: 300 }, { month: 12, year: 2026, base: 90, final: 90 }, { month: 1, year: 2027, base: 95, final: 95 }, { month: 2, year: 2027, base: 95, final: 95 }];
+        for (const [index, row] of months.entries()) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fgX.id, month: row.month, year: row.year,
+                    base_forecast: new Prisma.Decimal(row.base), final_forecast: new Prisma.Decimal(row.final),
+                    model_used: "LINEAR_REGRESSION", is_actionable: index === 0, status: "DRAFT",
+                    forecast_for: monthDate(row.month, row.year), generated_in: monthDate(11, 2026),
+                },
+            });
+        }
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fgX.id, month: 11, year: 2026, mean_absolute_error: 0, z_value_used: 1.65,
+                safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
+            },
+        });
+
+        const res = await app.request(`${BASE}/${created.id}/preview?month=11&year=2026`, { headers: auth(rmReadToken) });
+
+        expect(res.status).toBe(200);
+        const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
+        expect(body.members).toEqual([expect.objectContaining({ rm_slug: member.slug, fg_net_demand: 0, sheets: 0 })]);
+        expect(body.anchor).toMatchObject({ rm_slug: anchor.slug, sheets: 0, stock_unit_need: 440 });
+    });
+
     test("C9: preview reads one snapshot, so a config edit between its reads shows in neither", async () => {
         await setMode(true);
         const { member, created } = await createGroupWithForecast(512);
