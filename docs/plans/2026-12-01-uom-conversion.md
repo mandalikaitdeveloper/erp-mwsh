@@ -130,3 +130,5 @@ Notes:
 | self-review ARC | – | claude:opus-5-5 | 27304f343 → plan commit | `feature-plan` checklist | pass | Every task has Owner, skill, rules, Verification; AC1–AC19 map to T4, T7–T11, T15–T18; one owner per path and per §6.3 file; fe depends on T6; roster copied, mode PENDING |
 | launch | PLAN r1 | codex:gpt-6-luna high (orca) | c8e6e35b4 | `orca orchestration worker-start` ctx_5a9b2c8224de | 0 | `/tmp/uom-conversion/plan-r1.spec.md` |
 | review-PLAN | r1 | codex:gpt-6-luna high | c8e6e35b4 | PLAN review | REVISE, open h/m 0 after F1 fixed | [r1](../reviews/2026-12-01-uom-conversion-plan-r1.md) |
+| launch | PLAN r2 | codex:gpt-6-luna high (orca) | eff65264a | `orca orchestration worker-start` ctx_12bf1d249d29 | 0 | `/tmp/uom-conversion/plan-r2.spec.md` |
+| review-PLAN | r2 | codex:gpt-6-luna high | eff65264a | PLAN review (delta) | APPROVED, open h/m 0 | [r2](../reviews/2026-12-01-uom-conversion-plan-r2.md) |
