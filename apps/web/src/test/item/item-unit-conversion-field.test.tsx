@@ -3,14 +3,17 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { ItemUnitConversionField } from "@/features/item/components/item-unit-conversion-field";
+import { ItemUnitConversionField, ItemUnitField } from "@/features/item/components/item-unit-conversion-field";
 const state = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn() }));
 vi.mock("@/features/item/item-unit-conversion.service", () => ({ list: state.list, detail: state.detail }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ data: { items: [{ id: 1, name: "KG" }, { id: 2, name: "PCS" }] }, isLoading: false }) }));
 Element.prototype.scrollIntoView = vi.fn();
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.releasePointerCapture = () => undefined;
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 function Example() {
   const form = useForm({ defaultValues: { unit: "KG", unit_conversion_id: 3 as number | null } });
-  return <FormProvider {...form}><ItemUnitConversionField /><button type="button" onClick={() => form.setValue("unit", "PCS")}>Ganti satuan</button><output>{String(form.watch("unit_conversion_id"))}</output></FormProvider>;
+  return <FormProvider {...form}><ItemUnitField name="unit" label="Satuan" options={[{ value: "KG", label: "KG" }, { value: "PCS", label: "PCS" }]} /><ItemUnitConversionField /><button type="button" onClick={() => form.reset({ unit: "PCS", unit_conversion_id: 3 })}>Muat ulang</button><output>{String(form.watch("unit_conversion_id"))}</output></FormProvider>;
 }
 it("filters by base, shows exact values, and clears a conversion when the unit changes", async () => {
   state.list.mockResolvedValue({ items: [{ id: 3, name: "Absorb" }], total: 1 });
@@ -18,7 +21,8 @@ it("filters by base, shows exact values, and clears a conversion when the unit c
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Example /></QueryClientProvider>);
   expect(await screen.findByText("1 PCS KTP = 0,001437 KG")).toBeTruthy();
   expect(state.list).toHaveBeenCalledWith(expect.objectContaining({ base_unit_id: 1 }));
-  fireEvent.click(screen.getByText("Ganti satuan"));
+  fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
+  fireEvent.click(await screen.findByRole("option", { name: "PCS" }));
   await waitFor(() => expect(screen.getByText("null")).toBeTruthy());
 });
 
@@ -51,8 +55,60 @@ it("sends the selected conversion in an FG builder request", async () => {
   }
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FgExample /></QueryClientProvider>);
   await waitFor(() => expect(state.list).toHaveBeenCalledWith(expect.objectContaining({ base_unit_id: 2 })));
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Konversi" }), { key: "ArrowDown" });
+  fireEvent.click(screen.getByRole("combobox", { name: "Konversi" }));
   fireEvent.click(await screen.findByRole("option", { name: "Konversi PCS" }));
   fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ unit: "PCS", unit_conversion_id: 5 })));
+});
+
+
+it("keeps a conversion when reset changes its unit and id together", async () => {
+  state.list.mockResolvedValue({ items: [], total: 0, page: 1, take: 100 });
+  state.detail.mockResolvedValue({ id: 3, name: "Absorb", base_unit: { id: 2, name: "PCS" }, units: [] });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Example /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+  await waitFor(() => expect(screen.getByText("3")).toBeTruthy());
+});
+
+it("loads page 2 when Muat lagi is pressed", async () => {
+  state.list.mockImplementation(async ({ page }: { page: number }) => ({ items: [{ id: page, name: `Konversi ${page}` }], total: 101, page, take: 100 }));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><EmptyExample /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Muat lagi" }));
+  await waitFor(() => expect(state.list).toHaveBeenCalledWith(expect.objectContaining({ base_unit_id: 1, page: 2, take: 100 })));
+});
+
+it("shows the list and detail loading errors", async () => {
+  state.list.mockRejectedValue(new Error("list failed"));
+  state.detail.mockRejectedValue(new Error("detail failed"));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Example /></QueryClientProvider>);
+  await waitFor(() => expect(screen.getAllByText("Konversi tidak dapat dimuat.")).toHaveLength(2));
+});
+
+it("keeps the conversion when the chosen unit matches its base", async () => {
+  state.list.mockResolvedValue({ items: [], total: 0, page: 1, take: 100 });
+  state.detail.mockResolvedValue({ id: 3, name: "Absorb", base_unit: { id: 1, name: "KG" }, units: [] });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Example /></QueryClientProvider>);
+  await screen.findAllByText("Absorb");
+  fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
+  fireEvent.click(await screen.findByRole("option", { name: "KG" }));
+  expect(screen.getByText("3")).toBeTruthy();
+});
+
+it("maps the Tanpa konversi option to null", async () => {
+  state.list.mockResolvedValue({ items: [], total: 0, page: 1, take: 100 });
+  state.detail.mockResolvedValue({ id: 3, name: "Absorb", base_unit: { id: 1, name: "KG" }, units: [] });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Example /></QueryClientProvider>);
+  await screen.findAllByText("Absorb");
+  fireEvent.click(screen.getByRole("combobox", { name: "Konversi" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Tanpa konversi" }));
+  expect(screen.getByText("null")).toBeTruthy();
+});
+
+it("clears the conversion when its base is unknown", async () => {
+  state.list.mockResolvedValue({ items: [], total: 0, page: 1, take: 100 });
+  state.detail.mockImplementation(() => new Promise(() => {}));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Example /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("combobox", { name: "Satuan" }));
+  fireEvent.click(await screen.findByRole("option", { name: "PCS" }));
+  expect(screen.getByText("null")).toBeTruthy();
 });

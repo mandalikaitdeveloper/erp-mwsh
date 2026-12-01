@@ -219,3 +219,9 @@ it("preserves or clears the conversion ID on edit", () => {
   expect(toRmItemUpdateRequest({ ...validForm, unit_conversion_id: 8 }, 3, true).unit_conversion_id).toBe(8);
   expect(toRmItemUpdateRequest({ ...validForm, unit_conversion_id: null }, 3, true).unit_conversion_id).toBeNull();
 });
+
+
+it("loads a saved conversion ID and defaults an absent conversion to null", () => {
+  expect(toRmItemFormValues(itemRow({ unit_conversion: { id: 8, name: "Absorb 0.6MM" } })).unit_conversion_id).toBe(8);
+  expect(toRmItemFormValues(itemRow()).unit_conversion_id).toBeNull();
+});

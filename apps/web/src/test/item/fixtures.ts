@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { vi } from "vitest";
 import { ResponseItemSchema, type ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { ResponseItemSupplierSchema, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
@@ -83,5 +84,6 @@ export const READABLE_SUPPLIERS = [
 // The conversion field has its own UI tests; older item tests isolate the new queries.
 export const itemUnitConversionFieldStub = {
   ItemUnitConversionField: () => createElement("label", null, "Konversi"),
+  ItemUnitField: EnhancedCreatableCombobox,
   ItemUnitConversionSummary: () => createElement("span", null, "Tanpa konversi"),
 };

@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
-import { Controller, useFormContext, useWatch } from "react-hook-form";
+import type { ComponentProps } from "react";
+import { useFormContext, useWatch } from "react-hook-form";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectForm } from "@/components/ui/form/select";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { formatUnitConversionDecimal } from "@/features/master/unit-conversion/unit-conversion-format";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { itemUnitConversionQueries } from "../item-unit-conversion.queries";
@@ -23,54 +24,44 @@ export function ItemUnitConversionSummary({ id }: { id: number | null | undefine
     ))}
   </div>;
 }
+export function ItemUnitField(props: ComponentProps<typeof EnhancedCreatableCombobox>) {
+  const { control, setValue } = useFormContext<ConversionForm>();
+  const id = useWatch({ control, name: "unit_conversion_id" });
+  const selected = useQuery(itemUnitConversionQueries.detail(id ?? null));
+  const changeUnit = (value: string) => {
+    const base = selected.data?.base_unit.name;
+    if (id != null && (!base || base.trim().toLowerCase() !== value.trim().toLowerCase())) {
+      setValue("unit_conversion_id", null, { shouldDirty: true, shouldValidate: true });
+    }
+    return value;
+  };
+  return <EnhancedCreatableCombobox {...props} valueParser={changeUnit} />;
+}
 export function ItemUnitConversionField() {
   const { control, setValue, formState: { errors } } = useFormContext<ConversionForm>();
   const unit = useWatch({ control, name: "unit" });
   const id = useWatch({ control, name: "unit_conversion_id" });
-  const previous = useRef({ unit, id });
   const units = useUnitSelector({ search: unit || undefined, take: 100 });
   const unitId = units.data?.items.find((item) => item.name === unit)?.id ?? null;
   const list = useInfiniteQuery(itemUnitConversionQueries.list(unitId));
   const selected = useQuery(itemUnitConversionQueries.detail(id ?? null));
   const options = list.data?.pages.flatMap((page) => page.items) ?? [];
-  useEffect(() => {
-    if (previous.current.unit !== unit && id != null && previous.current.id === id) {
-      setValue("unit_conversion_id", null, { shouldDirty: true, shouldValidate: true });
-    }
-    previous.current = { unit, id };
-  }, [unit, id, setValue]);
   return <div className="space-y-2">
-    <label htmlFor="item-unit-conversion" className="text-sm font-medium">Konversi</label>
-    <Controller
-      control={control}
+    <SelectForm
       name="unit_conversion_id"
-      render={({ field }) => (
-        <Select
-          value={field.value == null ? "none" : String(field.value)}
-          onValueChange={(value) => field.onChange(value === "none" ? null : Number(value))}
-        >
-          <SelectTrigger
-            id="item-unit-conversion"
-            className="w-full"
-            aria-invalid={!!errors.unit_conversion_id}
-          >
-            <SelectValue placeholder="Tanpa konversi" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">Tanpa konversi</SelectItem>
-            {selected.data && selected.data.base_unit.id === unitId && !options.some((option) => option.id === selected.data.id) && (
-              <SelectItem value={String(selected.data.id)}>{selected.data.name}</SelectItem>
-            )}
-            {options.map((option) => (
-              <SelectItem key={option.id} value={String(option.id)}>{option.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+      control={control}
+      label="Konversi"
+      placeholder="Tanpa konversi"
+      error={errors.unit_conversion_id}
+      options={[
+        { value: "none", label: "Tanpa konversi" },
+        ...(selected.data && selected.data.base_unit.id === unitId && !options.some((option) => option.id === selected.data.id)
+          ? [{ value: String(selected.data.id), label: selected.data.name }]
+          : []),
+        ...options.map((option) => ({ value: String(option.id), label: option.name })),
+      ]}
+      onValueChange={(value) => setValue("unit_conversion_id", value === "none" ? null : Number(value), { shouldDirty: true })}
     />
-    {errors.unit_conversion_id?.message && (
-      <p role="alert" className="text-sm text-destructive">{errors.unit_conversion_id.message}</p>
-    )}
     {units.isLoading || (unitId !== null && list.isLoading) ? <p>Memuat konversi...</p>
       : list.isError || units.isError ? <p role="alert">Konversi tidak dapat dimuat.</p>
       : unit && options.length === 0 && !list.hasNextPage && id == null && (
