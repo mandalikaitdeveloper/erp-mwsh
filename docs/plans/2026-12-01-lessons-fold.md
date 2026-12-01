@@ -71,9 +71,16 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | ccb97e401 → faf518e34 | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | 40 rows folded, every owner cites its id; `lessons: ok` (0 active) |
+| review r1 | T2 | codex:gpt-6-luna medium | faf518e34 | `codex exec -s read-only` (3 slices) | 0 | REVISE: A-F1, C-F1, C-F2 medium, B-F1 low, all accepted: `docs/reviews/2026-12-01-lessons-fold-design-r1.md` |
+| fix | T2 | claude:opus-5.5 | faf518e34 → 6d7ce54df | restore the L378, L376, L371 conditions; split the L350 sentence | 0 | `lessons: ok` |
+| review r2 | T2 | codex:gpt-6-luna medium | 6d7ce54df | `codex exec -s read-only` (delta A, B; full owner diff C) | 0 | APPROVED (A, B, C): `docs/reviews/2026-12-01-lessons-fold-design-r2.md` |
+| self-review ARC | T2 | claude:opus-5.5 | 6d7ce54df | plan mini checklist (`feature-plan`); `check:plan-gate`, `check:workflow`, `lessons.ts check` | 0 | see the Record |
 
 ## Record
 
 QA report: n/a — documentation-only change, no endpoint, screen, or form change.
 
 Verify: documentation-only change, so no build or tests run (`AGENTS.md` → Testing policy).
+
+Lessons: none new. The four review findings were one-step wording slips in folded lines. The session's own `sed` redaction of an env URL repeated L372; this fold moves L372 into `docs/ai-development-flow.md` §8.1.
