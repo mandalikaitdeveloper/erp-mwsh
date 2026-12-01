@@ -24,7 +24,7 @@ flowchart TD
   parent is refused; the form keeps parents first. (BR2, BR3, BR10)
 - `PUT` with a new `base_unit_id` while an item uses the conversion: the composite FK refuses
   the update (`ON UPDATE RESTRICT`). The service checks `item_count` first and answers 409; the
-  FK error (P2003 or P2039, `isPrismaForeignKeyError`, L389) maps to the same 409 when a parallel item save wins the race (BR11, D14).
+  FK error (P2003 or P2039, `isPrismaForeignKeyError`, L395) maps to the same 409 when a parallel item save wins the race (BR11, D14).
 - The name unique index maps P2002 to 409 on `name` (BR1, AB2).
 - The version check is one conditional `updateMany` (D12).
 

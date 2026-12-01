@@ -4,12 +4,30 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { ApiClientError } from "@/lib/api";
 import type { QueryItemStockTabDTO, ResponseItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import { WarehouseItemStockTabSection } from "@/features/warehouse/item-stock/tab/components/tab-section";
+import { PERMISSIONS } from "@/shared/permissions";
 
 // Only the query hook is replaced. The table state hook stays real, so the URL patch logic runs (FD04).
 const hooks = vi.hoisted(() => ({ useWarehouseItemStockTab: vi.fn() }));
 vi.mock("@/features/warehouse/item-stock/tab/use.tab", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useWarehouseItemStockTab: hooks.useWarehouseItemStockTab,
+}));
+
+// The SKU link is the router Link. The section renders without a router here, so `Link` is a plain anchor with the same href.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Link: (await import("../card/link-mock")).MockLink,
+}));
+
+// The SKU link needs the read key of the item type (ui.md → Detail Gudang, tab "Stok"). A test sets the keys it grants.
+const auth = vi.hoisted(() => ({ granted: new Set<string>() }));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (key: string) => auth.granted.has(key),
+        hasAny: (keys: string[]) => keys.some((key) => auth.granted.has(key)),
+        hasAll: (keys: string[]) => keys.every((key) => auth.granted.has(key)),
+        isSuperAdmin: false,
+    }),
 }));
 
 const SLUG = "gudang-fg";
@@ -47,7 +65,6 @@ function answer(items: ResponseItemStockTabDTO["items"]): ResponseItemStockTabDT
         page: 1,
         take: 25,
         totals: { total_good: 15, total_hold: 3, total_reject: 2 },
-        period_month: "2026-11",
     };
 }
 
@@ -68,6 +85,7 @@ function renderSection(query: QueryItemStockTabDTO = QUERY) {
 
 beforeEach(() => {
     navigate.mockReset();
+    auth.granted = new Set();
     state();
 });
 
@@ -114,13 +132,92 @@ describe("tab Stok: HOLD shows when a row on the page is held (ui.md, hold_qty w
     });
 });
 
-describe("tab Stok: the month, the search, and the zero switch write the URL (AC36)", () => {
-    it("a month change writes period_month to the URL and resets the page", () => {
-        renderSection({ ...QUERY, period_month: "2026-11" });
-        fireEvent.click(screen.getByRole("button", { name: /November 2026/ }));
-        fireEvent.click(screen.getByRole("button", { name: "Okt" }));
-        expect(navigate).toHaveBeenLastCalledWith({ ...QUERY, period_month: "2026-10", page: 1 });
+describe("tab Stok: the table toolbar above the column headings (DS-B02, DS-B04, S10-F1)", () => {
+    it("shows the title with the count of the FG tab, and the toolbar comes before the table", () => {
+        state({ data: { ...answer([FG_ROW]), total: 42 } });
+        renderSection();
+        const toolbar = screen.getByRole("group", { name: "Toolbar Daftar Item FG" });
+        // The space before the count is a CSS margin of the toolbar, so textContent has none.
+        expect(toolbar.querySelector("h2")?.textContent).toBe("Item FG(42)");
+        const table = screen.getByRole("table");
+        expect(toolbar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
+
+    it("shows the title with the count of the RM tab", () => {
+        state({ data: { ...answer([RM_ROW]), total: 7 } });
+        renderSection({ ...QUERY, item_type: "RM" });
+        expect(screen.getByRole("group", { name: "Toolbar Daftar Item RM" }).querySelector("h2")?.textContent).toBe("Item RM(7)");
+    });
+
+    it("reload reads the tab again", () => {
+        const refetch = vi.fn();
+        state({ refetch });
+        renderSection();
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Item FG" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the column settings control", () => {
+        renderSection();
+        expect(screen.getByRole("button", { name: "Kolom" })).toBeDefined();
+    });
+
+    it("has no CSV or Print PDF button, since the tab has no report endpoint", () => {
+        renderSection();
+        expect(screen.queryByRole("button", { name: /CSV/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Print PDF/ })).toBeNull();
+    });
+});
+
+describe("tab Stok: the live balance with no month (AC7, BR5)", () => {
+    it("shows 15 for the item with no month picker (AC7)", () => {
+        state({ data: answer([{ ...FG_ROW, good_qty: 15, reject_qty: 0, total_qty: 15 }]) });
+        renderSection();
+        const row = screen.getByRole("row", { name: /FG-001/ });
+        expect(row.textContent).toContain("15");
+        // The old picker was a button named by the month. The section has no button but the two tabs' own controls.
+        expect(screen.queryByRole("button", { name: /Bulan|20\d\d/ })).toBeNull();
+        expect(screen.queryByText("Bulan ini")).toBeNull();
+    });
+
+    it("shows the empty text of a Warehouse with no stock, with no period (ui.md → States)", () => {
+        state({ data: answer([]) });
+        renderSection();
+        expect(screen.getByText("Belum ada stok di gudang ini.")).toBeDefined();
+        expect(screen.queryByText(/pada periode ini/)).toBeNull();
+    });
+});
+
+describe("tab Stok: the SKU link to the Kartu Stok needs the read key of the item type (AC19, ui.md)", () => {
+    it("links an FG SKU to the Kartu Stok of the item, with this Warehouse chosen, with the FG read key", () => {
+        auth.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead]);
+        renderSection();
+        expect(screen.getByRole("link", { name: "FG-001" }).getAttribute("href"))
+            .toBe(`/warehouse/item-stock/fg/id-FG-001/kartu-stok?location_slug=${SLUG}`);
+    });
+
+    it("shows the FG SKU as plain text without the FG read key, also with the RM read key", () => {
+        auth.granted = new Set([PERMISSIONS.warehouse.itemStockRmRead]);
+        renderSection();
+        expect(screen.getByText("FG-001")).toBeDefined();
+        expect(screen.queryByRole("link", { name: "FG-001" })).toBeNull();
+    });
+
+    it("links an RM SKU to the RM Kartu Stok with the RM read key, and not with the FG read key", () => {
+        state({ data: answer([RM_ROW]) });
+        auth.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead]);
+        const { unmount } = renderSection({ ...QUERY, item_type: "RM" });
+        expect(screen.queryByRole("link", { name: "RM-001" })).toBeNull();
+        unmount();
+
+        auth.granted = new Set([PERMISSIONS.warehouse.itemStockRmRead]);
+        renderSection({ ...QUERY, item_type: "RM" });
+        expect(screen.getByRole("link", { name: "RM-001" }).getAttribute("href"))
+            .toBe(`/warehouse/item-stock/rm/id-RM-001/kartu-stok?location_slug=${SLUG}`);
+    });
+});
+
+describe("tab Stok: the search and the zero switch write the URL (AC36)", () => {
 
     it("a search writes the trimmed search to the URL after the debounce and resets the page", async () => {
         renderSection();

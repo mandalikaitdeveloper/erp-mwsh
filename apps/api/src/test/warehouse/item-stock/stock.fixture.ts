@@ -26,7 +26,6 @@ export type StockLine = {
     itemId: string;
     itemType: ItemType;
     condition?: StockCondition;
-    period: Date;
     delta: number | string;
 };
 
@@ -49,14 +48,14 @@ export async function newItem(type: ItemType, sku: string, name: string): Promis
     return dto.id;
 }
 
-// One posting per Warehouse: the ledger locks one Warehouse per transaction (flow.md → Lock order).
+// One posting per Warehouse: the ledger locks one Warehouse per transaction (flow.md → Lock order). Each line adds its
+// delta to the one live row of its key (item-stock-live README BR1); a line has no month.
 export async function postStock(warehouseId: string, lines: StockLine[]): Promise<void> {
     const entries: ItemStockEntry[] = lines.map((line) => ({
         item_id: line.itemId,
         item_type: line.itemType,
         warehouse_id: warehouseId,
         stock_condition: line.condition ?? "GOOD",
-        period_month: line.period,
         delta: line.delta,
     }));
     await prisma.$transaction(async (tx) => {
@@ -64,6 +63,51 @@ export async function postStock(warehouseId: string, lines: StockLine[]): Promis
         await lockItemStockItems(tx, lines.map((line) => line.itemId));
         await postItemStockEntries(tx, entries, { posting_group_id: randomUUID(), actor: ACTOR, reason: "Saldo awal uji" });
     }, TX);
+}
+
+// Report cost fixtures (D09, S22). `seedScaleItems` writes `count` FG items in a few set-based statements. Each item
+// holds GOOD 10 at the first Warehouse (IN 6 in the month before, IN 4 now) and GOOD 4 at the second (IN 4 now). For the
+// range of the current month, a row then reads Saldo Awal 6, Masuk 8, Keluar 0, Saldo Akhir 14, Tersedia 14. The rows
+// follow the arithmetic CHECK of the movements, so the history is a valid ledger. A test fixture may write the test database.
+export type ScaleWarehouses = { first: string; second: string };
+
+export async function newScaleWarehouses(prefix: string): Promise<ScaleWarehouses> {
+    return {
+        first: await newWarehouse({ slug: `${prefix}gfg-a`, name: `${prefix}Gudang A`, types: ["FINISH_GOODS"] }),
+        second: await newWarehouse({ slug: `${prefix}gfg-b`, name: `${prefix}Gudang B`, types: ["FINISH_GOODS"] }),
+    };
+}
+
+export async function seedScaleItems(prefix: string, tag: string, count: number, warehouses: ScaleWarehouses): Promise<void> {
+    const template = `${prefix}tpl-${tag}`;
+    await newItem("FG", template, `${prefix}Tpl ${tag}`);
+    const like = `${prefix}${tag}-%`;
+    await prisma.$executeRaw`
+        INSERT INTO items (id, sku, type, name, category_id, unit_id, status, size_id, gender, is_others, plan_purchase, version, created_at, updated_at)
+        SELECT gen_random_uuid()::text, ${`${prefix}${tag}-`}::text || lpad(g::text, 6, '0'), 'FG'::"ItemType", ${`${prefix}${tag} `}::text || g::text,
+               t.category_id, t.unit_id, 'ACTIVE'::"ItemStatus", t.size_id, t.gender, false, false, 1, now(), now()
+        FROM generate_series(1, ${count}::int) AS g
+        CROSS JOIN (SELECT category_id, unit_id, size_id, gender FROM items WHERE sku = ${template}) AS t`;
+    await prisma.$executeRaw`
+        INSERT INTO item_stock_balances (item_id, item_type, warehouse_id, stock_condition, qty, created_at, updated_at)
+        SELECT i.id, 'FG'::"ItemType", w.id, 'GOOD'::"StockCondition", w.qty, now(), now()
+        FROM items i
+        CROSS JOIN (VALUES (${warehouses.first}::text, 10), (${warehouses.second}::text, 4)) AS w(id, qty)
+        WHERE i.sku LIKE ${like}`;
+    await prisma.$executeRaw`
+        INSERT INTO item_stock_movements (item_id, item_type, warehouse_id, stock_condition, movement_type, qty, qty_before, qty_after, reason, actor, posting_group_id, created_at)
+        SELECT i.id, 'FG'::"ItemType", m.warehouse_id, 'GOOD'::"StockCondition", 'IN'::"MovementType", m.qty, m.before, m.before + m.qty,
+               'fixture', ${ACTOR}, gen_random_uuid(), m.at
+        FROM items i
+        CROSS JOIN (VALUES
+            (${warehouses.first}::text, 6, 0, date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') - interval '10 days' - interval '7 hours'),
+            (${warehouses.first}::text, 4, 6, now() AT TIME ZONE 'UTC'),
+            (${warehouses.second}::text, 4, 0, now() AT TIME ZONE 'UTC')
+        ) AS m(warehouse_id, qty, before, at)
+        WHERE i.sku LIKE ${like}`;
+    await prisma.$executeRaw`ANALYZE item_stock_movements`;
+    await prisma.$executeRaw`ANALYZE item_stock_balances`;
+    await prisma.$executeRaw`ANALYZE items`;
 }
 
 export async function trashItem(itemId: string): Promise<void> {

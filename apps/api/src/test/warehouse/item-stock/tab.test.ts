@@ -1,17 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import { QueryItemStockTabSchema } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import prisma from "../../../config/prisma.js";
 import * as tabService from "../../../modules/application/warehouse/item-stock/tab/tab.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
-    NOV, OCT, cleanupItemStock, findRow, newItem, newWarehouse, postStock, restoreItem, trashItem,
+    cleanupItemStock, findRow, newItem, newWarehouse, postStock, restoreItem, trashItem,
 } from "./stock.fixture.js";
 
 // Detail Gudang tab "Stok" of item stock: the service (docs/modules/warehouse/item-stock/api.md → Tab).
-// Covers BR20 (exact month), BR24 (scope, AB4), BR27 (any item in any Warehouse, AC27), BR33 (both item types, AC36),
-// BR40 (trashed item hidden; trashed or system Warehouse answers 404), include_zero, the totals of the filtered set,
-// the page window (AC36 API part), and the statement count of D09.
+// Covers the live balance (item-stock-live BR5, AC7), BR24 (scope, AB4), BR27 (any item in any Warehouse, AC27),
+// BR33 (both item types, AC36), BR40 (trashed item hidden; trashed or system Warehouse answers 404), include_zero,
+// the totals of the filtered set, the page window (AC36 API part), and the statement count of D09.
+// The tab has no month: no query field and no response field.
 
 const P = "ist-";
 const SBY = `${P}gfg-sby`;
@@ -21,7 +23,48 @@ const BULK = `${P}gfg-bulk`;
 const ALL: WarehouseScope = { all: true };
 const ONLY_SBY: WarehouseScope = { all: false, slugs: [SBY] };
 
-const tabQuery = (params: Record<string, string> = {}) => QueryItemStockTabSchema.parse({ period_month: "2026-11", ...params });
+const tabQuery = (params: Record<string, string> = {}) => QueryItemStockTabSchema.parse(params);
+
+type TxOptions = { isolationLevel?: Prisma.TransactionIsolationLevel; maxWait?: number; timeout?: number };
+type Snapshot = { $transaction: unknown };
+
+// A client that runs the callback in a real transaction. It counts the statements (countingTx, D09), records the
+// transaction options and the settings the read leaves in the transaction, and runs a hook after the n-th `$queryRaw`.
+const clientOf = (hooks: {
+    onStatement?: () => void;
+    seen?: { transactions: number; options: TxOptions[]; timeouts: string[]; readOnly: string[] };
+    afterQuery?: { statement: number; run: () => Promise<void> };
+}): Parameters<typeof tabService.readTab>[3] => ({
+    $transaction: async (callback: (tx: Prisma.TransactionClient) => Promise<unknown>, options: TxOptions) => {
+        if (hooks.seen) {
+            hooks.seen.transactions += 1;
+            hooks.seen.options.push(options);
+        }
+        return prisma.$transaction(async (tx) => {
+            let queries = 0;
+            const hooked = new Proxy(tx, {
+                get(target, key) {
+                    const value: unknown = Reflect.get(target, key, target);
+                    if (typeof value !== "function") return value;
+                    if (key !== "$queryRaw") return value.bind(target);
+                    return async (...args: unknown[]) => {
+                        const result = await Reflect.apply(value, target, args);
+                        queries += 1;
+                        if (hooks.afterQuery?.statement === queries) await hooks.afterQuery.run();
+                        return result;
+                    };
+                },
+            });
+            const counted = hooks.onStatement ? countingTx(hooked, hooks.onStatement) : hooked;
+            const result = await callback(counted);
+            if (hooks.seen) {
+                hooks.seen.timeouts.push((await tx.$queryRaw<Array<{ statement_timeout: string }>>`SHOW statement_timeout`)[0]!.statement_timeout);
+                hooks.seen.readOnly.push((await tx.$queryRaw<Array<{ transaction_read_only: string }>>`SHOW transaction_read_only`)[0]!.transaction_read_only);
+            }
+            return result;
+        }, options);
+    },
+} as Snapshot) as Parameters<typeof tabService.readTab>[3];
 
 describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () => {
     beforeAll(async () => {
@@ -34,21 +77,19 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         const gor = await newItem("FG", `${P}GOR-30`, `${P}Gor 30`);
         const ktb = await newItem("FG", `${P}KTB-OTB`, `${P}Ktb Otb`);
         const abc = await newItem("FG", `${P}ABC-10`, `${P}Abc 10`);
-        const oct = await newItem("FG", `${P}OCT-6`, `${P}Oct 6`);
         await newItem("FG", `${P}NEW-01`, `${P}New 01`);
         const del = await newItem("FG", `${P}DEL-01`, `${P}Del 01`);
         const fo = await newItem("RM", `${P}FO-AAA`, `${P}Fo Aaa`);
 
         await postStock(sbyId, [
-            { itemId: gor, itemType: "FG", period: NOV, delta: 10 },
-            { itemId: ktb, itemType: "FG", period: NOV, delta: 12 },
-            { itemId: abc, itemType: "FG", condition: "REJECT", period: NOV, delta: 2 },
-            { itemId: oct, itemType: "FG", period: OCT, delta: 6 },
-            { itemId: del, itemType: "FG", period: NOV, delta: 3 },
-            { itemId: fo, itemType: "RM", period: NOV, delta: 5 },
+            { itemId: gor, itemType: "FG", delta: 10 },
+            { itemId: ktb, itemType: "FG", delta: 12 },
+            { itemId: abc, itemType: "FG", condition: "REJECT", delta: 2 },
+            { itemId: del, itemType: "FG", delta: 3 },
+            { itemId: fo, itemType: "RM", delta: 5 },
         ]);
         await postStock(prdId, [
-            { itemId: ktb, itemType: "FG", period: NOV, delta: 12 },
+            { itemId: ktb, itemType: "FG", delta: 12 },
         ]);
         await trashItem(del);
 
@@ -56,7 +97,7 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         const bulkLines = [];
         for (let index = 1; index <= 30; index += 1) {
             const id = await newItem("FG", `${P}BULK-${String(index).padStart(2, "0")}`, `${P}Bulk ${index}`);
-            bulkLines.push({ itemId: id, itemType: "FG" as const, period: NOV, delta: 1 });
+            bulkLines.push({ itemId: id, itemType: "FG" as const, delta: 1 });
         }
         await postStock(bulkId, bulkLines);
     });
@@ -90,12 +131,12 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         expect(second.page).toBe(2);
     });
 
-    test("BR20: the balance of the exact month only; an October balance is not in November", async () => {
-        const october = await tabService.readTab(SBY, tabQuery({ period_month: "2026-10" }), ALL);
-        const november = await tabService.readTab(SBY, tabQuery(), ALL);
+    test("BR5: the tab has no month in its body, and an old link with period_month still shows the live balance", async () => {
+        const plain = await tabService.readTab(SBY, tabQuery(), ALL);
+        const oldLink = await tabService.readTab(SBY, tabQuery({ period_month: "2026-01" }), ALL);
 
-        expect(findRow(october.items, `${P}OCT-6`)).toMatchObject({ good_qty: 6 });
-        expect(november.items.some((row) => row.sku === `${P}OCT-6`)).toBe(false);
+        expect(plain).not.toHaveProperty("period_month");
+        expect(findRow(oldLink.items, `${P}GOR-30`)).toMatchObject({ good_qty: 10, total_qty: 10 });
     });
 
     test("BR40: a trashed item is hidden from the tab; a restore shows it again", async () => {
@@ -104,7 +145,7 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
 
         const rst = await newItem("FG", `${P}RST-01`, `${P}Rst 01`);
         const rstWarehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: SBY }, select: { id: true } });
-        await postStock(rstWarehouse.id, [{ itemId: rst, itemType: "FG", period: NOV, delta: 4 }]);
+        await postStock(rstWarehouse.id, [{ itemId: rst, itemType: "FG", delta: 4 }]);
         await trashItem(rst);
         expect((await tabService.readTab(SBY, tabQuery(), ALL)).items.some((row) => row.sku === `${P}RST-01`)).toBe(false);
 
@@ -168,8 +209,7 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
     test("D09: the statement count does not depend on the number of rows, one row or 25", async () => {
         const measure = async (take: string): Promise<{ statements: number; rows: number }> => {
             let statements = 0;
-            const counted = countingTx(prisma, () => { statements += 1; });
-            const result = await tabService.readTab(BULK, tabQuery({ take }), ALL, counted);
+            const result = await tabService.readTab(BULK, tabQuery({ take }), ALL, clientOf({ onStatement: () => { statements += 1; } }));
             return { statements, rows: result.items.length };
         };
 
@@ -182,11 +222,39 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         expect(many.statements).toBe(one.statements);
     });
 
-    test("A05: the Warehouse lookup runs on the client it is given, not on the module client", async () => {
-        // The given client refuses the Warehouse lookup. Only a lookup on the module client would answer.
-        const refused = new Error("the Warehouse lookup ran on the module client");
-        const client = { warehouse: { findFirst: () => Promise.reject(refused) } } as unknown as Parameters<typeof tabService.readTab>[3];
+    test("A05: the read runs on the client it is given, not on the module client", async () => {
+        // The given client refuses the transaction. Only a read on the module client would answer.
+        const refused = new Error("the read ran on the module client");
+        const client = { $transaction: () => Promise.reject(refused) } as unknown as Parameters<typeof tabService.readTab>[3];
 
         await expect(tabService.readTab(SBY, tabQuery(), ALL, client)).rejects.toBe(refused);
+    });
+
+    test("L389: the Warehouse lookup, the page, and the totals run in one read-only RepeatableRead transaction with a statement_timeout", async () => {
+        const seen = { transactions: 0, options: [] as TxOptions[], timeouts: [] as string[], readOnly: [] as string[] };
+
+        await tabService.readTab(SBY, tabQuery(), ALL, clientOf({ seen }));
+
+        expect(seen.transactions).toBe(1);
+        expect(seen.options[0]?.isolationLevel).toBe(Prisma.TransactionIsolationLevel.RepeatableRead);
+        expect(seen.timeouts).toEqual(["30s"]);
+        expect(seen.readOnly).toEqual(["on"]);
+    });
+
+    test("L389: a posting that commits after the page is not in the totals of the same read", async () => {
+        const walkId = await newItem("FG", `${P}SNAP-01`, `${P}Snap 01`);
+        const sbyId = (await prisma.warehouse.findUniqueOrThrow({ where: { slug: SBY }, select: { id: true } })).id;
+        await postStock(sbyId, [{ itemId: walkId, itemType: "FG", delta: 2 }]);
+        const params = tabQuery({ search: "SNAP-01" });
+
+        // `$queryRaw` statements of the read: 1 the page, 2 the totals. The posting commits after the page.
+        const during = await tabService.readTab(SBY, params, ALL, clientOf({
+            afterQuery: { statement: 1, run: () => postStock(sbyId, [{ itemId: walkId, itemType: "FG", delta: 5 }]) },
+        }));
+
+        expect(findRow(during.items, `${P}SNAP-01`).total_qty).toBe(2);
+        expect(during.totals.total_good).toBe(2);
+        const after = await tabService.readTab(SBY, params, ALL);
+        expect(after.totals.total_good).toBe(7);
     });
 });

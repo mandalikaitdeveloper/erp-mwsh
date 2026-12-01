@@ -2,9 +2,10 @@ import { Prisma, type ItemType, type StockCondition, type WarehouseStockRole } f
 import { BadRequestError, ConflictError, NotFoundError } from "./errors.js";
 import { isPrismaUniqueConflict, isPrismaUniqueErrorOn } from "./prisma-errors.js";
 
-// Item stock posting primitive (docs/modules/warehouse/item-stock/flow.md → Item ledger). It copies the
-// algorithm of lib/stock-ledger.ts for the item tables (BR30: the old ledger stays unchanged). The caller owns
-// the transaction and takes the locks of the Lock order first: the Warehouse FOR SHARE, then the items FOR UPDATE.
+// Item stock posting primitive (docs/modules/warehouse/item-stock-live/flow.md → Ledger). One live balance row per
+// item, Warehouse, and condition, with no month (README BR1). The old ledger lib/stock-ledger.ts stays unchanged
+// (parent BR30). The caller owns the transaction and takes the locks of the Lock order first: the Warehouse
+// FOR SHARE, then the items FOR UPDATE.
 // This file is the only writer of item_stock_balances and item_stock_movements (SOP 11, item-stock-writer.arch.test.ts).
 
 export type ItemStockKey = {
@@ -15,7 +16,6 @@ export type ItemStockKey = {
 
 export type ItemStockEntry = ItemStockKey & {
     item_type: ItemType;
-    period_month: Date;
     // Signed change of the GOOD, HOLD, or REJECT balance; never zero. FG whole numbers, RM two decimals (BR3).
     delta: Prisma.Decimal.Value;
     // Movement key of this entry (UUID). Every entry of a posting carries one when context.idempotency is set.
@@ -42,9 +42,12 @@ export type ItemStockBalanceRow = ItemStockKey & { qty: Prisma.Decimal };
 // Any client that runs a raw read: the module client or a transaction client.
 type RawClient = Pick<Prisma.TransactionClient, "$queryRaw">;
 
-type BalanceRow = ItemStockKey & { id: number; period_month: Date; qty: Prisma.Decimal };
+type BalanceRow = ItemStockKey & { id: number; qty: Prisma.Decimal };
 
-type MutableRow = { id: number | null; period_month: Date; qty: Prisma.Decimal; changed: boolean };
+// A live row in memory. A row without an id is new: the posting inserts it, with the item type of its entry.
+type MutableRow = { key: ItemStockKey; item_type: ItemType | null; id: number | null; qty: Prisma.Decimal; changed: boolean };
+
+type Balances = Map<ItemStockEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>;
 
 // DECIMAL(18,2) holds 16 whole digits and 2 decimals (data.md → Models).
 const QTY_LIMIT = new Prisma.Decimal("9999999999999999.99");
@@ -64,6 +67,8 @@ const postingConflict = () => new ConflictError("Saldo stok berubah bersamaan, c
 const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 const balanceKey = (key: ItemStockKey) => `${key.item_id}|${key.warehouse_id}|${key.stock_condition}`;
 const keySql = (key: ItemStockKey) => Prisma.sql`(${key.item_id}, ${key.warehouse_id}, ${key.stock_condition}::"StockCondition")`;
+// Stable order by key: the order of the SQL lock, so the first refused entry does not depend on the caller's order.
+const inKeyOrder = (entries: ItemStockEntry[]): ItemStockEntry[] => [...entries].sort((left, right) => compareText(balanceKey(left), balanceKey(right)));
 const keyOf = (entry: ItemStockEntry): string | null => entry.idempotency_key?.toLowerCase() ?? null;
 
 /** Takes the shared Warehouse lock and returns the committed row, or null when no Warehouse has the id. */
@@ -89,56 +94,41 @@ export async function lockItemStockItems(
     `;
 }
 
-/** The exact-month balance rows of the keys. A key without a row for that month has no row in the result. One query. */
-export async function readItemStockBalances(client: RawClient, keys: ItemStockKey[], period: Date): Promise<ItemStockBalanceRow[]> {
+/** The live balance rows of the keys. A key without a row has no row in the result. One query. */
+export async function readItemStockBalances(client: RawClient, keys: ItemStockKey[]): Promise<ItemStockBalanceRow[]> {
     if (keys.length === 0) return [];
     const unique = [...new Map(keys.map((key) => [balanceKey(key), keySql(key)])).values()];
     return client.$queryRaw<ItemStockBalanceRow[]>`
         SELECT item_id, warehouse_id, stock_condition, qty
         FROM item_stock_balances
-        WHERE period_month = ${period}::date AND (item_id, warehouse_id, stock_condition) IN (${Prisma.join(unique)})
+        WHERE (item_id, warehouse_id, stock_condition) IN (${Prisma.join(unique)})
         ORDER BY item_id, warehouse_id, stock_condition
     `;
 }
 
 /**
- * Read-only pre-check before a document number is used. It runs the same coverage rule as the posting, without
- * locks. The posting still checks under its locks; this check is advice, not a guard.
+ * Read-only pre-check before a document number is used. Per key, the live balance plus the deltas of the key must
+ * stay nonnegative, entry by entry. It takes no lock. The posting still checks under its locks; this check is advice, not a guard.
  */
 export async function assertItemStockCovers(client: RawClient, entries: ItemStockEntry[]): Promise<void> {
     if (entries.length === 0) return;
-    const deltas = entries.map((entry) => ({ key: balanceKey(entry), period: entry.period_month.getTime(), delta: normalizeDelta(entry), entry }));
-    const keys = [...new Map(entries.map((entry) => [balanceKey(entry), keySql(entry)])).values()];
-    const rows = await client.$queryRaw<Array<ItemStockBalanceRow & { period_month: Date }>>`
-        SELECT item_id, warehouse_id, stock_condition, period_month, qty
-        FROM item_stock_balances
-        WHERE (item_id, warehouse_id, stock_condition) IN (${Prisma.join(keys)})
-        ORDER BY item_id, warehouse_id, stock_condition, period_month
-    `;
-    for (const key of new Set(deltas.map((item) => item.key))) {
-        const group = deltas.filter((item) => item.key === key).sort((left, right) => left.period - right.period);
-        const rowsOfKey = rows.filter((row) => balanceKey(row) === key);
-        const earliest = group[0]!.period;
-        // A balance changes only at a row month or at a posting month, so these points cover every change.
-        const points = new Set<number>(group.map((item) => item.period));
-        for (const row of rowsOfKey) if (row.period_month.getTime() >= earliest) points.add(row.period_month.getTime());
-        const sorted = [...points].sort((left, right) => left - right);
-        const balanceAt = (point: number) => rowsOfKey.filter((row) => row.period_month.getTime() <= point).at(-1)?.qty ?? ZERO;
-        for (const point of sorted) {
-            const cumulative = group.filter((item) => item.period <= point).reduce((sum, item) => sum.plus(item.delta), ZERO);
-            if (balanceAt(point).plus(cumulative).isNegative()) {
-                // Every point is at or after the earliest posting month, so the minimum is the most that can go out (BR5).
-                throw insufficient(group[0]!.entry, Prisma.Decimal.min(...sorted.map(balanceAt)), cumulative.negated());
-            }
-        }
+    const deltas = new Map(entries.map((entry) => [entry, normalizeDelta(entry)]));
+    const live = new Map((await readItemStockBalances(client, entries)).map((row) => [balanceKey(row), new Prisma.Decimal(row.qty)]));
+    for (const entry of inKeyOrder(entries)) {
+        const delta = deltas.get(entry)!;
+        const key = balanceKey(entry);
+        const before = live.get(key) ?? ZERO;
+        const after = before.plus(delta);
+        if (after.isNegative()) throw insufficient(entry, before, delta.negated());
+        live.set(key, after);
     }
 }
 
 /**
  * Posts signed deltas in the caller's transaction (BR4). It refuses a missing, trashed, or other-type item and a
  * missing or trashed Warehouse, after the caller's locks. A key that already has a movement replays its result,
- * or answers IDEMPOTENCY_CONFLICT when the request hash differs. A month without a row opens at the latest earlier
- * balance, and every later row moves by the same delta (BR6). Every affected month must stay nonnegative (BR5).
+ * or answers IDEMPOTENCY_CONFLICT when the request hash differs (BR12). The live row of each key is locked FOR UPDATE;
+ * the balance after the delta must stay nonnegative (BR3). The movement time is the database clock of the insert (BR4).
  */
 export async function postItemStockEntries(
     tx: Prisma.TransactionClient,
@@ -152,13 +142,13 @@ export async function postItemStockEntries(
     const replays = await findReplays(tx, entries, context);
     const fresh = entries.filter((entry) => !replays.has(entry));
     if (fresh.length > 0) await assertLiveTargets(tx, fresh);
-    const balances = new Map<ItemStockEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>();
+    const balances: Balances = new Map();
     const movementIds = new Map<ItemStockEntry, number>();
 
     if (fresh.length > 0) {
         const locked = await lockBalances(tx, fresh);
-        const rowsByKey = applyDeltas(fresh, deltas, locked, balances);
-        await writeBalances(tx, rowsByKey, fresh);
+        const rows = applyDeltas(fresh, deltas, locked, balances);
+        await writeBalances(tx, rows);
         for (const [entry, id] of await insertMovements(tx, fresh, deltas, balances, context)) movementIds.set(entry, id);
     }
 
@@ -243,79 +233,71 @@ async function findReplays(
     return replays;
 }
 
+/** Locks the live rows of the keys in key order (flow.md → Ledger, step 3). A key without a row has no row here. */
 async function lockBalances(tx: Prisma.TransactionClient, entries: ItemStockEntry[]): Promise<BalanceRow[]> {
     const keys = [...new Map(entries.map((entry) => [balanceKey(entry), keySql(entry)])).values()];
     return tx.$queryRaw<BalanceRow[]>`
-        SELECT id, item_id, warehouse_id, stock_condition, period_month, qty
+        SELECT id, item_id, warehouse_id, stock_condition, qty
         FROM item_stock_balances
         WHERE (item_id, warehouse_id, stock_condition) IN (${Prisma.join(keys)})
-        ORDER BY item_id, warehouse_id, stock_condition, period_month
+        ORDER BY item_id, warehouse_id, stock_condition
         FOR UPDATE
     `;
 }
 
-/** Applies every delta to the locked rows in memory. Throws before any write when a month would go negative. */
+/** Applies every delta to the locked rows in memory. Throws before any write when a balance would go negative (BR3). */
 function applyDeltas(
     entries: ItemStockEntry[],
     deltas: Map<ItemStockEntry, Prisma.Decimal>,
     locked: BalanceRow[],
-    balances: Map<ItemStockEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>,
-): Map<string, MutableRow[]> {
-    const rowsByKey = new Map<string, MutableRow[]>();
-    for (const entry of entries) rowsByKey.set(balanceKey(entry), []);
+    balances: Balances,
+): Map<string, MutableRow> {
+    const rows = new Map<string, MutableRow>();
     for (const row of locked) {
-        rowsByKey.get(balanceKey(row))?.push({ id: row.id, period_month: row.period_month, qty: new Prisma.Decimal(row.qty), changed: false });
+        rows.set(balanceKey(row), {
+            key: { item_id: row.item_id, warehouse_id: row.warehouse_id, stock_condition: row.stock_condition },
+            item_type: null,
+            id: row.id,
+            qty: new Prisma.Decimal(row.qty),
+            changed: false,
+        });
     }
-    const ordered = [...entries].sort((left, right) =>
-        compareText(balanceKey(left), balanceKey(right)) || left.period_month.getTime() - right.period_month.getTime());
-    for (const entry of ordered) {
+    for (const entry of inKeyOrder(entries)) {
         const delta = deltas.get(entry)!;
-        const rows = rowsByKey.get(balanceKey(entry))!;
-        const period = entry.period_month.getTime();
-        let exact = rows.find((row) => row.period_month.getTime() === period);
-        const earlier = rows.filter((row) => row.period_month.getTime() < period).at(-1);
-        const before = exact?.qty ?? earlier?.qty ?? ZERO;
+        const key = balanceKey(entry);
+        const row = rows.get(key);
+        const before = row?.qty ?? ZERO;
         const after = before.plus(delta);
-        // The most that can go out: the smallest balance of this month and every later month, before this entry (BR5).
-        const limit = Prisma.Decimal.min(before, ...rows.filter((row) => row.period_month.getTime() > period).map((row) => row.qty));
-        const refuse = () => insufficient(entry, limit, delta.negated());
-        assertBalance(after, refuse);
-        if (exact) {
-            exact.qty = after;
-            exact.changed = true;
+        // The message names the balance before this entry as the limit (README BR3).
+        if (after.isNegative()) throw insufficient(entry, before, delta.negated());
+        if (after.greaterThan(QTY_LIMIT)) throw outOfRange();
+        if (row) {
+            row.qty = after;
+            row.changed = true;
         } else {
-            exact = { id: null, period_month: entry.period_month, qty: after, changed: true };
-            rows.splice(earlier ? rows.indexOf(earlier) + 1 : 0, 0, exact);
-        }
-        for (const later of rows.filter((row) => row.period_month.getTime() > period)) {
-            const next = later.qty.plus(delta);
-            assertBalance(next, refuse);
-            later.qty = next;
-            later.changed = true;
+            rows.set(key, {
+                key: { item_id: entry.item_id, warehouse_id: entry.warehouse_id, stock_condition: entry.stock_condition },
+                item_type: entry.item_type,
+                id: null,
+                qty: after,
+                changed: true,
+            });
         }
         balances.set(entry, { before, after });
     }
-    return rowsByKey;
+    return rows;
 }
 
-function assertBalance(qty: Prisma.Decimal, refuse: () => BadRequestError): void {
-    if (qty.isNegative()) throw refuse();
-    if (qty.greaterThan(QTY_LIMIT)) throw outOfRange();
-}
-
-async function writeBalances(tx: Prisma.TransactionClient, rowsByKey: Map<string, MutableRow[]>, entries: ItemStockEntry[]): Promise<void> {
-    const typeByKey = new Map(entries.map((entry) => [balanceKey(entry), entry.item_type]));
+/** One UPDATE for the changed rows and one INSERT for the new rows (D09). The rows are already locked. */
+async function writeBalances(tx: Prisma.TransactionClient, rows: Map<string, MutableRow>): Promise<void> {
     const updates: Prisma.Sql[] = [];
     const inserts: Prisma.Sql[] = [];
-    for (const [key, rows] of rowsByKey) {
-        const [itemId, warehouseId, condition] = key.split("|") as [string, string, StockCondition];
-        for (const row of rows) {
-            if (!row.changed) continue;
-            if (row.id === null) {
-                inserts.push(Prisma.sql`(${itemId}, ${typeByKey.get(key)!}::"ItemType", ${warehouseId}, ${condition}::"StockCondition", ${row.period_month}::date, ${row.qty.toFixed(2)}::numeric, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC')`);
-            } else {
-                updates.push(Prisma.sql`(${row.id}::int, ${row.qty.toFixed(2)}::numeric)`);
-            }
+    for (const row of rows.values()) {
+        if (!row.changed) continue;
+        if (row.id === null) {
+            inserts.push(Prisma.sql`(${row.key.item_id}, ${row.item_type!}::"ItemType", ${row.key.warehouse_id}, ${row.key.stock_condition}::"StockCondition", ${row.qty.toFixed(2)}::numeric, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC')`);
+        } else {
+            updates.push(Prisma.sql`(${row.id}::int, ${row.qty.toFixed(2)}::numeric)`);
         }
     }
     if (updates.length > 0) {
@@ -327,10 +309,10 @@ async function writeBalances(tx: Prisma.TransactionClient, rowsByKey: Map<string
         `;
     }
     if (inserts.length > 0) {
-        // No ON CONFLICT: a row created outside the item lock fails the unique key and rolls back the posting.
+        // No ON CONFLICT: a row created outside the item lock fails the unique key and rolls back the posting (Data rules 1).
         try {
             await tx.$executeRaw`
-                INSERT INTO item_stock_balances (item_id, item_type, warehouse_id, stock_condition, period_month, qty, created_at, updated_at)
+                INSERT INTO item_stock_balances (item_id, item_type, warehouse_id, stock_condition, qty, created_at, updated_at)
                 VALUES ${Prisma.join(inserts)}
             `;
         } catch (err) {
@@ -340,12 +322,15 @@ async function writeBalances(tx: Prisma.TransactionClient, rowsByKey: Map<string
     }
 }
 
-/** One INSERT for every movement of the posting (D09). Keyed entries go in key order (L040 lowercase keys). */
+/**
+ * One INSERT for every movement of the posting (D09). Keyed entries go in key order (L040 lowercase keys).
+ * The insert sends no created_at: the database default clock_timestamp() sets it, after the balance lock (BR4, N4).
+ */
 async function insertMovements(
     tx: Prisma.TransactionClient,
     entries: ItemStockEntry[],
     deltas: Map<ItemStockEntry, Prisma.Decimal>,
-    balances: Map<ItemStockEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>,
+    balances: Balances,
     context: ItemStockContext,
 ): Promise<Map<ItemStockEntry, number>> {
     const keyed = context.idempotency !== undefined;
@@ -355,7 +340,6 @@ async function insertMovements(
         item_id: string;
         warehouse_id: string;
         stock_condition: StockCondition;
-        period_month: Date;
         idempotency_key: string | null;
         qty_before: Prisma.Decimal;
         qty_after: Prisma.Decimal;
@@ -370,7 +354,6 @@ async function insertMovements(
                     item_type: entry.item_type,
                     warehouse_id: entry.warehouse_id,
                     stock_condition: entry.stock_condition,
-                    period_month: entry.period_month,
                     movement_type: delta.isNegative() ? ("OUT" as const) : ("IN" as const),
                     qty: delta.abs(),
                     qty_before: before,
@@ -384,7 +367,7 @@ async function insertMovements(
                 };
             }),
             select: {
-                id: true, item_id: true, warehouse_id: true, stock_condition: true, period_month: true,
+                id: true, item_id: true, warehouse_id: true, stock_condition: true,
                 idempotency_key: true, qty_before: true, qty_after: true,
             },
         });
@@ -400,7 +383,7 @@ async function insertMovements(
         const { before, after } = balances.get(entry)!;
         const matches = row !== undefined
             && row.item_id === entry.item_id && row.warehouse_id === entry.warehouse_id
-            && row.stock_condition === entry.stock_condition && row.period_month.getTime() === entry.period_month.getTime()
+            && row.stock_condition === entry.stock_condition
             && row.idempotency_key === keyOf(entry) && row.qty_before.equals(before) && row.qty_after.equals(after);
         if (!matches) throw new Error("Item stock movement insert returned rows out of input order");
         ids.set(entry, row.id);

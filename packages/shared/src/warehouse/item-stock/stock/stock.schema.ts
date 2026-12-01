@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { StockConditionEnumSchema } from "../../../enums.js";
-import { zQueryNumber, withListWindow } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { hasMaxDecimals } from "../../../lib/decimal.js";
 import { zPaginated } from "../../../lib/paginated.js";
-import { PeriodMonthSchema, periodMonthDiff } from "../../../lib/period-month.js";
+import { PeriodMonthSchema, currentPeriodMonth, periodMonthDiff } from "../../../lib/period-month.js";
 import { ResponseTableReportSchema } from "../../../report/report.schema.js";
 
 // Item stock contract (docs/modules/warehouse/item-stock/api.md). One schema file for the screens
-// `/warehouse/item-stock/{fg,rm}`: Daftar, Ringkasan, the Warehouse lookup, adjust, and the reports.
+// `/warehouse/item-stock/{fg,rm}`: Daftar, Ringkasan, Kartu Stok, the Warehouse lookup, adjust, and the reports.
+// Live balance (docs/modules/warehouse/item-stock-live/api.md): no write or Daftar request takes a month or a date
+// (BR4, BR19). The month range of Ringkasan and Kartu Stok is a read filter only.
 // Each type has its own route, so the FG and RM adjust bodies differ only in the quantity rule (BR3).
 // The tables have no link to the old stock (BR21): no response names fg_id, rm_id, or location_id.
 
@@ -15,22 +17,17 @@ import { ResponseTableReportSchema } from "../../../report/report.schema.js";
 export const ITEM_STOCK_SORT_KEYS = ["sku", "name", "total_qty"] as const;
 export const ITEM_STOCK_SUMMARY_SORT_KEYS = ["sku", "name"] as const;
 
-// Ringkasan shows one column per month; the range is at most 12 months (api.md → Request rules).
+// Ringkasan and Kartu Stok read a month range of at most 12 months (api.md → Request rules).
 export const ITEM_STOCK_SUMMARY_MAX_MONTHS = 12;
-// BR14: an adjust posts in the current month or one of the 6 months before it. The service checks the window.
-export const ITEM_STOCK_ADJUST_MAX_MONTHS_BACK = 6;
 export const ITEM_STOCK_REASON_MAX_LENGTH = 500;
 // FG pieces are whole numbers and RM has two decimals (BR3). Both stay far under Decimal(18,2).
 export const ITEM_STOCK_QTY_MAX = 1_000_000_000;
 
-// Report columns. Daftar adds one `location_<slug>` column per Warehouse of the view; Ringkasan adds
-// `period_<YYYY-MM>_<field>` columns for the months of the range.
+// Report columns. Daftar adds one `location_<slug>` column per Warehouse of the view. Ringkasan has fixed columns.
 export const ITEM_STOCK_REPORT_COLUMN_KEYS = ["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty"] as const;
-export const ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["sku", "name"] as const;
-export const ITEM_STOCK_SUMMARY_REPORT_FIELDS = ["total", "available", "good", "hold", "reject"] as const;
+export const ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS = ["sku", "name", "opening", "in", "out", "closing", "available"] as const;
 
 const LOCATION_COLUMN = /^location_[A-Za-z0-9._-]{1,255}$/;
-const PERIOD_COLUMN = new RegExp(`^period_\\d{4}-(0[1-9]|1[0-2])_(${ITEM_STOCK_SUMMARY_REPORT_FIELDS.join("|")})$`);
 
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
 const take = zQueryNumber
@@ -47,10 +44,10 @@ const sortOrder = z.enum(["asc", "desc"]);
 
 // ─── Query: Daftar ────────────────────────────────────────────────────
 // A filter on location_slug or stock_condition keeps only items with a balance above 0 that matches (AC63).
-// period_month stays optional here: the service defaults it to the current Asia/Jakarta month.
+// The Daftar reads the live balance, so the query has no month (README BR1). A query ignores an unknown key,
+// so an old link with period_month still loads.
 export const QueryItemStockSchema = withListWindow(z.object({
   search,
-  period_month: PeriodMonthSchema.optional(),
   location_slug: locationSlug.optional(),
   stock_condition: StockConditionEnumSchema.optional(),
   page,
@@ -60,10 +57,28 @@ export const QueryItemStockSchema = withListWindow(z.object({
 }));
 export type QueryItemStockDTO = z.infer<typeof QueryItemStockSchema>;
 
-// ─── Query: Ringkasan ─────────────────────────────────────────────────
-const checkSummaryRange = (query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void => {
-  if (query.period_month === undefined || query.period_month_to === undefined) return;
-  const months = periodMonthDiff(query.period_month, query.period_month_to) + 1;
+// ─── Query: Ringkasan and Kartu Stok ──────────────────────────────────
+// Both months default to the current Asia/Jakarta month. The range is 1 to 12 months, and no month is after the
+// current month: the report has no future balance (api.md → Request rules).
+// No month is before 2000-01: Postgres refuses a year such as 0000 with 22008 (security review F1).
+// The check stays here, not in the shared PeriodMonthSchema that other modules use.
+export const ITEM_STOCK_MIN_PERIOD_MONTH = "2000-01";
+const itemStockMonth = PeriodMonthSchema.refine(
+  (month) => month >= ITEM_STOCK_MIN_PERIOD_MONTH,
+  `Bulan tidak boleh sebelum ${ITEM_STOCK_MIN_PERIOD_MONTH}`,
+);
+const periodMonthDefault = itemStockMonth.default(() => currentPeriodMonth());
+
+// A missing month counts as the current month, so one month alone still meets the range rules.
+const checkMonthRange = (query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void => {
+  const current = currentPeriodMonth();
+  for (const key of ["period_month", "period_month_to"] as const) {
+    const month = query[key];
+    if (month !== undefined && periodMonthDiff(current, month) > 0) {
+      ctx.addIssue({ code: "custom", path: [key], message: "Bulan tidak boleh melewati bulan ini" });
+    }
+  }
+  const months = periodMonthDiff(query.period_month ?? current, query.period_month_to ?? current) + 1;
   if (months < 1) ctx.addIssue({ code: "custom", path: ["period_month_to"], message: "Bulan akhir tidak boleh sebelum bulan awal" });
   else if (months > ITEM_STOCK_SUMMARY_MAX_MONTHS) {
     ctx.addIssue({ code: "custom", path: ["period_month_to"], message: `Rentang bulan maksimal ${ITEM_STOCK_SUMMARY_MAX_MONTHS} bulan` });
@@ -72,17 +87,34 @@ const checkSummaryRange = (query: { period_month?: string | undefined; period_mo
 
 export const QueryItemStockSummarySchema = withListWindow(z.object({
   search,
-  period_month: PeriodMonthSchema.optional(),
-  period_month_to: PeriodMonthSchema.optional(),
+  period_month: periodMonthDefault,
+  period_month_to: periodMonthDefault,
   page,
   take,
   sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).default("sku"),
   sortOrder: sortOrder.default("asc"),
-}).superRefine(checkSummaryRange));
+}).superRefine(checkMonthRange));
 export type QueryItemStockSummaryDTO = z.infer<typeof QueryItemStockSummarySchema>;
 
+// Kartu Stok of one item (README BR16, BR17). Without location_slug the service picks the default Warehouse.
+export const ParamItemStockCardSchema = z.object({
+  itemId: z.guid("Item tidak valid"),
+});
+export type ParamItemStockCardDTO = z.infer<typeof ParamItemStockCardSchema>;
+
+export const QueryItemStockCardSchema = withListWindow(z.object({
+  location_slug: locationSlug.optional(),
+  stock_condition: StockConditionEnumSchema.default("GOOD"),
+  period_month: periodMonthDefault,
+  period_month_to: periodMonthDefault,
+  page,
+  take,
+}).superRefine(checkMonthRange));
+export type QueryItemStockCardDTO = z.infer<typeof QueryItemStockCardSchema>;
+
 // ─── Request: Adjust ──────────────────────────────────────────────────
-// The body has no stock_condition: the server posts GOOD (BR2). The strict object refuses it (AB8).
+// The body has no stock_condition: the server posts GOOD (BR2). The body has no period_month: the movement time is the
+// posting time on the server (BR4). The strict object refuses both (AB8, AC4).
 export const ITEM_STOCK_ADJUST_MODE = ["IN", "OUT"] as const;
 
 const FgAdjustQtySchema = z.number("Qty harus berupa angka").finite()
@@ -94,7 +126,6 @@ const RmAdjustQtySchema = z.number("Qty harus berupa angka").finite()
 const adjustBody = <Qty extends z.ZodType<number>>(qty: Qty) => z.strictObject({
   item_id: z.guid("Item tidak valid"),
   location_slug: locationSlug,
-  period_month: PeriodMonthSchema,
   mode: z.enum(ITEM_STOCK_ADJUST_MODE, { message: "Mode harus IN atau OUT" }),
   qty,
   reason: z.string().trim().min(1, "Alasan wajib diisi").max(ITEM_STOCK_REASON_MAX_LENGTH, `Alasan maksimal ${ITEM_STOCK_REASON_MAX_LENGTH} karakter`),
@@ -128,16 +159,12 @@ export const ResponseItemStockItemSchema = z.object({
   hold_qty: qty,
   reject_qty: qty,
   total_qty: qty,
-  // Set only when the selected month has no row for the item and an earlier month has a balance above 0
-  // ("Belum SO bulan ini", BR8). Null otherwise.
-  last_balance: z.object({ period_month: PeriodMonthSchema, total_qty: qty }).nullable(),
 });
 export type ResponseItemStockItemDTO = z.infer<typeof ResponseItemStockItemSchema>;
 
 // `locations` are the Warehouses that have stock on the page, in name order.
 export const ResponseItemStockSchema = zPaginated(ResponseItemStockItemSchema).extend({
   locations: z.array(locationRef),
-  period_month: PeriodMonthSchema,
   take: z.number().int().min(1).max(100),
 });
 export type ResponseItemStockDTO = z.infer<typeof ResponseItemStockSchema>;
@@ -146,14 +173,12 @@ export const ResponseItemStockSummaryItemSchema = z.object({
   item_id: z.string(),
   sku: z.string(),
   name: z.string(),
-  months: z.array(z.object({
-    period_month: PeriodMonthSchema,
-    total_qty: qty,
-    available_qty: qty,
-    good_qty: qty,
-    hold_qty: qty,
-    reject_qty: qty,
-  })),
+  // Saldo Awal + Masuk − Keluar = Saldo Akhir (README BR7). Tersedia is GOOD at live STANDARD Warehouses.
+  opening_qty: qty,
+  in_qty: qty,
+  out_qty: qty,
+  closing_qty: qty,
+  available_qty: qty,
 });
 export type ResponseItemStockSummaryItemDTO = z.infer<typeof ResponseItemStockSummaryItemSchema>;
 
@@ -164,6 +189,34 @@ export const ResponseItemStockSummarySchema = zPaginated(ResponseItemStockSummar
 });
 export type ResponseItemStockSummaryDTO = z.infer<typeof ResponseItemStockSummarySchema>;
 
+// ─── Response: Kartu Stok (README BR16) ───────────────────────────────
+// `location` is null only when the item has no balance row at any live Warehouse; `items` is then empty and
+// `summary` holds zeros. `summary.opening_qty` is Saldo awal, shown on every page. `balance_qty` is the running
+// balance (qty_after). `actor` is the email of the account that posted.
+export const ResponseItemStockCardMovementSchema = z.object({
+  id: z.number().int(),
+  created_at: zDate,
+  movement_type: z.enum(ITEM_STOCK_ADJUST_MODE),
+  reason: z.string(),
+  actor: z.string(),
+  in_qty: qty,
+  out_qty: qty,
+  balance_qty: qty,
+});
+export type ResponseItemStockCardMovementDTO = z.infer<typeof ResponseItemStockCardMovementSchema>;
+
+export const ResponseItemStockCardSchema = zPaginated(ResponseItemStockCardMovementSchema).extend({
+  item: z.object({ id: z.string(), sku: z.string(), name: z.string() }),
+  locations: z.array(locationRef),
+  location: locationRef.nullable(),
+  stock_condition: StockConditionEnumSchema,
+  period_month: PeriodMonthSchema,
+  period_month_to: PeriodMonthSchema,
+  summary: z.object({ opening_qty: qty, in_qty: qty, out_qty: qty, closing_qty: qty }),
+  take: z.number().int().min(1).max(100),
+});
+export type ResponseItemStockCardDTO = z.infer<typeof ResponseItemStockCardSchema>;
+
 // Live STANDARD Warehouses for the filter, the panels, and the import page.
 export const ResponseItemStockLocationsSchema = z.object({ locations: z.array(locationRef) });
 export type ResponseItemStockLocationsDTO = z.infer<typeof ResponseItemStockLocationsSchema>;
@@ -173,7 +226,7 @@ export const ResponseAdjustItemStockSchema = z.object({
     id: z.number().int(),
     item_id: z.string(),
     location_slug: z.string(),
-    period_month: PeriodMonthSchema,
+    created_at: zDate,
     movement_type: z.enum(ITEM_STOCK_ADJUST_MODE),
     qty: z.number().finite().positive(),
     qty_before: qty,
@@ -192,29 +245,26 @@ const reportColumns = <Column extends z.ZodType<string>>(column: Column) => z.ar
 
 const reportQuery = z.strictObject({
   search,
-  period_month: PeriodMonthSchema.optional(),
   location_slug: locationSlug.optional(),
   stock_condition: StockConditionEnumSchema.optional(),
   sortBy: z.enum(ITEM_STOCK_SORT_KEYS).optional(),
   sortOrder: sortOrder.optional(),
 });
 
+// The months stay optional here: the service defaults them to the current Asia/Jakarta month.
 const summaryReportQuery = z.strictObject({
   search,
-  period_month: PeriodMonthSchema.optional(),
-  period_month_to: PeriodMonthSchema.optional(),
+  period_month: itemStockMonth.optional(),
+  period_month_to: itemStockMonth.optional(),
   sortBy: z.enum(ITEM_STOCK_SUMMARY_SORT_KEYS).optional(),
   sortOrder: sortOrder.optional(),
-}).superRefine(checkSummaryRange);
+}).superRefine(checkMonthRange);
 
 const dailyColumn = z.union([
   z.enum(ITEM_STOCK_REPORT_COLUMN_KEYS),
   z.string().regex(LOCATION_COLUMN, "Kolom laporan tidak dikenal"),
 ]);
-const summaryColumn = z.union([
-  z.enum(ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS),
-  z.string().regex(PERIOD_COLUMN, "Kolom laporan tidak dikenal"),
-]);
+const summaryColumn = z.enum(ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS);
 
 export const RequestItemStockReportSchema = z.strictObject({ query: reportQuery.optional(), columns: reportColumns(dailyColumn) });
 export type RequestItemStockReportDTO = z.input<typeof RequestItemStockReportSchema>;

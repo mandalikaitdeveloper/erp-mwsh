@@ -1,20 +1,26 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import { QueryItemStockSchema, ResponseItemStockSchema, type ResponseItemStockDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import prisma from "../../../config/prisma.js";
 import * as stockService from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import type { ItemStockSnapshotClient } from "../../../modules/application/warehouse/item-stock/stock/stock-read.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
-    ACTOR, NOV, OCT, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
+    ACTOR, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
     restoreItem, tokenWith, trashItem, type StockLine,
 } from "./stock.fixture.js";
 
-// GET /api/app/warehouse/item-stock/{fg,rm} (Daftar). Covers BR1, BR7, BR20, BR35, BR40, AC1, AC8, AC27,
-// AC59, AC60, AC63, the ADR 0013 window, and the query count of D09. Each describe owns its prefix and its
-// Warehouses, so one search or filter sees only the rows of its own describe.
+// GET /api/app/warehouse/item-stock/{fg,rm} (Daftar). Covers the live balance (item-stock-live BR1, BR5), BR20,
+// BR35, BR40, AC1, AC6, AC27, AC59, AC60, AC63, the ADR 0013 window, and the query count of D09. Each describe owns
+// its prefix and its Warehouses, so one search or filter sees only the rows of its own describe.
+// The Daftar has no month: no request field, no response field, no last balance (README BR5).
 
 const FG_READ = "warehouse:item-stock:fg:read";
 const RM_READ = "warehouse:item-stock:rm:read";
 const PATH = "/api/app/warehouse/item-stock/fg";
+
+// The options of the interactive transaction that the service passes (isolation level, wait, timeout).
+type TxOptions = { isolationLevel?: Prisma.TransactionIsolationLevel; maxWait?: number; timeout?: number };
 
 describe("GET /api/app/warehouse/item-stock/fg (Daftar, base data)", () => {
     const P = "isl-";
@@ -35,13 +41,13 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, base data)", () => {
         const oct = await newItem("FG", SKU.oct, `${P}Oct 6`);
         await newItem("FG", SKU.neu, `${P}New 01`);
         delId = await newItem("FG", SKU.del, `${P}Del 01`);
-        await postStock(sbyId, [{ itemId: gor, itemType: "FG", period: NOV, delta: 10 }]);
+        await postStock(sbyId, [{ itemId: gor, itemType: "FG", delta: 10 }]);
         await postStock(cbbId, [
-            { itemId: gor, itemType: "FG", period: NOV, delta: 4 },
-            { itemId: abc, itemType: "FG", condition: "REJECT", period: NOV, delta: 2 },
+            { itemId: gor, itemType: "FG", delta: 4 },
+            { itemId: abc, itemType: "FG", condition: "REJECT", delta: 2 },
         ]);
-        await postStock(sbyId, [{ itemId: oct, itemType: "FG", period: OCT, delta: 6 }]);
-        await postStock(sbyId, [{ itemId: delId, itemType: "FG", period: NOV, delta: 3 }]);
+        await postStock(cbbId, [{ itemId: oct, itemType: "FG", delta: 6 }]);
+        await postStock(sbyId, [{ itemId: delId, itemType: "FG", delta: 3 }]);
         await trashItem(delId);
         token = await tokenWith([FG_READ]);
     });
@@ -52,7 +58,7 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, base data)", () => {
     });
 
     const list = async (params: Record<string, string>): Promise<ResponseItemStockDTO> => {
-        const res = await get(`${PATH}?${query({ search: P, period_month: "2026-11", ...params })}`, token);
+        const res = await get(`${PATH}?${query({ search: P, ...params })}`, token);
         expect(res.status).toBe(200);
         return ResponseItemStockSchema.parse((await res.json()).data);
     };
@@ -70,22 +76,21 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, base data)", () => {
         expect(body.locations.map((location) => location.slug)).toEqual(expect.arrayContaining([SBY, CBB]));
     });
 
-    test("AC8 and BR7: a month without a row reads 0 and shows the last balance of the earlier month", async () => {
-        const november = findRow((await list({})).items, SKU.oct);
-        const october = findRow((await list({ period_month: "2026-10" })).items, SKU.oct);
+    test("BR5: an item posted once shows its live balance with no last balance and no month", async () => {
+        const res = await get(`${PATH}?${query({ search: P })}`, token);
+        const data = (await res.json()).data;
+        const row = findRow(ResponseItemStockSchema.parse(data).items, SKU.oct);
 
-        expect(november.total_qty).toBe(0);
-        expect(november.balances).toEqual([]);
-        expect(november.last_balance).toEqual({ period_month: "2026-10", total_qty: 6 });
-        expect(october.total_qty).toBe(6);
-        expect(october.last_balance).toBeNull();
+        expect(row.total_qty).toBe(6);
+        expect(row.balances).toEqual([expect.objectContaining({ location_slug: CBB, good_qty: 6, total_qty: 6 })]);
+        expect(data).not.toHaveProperty("period_month");
+        for (const item of data.items) expect(item).not.toHaveProperty("last_balance");
     });
 
-    test("BR20: reads only the requested month and never adds another month", async () => {
-        const december = findRow((await list({ period_month: "2026-12" })).items, SKU.gor);
+    test("BR5: an old link with period_month still loads and shows the live balance", async () => {
+        const gor = findRow((await list({ period_month: "2026-01" })).items, SKU.gor);
 
-        expect(december.total_qty).toBe(0);
-        expect(december.last_balance).toEqual({ period_month: "2026-11", total_qty: 14 });
+        expect(gor.total_qty).toBe(14);
     });
 
     test("AC60 and BR35: a live item with no stock shows 0, and a trashed item is in no row", async () => {
@@ -151,9 +156,9 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, any item in any Warehous
         const prd = await newWarehouse({ slug: `${A}grm-prd`, name: "ISA Produksi", types: ["RAW_MATERIAL"] });
         const ktb = await newItem("FG", SKU_KTB, `${A}Ktb Otb`);
         const fo = await newItem("RM", SKU_FO, `${A}Fo AAA`);
-        await postStock(sby, [{ itemId: ktb, itemType: "FG", period: NOV, delta: 12 }]);
-        await postStock(prd, [{ itemId: ktb, itemType: "FG", period: NOV, delta: 12 }]);
-        await postStock(sby, [{ itemId: fo, itemType: "RM", period: NOV, delta: 5 }]);
+        await postStock(sby, [{ itemId: ktb, itemType: "FG", delta: 12 }]);
+        await postStock(prd, [{ itemId: ktb, itemType: "FG", delta: 12 }]);
+        await postStock(sby, [{ itemId: fo, itemType: "RM", delta: 5 }]);
         fg = await tokenWith([FG_READ]);
         rm = await tokenWith([RM_READ]);
     });
@@ -161,8 +166,8 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, any item in any Warehous
     afterAll(() => cleanupItemStock(A));
 
     test("AC27: an FG item shows in FG Warehouses and in a RAW_MATERIAL Warehouse, and an RM item shows at an FG Warehouse", async () => {
-        const fgBody = ResponseItemStockSchema.parse((await (await get(`${PATH}?${query({ search: A, period_month: "2026-11" })}`, fg)).json()).data);
-        const rmBody = ResponseItemStockSchema.parse((await (await get(`/api/app/warehouse/item-stock/rm?${query({ search: A, period_month: "2026-11" })}`, rm)).json()).data);
+        const fgBody = ResponseItemStockSchema.parse((await (await get(`${PATH}?${query({ search: A })}`, fg)).json()).data);
+        const rmBody = ResponseItemStockSchema.parse((await (await get(`/api/app/warehouse/item-stock/rm?${query({ search: A })}`, rm)).json()).data);
 
         const ktb = findRow(fgBody.items, SKU_KTB);
         expect(ktb.total_qty).toBe(24);
@@ -174,11 +179,52 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, any item in any Warehous
     });
 
     test("the FG route lists no RM item and the RM route lists no FG item", async () => {
-        const fgBody = ResponseItemStockSchema.parse((await (await get(`${PATH}?${query({ search: A, period_month: "2026-11" })}`, fg)).json()).data);
-        const rmBody = ResponseItemStockSchema.parse((await (await get(`/api/app/warehouse/item-stock/rm?${query({ search: A, period_month: "2026-11" })}`, rm)).json()).data);
+        const fgBody = ResponseItemStockSchema.parse((await (await get(`${PATH}?${query({ search: A })}`, fg)).json()).data);
+        const rmBody = ResponseItemStockSchema.parse((await (await get(`/api/app/warehouse/item-stock/rm?${query({ search: A })}`, rm)).json()).data);
 
         expect(fgBody.items.map((item) => item.sku)).not.toContain(SKU_FO);
         expect(rmBody.items.map((item) => item.sku)).not.toContain(SKU_KTB);
+    });
+});
+
+describe("GET /api/app/warehouse/item-stock/rm (Daftar, live balance AC6)", () => {
+    const V = "isv-";
+    const SKU_FO = `${V}FO-AAA`;
+    let token = "";
+
+    beforeAll(async () => {
+        await cleanupItemStock(V);
+        const prd = await newWarehouse({ slug: `${V}grm-prd`, name: "ISV Produksi", types: ["RAW_MATERIAL"] });
+        const fo = await newItem("RM", SKU_FO, `${V}Fo AAA`);
+        await postStock(prd, [{ itemId: fo, itemType: "RM", delta: 15 }]);
+        token = await tokenWith([RM_READ]);
+    });
+
+    afterAll(() => cleanupItemStock(V));
+
+    test("AC6: FO-AAA with GOOD 15 at grm-prd shows 15, with no month field and no last balance", async () => {
+        const res = await get(`/api/app/warehouse/item-stock/rm?${query({ search: V })}`, token);
+        expect(res.status).toBe(200);
+        const data = (await res.json()).data;
+        const row = findRow(ResponseItemStockSchema.parse(data).items, SKU_FO);
+
+        expect(row.total_qty).toBe(15);
+        expect(row.good_qty).toBe(15);
+        expect(row.balances).toEqual([expect.objectContaining({ location_slug: `${V}grm-prd`, good_qty: 15, total_qty: 15 })]);
+        expect(data).not.toHaveProperty("period_month");
+        expect(data.items[0]).not.toHaveProperty("last_balance");
+    });
+
+    test("AC6: a second posting moves the same live row, so the Daftar shows the new sum", async () => {
+        const prd = await prisma.warehouse.findUniqueOrThrow({ where: { slug: `${V}grm-prd` }, select: { id: true } });
+        const fo = await prisma.item.findUniqueOrThrow({ where: { sku: SKU_FO }, select: { id: true } });
+        await postStock(prd.id, [{ itemId: fo.id, itemType: "RM", delta: 2.5 }]);
+
+        const res = await get(`/api/app/warehouse/item-stock/rm?${query({ search: V })}`, token);
+        const row = findRow(ResponseItemStockSchema.parse((await res.json()).data).items, SKU_FO);
+
+        expect(row.total_qty).toBe(17.5);
+        expect(await prisma.itemStockBalance.count({ where: { item_id: fo.id } })).toBe(1);
     });
 });
 
@@ -189,23 +235,27 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, query count D09)", () =>
         await cleanupItemStock(Q);
         const sby = await newWarehouse({ slug: `${Q}gfg-sby`, name: "ISQ Sidoarjo", types: ["FINISH_GOODS"] });
         const solo = await newItem("FG", `${Q}SOLO-01`, `${Q}Solo 01`);
-        await postStock(sby, [{ itemId: solo, itemType: "FG", period: NOV, delta: 1 }]);
+        await postStock(sby, [{ itemId: solo, itemType: "FG", delta: 1 }]);
         const lines: StockLine[] = [];
         for (let index = 1; index <= 100; index++) {
             const id = await newItem("FG", `${Q}B-${String(index).padStart(3, "0")}`, `${Q}Bulk ${index}`);
-            lines.push({ itemId: id, itemType: "FG", period: NOV, delta: 1 });
+            lines.push({ itemId: id, itemType: "FG", delta: 1 });
         }
         await postStock(sby, lines);
     });
 
     afterAll(() => cleanupItemStock(Q));
 
-    // Counts the statements of one list read. The service takes a counting client (countingTx, D09), so the count
-    // covers every call the service makes. The statement count must not depend on the number of rows.
+    // Counts the statements of one list read. The list runs in one transaction (I3), so the client runs the callback in
+    // a real transaction and counts each call on its transaction client (countingTx, D09). The statement count must not
+    // depend on the number of rows.
     const statementsOf = async (search: string, take: number): Promise<{ statements: number; rows: number }> => {
         let statements = 0;
-        const counted = countingTx(prisma, () => { statements += 1; });
-        const body = await stockService.list("FG", QueryItemStockSchema.parse({ search, period_month: "2026-11", take }), counted);
+        const counted: ItemStockSnapshotClient = {
+            $transaction: (async (callback: (tx: Prisma.TransactionClient) => Promise<unknown>, options: unknown) =>
+                prisma.$transaction((tx) => callback(countingTx(tx, () => { statements += 1; })), options as TxOptions)) as ItemStockSnapshotClient["$transaction"],
+        };
+        const body = await stockService.list("FG", QueryItemStockSchema.parse({ search, take }), counted);
         return { statements, rows: body.items.length };
     };
 
@@ -220,13 +270,11 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, query count D09)", () =>
     });
 });
 
-describe("GET /api/app/warehouse/item-stock/fg (Daftar, last balance BR7 and BR48)", () => {
+describe("GET /api/app/warehouse/item-stock/fg (Daftar, live row per key, trashed Warehouse)", () => {
     const L = "ilb-";
     const SBY = `${L}gfg-sby`;
     const CBB = `${L}gfg-cbb`;
     const TRASH = `${L}gfg-trash`;
-    const AUG = new Date("2026-08-01T00:00:00.000Z");
-    const SEP = new Date("2026-09-01T00:00:00.000Z");
     const SKU = { zero: `${L}ZERO-01`, two: `${L}TWO-01`, trash: `${L}TRASH-01` };
     let token = "";
 
@@ -238,47 +286,46 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, last balance BR7 and BR4
         const zero = await newItem("FG", SKU.zero, `${L}Zero 01`);
         const two = await newItem("FG", SKU.two, `${L}Two 01`);
         const trashed = await newItem("FG", SKU.trash, `${L}Trash 01`);
-        // The ledger carries each month's balance forward. ZERO-01 has 5 in August and 0 in September (5 out).
-        await postStock(sby, [{ itemId: zero, itemType: "FG", period: AUG, delta: 5 }]);
-        await postStock(sby, [{ itemId: zero, itemType: "FG", period: SEP, delta: -5 }]);
-        // TWO-01 carries 5 at SBY from August and 2 at CBB from September.
-        await postStock(sby, [{ itemId: two, itemType: "FG", period: AUG, delta: 5 }]);
-        await postStock(cbb, [{ itemId: two, itemType: "FG", period: SEP, delta: 2 }]);
-        // TRASH-01 has 4 at SBY in August and 3 in October at a Warehouse that goes to Trash.
-        await postStock(sby, [{ itemId: trashed, itemType: "FG", period: AUG, delta: 4 }]);
-        await postStock(trash, [{ itemId: trashed, itemType: "FG", period: OCT, delta: 3 }]);
+        // ZERO-01 receives 5 and gives 5 out: its one live row ends at 0.
+        await postStock(sby, [{ itemId: zero, itemType: "FG", delta: 5 }]);
+        await postStock(sby, [{ itemId: zero, itemType: "FG", delta: -5 }]);
+        // TWO-01 holds 5 at SBY and 2 at CBB.
+        await postStock(sby, [{ itemId: two, itemType: "FG", delta: 5 }]);
+        await postStock(cbb, [{ itemId: two, itemType: "FG", delta: 2 }]);
+        // TRASH-01 holds 4 at SBY and 3 at a Warehouse that goes to Trash.
+        await postStock(sby, [{ itemId: trashed, itemType: "FG", delta: 4 }]);
+        await postStock(trash, [{ itemId: trashed, itemType: "FG", delta: 3 }]);
         await prisma.warehouse.update({ where: { slug: TRASH }, data: { deleted_at: new Date() } });
         token = await tokenWith([FG_READ]);
     });
 
     afterAll(() => cleanupItemStock(L));
 
-    const october = async (sku: string) => {
-        const res = await get(`${PATH}?${query({ search: L, period_month: "2026-10" })}`, token);
+    const daftarRow = async (sku: string) => {
+        const res = await get(`${PATH}?${query({ search: L })}`, token);
         expect(res.status).toBe(200);
         return findRow(ResponseItemStockSchema.parse((await res.json()).data).items, sku);
     };
 
-    test("BR7: a latest month that ends at zero gives no last balance, not the month before", async () => {
-        const row = await october(SKU.zero);
+    test("BR5: an item that ended at zero shows 0 and keeps its row, with no last balance", async () => {
+        const row = await daftarRow(SKU.zero);
 
         expect(row.total_qty).toBe(0);
-        expect(row.last_balance).toBeNull();
+        expect(row.balances).toEqual([expect.objectContaining({ location_slug: SBY, total_qty: 0 })]);
     });
 
-    test("BR7: the last balance sums the latest row of each Warehouse, not the latest month of one Warehouse", async () => {
-        const row = await october(SKU.two);
+    test("BR5: the total sums the live row of each Warehouse", async () => {
+        const row = await daftarRow(SKU.two);
 
-        expect(row.total_qty).toBe(0);
-        expect(row.last_balance).toEqual({ period_month: "2026-09", total_qty: 7 });
+        expect(row.total_qty).toBe(7);
+        expect(row.balances.map((balance) => balance.location_slug).sort()).toEqual([CBB, SBY]);
     });
 
-    test("BR48: a row of a trashed Warehouse in the month does not hide the live last balance", async () => {
-        const row = await october(SKU.trash);
+    test("BR48: a row of a trashed Warehouse is not in the balances or the total", async () => {
+        const row = await daftarRow(SKU.trash);
 
-        expect(row.total_qty).toBe(0);
-        expect(row.balances).toEqual([]);
-        expect(row.last_balance).toEqual({ period_month: "2026-08", total_qty: 4 });
+        expect(row.total_qty).toBe(4);
+        expect(row.balances).toEqual([expect.objectContaining({ location_slug: SBY, total_qty: 4 })]);
     });
 });
 
@@ -299,7 +346,7 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, legacy stock rows, AC59)
         });
         legacyId = legacy.id;
         await prisma.fGStock.create({
-            data: { fg_id: legacy.id, location_id: `${G}gfg-sby`, period_month: NOV, qty: 9, qty_before: 4, updated_by: ACTOR },
+            data: { fg_id: legacy.id, location_id: `${G}gfg-sby`, period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 9, qty_before: 4, updated_by: ACTOR },
         });
         token = await tokenWith([FG_READ]);
     });
@@ -321,7 +368,7 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, legacy stock rows, AC59)
     test("AC59: a live item without item stock shows 0 and the first open creates no item stock row", async () => {
         expect(await itemStockRows()).toBe(0);
 
-        const res = await get(`${PATH}?${query({ search: G, period_month: "2026-11" })}`, token);
+        const res = await get(`${PATH}?${query({ search: G })}`, token);
         expect(res.status).toBe(200);
         const row = findRow(ResponseItemStockSchema.parse((await res.json()).data).items, SKU_NEW);
 
@@ -333,7 +380,7 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, legacy stock rows, AC59)
     test("AC59: the old FG stock row stays unchanged after the screen opens", async () => {
         const before = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: legacyId } });
 
-        const res = await get(`${PATH}?${query({ search: G, period_month: "2026-11" })}`, token);
+        const res = await get(`${PATH}?${query({ search: G })}`, token);
         expect(res.status).toBe(200);
         ResponseItemStockSchema.parse((await res.json()).data);
 

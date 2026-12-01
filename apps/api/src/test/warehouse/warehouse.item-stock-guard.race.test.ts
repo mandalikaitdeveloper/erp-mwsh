@@ -1,7 +1,7 @@
 import { describe, test, expect, afterEach } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { NotFoundError } from "../../lib/errors.js";
-import { monthDate, monthKey, newItem, newWarehouse, postStock, cleanupItemStock } from "./item-stock/stock.fixture.js";
+import { newItem, newWarehouse, postStock, cleanupItemStock } from "./item-stock/stock.fixture.js";
 import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import { holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
@@ -12,7 +12,6 @@ import { holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 const ACTOR = "wh.item-stock-race@test.local";
 const PREFIX = "grr-";
 const ALL: WarehouseScope = { all: true };
-const CURRENT = () => monthDate(monthKey(0));
 
 const service = {
     softDelete: (slug: string, actor: string) => scopedWarehouseService.softDelete(slug, actor, ALL),
@@ -33,7 +32,7 @@ describe("AB20: Clean Trash versus restore (held lock, BR48, D14)", () => {
         const free = await newWarehouse({ slug: `${PREFIX}free`, name: "GRR free", types: ["RAW_MATERIAL"] });
         const protectedId = await newWarehouse({ slug: `${PREFIX}prot`, name: "GRR prot", types: ["RAW_MATERIAL"] });
         const item = await newItem("RM", `${PREFIX}prot-rm`, "GRR prot RM");
-        await postStock(protectedId, [{ itemId: item, itemType: "RM", period: CURRENT(), delta: 5 }]);
+        await postStock(protectedId, [{ itemId: item, itemType: "RM", delta: 5 }]);
         await service.softDelete(`${PREFIX}free`, ACTOR);
         await service.softDelete(`${PREFIX}prot`, ACTOR);
 
@@ -83,7 +82,7 @@ describe("AB20: Clean Trash versus a posting (held lock, BR48, L354)", () => {
         try {
             clean = settle(service.clean(ACTOR));
             // The posting takes FOR SHARE on the Warehouse; it waits for the held lock as the clean does.
-            posting = settle(postStock(trashed, [{ itemId: item, itemType: "RM", period: CURRENT(), delta: 2 }]));
+            posting = settle(postStock(trashed, [{ itemId: item, itemType: "RM", delta: 2 }]));
             await waitForLockWaiters(2);
         } finally {
             await holder.release();

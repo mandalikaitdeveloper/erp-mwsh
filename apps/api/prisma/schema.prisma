@@ -3989,7 +3989,7 @@ model ItemSupplier {
   @@map("item_suppliers")
 }
 
-// Item stock balance (docs/modules/warehouse/item-stock/data.md). One row per item, Warehouse, condition, and month (BR1, BR7).
+// Item stock balance (docs/modules/warehouse/item-stock/data.md, item-stock-live/data.md). One live balance per item, Warehouse, and condition (BR1, ADR 0023).
 // item_type is a copy of items.type, pinned by the composite foreign key (D13). It has no link to fg_stocks or rm_stocks (BR21).
 // CHECKs item_stock_balances_qty_check and item_stock_balances_fg_whole_qty_check are hand-written SQL in the migration (D13).
 model ItemStockBalance {
@@ -3998,7 +3998,6 @@ model ItemStockBalance {
   item_type       ItemType
   warehouse_id    String
   stock_condition StockCondition
-  period_month    DateTime       @db.Date
   qty             Decimal        @default(0) @db.Decimal(18, 2)
   created_at      DateTime       @default(now())
   updated_at      DateTime       @updatedAt
@@ -4006,9 +4005,8 @@ model ItemStockBalance {
   item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
 
-  @@unique([item_id, warehouse_id, stock_condition, period_month])
-  @@index([period_month, item_id])
-  @@index([warehouse_id, period_month])
+  @@unique([item_id, warehouse_id, stock_condition])
+  @@index([warehouse_id])
   @@map("item_stock_balances")
 }
 
@@ -4021,7 +4019,6 @@ model ItemStockMovement {
   item_type         ItemType
   warehouse_id      String
   stock_condition   StockCondition
-  period_month      DateTime       @db.Date
   movement_type     MovementType
   qty               Decimal        @db.Decimal(18, 2)
   qty_before        Decimal        @db.Decimal(18, 2)
@@ -4033,13 +4030,15 @@ model ItemStockMovement {
   idempotency_scope String?        @db.VarChar(64)
   idempotency_key   String?        @db.Uuid
   request_hash      String?        @db.VarChar(64)
-  created_at        DateTime       @default(now())
+  // Posting time on the server. clock_timestamp() is the insert time, not the transaction start (item-stock-live/data.md).
+  created_at        DateTime       @default(dbgenerated("(clock_timestamp() AT TIME ZONE 'UTC'::text)"))
 
   item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
   warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
 
   @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
   @@unique([idempotency_scope, idempotency_key])
+  @@index([item_id, warehouse_id, stock_condition, created_at, id])
   @@index([item_id, created_at])
   @@index([warehouse_id, created_at])
   @@index([created_at])

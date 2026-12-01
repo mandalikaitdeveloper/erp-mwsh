@@ -166,12 +166,12 @@ describe("menu badge of Perlu Tindakan Saya (AC22, BR17)", () => {
 });
 
 describe("Gudang › Stok Item links (N16, BR33, FS01)", () => {
-    it("shows Stok FG Item with its link to the FG screen for the FG read key", () => {
+    it("shows Stok Finish Goods with its link to the FG screen for the FG read key", () => {
         state.permissions = [PERMISSIONS.warehouse.itemStockFgRead];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: /^Gudang$/ }));
-        expect(screen.getByRole("link", { name: "Stok FG Item" }).getAttribute("href")).toBe("/warehouse/item-stock/fg");
-        expect(screen.queryByRole("link", { name: "Stok RM Item" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Stok Finish Goods" }).getAttribute("href")).toBe("/warehouse/item-stock/fg");
+        expect(screen.queryByRole("link", { name: "Stok Raw Material" })).toBeNull();
     });
     it("shows no Stok Item link for the write key alone", () => {
         state.permissions = [PERMISSIONS.warehouse.itemStockFgWrite];

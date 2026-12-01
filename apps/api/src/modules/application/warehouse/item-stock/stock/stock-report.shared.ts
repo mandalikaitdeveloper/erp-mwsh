@@ -1,18 +1,14 @@
 import type { ItemType } from "@prisma/client";
-import { ITEM_STOCK_SUMMARY_REPORT_FIELDS } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import type { ReportColumnDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import type { ReportCellDTO, ReportColumnDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import { ValidationError } from "../../../../../lib/errors.js";
-import { formatPeriodMonth } from "../../stock/stock.utils.js";
 import type { ItemStockPageBalanceRow } from "./stock-read.shared.js";
+import { ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS, type ResponseItemStockSummaryItemDTO } from "./stock.schema.js";
 
 // Pure helpers of the item stock reports (docs/modules/warehouse/item-stock/api.md → Reports, BR36). The service
 // reads the rows and calls these functions for the columns, the labels, and the table. No function here touches the database.
-
-// D09: ids reach a batched reader in chunks of this size. Export-csv and the item reports use the same size.
-export const REPORT_ID_BATCH = 1_000;
+// The Ringkasan columns (Saldo Awal, Masuk, Keluar, Saldo Akhir, Tersedia) are the movement report of item-stock-live BR13.
 
 export type ReportLocation = { slug: string; name: string };
-export type SummaryReportField = (typeof ITEM_STOCK_SUMMARY_REPORT_FIELDS)[number];
 
 const DAFTAR_LABELS = new Map<string, string>([
     ["sku", "SKU"],
@@ -23,27 +19,10 @@ const DAFTAR_LABELS = new Map<string, string>([
     ["total_qty", "Total"],
 ]);
 
-const SUMMARY_FIELD_LABELS: Record<SummaryReportField, string> = {
-    total: "Fisik",
-    available: "Tersedia",
-    good: "Good",
-    hold: "Hold",
-    reject: "Reject",
-};
-
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] as const;
-
 const unknownColumn = (): ValidationError =>
     new ValidationError("Kolom laporan tidak dikenal", [{ path: ["columns"], message: "Kolom laporan tidak dikenal" }]);
 
 export const locationColumnKey = (slug: string): string => `location_${slug}`;
-export const periodColumnKey = (month: string, field: SummaryReportField): string => `period_${month}_${field}`;
-
-// "2026-10" becomes "Okt 2026", the month label of the Ringkasan columns.
-export const monthLabel = (month: string): string => {
-    const [year, monthNumber] = month.split("-");
-    return `${MONTH_NAMES[Number(monthNumber) - 1]} ${year}`;
-};
 
 // The Warehouses that have a balance row in the view, in name order (api.md → Response shapes).
 export const locationsOf = (rows: readonly ItemStockPageBalanceRow[]): ReportLocation[] => {
@@ -51,13 +30,6 @@ export const locationsOf = (rows: readonly ItemStockPageBalanceRow[]): ReportLoc
     for (const row of rows) bySlug.set(row.location_slug, { slug: row.location_slug, name: row.location_name });
     return [...bySlug.values()].sort((left, right) => left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug));
 };
-
-// The months of a Ringkasan range, one `YYYY-MM` key per month, starting at `from`.
-export const monthKeysOf = (from: Date, count: number): string[] => Array.from({ length: count }, (_, index) => {
-    const date = new Date(from);
-    date.setUTCMonth(from.getUTCMonth() + index);
-    return formatPeriodMonth(date);
-});
 
 // Daftar columns (ui.md → Columns (Daftar)): SKU, Nama, one column per Warehouse of the view, GOOD, HOLD (only when the
 // view holds some), REJECT, Total. A requested column keeps the order of the request (AB13: the server picks the defaults).
@@ -83,30 +55,39 @@ export const daftarColumns = (
     });
 };
 
-// Ringkasan columns (ui.md → Tab Ringkasan): SKU, Nama, then per month Fisik, Tersedia, Good, Hold (only when the
-// range holds some), and Reject. A month outside the range is an unknown column.
-export const summaryColumns = (
-    requested: readonly string[] | undefined,
-    months: readonly string[],
-    options: { showHold: boolean },
-): ReportColumnDTO[] => {
-    const fields = ITEM_STOCK_SUMMARY_REPORT_FIELDS.filter((field) => field !== "hold" || options.showHold);
-    const defaults = [
-        "sku",
-        "name",
-        ...months.flatMap((month) => fields.map((field) => periodColumnKey(month, field))),
-    ];
-    const known = new Set(months);
-    return (requested ?? defaults).map((key) => {
-        if (key === "sku") return { key, label: "SKU" };
-        if (key === "name") return { key, label: "Nama" };
-        const match = /^period_(\d{4}-\d{2})_(total|available|good|hold|reject)$/.exec(key);
-        if (!match) throw unknownColumn();
-        const [, month, field] = match;
-        if (!month || !field || !known.has(month)) throw unknownColumn();
-        return { key, label: `${monthLabel(month)} ${SUMMARY_FIELD_LABELS[field as SummaryReportField]}` };
-    });
+// Ringkasan columns (ui.md → Ringkasan table): the fixed movement columns of the shared contract, no month column.
+// A requested column keeps the order of the request. The shared schema already refuses a key outside the list.
+const SUMMARY_LABELS: Record<(typeof ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS)[number], string> = {
+    sku: "SKU",
+    name: "Nama",
+    opening: "Saldo Awal",
+    in: "Masuk",
+    out: "Keluar",
+    closing: "Saldo Akhir",
+    available: "Tersedia",
 };
+
+export const summaryColumns = (requested: readonly string[] | undefined): ReportColumnDTO[] =>
+    (requested ?? ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS).map((key) => {
+        const label = (SUMMARY_LABELS as Record<string, string | undefined>)[key];
+        if (label === undefined) throw unknownColumn();
+        return { key, label };
+    });
+
+// The report row of one Ringkasan row, keyed by the column keys of the contract.
+export const summaryReportValues = (row: ResponseItemStockSummaryItemDTO): Record<string, ReportCellDTO> => ({
+    sku: row.sku,
+    name: row.name,
+    opening: row.opening_qty,
+    in: row.in_qty,
+    out: row.out_qty,
+    closing: row.closing_qty,
+    available: row.available_qty,
+});
+
+// The title names the range, so a printed page shows what it covers.
+export const summaryReportTitle = (itemType: ItemType, from: string, to: string): string =>
+    `Ringkasan stok item ${itemType} ${from === to ? from : `${from} s.d. ${to}`}`;
 
 export const reportTable = (
     title: string,

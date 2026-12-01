@@ -1,4 +1,4 @@
-# L389 — A RESTRICT foreign key fails with P2039, not P2003
+# L395 — A RESTRICT foreign key fails with P2039, not P2003
 
 Date: 2026-12-01 · Area: database · Source: execution · Status: active
 Keywords: P2039, P2003, restrict, foreign-key, adapter-pg, 23001, isPrismaForeignKeyError

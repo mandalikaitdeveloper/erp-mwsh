@@ -189,7 +189,7 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 | D11 | Hard delete of a conversion, blocked while an item uses it; levels cascade | Configuration; no posted record reads it in this change; the activity log keeps the values |
 | D12 | `version` on `unit_conversions`; `PUT` is one conditional update | Two editors on one conversion |
 | D13 | Unique `lower(name)`, unique `(conversion_id, child_unit_id)`, CHECK on quantities and parent ≠ child, composite FK item → (conversion, base unit) | Every row-level invariant in the database; the tree shape needs the body and stays a service check |
-| D14 | No explicit lock: the composite FK with `RESTRICT` decides the delete-vs-assign and base-change races; the FK error (P2003 or P2039, L389) maps to 409 or 422 | One constraint check is atomic in Postgres |
+| D14 | No explicit lock: the composite FK with `RESTRICT` decides the delete-vs-assign and base-change races; the FK error (P2003 or P2039, L395) maps to 409 or 422 | One constraint check is atomic in Postgres |
 | D07, S12 | Exact `bigint` fractions in `apps/api/src/lib/`; the wire value is a decimal string | A conversion is a quantity; float arithmetic is forbidden |
 | S01 | `GET /` is a global lookup read (user Q14), on `GLOBAL_LOOKUP_READ_ROUTES`; `GET /:id` takes `master:unit:read` or an item write key (A6) | The item form needs the picker and the unit lines |
 | S10 | The server computes every value; a computed field in a body → 422 | AB7 |

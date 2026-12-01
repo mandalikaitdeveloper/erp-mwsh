@@ -20,7 +20,7 @@ Reviewed SHA: 4d60cf941 (branch `feature/uom-conversion-be`, diff `971a65c6e..4d
   **Accepted.** `requireActive` is mounted for every application route (`app.routes.ts:24`), but no test proves it on this global lookup read. Fix dispatch to the be owner (ctx_fcb2aa943457).
 
 - F5-1 — medium, D14, `apps/api/src/modules/application/master/unit/unit.service.ts:190`. "bulkRemove memeriksa referensi melalui findMany lalu menjalankan deleteMany; FK error dari deleteMany kemungkinan Prisma P2003 dan dipetakan ke UNIT_IN_USE hanya jika helper mengenal error tersebut. Perlu verifikasi helper." Fix proposed: map P2003 and test a concurrent reference against bulkRemove.
-  **Rejected with evidence.** The `bulkRemove` catch calls `mapDeleteError`, which maps `isPrismaForeignKeyError` (P2003 and, by the message text, P2039; `apps/api/src/lib/prisma-errors.ts:36-39`, lesson L389) to 409 `UNIT_IN_USE`. The requested race test exists: `apps/api/src/test/master/unit/unit.service.test.ts:258` "bulkRemove maps the FK error P2003 to 409 when an item insert wins the race (D14)". The retry reviewer also states it could not finish reading the slice.
+  **Rejected with evidence.** The `bulkRemove` catch calls `mapDeleteError`, which maps `isPrismaForeignKeyError` (P2003 and, by the message text, P2039; `apps/api/src/lib/prisma-errors.ts:36-39`, lesson L395) to 409 `UNIT_IN_USE`. The requested race test exists: `apps/api/src/test/master/unit/unit.service.test.ts:258` "bulkRemove maps the FK error P2003 to 409 when an item insert wins the race (D14)". The retry reviewer also states it could not finish reading the slice.
 
 ## Candidate lessons
 

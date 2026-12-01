@@ -1,4 +1,4 @@
-# L388 — Probe Prisma before a design plans a hand-written FK
+# L394 — Probe Prisma before a design plans a hand-written FK
 
 Date: 2026-12-01 · Area: database · Source: review · Status: active
 Keywords: composite, foreign-key, prisma, validate, hand-written, drift, design

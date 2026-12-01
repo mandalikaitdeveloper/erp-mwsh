@@ -1,4 +1,4 @@
-# L390 — Copy the list loading mode row into the api-client task
+# L396 — Copy the list loading mode row into the api-client task
 
 Date: 2026-12-01 · Area: process · Source: execution · Status: active
 Keywords: staleTime, maxPages, page-size, list-loading-mode, api-client, queries, plan

@@ -9,15 +9,21 @@ import {
 const ITEM_ID = "5f4d1c2e-7a40-4d0b-8f6c-2b1f1b0a9c3d";
 
 describe("QueryItemStockTabSchema (Detail Gudang tab, BR20)", () => {
-  test("applies the defaults and leaves item_type and period_month to the service", () => {
+  test("applies the defaults and leaves item_type to the service", () => {
     expect(QueryItemStockTabSchema.parse({})).toEqual({ include_zero: false, page: 1, take: 25, sortBy: "sku", sortOrder: "asc" });
+  });
+
+  // api.md → Request rules: a query ignores an unknown key, so an old link with period_month still loads.
+  test("BR1: the query has no period_month key, and an old link with one still parses", () => {
+    expect("period_month" in QueryItemStockTabSchema.shape).toBe(false);
+    expect("period_month" in QueryItemStockTabSchema.parse({ period_month: "2026-11" })).toBe(false);
   });
 
   test("parses URL strings; both item types show when item_type is omitted", () => {
     expect(QueryItemStockTabSchema.parse({
-      item_type: "RM", search: "  abc ", period_month: "2026-11", include_zero: "true", page: "2", take: "100", sortBy: "total_qty", sortOrder: "desc",
+      item_type: "RM", search: "  abc ", include_zero: "true", page: "2", take: "100", sortBy: "total_qty", sortOrder: "desc",
     })).toEqual({
-      item_type: "RM", search: "abc", period_month: "2026-11", include_zero: true, page: 2, take: 100, sortBy: "total_qty", sortOrder: "desc",
+      item_type: "RM", search: "abc", include_zero: true, page: 2, take: 100, sortBy: "total_qty", sortOrder: "desc",
     });
     expect(QueryItemStockTabSchema.parse({ include_zero: "false" }).include_zero).toBe(false);
     expect(QueryItemStockTabSchema.parse({}).item_type).toBeUndefined();
@@ -29,8 +35,8 @@ describe("QueryItemStockTabSchema (Detail Gudang tab, BR20)", () => {
     expect(QueryItemStockTabSchema.safeParse({ sortBy: "code" }).success).toBe(false);
   });
 
-  test("refuses a bad item type, month, take, and a window above 10,000 rows", () => {
-    for (const bad of [{ item_type: "fg" }, { item_type: "XX" }, { period_month: "2026-13" }, { take: "101" }, { page: "0" }, { page: "101", take: "100" }, { search: "x".repeat(101) }]) {
+  test("refuses a bad item type, take, and a window above 10,000 rows", () => {
+    for (const bad of [{ item_type: "fg" }, { item_type: "XX" }, { take: "101" }, { page: "0" }, { page: "101", take: "100" }, { search: "x".repeat(101) }]) {
       expect(QueryItemStockTabSchema.safeParse(bad).success).toBe(false);
     }
   });
@@ -52,7 +58,11 @@ describe("ResponseItemStockTabSchema", () => {
     items,
     warehouse: { slug: "gfg-sby", name: "Gudang FG Surabaya" },
     totals: { total_good: 10, total_hold: 0, total_reject: 2 },
-    period_month: "2026-11", total: items.length, page: 1, take: 25,
+    total: items.length, page: 1, take: 25,
+  });
+
+  test("the response has no period_month", () => {
+    expect("period_month" in ResponseItemStockTabSchema.shape).toBe(false);
   });
 
   test("holds items of both types with their item_type (AC36)", () => {

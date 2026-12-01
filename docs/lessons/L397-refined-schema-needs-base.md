@@ -1,4 +1,4 @@
-# L391 — A refined shared request schema needs an unrefined base export
+# L397 — A refined shared request schema needs an unrefined base export
 
 Date: 2026-12-01 · Area: process · Source: execution · Status: active
 Keywords: superRefine, refine, extend, FF02, base-schema, contract-lock, zod4

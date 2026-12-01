@@ -2,11 +2,10 @@ import { z } from "zod";
 import { ITEM_TYPE } from "../../../enums.js";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { zPaginated } from "../../../lib/paginated.js";
-import { PeriodMonthSchema } from "../../../lib/period-month.js";
 
 // Detail Gudang tab "Stok" for item stock (docs/modules/warehouse/item-stock/api.md → Tab).
-// Route: GET /api/app/warehouse/:slug/item-stock. It lists the items of both types of one Warehouse for
-// one month. The old tab (`warehouse/stock/stock.schema.ts`) stays unchanged (BR30, AC23).
+// Route: GET /api/app/warehouse/:slug/item-stock. It lists the items of both types of one Warehouse from
+// the live balance (item-stock-live api.md). The old tab (`warehouse/stock/stock.schema.ts`) stays unchanged (BR30, AC23).
 
 // D05: the service maps each key to a column; no other sort value reaches SQL.
 export const ITEM_STOCK_TAB_SORT_KEYS = ["sku", "name", "good_qty", "hold_qty", "reject_qty", "total_qty", "updated_at"] as const;
@@ -27,11 +26,11 @@ export const ParamItemStockTabSchema = z.object({
 });
 export type ParamItemStockTabDTO = z.infer<typeof ParamItemStockTabSchema>;
 
-// Both item types show when item_type is omitted. period_month defaults to the current Asia/Jakarta month.
+// Both item types show when item_type is omitted. A query ignores an unknown key, so an old link with
+// period_month still loads (item-stock-live api.md → Request rules).
 export const QueryItemStockTabSchema = withListWindow(z.object({
   item_type: z.enum(ITEM_TYPE, { message: "Tipe item harus FG atau RM" }).optional(),
   search,
-  period_month: PeriodMonthSchema.optional(),
   include_zero: zQueryBool.default(false),
   page,
   take,
@@ -61,7 +60,6 @@ export const ResponseItemStockTabSchema = zPaginated(ResponseItemStockTabItemSch
   warehouse: z.object({ slug: z.string(), name: z.string() }),
   // Totals of the filtered set, not of the page.
   totals: z.object({ total_good: qty, total_hold: qty, total_reject: qty }),
-  period_month: PeriodMonthSchema,
   take: z.number().int().min(1).max(100),
 });
 export type ResponseItemStockTabDTO = z.infer<typeof ResponseItemStockTabSchema>;

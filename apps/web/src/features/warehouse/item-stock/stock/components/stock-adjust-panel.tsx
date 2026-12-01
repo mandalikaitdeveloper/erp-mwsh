@@ -3,7 +3,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Path } from "react-hook-form";
 import { useSetAtom } from "jotai";
 import type { ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -17,7 +16,6 @@ import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { useSingleFlight } from "@/hooks/use-single-flight";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
-import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 import { notificationAtom } from "@/shared/store";
 import { useFormItemStockAdjust, useItemStockLocations, type ItemStockAdjustSlot } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
@@ -28,17 +26,16 @@ import {
     type ItemStockAdjustFormValues,
 } from "../stock.schema";
 import { itemStockObjectOf, itemStockRowKeyOf, itemStockWriteKeyOf } from "../stock-state";
-import { ADJUST_MODE_OPTIONS, adjustOutcomeDescription, adjustPeriodOptions, attemptFormValues } from "./stock-adjust-form";
+import { ADJUST_MODE_OPTIONS, adjustOutcomeDescription, attemptFormValues } from "./stock-adjust-form";
 
 // Texts of the Adjust panel (ui.md → Adjust side panel and Messages).
-const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";
 const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
 const DISCARD_TITLE = "Buang perubahan?";
 const DISCARD_DESCRIPTION = "Isian yang belum disimpan akan hilang.";
 const CLOSE_UNCERTAIN_TITLE = "Tutup tanpa memastikan status?";
 const CLOSE_UNCERTAIN_DESCRIPTION = "Periksa daftar stok sebelum mengadjust lagi agar tidak ganda.";
 const FAILED_SAVE_MESSAGE = "Adjust belum tersimpan. Periksa isian lalu coba lagi.";
-const RENDERED_FIELDS: readonly string[] = ["location_slug", "period_month", "mode", "qty", "reason"];
+const RENDERED_FIELDS: readonly string[] = ["location_slug", "mode", "qty", "reason"];
 
 /**
  * The form field of a server issue. A field the panel does not show goes to the form root, which the panel shows as a
@@ -69,22 +66,18 @@ export interface StockAdjustPanelProps {
 export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: StockAdjustPanelProps) {
     const rowKey = itemStockRowKeyOf(type, row.item_id);
     const outcome = useFormItemStockAdjust(type, { slot, rowKey, sku: row.sku, onRefreshResult });
-    const [now] = useState(() => new Date());
     const { has } = usePermissions();
     const canWrite = has(itemStockWriteKeyOf(type));
     const locations = useItemStockLocations(type);
     const setNotif = useSetAtom(notificationAtom);
-    const periods = adjustPeriodOptions(now);
-    const currentPeriod = currentPeriodMonth(now);
     // The attempt of this row when the panel reopens after a lost answer: the form shows the values that were sent.
     const [restored] = useState(() => outcome.attempt);
     const form = useForm<ItemStockAdjustFormValues>({
         resolver: zodResolver(itemStockAdjustFormSchemas[type]),
         defaultValues: restored
             ? attemptFormValues(restored.payload)
-            : { item_id: row.item_id, location_slug: "", period_month: currentPeriod, mode: "IN", qty: "", reason: "" },
+            : { item_id: row.item_id, location_slug: "", mode: "IN", qty: "", reason: "" },
     });
-    const period = form.watch("period_month");
 
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const saving = outcome.isSaving;
@@ -243,19 +236,6 @@ export function StockAdjustPanel({ type, row, slot, onClose, onRefreshResult }: 
                                         <span>Daftar lokasi gagal dimuat.</span>
                                         <Button type="button" variant="outline" size="sm" onClick={() => void locations.refetch()}>Coba Lagi</Button>
                                     </AlertDescription>
-                                </Alert>
-                            )}
-                            <SelectForm
-                                name="period_month"
-                                label="Bulan"
-                                required
-                                options={periods.map((value) => ({ value, label: formatPeriodMonthLabel(value) }))}
-                                disabled={fieldsDisabled}
-                                error={form.formState.errors.period_month}
-                            />
-                            {period < currentPeriod && (
-                                <Alert role="status" variant="warning" className="rounded-md">
-                                    <AlertDescription>{PAST_MONTH_WARNING}</AlertDescription>
                                 </Alert>
                             )}
                             <SelectForm

@@ -39,8 +39,8 @@ Limitations: No tests or gates; no migration exists yet.
 - F1 — rejected. 562,500 × 5,000 / (150 × 100 × 256) = 2,812,500,000 / 3,840,000 = 732.421875 (recomputed with `python3`, 2026-12-01). The finding's own formula gives the documented value; 24,414.0625 is an arithmetic slip of the reviewer. AC5 and flow.md stay.
 - F2 — accepted. api.md now says the item fields are planned for the contract lock and cites `item.schema.ts:40-133` and `.strict()`.
 - F3 — accepted. README Codebase findings name `item/import/bulk/bulk.upsert.ts:168-193`, `item/import/import-classify.shared.ts`, and `item/shared/item.shared.ts:292-300`. flow.md puts the BR14 import check in the classification step, because an FK error in the raw chunk upsert would fail the whole chunk.
-- F4 — accepted, with a changed approach. A probe (`prisma validate`, Prisma CLI 7.9.1) accepts the optional composite relation `(unit_conversion_id, unit_id) → (id, base_unit_id)`. data.md now declares it in `schema.prisma`, not as hand-written SQL, so `migrate diff` never proposes to drop it. Lesson L388.
+- F4 — accepted, with a changed approach. A probe (`prisma validate`, Prisma CLI 7.9.1) accepts the optional composite relation `(unit_conversion_id, unit_id) → (id, base_unit_id)`. data.md now declares it in `schema.prisma`, not as hand-written SQL, so `migrate diff` never proposes to drop it. Lesson L394.
 
 ## Candidate lessons
 
-- L388 (F4): probe Prisma before a design plans a hand-written FK.
+- L394 (F4): probe Prisma before a design plans a hand-written FK.
