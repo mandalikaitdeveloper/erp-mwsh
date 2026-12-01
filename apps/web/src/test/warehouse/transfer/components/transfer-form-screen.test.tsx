@@ -90,7 +90,7 @@ async function fillValidTransfer(qty = "1") {
   await goToItems();
   fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
-  fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+  fireEvent.click(await screen.findByRole("option", { name: /Barang A · SKU\/Barcode: RM-1/ }));
   fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah" }), { target: { value: qty } });
 }
 
@@ -214,16 +214,29 @@ describe("TransferForm", () => {
       expect(screen.queryByText(routeError, { selector: "form > p[role=alert]" })).toBeNull();
     });
   });
+  it("shows the item name and missing SKU or barcode", async () => {
+    const original = mocks.itemOptions[0]!.code;
+    mocks.itemOptions[0]!.code = "";
+    renderForm(true);
+    await goToItems();
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Barang A · SKU\/Barcode belum tersedia/ }));
+    expect(screen.getAllByText(/Barang A · SKU\/Barcode belum tersedia/).length).toBeGreaterThan(0);
+    mocks.itemOptions[0]!.code = original;
+  });
+
   it("keeps searched item label and stock after selecting result outside default page", async () => {
     renderForm(true);
     await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
     fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
-    fireEvent.click(await screen.findByRole("option", { name: /RM-4 Barang D/ }));
-    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-4 Barang D");
+    fireEvent.click(await screen.findByRole("option", { name: /Barang D · SKU\/Barcode: RM-4/ }));
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("Barang D · SKU/Barcode: RM-4");
     expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toBeDefined();
     expect(screen.getByText(/Stok tersedia:/).textContent).toBe("Stok tersedia: 12");
+    expect(screen.getByRole("combobox", { name: "Barang" }).textContent).toContain("SKU/Barcode:");
   });
 
   it("keeps another row's selected option out of this row's dropdown", async () => {
@@ -234,13 +247,13 @@ describe("TransferForm", () => {
     const itemSelectors = screen.getAllByRole("combobox", { name: "Barang" });
     fireEvent.click(itemSelectors[1]!);
     fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
-    fireEvent.click(await screen.findByRole("option", { name: /RM-4 Barang D/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Barang D · SKU\/Barcode: RM-4/ }));
     await waitFor(() => expect(itemSelectors[1]?.getAttribute("aria-expanded")).toBe("false"));
-    expect(itemSelectors[1]?.textContent).toContain("RM-4 Barang D");
+    expect(itemSelectors[1]?.textContent).toContain("Barang D · SKU/Barcode: RM-4");
     expect(itemSelectors[0]?.textContent).toContain("Pilih barang");
     fireEvent.click(itemSelectors[0]!);
     await waitFor(() => expect(itemSelectors[0]?.getAttribute("aria-expanded")).toBe("true"));
-    expect(screen.queryByRole("option", { name: /RM-4 Barang D/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /Barang D · SKU\/Barcode: RM-4/ })).toBeNull();
   });
 
   it("shows empty search state when server returns no items", async () => {
@@ -260,7 +273,7 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     await screen.findByRole("button", { name: "Tambah Barang" });
     expect(document.title).toBe("Ubah Transfer Stok: TRF-EDIT-001");
-    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-S Barang Tersimpan");
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("Barang Tersimpan · SKU/Barcode: RM-S");
     expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toBeDefined();
     expect(screen.getByText(/Stok tersedia:/).textContent).toBe("Stok tersedia: 0");
   });
@@ -270,12 +283,12 @@ describe("TransferForm", () => {
     await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
-    fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Barang A · SKU\/Barcode: RM-1/ }));
     fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
     fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-2" } });
-    expect(await screen.findByRole("option", { name: /RM-2 Barang B/ })).toBeDefined();
-    expect(screen.queryByRole("option", { name: /RM-3 Barang C/ })).toBeNull();
-    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-1 Barang A");
+    expect(await screen.findByRole("option", { name: /Barang B · SKU\/Barcode: RM-2/ })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /Barang C · SKU\/Barcode: RM-3/ })).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("Barang A · SKU/Barcode: RM-1");
   });
 
   it("hides write actions without transfer permission", () => {
@@ -321,7 +334,7 @@ describe("TransferForm", () => {
     await fillValidTransfer();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getAllByRole("combobox", { name: "Barang" })[1]!);
-    fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Barang A · SKU\/Barcode: RM-1/ }));
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     await waitFor(() => expect(screen.getByText("Baris tidak boleh duplikat")).toBeDefined());
     expect(mocks.create).not.toHaveBeenCalled();

@@ -530,3 +530,7 @@ Existing permission matrix and endpoint tables above remain in force. No new acc
 - Receipt quantities are suggested values. Explain that staff must verify them. Show difference as free quantity minus entered quantity. A zero-free line is read-only and excluded from the request. Preserve edited input on a version refetch and surface stale data for review.
 - Keep existing available-stock information. Stock validation belongs to the deferred live stock change.
 - Use compact progress labels on mobile. Keep item identity and editable quantity visible. Allow horizontal scrolling for supporting columns.
+
+### Item and actor clarity
+
+Show item name and SKU/Barcode together on each selected line. If the code is absent, show “SKU/Barcode belum tersedia”. In detail, pair the sender with the source warehouse. For each receipt show the destination warehouse, the person who recorded it, and the deciding person when present. Keep each receipt separate.

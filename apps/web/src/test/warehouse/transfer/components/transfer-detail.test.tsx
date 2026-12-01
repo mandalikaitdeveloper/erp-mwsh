@@ -62,6 +62,11 @@ describe("TransferDetail", () => {
     const nav = screen.getByRole("navigation", { name: "Bagian Transfer Stok" });
     expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Barang", "Penerimaan", "Riwayat"]);
   });
+  it("identifies the receiving warehouse and the receipt checker", () => {
+    renderPage();
+    expect(screen.getByText(/Penerimaan dicatat oleh: Petugas/)).toBeDefined();
+    expect(screen.getByText(/Gudang tujuan: Gudang B/)).toBeDefined();
+  });
   it("makes the card step Ajukan the one primary action of a Draf transfer (DS-B01, N8)", () => {
     state.scoped = ["warehouse:read:gudang-a"];
     state.nextSteps = [nextStep("SUBMIT")];

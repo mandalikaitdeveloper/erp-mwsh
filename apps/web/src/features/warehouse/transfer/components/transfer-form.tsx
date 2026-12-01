@@ -177,10 +177,11 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
             : currentOptions;
           const availableQty = row.stock_condition === "GOOD" ? rowOption?.good_qty ?? 0 : rowOption?.reject_qty ?? 0;
           return <div key={field.id} className={`grid items-start gap-3 rounded-md border border-border p-3 md:grid-cols-[2fr_1fr_1fr_5.5rem] ${lineFieldClass}`}>
-            <SelectForm control={form.control} name={`items.${index}.item_slug`} label="Barang" error={form.formState.errors.items?.[index]?.item_slug} options={rowOptions.map((item) => ({ value: item.slug, label: `${item.code ?? ""} ${item.name}`, description: `Good ${item.good_qty} · Reject ${item.reject_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
+            <div className="min-w-0 space-y-1"><SelectForm control={form.control} name={`items.${index}.item_slug`} label="Barang" error={form.formState.errors.items?.[index]?.item_slug} options={rowOptions.map((item) => ({ value: item.slug, label: `${item.name} · ${item.code ? `SKU/Barcode: ${item.code}` : "SKU/Barcode belum tersedia"}`, description: `Good ${item.good_qty} · Reject ${item.reject_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
               const picked = currentOptions.find((item) => item.slug === slug);
               if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
             }} />
+            {rowOption && <p className="break-words text-xs text-muted-foreground">{rowOption.name} · {rowOption.code ? `SKU/Barcode: ${rowOption.code}` : "SKU/Barcode belum tersedia"}</p>}</div>
             <SelectForm control={form.control} name={`items.${index}.stock_condition`} className={row.stock_condition === "GOOD" ? "[&_button_span]:text-success" : "[&_button_span]:text-destructive"} label="Kondisi" error={form.formState.errors.items?.[index]?.stock_condition} options={[{ value: "GOOD", label: transferConditionLabels.GOOD }, { value: "REJECT", label: transferConditionLabels.REJECT }]} />
             <div className="space-y-1">
               <InputForm control={form.control} name={`items.${index}.qty`} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />

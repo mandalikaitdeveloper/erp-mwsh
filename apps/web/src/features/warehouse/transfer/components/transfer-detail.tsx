@@ -153,7 +153,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       note={<dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         <KeyFact label="Dibuat Oleh">{transfer.created_by}</KeyFact>
         <KeyFact label="Tanggal">{formatWib(transfer.created_at)}</KeyFact>
-        <KeyFact label="Dikirim Oleh">{transfer.sent_by?.name ?? "—"}</KeyFact>
+        <KeyFact label="Dikirim Oleh">{transfer.sent_by ? `${transfer.sent_by.name} · ${transfer.source_warehouse.name}` : "—"}</KeyFact>
         <KeyFact label="Catatan">{transfer.notes?.trim() ? transfer.notes : "—"}</KeyFact>
       </dl>}
       sections={detailSections}
