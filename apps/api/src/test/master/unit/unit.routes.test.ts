@@ -16,6 +16,10 @@ const auth = (token: string) => ({
 });
 
 async function cleanup(): Promise<void> {
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.unitConversionLevel.deleteMany({ where: { conversion: { name: { startsWith: PREFIX } } } });
+    await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -170,5 +174,45 @@ describe("master unit routes", () => {
         });
 
         expect(response.status).toBe(422);
+    });
+
+    test("AC16: answers 409, never 500, when an item uses the unit", async () => {
+        const unit = await prisma.unit.create({ data: { name: `${PREFIX} Roll`, slug: `${PREFIX.toLowerCase()}roll` } });
+        const category = await prisma.itemCategory.create({
+            data: { slug: `${PREFIX.toLowerCase()}cat`, name: `${PREFIX} Category` },
+        });
+        await prisma.item.create({
+            data: { sku: `${PREFIX}RM-1`, type: "RM", name: `${PREFIX} Item`, category_id: category.id, unit_id: unit.id },
+        });
+
+        const single = await app.request(`/api/app/master/unit/${unit.id}`, { method: "DELETE", headers: auth(superToken) });
+        const bulk = await app.request("/api/app/master/unit/bulk", {
+            method: "DELETE",
+            headers: auth(superToken),
+            body: JSON.stringify({ ids: [unit.id] }),
+        });
+
+        expect(single.status).toBe(409);
+        expect(bulk.status).toBe(409);
+        expect(await prisma.unit.findUnique({ where: { id: unit.id } })).not.toBeNull();
+    });
+
+    test("AC16: answers 409 for a conversion level unit that no item uses", async () => {
+        const base = await prisma.unit.create({ data: { name: `${PREFIX} Kg`, slug: `${PREFIX.toLowerCase()}kg` } });
+        const pack = await prisma.unit.create({ data: { name: `${PREFIX} Pack`, slug: `${PREFIX.toLowerCase()}pack` } });
+        await prisma.unitConversion.create({
+            data: {
+                name: `${PREFIX} Conversion`,
+                base_unit_id: base.id,
+                levels: { create: [{ parent_unit_id: pack.id, child_unit_id: base.id, parent_quantity: 1, child_quantity: 150 }] },
+            },
+        });
+
+        const packResponse = await app.request(`/api/app/master/unit/${pack.id}`, { method: "DELETE", headers: auth(superToken) });
+        const baseResponse = await app.request(`/api/app/master/unit/${base.id}`, { method: "DELETE", headers: auth(superToken) });
+
+        expect(packResponse.status).toBe(409);
+        expect(baseResponse.status).toBe(409);
+        expect(await prisma.unit.findUnique({ where: { id: pack.id } })).not.toBeNull();
     });
 });
