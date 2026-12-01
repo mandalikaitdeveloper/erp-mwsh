@@ -58,6 +58,8 @@ const snapshotPostingState = async (poId: string) => {
 };
 
 describe("reversal behavior", () => {
+  afterEach(() => { setSystemTime(); });
+
   test("reversing mixed received and missing coverage reopens the PO without a missing stock movement", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [800] });
     const receipt = await seedLegacyReceipt(fixture, [{ item_index: 0, qty: 770, missing_qty: 30 }]);
@@ -327,6 +329,9 @@ describe("reversal behavior", () => {
   });
 
   test("posts reversal in the current period and propagates it to later snapshots", async () => {
+    // Pin mid-month: the UTC and Asia/Jakarta months match there. seedLegacyReceipt stamps the UTC month (#140).
+    const current = currentTestPeriod();
+    setSystemTime(new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 15, 3)));
     const fixture = await seedReceivedPo();
     const reversalPeriod = currentTestPeriod();
     const laterPeriod = new Date(Date.UTC(

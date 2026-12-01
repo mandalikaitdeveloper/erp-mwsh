@@ -14,8 +14,9 @@ const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
 const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
 const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
 
-const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-const period = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
+// The business day and month follow the clock of each test (set in beforeEach), not the clock at module load.
+let today = "";
+let period = new Date(0);
 const ids = { fg: "", wh: "", wh2: "", outlet: "" };
 
 async function cleanup() {
@@ -36,6 +37,8 @@ async function cleanup() {
 
 beforeEach(async () => {
     await cleanup();
+    today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    period = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
     putSpy.mockClear();
     deleteSpy.mockClear();
     ids.fg = (await prisma.finishGood.create({ data: { code: `${P}FG`, slug: "rjt-fg", name: "Reject FG" } })).id;
@@ -394,19 +397,22 @@ describe("rejectService — document number sequence (#135)", () => {
 });
 
 describe("rejectService — Asia/Jakarta business date (SEC-BE-05)", () => {
-    // 2026-11-30T17:30Z is 00:30 WIB on 2026-12-01: still November in UTC, already December in Jakarta.
-    const DECEMBER = new Date("2026-12-01T00:00:00.000Z");
     afterEach(() => { setSystemTime(); });
 
     test("a reject and its reverse for today post at 00:30 WIB on the first day of a month", async () => {
-        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER, qty: 10 } });
-        setSystemTime(new Date("2026-11-30T17:30:00.000Z"));
-        const { document } = await rejectService.create(request({ occurred_on: "2026-12-01", qty: 2 }), ACTOR);
-        expect(document.occurred_on).toBe("2026-12-01");
+        // Pin 00:30 WIB on the first day of the next month: still the last day in UTC.
+        // The next month is a new period; the beforeEach fixture holds the current month.
+        const firstDay = new Date(Date.UTC(period.getUTCFullYear(), period.getUTCMonth() + 1, 1));
+        const dayAfter = new Date(Date.UTC(period.getUTCFullYear(), period.getUTCMonth() + 1, 2));
+        const firstDayText = firstDay.toISOString().slice(0, 10);
+        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: firstDay, qty: 10 } });
+        setSystemTime(new Date(Date.UTC(period.getUTCFullYear(), period.getUTCMonth() + 1, 0, 17, 30)));
+        const { document } = await rejectService.create(request({ occurred_on: firstDayText, qty: 2 }), ACTOR);
+        expect(document.occurred_on).toBe(firstDayText);
         const { document: reversal } = await rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Awal bulan" }, ACTOR);
-        expect(reversal.occurred_on).toBe("2026-12-01");
-        expect((await prisma.fGStock.findUniqueOrThrow({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER } } })).qty).toBe(10);
-        await expect(rejectService.create(request({ occurred_on: "2026-12-02" }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_DATE_INVALID" });
+        expect(reversal.occurred_on).toBe(firstDayText);
+        expect((await prisma.fGStock.findUniqueOrThrow({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: firstDay } } })).qty).toBe(10);
+        await expect(rejectService.create(request({ occurred_on: dayAfter.toISOString().slice(0, 10) }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_DATE_INVALID" });
     });
 });
 
