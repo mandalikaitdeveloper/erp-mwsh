@@ -6,6 +6,6 @@ Findings: No new authorization boundary or credential storage. Next-step links u
 
 Remediation: No security changes required from this review. Stock availability validation is deferred by user decision.
 
-Re-review: Pending security scan.
+Re-review: security-quality: PASS (25 changed files, 1 security scope(s)).
 
 Status: PASS
