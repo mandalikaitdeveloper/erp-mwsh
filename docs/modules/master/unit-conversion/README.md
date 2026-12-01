@@ -45,6 +45,10 @@ Discovery on `origin/staging` 1b53ef7c9, 2026-12-01.
   `schema.prisma:1970`).
 - Exists: `Item.unit_id` is required, with FK `onDelete: Restrict` (`schema.prisma:3829,3848`).
   `ItemCategory` has `id`, `slug`, and `name` only (`schema.prisma:3871-3879`).
+- Exists: the item import writes `unit_id` through a raw `INSERT … ON CONFLICT DO UPDATE` per chunk
+  (`apps/api/src/modules/application/item/import/bulk/bulk.upsert.ts:168-193`), after the row
+  classification (`item/import/import-classify.shared.ts`). The single item create and edit resolve
+  the unit by name in `item/shared/item.shared.ts:292-300`. Both are callers of BR14.
 - Exists: the unit delete checks only FG and RM references, not items
   (`apps/api/src/modules/application/master/unit/unit.service.ts:131-140,159-174`). A delete of a
   unit that an item uses hits the FK `Restrict`. [Likely] The API then answers 500, not 409.

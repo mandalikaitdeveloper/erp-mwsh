@@ -71,7 +71,10 @@ flowchart TD
 - The item version check (D12) stays as today.
 - Item import: a row that changes the unit of an item whose stored conversion has another base
   unit is a row error with the BR14 message. The import never sets or clears a conversion
-  (user Q17).
+  (user Q17). The check runs in the classification step (`item/import/import-classify.shared.ts`),
+  before the bulk write: the bulk upsert is one raw `INSERT … ON CONFLICT DO UPDATE` per chunk
+  (`item/import/bulk/bulk.upsert.ts:193`), and an FK error there would fail the whole chunk, not
+  one row.
 - An item in Trash keeps its conversion. A restore keeps it. Clean Trash deletes the item row,
   so the FK no longer blocks the conversion delete.
 
