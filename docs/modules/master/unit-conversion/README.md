@@ -1,6 +1,6 @@
 # Master unit conversion
 
-Status: ready (discovery done 2026-12-01)
+Status: designed (DESIGN review APPROVED r2, 2026-12-01); plan pending
 Owner modules: backend `apps/api/src/modules/application/master/unit-conversion/` (new), `master/unit/` (delete check), `item/` (field and checks), the fraction helper in `apps/api/src/lib/`; contract `packages/shared/src/master/unit-conversion/` (new), `packages/shared/src/item/item.schema.ts`; frontend `apps/web/src/features/master/unit-conversion/` (new), `apps/web/src/features/master/unit/`, `apps/web/src/features/item/`
 Base path: `/api/app/master/unit-conversion`
 Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
