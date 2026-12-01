@@ -1,6 +1,6 @@
 # Item stock live balance — Flows
 
-Status: designed (ARC, 2026-12-01). Plan: TBD (`feature-plan`). This file is the delta of the parent
+Status: designed (ARC, 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
 [item stock flow.md](../item-stock/flow.md). A flow, lock, or rule that this file does not name keeps the parent.
 
 No status lifecycle changes: item stock has no document state in this change. No job is added or removed in S7a code;

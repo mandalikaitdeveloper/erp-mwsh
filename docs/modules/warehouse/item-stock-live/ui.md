@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Parent screens: [item stock ui.md](../item-stock/ui.md). Feature code: `apps/web/src/features/warehouse/item-stock/`. Routes: `apps/web/src/app/(application)/warehouse/item-stock/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-item-stock-live.md`, planned.
 
-This file is the delta of this change. Every item is `planned` (plan: TBD, `feature-plan`). A screen or text that this file does not name keeps the parent `ui.md`. `feature-design` part B copies the final state into the parent `ui.md` in the records task.
+This file is the delta of this change. Every item is `planned` (plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md), approved 2026-12-01). A screen or text that this file does not name keeps the parent `ui.md`. `feature-design` part B copies the final state into the parent `ui.md` in the records task.
 
 Written by SA on 2026-12-01 (`feature-design` step 6 part A). The design choices below come from the user's answers (README → Clarifications, Session 2026-12-01, design).
 

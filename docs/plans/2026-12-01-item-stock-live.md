@@ -1,6 +1,7 @@
 # Plan: item stock live balance
 
 Date: 2026-12-01 · Branch: `feature/live-stock` (flow §2.0) · Tier: Full
+Approved: 2026-12-01, user (start bundle: module docs, ADR 0023, and this plan as one set; mode 1)
 Modules: [item stock live balance](../modules/warehouse/item-stock-live/README.md) (delta of [item stock](../modules/warehouse/item-stock/README.md)); ADR [0023](../architecture/0023-live-stock-quantity-model.md)
 
 ## Change brief
@@ -123,7 +124,7 @@ the SKU link.
 
 - Milestone: #56
 - Phase issues: SA #634 (closed), ARC #635, BE #636, FE #637, QA #638
-- Issues: `PENDING` (track issues after the plan approval)
+- Issues: contract #639, be #640, fe #641, docs #642
 - Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, memory note; `POLICY.md`)
 
 ## Ledger

@@ -1,6 +1,6 @@
 # Item stock live balance — API
 
-Status: designed (ARC, 2026-12-01). Plan: TBD (`feature-plan`). This file is the delta of the parent
+Status: designed (ARC, 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
 [item stock api.md](../item-stock/api.md). An endpoint, rule, or error that this file does not name keeps the parent.
 
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/warehouse/item-stock/`) and the
