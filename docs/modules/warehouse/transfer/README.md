@@ -773,3 +773,5 @@ Earlier discovery considered checks at save and send without reservation. The us
 - Reject soft-deleted items. Include items whose only positive stock is Reject. An out-of-scope edit returns no balance details. A successful replay after a stock change returns the stored response.
 
 **User decision:** Live stock will not be stored monthly. Only Stock Opname results will be stored monthly. Defer the live stock design and FE and BE stock validation to a separate change. The rules and examples above are discovery notes, not scope for this UI revision.
+
+Rollout: A transfer list URL without a status now opens Perlu Tindakan Saya. Existing explicit status links retain their selection. Stock validation remains deferred.

@@ -12,7 +12,7 @@ import { ApiClientError } from "@/lib/api";
 const mutation = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({ pending: false, detailError: false, version: 1, free: 2 }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, useBlocker: () => ({ status: "idle" }), Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => state.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: { slug: "trf-a", document_number: "TRF-001", version: state.version, entity_type: "FG", source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", sent_qty: 5, received_qty: 1, free_qty: state.free }] }, isPending: false, isError: false }),

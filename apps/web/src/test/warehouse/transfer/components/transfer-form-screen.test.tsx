@@ -12,6 +12,9 @@ import { TransferForm } from "@/features/warehouse/transfer/components/transfer-
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
   pending: false,
+  blockerStatus: "idle" as "idle" | "blocked",
+  blockerOptions: undefined as undefined | { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean },
+  proceed: vi.fn(), resetBlocker: vi.fn(),
   sourceError: false,
   destinationPending: false,
   detailError: false,
@@ -31,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   itemOptionResults: new Map<string, Array<{ slug: string; code: string; name: string; good_qty: number; reject_qty: number }>>(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, useBlocker: () => ({ status: "idle" }), Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, useBlocker: (options: typeof mocks.blockerOptions) => { mocks.blockerOptions = options; return { status: mocks.blockerStatus, proceed: mocks.proceed, reset: mocks.resetBlocker }; }, Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => mocks.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: undefined, isPending: false, isError: false, refetch: vi.fn() }),
@@ -61,12 +64,13 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.sourceError = false; mocks.detailError = false; mocks.destinationPending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.blockerStatus = "idle"; mocks.blockerOptions = undefined; mocks.sourceError = false; mocks.detailError = false; mocks.destinationPending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
 
 function renderForm(allowed: boolean, sourceWarehouse: string | null = "wh-a") {
   const store = createStore();
   store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: allowed ? [PERMISSIONS.warehouse.transferWrite] : [], profile: { first_name: "Staff", last_name: null, photo: null } });
-  return render(<Provider store={store}><TransferForm sourceWarehouse={sourceWarehouse ?? undefined} /></Provider>);
+  const view = render(<Provider store={store}><TransferForm sourceWarehouse={sourceWarehouse ?? undefined} /></Provider>);
+  return { ...view, refresh: () => view.rerender(<Provider store={store}><TransferForm sourceWarehouse={sourceWarehouse ?? undefined} /></Provider>) };
 }
 
 function renderEditForm(transfer: Parameters<typeof TransferForm>[0]["transfer"]) {
@@ -91,6 +95,18 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("blocks unsaved changes and offers to discard them", () => {
+    const view = renderForm(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Catatan" }), { target: { value: "Catatan baru" } });
+    expect(mocks.blockerOptions?.shouldBlockFn()).toBe(true);
+    expect(mocks.blockerOptions?.enableBeforeUnload()).toBe(true);
+    mocks.blockerStatus = "blocked";
+    view.refresh();
+    expect(screen.getByRole("dialog", { name: "Buang perubahan?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Buang" }));
+    expect(mocks.proceed).toHaveBeenCalled();
+  });
+
   it("selects the only eligible source warehouse", async () => {
     const original = mocks.warehouses;
     mocks.warehouses = [original[0]!];

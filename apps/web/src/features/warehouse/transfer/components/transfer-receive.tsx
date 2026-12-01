@@ -2,10 +2,11 @@ import { useEffect, useMemo } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { RequestStockTransferReceiptSchema, StockTransferReceiptItemInputSchema } from "@erp/shared/warehouse/transfer/transfer.schema";
 import type { RequestStockTransferReceiptDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -47,6 +48,8 @@ export function TransferReceive({ slug }: Props) {
     if (values.items.every((line) => line.qty === 0)) ctx.addIssue({ code: "custom", path: ["items"], message: "Jumlah diterima harus lebih dari 0" });
   }), [transfer]);
   const form = useForm<TransferReceiveFormValues>({ resolver: zodResolver(schema), defaultValues: { expected_version: 1, items: [] } });
+  const { isDirty } = form.formState;
+  const blocker = useBlocker({ shouldBlockFn: () => isDirty, enableBeforeUnload: () => isDirty, withResolver: true });
   const fields = useFieldArray({ control: form.control, name: "items" });
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function TransferReceive({ slug }: Props) {
   const save = async (values: TransferReceiveFormValues) => {
     try {
       const result = await receive.mutateAsync(toReceiveRequest({ ...values, items: values.items.filter((line) => line.qty > 0) }));
-      await navigate({ to: "/warehouse/transfer/$slug", params: { slug: result.slug } });
+      await navigate({ to: "/warehouse/transfer/$slug", params: { slug: result.slug }, ignoreBlocker: true });
     } catch (error) {
       const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
       if (!mapped) form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal menyimpan penerimaan" });
@@ -100,5 +103,6 @@ export function TransferReceive({ slug }: Props) {
       <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferReceive}><Button type="submit" disabled={receive.isPending || stale}>{receive.isPending ? "Menyimpan..." : "Simpan Penerimaan"}</Button></Can></div>
       </div>
     </Form>
+    <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title="Buang perubahan?" description="Jumlah penerimaan yang belum disimpan akan hilang." confirmLabel="Buang" onConfirm={() => blocker.proceed?.()} />
   </TransferFormPage>;
 }

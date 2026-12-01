@@ -43,7 +43,8 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   const submit = useActionTransferSubmit(transfer?.slug ?? "", true);
   const submitCreated = useActionTransferSubmitCreated();
   const form = useForm<TransferFormValues>({ resolver: zodResolver(TransferFormSchema), defaultValues: { entity_type: transfer?.entity_type ?? "RM", source_warehouse_slug: transfer?.source_warehouse.slug ?? sourceWarehouse ?? "", destination_warehouse_slug: transfer?.destination_warehouse.slug ?? "", notes: transfer?.notes ?? "", items: transfer?.items?.map((line) => ({ item_slug: line.item.slug, stock_condition: line.stock_condition, qty: line.requested_qty })) ?? [] } });
-  const blocker = useBlocker({ shouldBlockFn: () => form.formState.isDirty && !saved, enableBeforeUnload: () => form.formState.isDirty && !saved, withResolver: true });
+  const { isDirty } = form.formState;
+  const blocker = useBlocker({ shouldBlockFn: () => isDirty && !saved, enableBeforeUnload: () => isDirty && !saved, withResolver: true });
   const itemFields = useFieldArray({ control: form.control, name: "items" });
   const entity = form.watch("entity_type");
   const source = form.watch("source_warehouse_slug");
@@ -63,7 +64,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   };
   const requestChange = (field: "entity_type" | "source_warehouse_slug", value: string, previous: string) => {
     if (value === previous) return;
-    if (itemFields.fields.length) { form.setValue(field, previous as TransferFormValues[typeof field]); setPendingChange({ field, value }); }
+    if (itemFields.fields.length) { form.setValue(field, previous as TransferFormValues[typeof field], { shouldDirty: true }); setPendingChange({ field, value }); }
     else applyChange(field, value);
   };
   const transferMatchesSelection = Boolean(transfer && entity === transfer.entity_type && source === transfer.source_warehouse.slug);
@@ -110,6 +111,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
             ? await edit.mutateAsync({ ...body, expected_version: createdTransfer.transfer.version })
             : await create.mutateAsync(body);
       if (!transfer && createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: saved, fingerprint });
+      form.reset(data);
       if (request === "submit") {
         if (transfer) await submit.mutateAsync({ expected_version: saved.version });
         else await submitCreated.mutateAsync({ slug: saved.slug, expected_version: saved.version });
@@ -196,7 +198,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
         <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setStep(0)}>Ubah Informasi</Button><Button type="button" variant="outline" onClick={() => setStep(1)}>Ubah Barang</Button></div>
       </TransferFormSection>}
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"))}>Simpan dan Ajukan</Button>}</Can></div>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button>{step > 0 && <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>Kembali</Button>}<Can perm={PERMISSIONS.warehouse.transferWrite}>{TransferFormSchema.safeParse(form.getValues()).success && <Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button>}{step < 2 ? <Button type="button" onClick={async () => { const fields = step === 0 ? ["entity_type", "source_warehouse_slug", "destination_warehouse_slug"] as const : ["items"] as const; if (await form.trigger(fields)) setStep(step + 1); }}>Lanjut</Button> : <Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"), (errors) => setStep(errors.entity_type || errors.source_warehouse_slug || errors.destination_warehouse_slug ? 0 : 1))}>Simpan dan Ajukan</Button>}</Can></div>
       <ConfirmDialog open={Boolean(pendingChange)} onOpenChange={(open) => { if (!open) setPendingChange(undefined); }} title="Ubah pilihan dan keluarkan barang?" description="Perubahan ini akan mengeluarkan semua barang yang sudah dipilih." confirmLabel="Ubah" onConfirm={() => { if (pendingChange) applyChange(pendingChange.field, pendingChange.value); }} />
       <ConfirmDialog open={blocker.status === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} title="Buang perubahan?" description="Perubahan yang belum disimpan akan hilang." confirmLabel="Buang" onConfirm={() => blocker.proceed?.()} />
       </div>

@@ -106,7 +106,7 @@ Informasi Transfer: Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
 Informasi Transfer: Catatan
 Barang | Tambah Barang @muted
 Barang | Kondisi | Jumlah @table
-Pilih barang | Baik | 1 (Stok tersedia: n) | Keluarkan @muted
+Pilih barang | Good | 1 (Stok tersedia: n) | Keluarkan @muted
 Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
 ```
 
