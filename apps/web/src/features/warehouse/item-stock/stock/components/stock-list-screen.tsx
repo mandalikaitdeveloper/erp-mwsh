@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent } from "@/components/ui/card";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +23,8 @@ export interface StockListScreenProps {
 
 /** The item stock screen of one type: the title and the two tabs, Daftar and Ringkasan, kept in the URL (`tab`). */
 export function StockListScreen({ type, search, onSearchChange }: StockListScreenProps) {
+    // The topbar breadcrumb shows the same title as the h1 and the menu entry (BR20).
+    usePageTitle(stockTitleOf(type));
     // The row whose Adjust panel is open. The panel is local state: it has no URL of its own (ui.md, Side panels).
     const [adjusting, setAdjusting] = useState<ResponseItemStockItemDTO | null>(null);
     // The Adjust command of this screen, from its send start until it is confirmed. A lost answer keeps it, so a reopened
