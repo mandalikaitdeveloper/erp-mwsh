@@ -95,11 +95,14 @@ describe("RmItemFormSchema", () => {
 
 describe("toRmItemRequest", () => {
   it("sends an empty min stock as null and keeps the Others flag", () => {
+    expect(toRmItemRequest({ ...validForm, unit_conversion_id: 8 }, true).unit_conversion_id).toBe(8);
+    expect(toRmItemRequest(validForm, true).unit_conversion_id).toBeNull();
     expect(toRmItemRequest(validForm, true)).toStrictEqual({
       sku: "A10M-GOR",
       name: "Alkohol 96",
       category: "Botol",
       unit: "Botol",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       min_stock: null,
@@ -130,6 +133,7 @@ describe("toRmItemUpdateRequest supplier rows (BR8, AC3)", () => {
       name: "Alkohol 96",
       category: "Botol",
       unit: "Botol",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       min_stock: null,
@@ -154,6 +158,7 @@ describe("toRmItemFormValues", () => {
       name: "",
       category: "",
       unit: "",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       min_stock: "",
@@ -200,6 +205,7 @@ describe("toRmItemFormValues", () => {
       name: "Alkohol 96",
       category: "Parfum",
       unit: "Botol",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       min_stock: "12.5",
@@ -207,4 +213,14 @@ describe("toRmItemFormValues", () => {
       suppliers: [],
     });
   });
+});
+
+it("preserves or clears the conversion ID on edit", () => {
+  expect(toRmItemUpdateRequest({ ...validForm, unit_conversion_id: 8 }, 3, true).unit_conversion_id).toBe(8);
+  expect(toRmItemUpdateRequest({ ...validForm, unit_conversion_id: null }, 3, true).unit_conversion_id).toBeNull();
+});
+
+it("loads a saved conversion ID and defaults an absent conversion to null", () => {
+  expect(toRmItemFormValues(itemRow({ unit_conversion: { id: 8, name: "Absorb 0.6MM" } })).unit_conversion_id).toBe(8);
+  expect(toRmItemFormValues(itemRow()).unit_conversion_id).toBeNull();
 });
