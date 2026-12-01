@@ -1,6 +1,8 @@
 # L393 — Re-read a lost idempotency race by its key
 
-Date: 2026-12-01 · Area: backend · Source: review · Status: active
+Retired: 2026-12-01. The premise was wrong: `findAdjustReplay` already re-reads by scope and key and answers IDEMPOTENCY_CONFLICT for another hash (`stock-write.shared.ts:44-49`). The fix worker proved it with a held-lock race test.
+
+Date: 2026-12-01 · Area: backend · Source: review · Status: retired
 Keywords: idempotency, replay, P2002, race, S11, hash, conflict
 
 ## Symptom

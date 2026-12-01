@@ -6,9 +6,9 @@ import { adjust } from "../../../modules/application/warehouse/item-stock/stock/
 import { adjustRequestHash, adjustScope } from "../../../modules/application/warehouse/item-stock/stock/stock-write.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
 
-// Race tests of the adjust posting (api.md → Behavior rules; BR5, BR9, AB1, AB2). Two kinds: a held-lock race that
+// Race tests of the adjust posting (api.md → Behavior rules; BR5, BR9, item-stock-live BR12, AB1, AB2). Two kinds: a held-lock race that
 // is deterministic (L354 pattern: hold the item lock, start the racers, release), and a parallel race. A test that only
 // runs calls in parallel is not enough, so the held-lock test proves the racers wait on the item lock first.
 
@@ -25,7 +25,6 @@ const settle = <T>(promise: Promise<T>): Promise<Settled<T>> =>
 const input = (itemId: string, over: Record<string, unknown> = {}) => ({
     item_id: itemId,
     location_slug: RM_WH,
-    period_month: monthKey(0),
     mode: "IN" as const,
     qty: 1,
     reason: "Adjust",
@@ -55,7 +54,7 @@ describe("item stock adjust: held-lock and parallel races (AB1, AB2)", () => {
     test("AB1: two OUT 1 against GOOD 1 wait on the item lock; one succeeds and one is refused", async () => {
         const itemId = await freshRm();
         const rmWh = await prisma.warehouse.findUniqueOrThrow({ where: { slug: RM_WH }, select: { id: true } });
-        await postStock(rmWh.id, [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 1 }]);
+        await postStock(rmWh.id, [{ itemId, itemType: "RM", delta: 1 }]);
 
         const held = await holdLock(async (tx) => {
             await lockItemStockItems(tx, [itemId]);
@@ -78,22 +77,27 @@ describe("item stock adjust: held-lock and parallel races (AB1, AB2)", () => {
         expect(await adjustMovements(itemId)).toHaveLength(1);
     });
 
-    test("AB1: twenty parallel OUT 1 against GOOD 1 leave one success, nineteen refusals, and one movement", async () => {
+    test("AB1: twenty parallel OUT 1 against GOOD 5 leave five successes, fifteen refusals, and the balance at 0", async () => {
         const itemId = await freshRm();
         const rmWh = await prisma.warehouse.findUniqueOrThrow({ where: { slug: RM_WH }, select: { id: true } });
-        await postStock(rmWh.id, [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 1 }]);
+        await postStock(rmWh.id, [{ itemId, itemType: "RM", delta: 5 }]);
 
         const results = await Promise.all(
             Array.from({ length: 20 }, () => settle(adjust("RM", input(itemId, { mode: "OUT" }), actor))),
         );
 
-        expect(results.filter((result) => result.ok)).toHaveLength(1);
+        expect(results.filter((result) => result.ok)).toHaveLength(5);
         const refused = results.filter((result): result is { ok: false; error: unknown } => !result.ok);
-        expect(refused).toHaveLength(19);
+        expect(refused).toHaveLength(15);
         for (const result of refused) {
             expect(result.error).toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
         }
-        expect(await adjustMovements(itemId)).toHaveLength(1);
+        const rows = await adjustMovements(itemId);
+        expect(rows).toHaveLength(5);
+        expect(rows.map((row) => Number(row.qty_after)).sort((left, right) => left - right)).toEqual([0, 1, 2, 3, 4]);
+        const balances = await prisma.itemStockBalance.findMany({ where: { item_id: itemId } });
+        expect(balances).toHaveLength(1);
+        expect(Number(balances[0]!.qty)).toBe(0);
     });
 
     test("AB2: five parallel identical requests with one key post once and all answer the same movement", async () => {
@@ -132,7 +136,6 @@ describe("item stock adjust: concurrent idempotency (S11)", () => {
                     item_type: "RM",
                     warehouse_id: rmWh.id,
                     stock_condition: "GOOD",
-                    period_month: monthDate(monthKey(0)),
                     delta: 5,
                     idempotency_key: key,
                 }],
@@ -184,7 +187,6 @@ describe("item stock adjust: a replay after an item or Warehouse went to Trash (
                     item_type: "RM",
                     warehouse_id: rmWh.id,
                     stock_condition: "GOOD",
-                    period_month: monthDate(monthKey(0)),
                     delta: 5,
                     idempotency_key: body.idempotency_key,
                 }],
@@ -222,7 +224,6 @@ describe("item stock adjust: a replay after an item or Warehouse went to Trash (
                     item_type: "RM",
                     warehouse_id: trashId,
                     stock_condition: "GOOD",
-                    period_month: monthDate(monthKey(0)),
                     delta: 4,
                     idempotency_key: body.idempotency_key,
                 }],

@@ -420,4 +420,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L390 | 2026-12-01 | frontend | Quote the frontend-design checklist and its reference paths in every fe worker spec before UI work. | fiori, frontend-design, worker, spec, checklist, ui, floorplan | active |
 | L391 | 2026-12-01 | process | After a new executor model passes the probe, check its first real task; replace it after two empty failures. | probe, executor, worker, codex, terra, orca, failed, smoke | active |
 | L392 | 2026-12-01 | backend | Build a report in a fixed number of set-based statements; never fan out id chunks with Promise.all on one transaction. | report, chunk, promise.all, transaction, statement_timeout, S22, D09 | active |
-| L393 | 2026-12-01 | backend | After a lost idempotency unique race, re-read by scope and key; another hash answers IDEMPOTENCY_CONFLICT. | idempotency, replay, P2002, race, S11, hash, conflict | active |
+| L393 | 2026-12-01 | backend | After a lost idempotency unique race, re-read by scope and key; another hash answers IDEMPOTENCY_CONFLICT. | idempotency, replay, P2002, race, S11, hash, conflict | retired |

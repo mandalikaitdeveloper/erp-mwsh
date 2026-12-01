@@ -25,6 +25,7 @@ const P = "iso-";
 const SBY = `${P}gfg-sby`;
 const RM_WH = `${P}grm-prd`;
 const OUTLET_CODE = "ISO-OUT-1";
+// The old stock keeps its month model (item-stock-live BR14): these two values feed the old stock bodies and rows only.
 const PERIOD = monthKey(0);
 const PERIOD_DATE = monthDate(PERIOD);
 const OLD_FG = "/api/app/inventory/fg/stock/adjust";
@@ -72,11 +73,10 @@ async function oldQty(fgId: string, locationId: string): Promise<number> {
     return row ? Number(row.qty) : 0;
 }
 
-// The latest GOOD row of the item stock at a Warehouse. The item ledger keeps one running row per month.
+// The live GOOD row of the item stock at a Warehouse. The item ledger keeps one row per key, with no month (item-stock-live BR1).
 async function itemQty(itemId: string, warehouseId: string): Promise<number> {
     const row = await prisma.itemStockBalance.findFirst({
         where: { item_id: itemId, warehouse_id: warehouseId, stock_condition: "GOOD" },
-        orderBy: { period_month: "desc" },
         select: { qty: true },
     });
     return row ? Number(row.qty) : 0;
@@ -106,7 +106,6 @@ const oldFgBody = (code: string, mode: "IN" | "OUT", qty: number) => ({
 const itemBody = (itemId: string, warehouseSlug: string, mode: "IN" | "OUT", qty: number) => ({
     item_id: itemId,
     location_slug: warehouseSlug,
-    period_month: PERIOD,
     mode,
     qty,
     reason: "ISO uji",
@@ -157,7 +156,7 @@ describe("AC22: item stock and old FG stock keep separate balances (BR21, BR30, 
         const oldToken = await tokenWith([OLD_FG_WRITE]);
         const itemToken = await tokenWith([ITEM_FG_WRITE]);
         expect((await post(OLD_FG, oldFgBody(code, "IN", 7), oldToken)).status).toBe(201);
-        await postStock(sbyId, [{ itemId, itemType: "FG", period: PERIOD_DATE, delta: 10 }]);
+        await postStock(sbyId, [{ itemId, itemType: "FG", delta: 10 }]);
 
         const oldIn = await post(OLD_FG, oldFgBody(code, "IN", 5), oldToken);
 
@@ -364,7 +363,7 @@ describe("AB15: an old stock id never reaches item stock", () => {
         await oldFg(code);
         const token = await tokenWith([ITEM_FG_READ]);
 
-        const res = await get(`${ITEM}/fg?${query({ search: code, period_month: PERIOD })}`, token);
+        const res = await get(`${ITEM}/fg?${query({ search: code })}`, token);
 
         expect(res.status).toBe(200);
         expect(ResponseItemStockSchema.parse((await res.json()).data).items).toHaveLength(0);

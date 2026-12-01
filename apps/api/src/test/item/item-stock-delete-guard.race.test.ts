@@ -6,7 +6,7 @@ import { cleanItemTrash, cleanItemTrashIn, trashItem as trashItemRow, type Clean
 import { adjust } from "../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { TEST_STAFF_ID } from "../setup.js";
-import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock, trashItem } from "../warehouse/item-stock/stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "../warehouse/item-stock/stock.fixture.js";
 
 // AB6 (BR19, D14): Clean Trash against a posting to the same item. Each test holds one lock inside a transaction,
 // starts the racer, waits until the racer blocks on that lock, then releases it (L354 pattern). The racer is the real
@@ -22,14 +22,13 @@ type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 const settle = <T>(promise: Promise<T>): Promise<Settled<T>> =>
     promise.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
 
-// One IN of 1 through the real adjust path, in the current month.
+// One IN of 1 through the real adjust path. The movement time is the posting time (item-stock-live BR4).
 const adjustIn = (itemId: string) =>
     adjust(
         "RM",
         {
             item_id: itemId,
             location_slug: WAREHOUSE,
-            period_month: monthKey(0),
             mode: "IN",
             qty: 1,
             reason: "Adjust",
@@ -77,7 +76,7 @@ describe("item stock delete guard: held-lock race, Clean Trash against a posting
 
     test("Clean Trash holds the Trash item with stock history: it is skipped, the posting waits and fails, and the balance stays", async () => {
         const item = await newItem("RM", `${P}b`, "IDR B");
-        await postStock(await warehouseId(), [{ itemId: item, itemType: "RM", period: monthDate(monthKey(0)), delta: 3 }]);
+        await postStock(await warehouseId(), [{ itemId: item, itemType: "RM", delta: 3 }]);
         await trashItem(item);
         let batch: CleanTrashResult | undefined;
         const hold = await holdLock(async (tx) => {
@@ -110,7 +109,7 @@ describe("item stock delete guard: held-lock race, Clean Trash against a posting
             await lockItemStockItems(tx, [item]);
             await postItemStockEntries(
                 tx,
-                [{ item_id: item, item_type: "RM", warehouse_id: whId, stock_condition: "GOOD", period_month: monthDate(monthKey(0)), delta: 4 }],
+                [{ item_id: item, item_type: "RM", warehouse_id: whId, stock_condition: "GOOD", delta: 4 }],
                 { posting_group_id: randomUUID(), actor: ACTOR, reason: "Adjust" },
             );
         });
