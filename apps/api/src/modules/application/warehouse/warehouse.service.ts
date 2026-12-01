@@ -81,8 +81,11 @@ const assertStockRoleMatchesType = (stockRole: WarehouseStockRole, type: readonl
 };
 
 // The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
+// BR18: item stock history (any balance row or movement) counts too, read under the Warehouse lock of the caller.
 const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    const [rmStock, fgStock, movement, po, receipt, qcIncoming, qcIssue, qcHandover] = await Promise.all([
+    const [itemBalance, itemMovement, rmStock, fgStock, movement, po, receipt, qcIncoming, qcIssue, qcHandover] = await Promise.all([
+        tx.itemStockBalance.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
+        tx.itemStockMovement.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
         tx.rMStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.fGStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
@@ -92,7 +95,7 @@ const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouse
         tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId }, select: { id: true } }),
         tx.qCHandover.findFirst({ where: { OR: [{ source_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
     ]);
-    if (rmStock || fgStock || movement || po || receipt || qcIncoming || qcIssue || qcHandover) {
+    if (itemBalance || itemMovement || rmStock || fgStock || movement || po || receipt || qcIncoming || qcIssue || qcHandover) {
         throw new BadRequestError(
             "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
             "WAREHOUSE_STOCK_ROLE_LOCKED",
@@ -183,7 +186,7 @@ const entityTypesNeedingTypes = (removed: readonly WarehouseType[]): MovementEnt
 ];
 
 // Reserved: the transfer and stock opname routes sit beside /warehouse/:slug, and the migration owns the system slug (api.md).
-const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "stock-opname", "dalam-perjalanan"]);
+const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "stock-opname", "dalam-perjalanan", "item-stock"]);
 
 const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
@@ -626,7 +629,34 @@ export const restore = async (slug: string, actorEmail: string, scope: Warehouse
     }
 };
 
-export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
+// BR48: one query finds the Warehouses with item stock history (any balance row or any movement) (D09).
+const protectedWarehouseIds = async (tx: Prisma.TransactionClient, ids: string[]): Promise<Set<string>> => {
+    const rows = await tx.$queryRaw<Array<{ warehouse_id: string }>>`
+        SELECT warehouse_id FROM item_stock_balances WHERE warehouse_id = ANY(${ids}::text[])
+        UNION
+        SELECT warehouse_id FROM item_stock_movements WHERE warehouse_id = ANY(${ids}::text[])
+    `;
+    return new Set(rows.map((row) => row.warehouse_id));
+};
+
+// AC81: the foreign key of an item stock table names its constraint in the error text or its meta.
+const ITEM_STOCK_CONSTRAINT = /item_stock_(balances|movements|condition_documents)_/;
+const isItemStockForeignKey = (err: Error): boolean => {
+    const meta: unknown = "meta" in err ? err.meta : undefined;
+    return ITEM_STOCK_CONSTRAINT.test(`${err.message} ${JSON.stringify(meta) ?? ""}`);
+};
+
+// Maps a delete that reached a foreign key to its business error. Any other error maps to null: the caller rethrows it.
+export const mapCleanTrashError = (err: unknown): ConflictError | null => {
+    if (!isPrismaForeignKeyError(err)) return null;
+    if (err instanceof Error && isItemStockForeignKey(err)) {
+        return new ConflictError("Gudang punya riwayat stok item", "WAREHOUSE_HAS_ITEM_STOCK");
+    }
+    // Defense in depth: a foreign key still stops the delete as a 409, never as a 500 (E03).
+    return new ConflictError("Gudang masih direferensikan dokumen lain", "WAREHOUSE_REFERENCED");
+};
+
+export const clean = async (_actorEmail: string): Promise<{ deleted: number; skipped: number }> => {
     try {
         return await prisma.$transaction(async (tx) => {
             // The trashed rows are locked FOR UPDATE in sorted id order before any reference is read (flow.md → Lock order, D14):
@@ -635,7 +665,12 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
                 SELECT id FROM warehouses WHERE deleted_at IS NOT NULL AND stock_role <> 'IN_TRANSIT' ORDER BY id FOR UPDATE
             `;
             if (locked.length === 0) throw new BadRequestError("Tidak ada gudang di trash");
-            const scope = { id: { in: locked.map((row) => row.id) } } satisfies Prisma.WarehouseWhereInput;
+            // BR48: the protected ids leave the batch after the lock. The reference checks below see the batch only (AC82).
+            const protectedIds = await protectedWarehouseIds(tx, locked.map((row) => row.id));
+            const batch = locked.map((row) => row.id).filter((id) => !protectedIds.has(id));
+            const skipped = protectedIds.size;
+            if (batch.length === 0) return { deleted: 0, skipped };
+            const scope = { id: { in: batch } } satisfies Prisma.WarehouseWhereInput;
 
             const referenced = await tx.warehouse.findMany({ where: { ...scope, outlet_supplies: { some: {} } }, select: { slug: true } });
             if (referenced.length > 0) {
@@ -679,12 +714,10 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
             }
 
             const result = await tx.warehouse.deleteMany({ where: scope });
-            return { deleted: result.count };
+            return { deleted: result.count, skipped };
         }, { maxWait: 10_000, timeout: 30_000 });
     } catch (err) {
-        // Defense in depth: a foreign key still stops the delete as a 409, never as a 500 (E03).
-        if (isPrismaForeignKeyError(err)) throw new ConflictError("Gudang masih direferensikan dokumen lain", "WAREHOUSE_REFERENCED");
-        throw err;
+        throw mapCleanTrashError(err) ?? err;
     }
 };
 

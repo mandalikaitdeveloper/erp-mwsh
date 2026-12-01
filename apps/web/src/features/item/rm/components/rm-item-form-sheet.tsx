@@ -26,7 +26,7 @@ import {
 } from "../../item-messages";
 import { useCheckItemData } from "../../use-check-item-data";
 import { savedRefreshFailedMessage } from "../../item-refresh-notice";
-import { useItemPanelGuard } from "../../use-item-panel-guard";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 import {
   RmItemFormSchema, toRmItemFormValues, toRmItemRequest, toRmItemUpdateRequest, type RmItemFormValues,
 } from "../rm-item-form.schema";
@@ -74,7 +74,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
   });
   // F-3: an uncertain save keeps the guard on, even with no changed field, so Back asks first (DS-M07, DS-O05).
   const uncertain = outcome.status === "uncertain";
-  const guard = useItemPanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
+  const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
 
   const pending = create.isPending || update.isPending;
   const canEditSuppliers = canEditItemSuppliers(loadedItem);

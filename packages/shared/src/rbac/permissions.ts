@@ -148,6 +148,12 @@ const CATALOG = {
     transferReceive: { key: "warehouse:transfer:receive", description: "Catat pemeriksaan penerimaan serta retur atau kehilangan selisih", group: "Gudang — Transfer Stok" },
     transferApproveReceive: { key: "warehouse:transfer:approve-receive", description: "Setujui atau tolak pemeriksaan penerimaan", group: "Gudang — Transfer Stok" },
     transferApproveLoss: { key: "warehouse:transfer:approve-loss", description: "Setujui atau tolak barang hilang pada selisih transfer", group: "Gudang — Transfer Stok" },
+    itemStockFgRead: { key: "warehouse:item-stock:fg:read", description: "Lihat stok FG item per gudang", group: "Gudang — Stok Item" },
+    itemStockFgWrite: { key: "warehouse:item-stock:fg:write", description: "Sesuaikan dan impor saldo awal stok FG item", group: "Gudang — Stok Item" },
+    itemStockFgReject: { key: "warehouse:item-stock:fg:reject", description: "Catat reject stok FG item per gudang", group: "Gudang — Stok Item" },
+    itemStockFgReverseReject: { key: "warehouse:item-stock:fg:reverse-reject", description: "Balik dokumen reject stok FG item", group: "Gudang — Stok Item" },
+    itemStockRmRead: { key: "warehouse:item-stock:rm:read", description: "Lihat stok RM item per gudang", group: "Gudang — Stok Item" },
+    itemStockRmWrite: { key: "warehouse:item-stock:rm:write", description: "Sesuaikan dan impor saldo awal stok RM item", group: "Gudang — Stok Item" },
   },
   outlet: {
     read: { key: "outlet:read", description: "Lihat data outlet" },

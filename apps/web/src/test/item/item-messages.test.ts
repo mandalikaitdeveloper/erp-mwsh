@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import {
-  cleanTrashDescription, cleanTrashResultMessage, componentUsedMessage, componentUsedRefusal, DISCARD_CANCEL_LABEL,
+  cleanTrashDescription, componentUsedMessage, componentUsedRefusal, DISCARD_CANCEL_LABEL,
   DISCARD_CONFIRM_LABEL, DISCARD_TITLE, itemHasRecipeMessage, itemHasSuppliersSkus, itemInRecipeDetails,
   itemInRecipeMessage, recipeNoteText, SIZE_NOT_FOUND_MESSAGE, trashRecipeOutcomeText, trashRecipeRefusalText,
 } from "@/features/item/item-messages";
@@ -156,14 +156,8 @@ describe("the Hapus confirmation with a recipe (BR36, AC76, AC79, AC80)", () => 
 describe("the Kosongkan Sampah texts name the recipe reason (AC42)", () => {
   it("adds the recipe sentence to the confirm text", () => {
     expect(cleanTrashDescription("2", "produk", false)).toBe(
-      "Kosongkan Sampah? 2 produk di Sampah dihapus permanen. Produk yang punya data issuance tetap di Sampah."
+      "Kosongkan Sampah? 2 produk di Sampah dihapus permanen. Produk yang punya data issuance atau riwayat stok tetap di Sampah."
       + " Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi.",
-    );
-  });
-
-  it("names the reason of the skipped items in the result toast", () => {
-    expect(cleanTrashResultMessage({ count: 1, skipped: 2 }, "produk", "punya data issuance atau resep")).toBe(
-      "1 produk dihapus permanen. 2 produk tetap di Sampah karena punya data issuance atau resep.",
     );
   });
 });

@@ -171,6 +171,14 @@ export const ResponseWarehouseMyTasksCountSchema = z.object({
 });
 export type ResponseWarehouseMyTasksCountDTO = z.infer<typeof ResponseWarehouseMyTasksCountSchema>;
 
+// DELETE /clean (plan note N3, H06). `skipped` is additive: the Warehouses kept in Trash because they have
+// item stock history (docs/modules/warehouse/item-stock/README.md BR48). An old answer `{ deleted }` still parses.
+export const ResponseCleanWarehouseSchema = z.object({
+  deleted: z.number().int().min(0),
+  skipped: z.number().int().min(0).optional(),
+});
+export type ResponseCleanWarehouseDTO = z.infer<typeof ResponseCleanWarehouseSchema>;
+
 export const ParamWarehouseSchema = z.object({
   slug: z.string().trim().min(1, "Slug gudang tidak valid"),
 });

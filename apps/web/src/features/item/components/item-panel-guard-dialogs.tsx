@@ -2,7 +2,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import {
   DISCARD_CANCEL_LABEL, DISCARD_CONFIRM_LABEL, DISCARD_TITLE, UNCERTAIN_CLOSE_DESCRIPTION, UNCERTAIN_CLOSE_TITLE,
 } from "../item-messages";
-import type { ItemPanelGuard } from "../use-item-panel-guard";
+import type { PanelGuard } from "@/hooks/use-panel-guard";
 
 interface ItemUncertainCloseDialogProps {
   open: boolean;
@@ -27,7 +27,7 @@ export function ItemUncertainCloseDialog({ open, onOpenChange, onConfirm }: Item
 }
 
 interface ItemPanelGuardDialogsProps {
-  guard: ItemPanelGuard;
+  guard: PanelGuard;
   /** Names the unsaved field, for example "Status baru". */
   discardDescription: string;
 }

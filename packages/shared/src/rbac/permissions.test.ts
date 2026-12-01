@@ -440,8 +440,31 @@ test("registers the eight warehouse transfer keys with Indonesian descriptions a
   expect(isValidPermissionKey("warehouse:transfer:print")).toBe(false);
 });
 
-test("the warehouse keys outside transfer stay and carry no group", () => {
-  const legacy = getAllPermissions().filter((permission) => permission.module === "warehouse" && !permission.key.startsWith("warehouse:transfer:"));
+// Item stock (docs/modules/warehouse/item-stock/README.md → A3): six keys in the group "Gudang — Stok Item".
+test("registers the six warehouse item stock keys with Indonesian descriptions and a group", () => {
+  const expected = {
+    itemStockFgRead: "warehouse:item-stock:fg:read",
+    itemStockFgWrite: "warehouse:item-stock:fg:write",
+    itemStockFgReject: "warehouse:item-stock:fg:reject",
+    itemStockFgReverseReject: "warehouse:item-stock:fg:reverse-reject",
+    itemStockRmRead: "warehouse:item-stock:rm:read",
+    itemStockRmWrite: "warehouse:item-stock:rm:write",
+  } as const;
+  for (const [leaf, key] of Object.entries(expected)) {
+    expect(PERMISSIONS.warehouse[leaf as keyof typeof expected]).toBe(key);
+    expect(isValidPermissionKey(key)).toBe(true);
+  }
+  const itemStockKeys = getAllPermissions().filter((permission) => permission.key.startsWith("warehouse:item-stock:"));
+  expect(itemStockKeys.map((permission) => permission.key).sort()).toEqual(Object.values(expected).sort());
+  expect(itemStockKeys.every((permission) => permission.module === "warehouse" && permission.group === "Gudang — Stok Item")).toBe(true);
+  expect(itemStockKeys.every((permission) => permission.description.trim().length > 5)).toBe(true);
+  expect(isValidPermissionKey("warehouse:item-stock:read")).toBe(false);
+  expect(isValidPermissionKey("warehouse:item-stock:rm:reject")).toBe(false);
+});
+
+test("the warehouse keys outside transfer and item stock stay and carry no group", () => {
+  const legacy = getAllPermissions().filter((permission) => permission.module === "warehouse"
+    && !permission.key.startsWith("warehouse:transfer:") && !permission.key.startsWith("warehouse:item-stock:"));
   expect(legacy.map((permission) => permission.key)).toEqual([
     "warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:stock:read",
     "warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve", "warehouse:opname:tolerance",

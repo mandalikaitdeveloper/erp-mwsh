@@ -859,6 +859,10 @@ model Warehouse {
   stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
   stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
 
+  // Item stock (docs/modules/warehouse/item-stock/data.md). Restrict: a Warehouse with item stock history is never purged (BR19, BR48).
+  item_stock_balances  ItemStockBalance[]
+  item_stock_movements ItemStockMovement[]
+
   // Supply relation "Dipasok dari" (docs/modules/warehouse/supply/data.md): rows where this Warehouse is supplied, and rows where it supplies.
   supplied_from WarehouseSupply[] @relation("WarehouseSupplyReceiver")
   supplies_to   WarehouseSupply[] @relation("WarehouseSupplySupplier")
@@ -3849,6 +3853,8 @@ model Item {
   recipes              ProductionRecipe[]
   recipe_components    ProductionRecipeLine[]
   recipe_import_groups ProductionRecipeImportGroup[]
+  stock_balances       ItemStockBalance[]
+  stock_movements      ItemStockMovement[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])
@@ -3924,6 +3930,63 @@ model ItemSupplier {
   @@unique([item_id], where: raw("is_preferred = TRUE"), map: "item_suppliers_one_preferred_per_item")
   @@index([supplier_id])
   @@map("item_suppliers")
+}
+
+// Item stock balance (docs/modules/warehouse/item-stock/data.md). One row per item, Warehouse, condition, and month (BR1, BR7).
+// item_type is a copy of items.type, pinned by the composite foreign key (D13). It has no link to fg_stocks or rm_stocks (BR21).
+// CHECKs item_stock_balances_qty_check and item_stock_balances_fg_whole_qty_check are hand-written SQL in the migration (D13).
+model ItemStockBalance {
+  id              Int            @id @default(autoincrement())
+  item_id         String
+  item_type       ItemType
+  warehouse_id    String
+  stock_condition StockCondition
+  period_month    DateTime       @db.Date
+  qty             Decimal        @default(0) @db.Decimal(18, 2)
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
+
+  item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+
+  @@unique([item_id, warehouse_id, stock_condition, period_month])
+  @@index([period_month, item_id])
+  @@index([warehouse_id, period_month])
+  @@map("item_stock_balances")
+}
+
+// Item stock movement (docs/modules/warehouse/item-stock/data.md): one row per posting entry (BR4). Never deleted.
+// CHECKs item_stock_movements_{qty,fg_whole_qty,arithmetic,after,idempotency}_check are hand-written SQL in the migration (D13).
+// condition_document_id and its table belong to S7b. The idempotency columns are set together or not at all.
+model ItemStockMovement {
+  id                Int            @id @default(autoincrement())
+  item_id           String
+  item_type         ItemType
+  warehouse_id      String
+  stock_condition   StockCondition
+  period_month      DateTime       @db.Date
+  movement_type     MovementType
+  qty               Decimal        @db.Decimal(18, 2)
+  qty_before        Decimal        @db.Decimal(18, 2)
+  qty_after         Decimal        @db.Decimal(18, 2)
+  reason            String         @db.VarChar(500)
+  // The actor email, like StockMovement.created_by.
+  actor             String         @db.VarChar(100)
+  posting_group_id  String         @db.Uuid
+  idempotency_scope String?        @db.VarChar(64)
+  idempotency_key   String?        @db.Uuid
+  request_hash      String?        @db.VarChar(64)
+  created_at        DateTime       @default(now())
+
+  item      Item      @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+
+  @@unique([posting_group_id, item_id, warehouse_id, stock_condition])
+  @@unique([idempotency_scope, idempotency_key])
+  @@index([item_id, created_at])
+  @@index([warehouse_id, created_at])
+  @@index([created_at])
+  @@map("item_stock_movements")
 }
 
 // Recipe (BOM) of one FG item (docs/modules/production/recipe/data.md). Hard delete by the user, no Trash.

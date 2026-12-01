@@ -13,10 +13,12 @@ import { ITEM_RETENTION_LOCK_KEY } from "../../../modules/application/item/reten
 import { processItemRetentionJob } from "../../../modules/application/item/retention/item-retention.worker.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
+import { monthDate, monthKey, newWarehouse, postStock } from "../../warehouse/item-stock/stock.fixture.js";
 
-// T12: retention of items in Trash (BR2, BR9, AC11, D11, D14, J03).
+// T12: retention of items in Trash (BR2, BR9, AC11, D11, D14, J03). S7a: an item with stock history is never archived (BR19).
 
 const PREFIX = "IRT-";
+const STOCK_WAREHOUSE = "irt-gdg";
 const UNIT = `${PREFIX}UNIT`;
 const SIZE = 9923;
 const ACTOR = "item-retention-test@test.local";
@@ -91,7 +93,13 @@ async function cleanup(): Promise<void> {
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: `${PREFIX}CH` } });
+    // Item stock rows go before the items and the Warehouse (Restrict FKs, BR19).
+    await prisma.itemStockMovement.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+    await prisma.itemStockBalance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    await prisma.itemStockMovement.deleteMany({ where: { warehouse: { slug: STOCK_WAREHOUSE } } });
+    await prisma.itemStockBalance.deleteMany({ where: { warehouse: { slug: STOCK_WAREHOUSE } } });
+    await prisma.warehouse.deleteMany({ where: { slug: STOCK_WAREHOUSE } });
     await prisma.itemArchive.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
@@ -117,6 +125,20 @@ describe("item retention: archive (AC11, BR9)", () => {
         expect(archive).toMatchObject({ sku: `${PREFIX}OLD`, type: "RM", name: `${PREFIX}Botol`, status: "ACTIVE" });
         expect(archive.deleted_at?.getTime()).toBe(daysAgo(91).getTime());
         expect(archive.archived_at.getTime()).toBe(NOW.getTime());
+    });
+
+    test("does not archive a Trash item with stock history, even past 90 days (BR19, AC21)", async () => {
+        await newWarehouse({ slug: STOCK_WAREHOUSE, name: "IRT Gudang", types: ["RAW_MATERIAL"] });
+        const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: STOCK_WAREHOUSE }, select: { id: true } });
+        const stocked = (await seedRm(`${PREFIX}STK`)).id;
+        await postStock(warehouse.id, [{ itemId: stocked, itemType: "RM", period: monthDate(monthKey(0)), delta: 1 }]);
+        await prisma.item.update({ where: { id: stocked }, data: { deleted_at: daysAgo(91) } });
+
+        const moved = await archiveTrashedItems(NOW);
+
+        expect(moved).toBe(0);
+        expect(await liveIds()).toContain(`${PREFIX}STK`);
+        expect(await archivedSkus()).not.toContain(`${PREFIX}STK`);
     });
 
     test("parent BR9, D11: the archive keeps Rencanakan Pembelian of an FG item", async () => {

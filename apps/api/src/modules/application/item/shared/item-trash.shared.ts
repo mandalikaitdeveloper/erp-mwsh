@@ -88,8 +88,8 @@ export const trashItemWithRecipe = (
         return { item: { ...mapItem(row), recipe_line_count: 0 }, removedLines };
     });
 
-// The three reasons that keep a Trash item (BR26): issuance, the FG recipe, and a use as component.
-type TrashReasons = { has_issuance: boolean; has_recipe: boolean; is_component: boolean };
+// The four reasons that keep a Trash item (BR26, BR19): issuance, item stock history, the FG recipe, and a use as component.
+type TrashReasons = { has_issuance: boolean; has_stock: boolean; has_recipe: boolean; is_component: boolean };
 
 // D14: locks the Trash row of the type first. The lock waits for a recipe save that holds the row.
 const lockTrashRow = (tx: Prisma.TransactionClient, type: ItemTypeValue, id: string) => tx.$queryRaw<Array<{ sku: string }>>`
@@ -99,19 +99,25 @@ const lockTrashRow = (tx: Prisma.TransactionClient, type: ItemTypeValue, id: str
 
 // Read after the lock, in its own statement. A statement uses the snapshot of its start, so a line that a save
 // commits during the wait is seen only by a later statement (flow.md → Item delete paths, N10).
+// A posting never adds stock to a Trash item (its item lock reads deleted_at), so the stock read needs no later read.
 const readTrashReasons = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw<TrashReasons[]>`
     SELECT
         EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
+        (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
+            OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)) AS has_stock,
         EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
         EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
     FROM items
     WHERE items.id = ${id}`;
 
-// BR26: the order of flow.md → Item delete paths: issuance, then the FG recipe, then a use as component.
-// Any line of a recipe blocks, also a line of an FG item in Trash (the Restrict FK refuses it too).
+// BR26, BR19: the order of the reasons: issuance, then item stock history, then the FG recipe, then a use as component.
+// Issuance and stock never end, so they come first. Any line of a recipe blocks, also a line of an FG item in Trash.
 async function refuseIfReferenced(tx: Prisma.TransactionClient, id: string, reasons: TrashReasons): Promise<void> {
     if (reasons.has_issuance) {
         throw new ConflictError("Item tidak dapat dihapus permanen karena masih memiliki data pengeluaran", "ITEM_HAS_ISSUANCE");
+    }
+    if (reasons.has_stock) {
+        throw new ConflictError("Item tidak dapat dihapus permanen karena memiliki riwayat stok", "ITEM_HAS_STOCK");
     }
     if (reasons.has_recipe) {
         throw new ConflictError("Item tidak dapat dihapus permanen karena masih memiliki resep", "ITEM_HAS_RECIPE");
@@ -152,7 +158,7 @@ export const deleteTrashedItem = async (type: ItemTypeValue, id: string): Promis
 
 export type CleanTrashResult = { count: number; skipped: number; skus: string[]; skips: CleanTrashSkips };
 
-// N6, D14, F2 (BR26): lock every Trash row of the type in id order first. Then read the three reasons in a new
+// N6, D14, F2 (BR26): lock every Trash row of the type in id order first. Then read the four reasons in a new
 // statement: a statement sees only the commits made before it starts, so a save that commits during the wait is
 // seen. A protected row is counted in `skips` (once, under its first reason), never refused with a 409.
 // The rows that are not protected are deleted in one statement (its RETURNING gives `count` and the SKUs).
@@ -165,11 +171,13 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
         ORDER BY id
         FOR UPDATE`;
     const lockedIds = locked.map((row) => row.id);
-    const skips: CleanTrashSkips = { issuance: 0, recipe: 0, component: 0 };
+    const skips: CleanTrashSkips = { issuance: 0, stock: 0, recipe: 0, component: 0 };
     if (lockedIds.length === 0) return { count: 0, skipped: 0, skus: [], skips };
-    const reasons = await tx.$queryRaw<Array<{ id: string; has_issuance: boolean; has_recipe: boolean; is_component: boolean }>>`
+    const reasons = await tx.$queryRaw<Array<{ id: string } & TrashReasons>>`
         SELECT id,
             EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id) AS has_issuance,
+            (EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
+                OR EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)) AS has_stock,
             EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id) AS has_recipe,
             EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id) AS is_component
         FROM items
@@ -178,11 +186,12 @@ export async function cleanItemTrashIn(tx: Prisma.TransactionClient, type: ItemT
     const ids: string[] = [];
     for (const row of reasons) {
         if (row.has_issuance) skips.issuance += 1;
+        else if (row.has_stock) skips.stock += 1;
         else if (row.has_recipe) skips.recipe += 1;
         else if (row.is_component) skips.component += 1;
         else ids.push(row.id);
     }
-    const skipped = skips.issuance + skips.recipe + skips.component;
+    const skipped = skips.issuance + skips.stock + skips.recipe + skips.component;
     if (ids.length === 0) return { count: 0, skipped, skus: [], skips };
     const rows = await tx.$queryRaw<Array<{ sku: string }>>`
         DELETE FROM items WHERE id = ANY(${ids}::text[]) RETURNING sku`;

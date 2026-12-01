@@ -3227,6 +3227,751 @@
           }
         },
         {
+          "name": "Item Stock",
+          "description": "Item stock S7a (docs/modules/warehouse/item-stock/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. Own tables and ledger, no link to the old stock. Reject (S7b) and import Saldo Awal (S7d) are not built yet.",
+          "item": [
+            {
+              "name": "List Item Stock FG (Daftar)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg?period_month=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "GOR",
+                      "description": "SKU or name, at most 100 characters.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "period_month",
+                      "value": "2026-11",
+                      "description": "YYYY-MM. Default: the current Asia/Jakarta month."
+                    },
+                    {
+                      "key": "location_slug",
+                      "value": "gudang-jakarta-pusat",
+                      "description": "Keeps only items with a balance above 0 at this Warehouse (AC63).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "stock_condition",
+                      "value": "GOOD",
+                      "description": "GOOD, HOLD, or REJECT. Keeps only items with a balance above 0 in this condition (AC63).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "sku",
+                      "description": "sku, name, or total_qty."
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Daftar: live FG items with the balances of one month, per Warehouse and condition. Needs warehouse:item-stock:fg:read. A trashed item never shows. Rate limited (429)."
+              }
+            },
+            {
+              "name": "Summary Item Stock FG (Ringkasan)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary?period_month=2026-10&period_month_to=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "summary"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "GOR",
+                      "description": "SKU or name, at most 100 characters.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "period_month",
+                      "value": "2026-10",
+                      "description": "First month of the range, YYYY-MM."
+                    },
+                    {
+                      "key": "period_month_to",
+                      "value": "2026-11",
+                      "description": "Last month of the range. At most 12 months from period_month."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "sku"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Ringkasan: one row per item with Fisik, Tersedia, Good, Hold, and Reject per month of a range. Needs warehouse:item-stock:fg:read. Rate limited (429)."
+              }
+            },
+            {
+              "name": "Locations Item Stock FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/locations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "locations"
+                  ]
+                },
+                "description": "Lookup of the live STANDARD Warehouses (no QC, no \"Dalam Perjalanan\", no Trash). Needs warehouse:item-stock:fg:read. More than 500 Warehouses answers 400 STOCK_LOCATIONS_TOO_MANY."
+              }
+            },
+            {
+              "name": "Adjust Item Stock FG",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"period_month\": \"2026-11\",\n  \"mode\": \"IN\",\n  \"qty\": 5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/adjust",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "adjust"
+                  ]
+                },
+                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:fg:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty is a whole number. period_month is the current month or one of the 6 before. 400 STOCK_INSUFFICIENT when a month would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429)."
+              }
+            },
+            {
+              "name": "Report CSV Item Stock FG (Daftar)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "CSV of Daftar (UTF-8 BOM, CRLF, formula-safe cells). Needs warehouse:item-stock:fg:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "Report Print Item Stock FG (Daftar)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Table JSON of Daftar for the print window. Needs warehouse:item-stock:fg:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "Report CSV Item Stock FG (Ringkasan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "summary",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "CSV of Ringkasan. Needs warehouse:item-stock:fg:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "Report Print Item Stock FG (Ringkasan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "summary",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Table JSON of Ringkasan for the print window. Needs warehouse:item-stock:fg:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "List Item Stock RM (Daftar)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm?period_month=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "GOR",
+                      "description": "SKU or name, at most 100 characters.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "period_month",
+                      "value": "2026-11",
+                      "description": "YYYY-MM. Default: the current Asia/Jakarta month."
+                    },
+                    {
+                      "key": "location_slug",
+                      "value": "gudang-jakarta-pusat",
+                      "description": "Keeps only items with a balance above 0 at this Warehouse (AC63).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "stock_condition",
+                      "value": "GOOD",
+                      "description": "GOOD, HOLD, or REJECT. Keeps only items with a balance above 0 in this condition (AC63).",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "sku",
+                      "description": "sku, name, or total_qty."
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Daftar: live RM items with the balances of one month, per Warehouse and condition. Needs warehouse:item-stock:rm:read. A trashed item never shows. Rate limited (429)."
+              }
+            },
+            {
+              "name": "Summary Item Stock RM (Ringkasan)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary?period_month=2026-10&period_month_to=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "summary"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "GOR",
+                      "description": "SKU or name, at most 100 characters.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "period_month",
+                      "value": "2026-10",
+                      "description": "First month of the range, YYYY-MM."
+                    },
+                    {
+                      "key": "period_month_to",
+                      "value": "2026-11",
+                      "description": "Last month of the range. At most 12 months from period_month."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "sku"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Ringkasan: one row per item with Fisik, Tersedia, Good, Hold, and Reject per month of a range. Needs warehouse:item-stock:rm:read. Rate limited (429)."
+              }
+            },
+            {
+              "name": "Locations Item Stock RM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/locations",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "locations"
+                  ]
+                },
+                "description": "Lookup of the live STANDARD Warehouses (no QC, no \"Dalam Perjalanan\", no Trash). Needs warehouse:item-stock:rm:read. More than 500 Warehouses answers 400 STOCK_LOCATIONS_TOO_MANY."
+              }
+            },
+            {
+              "name": "Adjust Item Stock RM",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"period_month\": \"2026-11\",\n  \"mode\": \"IN\",\n  \"qty\": 2.5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/adjust",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "adjust"
+                  ]
+                },
+                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:rm:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty has at most 2 decimals. period_month is the current month or one of the 6 before. 400 STOCK_INSUFFICIENT when a month would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429)."
+              }
+            },
+            {
+              "name": "Report CSV Item Stock RM (Daftar)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "CSV of Daftar (UTF-8 BOM, CRLF, formula-safe cells). Needs warehouse:item-stock:rm:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "Report Print Item Stock RM (Daftar)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Table JSON of Daftar for the print window. Needs warehouse:item-stock:rm:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "Report CSV Item Stock RM (Ringkasan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "summary",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "CSV of Ringkasan. Needs warehouse:item-stock:rm:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "Report Print Item Stock RM (Ringkasan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "summary",
+                    "report",
+                    "print"
+                  ]
+                },
+                "description": "Table JSON of Ringkasan for the print window. Needs warehouse:item-stock:rm:read. Strict body: `query` (the filters and the sort, no page or take) and optional `columns`. No selected_ids and no scope: the report always covers every row of the view. Needs the read key of the type. More than 50,000 rows answers 400. Rate limited (429). A body above 16 MiB answers 413."
+              }
+            },
+            {
+              "name": "Item Stock of one Warehouse (tab Stok)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/item-stock?item_type=FG&period_month=2026-11&include_zero=false&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "gudang-jakarta-pusat",
+                    "item-stock"
+                  ],
+                  "query": [
+                    {
+                      "key": "item_type",
+                      "value": "FG",
+                      "description": "FG or RM. Both types when omitted."
+                    },
+                    {
+                      "key": "search",
+                      "value": "GOR",
+                      "description": "SKU or name, at most 100 characters.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "period_month",
+                      "value": "2026-11",
+                      "description": "YYYY-MM. Default: the current Asia/Jakarta month."
+                    },
+                    {
+                      "key": "include_zero",
+                      "value": "false"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "sku",
+                      "description": "sku, name, good_qty, hold_qty, reject_qty, total_qty, or updated_at."
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Detail Gudang tab Stok: items of both types in one Warehouse for one month. Needs warehouse:stock:read and read access to the Warehouse. Out of scope, in Trash, or the system Warehouse answers 404. Rate limited (429)."
+              }
+            }
+          ]
+        },
+        {
           "name": "Update Warehouse",
           "request": {
             "method": "PUT",
@@ -3506,7 +4251,8 @@
                 "warehouse",
                 "clean"
               ]
-            }
+            },
+            "description": "Deletes the Warehouses in Trash for good. A Warehouse with item stock history (any balance row or movement) stays in Trash. The answer is { deleted, skipped }: skipped is the number kept. A batch with only protected Warehouses answers 200 with deleted 0. Nothing in Trash answers 400. A delete that reaches the foreign key answers 409 WAREHOUSE_HAS_ITEM_STOCK. Needs warehouse:read and warehouse:delete."
           },
           "response": []
         },

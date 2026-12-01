@@ -155,6 +155,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: PERMISSIONS.warehouse.opnameRead,
             badgeSearch: { view: "my_tasks" },
           },
+          {
+            title: "Stok FG Item",
+            url: "/warehouse/item-stock/fg",
+            icon: Boxes,
+            perm: PERMISSIONS.warehouse.itemStockFgRead,
+          },
+          {
+            title: "Stok RM Item",
+            url: "/warehouse/item-stock/rm",
+            icon: Layers,
+            perm: PERMISSIONS.warehouse.itemStockRmRead,
+          },
         ],
       },
       {
@@ -696,9 +708,10 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
-  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer and /stock-opname children.
+  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer, /stock-opname, and /item-stock children.
   "transfer",
   "stock-opname",
+  "item-stock",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

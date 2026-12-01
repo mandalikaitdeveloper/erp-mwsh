@@ -13,10 +13,12 @@ const cutoffOf = (now: Date, days: number): Date => new Date(now.getTime() - day
 
 type Tx = Prisma.TransactionClient;
 
-// BR13, BR26, D11: an item with issuance, a recipe, or a use as component is never a retention candidate.
-// The three checks are in one fragment, so the candidate read and the re-check read the same rule.
+// BR13, BR19, BR26, D11: an item with issuance, item stock history, a recipe, or a use as component is never a
+// retention candidate. The checks are in one fragment, so the candidate read and the re-check read the same rule.
 const UNREFERENCED = Prisma.sql`
           AND NOT EXISTS (SELECT 1 FROM item_issuances WHERE item_issuances.item_id = items.id)
+          AND NOT EXISTS (SELECT 1 FROM item_stock_balances WHERE item_stock_balances.item_id = items.id)
+          AND NOT EXISTS (SELECT 1 FROM item_stock_movements WHERE item_stock_movements.item_id = items.id)
           AND NOT EXISTS (SELECT 1 FROM production_recipes WHERE production_recipes.item_id = items.id)
           AND NOT EXISTS (SELECT 1 FROM production_recipe_lines WHERE production_recipe_lines.component_item_id = items.id)`;
 

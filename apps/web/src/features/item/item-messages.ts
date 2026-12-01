@@ -30,23 +30,18 @@ const upperFirst = (text: string): string => text.charAt(0).toUpperCase() + text
 export function cleanTrashDescription(count: string, noun: string, hasFilters: boolean): string {
   const filterClause = hasFilters ? ", termasuk yang tidak tampil karena filter" : "";
   return `Kosongkan Sampah? ${count} ${noun} di Sampah dihapus permanen${filterClause}.`
-    + ` ${upperFirst(noun)} yang punya data issuance tetap di Sampah.`
+    + ` ${upperFirst(noun)} yang punya data issuance atau riwayat stok tetap di Sampah.`
     + " Item yang punya resep atau dipakai di resep tetap di Sampah. SKU-nya bisa dipakai lagi.";
-}
-
-/**
- * The toast of a finished Clean Trash (AC20, AC42). `skipped` is optional on the wire (plan N4), so a missing value counts as 0.
- * `reason` names why the server kept the skipped items. The second sentence shows only when items were kept.
- */
-export function cleanTrashResultMessage(result: { count: number; skipped?: number }, noun: string, reason: string): string {
-  const deleted = `${result.count} ${noun} dihapus permanen`;
-  const skipped = result.skipped ?? 0;
-  return skipped > 0 ? `${deleted}. ${skipped} ${noun} tetap di Sampah karena ${reason}.` : deleted;
 }
 
 /** Shown when Hapus Permanen answers 409 ITEM_HAS_ISSUANCE (BR13, AC19). */
 export function itemHasIssuanceMessage(noun: string, sku: string): string {
   return `${upperFirst(noun)} ${sku} punya data issuance, jadi tidak bisa dihapus permanen.`;
+}
+
+/** Shown when Hapus Permanen answers 409 ITEM_HAS_STOCK: the item has stock history (BR19, AC21). */
+export function itemHasStockMessage(noun: string, sku: string): string {
+  return `${upperFirst(noun)} ${sku} punya riwayat stok, jadi tidak bisa dihapus permanen.`;
 }
 
 /**
@@ -124,6 +119,7 @@ export function itemInRecipeDetails(error: unknown): { recipes: string[]; total:
 export function permanentDeleteRefusalText(error: unknown, sku: string, noun: string, subject: string): string | undefined {
   const code = apiErrorCode(error);
   if (code === "ITEM_HAS_ISSUANCE") return itemHasIssuanceMessage(noun, sku);
+  if (code === "ITEM_HAS_STOCK") return itemHasStockMessage(noun, sku);
   if (code === "ITEM_HAS_RECIPE") return itemHasRecipeMessage(sku);
   const inRecipe = itemInRecipeDetails(error);
   return inRecipe === undefined ? undefined : itemInRecipeMessage(subject, sku, inRecipe.recipes, inRecipe.total);

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 
-export interface ItemPanelGuardOptions {
+export interface PanelGuardOptions {
   /** True when the panel holds changes that a close or a navigation would drop. */
   dirty: boolean;
   /** Closes the panel. It runs at once when nothing changed, or after "Buang". */
@@ -9,10 +9,10 @@ export interface ItemPanelGuardOptions {
 }
 
 /**
- * The unsaved-changes guard of one item side panel (DS-O05). It covers the close ("Batal", Esc, outside
+ * The unsaved-changes guard of one side panel (DS-O05). It covers the close ("Batal", Esc, outside
  * click) and in-app navigation or a tab close. Mount it inside the panel so the router blocker ends with it.
  */
-export function useItemPanelGuard({ dirty, onClose }: ItemPanelGuardOptions) {
+export function usePanelGuard({ dirty, onClose }: PanelGuardOptions) {
   const [askDiscard, setAskDiscard] = useState(false);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
@@ -61,4 +61,4 @@ export function useItemPanelGuard({ dirty, onClose }: ItemPanelGuardOptions) {
   };
 }
 
-export type ItemPanelGuard = ReturnType<typeof useItemPanelGuard>;
+export type PanelGuard = ReturnType<typeof usePanelGuard>;

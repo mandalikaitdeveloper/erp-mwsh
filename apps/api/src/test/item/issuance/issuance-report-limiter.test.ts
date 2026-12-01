@@ -35,9 +35,11 @@ describe("report limiter per IP", () => {
         expect(reportRoutes).toHaveLength(8);
         for (const line of reportRoutes) expect(line).toContain("limitReports");
         const shared = await Bun.file(new URL("../../../modules/application/item/issuance/issuance-report.shared.ts", import.meta.url)).text();
+        // The two budgets live in the shared factory (middleware/report-rate-limit.ts); the issuance module only names its namespace.
+        const factory = await Bun.file(new URL("../../../middleware/report-rate-limit.ts", import.meta.url)).text();
         expect(source).toContain("limitReports");
-        expect(shared).toMatch(/limitReportsPerIp\s*=\s*rateLimiter\(\{[^}]*identify:\s*clientIpIdentity/);
-        expect(shared).toMatch(/limitReportsPerAccount\s*=\s*rateLimiter\(/);
-        expect(shared).toMatch(/limitReports[^=]*=[^;]*limitReportsPerAccount[^;]*limitReportsPerIp/);
+        expect(shared).toMatch(/limitReports\s*=\s*limitTableReports\("item-issuance-report"\)/);
+        expect(factory).toMatch(/limitPerIp\s*=\s*rateLimiter\(\{[\s\S]*?identify:\s*clientIpIdentity/);
+        expect(factory).toMatch(/limitPerAccount\(c,\s*async \(\) => \{\s*await limitPerIp\(c, next\)/);
     });
 });

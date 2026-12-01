@@ -10,6 +10,8 @@ interface Props {
     isPending: boolean;
     /** Disables the Print PDF button alone, for example until the table reports its visible columns. */
     printDisabled?: boolean;
+    /** Disables both buttons, for example when no visible column can be reported. */
+    disabled?: boolean;
     /** False hides the CSV button, for example without its permission key. */
     canCsv?: boolean;
     /** False hides the Print PDF button. */
@@ -23,7 +25,7 @@ interface Props {
  * Without selected rows they report all filtered rows. With selected rows they read "CSV (n)" and report the selection.
  */
 export function ReportButtons({
-    selectedCount, isPending, printDisabled = false, canCsv = true, canPrint = true, onCsv, onPrint,
+    selectedCount, isPending, disabled = false, printDisabled = false, canCsv = true, canPrint = true, onCsv, onPrint,
 }: Props) {
     const scope: ReportScope = selectedCount > 0 ? "SELECTED" : "ALL";
     const count = formatNumber(selectedCount);
@@ -36,13 +38,13 @@ export function ReportButtons({
     return (
         <>
             {canCsv && (
-                <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={() => onCsv(scope)}>
+                <Button type="button" variant="outline" size="sm" disabled={isPending || disabled} onClick={() => onCsv(scope)}>
                     <Download aria-hidden="true" /> {csvLabel}{" "}
                     <span className="sr-only">{suffix}</span>
                 </Button>
             )}
             {canPrint && (
-                <Button type="button" variant="outline" size="sm" disabled={isPending || printDisabled} onClick={() => onPrint(scope)}>
+                <Button type="button" variant="outline" size="sm" disabled={isPending || disabled || printDisabled} onClick={() => onPrint(scope)}>
                     <Printer aria-hidden="true" /> {printLabel}{" "}
                     <span className="sr-only">{suffix}</span>
                 </Button>

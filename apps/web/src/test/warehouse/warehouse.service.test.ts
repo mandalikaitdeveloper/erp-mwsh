@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { ResponseCleanWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 vi.mock("@/lib/api", () => ({
     apiFetch: vi.fn(),
@@ -115,5 +116,15 @@ describe("warehouseService trash lifecycle (against route SOURCE — mirrors RM)
         await warehouseService.clean();
 
         expect(apiFetchMock).toHaveBeenCalledWith("/warehouse/clean", { method: "DELETE" });
+    });
+
+    it("returns the clean answer typed as ResponseCleanWarehouseDTO with the skipped count (BR48, AC78)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ deleted: 1, skipped: 1 } as never);
+
+        expectTypeOf(warehouseService.clean).returns.toEqualTypeOf<Promise<ResponseCleanWarehouseDTO>>();
+        const answer = await warehouseService.clean();
+
+        expect(answer).toEqual({ deleted: 1, skipped: 1 });
+        expect(apiFetchMock.mock.calls).toEqual([["/warehouse/clean", { method: "DELETE" }]]);
     });
 });

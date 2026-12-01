@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
+import type { QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
 import {
     WAREHOUSE_DETAIL_TAB_LABELS,
@@ -13,7 +13,7 @@ import {
     visibleWarehouseDetailTabs,
     type WarehouseDetailTab,
 } from "../warehouse-detail-tabs";
-import { WarehouseStockSection } from "../stock/components/stock-section";
+import { WarehouseItemStockTabSection } from "../item-stock/tab/components/tab-section";
 import { StockOpnameToleranceDialog } from "../stock-opname/components/tolerance-dialog";
 import { WarehouseTransferSection } from "../transfer/components/warehouse-transfer-section";
 import { WarehouseOpnameSection } from "../stock-opname/components/warehouse-opname-section";
@@ -25,8 +25,8 @@ import { WarehouseInfoSection } from "./warehouse-info-section";
 interface Props {
     slug: string;
     /** Stok section list state, from the URL search of the route (FD04). */
-    query: QueryWarehouseStockDTO;
-    navigate: (next: QueryWarehouseStockDTO, replace?: boolean) => void;
+    query: QueryItemStockTabDTO;
+    navigate: (next: QueryItemStockTabDTO, replace?: boolean) => void;
     /** Active tab from the URL; a missing or hidden tab falls back to the first visible tab. */
     tab?: WarehouseDetailTab;
     onTabChange: (tab: WarehouseDetailTab) => void;
@@ -83,7 +83,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock, tab, onT
 
                 {tabs.includes("stock") && (
                     <TabsContent value="stock">
-                        <WarehouseStockSection slug={slug} warehouseTypes={warehouse.type} query={query} navigate={navigateStock} />
+                        <WarehouseItemStockTabSection slug={slug} query={query} navigate={navigateStock} />
                     </TabsContent>
                 )}
                 {tabs.includes("transfer") && (

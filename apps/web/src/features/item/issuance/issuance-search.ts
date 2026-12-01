@@ -7,6 +7,7 @@ import {
   QueryItemIssuanceSchema,
   type QueryItemIssuanceEntryDTO,
 } from "@erp/shared/item/issuance/issuance.schema";
+import { parseSearchFieldByField } from "@/lib/search-params";
 
 // The `validateSearch` functions of the item issuance routes. The router passes URL values as parsed JSON, so a
 // number-like text (`123`) arrives as a number. Each field falls back to its default when its value is invalid
@@ -19,31 +20,6 @@ function unsetKeys(schema: z.ZodObject) {
 }
 
 const TEXT_KEYS = ["search", "channel_code"] as const;
-
-function withTextValues(raw: Record<string, unknown>): Record<string, unknown> {
-  const next = { ...raw };
-  for (const key of TEXT_KEYS) {
-    if (typeof next[key] === "number") next[key] = String(next[key]);
-  }
-  return next;
-}
-
-// A field that fails is removed, and the schema (or the default) then applies to that field.
-function parseFieldByField<Schema extends z.ZodObject>(schema: Schema, raw: Record<string, unknown>, defaults: Record<string, unknown> = {}): z.output<Schema> {
-  const known = Object.keys(schema.shape);
-  let candidate = Object.fromEntries(Object.entries(withTextValues(raw)).filter(([key]) => known.includes(key)));
-  for (;;) {
-    const parsed = schema.safeParse({ ...defaults, ...candidate });
-    if (parsed.success) return parsed.data;
-    const invalid = parsed.error.issues.flatMap((issue) => {
-      const key = issue.path[0];
-      return typeof key === "string" && key in candidate ? [key] : [];
-    });
-    // A failure on a key that the candidate does not hold would loop for ever: the defaults must parse.
-    if (invalid.length === 0) return schema.parse(defaults);
-    candidate = Object.fromEntries(Object.entries(candidate).filter(([key]) => !invalid.includes(key)));
-  }
-}
 
 /**
  * The Catat side panel keys (ui.md → Catat side panel). The rekap already uses `year` and `month` for its period,
@@ -75,7 +51,7 @@ export function validateCatatPanelSearch(raw: Record<string, unknown>): CatatPan
 export function validateIssuanceListSearch(raw: Record<string, unknown>) {
   return {
     ...unsetKeys(QueryItemIssuanceSchema),
-    ...parseFieldByField(QueryItemIssuanceSchema, raw),
+    ...parseSearchFieldByField(QueryItemIssuanceSchema, raw, { textKeys: TEXT_KEYS }),
     ...validateCatatPanelSearch(raw),
   } as z.output<typeof QueryItemIssuanceSchema> & CatatPanelSearch;
 }
@@ -85,7 +61,7 @@ export function validateIssuanceRekapSearch(raw: Record<string, unknown>) {
   const { year, month } = latestClosedPeriod();
   return {
     ...unsetKeys(QueryItemIssuanceRekapSchema),
-    ...parseFieldByField(QueryItemIssuanceRekapSchema, raw, { year, month }),
+    ...parseSearchFieldByField(QueryItemIssuanceRekapSchema, raw, { textKeys: TEXT_KEYS, defaults: { year, month } }),
     ...validateCatatPanelSearch(raw),
   } as z.output<typeof QueryItemIssuanceRekapSchema> & CatatPanelSearch;
 }

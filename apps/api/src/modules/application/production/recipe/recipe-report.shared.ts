@@ -1,14 +1,13 @@
 import { Prisma } from "@prisma/client";
-import type { MiddlewareHandler } from "hono";
 import type {
     RequestProductionRecipeReportDTO,
     ResponseProductionRecipeReportDTO,
 } from "@erp/shared/production/recipe/recipe.schema";
 import { PRODUCTION_RECIPE_REPORT_COLUMN_KEYS } from "@erp/shared/production/recipe/recipe.schema";
 import type { ReportCellDTO } from "@erp/shared/report/report.schema";
-import { assertReportSize, assertSelectedMembership, clientIpIdentity } from "../../../../lib/table-report.js";
+import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import { chunk } from "../../../../lib/utils/chunk.js";
-import { rateLimiter } from "../../../../middleware/rate.limit.js";
+import { limitTableReports } from "../../../../middleware/report-rate-limit.js";
 import { listConditions } from "./recipe-read.shared.js";
 
 // The table report of the recipe (docs/modules/production/recipe/README.md BR15, BR13; flow.md → Reads).
@@ -154,8 +153,4 @@ export const describeRecipeReport = (purpose: "csv" | "print", request: RecipeRe
     `${purpose === "csv" ? "Unduh CSV" : "Cetak"} resep (${request.scope}, ${request.columns?.length ?? PRODUCTION_RECIPE_REPORT_COLUMN_KEYS.length} kolom)`;
 
 // S15: the report takes 30 requests per minute per account and per client IP (namespace production-recipe-report).
-const limitReportsPerAccount = rateLimiter({ namespace: "production-recipe-report", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
-const limitReportsPerIp = rateLimiter({ namespace: "production-recipe-report-ip", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false, identify: clientIpIdentity });
-export const limitReports: MiddlewareHandler = async (c, next) => {
-    await limitReportsPerAccount(c, async () => { await limitReportsPerIp(c, next); });
-};
+export const limitReports = limitTableReports("production-recipe-report");
