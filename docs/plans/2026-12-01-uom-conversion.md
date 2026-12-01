@@ -241,3 +241,4 @@ Notes:
 | launch | fe fix F branch r2 (R2-2-F1..F4, R2-3-F1, R2-4-F1..F3) | codex:gpt-6.1-terra (Codex TUI, GPT-6.1 Terra high confirmed) | 35141f0d9 | `worker-start --terminal` ctx_0bb5f33ae82f | 0 | `/tmp/uom-conversion/specs/fe-fix-f.md` |
 | task | fe fix F branch r2 | codex:gpt-6.1-terra (Codex TUI) | 35141f0d9 → 4e5bff810 | web gate (4974); `test:ui` (444); verify-greps; parity --strict | 0 | R2-2-F1 Alert with AlertDescription and destructive variant (tested), R2-2-F2..F4, R2-3-F1, R2-4-F1..F3; orchestrator rerun 441 UI pass; merged into feature at 2913d79c6 |
 | launch | review-CODE branch r3 (delta f4a7c4b28..2913d79c6) | agy gemini-4-neon-high | 2913d79c6 | `worker-start` | 0 | `/tmp/uom-conversion/specs/code-branch-r3.md` |
+| review-CODE branch | r3 | agy gemini-4-neon-high | 2913d79c6 | delta review | APPROVED, open h/m 0 | [r3](../reviews/2026-12-01-uom-conversion-code-branch-r3.md) |
