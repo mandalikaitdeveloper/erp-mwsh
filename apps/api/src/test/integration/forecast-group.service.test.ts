@@ -116,6 +116,16 @@ describe("section order by issuance of the latest closed month (BR8, AC11, AC12)
         expect([...names(first.items), ...names(second.items)]).toEqual([`${P} tie a`, `${P} tie b`, `${P} tie c`]);
         expect(first.total).toBe(3);
     });
+
+    test("breaks equal totals by name key in byte order, so Z before an accented É (BR8, byte order)", async () => {
+        await cleanupForecastGroupFixtures();
+        const [accented, plain] = await Promise.all([createGroup(`${P} bytes ÉCLAIR`), createGroup(`${P} bytes ZETA`)]);
+        await createFgs([{ code: `${P}-bytes-1`, groupId: accented.id }, { code: `${P}-bytes-2`, groupId: plain.id }]);
+
+        const result = await forecastGroupService.page(query(`${P} bytes`), NOW);
+
+        expect(names(result.items)).toEqual([`${P} bytes ZETA`, `${P} bytes ÉCLAIR`]);
+    });
 });
 
 describe("members and counts (BR6, BR9)", () => {

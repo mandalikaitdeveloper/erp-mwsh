@@ -436,7 +436,7 @@ Response tidak berisi angka issuance, persentase forecast, peringatan, versi, `d
 ### Urutan
 
 1. Bagian GROUP diurut menurut total issuance FG anggota di bulan tutup terakhir (bulan sebelum bulan berjalan, zona Asia/Jakarta), semua kanal, terbesar dulu.
-2. Total yang sama, termasuk grup tanpa issuance, diurut nama grup A–Z, lalu `id`.
+2. Total yang sama, termasuk grup tanpa issuance, diurut nama grup dalam urutan byte (collation C), lalu `id`.
 3. `UNGROUPED` selalu terakhir. Urutan stabil antar halaman. ERP tidak mengirim angka issuance; hanya urutannya.
 
 ### Pencarian

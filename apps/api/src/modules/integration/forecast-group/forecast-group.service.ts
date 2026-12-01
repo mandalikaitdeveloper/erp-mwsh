@@ -96,6 +96,7 @@ export const page = async (
         if (skip >= total) return { total, items: [] as ResponseIntegrationForecastGroupSectionDTO[] };
 
         // Issuance sums come from one grouped aggregate. They only order the sections and never leave the query (BR8, AB5).
+        // Equal totals sort by name key in byte order (COLLATE "C"), the same as the member codes (see roleOrder).
         const keys = await tx.$queryRaw<SectionKeyRow[]>`
             SELECT s.id, s.name FROM (
                 SELECT g.id::text AS id, g.name AS name, 0 AS section_rank, g.name_key AS name_key,
@@ -114,7 +115,7 @@ export const page = async (
                 UNION ALL
                 SELECT NULL::text, NULL::text, 1, ''::text, 0::bigint WHERE ${ungroupedExists(pattern)}
             ) s
-            ORDER BY s.section_rank ASC, s.issued DESC, s.name_key ASC, s.id ASC
+            ORDER BY s.section_rank ASC, s.issued DESC, s.name_key COLLATE "C" ASC, s.id ASC
             LIMIT ${take} OFFSET ${skip}`;
 
         const groupIds = keys.flatMap((key) => (key.id === null ? [] : [key.id]));

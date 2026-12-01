@@ -986,7 +986,7 @@
       "get": {
         "operationId": "listForecastGroups",
         "summary": "Halaman grup forecast dengan anggota",
-        "description": "Halaman grup forecast ERP dengan FG anggotanya, termasuk grup dari proyeksi Prodev yang masih terbuka. Bagian diurut menurut total issuance FG anggota di bulan tutup terakhir (zona Asia/Jakarta), terbesar dulu, lalu nama grup A–Z; UNGROUPED selalu terakhir. ERP tidak mengirim angka issuance. Endpoint ini butuh scope integration:forecast-group:read; scope integration:catalog:read tidak cukup.",
+        "description": "Halaman grup forecast ERP dengan FG anggotanya, termasuk grup dari proyeksi Prodev yang masih terbuka. Bagian diurut menurut total issuance FG anggota di bulan tutup terakhir (zona Asia/Jakarta), terbesar dulu, lalu nama grup, urutan byte (collation C); UNGROUPED selalu terakhir. ERP tidak mengirim angka issuance. Endpoint ini butuh scope integration:forecast-group:read; scope integration:catalog:read tidak cukup.",
         "tags": [
           "forecast-group"
         ],
