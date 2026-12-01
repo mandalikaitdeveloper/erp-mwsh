@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { InputForm } from "@/components/ui/form/input";
@@ -66,7 +66,7 @@ function UnitConversionSheetInner({ open, id, onOpenChange }: UnitConversionShee
     };
     return <><Sheet open={open} onOpenChange={(next) => { if (!next) guard.requestClose(); }}><SheetContent className="sm:max-w-xl">
         <SheetHeader><SheetTitle>{id === null ? "Tambah Konversi Satuan" : `${readOnly ? "Lihat" : "Ubah"} Konversi ${detail.data?.name ?? ""}`}</SheetTitle><SheetDescription>Atur satuan dan tingkat konversi.</SheetDescription></SheetHeader>
-        {id !== null && detail.isLoading ? <div role="status" aria-label="Memuat konversi" className="space-y-3 px-4"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div> : id !== null && detail.isError ? <Alert>Konversi tidak dapat dimuat. <Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba lagi</Button></Alert> : <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4 px-4">
+        {id !== null && detail.isLoading ? <div role="status" aria-label="Memuat konversi" className="space-y-3 px-4"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div> : id !== null && detail.isError ? <div className="px-4"><Alert variant="destructive"><AlertDescription>Konversi tidak dapat dimuat. <Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba lagi</Button></AlertDescription></Alert></div> : <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4 px-4">
             {id !== null && detail.data && <p>Dipakai {detail.data.item_count} item</p>}
             <InputForm control={form.control} name="name" label="Nama" disabled={readOnly} />
             <FormField
@@ -87,10 +87,10 @@ function UnitConversionSheetInner({ open, id, onOpenChange }: UnitConversionShee
                 </FormItem>}
             />
             {lookup.isLoading && <p role="status">Memuat satuan...</p>}
-            {lookup.isError && <Alert>Satuan tidak dapat dimuat. <Button type="button" variant="outline" onClick={() => void lookup.refetch()}>Coba lagi</Button></Alert>}
+            {lookup.isError && <Alert variant="destructive"><AlertDescription>Satuan tidak dapat dimuat. <Button type="button" variant="outline" onClick={() => void lookup.refetch()}>Coba lagi</Button></AlertDescription></Alert>}
             <UnitConversionLevelRows form={form} units={units} readOnly={readOnly} />
             {id !== null && detail.data && <UnitConversionCheck key={id} detail={detail.data} dirty={form.formState.isDirty} />}
             <SheetFooter><Button type="button" variant="outline" onClick={guard.requestClose}>{readOnly ? "Tutup" : "Batal"}</Button>{!readOnly && <Button type="submit" variant="success" disabled={create.isPending || update.isPending || lookup.isLoading || lookup.isError}>{id === null ? "Tambah" : "Simpan"}</Button>}</SheetFooter>
         </form></Form>}
-    </SheetContent></Sheet><ConfirmDialog {...guard.discard} title="Buang perubahan?" description="Perubahan yang belum disimpan akan hilang." confirmLabel="Buang" /><ConfirmDialog {...guard.leave} title="Buang perubahan?" description="Perubahan yang belum disimpan akan hilang." confirmLabel="Buang" /></>;
+    </SheetContent></Sheet><ConfirmDialog {...guard.discard} title="Buang perubahan?" description="Perubahan yang belum disimpan akan hilang." confirmLabel="Buang" variant="destructive" /><ConfirmDialog {...guard.leave} title="Buang perubahan?" description="Perubahan yang belum disimpan akan hilang." confirmLabel="Buang" variant="destructive" /></>;
 }

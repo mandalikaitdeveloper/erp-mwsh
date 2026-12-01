@@ -14,7 +14,7 @@ export function ItemUnitConversionSummary({ id }: SummaryProps) {
   const detail = useQuery(itemUnitConversionQueries.detail(id ?? null));
   if (!id) return <span>Tanpa konversi</span>;
   if (detail.isLoading) return <span>Memuat konversi...</span>;
-  if (detail.isError) return <span role="alert">Konversi tidak dapat dimuat.</span>;
+  if (detail.isError) return <span role="alert" className="text-sm text-destructive">Konversi tidak dapat dimuat.</span>;
   if (!detail.data) return null;
   return <div className="space-y-1">
     <p>{detail.data.name}</p>
@@ -43,7 +43,8 @@ export function ItemUnitConversionField() {
   const unit = useWatch({ control, name: "unit" });
   const id = useWatch({ control, name: "unit_conversion_id" });
   const units = useUnitSelector({ search: unit || undefined, take: 100 });
-  const unitId = units.data?.items.find((item) => item.name.trim().toLowerCase() === unit.trim().toLowerCase())?.id ?? null;
+  const normalizedUnit = (unit ?? "").trim().toLowerCase();
+  const unitId = units.data?.items.find((item) => item.name.trim().toLowerCase() === normalizedUnit)?.id ?? null;
   const list = useInfiniteQuery(itemUnitConversionQueries.list(unitId));
   const selected = useQuery(itemUnitConversionQueries.detail(id ?? null));
   const options = list.data?.pages.flatMap((page) => page.items) ?? [];
@@ -56,6 +57,8 @@ export function ItemUnitConversionField() {
         <SelectFilter
           id="unit_conversion_id"
           variant="outline"
+          aria-invalid={Boolean(errors.unit_conversion_id)}
+          className={errors.unit_conversion_id ? "[&_button]:border-destructive" : undefined}
           value={field.value == null ? "none" : String(field.value)}
           onChange={(value) => field.onChange(value === "none" ? null : Number(value))}
           options={[

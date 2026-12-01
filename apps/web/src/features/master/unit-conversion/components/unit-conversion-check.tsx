@@ -49,7 +49,7 @@ export function UnitConversionCheck({ detail, dirty }: UnitConversionCheckProps)
             onChange={(e) => { setQuantity(e.target.value); setQuery(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); check(); } }}
         />
-        {(errors.quantity || serverError("quantity")) && <p role="alert">{errors.quantity || serverError("quantity")}</p>}
+        {(errors.quantity || serverError("quantity")) && <p role="alert" className="text-sm text-destructive">{errors.quantity || serverError("quantity")}</p>}
         <span className="text-sm">Dari</span>
         <UnitSelect
             label="Dari"
@@ -58,7 +58,7 @@ export function UnitConversionCheck({ detail, dirty }: UnitConversionCheckProps)
             units={units}
             disabled={false}
         />
-        {(errors.from_unit_id || serverError("from_unit_id")) && <p role="alert">{errors.from_unit_id || serverError("from_unit_id")}</p>}
+        {(errors.from_unit_id || serverError("from_unit_id")) && <p role="alert" className="text-sm text-destructive">{errors.from_unit_id || serverError("from_unit_id")}</p>}
         <span className="text-sm">Ke</span>
         <UnitSelect
             label="Ke"
@@ -67,10 +67,10 @@ export function UnitConversionCheck({ detail, dirty }: UnitConversionCheckProps)
             units={units}
             disabled={false}
         />
-        {(errors.to_unit_id || serverError("to_unit_id")) && <p role="alert">{errors.to_unit_id || serverError("to_unit_id")}</p>}
+        {(errors.to_unit_id || serverError("to_unit_id")) && <p role="alert" className="text-sm text-destructive">{errors.to_unit_id || serverError("to_unit_id")}</p>}
         <Button type="button" variant="outline" onClick={check} disabled={result.isFetching}>Cek hitung</Button>
         {result.isFetching && <p role="status"><Loader2 aria-hidden="true" className="inline size-4 animate-spin" /> Memuat hasil...</p>}
-        {result.isError && !hasFieldError && <p role="alert">{result.error instanceof ApiClientError ? result.error.message : "Terjadi kesalahan. Coba lagi."}</p>}
+        {result.isError && !hasFieldError && <p role="alert" className="text-sm text-destructive">{result.error instanceof ApiClientError ? result.error.message : "Terjadi kesalahan. Coba lagi."}</p>}
         {query && result.data && <p>Hasil: {formatUnitConversionDecimal(result.data.value)} {result.data.to_unit.name}</p>}
     </section>;
 }
