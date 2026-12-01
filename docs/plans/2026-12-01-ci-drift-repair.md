@@ -1,7 +1,7 @@
 # Plan mini — CI drift repair
 
 - Job: chore · Branch: `chore/ci-drift-repair` (from `staging` 50e9675ed) · Tier: Fast (plan mini)
-- Plan approved: 2026-12-01, Mikael (Plan stop)
+- Plan approved: 2026-12-01, Mikael (Plan stop); T4 added and approved 2026-12-01 ("VPS + saklar balik")
 - Reviewer: codex:gpt-6-luna effort high (another model family; the change touches `.github/workflows/` and `scripts/`)
 - Team mode: team; positions: BE=Mikael (tests and CI); this session acts for BE
 - Executor: claude:haiku (Orca worker); orchestrator: this session
@@ -27,6 +27,7 @@ CI runs again on 2026-12-01 after a long stop. The `staging` head 50e9675ed is r
 | T1 | Accept 23001 or 23503 for a RESTRICT block in the three migration tests (precedent `purchase-tracking.test.ts:16-17`) | the three migration test files | `bun run --cwd apps/api test:migration` on local Postgres 18, and on a Postgres 16 container if one is available (else state it) |
 | T2 | Set `REDIS_DB` in the `backend-integration` job env (an index that differs from any dev index), and reproduce each remaining integration failure with the CI env (`NODE_ENV=test`, `REDIS_DB` as set, `bun run test:serial` full run); fix each at its root cause: s3 mock, member-caps timeout, rm export round trip; cherry-pick b1078dffb for the reject date test | `.github/workflows/sop-gate.yml`, the failing test files (product code only if a root cause is a product bug: then stop and ask) | full `bun run --cwd apps/api test:serial` with the CI env: 0 fail |
 | T3 | Give the evil-merge commit in `check-positions.test.ts` an explicit message (`-m`), so it does not depend on the git version | `scripts/__tests__/check-positions.test.ts` | `bun run test:scripts` |
+| T4 | Run the CI jobs on the self-hosted runner `erp-ci-1` (VPS 43.173.27.51, 2 vCPU, Docker, user gha-runner; label `erp-ci`, set up 2026-12-01): every `runs-on` of `.github/workflows/sop-gate.yml` reads `${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}`, so setting the repo variable `CI_RUNS_ON` to `"ubuntu-24.04"` moves CI back to GitHub-hosted runners without a code change; raise `timeout-minutes` of sop-gate, backend-integration, frontend-ui, backend-migration from 20 to 45 (one 2-vCPU runner, jobs run one after another) | `.github/workflows/sop-gate.yml` | `bun run check:workflow`; the PR's CI runs on `erp-ci-1` (job log names the runner) |
 
 ## Record
 
