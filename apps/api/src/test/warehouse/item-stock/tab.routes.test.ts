@@ -31,13 +31,17 @@ describe("GET /api/app/warehouse/:slug/item-stock (Detail Gudang tab)", () => {
         const ktb = await newItem("FG", `${P}KTB-OTB`, `${P}Ktb Otb`);
         const fo = await newItem("RM", `${P}FO-AAA`, `${P}Fo Aaa`);
         const del = await newItem("FG", `${P}DEL-01`, `${P}Del 01`);
+        const live = await newItem("RM", `${P}FO-LIVE`, `${P}Fo Live`);
         const sbyLines: StockLine[] = [
-            { itemId: ktb, itemType: "FG", period: new Date("2026-11-01T00:00:00.000Z"), delta: 12 },
-            { itemId: fo, itemType: "RM", period: new Date("2026-11-01T00:00:00.000Z"), delta: 2.5 },
-            { itemId: del, itemType: "FG", period: new Date("2026-11-01T00:00:00.000Z"), delta: 3 },
+            { itemId: ktb, itemType: "FG", delta: 12 },
+            { itemId: fo, itemType: "RM", delta: 2.5 },
+            { itemId: del, itemType: "FG", delta: 3 },
         ];
         await postStock(sbyId, sbyLines);
-        await postStock(prdId, [{ itemId: ktb, itemType: "FG", period: new Date("2026-11-01T00:00:00.000Z"), delta: 12 }]);
+        await postStock(prdId, [
+            { itemId: ktb, itemType: "FG", delta: 12 },
+            { itemId: live, itemType: "RM", delta: 15 },
+        ]);
         await trashItem(del);
 
         scoped = await tokenWith([STOCK, `warehouse:read:${SBY}`]);
@@ -99,8 +103,26 @@ describe("GET /api/app/warehouse/:slug/item-stock (Detail Gudang tab)", () => {
     });
 
     describe("the tab body", () => {
+        test("AC7: the tab Stok of grm-prd shows 15 for FO-LIVE, with no month field in the body and none in its rows", async () => {
+            const res = await get(tabPath(PRD, { search: `${P}FO-LIVE` }), all);
+            expect(res.status).toBe(200);
+            const data = (await res.json()).data;
+            const parsed = ResponseItemStockTabSchema.parse(data);
+
+            expect(findRow(parsed.items, `${P}FO-LIVE`)).toMatchObject({ item_type: "RM", good_qty: 15, total_qty: 15 });
+            expect(data).not.toHaveProperty("period_month");
+            expect(data.items[0]).toHaveProperty("item_id");
+        });
+
+        test("AC7: an old link with period_month answers 200 and shows the live balance", async () => {
+            const res = await get(tabPath(PRD, { search: `${P}FO-LIVE`, period_month: "2026-01" }), all);
+            expect(res.status).toBe(200);
+
+            expect(findRow(ResponseItemStockTabSchema.parse((await res.json()).data).items, `${P}FO-LIVE`)).toMatchObject({ total_qty: 15 });
+        });
+
         test("AC36: both item types in one Warehouse with no 422 for an RM item", async () => {
-            const res = await get(tabPath(SBY, { period_month: "2026-11" }), all);
+            const res = await get(tabPath(SBY), all);
             expect(res.status).toBe(200);
             const parsed = ResponseItemStockTabSchema.parse((await res.json()).data);
 
@@ -109,14 +131,14 @@ describe("GET /api/app/warehouse/:slug/item-stock (Detail Gudang tab)", () => {
         });
 
         test("BR40: a trashed item is not in the body", async () => {
-            const res = await get(tabPath(SBY, { period_month: "2026-11", include_zero: "true" }), all);
+            const res = await get(tabPath(SBY, { include_zero: "true" }), all);
             const parsed = ResponseItemStockTabSchema.parse((await res.json()).data);
 
             expect(parsed.items.some((row) => row.sku === `${P}DEL-01`)).toBe(false);
         });
 
         test("item_type narrows the body to one type; an unknown type answers 422", async () => {
-            const rm = await get(tabPath(SBY, { period_month: "2026-11", item_type: "RM" }), all);
+            const rm = await get(tabPath(SBY, { item_type: "RM" }), all);
             const parsed = ResponseItemStockTabSchema.parse((await rm.json()).data);
             expect(parsed.items.map((row) => row.item_type)).toEqual(["RM"]);
 
@@ -126,10 +148,10 @@ describe("GET /api/app/warehouse/:slug/item-stock (Detail Gudang tab)", () => {
         test("include_zero lists an item with no stock in this Warehouse", async () => {
             // The item exists before the first read, so the default read hides a row that could be shown.
             const newItemId = await newItem("FG", `${P}NEW-01`, `${P}New 01`);
-            const hidden = ResponseItemStockTabSchema.parse((await (await get(tabPath(SBY, { period_month: "2026-11" }), all)).json()).data);
+            const hidden = ResponseItemStockTabSchema.parse((await (await get(tabPath(SBY), all)).json()).data);
             expect(hidden.items.some((row) => row.sku === `${P}NEW-01`)).toBe(false);
 
-            const shown = ResponseItemStockTabSchema.parse((await (await get(tabPath(SBY, { period_month: "2026-11", include_zero: "true", search: `${P}NEW-01` }), all)).json()).data);
+            const shown = ResponseItemStockTabSchema.parse((await (await get(tabPath(SBY, { include_zero: "true", search: `${P}NEW-01` }), all)).json()).data);
             expect(findRow(shown.items, `${P}NEW-01`)).toMatchObject({ item_id: newItemId, total_qty: 0 });
         });
     });

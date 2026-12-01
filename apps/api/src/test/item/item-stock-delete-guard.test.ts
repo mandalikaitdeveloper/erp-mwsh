@@ -3,8 +3,6 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import {
     cleanupItemStock,
-    monthDate,
-    monthKey,
     newItem,
     newWarehouse,
     postStock,
@@ -41,7 +39,7 @@ const permanent = (id: string) => app.request(`/api/app/item/rm/${id}/permanent`
 async function trashedWithStock(sku: string): Promise<string> {
     const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: WAREHOUSE }, select: { id: true } });
     const item = await newItem("RM", sku, `IDG ${sku}`);
-    await postStock(warehouse.id, [{ itemId: item, itemType: "RM", period: monthDate(monthKey(0)), delta: 1 }]);
+    await postStock(warehouse.id, [{ itemId: item, itemType: "RM", delta: 1 }]);
     await trashItem(item);
     return item;
 }

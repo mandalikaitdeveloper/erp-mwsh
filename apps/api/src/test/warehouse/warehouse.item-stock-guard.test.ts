@@ -15,6 +15,7 @@ import { TEST_SUPERADMIN_ID } from "../setup.js";
 const ACTOR = "wh.item-stock-guard@test.local";
 const PREFIX = "grd-";
 const ALL: WarehouseScope = { all: true };
+// The old FG stock keeps its month model (item-stock-live BR14): this month feeds the old stock row of AC82 only.
 const CURRENT = () => monthDate(monthKey(0));
 
 const warehouseService = {
@@ -33,18 +34,18 @@ async function stockRows(warehouseId: string) {
     const balances = await prisma.itemStockBalance.findMany({
         where: { warehouse_id: warehouseId },
         orderBy: { id: "asc" },
-        select: { item_id: true, stock_condition: true, qty: true, period_month: true },
+        select: { item_id: true, stock_condition: true, qty: true },
     });
     const movements = await prisma.itemStockMovement.count({ where: { warehouse_id: warehouseId } });
     return { balances, movements };
 }
 
-// A Warehouse with one item posted in the current month (BR18, BR48 setup). An FG Warehouse takes an FG item.
+// A Warehouse with one item posted once (BR18, BR48 setup). An FG Warehouse takes an FG item.
 async function protectedWarehouse(slug: string, types: ("RAW_MATERIAL" | "FINISH_GOODS")[] = ["RAW_MATERIAL"]) {
     const warehouseId = await newWarehouse({ slug, name: `GRD ${slug}`, types });
     const fg = types.includes("FINISH_GOODS");
     const itemId = await newItem(fg ? "FG" : "RM", `${slug}-item`, `GRD ${slug} item`);
-    await postStock(warehouseId, [{ itemId, itemType: fg ? "FG" : "RM", period: CURRENT(), delta: 5 }]);
+    await postStock(warehouseId, [{ itemId, itemType: fg ? "FG" : "RM", delta: 5 }]);
     return { warehouseId, itemId };
 }
 
@@ -81,7 +82,7 @@ describe("AC78 (BR48): Clean Trash keeps a Warehouse with item stock history", (
         await newWarehouse({ slug: `${PREFIX}lama-a`, name: "GRD lama a", types: ["RAW_MATERIAL"] });
         const b = await protectedWarehouse(`${PREFIX}lama-b`);
         // IN 5 (protectedWarehouse), then OUT 5: the balance is 0, but the history keeps two movements.
-        await postStock(b.warehouseId, [{ itemId: b.itemId, itemType: "RM", period: CURRENT(), delta: -5 }]);
+        await postStock(b.warehouseId, [{ itemId: b.itemId, itemType: "RM", delta: -5 }]);
         const before = await stockRows(b.warehouseId);
         expect(before.movements).toBe(2);
         expect(before.balances.map((row) => Number(row.qty))).toEqual([0]);
@@ -127,7 +128,7 @@ describe("AC80 (BR48): trash and restore of a Warehouse with item stock", () => 
 
         const tab = await app.request(`/api/app/warehouse/${PREFIX}cycle/item-stock`, { headers: auth(superToken) });
         expect(tab.status).toBe(404);
-        await expect(postStock(w.warehouseId, [{ itemId: w.itemId, itemType: "RM", period: CURRENT(), delta: 1 }]))
+        await expect(postStock(w.warehouseId, [{ itemId: w.itemId, itemType: "RM", delta: 1 }]))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_LOCATION_INVALID" });
 
         expect(await warehouseService.restore(`${PREFIX}cycle`, ACTOR)).toEqual({ restored: true });
