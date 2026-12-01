@@ -149,13 +149,14 @@ describe("materialsService.detail", () => {
     const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
     expect(result.affected_fg_count).toBe(2);
     expect(result.allocations).toHaveLength(2);
-    expect(result.total_requirement).toBe(45);
+    // FG A is Model and not actionable, so its Safety FC 8 is the safety line: 8 × 0.125 × 2 = 2 (rm-model-safety BR4).
+    expect(result.total_requirement).toBe(47);
     expect(result.stock).toBe(15);
-    expect(result.stock_gap).toBe(-30);
+    expect(result.stock_gap).toBe(-32);
     expect(result.complete).toBe(true);
     const fgARow = result.allocations.find((row) => row.fg_slug === fgA.slug);
     expect(monthly(fgARow!.monthly[0]!)).toEqual({ month: 10, year: 2026, amount: { available: true, value: 25 } });
-    expect(fgARow!.safety_stock).toEqual({ available: true, value: 0 });
+    expect(fgARow!.safety_stock).toEqual({ available: true, value: 2 });
   });
 
   test("counts duplicate lines of one FG as a single allocation and sums their demand", async () => {
@@ -343,6 +344,100 @@ describe("materialsService.detail", () => {
     const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
     expect(result.total_requirement).toBe(2);
     expect(result.stock_gap).toBe(-2);
+  });
+});
+
+// rm-model-safety (T9) AC5: the common data, horizon 4. FG X: period 11/2026, M1 row LINEAR_REGRESSION and the first
+// month of its run, Base M1 200, Safety FC 70, % sistem 35, % manual 5, Manual Ratio 10, stored Final M1 300, M2 90,
+// M3 95, M4 95, FG opening stock 0. RM R uses 2 per FG X; Stok fisik of RM R 1,000. "Before T6" names the value
+// before commit 8f48a95c6, when a Model M1 row kept S inside M1 and its safety line was 0.
+describe("materialsService.detail Model safety line (rm-model-safety AC5)", () => {
+  const NOV_PERIOD = { start_month: 11, start_year: 2026, horizon: 4 };
+  const LATER_MONTHS = [{ month: 12, year: 2026, value: 90 }, { month: 1, year: 2027, value: 95 }, { month: 2, year: 2027, value: 95 }];
+  let previousFgForecastActive: boolean | undefined;
+
+  beforeEach(async () => {
+    previousFgForecastActive = (await prisma.forecastSetting.findUnique({ where: { id: 1 } }))?.fg_forecast_active;
+    await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_forecast_active: true }, update: { fg_forecast_active: true } });
+  });
+  afterEach(async () => {
+    if (previousFgForecastActive !== undefined) {
+      await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: previousFgForecastActive } });
+    }
+  });
+
+  test("RM R: allocation FG X monthly 440, 180, 190, 190 and safety_stock 160, the same totals, total_requirement 1,160, stock_gap −160 (before T6: 600, 180, 190, 190 and 0; 1,160 and −160)", async () => {
+    const rm = await createRM("AC5");
+    const fg = await createFG("AC5");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 2 }]);
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal(200), final_forecast: new Prisma.Decimal(300),
+        additional_ratio: new Prisma.Decimal(10), model_used: "LINEAR_REGRESSION", is_actionable: true,
+        forecast_for: anchorDate(11, 2026), generated_in: anchorDate(11, 2026),
+      },
+    });
+    for (const later of LATER_MONTHS) await setForecast(fg.id, later.month, later.year, later.value);
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65),
+        safety_stock_quantity: new Prisma.Decimal(70), safety_stock_ratio: new Prisma.Decimal(35), additional_ratio: new Prisma.Decimal(5),
+      },
+    });
+    await setStock(rm.id, "BOM-MS-LOC", 11, 2026, 1000);
+
+    const result = await detail(rm.slug, NOV_PERIOD);
+
+    expect(result.allocations).toHaveLength(1);
+    const allocation = result.allocations[0]!;
+    expect(allocation.fg_slug).toBe(fg.slug);
+    const monthlyTotals = [
+      { month: 11, year: 2026, value: 440, complete: true },
+      { month: 12, year: 2026, value: 180, complete: true },
+      { month: 1, year: 2027, value: 190, complete: true },
+      { month: 2, year: 2027, value: 190, complete: true },
+    ];
+    expect(allocation.monthly).toEqual(monthlyTotals.map(({ month, year, value }) => ({
+      month, year, amount: { available: true as const, value },
+    })));
+    expect(allocation.safety_stock).toEqual({ available: true, value: 160 });
+    expect(result.totals.monthly).toEqual(monthlyTotals);
+    expect(result.totals.safety_stock).toEqual({ value: 160, complete: true });
+    expect(result.stock).toBe(1000);
+    expect(result.total_requirement).toBe(1160);
+    // A negative gap is the "Stok tidak cukup" status of the screen.
+    expect(result.stock_gap).toBe(-160);
+    expect(result.complete).toBe(true);
+  });
+
+  // CODE review be r1 BA2: the BOM product keeps every digit until the floor of each line.
+  test("BA2: a later-month Model M1 with Safety FC 8,000,000,000,000,001 and recipe 0.999999 gives allocation and total safety_stock 7,999,992,000,000,000 (BR4, BR6)", async () => {
+    const rm = await createRM("BA2");
+    const fg = await createFG("BA2");
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal("0.999999"), use_size_calc: false } });
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, base_forecast: new Prisma.Decimal("10"), final_forecast: new Prisma.Decimal("10"),
+        model_used: "LINEAR_REGRESSION", is_actionable: false,
+        forecast_for: anchorDate(11, 2026), generated_in: anchorDate(10, 2026),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: new Prisma.Decimal("0"), z_value_used: new Prisma.Decimal("1.65"),
+        safety_stock_quantity: new Prisma.Decimal("8000000000000001"), safety_stock_ratio: new Prisma.Decimal("35"), additional_ratio: new Prisma.Decimal("0"),
+      },
+    });
+
+    const result = await detail(rm.slug, NOV_PERIOD);
+
+    // 8,000,000,000,000,001 × 0.999999 = 7,999,992,000,000,000.999999; 20 digits round it to …001 before the floor.
+    expect(result.allocations[0]?.safety_stock).toEqual({ available: true, value: 7999992000000000 });
+    expect(result.totals.safety_stock).toEqual({ value: 7999992000000000, complete: true });
+    // Need M1 FLOOR(10 × 0.999999) = 9, M2–M4 0; no RM stock.
+    expect(result.total_requirement).toBe(7999992000000009);
+    expect(result.stock_gap).toBe(-7999992000000009);
   });
 });
 

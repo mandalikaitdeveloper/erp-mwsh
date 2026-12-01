@@ -1,11 +1,19 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { describe, expect, it, vi } from "vitest";
 import { SkuCell, getForecastColumns } from "@/features/forecast/components/columns";
 import { getForecastOthersColumns } from "@/features/forecast/others/components/columns";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+import { simulateTabOrderFocus } from "../keyboard";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 
@@ -394,5 +402,51 @@ describe("archived Forecast controls", () => {
         const options = { readOnly: true, periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() };
         expect(getForecastColumns(options).some((column) => column.id === "actions")).toBe(false);
         expect(getForecastOthersColumns({ ...options, onEditBase: vi.fn(), salesHistoryView: 3 }).some((column) => column.id === "actions")).toBe(false);
+    });
+});
+
+const T3_SENTENCES = [
+    "Model tidak memakai Window Safety Stock.",
+    "% Safety manual tidak mengubah angka ini.",
+    "Nilai disimpan saat run.",
+    "Saat FG Forecast aktif, Forecast RM menghitung bagian safety M1 untuk FG Model biasa, yaitu FG selain FG Others yang tidak dihitung sebagai anggota grup anchor.",
+    "Bagian itu adalah Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0, pada bulan pertama run.",
+    "Tanpa baris Safety Stock FC, bagian ini 0.",
+    "Kebutuhan M1 bahan memakai Final M1 FG dikurangi bagian itu, minimal 0.",
+    "Bagian itu, dibulatkan ke unit FG, menjadi safety FG untuk Safety Stock bahan.",
+    "Angkanya bisa berbeda dari kolom ini.",
+    "Pada bulan lain, Forecast RM memakai angka kolom ini.",
+    "Kasus lain memakai aturan yang sudah ada.",
+    "FG Model tidak mendapat Safety Stock Toko dan Gudang.",
+];
+
+describe("AC13 T3: Safety Stock FC (Model) hint", () => {
+    it("is in the tab order and states the Model rule in full sentences without the old claims", async () => {
+        render(<TestTable fgForecastActive showPercentages={false} />);
+        const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock FC (Model)" });
+        await simulateTabOrderFocus(trigger);
+        const text = (await screen.findByRole("tooltip")).textContent ?? "";
+        for (const sentence of T3_SENTENCES) expect(text).toContain(sentence);
+        expect(text).not.toContain("tidak ditambahkan lagi");
+        expect(text).not.toContain("tidak menambahkannya lagi");
+        await act(async () => { trigger.blur(); });
+    });
+});
+
+const T6_SENTENCES = [
+    "Safety Stock RM = Safety Stock FC × resep BOM untuk FG dengan baris M1 Percentage.",
+    "Saat FG Forecast aktif, FG Model biasa pada bulan pertama run dengan baris Safety Stock FC memakai bagian safety M1, yaitu Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0.",
+    "Pada bulan lain, FG Model biasa memakai Safety Stock FC.",
+    "Kasus lain memakai aturan yang sudah ada.",
+];
+
+describe("AC13 T6: Safety Stock FC (Percentage) hint", () => {
+    it("is in the tab order and names the Model case of an M1 row", async () => {
+        render(<TestTable fgForecastActive showPercentages />);
+        const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock FC (Percentage)" });
+        await simulateTabOrderFocus(trigger);
+        const text = (await screen.findByRole("tooltip")).textContent ?? "";
+        for (const sentence of T6_SENTENCES) expect(text).toContain(sentence);
+        await act(async () => { trigger.blur(); });
     });
 });

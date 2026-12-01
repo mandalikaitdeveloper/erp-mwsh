@@ -249,6 +249,20 @@ describe("WorkOrderDialog", () => {
         expect(quantityInput().value).toBe("86768");
     });
 
+    test("AC12: opens with the stored Work Order quantity 600 even when the recommendation is 160", () => {
+        renderDialog({ work_order_status: "DRAFT", work_order_quantity: 600, recommendation_quantity: 160, net_stock: 840 });
+
+        expect(quantityInput().value).toBe("600");
+        expect(screen.getByText("840")).toBeTruthy();
+    });
+
+    test("AC12: without a stored Work Order it opens with recommendation_quantity 160 and shows Net Stock 840", () => {
+        renderDialog({ work_order_status: null, work_order_quantity: null, recommendation_quantity: 160, net_stock: 840 });
+
+        expect(quantityInput().value).toBe("160");
+        expect(screen.getByText("840")).toBeTruthy();
+    });
+
     test("preserves persisted work-order quantity to its canonical two decimals", () => {
         renderDialog({
             work_order_status: "DRAFT",
