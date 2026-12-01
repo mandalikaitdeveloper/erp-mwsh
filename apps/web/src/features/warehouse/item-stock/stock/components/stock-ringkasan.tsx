@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -55,6 +55,21 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
     });
     const title = type === "fg" ? "Item FG" : "Item RM";
     const thisMonth = monthValueOf(currentPeriodMonth());
+    const toolbar = (columnSettings?: ReactNode) => (
+        <ListReportToolbar
+            entityLabel={title}
+            title={title}
+            total={total}
+            selectedCount={0}
+            columnSettings={columnSettings}
+            reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
+            showTableTools
+            reloadLabel="Muat Ulang Daftar"
+            onClearSelection={() => undefined}
+            isFetching={summary.isFetching}
+            onRefresh={() => void summary.refetch()}
+        />
+    );
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-3">
@@ -94,24 +109,10 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
             )}
             {summary.isLoading ? (
                 <TableSkeleton />
-            ) : (
+            ) : rows.length > 0 ? (
                 <DataTable
                     tableId={`item-stock-${type}-ringkasan`}
-                    renderToolbar={(columnSettings) => (
-                        <ListReportToolbar
-                            entityLabel={title}
-                            title={title}
-                            total={total}
-                            selectedCount={0}
-                            columnSettings={columnSettings}
-                            reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
-                            showTableTools
-                            reloadLabel="Muat Ulang Daftar"
-                            onClearSelection={() => undefined}
-                            isFetching={summary.isFetching}
-                            onRefresh={() => void summary.refetch()}
-                        />
-                    )}
+                    renderToolbar={toolbar}
                     columns={columns}
                     data={rows}
                     page={search.page}
@@ -123,9 +124,12 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
                     onVisibleColumnIdsChange={setVisibleColumnIds}
                     getRowId={(row: ResponseItemStockSummaryItemDTO) => row.item_id}
                 />
-            )}
-            {!summary.isLoading && !summary.isError && rows.length === 0 && (
-                <StockEmptyState type={type} kind={search.search ? "filtered" : "none"} />
+            ) : (
+                // Without rows the table is not rendered: its own empty row would repeat the empty state (DS-G06).
+                <>
+                    {toolbar()}
+                    {!summary.isError && <StockEmptyState type={type} kind={search.search ? "filtered" : "none"} />}
+                </>
             )}
         </div>
     );

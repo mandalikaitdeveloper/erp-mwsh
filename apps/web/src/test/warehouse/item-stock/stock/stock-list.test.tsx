@@ -518,3 +518,40 @@ describe("Filter dialog (AC63)", () => {
         expect(screen.getByRole("row", { name: new RegExp(ABC_10) })).toBeTruthy();
     });
 });
+
+describe("Empty state: one text per case (DS-G06, ui.md → States)", () => {
+    it("shows the filtered text alone on Daftar when the search finds nothing", () => {
+        api.items = [];
+        render(<Harness type="fg" initial={{ search: "zzz" }} onSearch={vi.fn()} />);
+
+        expect(screen.queryAllByText("Tidak ada item yang cocok. Ubah pencarian atau filter.")).toHaveLength(1);
+        expect(screen.queryByText("Tidak ada data ditemukan.")).toBeNull();
+    });
+
+    it("shows the no-item text alone on Daftar when the type has no item", () => {
+        api.items = [];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        expect(screen.queryAllByText("Belum ada item FG.")).toHaveLength(1);
+        expect(screen.queryByText("Tidak ada data ditemukan.")).toBeNull();
+    });
+
+    it("shows the filtered text alone on Ringkasan when the search finds nothing", () => {
+        api.summaryItems = [];
+        render(<Harness type="fg" initial={{ tab: "ringkasan", search: "zzz" }} onSearch={vi.fn()} />);
+
+        expect(screen.queryAllByText("Tidak ada item yang cocok. Ubah pencarian atau filter.")).toHaveLength(1);
+        expect(screen.queryByText("Tidak ada data ditemukan.")).toBeNull();
+    });
+
+    it("shows the load error without any empty text on Daftar", () => {
+        hooks.useItemStockList.mockImplementation(() => ({
+            data: undefined, isLoading: false, isError: true, error: new Error("gagal"), isFetching: false, refetch: vi.fn(),
+        }));
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        expect(screen.queryByText("Stok gagal dimuat. Coba lagi.")).not.toBeNull();
+        expect(screen.queryByText("Tidak ada data ditemukan.")).toBeNull();
+        expect(screen.queryByText("Belum ada item FG.")).toBeNull();
+    });
+});
