@@ -148,6 +148,25 @@ describe("master unit-conversion routes", () => {
         expect(body.data.items).toEqual([expect.objectContaining({ id: conversion.id, name: NAME, unit_count: 6, item_count: 1 })]);
     });
 
+    test("S01: answers 403 on the list and on the detail for an account that is not active", async () => {
+        const conversion = await createAbsorb();
+        // The list has no requirePerm, so only the requireActive mount of app.routes.ts stops this account.
+        // The token account TEST_STAFF_ID is seeded; restore its status in finally.
+        await prisma.account.update({ where: { id: TEST_STAFF_ID }, data: { status: "SUSPENDED" } });
+        try {
+            const list = await call("GET", `?search=${encodeURIComponent(PREFIX)}`, tokens.none);
+            const detail = await call("GET", `/${conversion.id}`, tokens.unitRead);
+
+            expect([list.status, detail.status]).toEqual([403, 403]);
+            expect((await errorOf(list)).message).toBe("Account is not active");
+        } finally {
+            await prisma.account.update({ where: { id: TEST_STAFF_ID }, data: { status: "ACTIVE" } });
+        }
+
+        const again = await call("GET", `?search=${encodeURIComponent(PREFIX)}`, tokens.none);
+        expect(again.status).toBe(200);
+    });
+
     test("rejects an invalid list query with 422", async () => {
         const response = await call("GET", "?take=101", tokens.none);
 
