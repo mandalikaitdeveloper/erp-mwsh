@@ -117,8 +117,14 @@ the SKU link.
 - QA report: `docs/qa/2026-12-01-item-stock-live.md` (black box AC1–AC25, white box BR1–BR21)
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (O3: contract and `be` need a development and a `_test` database each, and a free `REDIS_DB` index; `fe` runs Vitest only)
+- Base commit: `36a396421` (the approval commit)
+- Environment per track (O3, 2026-12-01; every Redis index 3–15 on 6379 held keys, so the tracks use the throwaway test Redis on 6380, `redis-cli -p 6380 -n <n> dbsize` 0 before use, L105):
+
+  | Owner | Worktree | Development database (`.env`) | Test database (`.env.test`) | Redis `.env` / `.env.test` | Command scope |
+  |---|---|---|---|---|---|
+  | contract (ARC) and the orchestrator O7 | `feature/live-stock` (this worktree) | `flamboyan_live_stock_contract` | `flamboyan_live_stock_contract_test` | 6380/12 / 6380/15 | `test:migration`, `test:serial` of the contract files; O7 reuses the slot |
+  | be | `feature/live-stock-be` | `flamboyan_live_stock_be` | `flamboyan_live_stock_be_test` | 6380/11 / 6380/14 | `test:serial` of the `be` files |
+  | fe | `feature/live-stock-fe` | – | – | – | Vitest only |
 
 ## GitHub
 
