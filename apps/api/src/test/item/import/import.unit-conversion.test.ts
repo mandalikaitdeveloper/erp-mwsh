@@ -149,4 +149,71 @@ describe.each(["FG", "RM"] as const)("%s item import with a unit conversion", (t
         expect(outcome).toMatchObject({ created: 0, updated: 0, errors: [{ row: 2, sku: item.sku, message: BR14_MESSAGE }] });
         expect(await bySku(item.sku)).toMatchObject({ unit_id: kgId, unit_conversion_id: conversionId, version: item.version });
     });
+
+    test("BR14 held-lock race (D14): a conversion assigned while the batch waits on the item lock gives a row error, and the other rows import", async () => {
+        const plain = await createItem(
+            type === "FG"
+                ? { type: "FG", data: { sku: `${PREFIX}RACE`, name: `${PREFIX}Seed`, category: `${PREFIX}Cat`, unit: KG, size: SIZE, gender: "WOMEN" } }
+                : { type: "RM", data: { sku: `${PREFIX}RACE`, name: `${PREFIX}Seed`, category: `${PREFIX}Cat`, unit: KG } },
+            "seed@test.local",
+        );
+        const other = await createItem(
+            type === "FG"
+                ? { type: "FG", data: { sku: `${PREFIX}FREE`, name: `${PREFIX}Seed`, category: `${PREFIX}Cat`, unit: KG, size: SIZE, gender: "WOMEN" } }
+                : { type: "RM", data: { sku: `${PREFIX}FREE`, name: `${PREFIX}Seed`, category: `${PREFIX}Cat`, unit: KG } },
+            "seed@test.local",
+        );
+        const record = (sku: string, unit: string, name: string): ItemImportRecord => ({
+            sku,
+            name,
+            category: `${PREFIX}Cat`,
+            unit,
+            status: "ACTIVE",
+            size: type === "FG" ? SIZE : null,
+            gender: type === "FG" ? "WOMEN" : null,
+            min_stock: type === "RM" ? 5 : null,
+            is_others: false,
+        });
+        let release!: () => void;
+        let ready!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        const holding = new Promise<void>((resolve) => { ready = resolve; });
+        // The holder assigns the conversion to the item and keeps the row lock until the batch waits on it.
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.item.update({ where: { id: plain.id }, data: { unit_conversion_id: conversionId } });
+            ready();
+            await released;
+        }, { timeout: 20_000 });
+        await holding;
+
+        const batch = prisma.$transaction(
+            (tx) => bulk.bulkUpsertItemBatch(tx, type, [
+                { row: 2, record: record(plain.sku, PCS, `${PREFIX}Hijack`) },
+                { row: 3, record: record(other.sku, KG, `${PREFIX}Renamed`) },
+                { row: 4, record: record(`${PREFIX}NEW`, PCS, `${PREFIX}Created`) },
+            ], ACTOR),
+            { timeout: 20_000 },
+        );
+        try {
+            let waiting = false;
+            for (let attempt = 0; attempt < 400 && !waiting; attempt++) {
+                const [state] = await prisma.$queryRaw<Array<{ count: number }>>`
+                    SELECT COUNT(*)::int AS count FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock'
+                      AND query ILIKE '%FOR UPDATE%' AND query ILIKE '%FROM items%'`;
+                waiting = (state?.count ?? 0) >= 1;
+                if (!waiting) await Bun.sleep(5);
+            }
+            expect(waiting).toBe(true);
+        } finally {
+            release();
+            await holder;
+        }
+        const outcome = await batch;
+
+        expect(outcome).toMatchObject({ created: 1, updated: 1, restored: 0, errors: [{ row: 2, sku: plain.sku, message: BR14_MESSAGE }] });
+        expect(await bySku(plain.sku)).toMatchObject({ name: `${PREFIX}Seed`, unit_id: kgId, unit_conversion_id: conversionId });
+        expect(await bySku(other.sku)).toMatchObject({ name: `${PREFIX}Renamed`, unit_id: kgId, unit_conversion_id: null });
+        expect(await bySku(`${PREFIX}NEW`)).toMatchObject({ name: `${PREFIX}Created` });
+    });
 });
