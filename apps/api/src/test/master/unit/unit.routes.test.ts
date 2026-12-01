@@ -204,7 +204,7 @@ describe("master unit routes", () => {
             data: {
                 name: `${PREFIX} Conversion`,
                 base_unit_id: base.id,
-                levels: { create: [{ parent_unit_id: pack.id, child_unit_id: base.id, parent_quantity: 1, child_quantity: 150 }] },
+                levels: { create: [{ parent_unit_id: base.id, child_unit_id: pack.id, parent_quantity: 5000, child_quantity: 150 }] },
             },
         });
 

@@ -4,7 +4,7 @@ import { findOrCreateItemCategories } from "../../category/category.service.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
 import { usedComponentIds } from "../../shared/item-recipe-usage.shared.js";
 import { noSupplierAccess, type SupplierReadAccess } from "../../shared/item-supplier.shared.js";
-import { classifyImportRow, SKU_TAKEN_MESSAGE } from "../import-classify.shared.js";
+import { classifyImportRow, SKU_TAKEN_MESSAGE, UNIT_CONVERSION_BASE_MESSAGE } from "../import-classify.shared.js";
 import { purchaseRowError } from "../import-purchase.shared.js";
 import type { ItemImportMode, ItemImportRecord } from "../import.schema.js";
 import {
@@ -33,8 +33,31 @@ export type ItemImportBatchOutcome = {
     errors: ItemImportRowError[];
 };
 
-type LockedItem = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null; conversion_base_unit_slug: string | null };
+type LockedRow = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null; unit_conversion_id: number | null };
+type ConversionBase = { id: number; base_unit_id: number; slug: string };
+// BR14: the locked row plus the base unit of its stored conversion; both are null when the item has no conversion.
+type LockedItem = LockedRow & { conversion_base_unit_id: number | null; conversion_base_unit_slug: string | null };
 type Prepared = ItemImportBatchRow & { id: string };
+
+// BR14 (N6): the base unit of each stored conversion, in its own statement after the item lock. A statement uses the
+// snapshot of its start, so a conversion that a writer assigns during the lock wait is seen only by this later
+// statement (same rule as `readTrashReasons`). A batch without a conversion adds no statement (D09).
+const lockedWithConversionBase = async (tx: Prisma.TransactionClient, rows: LockedRow[]): Promise<LockedItem[]> => {
+    const conversionIds = [...new Set(rows.flatMap((row) => (row.unit_conversion_id === null ? [] : [row.unit_conversion_id])))];
+    const bases =
+        conversionIds.length === 0
+            ? []
+            : await tx.$queryRaw<ConversionBase[]>`
+                SELECT unit_conversions.id, unit_conversions.base_unit_id, base_unit.slug
+                FROM unit_conversions
+                JOIN units AS base_unit ON base_unit.id = unit_conversions.base_unit_id
+                WHERE unit_conversions.id = ANY(${conversionIds}::int[])`;
+    const baseById = new Map(bases.map((base) => [base.id, base]));
+    return rows.map((row) => {
+        const base = row.unit_conversion_id === null ? undefined : baseById.get(row.unit_conversion_id);
+        return { ...row, conversion_base_unit_id: base?.base_unit_id ?? null, conversion_base_unit_slug: base?.slug ?? null };
+    });
+};
 
 const idsBySlug = <T extends { id: number; slug: string }>(rows: T[]) => new Map(rows.map((row) => [row.slug, row.id]));
 
@@ -105,14 +128,13 @@ export const bulkUpsertItemBatch = async (
     const suppliers = await lockBatchSuppliers(tx, [...new Set(codes)]);
 
     // 1. Lock the existing items of the batch in id order, so two runs never wait on each other in a cycle.
-    // BR14: the base unit slug of the stored conversion comes in the same statement. `FOR UPDATE OF items`
-    // locks only the item rows: a plain FOR UPDATE fails on the nullable side of the LEFT JOIN.
-    const locked = await tx.$queryRaw<LockedItem[]>`
-        SELECT items.id, items.sku, items.type::text AS type, items.deleted_at, base_unit.slug AS conversion_base_unit_slug
+    // This statement joins nothing: after a lock wait only the locked rows are re-read, joined rows would keep the
+    // snapshot of the statement start. BR14 reads the conversion base after the lock (lockedWithConversionBase).
+    const lockedRows = await tx.$queryRaw<LockedRow[]>`
+        SELECT id, sku, type::text AS type, deleted_at, unit_conversion_id
         FROM items
-        LEFT JOIN unit_conversions ON unit_conversions.id = items.unit_conversion_id
-        LEFT JOIN units AS base_unit ON base_unit.id = unit_conversions.base_unit_id
-        WHERE items.sku = ANY(${unique.map((item) => item.record.sku)}::text[]) ORDER BY items.id FOR UPDATE OF items`;
+        WHERE sku = ANY(${unique.map((item) => item.record.sku)}::text[]) ORDER BY id FOR UPDATE`;
+    const locked = await lockedWithConversionBase(tx, lockedRows);
     const lockedBySku = new Map(locked.map((item) => [item.sku, item]));
 
     // S2B step 3: the setting and the supplier rows of the locked items. Read only when a row needs them (a SUPPLIER
@@ -133,7 +155,7 @@ export const bulkUpsertItemBatch = async (
 
     // 2. Classify again: the state can differ from the preview. S2B step 4: BR3, BR8, BR7, BR6 with the locked state.
     const toCreate: Prepared[] = [];
-    const toUpdate: Prepared[] = [];
+    let toUpdate: Prepared[] = [];
     let restored = 0;
     let skipped = 0;
     for (const item of unique) {
@@ -165,12 +187,24 @@ export const bulkUpsertItemBatch = async (
             toUpdate.push({ ...item, id: existing!.id });
         }
     }
-    const writable = [...toCreate, ...toUpdate];
-    if (writable.length === 0) return { created: 0, updated: 0, restored: 0, skipped, errors };
+    if (toCreate.length + toUpdate.length === 0) return { created: 0, updated: 0, restored: 0, skipped, errors };
 
-    // 3. Find or create the masters of the batch.
+    // 3. Find or create the masters of the batch. The units come first: BR14 compares the resolved unit id with the
+    // id of the conversion base, so a rename of the base unit after the lock is also a row error, not a failed batch.
+    const units = await findOrCreateUnits(tx, [...toCreate, ...toUpdate].map((item) => item.record.unit.trim()));
+    const keepsConversionBase = (item: Prepared): boolean => {
+        const baseUnitId = lockedBySku.get(item.record.sku)?.conversion_base_unit_id ?? null;
+        return baseUnitId === null || units.get(normalizeSlug(item.record.unit.trim())) === baseUnitId;
+    };
+    const movedAway = toUpdate.filter((item) => !keepsConversionBase(item));
+    for (const item of movedAway) {
+        errors.push({ row: item.row, sku: item.record.sku, message: UNIT_CONVERSION_BASE_MESSAGE });
+        if (lockedBySku.get(item.record.sku)?.deleted_at) restored -= 1;
+    }
+    if (movedAway.length > 0) toUpdate = toUpdate.filter(keepsConversionBase);
+    const writable = [...toCreate, ...toUpdate];
+    if (writable.length === 0) return { created: 0, updated: 0, restored: 0, skipped, errors: errors.sort((a, b) => a.row - b.row) };
     const categories = await findOrCreateItemCategories(tx, writable.map((item) => item.record.category));
-    const units = await findOrCreateUnits(tx, writable.map((item) => item.record.unit.trim()));
     const sizes = type === "FG"
         ? await findOrCreateSizes(tx, [...new Set(writable.map((item) => item.record.size!))])
         : new Map<number, number>();

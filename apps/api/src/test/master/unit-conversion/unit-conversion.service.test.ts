@@ -436,6 +436,39 @@ describe("unit conversion service: update", () => {
         expect(await conversionService.detail(created.id)).toEqual(before);
     });
 
+    test("AB3 / D14: a base unit change that races an item save selecting the conversion answers 409 on base_unit_id and the item keeps its conversion", async () => {
+        const created = await createAbsorb();
+        let release: () => void = () => undefined;
+        const hold = new Promise<void>((resolve) => { release = resolve; });
+        let inserted: () => void = () => undefined;
+        const insertedSignal = new Promise<void>((resolve) => { inserted = resolve; });
+        // The item insert is not committed, so the update below reads zero items and passes its own check.
+        const assigning = prisma.$transaction(async (tx) => {
+            const category = await tx.itemCategory.create({ data: { slug: `${SLUG_PREFIX}race`, name: `${PREFIX}Race` } });
+            await tx.item.create({
+                data: { sku: `${PREFIX}RACE`, type: "RM", name: `${PREFIX}Race`, category_id: category.id, unit_id: ids.kg, unit_conversion_id: created.id },
+            });
+            inserted();
+            await hold;
+        });
+        await insertedSignal;
+        const body = changedBody(created.version, { base_unit_id: ids.ml });
+        body.levels = [level(ids.ml, 1, ids.pack, 10)];
+
+        const updating = failureOf(() => conversionService.update(created.id, body, ACTOR));
+        await waitForLockWaiter();
+        release();
+        await assigning;
+
+        const error = await updating;
+        expect(error).toBeInstanceOf(ConflictError);
+        expect((error as ConflictError).statusCode).toBe(409);
+        expect(detailPaths(error as ConflictError)).toEqual(["base_unit_id"]);
+        const item = await prisma.item.findFirstOrThrow({ where: { sku: `${PREFIX}RACE` } });
+        expect(item).toMatchObject({ unit_id: ids.kg, unit_conversion_id: created.id });
+        expect(await conversionService.detail(created.id)).toMatchObject({ id: created.id, version: created.version, base_unit: { id: ids.kg } });
+    });
+
     test("BR11: an unused conversion changes its base unit", async () => {
         const created = await createAbsorb();
         const body = changedBody(created.version, { base_unit_id: ids.ml });
