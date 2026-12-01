@@ -17,6 +17,7 @@ it("keys and pages conversion lists and skips inactive reads", () => {
     const query = unitConversionQueries.infiniteList({ search: "absorb" });
     expect(query.queryKey).toEqual([UNIT_CONVERSION_KEY, "list", { search: "absorb" }]);
     expect(query.maxPages).toBe(10);
+    expect(query.staleTime).toBe(30_000);
     expect(query.initialPageParam).toBe(1);
     expect(query.getNextPageParam({ page: 1, take: 20, total: 60, items: [], query: {} }, [], 1, [])).toBe(2);
     expect(unitConversionQueries.detail(null).queryFn).toBe(skipToken);

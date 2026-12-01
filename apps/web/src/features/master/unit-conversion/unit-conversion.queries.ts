@@ -12,6 +12,7 @@ export const unitConversionQueries = {
         queryFn: ({ pageParam }) => service.list({ ...params, page: pageParam, take: UNIT_CONVERSION_PAGE_SIZE }),
         getNextPageParam: (lastPage) => nextListPage(lastPage),
         maxPages: 10,
+        staleTime: 30_000,
     }),
     detail: (id: number | null) => queryOptions({
         queryKey: [UNIT_CONVERSION_KEY, "detail", id],
