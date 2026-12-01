@@ -408,3 +408,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L378 | 2026-12-01 | tooling | Before a full parallel API suite, confirm that the test Redis answers on 6380 and a Redis on 6379. | redis, 6380, 6379, docker, container, test slot, isolation test, PING, lsof | active |
 | L379 | 2026-12-01 | process | Mark a QA row PASS only when a saved assertion checks each Expected clause. | QA, black box, PASS, assertion, evidence, harness, QA final review | active |
 | L385 | 2026-12-01 | tooling | Before routing CI jobs to a runner, compare their peak memory with its RAM; cap the runner memory. | self-hosted runner, CI, memory, OOM, turbo, concurrency, heap, swap, MemoryMax, VPS | active |
+| L386 | 2026-12-01 | tooling | In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target. | zsh, word splitting, loop, cd, worktree, git merge, main checkout, shell | active |
