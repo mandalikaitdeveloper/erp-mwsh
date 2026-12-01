@@ -127,7 +127,7 @@ Notes:
 | review-DESIGN | r1 | codex:gpt-6-luna high | 019ab4370 | DESIGN review | REVISE, open h/m 0 after dispositions (F1 rejected, F2–F4 fixed in f4d0b51af) | [r1](../reviews/2026-12-01-uom-conversion-design-r1.md); lesson L388 |
 | launch | DESIGN r2 | codex:gpt-6-luna high (orca) | f4d0b51af | `orca orchestration worker-start` ctx_a88067540adf | 0 | `/tmp/uom-conversion/design-r2.spec.md` |
 | review-DESIGN | r2 | codex:gpt-6-luna high | f4d0b51af | DESIGN review (delta) | APPROVED, open h/m 0 | [r2](../reviews/2026-12-01-uom-conversion-design-r2.md) |
-| self-review ARC | – | claude:opus-5-5 | 27304f343 → plan commit | `feature-plan` checklist | pass | Every task has Owner, skill, rules, Verification; AC1–AC19 map to T4, T7–T11, T15–T18; one owner per path and per §6.3 file; fe depends on T6; roster copied, mode PENDING |
+| self-review ARC | – | claude:opus-5-5 | 27304f343 → c8e6e35b4 | `feature-plan` checklist | pass | Every task has Owner, skill, rules, Verification; AC1–AC19 map to T4, T7–T11, T15–T18; one owner per path and per §6.3 file; fe depends on T6; roster copied, mode PENDING |
 | launch | PLAN r1 | codex:gpt-6-luna high (orca) | c8e6e35b4 | `orca orchestration worker-start` ctx_5a9b2c8224de | 0 | `/tmp/uom-conversion/plan-r1.spec.md` |
 | review-PLAN | r1 | codex:gpt-6-luna high | c8e6e35b4 | PLAN review | REVISE, open h/m 0 after F1 fixed | [r1](../reviews/2026-12-01-uom-conversion-plan-r1.md) |
 | launch | PLAN r2 | codex:gpt-6-luna high (orca) | eff65264a | `orca orchestration worker-start` ctx_12bf1d249d29 | 0 | `/tmp/uom-conversion/plan-r2.spec.md` |
@@ -250,3 +250,5 @@ Notes:
 | review-CODE branch | r4 (Q1 delta) | agy gemini-4-neon-high | e4f3c6356 | delta 2913d79c6..e4f3c6356 | APPROVED, open h/m 0 | [r4](../reviews/2026-12-01-uom-conversion-code-branch-r4.md) |
 | qa | T23, T24 QA report | claude:opus-5-5 (QA holder Mikael) | e4f3c6356 | report | PASS (sign-off pending) | `docs/qa/2026-12-01-uom-conversion.md` (f2efae16c) |
 | self-review QA | – | claude:opus-5-5 (QA holder Mikael) | f2efae16c | `docs/qa/README.md` checklist | pass | every AC1-AC19 has a BB case (BB1-BB28), every BR1-BR18 has a WB row (WB1-WB18), Q1 has BB28 and WB19 with status fixed; evidence holds no password, token, or cookie |
+| review-QA-final | r1 | agy gemini-4-hydrogen-high | ff761c3da | QA final review | REVISE, open h/m 1 (F1 fe evidence stale, accepted); F2 low fixed (ARC row SHA) | [qa-final-r1](../reviews/2026-12-01-uom-conversion-qa-final-r1.md); incident: O7 evidence comparison skipped after the fe fixes (rule exists, no new lesson) |
+| launch | fe security evidence (final code) | codex:gpt-6.1-terra (Codex TUI) | 8952cfafe | `worker-start --terminal` ctx_ab8b179449f8 | 0 | `/tmp/uom-conversion/specs/fe-evidence.md` |
