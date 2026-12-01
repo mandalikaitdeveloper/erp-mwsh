@@ -17,7 +17,7 @@ In a flex filter row, give MonthPicker a fixed width; its trigger defaults to w-
 
 ## Guard
 
-None yet. The plan of `feature/live-stock` fixes the item stock filter rows. A task of that plan adds this rule to the filter row section of `frontend-ui`. The Plan gate blocks that skill edit before the start bundle.
+`.agents/skills/frontend-ui/SKILL.md` → Tables: the fixed-width picker line (L388). `feature/live-stock` fixed the item stock filter rows (T14, `use.month-range.ts`).
 
 ## Evidence
 

@@ -1,7 +1,7 @@
 # 0023 Live stock balance and the stock quantity model
 
-Status: Proposed (2026-12-01, branch `feature/live-stock`). Module docs:
-`docs/modules/warehouse/item-stock-live/`. It becomes Accepted with the start bundle of that plan.
+Status: Accepted (2026-12-01, start bundle of `docs/plans/2026-12-01-item-stock-live.md`; built on branch `feature/live-stock`).
+Module docs: `docs/modules/warehouse/item-stock-live/`.
 
 ## Context
 

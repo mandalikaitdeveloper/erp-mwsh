@@ -133,6 +133,7 @@ const result = await prisma.$transaction(async (tx) => {
   `postStockEntries` for stock (D08).
 - No S3, Google, HTTP, or BullMQ calls inside the callback.
 - Bulk work: chunks of 500 rows, one transaction per chunk, explicit `{ maxWait, timeout }`.
+- Run a read of several statements over rows that writers change in one REPEATABLE READ read-only transaction (L389).
 
 ## Done checklist
 

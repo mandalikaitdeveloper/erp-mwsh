@@ -17,7 +17,7 @@ Quote the frontend-design checklist and its reference paths in every fe worker s
 
 ## Guard
 
-None yet. The plan of `feature/live-stock` quotes the checklist in its `fe` specs (N6). Its records task adds this rule to `orchestrator/references/worker-spec.md`.
+`.agents/skills/orchestrator/references/worker-spec.md` (L390). The `feature/live-stock` fe specs quoted the checklist (N6), and each fe report held it per screen.
 
 ## Evidence
 

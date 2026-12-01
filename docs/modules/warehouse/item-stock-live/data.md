@@ -1,6 +1,6 @@
 # Item stock live balance — Data
 
-Status: designed (ARC, 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
+Status: implemented on branch `feature/live-stock` (records 2026-12-01; designed by ARC 2026-12-01). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (approved 2026-12-01). This file is the delta of the parent
 [item stock data.md](../item-stock/data.md). A model, rule, or column that this file does not name keeps the parent.
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`.

@@ -17,7 +17,7 @@ After a new executor model passes the probe, check its first real task; replace 
 
 ## Guard
 
-None yet. The records task of `feature/live-stock` adds a row to `orchestrator/references/transports.md` §4. The row says "probe pass, task fail".
+`.agents/skills/orchestrator/references/transports.md` §4: the row of codex gpt-6.1-terra says "probe pass, task fail" (L391).
 
 ## Evidence
 

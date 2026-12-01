@@ -17,7 +17,7 @@ Build a report in a fixed number of set-based statements; never fan out id chunk
 
 ## Guard
 
-None yet. The fix of `feature/live-stock` adds a statement-count test for the reports. The records task adds this rule to `export-csv`.
+`.agents/skills/export-csv/SKILL.md` → §2 (L392). `stock.report.cost.test.ts` asserts a fixed statement count for both item stock reports.
 
 ## Evidence
 

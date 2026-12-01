@@ -17,7 +17,7 @@ Run a read of several statements over rows that writers change in one REPEATABLE
 
 ## Guard
 
-None yet. The plan of `feature/live-stock` adds this rule to `backend-database` in its records task, and its Ringkasan test posts between the statements.
+`.agents/skills/backend-database/SKILL.md` → Transactions and locks (L389). The item stock Ringkasan, Kartu Stok, Daftar, and tab reads each run in one snapshot. The AC25 race test fails under ReadCommitted.
 
 ## Evidence
 

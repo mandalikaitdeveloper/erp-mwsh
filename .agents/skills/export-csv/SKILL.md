@@ -57,6 +57,7 @@ Files: `packages/shared/src/report/report.schema.ts` (generic) and the module sc
 
 Return a report total row in its own field; ResponseTableReportSchema is strict and caps rows at 50,000 (L189).
 Before a design promises that an export imports again, list the source of each export column (L337).
+Build report rows in a fixed number of set-based statements; never fan out id chunks with `Promise.all` on one transaction (L392).
 
 Status codes: 200 file or print JSON; 400 over the cap (`"Data terlalu besar. Persempit
 filter; maksimal 50.000 baris."`) or no permitted column; 403; 409 stale selection
