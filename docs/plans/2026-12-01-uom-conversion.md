@@ -165,3 +165,4 @@ Notes:
 | launch | fe-3b (T16) | codex:gpt-6.1-terra (orca) | 6dc6d87a9 (fe merged feature at bedbcbab3) | `worker-start` ctx_9b83f07285e2 | 0 | `/tmp/uom-conversion/specs/fe-3.md` with the base schema names |
 | task | T9 | claude:sonnet (orca) | f3205a7b8 → 71beb77c0 | `bun run --cwd apps/api test src/test/master/unit-conversion/unit-conversion.routes.test.ts`; `bun test scripts/__tests__/check-security-quality.test.ts`; typecheck; build; conventions; arch | 0 | RED 26 fail (404) → 26 pass; security script RED 1 fail → 31 pass; build 0. `unit_count` includes the base unit |
 | verify | T9 | claude:opus-5-5 | 71beb77c0 | rerun `bun run --cwd apps/api test src/test/master/unit-conversion/` | 0 | 62 pass; route file: `GET /` no key, `GET /:id` requireAnyPerm, writes with their keys, validate before handlers |
+| launch | be-4 (T10) | claude:sonnet (orca) | 71beb77c0 | `worker-start` ctx_d9d7b801e40b | 0 | `/tmp/uom-conversion/specs/be-4.md` |
