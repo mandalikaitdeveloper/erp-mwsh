@@ -26,8 +26,8 @@ the boot sequence in `AGENTS.md`.
 1. Update only the tracking ref:
    `git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch https://github.com/<owner>/<repo>.git main:refs/remotes/origin/main`.
    `team:whoami` reads that ref.
-2. Move a working branch only when you may update it, with `git merge --ff-only origin/main`.
-   Never move a worktree that is pinned to a reviewed SHA.
+2. Do not move a worktree that is pinned to a reviewed SHA. When you may update a working branch,
+   move it with `git merge --ff-only origin/main`.
 
 ## Evidence
 
