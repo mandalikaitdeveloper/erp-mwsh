@@ -9,9 +9,11 @@ import { TransferRouteError } from "@/features/warehouse/transfer/components/tra
 
 export const Route = createFileRoute("/(application)/warehouse/transfer/")({
   beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.transferRead),
-  validateSearch: (search) => QueryStockTransferSchema.parse(search),
+  validateSearch: (search) => search.status_group === "all"
+    ? { ...QueryStockTransferSchema.parse({ ...search, status_group: undefined }), status_group: "all" as const }
+    : QueryStockTransferSchema.parse(search),
   loaderDeps: ({ search }) => ({ search }),
-  loader: ({ context, deps }) => context.queryClient.query({ ...transferQueries.list(deps.search), staleTime: "static" }),
+  loader: ({ context, deps }) => context.queryClient.query({ ...transferQueries.list({ ...deps.search, status_group: deps.search.status_group === "all" ? undefined : deps.search.status_group ?? "my_tasks" }), staleTime: "static" }),
   pendingComponent: () => <TableSkeleton />,
   errorComponent: TransferRouteError,
   component: () => <TransferList />,
