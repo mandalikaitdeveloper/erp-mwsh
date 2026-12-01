@@ -62,8 +62,8 @@ describe("parallel Redis isolation", () => {
     test("writes no key to the shared Redis on 6379 (AC5)", async () => {
         const ownKey = `${PREFIX}${workerId ?? "serial"}`;
         if (workerId === undefined) {
-            // The serial command runs on 6379 today, so its key belongs to its own index there.
-            expect(redisClient.options.port).toBe(6379);
+            // The serial command runs on the configured Redis (6379 in CI, .env.test elsewhere), so its key belongs to that Redis.
+            expect(redisClient.options.port).toBe(configuredPort);
             expect(await redisClient.exists(ownKey)).toBe(0);
             return;
         }
