@@ -13,6 +13,16 @@ export function UnitSelect({ value, onChange, units, disabled, label }: { value:
         <SelectContent>{units.map((unit) => <SelectItem key={unit.id} value={String(unit.id)}>{unit.name}</SelectItem>)}</SelectContent>
     </Select>;
 }
+export function clearInvalidParents(form: UseFormReturn<UnitConversionFormValues>, base: number) {
+    const rows = form.getValues("levels");
+    const allowed = new Set([base]);
+    rows.forEach((row, index) => {
+        if (row.parent_unit_id && !allowed.has(row.parent_unit_id)) {
+            form.setValue(`levels.${index}.parent_unit_id`, 0, { shouldDirty: true });
+        }
+        if (row.child_unit_id) allowed.add(row.child_unit_id);
+    });
+}
 export function UnitConversionLevelRows({ form, units, readOnly }: { form: UseFormReturn<UnitConversionFormValues>; units: UnitOption[]; readOnly: boolean }) {
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "levels" });
     const levels = useWatch({ control: form.control, name: "levels" }) ?? [];
@@ -28,11 +38,21 @@ export function UnitConversionLevelRows({ form, units, readOnly }: { form: UseFo
             return <div key={row.id} className="space-y-2 rounded-md border p-3">
                 <p className="text-sm font-medium">Tingkat {index + 1}</p>
                 <div className="grid grid-cols-2 gap-2">
+                    {/* Dynamic level fields need row-specific controls and error paths. */}
                     {(["parent_quantity", "child_quantity"] as const).map((key) => <FormField key={key} control={form.control} name={`levels.${index}.${key}`} render={({ field }) => <FormItem className={key === "parent_quantity" ? "order-1" : "order-3"}>
                         <FormLabel>{key === "parent_quantity" ? "Angka induk" : "Angka anak"}</FormLabel><FormControl><Input type="number" step="any" disabled={readOnly} defaultValue={field.value} name={field.name} ref={field.ref} onBlur={field.onBlur} onChange={(e) => field.onChange(e.target.value === "" ? NaN : Number(e.target.value))} /></FormControl><FormMessage />
                     </FormItem>} />)}
                     {(["parent_unit_id", "child_unit_id"] as const).map((key) => <FormField key={key} control={form.control} name={`levels.${index}.${key}`} render={({ field }) => <FormItem className={key === "parent_unit_id" ? "order-2" : "order-4"}>
-                        <FormLabel>{key === "parent_unit_id" ? "Satuan induk" : "Satuan anak"}</FormLabel><FormControl><UnitSelect label={`${key === "parent_unit_id" ? "Satuan induk" : "Satuan anak"} ${index + 1}`} value={field.value} onChange={field.onChange} units={key === "parent_unit_id" ? parents : children} disabled={readOnly} /></FormControl><FormMessage />
+                        <FormLabel>{key === "parent_unit_id" ? "Satuan induk" : "Satuan anak"}</FormLabel><FormControl><UnitSelect
+                            label={`${key === "parent_unit_id" ? "Satuan induk" : "Satuan anak"} ${index + 1}`}
+                            value={field.value}
+                            onChange={(value) => {
+                                field.onChange(value);
+                                if (key === "child_unit_id") clearInvalidParents(form, base);
+                            }}
+                            units={key === "parent_unit_id" ? parents : children}
+                            disabled={readOnly}
+                        /></FormControl><FormMessage />
                     </FormItem>} />)}
                 </div>
                 {!readOnly && <><Button type="button" variant="outline" disabled={hasChildren} onClick={() => remove(index)}>Hapus tingkat {index + 1}</Button>{hasChildren && <p className="text-sm text-muted-foreground">Hapus tingkat anak terlebih dahulu.</p>}</>}

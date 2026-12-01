@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -20,7 +20,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UnitConversionSheet } from "@/features/master/unit-conversion/components/unit-conversion-sheet";
 import { UnitConversionList } from "@/features/master/unit-conversion/components/unit-conversion-list";
-import { z } from "zod";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 
 export function UnitList() {
     usePageTitle("Satuan UOM");
@@ -28,7 +28,11 @@ export function UnitList() {
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
     const navigate = useNavigate({ from: "/master/unit/" });
-    const url = z.object({ tab: z.enum(["unit", "conversion"]).catch("unit"), search: z.string().optional(), panel: z.enum(["create", "edit"]).optional(), id: z.number().optional() }).parse(useSearch({ strict: false }));
+    const url = useSearch({ from: "/(application)/master/unit/" });
+    const commitConversionSearch = useCallback((value: string) => {
+        void navigate({ search: (prev) => ({ ...prev, conversion_search: value || undefined }) });
+    }, [navigate]);
+    const conversionSearch = useDebouncedUrlInput(url.conversion_search ?? "", commitConversionSearch);
     const tab = url.tab ?? "unit";
     const openConversion = (id?: number) => void navigate({ search: (prev) => ({ ...prev, tab: "conversion", panel: id ? "edit" : "create", id }) });
 
@@ -81,7 +85,12 @@ export function UnitList() {
                 </Can>
             </div>
 
-            <Tabs value={tab} onValueChange={(value) => void navigate({ search: (prev) => ({ ...prev, tab: value === "conversion" ? "conversion" : "unit", search: undefined, panel: undefined, id: undefined }) })}>
+            <Tabs
+                value={tab}
+                onValueChange={(value) => void navigate({
+                    search: (prev) => ({ ...prev, tab: value === "conversion" ? "conversion" : "unit", panel: undefined, id: undefined }),
+                })}
+            >
             <TabsList><TabsTrigger value="unit">Satuan</TabsTrigger><TabsTrigger value="conversion">Konversi</TabsTrigger></TabsList>
             <TabsContent value="unit"><Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
@@ -117,7 +126,13 @@ export function UnitList() {
                     )}
                 </CardContent>
             </Card></TabsContent>
-            <TabsContent value="conversion"><UnitConversionList search={url.search ?? ""} onSearch={(value) => void navigate({ search: (prev) => ({ ...prev, search: value || undefined }) })} onOpen={openConversion} /></TabsContent>
+            <TabsContent value="conversion">
+                <UnitConversionList
+                    search={conversionSearch.value}
+                    onSearch={conversionSearch.setValue}
+                    onOpen={openConversion}
+                />
+            </TabsContent>
             </Tabs>
 
             <UnitConversionSheet open={tab === "conversion" && !!url.panel} id={url.panel === "edit" ? url.id ?? null : null} onOpenChange={(open) => { if (!open) void navigate({ search: (prev) => ({ ...prev, panel: undefined, id: undefined }) }); }} />

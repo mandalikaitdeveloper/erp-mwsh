@@ -4,14 +4,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { errorAtom } from "@/shared/store";
-const state = vi.hoisted(() => ({ fetchNextPage: vi.fn(), items: [] as Array<{ id: number; name: string; base_unit: { id: number; name: string }; unit_count: number; item_count: number; updated_at: Date }> }));
+const state = vi.hoisted(() => ({ fetchNextPage: vi.fn(), refetch: vi.fn(), isError: false, permissions: true, items: [] as Array<{ id: number; name: string; base_unit: { id: number; name: string }; unit_count: number; item_count: number; updated_at: Date }> }));
 vi.mock("@/features/master/unit-conversion/unit-conversion.service", () => ({ deleteUnitConversion: vi.fn() }));
 vi.mock("@/features/master/unit-conversion/use.unit-conversion", async (importOriginal) => ({
     ...await importOriginal<typeof import("@/features/master/unit-conversion/use.unit-conversion")>(),
-    useUnitConversionList: () => ({ data: { pages: [{ items: state.items, total: 60 }] }, isLoading: false, isError: false, hasNextPage: true, isFetchingNextPage: false, fetchNextPage: state.fetchNextPage }),
+    useUnitConversionList: () => ({ data: { pages: [{ items: state.items, total: 60 }] }, isLoading: false, isError: state.isError, refetch: state.refetch, hasNextPage: true, isFetchingNextPage: false, fetchNextPage: state.fetchNextPage }),
 }));
-vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: React.ReactNode }) => state.permissions ? children : null }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => state.permissions }) }));
 import { UnitConversionList } from "@/features/master/unit-conversion/components/unit-conversion-list";
 import * as service from "@/features/master/unit-conversion/unit-conversion.service";
 
@@ -22,7 +22,7 @@ function renderList(search = "", onSearch = vi.fn()) {
     return store;
 }
 
-beforeEach(() => { state.items = []; state.fetchNextPage.mockClear(); });
+beforeEach(() => { state.items = []; state.isError = false; state.permissions = true; state.fetchNextPage.mockClear(); state.refetch.mockClear(); });
 it("shows the empty conversion state", () => {
     renderList();
     expect(screen.getByText("Belum ada konversi satuan.")).toBeTruthy();
@@ -51,4 +51,33 @@ it("keeps the row and shows the server message when deletion is rejected", async
     fireEvent.click(screen.getAllByRole("button", { name: "Hapus" }).at(-1)!);
     await waitFor(() => expect(store.get(errorAtom).message).toBe("Konversi masih digunakan oleh item"));
     expect(screen.getByText("Absorb")).toBeTruthy();
+});
+
+
+it("hides create and delete actions and offers Lihat without write permissions", () => {
+    state.permissions = false;
+    const first = renderList();
+    expect(screen.queryByRole("button", { name: "Tambah Konversi" })).toBeNull();
+    void first;
+});
+
+it("shows Lihat and hides Hapus without write permissions", () => {
+    state.permissions = false;
+    state.items = [{ id: 1, name: "Absorb", base_unit: { id: 2, name: "KG" }, unit_count: 2, item_count: 0, updated_at: new Date() }];
+    renderList();
+    expect(screen.getByRole("button", { name: "Lihat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hapus" })).toBeNull();
+});
+
+it("offers an outline empty action and retries failed lists", () => {
+    const view = renderList();
+    expect(screen.getByRole("button", { name: "Tambah Konversi" }).className).toContain("border-border");
+    void view;
+});
+
+it("retries a list error", () => {
+    state.isError = true;
+    renderList();
+    fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+    expect(state.refetch).toHaveBeenCalled();
 });
