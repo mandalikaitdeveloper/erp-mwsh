@@ -2,8 +2,8 @@
 
 Date: 2026-12-01 · Branch: `feature/live-stock` · Plan: [2026-12-01-item-stock-live](../plans/2026-12-01-item-stock-live.md)
 Modules: [item stock live balance](../modules/warehouse/item-stock-live/README.md) (delta of [item stock](../modules/warehouse/item-stock/README.md)); ADR [0023](../architecture/0023-live-stock-quantity-model.md)
-Head commit: `HEAD_PENDING` · Team mode: team · QA holder: Mikael
-Result: PENDING (QA-F1 fix and its CODE review round) · Sign-off: pending
+Head commit: `eb586e3b5` · Team mode: team · QA holder: Mikael
+Result: PASS · Sign-off: pending (QA holder and user black box)
 
 ## Environment
 
@@ -33,10 +33,10 @@ Result: PENDING (QA-F1 fix and its CODE review round) · Sign-off: pending
 | BB15 | – | permission | Card read without a token | 401 | 401 `UNAUTHORIZED` | PASS | `bb-api.txt`; 403 per key: `stock.card.test.ts` (route test, L054) |
 | BB16 | AC7, BR5 | main | Detail Gudang `grm-prd`, tab Stok, Item RM | Live balance 12 for `QA-FO-AAA`, no month picker, table toolbar "Item RM (2)" with column settings, SKU link | As expected | PASS | screenshot `84b4a052…-screenshot.png` |
 | BB17 | BR4 | main | Open Adjust on an RM row | Fields Lokasi, Mode, Qty, Alasan; no Bulan | As expected | PASS | screenshot `7185afbb…-screenshot.png` |
-| BB18 | AC23, BR20 | main | Sidebar and page title | "Stok Finish Goods", "Stok Raw Material" | h1 as expected. The topbar breadcrumb shows "ERP" (QA-F1) | FAIL → see QA-F1 | screenshots `9006e954…`, `f7ff7e0f…` |
+| BB18 | AC23, BR20 | main | Sidebar and page title | "Stok Finish Goods", "Stok Raw Material" | First run: h1 as expected, breadcrumb "ERP" (QA-F1). Rerun after the fix `9d98ccee1`: breadcrumb "ERP › Stok Finish Goods" | PASS (after QA-F1) | screenshots `9006e954…`, `f7ff7e0f…`; snapshot after the fix |
 | BB19 | AC1, AC2, AC5, AC9–AC13, AC15–AC18, AC20, AC25 | automated | Covered by the route, service, migration, and UI tests of the white box rows | – | all PASS in the baseline below | PASS | `/tmp/live-stock/verify/` |
 
-Baseline on `805285047` (this session): `check:bun` 0; `prisma validate` 0; `apps/api gate` 0; `packages/shared gate` 2500 pass; full API suite 9956 pass, 2 fail (`production/recipe/recipe.report.test.ts` AB7 "count within the statement timeout", a timing test under parallel load; the file passes 19 of 19 alone; this branch changes nothing under `production/`); `test:migration` 529 pass; `check-parity --strict` 0 error; `apps/web gate` 5047 pass; `test:ui` 3863 pass; web build 0; `verify-greps` no hit; `check:security` PASS (131 files).
+Baseline on `805285047` (this session; after the QA fix, `eb586e3b5`: `apps/web gate` 5047 pass, `test:ui` item-stock and layout 226 pass): `check:bun` 0; `prisma validate` 0; `apps/api gate` 0; `packages/shared gate` 2500 pass; full API suite 9956 pass, 2 fail (`production/recipe/recipe.report.test.ts` AB7 "count within the statement timeout", a timing test under parallel load; the file passes 19 of 19 alone; this branch changes nothing under `production/`); `test:migration` 529 pass; `check-parity --strict` 0 error; `apps/web gate` 5047 pass; `test:ui` 3863 pass; web build 0; `verify-greps` no hit; `check:security` PASS (131 files).
 
 ## White box
 
@@ -56,7 +56,7 @@ Baseline on `805285047` (this session): `check:bun` 0; `prisma validate` 0; `app
 | WB12 | BR14 | `git diff 81744a049..HEAD` on the old stock paths | empty | T11 AC17 check; full API suite | PASS | |
 | WB13 | BR16, BR17 | `stock.service.ts` `card`; `stock-read.shared.ts` card readers | running balance = opening + window sum over the range, paged after the window | `stock.card.test.ts` (AC19, AC20, AC21) | PASS | |
 | WB14 | BR18 | `stock.route.ts` card route | `requirePerm` read key of the type; no Warehouse scope | `stock.card.test.ts` (AC22, AB4, 401, 403) | PASS | |
-| WB15 | BR20 | `sidebar.config.ts:159,165`; `stock-state.ts` `stockTitleOf` | labels | `sidebar-nav.test.tsx`, `warehouse-sidebar.test.ts` (AC23) | PASS | breadcrumb: QA-F1 |
+| WB15 | BR20 | `sidebar.config.ts:159,165`; `stock-state.ts` `stockTitleOf` | labels | `sidebar-nav.test.tsx`, `warehouse-sidebar.test.ts` (AC23) | PASS | breadcrumb fixed (QA-F1); `stock-list-title.test.tsx` |
 | WB16 | BR21 | `stock-filter-dialog.tsx` filter row; `use.month-range.ts`; picker `w-56` | fixed-width picker, search `sm:max-w-md`, wrap | `stock-list.test.tsx` (AC24 structure); browser BB1–BB3 | PASS | |
 
 ## Security review
@@ -72,8 +72,8 @@ CODE review (another model family): `codex:gpt-6-luna` high. be track APPROVED i
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| QA-F1 | low | BB18 | The topbar breadcrumb shows "ERP" on the two item stock screens: `stock-list-screen.tsx` does not call `usePageTitle` (S7a gap; the Kartu Stok page and the other Warehouse screens set it) | FE | fix dispatched |
-| QA-F3 | low (outside this change) | baseline | `production/recipe/recipe.report.test.ts` AB7 timing tests fail under the full parallel suite and pass alone | recipe module owner | follow-up issue |
+| QA-F1 | low | BB18 | The topbar breadcrumb shows "ERP" on the two item stock screens: `stock-list-screen.tsx` does not call `usePageTitle` (S7a gap; the Kartu Stok page and the other Warehouse screens set it) | FE | fixed in `9d98ccee1` (CODE review APPROVED: `docs/reviews/2026-12-01-item-stock-live-code-qa-fix-r1.md`); merged `eb586e3b5` |
+| QA-F3 | low (outside this change) | baseline | `production/recipe/recipe.report.test.ts` AB7 timing tests fail under the full parallel suite and pass alone | recipe module owner | open outside this change: follow-up issue at finish |
 
 ## Rollout
 
@@ -82,8 +82,8 @@ CODE review (another model family): `codex:gpt-6-luna` high. be track APPROVED i
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
-- [ ] No high or medium finding is open.
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open (QA-F1 low fixed; QA-F3 low outside this change).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending. Black box sign-off: pending (user).
+QA sign-off: pending (Mikael). Black box sign-off: pending (user). Rollout R1 runs before the merge to `staging`.
