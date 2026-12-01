@@ -10,8 +10,10 @@ import {
     countStockFilters,
     rangeLimitMessageOf,
     stockFilterResetPatch,
+    stockTitleOf,
     toDaftarQuery,
     toRingkasanQuery,
+    validateItemStockSearch,
     type ItemStockSearch,
 } from "@/features/warehouse/item-stock/stock/stock-state";
 import { currentPeriodMonth, periodMonthRange } from "@erp/shared/lib/period-month";
@@ -52,6 +54,32 @@ describe("ItemStockRouteSearchSchema", () => {
         expect(search.period_month).toBe("2026-10");
         expect(search.period_month_to).toBe("2026-11");
     });
+
+    it("leaves both months out of a URL that has none, so a Daftar URL stays clean (ui.md → URL state)", () => {
+        const search = searchOf({});
+        expect(search.period_month).toBeUndefined();
+        expect(search.period_month_to).toBeUndefined();
+    });
+
+    it("drops a month after the current month and keeps the other keys (FD04)", () => {
+        const search = validateItemStockSearch({ tab: "ringkasan", period_month: "2099-01", location_slug: "gfg-sby" });
+        expect(search.period_month).toBeUndefined();
+        expect(search.tab).toBe("ringkasan");
+        expect(search.location_slug).toBe("gfg-sby");
+    });
+
+    it("drops an end month before the start and keeps the start (FD04)", () => {
+        const search = validateItemStockSearch({ period_month: "2026-11", period_month_to: "2026-10", page: 2 });
+        expect(search.period_month).toBe("2026-11");
+        expect(search.period_month_to).toBeUndefined();
+        expect(search.page).toBe(2);
+    });
+
+    it("keeps every key when only the end month is set and the start defaults (no reset to defaults)", () => {
+        const search = validateItemStockSearch({ period_month_to: "2026-10", location_slug: "gfg-sby", page: 2 });
+        expect(search.location_slug).toBe("gfg-sby");
+        expect(search.page).toBe(2);
+    });
 });
 
 describe("applyStockSearchPatch", () => {
@@ -90,7 +118,7 @@ describe("countStockFilters", () => {
 });
 
 describe("toDaftarQuery", () => {
-    it("sends the filters and paging, and no tab or Ringkasan range", () => {
+    it("sends the filters and paging, and no month, tab, or Ringkasan range (BR5)", () => {
         const query = toDaftarQuery(searchOf({
             tab: "daftar",
             search: "GOR",
@@ -101,9 +129,10 @@ describe("toDaftarQuery", () => {
             take: 25,
             period_month_to: "2026-11",
         }));
+        expect(query).not.toHaveProperty("period_month");
+        expect(query).not.toHaveProperty("period_month_to");
         expect(query).toEqual({
             search: "GOR",
-            period_month: "2026-11",
             location_slug: "gfg-sby",
             stock_condition: "REJECT",
             page: 2,
@@ -201,6 +230,17 @@ describe("requirePermission on the item stock routes (FQ04)", () => {
         const store = createStore();
         store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.warehouse.itemStockFgRead] }));
         expect(() => requirePermission(store, PERMISSIONS.warehouse.itemStockFgRead)).not.toThrow();
+    });
+});
+
+describe("stockTitleOf (BR20)", () => {
+    // One source for the page title, the back link of the Kartu Stok, and the menu entry text.
+    it("names the FG screen Stok Finish Goods", () => {
+        expect(stockTitleOf("fg")).toBe("Stok Finish Goods");
+    });
+
+    it("names the RM screen Stok Raw Material", () => {
+        expect(stockTitleOf("rm")).toBe("Stok Raw Material");
     });
 });
 

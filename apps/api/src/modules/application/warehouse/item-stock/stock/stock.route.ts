@@ -8,6 +8,8 @@ import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { validate } from "../../../../../lib/validator.js";
 import { limitTableReports } from "../../../../../middleware/report-rate-limit.js";
 import {
+    ParamItemStockCardSchema,
+    QueryItemStockCardSchema,
     QueryItemStockSchema,
     QueryItemStockSummarySchema,
     RequestAdjustItemStockFgSchema,
@@ -68,6 +70,11 @@ route.post("/fg/report/csv", requirePerm(keys.itemStockFgRead), limitReports, re
 route.post("/fg/report/print", requirePerm(keys.itemStockFgRead), limitReports, reportBodyLimit, validate("json", RequestItemStockReportSchema), fg.daftarPrint);
 route.post("/fg/summary/report/csv", requirePerm(keys.itemStockFgRead), limitReports, reportBodyLimit, validate("json", RequestItemStockSummaryReportSchema), fg.ringkasanCsv);
 route.post("/fg/summary/report/print", requirePerm(keys.itemStockFgRead), limitReports, reportBodyLimit, validate("json", RequestItemStockSummaryReportSchema), fg.ringkasanPrint);
+
+// Kartu Stok (api.md → Endpoints): the only path with a parameter. It stays after every static path of its type, so
+// `summary`, `locations`, and `adjust` never match `:itemId`. It shares the read budget of the list and the summary.
+route.get("/fg/:itemId/card", requirePerm(keys.itemStockFgRead), limitReads, validate("param", ParamItemStockCardSchema), validate("query", QueryItemStockCardSchema), fg.card);
+route.get("/rm/:itemId/card", requirePerm(keys.itemStockRmRead), limitReads, validate("param", ParamItemStockCardSchema), validate("query", QueryItemStockCardSchema), rm.card);
 
 route.post("/rm/report/csv", requirePerm(keys.itemStockRmRead), limitReports, reportBodyLimit, validate("json", RequestItemStockReportSchema), rm.daftarCsv);
 route.post("/rm/report/print", requirePerm(keys.itemStockRmRead), limitReports, reportBodyLimit, validate("json", RequestItemStockReportSchema), rm.daftarPrint);

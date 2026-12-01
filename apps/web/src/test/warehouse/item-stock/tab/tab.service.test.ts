@@ -31,20 +31,18 @@ const body = {
     total: 1,
     page: 1,
     take: 25,
-    period_month: "2026-11",
 };
 
 describe("item stock tab service", () => {
-    it("GETs /warehouse/:slug/item-stock with the exact query fields", async () => {
+    it("GETs /warehouse/:slug/item-stock with the exact query fields and no month (BR5)", async () => {
         apiFetchMock.mockResolvedValueOnce(body as never);
-        await tabService.list("pusat-sby", { ...query, item_type: "RM", period_month: "2026-11", search: "fo", include_zero: true });
+        await tabService.list("pusat-sby", { ...query, item_type: "RM", search: "fo", include_zero: true });
         expect(apiFetchMock.mock.calls).toStrictEqual([
             [
                 "/warehouse/pusat-sby/item-stock",
                 {
                     searchParams: {
                         item_type: "RM",
-                        period_month: "2026-11",
                         search: "fo",
                         include_zero: true,
                         page: 1,
@@ -74,6 +72,13 @@ describe("item stock tab service", () => {
         const result = await tabService.list("pusat-sby", query);
         expect(result.items[0]?.updated_at).toBeInstanceOf(Date);
         expect(result.totals.total_good).toBe(10);
+    });
+
+    it("keeps the item id of each row for the Kartu Stok link and answers without a month", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...body, period_month: "2026-11" } as never);
+        const result = await tabService.list("pusat-sby", query);
+        expect(result.items[0]?.item_id).toBe("00000000-0000-4000-8000-000000000001");
+        expect(result).not.toHaveProperty("period_month");
     });
 
     it("lets an API error bubble with its status", async () => {

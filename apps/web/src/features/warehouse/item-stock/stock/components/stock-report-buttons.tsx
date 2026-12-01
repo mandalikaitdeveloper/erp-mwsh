@@ -38,13 +38,8 @@ export function StockDaftarReportButtons({ type, search, visibleColumnIds }: Sto
     );
 }
 
-interface StockRingkasanReportButtonsProps extends StockReportButtonsProps {
-    /** The months where a loaded row shows Hold. The report sends the Hold column for these months only (BR36). */
-    heldPeriods: readonly string[];
-}
-
-/** The "CSV" and "Print PDF" buttons of Ringkasan. They report the range and the month columns (BR36). Hidden without the read key. */
-export function StockRingkasanReportButtons({ type, search, visibleColumnIds, heldPeriods }: StockRingkasanReportButtonsProps) {
+/** The "CSV" and "Print PDF" buttons of Ringkasan. They report the range and the visible columns (BR36). Hidden without the read key. */
+export function StockRingkasanReportButtons({ type, search, visibleColumnIds }: StockReportButtonsProps) {
     const report = useActionItemStockSummaryReport(type);
     if (!visibleColumnIds) return null;
     const columns = visibleColumnIds;
@@ -54,9 +49,9 @@ export function StockRingkasanReportButtons({ type, search, visibleColumnIds, he
             <ReportButtons
                 selectedCount={0}
                 isPending={report.isPending}
-                disabled={summaryReportColumns(columns, heldPeriods).length === 0}
-                onCsv={() => void report.exportCsv(summaryReportBody(search, columns, heldPeriods))}
-                onPrint={() => void report.printPdf(summaryReportBody(search, columns, heldPeriods))}
+                disabled={summaryReportColumns(columns).length === 0}
+                onCsv={() => void report.exportCsv(summaryReportBody(search, columns))}
+                onPrint={() => void report.printPdf(summaryReportBody(search, columns))}
             />
         </Can>
     );

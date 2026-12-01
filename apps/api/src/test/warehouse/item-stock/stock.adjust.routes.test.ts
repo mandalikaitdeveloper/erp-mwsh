@@ -3,11 +3,13 @@ import { randomUUID } from "node:crypto";
 import { ResponseAdjustItemStockSchema } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
-import { ACTOR, cleanupItemStock, monthKey, newItem, newWarehouse, post, tokenWith, trashItem } from "./stock.fixture.js";
+import { lockItemStockItems } from "../../../lib/item-stock-ledger.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { ACTOR, cleanupItemStock, newItem, newWarehouse, post, tokenWith, trashItem } from "./stock.fixture.js";
 
 // The adjust routes of the item stock module (api.md → Endpoints: POST /{T}/adjust; Adjust body; Error cases).
 // Real Postgres and route tests through app.request(). The rate limiter skips NODE_ENV=test (L190), so the 429 case
-// is a QA black-box case (AC41), not a test here.
+// is a QA black-box case (AC41), not a test here. The body has no month and no date (item-stock-live BR4, AC4, AB3).
 
 const P = "isc-";
 const BASE = "/api/app/warehouse/item-stock";
@@ -25,7 +27,6 @@ const ROUTES = [
 const body = (itemId: string, slug: string, over: Record<string, unknown> = {}) => ({
     item_id: itemId,
     location_slug: slug,
-    period_month: monthKey(0),
     mode: "IN",
     qty: 5,
     reason: "Adjust",
@@ -80,7 +81,109 @@ for (const route of ROUTES) {
             const res = await post(route.path, body(itemId, route.slug), await tokenWith([route.own]));
 
             expect(res.status).toBe(201);
-            expect(ResponseAdjustItemStockSchema.safeParse((await res.json()).data).success).toBe(true);
+            const data = (await res.json()).data;
+            expect(ResponseAdjustItemStockSchema.safeParse(data).success).toBe(true);
+            expect(data.movement).not.toHaveProperty("period_month");
+            expect(typeof data.movement.created_at).toBe("string");
+        });
+
+        test("AC4 and AB3: a body with period_month answers 422 and posts nothing", async () => {
+            const itemId = await freshItem(route.type);
+            const before = await movementCount();
+
+            const res = await post(route.path, body(itemId, route.slug, { period_month: "2026-01" }), await tokenWith([route.own]));
+
+            expect(res.status).toBe(422);
+            expect(await movementCount()).toBe(before);
+            expect(await prisma.itemStockBalance.count({ where: { item_id: itemId } })).toBe(0);
+        });
+
+        test("AB3: a body with a date field (occurred_on, posted_at, created_at) answers 422 and posts nothing", async () => {
+            const itemId = await freshItem(route.type);
+            const token = await tokenWith([route.own]);
+            const before = await movementCount();
+
+            for (const field of ["occurred_on", "posted_at", "created_at", "period"]) {
+                const res = await post(route.path, body(itemId, route.slug, { [field]: "2026-01-15" }), token);
+                expect(res.status).toBe(422);
+            }
+            expect(await movementCount()).toBe(before);
+        });
+
+        test("AC15: the same key and body again returns the first result and the balance moves once; the same key with another qty answers 409 IDEMPOTENCY_CONFLICT", async () => {
+            const itemId = await freshItem(route.type);
+            const token = await tokenWith([route.own]);
+            const request = body(itemId, route.slug, { qty: 5 });
+
+            const first = await post(route.path, request, token);
+            const again = await post(route.path, request, token);
+            const changed = await post(route.path, { ...request, qty: 6 }, token);
+
+            expect(first.status).toBe(201);
+            expect(again.status).toBe(200);
+            expect((await again.json()).data).toEqual({ ...(await first.json()).data, replayed: true });
+            expect(changed.status).toBe(409);
+            expect((await changed.json()).code).toBe("IDEMPOTENCY_CONFLICT");
+            expect(await prisma.itemStockMovement.count({ where: { item_id: itemId } })).toBe(1);
+            const balance = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } });
+            expect(Number(balance.qty)).toBe(5);
+        });
+
+        test("AB2: five parallel identical requests post one movement; one answers 201 and the others 200", async () => {
+            const itemId = await freshItem(route.type);
+            const token = await tokenWith([route.own]);
+            const request = body(itemId, route.slug, { qty: 3 });
+
+            const answers = await Promise.all(Array.from({ length: 5 }, () => post(route.path, request, token)));
+
+            expect(answers.filter((res) => res.status === 201)).toHaveLength(1);
+            expect(answers.filter((res) => res.status === 200)).toHaveLength(4);
+            expect(await prisma.itemStockMovement.count({ where: { item_id: itemId } })).toBe(1);
+            const balance = await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } });
+            expect(Number(balance.qty)).toBe(3);
+        });
+
+        // L036, L381: the item lock stays held until every request waits on it, so the requests overlap for sure.
+        test("S11, T08: five identical requests that wait on the item lock post one movement: one 201 and four 200 replays", async () => {
+            const itemId = await freshItem(route.type);
+            const token = await tokenWith([route.own]);
+            const request = body(itemId, route.slug, { qty: 3 });
+            const logs = () => prisma.loggingActivity.count({ where: { activity: "CREATE", description: { contains: sku } } });
+            const sku = (await prisma.item.findUniqueOrThrow({ where: { id: itemId }, select: { sku: true } })).sku;
+
+            const held = await holdLock(async (tx) => { await lockItemStockItems(tx, [itemId]); });
+            const racers = Array.from({ length: 5 }, () => post(route.path, request, token));
+            await waitForLockWaiters(5);
+            await held.release();
+            const answers = await Promise.all(racers);
+
+            expect(answers.map((res) => res.status).sort()).toEqual([200, 200, 200, 200, 201]);
+            const created = (await answers.find((res) => res.status === 201)!.json()).data;
+            for (const res of answers.filter((answer) => answer.status === 200)) {
+                expect((await res.json()).data).toEqual({ ...created, replayed: true });
+            }
+            expect(await prisma.itemStockMovement.count({ where: { item_id: itemId } })).toBe(1);
+            expect(Number((await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } })).qty)).toBe(3);
+            expect(await logs()).toBe(1);
+        });
+
+        test("S11, T08: two requests with one key and another qty that wait on the item lock post one movement: one 201 and one 409 IDEMPOTENCY_CONFLICT", async () => {
+            const itemId = await freshItem(route.type);
+            const token = await tokenWith([route.own]);
+            const key = randomUUID();
+
+            const held = await holdLock(async (tx) => { await lockItemStockItems(tx, [itemId]); });
+            const racers = [3, 4].map((qty) => post(route.path, body(itemId, route.slug, { qty, idempotency_key: key }), token));
+            await waitForLockWaiters(2);
+            await held.release();
+            const answers = await Promise.all(racers);
+
+            expect(answers.map((res) => res.status).sort()).toEqual([201, 409]);
+            const winner = (await answers.find((res) => res.status === 201)!.json()).data;
+            const loser = await answers.find((res) => res.status === 409)!.json();
+            expect(loser.code).toBe("IDEMPOTENCY_CONFLICT");
+            expect(await prisma.itemStockMovement.count({ where: { item_id: itemId } })).toBe(1);
+            expect(Number((await prisma.itemStockBalance.findFirstOrThrow({ where: { item_id: itemId } })).qty)).toBe(winner.movement.qty);
         });
 
         test("200 on an identical retry, with replayed true and the first movement (AC10)", async () => {

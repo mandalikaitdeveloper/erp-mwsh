@@ -8,8 +8,8 @@ import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stoc
 import {
     REPORT_RATE_LIMIT_MESSAGE,
     daftarReportBody,
-    heldPeriodsOf,
     summaryReportBody,
+    summaryReportColumns,
     withReportRateLimitText,
 } from "@/features/warehouse/item-stock/stock/stock-report";
 import { ApiClientError } from "@/lib/api";
@@ -27,10 +27,9 @@ afterEach(() => {
 });
 
 describe("daftarReportBody", () => {
-    it("carries the search, the month, the filter, and the visible columns in table order (AC49)", () => {
+    it("carries the search, the filter, and the visible columns in table order, with no month (AC49, BR5)", () => {
         const search = ItemStockRouteSearchSchema.parse({
             search: "GOR",
-            period_month: "2026-11",
             location_slug: "gfg-sby",
             stock_condition: "GOOD",
             sortBy: "sku",
@@ -42,7 +41,6 @@ describe("daftarReportBody", () => {
         expect(body).toEqual({
             query: {
                 search: "GOR",
-                period_month: "2026-11",
                 location_slug: "gfg-sby",
                 stock_condition: "GOOD",
                 sortBy: "sku",
@@ -53,28 +51,32 @@ describe("daftarReportBody", () => {
         expect(RequestItemStockReportSchema.parse(body)).toEqual(body);
     });
 
-    it("leaves out the window, the tab, and the columns the table does not report", () => {
+    it("leaves out the window, the tab, the months, and the columns the table does not report", () => {
         const search = ItemStockRouteSearchSchema.parse({ period_month: "2026-11", page: 3, take: 10, tab: "daftar" });
 
         const body = daftarReportBody(search, ["sku", "actions"]);
 
         expect(body).toEqual({
-            query: { period_month: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            query: { sortBy: "sku", sortOrder: "asc" },
             columns: ["sku"],
         });
+        expect(body.query).not.toHaveProperty("period_month");
+    });
+});
+
+describe("summaryReportColumns", () => {
+    it("keeps the fixed columns of the movement report in table order (BR7)", () => {
+        expect(summaryReportColumns(["closing", "sku", "name", "opening", "in", "out", "available"]))
+            .toEqual(["closing", "sku", "name", "opening", "in", "out", "available"]);
     });
 
-    it("uses the current month when the URL has no month", () => {
-        const search = ItemStockRouteSearchSchema.parse({});
-
-        const body = daftarReportBody(search, ["sku"]);
-
-        expect(body.query?.period_month).toBe("2026-11");
+    it("leaves out a column that is not a report column", () => {
+        expect(summaryReportColumns(["sku", "actions", "month-2026-11", "closing"])).toEqual(["sku", "closing"]);
     });
 });
 
 describe("summaryReportBody", () => {
-    it("carries the range, the search, and the month columns in table order (AC55, AC61)", () => {
+    it("carries the range, the search, and the visible columns in table order (AC14)", () => {
         const search = ItemStockRouteSearchSchema.parse({
             tab: "ringkasan",
             search: "GOR",
@@ -84,51 +86,29 @@ describe("summaryReportBody", () => {
             sortOrder: "asc",
         });
 
-        const body = summaryReportBody(search, ["month-2026-11", "sku", "name", "month-2026-10"], ["2026-11"]);
+        const body = summaryReportBody(search, ["closing", "sku", "name", "opening", "in", "out", "available"]);
 
         expect(body).toEqual({
             query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
-            columns: [
-                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
-                "sku",
-                "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
-            ],
+            columns: ["closing", "sku", "name", "opening", "in", "out", "available"],
         });
         expect(RequestItemStockSummaryReportSchema.parse(body)).toEqual(body);
+    });
+
+    it("uses the current month for both ends when the URL has no range (ui.md → URL state)", () => {
+        const search = ItemStockRouteSearchSchema.parse({ tab: "ringkasan" });
+
+        const body = summaryReportBody(search, ["sku"]);
+
+        expect(body.query).toMatchObject({ period_month: "2026-11", period_month_to: "2026-11" });
     });
 
     it("keeps the Ringkasan sort to SKU or name, as the screen does", () => {
         const search = ItemStockRouteSearchSchema.parse({ tab: "ringkasan", period_month: "2026-11", sortBy: "total_qty" });
 
-        const body = summaryReportBody(search, ["sku"], []);
+        const body = summaryReportBody(search, ["sku"]);
 
         expect(body.query?.sortBy).toBe("sku");
-    });
-
-    it("leaves out the Hold column of every month when no loaded row holds some (AC55)", () => {
-        const search = ItemStockRouteSearchSchema.parse({ tab: "ringkasan", period_month: "2026-10", period_month_to: "2026-10" });
-
-        const body = summaryReportBody(search, ["month-2026-10"], []);
-
-        expect(body.columns).toEqual(["period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject"]);
-    });
-});
-
-describe("heldPeriodsOf", () => {
-    const month = (period_month: string, hold_qty: number) => ({ period_month, total_qty: 1, available_qty: 1, good_qty: 1, hold_qty, reject_qty: 0 });
-
-    it("gives each month where a row holds some, once", () => {
-        const rows = [
-            { item_id: "a", sku: "A", name: "A", months: [month("2026-10", 0), month("2026-11", 2)] },
-            { item_id: "b", sku: "B", name: "B", months: [month("2026-11", 1), month("2026-12", 0)] },
-        ];
-
-        expect(heldPeriodsOf(rows)).toEqual(["2026-11"]);
-    });
-
-    it("gives nothing when no row holds", () => {
-        expect(heldPeriodsOf([{ item_id: "a", sku: "A", name: "A", months: [month("2026-10", 0)] }])).toEqual([]);
     });
 });
 

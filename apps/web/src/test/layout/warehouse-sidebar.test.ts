@@ -8,8 +8,8 @@ const cases: Array<[string, PermissionKey[], string[] | undefined]> = [
   ["opname reader", [PERMISSIONS.warehouse.opnameRead], ["Stock Opname"]],
   ["warehouse reader", [PERMISSIONS.warehouse.read], ["Daftar Gudang"]],
   ["all warehouse readers", [PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead], ["Daftar Gudang", "Transfer Stok", "Stock Opname"]],
-  ["FG item stock reader", [PERMISSIONS.warehouse.itemStockFgRead], ["Stok FG Item"]],
-  ["RM item stock reader", [PERMISSIONS.warehouse.itemStockRmRead], ["Stok RM Item"]],
+  ["FG item stock reader", [PERMISSIONS.warehouse.itemStockFgRead], ["Stok Finish Goods"]],
+  ["RM item stock reader", [PERMISSIONS.warehouse.itemStockRmRead], ["Stok Raw Material"]],
   ["FG item stock write key alone", [PERMISSIONS.warehouse.itemStockFgWrite], undefined],
   ["user without either key", [], undefined],
 ];

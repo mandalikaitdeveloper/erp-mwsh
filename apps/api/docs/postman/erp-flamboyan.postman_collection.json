@@ -3228,7 +3228,7 @@
         },
         {
           "name": "Item Stock",
-          "description": "Item stock S7a (docs/modules/warehouse/item-stock/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. Own tables and ledger, no link to the old stock. Reject (S7b) and import Saldo Awal (S7d) are not built yet.",
+          "description": "Item stock (docs/modules/warehouse/item-stock/api.md, docs/modules/warehouse/item-stock-live/api.md). Base path: /api/app/warehouse/item-stock/{fg,rm}. One live balance per item, Warehouse, and condition; the ledger is the history (ADR 0023). Own tables and ledger, no link to the old stock. Reject (S7b) and import Saldo Awal (S7d) are not built yet.",
           "item": [
             {
               "name": "List Item Stock FG (Daftar)",
@@ -3241,7 +3241,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg?period_month=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg?page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3258,11 +3258,6 @@
                       "value": "GOR",
                       "description": "SKU or name, at most 100 characters.",
                       "disabled": true
-                    },
-                    {
-                      "key": "period_month",
-                      "value": "2026-11",
-                      "description": "YYYY-MM. Default: the current Asia/Jakarta month."
                     },
                     {
                       "key": "location_slug",
@@ -3295,7 +3290,7 @@
                     }
                   ]
                 },
-                "description": "Daftar: live FG items with the balances of one month, per Warehouse and condition. Needs warehouse:item-stock:fg:read. A trashed item never shows. Rate limited (429)."
+                "description": "Daftar: live FG items with the live balance (no month, item-stock-live BR5), per Warehouse and condition. Needs warehouse:item-stock:fg:read. A trashed item never shows. Rate limited (429)."
               }
             },
             {
@@ -3331,12 +3326,12 @@
                     {
                       "key": "period_month",
                       "value": "2026-10",
-                      "description": "First month of the range, YYYY-MM."
+                      "description": "YYYY-MM, not before 2000-01, not after the current month. Default: the current Asia/Jakarta month."
                     },
                     {
                       "key": "period_month_to",
                       "value": "2026-11",
-                      "description": "Last month of the range. At most 12 months from period_month."
+                      "description": "YYYY-MM. The range is at most 12 months. Default: the current Asia/Jakarta month."
                     },
                     {
                       "key": "page",
@@ -3356,7 +3351,66 @@
                     }
                   ]
                 },
-                "description": "Ringkasan: one row per item with Fisik, Tersedia, Good, Hold, and Reject per month of a range. Needs warehouse:item-stock:fg:read. Rate limited (429)."
+                "description": "Ringkasan: a stock movement report of a month range (item-stock-live BR7, BR15). One row per item: opening_qty, in_qty, out_qty, closing_qty, available_qty. Needs the read key of the type. One read-only RepeatableRead snapshot. Rate limited (429)."
+              }
+            },
+            {
+              "name": "Kartu Stok Item FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/00000000-0000-4000-8000-000000000001/card?stock_condition=GOOD&period_month=2026-11&period_month_to=2026-12&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "00000000-0000-4000-8000-000000000001",
+                    "card"
+                  ],
+                  "query": [
+                    {
+                      "key": "location_slug",
+                      "value": "gudang-jakarta-pusat",
+                      "description": "A live Warehouse with a balance row of the item. Default: the first with a balance above 0.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "stock_condition",
+                      "value": "GOOD",
+                      "description": "GOOD, HOLD, or REJECT. Default: GOOD."
+                    },
+                    {
+                      "key": "period_month",
+                      "value": "2026-11",
+                      "description": "YYYY-MM, not before 2000-01. Default: the current month."
+                    },
+                    {
+                      "key": "period_month_to",
+                      "value": "2026-12",
+                      "description": "YYYY-MM. At most 12 months. Default: the current month."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Kartu Stok of one FG item (item-stock-live BR16–BR18): the movements of one Warehouse and one condition in a month range, oldest first, with summary (opening_qty, in_qty, out_qty, closing_qty) and the running balance_qty. Needs warehouse:item-stock:fg:read; every Warehouse (no Warehouse scope). 404 STOCK_ITEM_NOT_FOUND for a missing, trashed, or other-type item; 404 STOCK_LOCATION_NOT_FOUND for a Warehouse without a balance row. Rate limited (429)."
               }
             },
             {
@@ -3402,7 +3456,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"period_month\": \"2026-11\",\n  \"mode\": \"IN\",\n  \"qty\": 5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
+                  "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"mode\": \"IN\",\n  \"qty\": 5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/adjust",
@@ -3418,7 +3472,7 @@
                     "adjust"
                   ]
                 },
-                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:fg:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty is a whole number. period_month is the current month or one of the 6 before. 400 STOCK_INSUFFICIENT when a month would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429)."
+                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:fg:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty is a whole number. 400 STOCK_INSUFFICIENT when the live GOOD balance would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429). The movement time is the posting time; the body has no month (item-stock-live BR4). A `period_month` field answers 422."
               }
             },
             {
@@ -3437,7 +3491,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/report/csv",
@@ -3473,7 +3527,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/report/print",
@@ -3509,7 +3563,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary/report/csv",
@@ -3546,7 +3600,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/summary/report/print",
@@ -3578,7 +3632,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm?period_month=2026-11&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm?page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3595,11 +3649,6 @@
                       "value": "GOR",
                       "description": "SKU or name, at most 100 characters.",
                       "disabled": true
-                    },
-                    {
-                      "key": "period_month",
-                      "value": "2026-11",
-                      "description": "YYYY-MM. Default: the current Asia/Jakarta month."
                     },
                     {
                       "key": "location_slug",
@@ -3632,7 +3681,7 @@
                     }
                   ]
                 },
-                "description": "Daftar: live RM items with the balances of one month, per Warehouse and condition. Needs warehouse:item-stock:rm:read. A trashed item never shows. Rate limited (429)."
+                "description": "Daftar: live RM items with the live balance (no month, item-stock-live BR5), per Warehouse and condition. Needs warehouse:item-stock:rm:read. A trashed item never shows. Rate limited (429)."
               }
             },
             {
@@ -3668,12 +3717,12 @@
                     {
                       "key": "period_month",
                       "value": "2026-10",
-                      "description": "First month of the range, YYYY-MM."
+                      "description": "YYYY-MM, not before 2000-01, not after the current month. Default: the current Asia/Jakarta month."
                     },
                     {
                       "key": "period_month_to",
                       "value": "2026-11",
-                      "description": "Last month of the range. At most 12 months from period_month."
+                      "description": "YYYY-MM. The range is at most 12 months. Default: the current Asia/Jakarta month."
                     },
                     {
                       "key": "page",
@@ -3693,7 +3742,66 @@
                     }
                   ]
                 },
-                "description": "Ringkasan: one row per item with Fisik, Tersedia, Good, Hold, and Reject per month of a range. Needs warehouse:item-stock:rm:read. Rate limited (429)."
+                "description": "Ringkasan: a stock movement report of a month range (item-stock-live BR7, BR15). One row per item: opening_qty, in_qty, out_qty, closing_qty, available_qty. Needs the read key of the type. One read-only RepeatableRead snapshot. Rate limited (429)."
+              }
+            },
+            {
+              "name": "Kartu Stok Item RM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/00000000-0000-4000-8000-000000000001/card?stock_condition=GOOD&period_month=2026-11&period_month_to=2026-12&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "rm",
+                    "00000000-0000-4000-8000-000000000001",
+                    "card"
+                  ],
+                  "query": [
+                    {
+                      "key": "location_slug",
+                      "value": "gudang-jakarta-pusat",
+                      "description": "A live Warehouse with a balance row of the item. Default: the first with a balance above 0.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "stock_condition",
+                      "value": "GOOD",
+                      "description": "GOOD, HOLD, or REJECT. Default: GOOD."
+                    },
+                    {
+                      "key": "period_month",
+                      "value": "2026-11",
+                      "description": "YYYY-MM, not before 2000-01. Default: the current month."
+                    },
+                    {
+                      "key": "period_month_to",
+                      "value": "2026-12",
+                      "description": "YYYY-MM. At most 12 months. Default: the current month."
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Kartu Stok of one RM item (item-stock-live BR16–BR18): the movements of one Warehouse and one condition in a month range, oldest first, with summary (opening_qty, in_qty, out_qty, closing_qty) and the running balance_qty. Needs warehouse:item-stock:rm:read; every Warehouse (no Warehouse scope). 404 STOCK_ITEM_NOT_FOUND for a missing, trashed, or other-type item; 404 STOCK_LOCATION_NOT_FOUND for a Warehouse without a balance row. Rate limited (429)."
               }
             },
             {
@@ -3739,7 +3847,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"period_month\": \"2026-11\",\n  \"mode\": \"IN\",\n  \"qty\": 2.5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
+                  "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"mode\": \"IN\",\n  \"qty\": 2.5,\n  \"reason\": \"Saldo awal\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-0000000000aa\"\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/adjust",
@@ -3755,7 +3863,7 @@
                     "adjust"
                   ]
                 },
-                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:rm:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty has at most 2 decimals. period_month is the current month or one of the 6 before. 400 STOCK_INSUFFICIENT when a month would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429)."
+                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:rm:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty has at most 2 decimals. 400 STOCK_INSUFFICIENT when the live GOOD balance would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429). The movement time is the posting time; the body has no month (item-stock-live BR4). A `period_month` field answers 422."
               }
             },
             {
@@ -3774,7 +3882,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/report/csv",
@@ -3810,7 +3918,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-11\",\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"sortBy\": \"sku\",\n    \"sortOrder\": \"asc\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"good_qty\",\n    \"reject_qty\",\n    \"total_qty\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/report/print",
@@ -3846,7 +3954,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary/report/csv",
@@ -3883,7 +3991,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"period_2026-10_total\",\n    \"period_2026-11_total\"\n  ]\n}"
+                  "raw": "{\n  \"query\": {\n    \"period_month\": \"2026-10\",\n    \"period_month_to\": \"2026-11\"\n  },\n  \"columns\": [\n    \"sku\",\n    \"name\",\n    \"opening\",\n    \"in\",\n    \"out\",\n    \"closing\",\n    \"available\"\n  ]\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/app/warehouse/item-stock/rm/summary/report/print",
@@ -3915,7 +4023,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/item-stock?item_type=FG&period_month=2026-11&include_zero=false&page=1&take=25&sortBy=sku&sortOrder=asc",
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/item-stock?item_type=FG&include_zero=false&page=1&take=25&sortBy=sku&sortOrder=asc",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3937,11 +4045,6 @@
                       "value": "GOR",
                       "description": "SKU or name, at most 100 characters.",
                       "disabled": true
-                    },
-                    {
-                      "key": "period_month",
-                      "value": "2026-11",
-                      "description": "YYYY-MM. Default: the current Asia/Jakarta month."
                     },
                     {
                       "key": "include_zero",
@@ -8535,7 +8638,7 @@
                     }
                   ]
                 },
-                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
@@ -8602,7 +8705,7 @@
                     }
                   ]
                 },
-                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
+                "description": "The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER."
               },
               "response": []
             },
@@ -8678,7 +8781,7 @@
             {
               "name": "Material detail",
               "request": {
-                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. The same guard covers total requirement.",
+                "description": "Forecast BOM material detail. Requires forecast:recipe:read. Commercial fields additionally require inventory:rm:read. commercial.price is native supplier unit price; commercial.currency is IDR/USD/CNY/EUR/JPY or null without a preferred supplier. No FX conversion. Material metadata and calculations share one RepeatableRead snapshot. The BOM uses a minimum four-month horizon for eligible FG. Missing forecasts contribute zero. RM stock uses the exact month with a minimum of zero. Production bookings are unavailable. Commercial fields use native supplier currency and require commercial access. The projection allocates opening FG stock across months. It rounds net forecast and floors each ingredient contribution. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. The same guard covers total requirement.",
                 "method": "GET",
                 "header": [
                   {
@@ -9185,7 +9288,7 @@
                     "csv"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ],\n  \"selected_ids\": [\n    \"{{fg_slug}}\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
               },
               "response": []
             },
@@ -9228,7 +9331,7 @@
                     "print"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:recipe:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"recipe_state\": \"with_recipe\",\n    \"sortBy\": \"updated_at\",\n    \"sortOrder\": \"desc\",\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"fg_unit\",\n    \"description\",\n    \"item_count\"\n  ]\n}\n\nquery.fg_status is optional: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR."
               },
               "response": []
             }
@@ -10136,7 +10239,7 @@
                     }
                   ]
                 },
-                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
               }
             },
             {
@@ -10177,7 +10280,7 @@
                     }
                   ]
                 },
-                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
               }
             },
             {
@@ -10217,7 +10320,7 @@
                     }
                   ]
                 },
-                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
+                "description": "Requires forecast:rm:read. With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Converted overflow for an anchor RM includes the group name."
               }
             },
             {
@@ -10259,7 +10362,7 @@
                     "csv"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: CSV attachment, UTF-8 BOM + CRLF; chosen display columns. Omit columns for canonical default/import headers where supported. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"SELECTED\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ],\n  \"selected_ids\": [\n    \"{{rm_slug}}\"\n  ]\n}"
               },
               "response": []
             },
@@ -10302,7 +10405,7 @@
                     "print"
                   ]
                 },
-                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
+                "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. Read-only POST report; permission `forecast:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 10,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"search\": \"example\",\n    \"sortBy\": \"code\",\n    \"sortOrder\": \"asc\",\n    \"export_mode\": \"table\",\n    \"visibility\": \"VISIBLE\",\n    \"po_months\": 3\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"forecast-values\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
               },
               "response": []
             },
@@ -10419,7 +10522,7 @@
                 {
                   "name": "Preview anchor group",
                   "request": {
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST. If a non-member FG safety line times its recipe exceeds that bound, the preview returns 400 BAD_REQUEST with the prefix \"Grup anchor <nama>: \".",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. The preview includes non-member demand in anchor.stock_unit_need. A rounded Model safety line above Number.MAX_SAFE_INTEGER returns 400 BAD_REQUEST. If a non-member FG safety line times its recipe exceeds that bound, the preview returns 400 BAD_REQUEST with the prefix \"Grup anchor <nama>: \".",
                     "method": "GET",
                     "header": [
                       {
@@ -10550,7 +10653,7 @@
                 {
                   "name": "Recommendation TESTER tab",
                   "request": {
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER.",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER.",
                     "method": "GET",
                     "header": [
                       {
@@ -10598,7 +10701,7 @@
                   "name": "Master RM filtered by RM category",
                   "request": {
                     "method": "GET",
-                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 \u00d7 (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 \u2212 S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. rm-category-filter: category_slugs is one comma-separated list of 1-50 RM category slugs. The same field filters /export, /planning/report, and the report POST bodies. 400 for a malformed list.",
+                    "description": "With FG Forecast active, a regular Model FG supplies rounded S in the first month of its run. S = max(0, Base M1 × (% sistem + % manual) / 100). M1 demand uses max(0, Final M1 − S). Later months supply rounded Safety FC. A missing safety row supplies zero. Anchor members use group safety. Others FG contribute zero. BR11 returns 400 BAD_REQUEST when the rounded safety line or its recipe conversion exceeds Number.MAX_SAFE_INTEGER. rm-category-filter: category_slugs is one comma-separated list of 1-50 RM category slugs. The same field filters /export, /planning/report, and the report POST bodies. 400 for a malformed list.",
                     "header": [
                       {
                         "key": "Authorization",

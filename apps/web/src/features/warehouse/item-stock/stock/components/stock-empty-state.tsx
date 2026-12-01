@@ -11,6 +11,8 @@ interface StockEmptyStateProps {
 }
 
 interface StockLoadErrorProps {
+    /** The headline of the screen: "Stok gagal dimuat. Coba lagi." for a list, "Kartu stok gagal dimuat. Coba lagi." for the Kartu Stok. */
+    title: string;
     error: unknown;
     disabled: boolean;
     onRetry: () => void;
@@ -35,12 +37,12 @@ export function StockEmptyState({ type, kind }: StockEmptyStateProps) {
     );
 }
 
-/** The load failure of a list. A rate limit has its own text (ui.md → States). */
-export function StockLoadError({ error, disabled, onRetry }: StockLoadErrorProps) {
+/** The load failure of a list or of the Kartu Stok: an `Alert` with a retry action. A rate limit has its own text (ui.md → States). */
+export function StockLoadError({ title, error, disabled, onRetry }: StockLoadErrorProps) {
     const rateLimited = error instanceof ApiClientError && error.status === 429;
     return (
         <Alert variant="destructive" className="rounded-md">
-            <AlertTitle>Stok gagal dimuat. Coba lagi.</AlertTitle>
+            <AlertTitle>{title}</AlertTitle>
             <AlertDescription>
                 <p>{rateLimited ? "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi." : "Periksa koneksi, lalu coba lagi."}</p>
                 <Button variant="outline" size="sm" disabled={disabled} onClick={onRetry}>Coba Lagi</Button>

@@ -16,6 +16,10 @@ vi.mock("@/features/warehouse/item-stock/stock/stock.service", () => ({
     summaryReport: vi.fn(),
 }));
 
+vi.mock("@/features/warehouse/item-stock/card/card.service", () => ({
+    card: vi.fn(),
+}));
+
 vi.mock("@/lib/utils/print-host", () => ({ printTableReportInHost: vi.fn() }));
 vi.mock("@/lib/utils/table-report", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -23,7 +27,10 @@ vi.mock("@/lib/utils/table-report", async (importOriginal) => ({
 }));
 
 import * as service from "@/features/warehouse/item-stock/stock/stock.service";
+import * as cardService from "@/features/warehouse/item-stock/card/card.service";
+import { itemStockCardQueries } from "@/features/warehouse/item-stock/card/card.queries";
 import { itemStockQueries } from "@/features/warehouse/item-stock/stock/stock.queries";
+import { ResponseItemStockCardSchema, type RequestItemStockSummaryReportDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import {
     useActionItemStockReport,
     useActionItemStockSummaryReport,
@@ -79,7 +86,6 @@ const ITEM_ID = "00000000-0000-4000-8000-000000000001";
 const formValues: ItemStockAdjustFormValues = {
     item_id: ITEM_ID,
     location_slug: "gfg-sby",
-    period_month: "2026-11",
     mode: "IN",
     qty: "3",
     reason: "Hitung ulang",
@@ -89,7 +95,7 @@ const adjustAnswer = (replayed: boolean) => ({
         id: 7,
         item_id: ITEM_ID,
         location_slug: "gfg-sby",
-        period_month: "2026-11",
+        created_at: new Date("2026-12-01T03:15:00.000Z"),
         movement_type: "IN" as const,
         qty: 3,
         qty_before: 10,
@@ -111,7 +117,7 @@ describe("item stock list READ", () => {
 
     it("fetches the FG list with the FG read key and the query", async () => {
         const { store, Wrapper } = setup();
-        vi.mocked(service.list).mockResolvedValue({ items: [], total: 0, page: 1, take: 25, locations: [], period_month: "2026-11" });
+        vi.mocked(service.list).mockResolvedValue({ items: [], total: 0, page: 1, take: 25, locations: [] });
         store.set(currentUserAtom, user("u1", [FG_READ]));
         renderHook(() => useItemStockList("fg", query), { wrapper: Wrapper });
         await waitFor(() => expect(service.list).toHaveBeenCalledTimes(1));
@@ -123,7 +129,7 @@ describe("item stock list READ", () => {
 // own one the same way. The service mock sees the body, the key, and the identity guard of each send.
 const ROW_KEY = `fg:${ITEM_ID}`;
 const command: ItemStockAdjustCommand = toItemStockAdjustCommand(formValues);
-const emptyList = { items: [], total: 0, page: 1, take: 25, locations: [], period_month: "2026-11" };
+const emptyList = { items: [], total: 0, page: 1, take: 25, locations: [] };
 const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("fetch failed"));
 
 const LIST_KEY = itemStockQueries.list("u1", "fg", query).queryKey;
@@ -246,6 +252,39 @@ describe("item stock adjust WRITE: the outcome layer (FS12, FQ08)", () => {
         expect(hook.result.current.outcome.status).toBe("success");
     });
 
+    it("a saved adjust also refreshes the mounted Kartu Stok read of the item, so the new movement shows (BR16)", async () => {
+        const cardQuery = { stock_condition: "GOOD" as const, period_month: "2026-12", period_month_to: "2026-12", page: 1, take: 25 };
+        const cardAnswer = ResponseItemStockCardSchema.parse({
+            item: { id: ITEM_ID, sku: "GOR-30", name: "Gor" },
+            locations: [{ slug: "gfg-sby", name: "Gudang FG Surabaya" }],
+            location: { slug: "gfg-sby", name: "Gudang FG Surabaya" },
+            stock_condition: "GOOD",
+            period_month: "2026-12",
+            period_month_to: "2026-12",
+            summary: { opening_qty: 10, in_qty: 0, out_qty: 0, closing_qty: 10 },
+            items: [],
+            total: 0,
+            page: 1,
+            take: 25,
+        });
+        vi.mocked(cardService.card).mockResolvedValue(cardAnswer);
+        const { store, client, Wrapper } = setup();
+        store.set(currentUserAtom, user("u1", [FG_READ]));
+        vi.mocked(service.list).mockResolvedValue(emptyList);
+        const hook = renderHook(() => {
+            const slot = useCommandAttemptSlot<ItemStockAdjustCommand, string | null, ItemStockAdjustTarget>();
+            const outcome = useFormItemStockAdjust("fg", { slot, rowKey: ROW_KEY, sku: "GOR-30" });
+            useQuery(itemStockCardQueries.card("u1", "fg", ITEM_ID, cardQuery));
+            return { slot, outcome };
+        }, { wrapper: Wrapper });
+        await waitFor(() => expect(client.getQueryData(itemStockCardQueries.card("u1", "fg", ITEM_ID, cardQuery).queryKey)).toEqual(cardAnswer));
+        vi.mocked(service.adjust).mockResolvedValue(adjustAnswer(false));
+
+        expect(await sendOf(hook, "submit")).toBeNull();
+        await waitFor(() => expect(vi.mocked(cardService.card)).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(cardService.card).mock.calls).toEqual([["fg", ITEM_ID, cardQuery], ["fg", ITEM_ID, cardQuery]]);
+    });
+
     it("a refresh that fails after a saved adjust keeps the success and reports a stale read, not an error", async () => {
         const onRefreshResult = vi.fn();
         const { client, hook } = setupAdjust(onRefreshResult);
@@ -263,8 +302,11 @@ describe("item stock adjust WRITE: the outcome layer (FS12, FQ08)", () => {
 });
 
 describe("item stock report actions (B1)", () => {
-    const daftarBody = { query: { period_month: "2026-11", sortBy: "sku" as const, sortOrder: "asc" as const }, columns: ["sku"] };
-    const ringkasanBody = { query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku" as const, sortOrder: "asc" as const }, columns: ["sku"] };
+    const daftarBody = { query: { sortBy: "sku" as const, sortOrder: "asc" as const }, columns: ["sku"] };
+    const ringkasanBody: RequestItemStockSummaryReportDTO = {
+        query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
+        columns: ["sku"],
+    };
     const tableReport = { title: "Stok FG Item", columns: [{ key: "sku", label: "SKU" }], rows: [], total: 0 };
 
     it("sends the Daftar CSV body to the service and downloads it as stok-item-<type>.csv", async () => {

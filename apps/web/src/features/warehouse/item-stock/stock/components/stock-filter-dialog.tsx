@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ResponseItemStockLocationsDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
 import { countStockFilters, stockFilterResetPatch, type ItemStockSearch } from "../stock-state";
@@ -13,6 +15,53 @@ const CONDITION_OPTIONS = [{ value: "GOOD", label: "GOOD" }, { value: "REJECT", 
 
 type Location = ResponseItemStockLocationsDTO["locations"][number];
 type DraftFilter = Pick<ItemStockSearch, "location_slug" | "stock_condition">;
+
+const SEARCH_LABEL = "Cari SKU atau nama";
+
+interface StockFilterRowProps {
+    /** The text of the search box. It applies at once (DS-G01). */
+    search: string;
+    onSearchChange: (value: string) => void;
+    /** The controls after the search box: the Filter button (Daftar) or the month range (Ringkasan). */
+    children?: ReactNode;
+}
+
+/**
+ * The filter row of Daftar and Ringkasan (ui.md → Screen design decisions, BR21), as the item list row
+ * (`item-filter-row.tsx`): one wrapping row, the search box first at full width on a phone and `max-w-md` from `sm`,
+ * then the controls, which keep their own width. A control never fills the row (L388).
+ */
+export function StockFilterRow({ search, onSearchChange, children }: StockFilterRowProps) {
+    return (
+        <div role="group" aria-label="Cari dan Filter Stok" className="flex flex-wrap items-center gap-2">
+            <InputGroup className="w-full min-w-0 rounded-md bg-card shadow-none sm:max-w-md">
+                <InputGroupAddon>
+                    <Search aria-hidden="true" className="size-4 text-muted-foreground" />
+                </InputGroupAddon>
+                <InputGroupInput
+                    placeholder={SEARCH_LABEL}
+                    aria-label={SEARCH_LABEL}
+                    value={search}
+                    className="h-9 text-sm"
+                    onChange={(event) => onSearchChange(event.target.value)}
+                />
+                {search && (
+                    <InputGroupAddon align="inline-end">
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <InputGroupButton size="icon-xs" aria-label="Kosongkan Pencarian" onClick={() => onSearchChange("")}>
+                                    <X aria-hidden="true" className="size-4" />
+                                </InputGroupButton>
+                            </TooltipTrigger>
+                            <TooltipContent>Kosongkan pencarian</TooltipContent>
+                        </Tooltip>
+                    </InputGroupAddon>
+                )}
+            </InputGroup>
+            {children}
+        </div>
+    );
+}
 
 interface FilterFieldProps {
     label: string;
@@ -70,7 +119,7 @@ export function StockFilterDialog({ type, search, locations, onApply }: StockFil
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Filter {type === "fg" ? "Stok FG Item" : "Stok RM Item"}</DialogTitle>
+                    <DialogTitle>Filter {type === "fg" ? "Stok Finish Goods" : "Stok Raw Material"}</DialogTitle>
                 </DialogHeader>
                 <div className="grid grid-cols-1 gap-4 py-4">
                     <FilterField label="Lokasi">
