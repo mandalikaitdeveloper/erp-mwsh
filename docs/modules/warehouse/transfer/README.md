@@ -693,3 +693,49 @@ DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `
   on the transfers of every Warehouse (BR20). Closed by the revision 2026-11-22 (BR28–BR31,
   implemented).
 - None open for the revision. Open items are the ASSUMPTION rows A16–A23.
+
+## UI exploration — 2026-12-01
+
+### Problem and impact
+
+Warehouse staff need a clearer transfer flow on desktop and mobile. The change covers the transfer list, create and edit, detail, preparation, and receipt screens. Backend, shared contracts, and architecture are outside this change.
+
+### Codebase findings
+
+- The list shows nine status tabs. `transfer-list.tsx` renders a filter row and one table toolbar.
+- The list shows actionable `next_steps` as text. `transfer-list-table.tsx` links the document number to detail.
+- The list defaults to all transfers when `status_group` is absent. The menu uses `my_tasks` when its badge is positive.
+- Source options respect warehouse scope and entity type. `transfer-form.tsx` does not select a single eligible source automatically.
+- Receipt input starts at zero. Each line supplies `free_qty`, the quantity available for a new receipt.
+- Practice: guided steps can end with a read-only review before submission. [SAP guided maintenance](https://experience.sap.com/files/guidelines/CRM-UI-Guidelines-Customers.pdf#page=83). ERP requires a summary for a wizard (DS-F05).
+- The existing next-step contract supplies permission and warehouse context. The server remains the authority for permitted actions.
+
+### Requirements and examples
+
+| Rule | Requirement | Example |
+|---|---|---|
+| UI1 | Open the list on Perlu Tindakan Saya. Keep Semua available. Move other statuses to a filter. | A reader opens the list with no status parameter. The list shows actionable transfers. |
+| UI2 | Link each actionable next step to its relevant page or detail section. Do not execute the action on navigation. | A reader selects Siapkan barang. The preparation page opens. |
+| UI3 | Show Good in green and Reject in red. Keep the labels readable without color. | A transfer line with GOOD shows Good. |
+| UI4 | Guide create and edit through Information, Items, and a read-only summary. | A user reviews warehouse and items before submission. |
+| UI5 | Select the source automatically only when exactly one eligible warehouse exists. Preserve explicit valid selections. | A user with two eligible warehouses selects the source. |
+| UI6 | Ask before clearing selected items when source or item type changes. | A user cancels the change. The prior selection and items remain. |
+| UI7 | Offer draft save at each step once the required draft data is complete. | A user with complete draft data saves before the summary. |
+| UI8 | Prefill receipt quantities with the available remaining quantity. Show calculated differences. | Ten sent and four already received leaves an initial six. |
+| UI9 | Emphasize the next action and waiting party on the detail screen. | A user sees the responsible role and warehouse for the open step. |
+
+### Clarifications
+
+- Inline execution: this session executes frontend; Claude Sonnet reviews documents and code at medium effort.
+- Review continues until approved. Finish with push, draft PR, and CI check. GitHub issue tracking is off.
+- Keep frontend scope and existing permissions. Review every transfer screen in order.
+- List identity: document number and source and destination. Preserve paged loading.
+- Available receipt quantity excludes received, returned, lost, and pending quantities.
+
+### Coverage
+
+UI scope and user choices: clear. Existing business rules, permissions, lifecycle, and contract remain authoritative. The design and verification must address loading, empty, error, responsive, and permission states.
+
+### Ready
+
+Ready: 2026-12-01, user. The UI revision keeps the existing business rules and contract.
