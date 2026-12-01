@@ -73,6 +73,8 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
         {
             id: "sku",
             meta: { label: "SKU" },
+            // The identifier stays visible: the user cannot hide it (DS-G02).
+            enableHiding: false,
             header: () => (
                 <SortableHeader
                     label="SKU"

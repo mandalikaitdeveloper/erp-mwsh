@@ -70,6 +70,8 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
         {
             id: "sku",
             meta: { label: "SKU" },
+            // The identifier stays visible: the user cannot hide it (DS-G02).
+            enableHiding: false,
             header: sortableHeader("SKU", "sku", sort, onSort),
             cell: ({ row }) => <ItemStockSkuLink type={type} itemId={row.original.item_id} sku={row.original.sku} />,
         },
@@ -151,6 +153,8 @@ export function getStockRingkasanColumns(props: RingkasanColumnsProps): ColumnDe
         {
             id: "sku",
             meta: { label: "SKU" },
+            // The identifier stays visible: the user cannot hide it (DS-G02).
+            enableHiding: false,
             header: sortableHeader("SKU", "sku", sort, onSort),
             cell: ({ row }) => <ItemStockSkuLink type={type} itemId={row.original.item_id} sku={row.original.sku} />,
         },
