@@ -51,6 +51,15 @@ Modules: [purchase](../modules/purchase/README.md)
 
 ## Record
 
+Bug: `src/test/purchase/po/rbac.test.tsx` prints `Warning: useRouter must be used inside a <RouterProvider> component!` 9 times (one per `PurchaseOrderDetail` render); the tests pass.
+Root cause: `PurchaseOrderActiveDetail` calls `useNavigate()` (`apps/web/src/features/purchase/po/components/po-detail.tsx:98`), and `useRouter` warns without router context (`@tanstack/react-router@1.170.42` `dist/esm/useRouter.js`). The test mock replaced only `Link` (`rbac.test.tsx:39-42` before the fix) — evidence: verbose run, 9 `useRouter must` lines, all under the detail describe block.
+Fix: mock `useNavigate: () => vi.fn()` next to `Link`; add a `console.warn` spy guard in `afterEach` of the detail describe block (b74701cca).
+Test: the 9 detail tests of "Purchase PO detail — action visibility by permission" — failed before with `AssertionError: expected "warn" to not be called with arguments: [ StringContaining{…} ]` (guard only), pass after (19/19, 0 `useRouter must` lines, 0 stderr blocks).
+Verification: `bunx vitest run --config vitest.ui.config.ts --reporter=verbose --silent=false src/test/purchase/po/rbac.test.tsx` exit 0, 19 passed; web `tsc --noEmit` exit 0 (after `bunx prisma generate` in the new worktree; before it, 1576 errors, all in `apps/api` from the missing Prisma client); `check:conventions` 0 error, 1 pre-existing warn (F005 integration-client); full `test:ui` before the fix: 316 files, 3189 tests, the only router warnings were these 9. Full gate follows in `branch-finish` §2.
+Security: none — checked: the diff is test-only (`apps/web/src/test/`) plus this plan; no production source, no token, permission, or network code. `check:security` → `security-quality: PASS (2 changed files, 0 security scope(s))`, so no evidence file is required.
+Review: PENDING
+Related risks: none — no other `test:ui` file logs the warning.
+
 QA report: n/a — test-only bug fix, solo mode
 
 Lessons: PENDING
