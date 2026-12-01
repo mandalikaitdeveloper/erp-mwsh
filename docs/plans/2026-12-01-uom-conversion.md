@@ -214,3 +214,4 @@ Notes:
 | review-CODE fe | r2 | claude:sonnet medium | b70950c9d | 4 slices (delta) | APPROVED, open h/m 0; 9 lows (8 to fix-C, L4-1 accepted) | [r2](../reviews/2026-12-01-uom-conversion-code-fe-r2.md) |
 | task | fe fix-C (CODE r2 lows) | codex:gpt-6.1-terra (Codex TUI) | b70950c9d → 9321233b4 | web gate (4968); `test:ui` master-unit-conversion, master-unit, item (430); verify-greps; parity | 0 | 8 lows fixed (useCallback, test titles, mode schema, child = new base cleared, blank lines); orchestrator rerun 39 pass |
 | launch | review-CODE fe r3 (delta) | claude:sonnet medium | 9321233b4 | `worker-start` ctx_5c4601261da5 | 0 | `/tmp/uom-conversion/specs/code-fe-r3.md`; delta b70950c9d..9321233b4, 13 files |
+| review-CODE fe | r3 | claude:sonnet medium | 9321233b4 | delta review | APPROVED, open h/m 0; 2 lows to fix-D (covered by the O7 whole-branch review) | [r3](../reviews/2026-12-01-uom-conversion-code-fe-r3.md) |
