@@ -68,7 +68,7 @@ describe("TransferList", () => {
     listMock.mockReturnValueOnce({ data: { ...emptyData, total: 3, group_counts: { ...emptyData.group_counts, draft: 3, in_transit: 5 } }, isLoading: false, isFetching: false });
     renderList([PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByRole("tab", { name: "Semua (8)" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Draf (3)" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
     expect(warehouseQueries).toContainEqual({ purpose: "filter" });
   });
 
@@ -91,11 +91,11 @@ describe("TransferList", () => {
   it("marks active status tab with primary underline and text", () => {
     tableStateMock.mockReturnValue({ ...state, statusGroup: "draft" });
     renderList([PERMISSIONS.warehouse.transferRead]);
-    const activeTab = screen.getByRole("tab", { name: "Draf (0)" });
+    const activeTab = screen.getByRole("tab", { name: "Semua (0)" });
     expect(activeTab.getAttribute("aria-selected")).toBe("true");
     expect(activeTab.className).toContain("aria-selected:border-primary");
     expect(activeTab.className).toContain("aria-selected:text-primary");
-    expect(screen.getByRole("tab", { name: "Semua (0)" }).getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("combobox", { name: "Status" }).textContent).toContain("Draf");
   });
 
   it.each([
@@ -164,6 +164,9 @@ describe("TransferList", () => {
     expect(screen.getByRole("tab", { name: "Perlu Tindakan Saya (1)" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("TRF-202611-00004")).toBeTruthy();
     expect(screen.getByText("Langkah Berikutnya")).toBeTruthy();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Setujui kirim" }).getAttribute("href")).toContain("/warehouse/transfer/$slug");
     expect(screen.getByText("Setujui kirim")).toBeTruthy();
   });
 

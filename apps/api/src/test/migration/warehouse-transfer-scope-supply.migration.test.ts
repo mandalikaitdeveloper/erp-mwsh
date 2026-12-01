@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
-import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Runs on the real migrated tables (L021). Every case seeds in one transaction and rolls it back (L154).
 // Covers 20261122150100_stock_transfers (reserved-slug rename block, transfer data.md A20) and
@@ -147,6 +146,9 @@ describe("20261122150100_stock_transfers: reserved-slug rename block (A20)", () 
 });
 
 describe("20261122150500_warehouse_supplies_resolution_fk: warehouse_supplies (supply data.md)", () => {
+  const receivingFk = "warehouse_supplies_warehouse_id_fkey";
+  const supplierFk = "warehouse_supplies_supplier_warehouse_id_fkey";
+
   test("has the composite primary key, the CHECK, and the supplier index", async () => {
     const pk = await client.query<{ columns: string[] }>(
       `SELECT array_agg(a.attname::text ORDER BY k.ord) AS columns
@@ -169,13 +171,13 @@ describe("20261122150500_warehouse_supplies_resolution_fk: warehouse_supplies (s
   });
 
   test("both foreign keys go to warehouses with ON DELETE RESTRICT", async () => {
-    const { rows } = await client.query<{ confdeltype: string; target: string }>(
-      `SELECT c.confdeltype, t.relname AS target FROM pg_constraint c JOIN pg_class t ON t.oid = c.confrelid
-       WHERE c.conrelid = 'warehouse_supplies'::regclass AND c.contype = 'f'`,
+    const { rows } = await client.query<{ conname: string; confdeltype: string; target: string }>(
+      `SELECT c.conname, c.confdeltype, t.relname AS target FROM pg_constraint c JOIN pg_class t ON t.oid = c.confrelid
+       WHERE c.conrelid = 'public.warehouse_supplies'::regclass AND c.contype = 'f' ORDER BY c.conname`,
     );
     expect(rows).toEqual([
-      { confdeltype: "r", target: "warehouses" },
-      { confdeltype: "r", target: "warehouses" },
+      { conname: supplierFk, confdeltype: "r", target: "warehouses" },
+      { conname: receivingFk, confdeltype: "r", target: "warehouses" },
     ]);
   });
 
@@ -189,13 +191,19 @@ describe("20261122150500_warehouse_supplies_resolution_fk: warehouse_supplies (s
       expect(duplicate.code).toBe("23505");
       const self = await refusedWith(`INSERT INTO "warehouse_supplies" ("warehouse_id", "supplier_warehouse_id") VALUES ($1, $1)`, [a]);
       expect(self).toEqual({ code: "23514", constraint: "warehouse_supplies_not_self_check" });
+
+      const deleteWarehouse = `DELETE FROM "warehouses" WHERE "id" = $1`;
+      const restrictCode = expect.stringMatching(/^(23001|23503)$/);
+      expect(await refusedWith(deleteWarehouse, [a])).toEqual({ code: restrictCode, constraint: supplierFk });
+      expect(await refusedWith(deleteWarehouse, [b])).toEqual({ code: restrictCode, constraint: receivingFk });
+
       // The other direction is a different row: A may also be supplied from B.
       await client.query(`INSERT INTO "warehouse_supplies" ("warehouse_id", "supplier_warehouse_id") VALUES ($1, $2)`, [a, b]);
 
       for (const id of [a, b]) {
-        const restricted = await refusedWith(`DELETE FROM "warehouses" WHERE "id" = $1`, [id]);
-        // ON DELETE RESTRICT raises restrict_violation (23001) or foreign_key_violation (23503), by PostgreSQL version (L144).
-        expect(RESTRICT_SQLSTATES).toContain(restricted.code ?? "no error");
+        const restricted = await refusedWith(deleteWarehouse, [id]);
+        expect(restricted.code).toEqual(restrictCode);
+        expect([receivingFk, supplierFk]).toContain(restricted.constraint ?? "");
       }
     });
   });

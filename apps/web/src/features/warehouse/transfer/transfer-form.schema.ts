@@ -6,8 +6,8 @@ import { StockNotesSchema, StockSlugSchema } from "@erp/shared/inventory/stock-c
 
 export const TransferFormSchema = RequestStockTransferSchema.omit({ idempotency_key: true }).extend({
   entity_type: MovementEntityTypeEnumSchema,
-  source_warehouse_slug: StockSlugSchema,
-  destination_warehouse_slug: StockSlugSchema,
+  source_warehouse_slug: z.string().trim().min(1, "Pilih gudang asal").pipe(StockSlugSchema),
+  destination_warehouse_slug: z.string().trim().min(1, "Pilih gudang tujuan").pipe(StockSlugSchema),
   notes: StockNotesSchema.optional(),
   items: z.array(StockTransferLineInputSchema).min(1, "Minimal 1 baris").max(100, "Maksimal 100 baris"),
 }).superRefine((value, ctx) => {

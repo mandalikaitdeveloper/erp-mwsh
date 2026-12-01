@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
-import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Runs on the real migrated tables. Every test works in one transaction and rolls it back (L021).
 const MIGRATION = new URL(
@@ -271,17 +270,22 @@ describe("20261111080000_forecast_discontinue: discontinue_anchors (D2)", () => 
       await seedFinishGood("fg-fdisc-r");
       await seedRawMaterial("rm-fdisc-r");
       await client.query(INSERT_ANCHOR, ["fg-fdisc-r", 11, "rm-fdisc-r", 1]);
-      for (const sql of [`DELETE FROM "finish_goods" WHERE id = 'fg-fdisc-r'`, `DELETE FROM "raw_materials" WHERE id = 'rm-fdisc-r'`]) {
+      const deletes = [
+        { sql: `DELETE FROM "finish_goods" WHERE id = 'fg-fdisc-r'`, constraint: "discontinue_anchors_fg_id_fkey" },
+        { sql: `DELETE FROM "raw_materials" WHERE id = 'rm-fdisc-r'`, constraint: "discontinue_anchors_anchor_rm_id_fkey" },
+      ];
+      for (const { sql, constraint } of deletes) {
+        const { rows } = await client.query<{ action: string }>(`
+          SELECT confdeltype AS action FROM pg_constraint
+          WHERE conrelid = 'public.discontinue_anchors'::regclass AND contype = 'f' AND conname = $1
+        `, [constraint]);
+        expect(rows).toEqual([{ action: "r" }]);
+
         await client.query("SAVEPOINT restricted");
-        let code: string | undefined;
-        try {
-          await client.query(sql);
-        } catch (error) {
-          code = (error as { code?: string }).code;
-        }
+        await expect(client.query(sql)).rejects.toMatchObject({
+          code: expect.stringMatching(/^(23001|23503)$/), constraint,
+        });
         await client.query("ROLLBACK TO SAVEPOINT restricted");
-        // ON DELETE RESTRICT raises restrict_violation (23001) or foreign_key_violation (23503), by PostgreSQL version.
-        expect(RESTRICT_SQLSTATES).toContain(code ?? "no error");
       }
     });
   });

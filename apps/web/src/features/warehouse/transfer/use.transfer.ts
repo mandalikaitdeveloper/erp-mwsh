@@ -46,10 +46,10 @@ const TRANSFER_ROUTE_ID = "/(application)/warehouse/transfer/";
 const TRANSFER_ROUTE_PATH = "/warehouse/transfer/";
 
 export function useTransferTableState() {
-  const search = useSearch({ from: TRANSFER_ROUTE_ID }) as QueryStockTransferDTO;
+  const search = useSearch({ from: TRANSFER_ROUTE_ID }) as Omit<QueryStockTransferDTO, "status_group"> & { status_group?: QueryStockTransferDTO["status_group"] | "all" };
   const navigate = useNavigate({ from: TRANSFER_ROUTE_PATH });
-  const patch = useCallback((next: Partial<QueryStockTransferDTO>) => navigate({
-    search: (previous: QueryStockTransferDTO) => ({ ...previous, ...next }),
+  const patch = useCallback((next: Partial<Omit<QueryStockTransferDTO, "status_group"> & { status_group: QueryStockTransferDTO["status_group"] | "all" }>) => navigate({
+    search: (previous) => ({ ...previous, ...next }),
   }), [navigate]);
   const commitSearch = useCallback((value: string) => { void patch({ search: value.trim() || undefined, page: 1 }); }, [patch]);
   const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
@@ -59,7 +59,7 @@ export function useTransferTableState() {
     sortBy: search.sortBy,
     sortOrder: search.sortOrder,
     search: search.search,
-    status_group: search.status_group,
+    status_group: search.status_group === "all" ? undefined : search.status_group ?? "my_tasks",
     entity_type: search.entity_type,
     source_warehouse: search.source_warehouse,
     destination_warehouse: search.destination_warehouse,
@@ -72,8 +72,8 @@ export function useTransferTableState() {
     search: searchInput,
     setSearch: setSearchInput,
     queryParams,
-    statusGroup: search.status_group ?? "all",
-    setStatusGroup: (status_group: QueryStockTransferDTO["status_group"] | "all") => void patch({ status_group: status_group === "all" ? undefined : status_group, page: 1 }),
+    statusGroup: search.status_group ?? "my_tasks",
+    setStatusGroup: (status_group: QueryStockTransferDTO["status_group"] | "all") => void patch({ status_group, page: 1 }),
     setEntityType: (entity_type: QueryStockTransferDTO["entity_type"]) => void patch({ entity_type, page: 1 }),
     setSourceWarehouse: (source_warehouse: string | undefined) => void patch({ source_warehouse, page: 1 }),
     setDestinationWarehouse: (destination_warehouse: string | undefined) => void patch({ destination_warehouse, page: 1 }),
