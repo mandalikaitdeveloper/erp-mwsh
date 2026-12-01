@@ -182,3 +182,5 @@ Notes:
 | launch | contract-3b | claude:sonnet (orca) | – | `worker-start` ctx_54fa80203598 | 0 | `/tmp/uom-conversion/specs/contract-3b.md` |
 | task | contract-3 (F2, S22) | claude:sonnet (orca) | → a1eb57cd6 | migrate deploy dev and test; `migrate status`; `prisma generate`; `bun run test:migration` | 0 | RED trigram assertion 1 fail → 540 pass; only `CREATE INDEX` in the SQL |
 | verify | contract-3 | claude:opus-5-5 | a1eb57cd6 | `shasum -a 256` vs `_prisma_migrations.checksum` on both contract DBs | 0 | equal on dev and test; tree clean. New contract SHA |
+| task | fe-4 (T17) | codex:gpt-6.1-terra (Codex TUI) | 0df4079d0 | `test:logic src/test/item` 0 (436); `test:ui src/test/item` 1 (110 fail "No QueryClient set"); typecheck 0 | failed | the new field needs a QueryClient; existing item UI tests outside the listed files mock old hooks. Gap accepted (spec listed too few test files); fe may write any test under `apps/web/src/test/item/` without weakening assertions |
+| launch | fe-4b (T17 finish) | codex:gpt-6.1-terra (Codex TUI) | uncommitted on 0df4079d0 | `worker-start --terminal` | 0 | `/tmp/uom-conversion/specs/fe-4b.md` |
