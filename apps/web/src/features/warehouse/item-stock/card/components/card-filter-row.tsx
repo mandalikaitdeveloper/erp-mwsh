@@ -1,15 +1,14 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { MonthRangePicker } from "@/components/ui/form/month-range-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { StockConditionEnumSchema } from "@erp/shared/enums";
 import type { ResponseItemStockCardDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import { monthRangeOf, rangeLimitMessageOf } from "../../stock/stock-state";
+import { useMonthRangeDraft } from "../../stock/use.month-range";
 import type { ItemStockCardSearch } from "../card-state";
 
 type Location = ResponseItemStockCardDTO["locations"][number];
 type Condition = ItemStockCardSearch["stock_condition"];
-type MonthRange = { from: string; to: string };
 
 // HOLD is a stock condition, but the card offers it only when the URL already holds it (ui.md → Kartu Stok filter row).
 const BASE_CONDITIONS: readonly Condition[] = ["GOOD", "REJECT"];
@@ -44,25 +43,7 @@ interface CardFilterRowProps {
  * control applies at once and lives in the URL (DS-G01). Each control keeps its own width, so none leaves the card (L388).
  */
 export function CardFilterRow({ search, locations, location, loading = false, onPatch }: CardFilterRowProps) {
-    // A pick that makes the range longer than the maximum is refused at its field. The URL keeps the last valid range;
-    // the picker shows the pick, so the next click can fix it (DS-M02). A reset returns to the default month.
-    const [draft, setDraft] = useState<MonthRange>();
-    const [rangeError, setRangeError] = useState<string>();
-    const applied = monthRangeOf(search);
-    const shown = draft ?? { from: applied.period_month, to: applied.period_month_to };
-    const pickRange = (value: { from?: string; to?: string }) => {
-        const { from, to } = value;
-        if (!from || !to) {
-            setDraft(undefined);
-            setRangeError(undefined);
-            onPatch({ period_month: undefined, period_month_to: undefined });
-            return;
-        }
-        const message = rangeLimitMessageOf(from, to);
-        setRangeError(message);
-        setDraft(message ? { from, to } : undefined);
-        if (!message) onPatch({ period_month: from, period_month_to: to });
-    };
+    const { range: shown, error: rangeError, pick: pickRange } = useMonthRangeDraft(search, onPatch);
 
     const pickCondition = (value: string) => {
         const parsed = StockConditionEnumSchema.safeParse(value);

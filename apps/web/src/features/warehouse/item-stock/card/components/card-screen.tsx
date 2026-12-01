@@ -8,13 +8,14 @@ import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { apiErrorCode } from "@/lib/api";
 import type { ResponseItemStockCardMovementDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
+import { StockLoadError } from "../../stock/components/stock-empty-state";
 import { stockTitleOf, validateItemStockSearch, withoutUndefined } from "../../stock/stock-state";
 import type { ItemStockCardType } from "../card.service";
 import { toCardQuery, type ItemStockCardSearch } from "../card-state";
 import { useItemStockCard, useItemStockCardTableState } from "../use.card";
 import { getCardColumns } from "./card-columns";
 import { CardFilterRow } from "./card-filter-row";
-import { CardEmptyText, CardLoadError, CardLocationNotFound } from "./card-states";
+import { CardEmptyText, CardLocationNotFound } from "./card-states";
 import { CardSummary, CardSummarySkeleton } from "./card-summary";
 
 export interface KartuStokScreenProps {
@@ -93,7 +94,7 @@ function CardBody({ type, search, card, patch }: CardBodyProps) {
             <CardFilterRow search={search} locations={data?.locations ?? []} location={data?.location ?? undefined} loading={card.isLoading} onPatch={patch} />
             {data ? <CardSummary type={type} summary={data.summary} /> : card.isLoading && <CardSummarySkeleton />}
 
-            {card.isError && <CardLoadError error={card.error} disabled={card.isFetching} onRetry={() => void card.refetch()} />}
+            {card.isError && <StockLoadError title="Kartu stok gagal dimuat. Coba lagi." error={card.error} disabled={card.isFetching} onRetry={() => void card.refetch()} />}
             {card.isLoading ? (
                 <TableSkeleton />
             ) : rows.length > 0 ? (

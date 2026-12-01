@@ -70,7 +70,7 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
             </StockFilterRow>
 
             {list.isError && (
-                <StockLoadError error={list.error} disabled={list.isFetching} onRetry={() => void list.refetch()} />
+                <StockLoadError title="Stok gagal dimuat. Coba lagi." error={list.error} disabled={list.isFetching} onRetry={() => void list.refetch()} />
             )}
             {list.isLoading ? (
                 <TableSkeleton />

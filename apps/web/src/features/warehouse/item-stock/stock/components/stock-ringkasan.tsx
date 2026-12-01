@@ -12,15 +12,14 @@ import { getStockRingkasanColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterRow } from "./stock-filter-dialog";
 import { StockRingkasanReportButtons } from "./stock-report-buttons";
-import { monthRangeOf, rangeLimitMessageOf, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
+import { sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
+import { useMonthRangeDraft } from "../use.month-range";
 
 interface StockRingkasanProps {
     type: ItemStockType;
     search: ItemStockSearch;
     onSearchChange: (patch: Partial<ItemStockSearch>) => void;
 }
-
-type MonthRange = { from: string; to: string };
 
 /**
  * The Ringkasan tab: the stock movement report of a month range, one row per item (ui.md, Tab Ringkasan, BR7).
@@ -48,25 +47,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
     });
     const title = type === "fg" ? "Item FG" : "Item RM";
 
-    // A pick that makes the range longer than the maximum is refused at its field. The URL keeps the last valid range,
-    // the picker shows the pick, so the next click can fix it (DS-M02). A reset returns to the default month.
-    const [draft, setDraft] = useState<MonthRange>();
-    const [rangeError, setRangeError] = useState<string>();
-    const applied = monthRangeOf(search);
-    const shown = draft ?? { from: applied.period_month, to: applied.period_month_to };
-    const pickRange = (value: { from?: string; to?: string }) => {
-        const { from, to } = value;
-        if (!from || !to) {
-            setDraft(undefined);
-            setRangeError(undefined);
-            onSearchChange({ period_month: undefined, period_month_to: undefined, page: 1 });
-            return;
-        }
-        const message = rangeLimitMessageOf(from, to);
-        setRangeError(message);
-        setDraft(message ? { from, to } : undefined);
-        if (!message) onSearchChange({ period_month: from, period_month_to: to, page: 1 });
-    };
+    const { range: shown, error: rangeError, pick: pickRange } = useMonthRangeDraft(search, (patch) => onSearchChange({ ...patch, page: 1 }));
 
     const toolbar = (columnSettings?: ReactNode) => (
         <ListReportToolbar
@@ -93,7 +74,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
             </StockFilterRow>
 
             {summary.isError && (
-                <StockLoadError error={summary.error} disabled={summary.isFetching} onRetry={() => void summary.refetch()} />
+                <StockLoadError title="Stok gagal dimuat. Coba lagi." error={summary.error} disabled={summary.isFetching} onRetry={() => void summary.refetch()} />
             )}
             {summary.isLoading ? (
                 <TableSkeleton />
