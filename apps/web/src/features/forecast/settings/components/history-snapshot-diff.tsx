@@ -59,6 +59,8 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
                 { key: "settings:warehouse-safety", label: "Safety Stock Gudang", value: snapshot.warehouse_safety_stock_percentage ? `${snapshot.warehouse_safety_stock_percentage}%` : "0% (Nonaktif)" },
                 { key: "settings:auto-metric", label: "Metrik Pemilihan Model", value: snapshot.auto_selection_metric },
                 { key: "settings:mape-threshold", label: "Batas Ambang MAPE", value: snapshot.auto_mape_threshold === null ? MISSING : `${snapshot.auto_mape_threshold}%` },
+                // A snapshot from before the margin existed reads as absent.
+                { key: "settings:switch-margin", label: "Margin Ganti Model", value: snapshot.auto_switch_margin === undefined ? MISSING : String(snapshot.auto_switch_margin) },
             ];
         case "GROUP":
             return [

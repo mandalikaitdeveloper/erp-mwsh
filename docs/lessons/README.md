@@ -394,8 +394,12 @@ Historical menu search review replies and ledger rows retain their original iden
 | L364 | 2026-11-30 | backend | Free a Redis SET NX request marker by compare-and-delete when the step after it fails. | SET NX, marker, enqueue, compare-and-delete, import, J03, retry, BullMQ | active |
 | L365 | 2026-11-30 | backend | Do not add an EXISTS on a table that the same query already joins for the same key. | EXISTS, semi join, JOIN, COUNT, report, stale statistics, dead tuples, planner, parallel suite, flaky | active |
 | L366 | 2026-11-30 | process | Before the plan approval, write a new domain term in the module docs; change docs/product-context.md in a plan task. | check:plan-gate, product-context, design, vocabulary, planning paths, plan gate, branch-finish | active |
-| L367 | 2026-11-30 | process | Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound. | timeout, limit, copy, neighbor, transaction, design | active |
-| L368 | 2026-11-30 | process | Plan one held-lock race test for each write path that takes a mode gate, not one per feature. | race, held-lock, FOR | active |
-| L369 | 2026-11-30 | frontend | When a flag hides a form field, submit its loaded value, not the current form value. | hidden | active |
-| L370 | 2026-11-30 | backend | Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches. | redis, transaction, progress, status, lock, worker, import | active |
-| L371 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |
+| L367 | 2026-11-30 | process | Before an option names a run or item type, cite its source and trace its planning path. | discovery, scope, option, FG, RM, FG_BOM, RM_ENGINE, unsourced, feature-discovery, question | active |
+| L368 | 2026-11-30 | docs | Before a design reads "the previous run" from a result table, list what overwrites or deletes its rows. | design, previous run, rm_forecasts, model_used, reset, horizon, skip, run record, provenance | active |
+| L369 | 2026-11-30 | database | Check the server version and observed SQLSTATE before asserting a specific restricted-delete error. | PostgreSQL, restrict, SQLSTATE, 23503, 23001, migration | active |
+| L370 | 2026-11-30 | backend | Keep the anonymous 401 check and use an authenticated request to prove a new handler fails first. | 401, authenticate, route, TDD, red, permission | active |
+| L371 | 2026-11-30 | process | Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound. | timeout, limit, copy, neighbor, transaction, design | active |
+| L372 | 2026-11-30 | process | Plan one held-lock race test for each write path that takes a mode gate, not one per feature. | race, held-lock, FOR | active |
+| L373 | 2026-11-30 | frontend | When a flag hides a form field, submit its loaded value, not the current form value. | hidden | active |
+| L374 | 2026-11-30 | backend | Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches. | redis, transaction, progress, status, lock, worker, import | active |
+| L375 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |

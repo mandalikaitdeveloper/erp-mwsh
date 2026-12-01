@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
+  FORECAST_AUTO_SWITCH_MARGIN_DEFAULT,
   ForecastConfigSnapshotSchema,
   ForecastMethodEnumSchema,
   ForecastRoleEnumSchema,
@@ -22,6 +23,7 @@ import {
   ResponseForecastGroupSummarySchema,
   ResponseForecastPercentageSchema,
   ResponseForecastBootstrapSchema,
+  ResponseForecastSettingSchema,
 } from "./index.ts";
 
 describe("Forecast Settings contracts", () => {
@@ -559,4 +561,83 @@ test("outlet service level defaults to 80 and only accepts the shared Z levels",
   expect(RequestForecastSettingSchema.parse({ ...base, outlet_service_level: 97.5 }).outlet_service_level).toBe(97.5);
   expect(RequestForecastSettingSchema.safeParse({ ...base, outlet_service_level: 82 }).success).toBe(false);
   expect(RequestForecastSettingSchema.safeParse({ ...base, outlet_service_level: "95" }).success).toBe(false);
+});
+
+describe("Forecast Settings auto switch margin (BR8, AB2)", () => {
+  const request = {
+    forecast_method: "MODEL",
+    use_lead_time: false,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    fg_forecast_active: false,
+  } as const;
+  const response = {
+    forecast_method: "MODEL",
+    use_lead_time: false,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    fg_forecast_active: false,
+    outlet_service_level: 80,
+    warehouse_safety_stock_percentage: 0,
+    fg_horizon_months: 4,
+    auto_selection_metric: "MAPE",
+    auto_mape_threshold: null,
+    updated_by: null,
+    updated_at: "2026-11-30T08:00:00.000Z",
+  } as const;
+  const settingsSnapshot = {
+    kind: "SETTINGS",
+    forecast_method: "MODEL",
+    use_lead_time: false,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    fg_forecast_active: false,
+    auto_selection_metric: "MAPE",
+    auto_mape_threshold: null,
+  } as const;
+
+  test("exports the migration default margin 2", () => {
+    expect(FORECAST_AUTO_SWITCH_MARGIN_DEFAULT).toBe(2);
+  });
+
+  test("leaves auto_switch_margin absent when the request omits it, so the stored margin stays (AC25)", () => {
+    const parsed = RequestForecastSettingSchema.parse(request);
+
+    expect(Object.hasOwn(parsed, "auto_switch_margin")).toBe(false);
+  });
+
+  test.each([0, 2, 7, 12.5, 99.99, 100])("accepts auto_switch_margin %s", (value) => {
+    expect(RequestForecastSettingSchema.parse({ ...request, auto_switch_margin: value }).auto_switch_margin).toBe(value);
+  });
+
+  test.each([-1, -0.01, 100.01, 101, 2.005, 1.234])("rejects auto_switch_margin %s (AC15, AB2)", (value) => {
+    const result = RequestForecastSettingSchema.safeParse({ ...request, auto_switch_margin: value });
+
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("Expected an out-of-range margin to fail validation");
+    expect(result.error.issues.some((issue) => issue.path.join(".") === "auto_switch_margin")).toBe(true);
+  });
+
+  test.each(["2", null])("rejects a non-number auto_switch_margin %p", (value) => {
+    expect(RequestForecastSettingSchema.safeParse({ ...request, auto_switch_margin: value }).success).toBe(false);
+  });
+
+  test("response carries auto_switch_margin as a number and still parses a response without it (L212)", () => {
+    expect(ResponseForecastSettingSchema.parse({ ...response, auto_switch_margin: 2 }).auto_switch_margin).toBe(2);
+    expect(Object.hasOwn(ResponseForecastSettingSchema.parse(response), "auto_switch_margin")).toBe(false);
+  });
+
+  test.each(["2.00", -1, 100.01])("response rejects auto_switch_margin %p", (value) => {
+    expect(ResponseForecastSettingSchema.safeParse({ ...response, auto_switch_margin: value }).success).toBe(false);
+  });
+
+  test("SETTINGS snapshot keeps auto_switch_margin and reads an older snapshot without it (AC26)", () => {
+    const parsed = ForecastConfigSnapshotSchema.parse({ ...settingsSnapshot, auto_switch_margin: 3 });
+    expect(parsed.kind === "SETTINGS" && parsed.auto_switch_margin).toBe(3);
+
+    const legacy = ForecastConfigSnapshotSchema.parse(settingsSnapshot);
+    expect(legacy.kind === "SETTINGS" && Object.hasOwn(legacy, "auto_switch_margin")).toBe(false);
+
+    expect(ForecastConfigSnapshotSchema.safeParse({ ...settingsSnapshot, auto_switch_margin: "3" }).success).toBe(false);
+  });
 });

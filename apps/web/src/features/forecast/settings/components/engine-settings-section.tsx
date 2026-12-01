@@ -2,6 +2,7 @@ import { Cpu, TrendingUp } from "lucide-react";
 import type { UseFormReturn } from "react-hook-form";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { InputForm } from "@/components/ui/form/input";
 import {
   InputGroup,
   InputGroupAddon,
@@ -326,8 +327,47 @@ export function EngineSettingsSection({
                           </InputGroupAddon>
                         </InputGroup>
                         <p className="mt-1 text-[10px] text-muted-foreground">
-                          Memprioritaskan model di bawah ambang; model MAPE
-                          terendah tetap dipilih bila semua melewati ambang.
+                          Forecast RM Auto: model periode lalu langsung diganti
+                          bila MAPE-nya di atas ambang. Kosongkan untuk
+                          mematikan.
+                        </p>
+                      </div>
+                    )}
+                    {!fgForecastActive && (
+                      <div className="max-w-48">
+                        <InputForm
+                          name="auto_switch_margin"
+                          label="Margin Ganti Model (poin %)"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.01}
+                          suffix="%"
+                          disabled={!canWrite}
+                          className="h-7 text-xs tabular-nums"
+                          error={
+                            form.formState.errors.auto_switch_margin
+                              ? {
+                                  message:
+                                    "Margin harus 0 sampai 100, maksimal 2 desimal.",
+                                }
+                              : undefined
+                          }
+                          onChange={(event) => {
+                            // A cleared field stays undefined: the stored margin applies on save (BR8, AC25).
+                            if (event.target.value === "") {
+                              form.setValue("auto_switch_margin", undefined, {
+                                shouldDirty: true,
+                              });
+                            }
+                            // Validate on change: native min/max blocks submit before the Zod error shows.
+                            void form.trigger("auto_switch_margin");
+                          }}
+                        />
+                        <p className="mt-1 text-[10px] text-muted-foreground">
+                          Forecast RM Auto: model periode lalu tetap dipakai,
+                          kecuali model terbaik lebih akurat lebih dari margin
+                          ini. Isi 0 untuk mematikan.
                         </p>
                       </div>
                     )}

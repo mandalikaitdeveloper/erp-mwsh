@@ -23,8 +23,7 @@ async function inRolledBackTransaction(run: () => Promise<void>): Promise<void> 
   }
 }
 
-// 23001 restrict_violation: ON DELETE RESTRICT.
-type Refusal = "23505" | "23514" | "23001";
+type Refusal = "23505" | "23514";
 
 // A failed statement aborts the transaction; a savepoint keeps the later statements usable.
 async function expectRefused(sql: string, params: unknown[], code: Refusal, constraint: string): Promise<void> {
@@ -44,6 +43,17 @@ async function expectRefused(sql: string, params: unknown[], code: Refusal, cons
 
 async function seedRawMaterial(id: string): Promise<void> {
   await client.query(`INSERT INTO "raw_materials" (id, slug, name) VALUES ($1::text, $1::text, $1::text)`, [id]);
+}
+
+async function expectRmDeleteRestricted(rmId: string, childTable: string, constraint: string): Promise<void> {
+  const { rows } = await client.query<{ action: string }>(`
+    SELECT confdeltype AS action FROM pg_constraint
+    WHERE conrelid = $1::regclass AND confrelid = 'public.raw_materials'::regclass AND contype = 'f' AND conname = $2
+  `, [childTable, constraint]);
+  expect(rows).toEqual([{ action: "r" }]);
+  await expect(client.query(`DELETE FROM "raw_materials" WHERE id = $1`, [rmId])).rejects.toMatchObject({
+    code: expect.stringMatching(/^(23001|23503)$/), constraint,
+  });
 }
 
 const INSERT_NOTE = `
@@ -80,12 +90,12 @@ describe("20261111160000_rm_planning_notes: rm_planning_notes", () => {
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict");
       await client.query(INSERT_NOTE, ["rm-note-restrict", 11, 2026, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict"], "23001", "rm_planning_notes_rm_id_fkey");
+      await expectRmDeleteRestricted("rm-note-restrict", "public.rm_planning_notes", "rm_planning_notes_rm_id_fkey");
     });
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict-rev");
       await client.query(INSERT_REVISION, ["rm-note-restrict-rev", 11, 2026, null, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict-rev"], "23001", "rm_planning_note_revisions_rm_id_fkey");
+      await expectRmDeleteRestricted("rm-note-restrict-rev", "public.rm_planning_note_revisions", "rm_planning_note_revisions_rm_id_fkey");
     });
   });
 });

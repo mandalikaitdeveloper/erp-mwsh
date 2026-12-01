@@ -23,6 +23,7 @@ import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
 import { RecommendationWorkOrderDialog } from "./recommendation-work-order-dialog";
+import { ModelHistoryDialog } from "./model-history-dialog";
 import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
@@ -58,6 +59,7 @@ function useForecastRmDialogs() {
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
     const [workOrderRow, setWorkOrderRow] = useState<ResponseForecastRmDTO | null>(null);
     const [historyRow, setHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [modelHistoryRow, setModelHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
 
     return {
         runOpen, setRunOpen, runRow, setRunRow,
@@ -68,6 +70,7 @@ function useForecastRmDialogs() {
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
         historyRow, setHistoryRow,
+        modelHistoryRow, setModelHistoryRow,
     };
 }
 
@@ -104,6 +107,7 @@ export function ForecastRmList() {
         bulkResetOpen, setBulkResetOpen,
         workOrderRow, setWorkOrderRow,
         historyRow, setHistoryRow,
+        modelHistoryRow, setModelHistoryRow,
     } = useForecastRmDialogs();
     const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: `forecast.rm.${table.group ?? "ALL"}`, query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => !["selected_rm_slugs", "export_columns", "export_mode"].includes(key))) });
     const { rowSelection, onRowSelectionChange: setRowSelection } = reportSelection;
@@ -168,6 +172,7 @@ export function ForecastRmList() {
             onEditSafetyRatio: setSafetyRatioRow,
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
             onResetRow: setResetRow,
+            onModelHistory: fgForecastActive ? undefined : setModelHistoryRow,
             onWorkOrder: setWorkOrderRow,
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
@@ -333,6 +338,7 @@ export function ForecastRmList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setReviewSlug(null)}
             />
+            {!fgForecastActive && !table.group && <ModelHistoryDialog row={modelHistoryRow} onOpenChange={(open) => !open && setModelHistoryRow(null)} />}
             <WorkOrderHistoryDialog
                 row={historyRow}
                 month={table.start_month}
