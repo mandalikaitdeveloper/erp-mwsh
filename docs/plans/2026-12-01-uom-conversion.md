@@ -157,3 +157,4 @@ Notes:
 | task | T8 | claude:sonnet (orca) | e128cfafb → f3205a7b8 | `bun run --cwd apps/api test src/test/master/unit-conversion/`; `bun run --cwd apps/api gate` | 0 | RED module missing → 36 pass; gate green. Worker note "README 1/580 vs model 1/1740" rejected: 1/580 is sheets per piece (legacy recipe), 1/1740 is KG per piece; both hold |
 | verify | T8 | claude:opus-5-5 | f3205a7b8 | rerun of the T8 tests; grep for `await` in loops, `updateMany` version guard, FK helper | 0 | 36 pass; no awaited loop; tree clean |
 | launch | fe-3 (T16) | codex:gpt-6.1-terra (orca) | d9630546a | `worker-start` ctx_dc00259d0c12 | 0 | `/tmp/uom-conversion/specs/fe-3.md` |
+| launch | be-3 (T9) | claude:sonnet (orca) | f3205a7b8 | `worker-start` ctx_c2bf619e10db | 0 | `/tmp/uom-conversion/specs/be-3.md` |
