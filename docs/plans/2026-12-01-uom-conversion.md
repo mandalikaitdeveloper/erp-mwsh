@@ -105,7 +105,7 @@ Notes:
 - Team mode: team
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-01-uom-conversion.md` (black box AC1–AC19, white box BR1–BR18)
-- Contract SHA: `ca9c018e8` (T4 follow-up: base request schemas for forms, additive); first lock `971a65c6e`
+- Contract SHA: `a1eb57cd6` (S22 trigram index on `unit_conversions.name`, additive; security F2); before: `ca9c018e8` (base request schemas), first lock `971a65c6e`
 - Fork SHA: `971a65c6e` (worktrees `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/feature-UOM-be`, `-fe`)
 - Base commit: `07c58d2b2` (plan approval)
 - Environment per track (O3, 2026-12-01): contract = this worktree, dev `flamboyan_uom_contract` (Redis 6379 index 0, no tests), test `flamboyan_uom_contract_test` + Redis 6380 index 15; be = `feature/uom-conversion-be`, dev `flamboyan_uom_be` (6379 index 0), test `flamboyan_uom_be_test` + Redis 6380 index 14; fe = `feature/uom-conversion-fe`, Vitest only, no `apps/api/.env`. Every 6379 index holds keys (L105), so the test slots use the no-persistence test Redis 6380 (indexes 14 and 15 empty at assignment; the parallel full run uses 1..N). API and Vite ports: not used by workers
@@ -175,3 +175,10 @@ Notes:
 | task | T16 | codex:gpt-6.1-terra (Codex TUI) | 6dc6d87a9 → 0df4079d0 | `bun run --cwd apps/web test:ui src/test/master-unit-conversion/unit-conversion-sheet.test.tsx`; `typecheck`; `check:parity` | 0 | RED schema module, quantity and server errors → 9 pass; parent removal, dirty confirm, branch create, 409 and 422 mapping tests written after the code (no independent RED). Notes for the fe CODE review: create form schema carries `version` while the update one adds nothing (names look swapped); Cek hitung formats the decimal string through `Number()`; very long JSX lines; unit lookup takes the first 500 units |
 | verify | T16 | claude:opus-5-5 | 0df4079d0 | rerun `bun run --cwd apps/web test:ui src/test/master-unit-conversion`; component read against ui.md | 0 | tests pass; BR10 disabled remove with reason, parent options, dirty hint, read-only present |
 | launch | fe-4 (T17) | codex:gpt-6.1-terra (Codex TUI) | 0df4079d0 | `worker-start --terminal` ctx_f9b7277e779b | 0 | `/tmp/uom-conversion/specs/fe-4.md` |
+| security | T12 | claude:sonnet (orca) | b89c50038 → 2d6a1915b | `backend-security-review` on `971a65c6e..HEAD`; `bun run check:security -- --base 971a65c6e --head HEAD` | 0 | PASS; 0 high, 0 medium, 2 low: F1 log text without `withoutControlChars` (S26, accepted, be continuation), F2 no index for the name search (S22, accepted, ARC migration). Evidence `docs/reviews/2026-12-01-uom-conversion-be-security.md` (be worktree) |
+| launch | be-6 (continuation F1) | claude:sonnet (orca) | 2d6a1915b | `worker-start` ctx_a7fc67c79f1a | 0 | `/tmp/uom-conversion/specs/be-6.md` |
+| launch | contract-3a | claude:sonnet (orca) | ec18d1ba0+ | `worker-start` ctx_42b44e469e77 | 0 | schema.prisma +1 line (`unit_conversions_name_trgm_idx`), `prisma validate` 0 |
+| task | contract-3 migration.sql | claude:opus-5-5 | – | `prisma migrate diff --from-config-datasource --to-schema` (L085) | 0 | again 3 unintended `DROP INDEX` (L014); phase B removed them |
+| launch | contract-3b | claude:sonnet (orca) | – | `worker-start` ctx_54fa80203598 | 0 | `/tmp/uom-conversion/specs/contract-3b.md` |
+| task | contract-3 (F2, S22) | claude:sonnet (orca) | → a1eb57cd6 | migrate deploy dev and test; `migrate status`; `prisma generate`; `bun run test:migration` | 0 | RED trigram assertion 1 fail → 540 pass; only `CREATE INDEX` in the SQL |
+| verify | contract-3 | claude:opus-5-5 | a1eb57cd6 | `shasum -a 256` vs `_prisma_migrations.checksum` on both contract DBs | 0 | equal on dev and test; tree clean. New contract SHA |
