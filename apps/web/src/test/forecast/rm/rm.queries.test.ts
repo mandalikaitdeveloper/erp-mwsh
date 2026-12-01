@@ -6,6 +6,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
     listWorkOrders: vi.fn(),
     listOpenPo: vi.fn(),
     getWorkOrderHistory: vi.fn(),
+    getModelHistory: vi.fn(),
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
 vi.mock("@/features/forecast/rm/recommendation-settings.service", () => ({ list: vi.fn() }));
@@ -124,6 +125,31 @@ describe("forecastRmQueries.openPo", () => {
             "kain-katun",
             { month: 7, year: 2026, page: 1, take: 25 },
         ]);
+    });
+});
+
+describe("forecastRmQueries.modelHistory", () => {
+    it("keys the query under forecastRmKeys.all so a run invalidation refreshes it (N5)", () => {
+        const key = forecastRmQueries.modelHistory("kain-katun").queryKey;
+        expect(key).toEqual(["forecast-rm", "model-history", "kain-katun"]);
+        expect(key.slice(0, forecastRmKeys.all.length)).toEqual([...forecastRmKeys.all]);
+        expect(forecastRmKeys.modelHistory("kain-katun")).toEqual(key);
+    });
+
+    it("stays fresh for 30 seconds (ui.md list loading mode)", () => {
+        expect(forecastRmQueries.modelHistory("kain-katun").staleTime).toBe(30_000);
+    });
+
+    it("keeps one key per RM", () => {
+        expect(forecastRmQueries.modelHistory("a").queryKey).not.toEqual(forecastRmQueries.modelHistory("b").queryKey);
+    });
+
+    it("delegates the fetch to forecastRmService.getModelHistory", async () => {
+        const mocked = vi.mocked(forecastRmService.getModelHistory);
+        mocked.mockResolvedValue({ rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", items: [] });
+        const qc = new QueryClient();
+        await qc.query(forecastRmQueries.modelHistory("kain-katun"));
+        expect(mocked).toHaveBeenCalledWith("kain-katun");
     });
 });
 

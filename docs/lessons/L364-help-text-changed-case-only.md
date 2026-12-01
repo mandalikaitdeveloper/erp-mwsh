@@ -1,4 +1,4 @@
-# L360 — Help text states the changed case
+# L364 — Help text states the changed case
 
 Date: 2026-12-01 · Area: frontend · Source: review · Status: active
 Keywords: tooltip, help text, FormulaHint, ui.md, texts, review loop, multi-branch rule

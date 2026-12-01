@@ -1,4 +1,4 @@
-# L357 — Parse env URLs, never sed-redact
+# L361 — Parse env URLs, never sed-redact
 
 Date: 2026-12-01 · Area: security · Source: execution · Status: active
 Keywords: DATABASE_URL, secret, redact, sed, password, env, leak

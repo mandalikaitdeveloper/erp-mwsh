@@ -59,6 +59,7 @@ export function getForecastRmColumns({
   onEditSafetyRatio,
   onRunRow,
   onResetRow,
+  onModelHistory,
   onWorkOrder,
   sortBy,
   sortOrder,
@@ -80,6 +81,8 @@ export function getForecastRmColumns({
   onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
   onRunRow: (row: ResponseForecastRmDTO) => void;
   onResetRow: (row: ResponseForecastRmDTO) => void;
+  /** Opens the model history of a row. Master RM passes it only while FG Forecast is inactive (ui.md). */
+  onModelHistory?: (row: ResponseForecastRmDTO) => void;
   onWorkOrder: (row: ResponseForecastRmDTO) => void;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
@@ -91,6 +94,7 @@ export function getForecastRmColumns({
   openPoPeriods?: OpenPoPeriod[];
   onOpenPoCell?: (row: ResponseForecastRmDTO, period: OpenPoPeriod) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
+  const showModelHistory = !fgForecastActive && onModelHistory !== undefined;
   const sortProps = {
     activeSortBy: sortBy,
     activeSortOrder: sortOrder,
@@ -368,8 +372,8 @@ export function getForecastRmColumns({
     {
       id: "actions",
       header: "AKSI",
-      cell: ({ row }) => planningMode && fgForecastActive ? null : <RowActions row={row.original} onReset={onResetRow} />,
+      cell: ({ row }) => planningMode && fgForecastActive ? null : <RowActions row={row.original} onReset={readOnly ? undefined : onResetRow} onModelHistory={showModelHistory ? onModelHistory : undefined} />,
     },
   ];
-    return columns.filter((column) => !readOnly || column.id !== "actions");
+    return columns.filter((column) => column.id !== "actions" || !readOnly || showModelHistory);
 }

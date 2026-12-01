@@ -1,4 +1,4 @@
-# L363 — Check both test Redis ports
+# L367 — Check both test Redis ports
 
 Date: 2026-12-01 · Area: tooling · Source: execution · Status: active
 Keywords: redis, 6380, 6379, docker, container, test slot, isolation test, PING, lsof

@@ -693,3 +693,85 @@ DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `
   on the transfers of every Warehouse (BR20). Closed by the revision 2026-11-22 (BR28–BR31,
   implemented).
 - None open for the revision. Open items are the ASSUMPTION rows A16–A23.
+
+## UI exploration — 2026-12-01
+
+### Problem and impact
+
+Warehouse staff need a clearer transfer flow on desktop and mobile. The change covers the transfer list, create and edit, detail, preparation, and receipt screens. Stock validation and live stock design are deferred. Backend and architecture changes remain outside this change.
+
+### Codebase findings
+
+- The list shows nine status tabs. `transfer-list.tsx` renders a filter row and one table toolbar.
+- The list shows actionable `next_steps` as text. `transfer-list-table.tsx` links the document number to detail.
+- The current list defaults to all transfers when `status_group` is absent. The menu uses `my_tasks` when its badge is positive.
+- Source options respect warehouse scope and entity type. `transfer-form.tsx` does not select a single eligible source automatically.
+- Receipt input starts at zero. Each line supplies `free_qty`, the quantity available for a new receipt.
+- Practice: guided steps can end with a read-only review before submission. [SAP guided maintenance](https://experience.sap.com/files/guidelines/CRM-UI-Guidelines-Customers.pdf#page=83). ERP requires a summary for a wizard (DS-F05).
+- The existing next-step contract supplies permission and warehouse context. The server remains the authority for permitted actions.
+
+### Requirements and examples
+
+| Rule | Requirement | Example |
+|---|---|---|
+| UI1 | Open the list on Perlu Tindakan Saya. Keep Semua available. Move other statuses to a filter. | A reader opens the list with no status parameter. The list shows actionable transfers. |
+| UI2 | Link each actionable next step to its relevant page or detail section. Do not execute the action on navigation. | A reader selects Siapkan barang. The preparation page opens. |
+| UI3 | Show Good in green and Reject in red. Keep the labels readable without color. | A transfer line with GOOD shows Good. |
+| UI4 | Guide create and edit through Information, Items, and a read-only summary. | A user reviews warehouse and items before submission. |
+| UI5 | Select the source automatically only when exactly one eligible warehouse exists. Preserve explicit valid selections. | A user with two eligible warehouses selects the source. |
+| UI6 | Ask before clearing selected items when source or item type changes. | A user cancels the change. The prior selection and items remain. |
+| UI7 | Offer draft save on any step once type, source, destination, and one valid item exist. | A user with complete draft data saves before the summary. |
+| UI8 | Prefill receipt quantities with the available remaining quantity. Show calculated differences. | Ten sent and four already received leaves an initial six. |
+| UI9 | Emphasize the next action and waiting party on the detail screen. | A user sees the responsible role and warehouse for the open step. |
+
+### Clarifications
+
+- Inline execution: this session executes frontend; Claude Sonnet reviews documents and code at medium effort.
+- Review continues until approved. Finish with push, draft PR, and CI check. GitHub issue tracking is off.
+- Keep frontend scope and existing permissions. Review every transfer screen in order.
+- List identity: document number and source and destination. Preserve paged loading.
+- Display condition labels as Good and Reject, per user decision.
+- Available receipt quantity excludes received, returned, lost, and pending quantities.
+
+### Coverage
+
+UI scope and user choices: clear. Existing business rules, permissions, lifecycle, and contract remain authoritative. The design and verification must address loading, empty, error, responsive, and permission states.
+
+### Ready
+
+Ready: 2026-12-01, user. The UI revision keeps existing permissions and stock posting rules. Stock validation is deferred by user decision.
+
+### Deferred stock validation — 2026-12-01
+
+The user reports that a transfer draft can be saved with a quantity above the source balance. The supplied screenshot shows 2,221,231 against available stock 30. A later change must validate the selected item's Good or Reject balance in the frontend and backend. Stock is not reserved between these checks. The user deferred this work pending the live stock design.
+
+Codebase finding: draft `create` and `edit` resolve items without comparing their quantities to stock. The stock ledger already checks nonnegative balances during send. A saved draft can become stale because other transactions can consume stock before send. Existing idempotent replays and partial edit requests require explicit cases in the design and tests.
+
+#### Deferred stock validation rules and examples — not requirements
+
+| Rule | Requirement | Example |
+|---|---|---|
+| SV1 | Validate draft create and edit against source stock for each item and condition. | Good 30 and Reject 3: Good 31 and Reject 4 fail; Good 30 and Reject 3 pass. |
+| SV2 | Validate the resulting draft on partial edits, including source changes and unchanged lines. | Changing the source fails if an existing line exceeds its new source balance. |
+| SV3 | Validate the current stock again at send without reserving stock at save. | A valid draft saved at 30 fails send when available stock falls to 20. |
+| SV4 | Preserve idempotent replay and enforce existing authorization and warehouse scope. | Replaying a successful save returns its stored result without making a second document. |
+
+Earlier discovery considered checks at save and send without reservation. The user deferred that decision with the live stock design.
+
+#### Deferred stock validation details and abuse cases — not requirements
+
+- On create and every edit, validate the complete resulting draft, including unchanged lines. A note-only edit can fail if stock has fallen.
+- On submit, prepare, request send, and approve send, keep existing rules. On send, the existing ledger checks `prepared_qty` for each item and condition atomically.
+- A successful idempotent replay returns its stored result without rechecking stock. A changed payload with the same key follows the existing conflict rule.
+- Multiple drafts may each use the same balance. Saving a draft does not reserve it. Concurrent stock movements can make the draft stale.
+- Compare source balances by item and condition with Decimal precision. The period rule is pending the user decision on month rollover. Scope checks precede balance reads.
+- Examples: RM 10.00 against 10.00 succeeds; 10.01 fails. Good 30 and Reject 3 allow Good 30 plus Reject 3, but reject Reject 4.
+- Abuse: 2,221,231 against 30 fails without a document. Out-of-scope source exposes no balance. Same-key concurrent creates yield one document. A save concurrent with send does not deadlock; a later send still cannot create a negative balance.
+- Error contract for a new save: HTTP 422, `VALIDATION_ERROR`, with existing `details` entries `{path: ["items", index, "qty"], message: ...}`. The message identifies the condition and available amount. An edit with unchanged lines may report a form-level error if no line path is present in the request. Existing send error remains `STOCK_INSUFFICIENT`.
+
+- When an edit omits items, report insufficient saved lines in a form-level message naming each affected item, condition, and available balance. The wizard sends its item lines and maps indexed errors to fields.
+- Reject soft-deleted items. Include items whose only positive stock is Reject. An out-of-scope edit returns no balance details. A successful replay after a stock change returns the stored response.
+
+**User decision:** Live stock will not be stored monthly. Only Stock Opname results will be stored monthly. Defer the live stock design and FE and BE stock validation to a separate change. The rules and examples above are discovery notes, not scope for this UI revision.
+
+Rollout: A transfer list URL without a status now opens Perlu Tindakan Saya. Existing explicit status links retain their selection. Stock validation remains deferred.

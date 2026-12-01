@@ -1,4 +1,4 @@
-# L362 — Node Playwright when Python lacks it
+# L366 — Node Playwright when Python lacks it
 
 Date: 2026-12-01 · Area: tooling · Source: browser · Status: active
 Keywords: playwright, python, browser_session, NODE_PATH, bun cache, chromium, browser QA

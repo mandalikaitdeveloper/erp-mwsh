@@ -261,6 +261,8 @@ describe("golden fixture shape check", () => {
         expect(files).toEqual([
             "model-safety-stock.golden.test.ts",
             "model-safety-stock.json",
+            "model-switch-margin.golden.test.ts",
+            "model-switch-margin.json",
             "rm-model-safety.golden.test.ts",
             "rm-model-safety.json",
         ]);

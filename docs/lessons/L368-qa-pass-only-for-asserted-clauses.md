@@ -1,4 +1,4 @@
-# L364 — PASS only what was asserted
+# L368 — PASS only what was asserted
 
 Date: 2026-12-01 · Area: process · Source: review · Status: active
 Keywords: QA, black box, PASS, assertion, evidence, harness, QA final review

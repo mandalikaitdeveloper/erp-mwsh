@@ -20,7 +20,14 @@ const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   { id: "destination_warehouse", meta: { label: "Gudang Tujuan" }, header: "Gudang Tujuan", cell: ({ row }) => row.original.destination_warehouse.name },
   { id: "status", meta: { label: "Status" }, header: "Status", cell: ({ row }) => <StatusPill className={transferStatusClasses[row.original.status]}>{transferStatusLabels[row.original.status]}</StatusPill> },
   // Rows carry only the steps the actor can take now (C4); a row without one shows a dash.
-  { id: "next_steps", meta: { label: "Langkah Berikutnya" }, header: "Langkah Berikutnya", cell: ({ row }) => row.original.next_steps?.map((step) => step.label).join(", ") || "–" },
+  { id: "next_steps", meta: { label: "Langkah Berikutnya" }, header: "Langkah Berikutnya", cell: ({ row }) => (row.original.next_steps?.some((step) => step.can_act) ? row.original.next_steps.filter((step) => step.can_act).map((step, index) => {
+    const slug = row.original.slug;
+    const linkClass = "text-primary underline-offset-4 hover:underline";
+    if (step.code === "PREPARE") return <Link key={`${step.code}-${index}`} className={linkClass} to="/warehouse/transfer/$slug/prepare" params={{ slug }}>{step.label}</Link>;
+    if (step.code === "RECEIVE") return <Link key={`${step.code}-${index}`} className={linkClass} to="/warehouse/transfer/$slug/receive" params={{ slug }}>{step.label}</Link>;
+    const hash = step.code === "APPROVE_RECEIPT" ? "penerimaan" : step.code === "APPROVE_LOSS" || step.code === "CONFIRM_RETURN" ? "selisih" : undefined;
+    return <Link key={`${step.code}-${index}`} className={linkClass} to="/warehouse/transfer/$slug" params={{ slug }} hash={hash}>{step.label}</Link>;
+  }).reduce<ReactNode[]>((result, link, index) => index ? [...result, ", ", link] : [link], []) : "–") },
   { id: "open", meta: { label: "Selisih Terbuka" }, header: "Selisih Terbuka", cell: ({ row }) => row.original.summary.total_open > 0 ? <StatusPill className="border-warning/30 bg-warning/10 text-warning">Ada Selisih</StatusPill> : "—" },
   { id: "created_at", meta: { label: "Tanggal" }, header: "Tanggal", cell: ({ row }) => formatWib(row.original.created_at) },
 ];

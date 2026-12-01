@@ -1,4 +1,4 @@
-# L358 — Guard Decimal before toNumber
+# L362 — Guard Decimal before toNumber
 
 Date: 2026-12-01 · Area: backend · Source: review · Status: active
 Keywords: Decimal, toNumber, MAX_SAFE_INTEGER, precision, clone, overflow, 2^53, Prisma.Decimal

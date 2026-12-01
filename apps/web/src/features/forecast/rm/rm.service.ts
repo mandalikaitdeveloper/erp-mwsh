@@ -29,6 +29,10 @@ import {
     type ResponseForecastRmOpenPoDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import {
+    ResponseRmModelHistorySchema,
+    type ResponseRmModelHistoryDTO,
+} from "@erp/shared/forecast/rm/rm-model-history.schema";
+import {
     ResponseRmWorkOrderHistorySchema,
     QueryRmWorkOrderHistorySchema,
     RequestRmWorkOrderSaveSchema,
@@ -237,3 +241,8 @@ export const report = async (body: RequestForecastRmReportDTO): Promise<Response
         json: RequestForecastRmPrintReportSchema.parse(request),
     }));
 };
+
+export const getModelHistory = (rm_slug: string): Promise<ResponseRmModelHistoryDTO> =>
+    apiFetch<ResponseRmModelHistoryDTO>(`${BASE}/${encodeURIComponent(rm_slug)}/model-history`).then((response) =>
+        ResponseRmModelHistorySchema.parse(response),
+    );

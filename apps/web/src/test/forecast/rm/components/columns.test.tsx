@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi } from "vitest";
+import { afterEach, describe, test, expect, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -16,7 +16,8 @@ class ResizeObserverMock {
 }
 globalThis.ResizeObserver = ResizeObserverMock;
 
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+const denied = vi.hoisted(() => new Set<string>());
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => !denied.has(key) }) }));
 
 const rowData: ResponseForecastRmDTO = {
     rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
@@ -45,8 +46,8 @@ const rowData: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function TestTable({ showModel = false, planningColumns = false, readOnly = false, planningMode = false, fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { showModel?: boolean; planningColumns?: boolean; readOnly?: boolean; planningMode?: boolean; fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
-    const columns = planningColumns ? getPlanningColumns({ readOnly, periodsLength: periods.length, onWorkOrder: vi.fn() }) : getForecastRmColumns({ readOnly, planningMode, periods, showModel, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
+function TestTable({ onModelHistory = undefined, showModel = false, planningColumns = false, readOnly = false, planningMode = false, fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { onModelHistory?: (row: ResponseForecastRmDTO) => void; showModel?: boolean; planningColumns?: boolean; readOnly?: boolean; planningMode?: boolean; fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
+    const columns = planningColumns ? getPlanningColumns({ readOnly, periodsLength: periods.length, onWorkOrder: vi.fn() }) : getForecastRmColumns({ readOnly, planningMode, periods, showModel, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), onModelHistory, fgForecastActive, safetyWindowMonths, salesHistoryMonths });
     const table = useReactTable({ data: [{ ...rowData, moq, current_stock: currentStock, work_order_status: workOrderStatus, work_order_quantity: workOrderQuantity, mape, monthly_data: monthlyData, ...rowOverrides }], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
@@ -118,6 +119,64 @@ describe("getForecastRmColumns", () => {
         render(<TestTable periods={[{ month: 11, year: 2026 }]} rowOverrides={{ note }} />);
         expect(screen.getByText("Order maju")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Ubah catatan" })).toBeTruthy();
+    });
+
+    describe("Riwayat Model row button", () => {
+        afterEach(() => denied.clear());
+        const renderTable = (props: Parameters<typeof TestTable>[0]) =>
+            render(<QueryClientProvider client={new QueryClient()}><TestTable {...props} /></QueryClientProvider>);
+
+        test("shows before Reset Forecast and opens the history of the row (AC16)", () => {
+            const onModelHistory = vi.fn();
+            renderTable({ fgForecastActive: false, onModelHistory });
+            const history = screen.getByRole("button", { name: "Riwayat Model" });
+            const reset = screen.getByRole("button", { name: "Reset Forecast" });
+
+            expect(history.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            fireEvent.click(history);
+            expect(onModelHistory).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
+        });
+
+        test("is hidden while FG Forecast is active", () => {
+            renderTable({ fgForecastActive: true, onModelHistory: vi.fn() });
+
+            expect(screen.queryByRole("button", { name: "Riwayat Model" })).toBeNull();
+        });
+
+        test("is hidden when the view gives no handler (not Master RM)", () => {
+            renderTable({ fgForecastActive: false });
+
+            expect(screen.queryByRole("button", { name: "Riwayat Model" })).toBeNull();
+        });
+
+        test("shows for a reader without forecast:rm:adjust, who gets no Reset Forecast", () => {
+            denied.add("forecast:rm:adjust");
+            renderTable({ fgForecastActive: false, onModelHistory: vi.fn() });
+
+            expect(screen.getByRole("button", { name: "Riwayat Model" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Reset Forecast" })).toBeNull();
+        });
+
+        test("keeps the AKSI column in a read-only table, with the history button only", () => {
+            renderTable({ readOnly: true, fgForecastActive: false, onModelHistory: vi.fn() });
+
+            expect(screen.getByRole("columnheader", { name: "AKSI" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Riwayat Model" })).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Reset Forecast" })).toBeNull();
+        });
+
+        test("is hidden without forecast:rm:read", () => {
+            denied.add("forecast:rm:read");
+            renderTable({ fgForecastActive: false, onModelHistory: vi.fn() });
+
+            expect(screen.queryByRole("button", { name: "Riwayat Model" })).toBeNull();
+        });
+
+        test("a read-only table without the handler still has no AKSI column", () => {
+            renderTable({ readOnly: true, fgForecastActive: false });
+
+            expect(screen.queryByRole("columnheader", { name: "AKSI" })).toBeNull();
+        });
     });
 
     describe("AC44: the Run action of an RM row (BR15)", () => {
