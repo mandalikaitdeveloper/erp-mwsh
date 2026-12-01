@@ -1,6 +1,6 @@
 # Item stock live balance
 
-Status: Ready on 2026-12-01 (SA). Designed on 2026-12-01 (ARC): [ui](ui.md), [data](data.md), [api](api.md), [flow](flow.md), [ADR 0023](../../../architecture/0023-live-stock-quantity-model.md). Not planned.
+Status: Ready on 2026-12-01 (SA). Designed on 2026-12-01 (ARC): [ui](ui.md), [data](data.md), [api](api.md), [flow](flow.md), [ADR 0023](../../../architecture/0023-live-stock-quantity-model.md). DESIGN review APPROVED on 2026-12-01 (round 3, `879cc6adc`). Plan: [2026-12-01-item-stock-live](../../../plans/2026-12-01-item-stock-live.md) (draft).
 Owner modules: backend `apps/api/src/modules/application/warehouse/item-stock/` and `apps/api/src/lib/item-stock-ledger.ts`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`.
 Base path: `/api/app/warehouse/item-stock` (unchanged).
 Plans: none yet. Branch `feature/live-stock`. GitHub milestone #56.
