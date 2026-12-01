@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
+import { simulateTabOrderFocus } from "../../keyboard";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
 
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
@@ -55,9 +63,10 @@ type TableProps = {
     columnOrder?: string[];
     columnVisibility?: Record<string, boolean>;
     withSelect?: boolean;
+    group?: string;
     openPo?: { gaps?: ResponseForecastRmDTO["work_order_po_gaps"]; onOpenPoCell?: () => void };
 };
-function Table({ modelSource, locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false, openPo }: TableProps) {
+function Table({ group, modelSource, locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false, openPo }: TableProps) {
     const row: ResponseForecastRmDTO = {
         ...rowData,
         recommendation_correction: correction,
@@ -86,6 +95,7 @@ function Table({ modelSource, locked = false, readOnly = false, correction = nul
         onEditNeed,
         onReviewWorkOrder,
         readOnly,
+        ...(group ? { group } : {}),
         ...(openPo ? { openPoPeriods: [{ month: 1, year: 2026 }, { month: 2, year: 2026 }], onOpenPoCell: openPo.onOpenPoCell } : {}),
     });
     // DataTable prepends an unstyled "select" column; the row strip must skip it.
@@ -463,4 +473,38 @@ test("shows the Recommendation model only for an RM engine source", () => {
     expect(screen.getAllByText("Model · Holt-Winters")).toHaveLength(1);
     rerender(<Table modelSource="FG_BOM" />);
     expect(screen.queryByText("Model · Holt-Winters")).toBeNull();
+});
+
+const T2_SENTENCES = [
+    "Aturan ini berlaku saat FG Forecast aktif untuk FG Model biasa, yaitu FG selain FG Others yang tidak dihitung sebagai anggota grup anchor.",
+    "Bagian safety M1 adalah Base M1 dikali jumlah % Safety sistem dan % Safety manual, minimal 0, pada bulan pertama run.",
+    "Tanpa baris Safety Stock FC, bagian ini 0.",
+    "Kebutuhan M1 bahan memakai Final M1 FG dikurangi bagian itu, minimal 0.",
+    "Bagian itu, dibulatkan ke unit FG, menjadi safety FG.",
+    "Pada bulan lain, safety FG memakai Safety Stock FC bulan itu.",
+    "Kasus lain memakai aturan yang sudah ada.",
+    "Bahan anchor juga menambah sisa safety anggota grup setelah cakupan stok dan suplai, dalam satuan stok.",
+]
+
+async function expectSafetyHint(group?: string) {
+    permission.adjust = true;
+    render(<Table group={group} />);
+    const trigger = screen.getByRole("button", { name: "Lihat formula Safety Stock" });
+    await simulateTabOrderFocus(trigger);
+    const tooltip = await screen.findByRole("tooltip");
+    const text = tooltip.textContent ?? "";
+    expect(within(tooltip).getByText("FG Forecast aktif: Kontribusi resep = Σ (safety FG × resep BOM)")).toBeTruthy();
+    for (const sentence of T2_SENTENCES) expect(text).toContain(sentence);
+    expect(text).toContain("Nilai berasal dari backend.");
+    expect(text).not.toContain("tidak ditambahkan lagi");
+    expect(text).not.toContain("tidak menambahkannya lagi");
+    await act(async () => { trigger.blur(); });
+}
+
+test("AC13 T2: the Recommendation Safety Stock hint is in the tab order and states the Model rule in full sentences", async () => {
+    await expectSafetyHint();
+});
+
+test("AC13 T2 entry: the columns /forecast/rm uses with a group open the same Safety Stock hint", async () => {
+    await expectSafetyHint("FFO");
 });

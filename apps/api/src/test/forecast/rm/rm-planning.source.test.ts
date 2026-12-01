@@ -118,9 +118,10 @@ describe("loadRmPlanningSource", () => {
         expect(entry!.monthly.map((value) => value.toNumber())).toEqual([0, 100]);
         expect(entry!.safety.toNumber()).toBe(18);
 
-        // A MODEL forecast holds FC Safety inside Forecast M1, so the safety line adds nothing.
+        // A Model M1 row that is not the first month of its run (is_actionable false) takes the Safety FC:
+        // 9 × recipe 2 = 18 (rm-model-safety BR4).
         await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { model_used: "LINEAR_REGRESSION" } });
-        expect((await loadRmPlanningSource(prisma, [rm.id], ANCHOR)).get(rm.id)!.safety.toNumber()).toBe(0);
+        expect((await loadRmPlanningSource(prisma, [rm.id], ANCHOR)).get(rm.id)!.safety.toNumber()).toBe(18);
     });
 
     test("multiplies by FG size when use_size_calc is enabled", async () => {

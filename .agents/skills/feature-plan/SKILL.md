@@ -185,6 +185,7 @@ developer holds `ARC`.
 
 Before extending a shared constant object, find exact-object assertions and list each affected test file (L148).
 Before adding a named DB constraint, find exact-list assertions of constraint names and list each test file (L148).
+Before adding a golden fixture set, list `golden-fixtures.arch.test.ts` and its exact folder list in the task files (L148).
 
 One row per track. A worker writes only its `May write` paths.
 

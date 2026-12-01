@@ -11,6 +11,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastPeriodsHeader, M1_SAFETY_LEGEND } from "./forecast-periods-header";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { ForecastModelSummary } from "./forecast-model-summary";
+import { forecastSafetyHint } from "./forecast-safety-hints";
 import { getMutableSafetyAnchor } from "./safety-ratio-state";
 import { formatForecastQty, formatQty } from "./period-label";
 import { ForecastProductLabel } from "./forecast-product-label";
@@ -20,9 +21,6 @@ import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { SalesHistoryView } from "../sales-history-view";
 
 type Period = { month: number; year: number };
-
-const RM_SAFETY_ACTIVE_TEXT = "Safety Stock RM = Safety Stock FC × resep BOM.";
-
 // Header "?" icon — hover/tap reveals the formula behind a computed column.
 // Formulas below are copied verbatim from forecast.service.ts (safety-stock
 // block) — keep in sync if the engine formula changes.
@@ -347,19 +345,7 @@ export function getForecastColumns({
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Safety Stock FC
-                    {showPercentages ? (
-                        <FormulaHint
-                            title="Safety Stock FC (Percentage)"
-                            formula={`Safety Stock FC = rata-rata Forecast setelah stok M1–M${safetyWindowMonths ?? "n"} × %Safety FG ÷ 100`}
-                            description={`${safetyWindowMonths ?? "n"} = Window Safety Stock (Pengaturan Forecast). Forecast setelah stok = hasil run setelah stok awal, tanpa Safety Stock Toko dan Gudang. Bila horizon lebih pendek, rata-rata memakai bulan yang ada. Nilai disimpan saat run. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1. ${RM_SAFETY_ACTIVE_TEXT}`}
-                        />
-                    ) : (
-                        <FormulaHint
-                            title="Safety Stock FC (Model)"
-                            formula="Safety Stock FC = Z-value × MAE × Faktor Lead Time"
-                            description={`Faktor Lead Time = √(Lead Time ÷ 30) bila lead time aktif di Pengaturan Forecast, selain itu 1. MAE = MAE engine; bila 0, |Forecast M1 engine − Sales M−1|. Model tidak memakai Window Safety Stock. % Safety manual tidak mengubah angka ini. Nilai disimpan saat run dan sudah termasuk di Forecast M1 Model, jadi Safety Stock RM tidak menambahkannya lagi. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1.`}
-                        />
-                    )}
+                    <FormulaHint {...forecastSafetyHint(showPercentages, safetyWindowMonths)} />
                 </span>
             ),
             cell: ({ row }) => (
