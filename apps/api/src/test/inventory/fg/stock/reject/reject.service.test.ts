@@ -399,7 +399,9 @@ describe("rejectService — Asia/Jakarta business date (SEC-BE-05)", () => {
     afterEach(() => { setSystemTime(); });
 
     test("a reject and its reverse for today post at 00:30 WIB on the first day of a month", async () => {
-        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER, qty: 10 } });
+        // beforeEach already holds this key when the run month is December 2026, so set qty 10 either way.
+        const december = { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD" as const, period_month: DECEMBER };
+        await prisma.fGStock.upsert({ where: { fg_stock_period_unique: december }, update: { qty: 10 }, create: { ...december, qty: 10 } });
         setSystemTime(new Date("2026-11-30T17:30:00.000Z"));
         const { document } = await rejectService.create(request({ occurred_on: "2026-12-01", qty: 2 }), ACTOR);
         expect(document.occurred_on).toBe("2026-12-01");
