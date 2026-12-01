@@ -179,8 +179,7 @@ describe("master unit service", () => {
 
         test("remove answers 409 for the base unit of a conversion", async () => {
             const base = await seedUnit("Base Kg");
-            const pack = await seedUnit("Base Pack");
-            await seedConversion(base.id, [{ parent: pack.id, child: base.id }]);
+            await seedConversion(base.id, []);
 
             const error = await conflictOf(() => unitService.remove(base.id, ACTOR));
 
@@ -192,13 +191,14 @@ describe("master unit service", () => {
             const base = await seedUnit("Level Kg");
             const pack = await seedUnit("Level Pack");
             const sheet = await seedUnit("Level Sheet");
+            // The tree base -> pack -> sheet (BR3): pack is a child and a parent, sheet is a leaf child.
             await seedConversion(base.id, [
+                { parent: base.id, child: pack.id },
                 { parent: pack.id, child: sheet.id },
-                { parent: sheet.id, child: base.id },
             ]);
 
-            await conflictOf(() => unitService.remove(pack.id, ACTOR));
-            await conflictOf(() => unitService.remove(sheet.id, ACTOR));
+            expect((await conflictOf(() => unitService.remove(pack.id, ACTOR))).statusCode).toBe(409);
+            expect((await conflictOf(() => unitService.remove(sheet.id, ACTOR))).statusCode).toBe(409);
             await expect(unitService.detail(pack.id)).resolves.toEqual(pack);
             await expect(unitService.detail(sheet.id)).resolves.toEqual(sheet);
         });
@@ -206,7 +206,7 @@ describe("master unit service", () => {
         test("remove deletes the unit after its conversion is gone", async () => {
             const base = await seedUnit("Gone Kg");
             const pack = await seedUnit("Gone Pack");
-            const conversion = await seedConversion(base.id, [{ parent: pack.id, child: base.id }]);
+            const conversion = await seedConversion(base.id, [{ parent: base.id, child: pack.id }]);
             await prisma.unitConversion.delete({ where: { id: conversion.id } });
 
             await expect(unitService.remove(pack.id, ACTOR)).resolves.toEqual({ deleted: 1 });
@@ -218,7 +218,7 @@ describe("master unit service", () => {
             const base = await seedUnit("Bulk Base");
             const pack = await seedUnit("Bulk Pack");
             await seedItem(usedByItem.id);
-            await seedConversion(base.id, [{ parent: pack.id, child: base.id }]);
+            await seedConversion(base.id, [{ parent: base.id, child: pack.id }]);
 
             for (const used of [usedByItem.id, base.id, pack.id]) {
                 const error = await conflictOf(() => unitService.bulkRemove([free.id, used], ACTOR));

@@ -237,6 +237,7 @@ export const list = async (
 const findRow = async (client: Prisma.TransactionClient | typeof prisma, id: number): Promise<ConversionRow | null> =>
     client.unitConversion.findUnique({ where: { id }, include: DETAIL_INCLUDE });
 
+/** Reads one conversion with its levels and counts. Throws NotFoundError when the id does not exist. */
 export const detail = async (id: number): Promise<ResponseUnitConversionDTO> => {
     const row = await findRow(prisma, id);
     if (!row) throw notFound();
@@ -244,6 +245,7 @@ export const detail = async (id: number): Promise<ResponseUnitConversionDTO> => 
 };
 
 // "Cek hitung": q × value(from) / value(to), exact; only the shown value rounds (BR5, BR6, BR15).
+/** Converts a quantity between two units of one conversion. Throws NotFoundError for a missing conversion or ValidationError when a unit is not in it. */
 export const convert = async (id: number, query: QueryConvertUnitDTO): Promise<ResponseConvertUnitDTO> => {
     const row = await findRow(prisma, id);
     if (!row) throw notFound();
@@ -265,6 +267,7 @@ export const convert = async (id: number, query: QueryConvertUnitDTO): Promise<R
     return { quantity: query.quantity, from_unit: from.unit, to_unit: to.unit, value: formatRatio(value) };
 };
 
+/** Creates a conversion with its levels in one transaction. Throws ValidationError for a bad body or ConflictError for a taken name. */
 export const create = async (
     data: RequestCreateUnitConversionDTO,
     actorEmail: string,
@@ -288,6 +291,7 @@ export const create = async (
 };
 
 // D12: one conditional update on the version decides; the levels are replaced as a set in the same transaction (N4).
+/** Updates a conversion and replaces its levels. Throws NotFoundError, ValidationError, or ConflictError (stale version, taken name, base unit in use). */
 export const update = async (
     id: number,
     data: RequestUpdateUnitConversionDTO,
@@ -330,6 +334,7 @@ const foreignKeyUpdateError = async (id: number, baseUnitId: number): Promise<Co
     return current && current.base_unit_id !== baseUnitId && current._count.items > 0 ? baseUnitUsed() : unitMissing();
 };
 
+/** Deletes a conversion that no item uses. Throws NotFoundError for a missing id or ConflictError (409) when an item uses it. */
 export const remove = async (id: number): Promise<UnitConversionRemoval> => {
     try {
         return await prisma.$transaction(async (tx) => {
