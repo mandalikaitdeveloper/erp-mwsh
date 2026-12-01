@@ -14,6 +14,7 @@ import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockRingkasanReportButtons } from "./stock-report-buttons";
 import { currentPeriodMonth, periodMonthRange } from "@erp/shared/lib/period-month";
 import { rangeLimitMessageOf, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
+import { heldPeriodsOf } from "../stock-report";
 
 interface StockRingkasanProps {
     type: ItemStockType;
@@ -45,6 +46,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
 
     const rows = summary.data?.items ?? [];
     const total = summary.data?.total ?? 0;
+    const heldPeriods = heldPeriodsOf(rows);
     const months = periodMonthRange(query.period_month ?? currentPeriodMonth(), query.period_month_to ?? currentPeriodMonth());
     const sort = { sortBy: search.sortBy, sortOrder: search.sortOrder };
     const columns = getStockRingkasanColumns({
@@ -74,7 +76,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
             total={total}
             selectedCount={0}
             columnSettings={columnSettings}
-            reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
+            reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} heldPeriods={heldPeriods} />}
             showTableTools
             reloadLabel="Muat Ulang Daftar"
             onClearSelection={() => undefined}
