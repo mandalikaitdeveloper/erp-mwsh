@@ -237,7 +237,8 @@ Before each DESIGN round of a workflow-docs job, run two checks on the diff. Fix
    Read every added sentence yourself and split the long ones.
 2. Twin files: for each rule you changed, grep its key phrase in `.agents`, `AGENTS.md`,
    `docs/conventions`, and `docs/ai-development-flow.md`. Every hit must say the same thing.
-   One file owns the rule; the others cite it.
+   One file owns the rule; the others cite it. When a step changes what it produces, grep every
+   file that names that step. The old rule text alone is not enough (L350).
 
 ## Author response contract
 

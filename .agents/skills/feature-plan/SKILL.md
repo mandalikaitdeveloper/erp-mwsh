@@ -192,6 +192,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
 9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
 10. Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319).
+11. Plan one held-lock race test for each write path that takes a mode gate, not one per feature (L381).
 
 ## Ownership rules
 

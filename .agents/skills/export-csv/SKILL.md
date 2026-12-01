@@ -78,6 +78,8 @@ Details and code: `references/backend.md`.
 | Route | `POST /report/csv`, `POST /report/print`: `requirePerm` → `bodyLimit(REPORT_MAX_BODY_BYTES)` → `validate("json", …)`; before `/:slug` | `backend-endpoint`, `backend-auth` |
 | Tests | `apps/api/src/test/reports/` pattern | `backend-testing` |
 
+Implement a cited export cap with `assertReportSize` after a `count()`. Never write a new cap (L355).
+
 ## 4. Frontend
 
 Details and code: `references/frontend.md`.

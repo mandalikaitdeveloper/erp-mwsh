@@ -5,6 +5,8 @@ Modules: [<module>](../modules/<module>/README.md)
 Head commit: `<sha>` · Team mode: solo | team · QA holder: <name>
 Result: PASS | FAIL | PENDING (user black box sign-off; solo only) · Sign-off: <name, YYYY-MM-DD | pending>
 
+<!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
+
 ## Environment
 
 - API: `<url or port>` · Web: `<url or port>` · Database: `<name>` (never the production database)
