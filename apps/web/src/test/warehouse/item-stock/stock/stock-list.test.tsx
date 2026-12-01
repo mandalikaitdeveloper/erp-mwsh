@@ -555,3 +555,55 @@ describe("Empty state: one text per case (DS-G06, ui.md → States)", () => {
         expect(screen.queryByText("Belum ada item FG.")).toBeNull();
     });
 });
+
+describe("Ringkasan: the range limit at the picker (DS-M02, ui.md → Messages)", () => {
+    // The clock is pinned: the month pickers cap at the current month (Asia/Jakarta).
+    const RANGE = { tab: "ringkasan", period_month: "2025-01", period_month_to: "2025-03" };
+    const LIMIT = "Rentang bulan maksimal 12 bulan.";
+
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-06-15T03:00:00Z"));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("refuses an end month that makes the range longer than 12 months, at the Sampai picker", () => {
+        const onSearch = vi.fn();
+        render(<Harness type="fg" initial={RANGE} onSearch={onSearch} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Maret 2025" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tahun berikutnya" }));
+        fireEvent.click(screen.getByRole("button", { name: "Feb" }));
+
+        expect(onSearch).not.toHaveBeenCalled();
+        expect(within(screen.getByText("Sampai").parentElement as HTMLElement).getByText(LIMIT)).toBeTruthy();
+        // The last valid range stays on the screen.
+        expect(screen.getByRole("button", { name: "Maret 2025" })).toBeTruthy();
+    });
+
+    it("refuses a start month that makes the range longer than 12 months, at the Dari picker", () => {
+        const onSearch = vi.fn();
+        render(<Harness type="fg" initial={RANGE} onSearch={onSearch} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Januari 2025" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tahun sebelumnya" }));
+        fireEvent.click(screen.getByRole("button", { name: "Jan" }));
+
+        expect(onSearch).not.toHaveBeenCalled();
+        expect(within(screen.getByText("Dari").parentElement as HTMLElement).getByText(LIMIT)).toBeTruthy();
+    });
+
+    it("accepts an end month that makes exactly 12 months and clears no message", () => {
+        const onSearch = vi.fn();
+        render(<Harness type="fg" initial={RANGE} onSearch={onSearch} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Maret 2025" }));
+        fireEvent.click(screen.getByRole("button", { name: "Des" }));
+
+        expect(lastSearch(onSearch)).toMatchObject({ period_month: "2025-01", period_month_to: "2025-12" });
+        expect(screen.queryByText(LIMIT)).toBeNull();
+    });
+});

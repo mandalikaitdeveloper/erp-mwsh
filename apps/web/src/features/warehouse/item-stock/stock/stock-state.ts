@@ -108,6 +108,14 @@ export function toDaftarQuery(search: ItemStockSearch): QueryItemStockDTO {
     });
 }
 
+/** The text of a Ringkasan range over the maximum. It has the full stop that the API text lacks (ui.md → Messages). */
+const RANGE_LIMIT_MESSAGE = `Rentang bulan maksimal ${ITEM_STOCK_SUMMARY_MAX_MONTHS} bulan.`;
+
+/** The field message of a Ringkasan pick that makes the range longer than the maximum (DS-M02). No text otherwise. */
+export function rangeLimitMessageOf(from: string, to: string): string | undefined {
+    return periodMonthDiff(from, to) + 1 > ITEM_STOCK_SUMMARY_MAX_MONTHS ? RANGE_LIMIT_MESSAGE : undefined;
+}
+
 /** The end month of Ringkasan. An end before the start, or a range over the maximum, falls back to the start (FD04). */
 function rangeEndOf(from: string, to: string | undefined): string {
     if (to === undefined) return from;
