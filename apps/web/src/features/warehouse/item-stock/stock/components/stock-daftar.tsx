@@ -1,7 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -11,9 +8,8 @@ import { useItemStockList, useItemStockLocations, useItemStockTableState } from 
 import type { ItemStockType } from "../stock.service";
 import { getStockDaftarColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
-import { StockFilterDialog } from "./stock-filter-dialog";
+import { StockFilterDialog, StockFilterRow } from "./stock-filter-dialog";
 import { StockDaftarReportButtons } from "./stock-report-buttons";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { countStockFilters, itemStockWriteKeyOf, sortPatchOf, toDaftarQuery, type ItemStockSearch } from "../stock-state";
 
 interface StockDaftarProps {
@@ -24,16 +20,7 @@ interface StockDaftarProps {
     onAdjust?: (row: ResponseItemStockItemDTO) => void;
 }
 
-function monthValueOf(period: string) {
-    const [year, month] = period.split("-").map(Number);
-    return { month, year };
-}
-
-function periodOf(value: { month: number; year: number }): string {
-    return `${value.year}-${String(value.month).padStart(2, "0")}`;
-}
-
-/** The Daftar tab: search, month, the Filter dialog, the toolbar, and the paged table (ui.md, Tab Daftar). */
+/** The Daftar tab: the live balance of every Warehouse. Search, the Filter dialog, the toolbar, and the paged table (ui.md, Tab Daftar). No month (BR5). */
 export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaftarProps) {
     const { has } = usePermissions();
     const query = toDaftarQuery(search);
@@ -78,24 +65,9 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-3">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center">
-                <div className="relative md:max-w-xs md:flex-1">
-                    <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        aria-label="Cari SKU atau nama"
-                        placeholder="Cari SKU atau nama"
-                        className="h-9 pl-8"
-                        value={table.search}
-                        onChange={(event) => table.setSearch(event.target.value)}
-                    />
-                </div>
-                <MonthPicker
-                    value={monthValueOf(search.period_month ?? currentPeriodMonth())}
-                    max={monthValueOf(currentPeriodMonth())}
-                    onChange={(value) => onSearchChange({ period_month: periodOf(value), page: 1 })}
-                />
+            <StockFilterRow search={table.search} onSearchChange={table.setSearch}>
                 <StockFilterDialog type={type} search={search} locations={locations.data?.locations ?? []} onApply={onSearchChange} />
-            </div>
+            </StockFilterRow>
 
             {list.isError && (
                 <StockLoadError error={list.error} disabled={list.isFetching} onRetry={() => void list.refetch()} />

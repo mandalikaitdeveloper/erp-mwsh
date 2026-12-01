@@ -2,6 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
 import type { QueryItemStockTabDTO, ResponseItemStockTabItemDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
+import { ItemStockSkuLink } from "../../stock/components/stock-columns";
 
 type Item = ResponseItemStockTabItemDTO;
 type SortKey = QueryItemStockTabDTO["sortBy"];
@@ -10,6 +11,10 @@ type ItemType = NonNullable<QueryItemStockTabDTO["item_type"]>;
 
 interface Props {
     itemType: ItemType;
+    /** The slug of this Warehouse: the SKU link opens the Kartu Stok at it (ui.md → Detail Gudang, tab "Stok"). */
+    locationSlug: string;
+    /** True with the read key of the item type. Without it the SKU is plain text: the user can never open the Kartu Stok. */
+    canOpenCard: boolean;
     /** True when a row on the page is held (ui.md, hold_qty when held). */
     showHold: boolean;
     sortBy: SortKey;
@@ -17,7 +22,7 @@ interface Props {
     onSort: (key: string) => void;
 }
 
-interface QtyColumnProps extends Omit<Props, "itemType" | "showHold"> {
+interface QtyColumnProps extends Omit<Props, "itemType" | "showHold" | "locationSlug" | "canOpenCard"> {
     id: string;
     label: string;
     sortKey: SortKey;
@@ -77,7 +82,17 @@ export function getWarehouseItemStockTabColumns(props: Props): ColumnDef<Item>[]
                     onSort={props.onSort}
                 />
             ),
-            cell: ({ row }) => <span className="font-mono text-xs font-bold text-foreground">{row.original.sku}</span>,
+            cell: ({ row }) =>
+                props.canOpenCard ? (
+                    <ItemStockSkuLink
+                        type={isRm ? "rm" : "fg"}
+                        itemId={row.original.item_id}
+                        sku={row.original.sku}
+                        locationSlug={props.locationSlug}
+                    />
+                ) : (
+                    <span className="font-mono text-xs font-bold text-foreground">{row.original.sku}</span>
+                ),
         },
         {
             id: "name",

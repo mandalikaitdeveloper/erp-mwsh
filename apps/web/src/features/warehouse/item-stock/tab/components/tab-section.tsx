@@ -7,11 +7,12 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
 import { formatNumber, formatQuantity } from "@/lib/utils";
+import { PERMISSIONS } from "@/shared/permissions";
 import type { QueryItemStockTabDTO } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import { useWarehouseItemStockTab, useWarehouseItemStockTabTableState } from "../use.tab";
 import { getWarehouseItemStockTabColumns } from "./tab-columns";
@@ -55,21 +56,22 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
         [query.sortBy, query.sortOrder, patch],
     );
 
+    // The SKU links to the Kartu Stok only with the read key of the item type (UX gate; the API is the authority, FS01).
+    const { has } = usePermissions();
+    const canOpenCard = has(itemType === "FG" ? PERMISSIONS.warehouse.itemStockFgRead : PERMISSIONS.warehouse.itemStockRmRead);
+
     const columns = useMemo(
-        () => getWarehouseItemStockTabColumns({ itemType, showHold, sortBy: query.sortBy, sortOrder: query.sortOrder, onSort }),
-        [itemType, showHold, query.sortBy, query.sortOrder, onSort],
-    );
-
-    const period = useMemo(() => {
-        const raw = query.period_month ?? data?.period_month;
-        if (!raw) return undefined;
-        const [year, month] = raw.split("-").map(Number);
-        return Number.isNaN(year) || Number.isNaN(month) ? undefined : { year, month };
-    }, [query.period_month, data?.period_month]);
-
-    const onPeriodChange = useCallback(
-        (value: { month: number; year: number }) => patch({ period_month: `${value.year}-${String(value.month).padStart(2, "0")}` }),
-        [patch],
+        () =>
+            getWarehouseItemStockTabColumns({
+                itemType,
+                locationSlug: slug,
+                canOpenCard,
+                showHold,
+                sortBy: query.sortBy,
+                sortOrder: query.sortOrder,
+                onSort,
+            }),
+        [itemType, slug, canOpenCard, showHold, query.sortBy, query.sortOrder, onSort],
     );
 
     // A Warehouse that the user cannot read answers 404 (AC25): the section shows the not-found state.
@@ -98,10 +100,6 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
                     </TabsList>
                 </Tabs>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div className="w-full sm:w-44">
-                        {/* Without a URL period the API reads the current month; a failed request leaves no period to show (QA Q7). */}
-                        <MonthPicker value={period} onChange={onPeriodChange} placeholder="Bulan ini" />
-                    </div>
                     <InputGroup className="w-full sm:w-72 bg-card">
                         <InputGroupAddon>
                             <Search className="h-4 w-4 text-muted-foreground" />
@@ -151,7 +149,7 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
                     <TableSkeleton />
                 ) : data && data.items.length === 0 ? (
                     <p className="py-12 text-center text-sm font-medium text-muted-foreground">
-                        {query.search ? "Tidak ada item yang cocok dengan pencarian." : "Belum ada stok pada periode ini."}
+                        {query.search ? "Tidak ada item yang cocok dengan pencarian." : "Belum ada stok di gudang ini."}
                     </p>
                 ) : (
                     <DataTable

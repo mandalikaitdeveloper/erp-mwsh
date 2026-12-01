@@ -10,7 +10,10 @@ import { useItemStockReload, type ItemStockAdjustTarget } from "../use.stock";
 import { StockAdjustPanel } from "./stock-adjust-panel";
 import { StockDaftar } from "./stock-daftar";
 import { StockRingkasan } from "./stock-ringkasan";
-import { ITEM_STOCK_TABS, itemStockObjectOf, stockTitleOf, type ItemStockSearch } from "../stock-state";
+import { ITEM_STOCK_TABS, itemStockObjectOf, type ItemStockSearch } from "../stock-state";
+
+// The page title and the menu entry are the same text (BR20, ux-writing → Titles).
+const SCREEN_TITLES: Record<ItemStockType, string> = { fg: "Stok Finish Goods", rm: "Stok Raw Material" };
 
 export interface StockListScreenProps {
     type: ItemStockType;
@@ -50,7 +53,7 @@ export function StockListScreen({ type, search, onSearchChange }: StockListScree
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">{stockTitleOf(type)}</h1>
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">{SCREEN_TITLES[type]}</h1>
             </header>
 
             {staleAfterSave && (

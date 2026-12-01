@@ -156,13 +156,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             badgeSearch: { view: "my_tasks" },
           },
           {
-            title: "Stok FG Item",
+            title: "Stok Finish Goods",
             url: "/warehouse/item-stock/fg",
             icon: Boxes,
             perm: PERMISSIONS.warehouse.itemStockFgRead,
           },
           {
-            title: "Stok RM Item",
+            title: "Stok Raw Material",
             url: "/warehouse/item-stock/rm",
             icon: Layers,
             perm: PERMISSIONS.warehouse.itemStockRmRead,

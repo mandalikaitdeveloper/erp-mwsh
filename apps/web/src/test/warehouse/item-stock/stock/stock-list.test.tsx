@@ -71,7 +71,7 @@ const CBB = { slug: "gfg-cbb", name: "Gudang Cibubur" };
 interface BalanceSpec { slug: string; good?: number; reject?: number }
 
 /** One Daftar row. The totals sum the balances, as the API does. */
-function stockRow(sku: string, balances: BalanceSpec[], lastBalance: { period_month: string; total: number } | null = null): ResponseItemStockItemDTO {
+function stockRow(sku: string, balances: BalanceSpec[]): ResponseItemStockItemDTO {
     const rows = balances.map((balance) => {
         const good = balance.good ?? 0;
         const reject = balance.reject ?? 0;
@@ -88,12 +88,11 @@ function stockRow(sku: string, balances: BalanceSpec[], lastBalance: { period_mo
         hold_qty: 0,
         reject_qty: reject,
         total_qty: good + reject,
-        last_balance: lastBalance && { period_month: lastBalance.period_month, total_qty: lastBalance.total },
     };
 }
 
 /** The API answer for a Daftar query: the filters, then the page window. */
-function listAnswer(query: { page?: number; take?: number; location_slug?: string; stock_condition?: string; period_month?: string }) {
+function listAnswer(query: { page?: number; take?: number; location_slug?: string; stock_condition?: string }) {
     const page = query.page ?? 1;
     const take = query.take ?? 25;
     const matching = api.items
@@ -116,7 +115,6 @@ function listAnswer(query: { page?: number; take?: number; location_slug?: strin
         page,
         take,
         locations: api.locations,
-        period_month: query.period_month ?? "2026-11",
     };
 }
 
@@ -176,10 +174,6 @@ async function pick(comboboxName: string, optionName: string) {
     fireEvent.click(await screen.findByRole("option", { name: optionName }));
 }
 
-function valueOf(scope: HTMLElement, label: string): string | null {
-    return within(scope).getByText(label).nextElementSibling?.textContent ?? null;
-}
-
 beforeAll(() => {
     // jsdom lacks the APIs that the Radix Select and the virtual table read.
     vi.stubGlobal("ResizeObserver", class {
@@ -230,13 +224,74 @@ describe("Daftar: one column per Warehouse and the total (AC1, AC8)", () => {
         expect(within(row).getByTestId("total-qty").textContent).toBe("14");
     });
 
-    it("marks an item with no balance this month with its last balance", () => {
-        api.items = [stockRow("LAT-08", [], { period_month: "2026-10", total: 6 })];
-        render(<Harness type="fg" initial={{ period_month: "2026-11" }} onSearch={vi.fn()} />);
+});
 
-        const row = screen.getByRole("row", { name: /LAT-08/ });
-        expect(within(row).getByText("Belum SO bulan ini")).toBeTruthy();
-        expect(within(row).getByText("6", { exact: true })).toBeTruthy();
+describe("Daftar: the live balance with no month (AC6, BR5)", () => {
+    it("shows 15 for FO-AAA at grm-prd with no month picker and no 'Belum SO bulan ini' text (AC6)", () => {
+        api.locations = [{ slug: "grm-prd", name: "Gudang Produksi" }];
+        api.items = [stockRow("FO-AAA", [{ slug: "grm-prd", good: 15 }])];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        const row = screen.getByRole("row", { name: /FO-AAA/ });
+        expect(within(row).getByTestId("balance-grm-prd").textContent).toBe("15");
+        expect(within(row).getByTestId("total-qty").textContent).toBe("15");
+        expect(screen.queryByText(/Belum SO bulan ini/)).toBeNull();
+        expect(screen.queryByText(/Saldo terakhir/)).toBeNull();
+        // The old month picker was a button named by the month. The filter row has only the search box and the Filter button.
+        expect(within(screen.getByRole("group", { name: "Cari dan Filter Stok" })).getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Filter"]);
+    });
+
+    it("links the SKU to the Kartu Stok of the item by its id, not its SKU (AC19)", () => {
+        api.items = [{ ...stockRow(GOR_30, [{ slug: SBY.slug, good: 1 }]), item_id: "6f9619ff-8b86-4d11-b42d-00c04fc964ff" }];
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        expect(screen.getByRole("link", { name: GOR_30 }).getAttribute("href"))
+            .toBe("/warehouse/item-stock/fg/6f9619ff-8b86-4d11-b42d-00c04fc964ff/kartu-stok");
+    });
+
+    it("links the SKU of the RM screen to the RM Kartu Stok", () => {
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockRmRead]);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 1 }])];
+        render(<Harness type="rm" initial={{}} onSearch={vi.fn()} />);
+
+        expect(screen.getByRole("link", { name: GOR_30 }).getAttribute("href")).toBe(`/warehouse/item-stock/rm/id-${GOR_30}/kartu-stok`);
+    });
+});
+
+describe("Screen title and filter row (AC23, AC24, BR20, BR21)", () => {
+    it("titles the FG screen Stok Finish Goods (AC23)", () => {
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Stok Finish Goods");
+    });
+
+    it("titles the RM screen Stok Raw Material (AC23)", () => {
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockRmRead]);
+        render(<Harness type="rm" initial={{}} onSearch={vi.fn()} />);
+
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Stok Raw Material");
+    });
+
+    it("keeps the search box with its placeholder and the Filter button in the Daftar row, both inside one wrapping row (AC24)", () => {
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+
+        const row = screen.getByRole("group", { name: "Cari dan Filter Stok" });
+        expect(row.className).toContain("flex-wrap");
+        expect(within(row).getByPlaceholderText("Cari SKU atau nama")).toBeTruthy();
+        expect(within(row).getByRole("button", { name: /Filter/ })).toBeTruthy();
+    });
+
+    it("keeps the search box, and one month range picker of fixed width, in the Ringkasan row (AC24, L388)", () => {
+        render(<Harness type="fg" initial={{ tab: "ringkasan", period_month: "2026-11", period_month_to: "2026-11" }} onSearch={vi.fn()} />);
+
+        const row = screen.getByRole("group", { name: "Cari dan Filter Stok" });
+        expect(within(row).getByPlaceholderText("Cari SKU atau nama")).toBeTruthy();
+        // One picker for the range: "Dari" and "Sampai" are gone.
+        expect(screen.queryByText("Dari")).toBeNull();
+        expect(screen.queryByText("Sampai")).toBeNull();
+        const picker = within(row).getByRole("button", { name: /Nov 2026 - Nov 2026/i });
+        expect(picker.className).toContain("w-56");
+        expect(picker.className).not.toContain("w-full");
     });
 });
 
@@ -447,21 +502,50 @@ describe("Adjust after a lost answer (FS10, FS12)", () => {
     });
 });
 
-describe("Ringkasan: the month cell (AC62)", () => {
-    it("shows Fisik 11, Tersedia 8, Good 8, and Reject 3 for RM FO-AAA in 2026-11", () => {
-        api.summaryItems = [{
-            item_id: "id-FO-AAA",
-            sku: "FO-AAA",
-            name: "Nama FO-AAA",
-            months: [{ period_month: "2026-11", total_qty: 11, available_qty: 8, good_qty: 8, hold_qty: 0, reject_qty: 3 }],
-        }];
-        render(<Harness type="rm" initial={{ tab: "ringkasan", period_month: "2026-11", period_month_to: "2026-11" }} onSearch={vi.fn()} />);
+describe("Ringkasan: the stock movement report (AC14, BR7)", () => {
+    const FO_AAA: ResponseItemStockSummaryItemDTO = {
+        item_id: "id-FO-AAA",
+        sku: "FO-AAA",
+        name: "Nama FO-AAA",
+        opening_qty: 0,
+        in_qty: 11,
+        out_qty: 0,
+        closing_qty: 11,
+        available_qty: 8,
+    };
+
+    it("shows the columns Saldo Awal, Masuk, Keluar, Saldo Akhir, and Tersedia, and no month column", () => {
+        api.summaryItems = [FO_AAA];
+        render(<Harness type="fg" initial={{ tab: "ringkasan", period_month: "2026-11", period_month_to: "2026-11" }} onSearch={vi.fn()} />);
+
+        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent?.trim());
+        expect(headers).toEqual(["SKU", "Nama", "Saldo Awal", "Masuk", "Keluar", "Saldo Akhir", "Tersedia"]);
+    });
+
+    it("shows Saldo Akhir 11 and Tersedia 8 for FO-AAA with GOOD 8 and REJECT 3 (AC14)", () => {
+        api.summaryItems = [FO_AAA];
+        render(<Harness type="fg" initial={{ tab: "ringkasan", period_month: "2026-11", period_month_to: "2026-11" }} onSearch={vi.fn()} />);
 
         const row = screen.getByRole("row", { name: /FO-AAA/ });
-        expect(valueOf(row, "Fisik")).toBe("11");
-        expect(valueOf(row, "Tersedia")).toBe("8");
-        expect(valueOf(row, "Good")).toBe("8");
-        expect(valueOf(row, "Reject")).toBe("3");
+        expect(within(row).getByTestId("ringkasan-closing").textContent).toBe("11");
+        expect(within(row).getByTestId("ringkasan-available").textContent).toBe("8");
+    });
+
+    it("shows each row as Saldo Awal + Masuk - Keluar = Saldo Akhir, RM with two decimals", () => {
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockRmRead]);
+        api.summaryItems = [{ ...FO_AAA, opening_qty: 10, in_qty: 6.5, out_qty: 4, closing_qty: 12.5, available_qty: 12.5 }];
+        render(<Harness type="rm" initial={{ tab: "ringkasan" }} onSearch={vi.fn()} />);
+
+        const row = screen.getByRole("row", { name: /FO-AAA/ });
+        expect(["opening", "in", "out", "closing", "available"].map((id) => within(row).getByTestId(`ringkasan-${id}`).textContent))
+            .toEqual(["10", "6,5", "4", "12,5", "12,5"]);
+    });
+
+    it("links the SKU of a Ringkasan row to the Kartu Stok (AC19)", () => {
+        api.summaryItems = [FO_AAA];
+        render(<Harness type="fg" initial={{ tab: "ringkasan" }} onSearch={vi.fn()} />);
+
+        expect(screen.getByRole("link", { name: "FO-AAA" }).getAttribute("href")).toBe("/warehouse/item-stock/fg/id-FO-AAA/kartu-stok");
     });
 });
 
@@ -570,40 +654,75 @@ describe("Ringkasan: the range limit at the picker (DS-M02, ui.md → Messages)"
         vi.useRealTimers();
     });
 
-    it("refuses an end month that makes the range longer than 12 months, at the Sampai picker", () => {
-        const onSearch = vi.fn();
-        render(<Harness type="fg" initial={RANGE} onSearch={onSearch} />);
+    const openPicker = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    /** The year chevrons of the picker have no label: they sit on both sides of the year text. */
+    const clickYear = (year: string, side: "previousElementSibling" | "nextElementSibling") =>
+        fireEvent.click(screen.getByText(year)[side] as HTMLElement);
 
-        fireEvent.click(screen.getByRole("button", { name: "Maret 2025" }));
-        fireEvent.click(screen.getByRole("button", { name: "Tahun berikutnya" }));
-        fireEvent.click(screen.getByRole("button", { name: "Feb" }));
+    it("refuses an end month that makes the range longer than 12 months, with one field message", () => {
+        const onSearch = vi.fn();
+        render(<Harness type="fg" initial={{ tab: "ringkasan", period_month: "2025-06", period_month_to: "2025-06" }} onSearch={onSearch} />);
+
+        openPicker(/Jun 2025 - Jun 2025/i);
+        clickYear("2025", "nextElementSibling");
+        fireEvent.click(screen.getByRole("button", { name: "Jul" }));
 
         expect(onSearch).not.toHaveBeenCalled();
-        expect(within(screen.getByText("Sampai").parentElement as HTMLElement).getByText(LIMIT)).toBeTruthy();
-        // The last valid range stays on the screen.
-        expect(screen.getByRole("button", { name: "Maret 2025" })).toBeTruthy();
+        expect(screen.getAllByText(LIMIT)).toHaveLength(1);
+        expect(screen.getByRole("alert").textContent).toBe(LIMIT);
     });
 
-    it("refuses a start month that makes the range longer than 12 months, at the Dari picker", () => {
+    it("keeps the refused pick in the picker, so the next click can fix the range, and then clears the message", () => {
+        const onSearch = vi.fn();
+        render(<Harness type="fg" initial={{ tab: "ringkasan", period_month: "2025-06", period_month_to: "2025-06" }} onSearch={onSearch} />);
+
+        openPicker(/Jun 2025 - Jun 2025/i);
+        clickYear("2025", "nextElementSibling");
+        fireEvent.click(screen.getByRole("button", { name: "Jul" }));
+        // The picker closes after the second click. It keeps the refused pick, so the user opens it and picks the start again.
+        openPicker(/Jun 2025 - Jul 2026/i);
+        fireEvent.click(screen.getByRole("button", { name: "Mar" }));
+
+        expect(lastSearch(onSearch)).toMatchObject({ period_month: "2026-03", period_month_to: "2026-07" });
+        expect(screen.queryByText(LIMIT)).toBeNull();
+    });
+
+    it("refuses a start month that makes the range longer than 12 months", () => {
+        const onSearch = vi.fn();
+        render(<Harness type="fg" initial={{ tab: "ringkasan", period_month: "2026-06", period_month_to: "2026-06" }} onSearch={onSearch} />);
+
+        openPicker(/Jun 2026 - Jun 2026/i);
+        fireEvent.click(screen.getByRole("button", { name: "Jun" }));
+        const writes = onSearch.mock.calls.length;
+        openPicker(/Jun 2026 - Jun 2026/i);
+        clickYear("2026", "previousElementSibling");
+        fireEvent.click(screen.getByRole("button", { name: "Mar" }));
+
+        expect(onSearch.mock.calls.length).toBe(writes);
+        expect(screen.getByRole("alert").textContent).toBe(LIMIT);
+    });
+
+    it("accepts an end month that makes exactly 12 months and shows no message", () => {
         const onSearch = vi.fn();
         render(<Harness type="fg" initial={RANGE} onSearch={onSearch} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Januari 2025" }));
-        fireEvent.click(screen.getByRole("button", { name: "Tahun sebelumnya" }));
-        fireEvent.click(screen.getByRole("button", { name: "Jan" }));
-
-        expect(onSearch).not.toHaveBeenCalled();
-        expect(within(screen.getByText("Dari").parentElement as HTMLElement).getByText(LIMIT)).toBeTruthy();
-    });
-
-    it("accepts an end month that makes exactly 12 months and clears no message", () => {
-        const onSearch = vi.fn();
-        render(<Harness type="fg" initial={RANGE} onSearch={onSearch} />);
-
-        fireEvent.click(screen.getByRole("button", { name: "Maret 2025" }));
+        openPicker(/Jan 2025 - Mar 2025/i);
         fireEvent.click(screen.getByRole("button", { name: "Des" }));
 
-        expect(lastSearch(onSearch)).toMatchObject({ period_month: "2025-01", period_month_to: "2025-12" });
+        expect(lastSearch(onSearch)).toMatchObject({ period_month: "2025-01", period_month_to: "2025-12", page: 1 });
         expect(screen.queryByText(LIMIT)).toBeNull();
+    });
+
+    it("returns to the current month when the picker is reset", () => {
+        const onSearch = vi.fn();
+        render(<Harness type="fg" initial={RANGE} onSearch={onSearch} />);
+
+        openPicker(/Jan 2025 - Mar 2025/i);
+        fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+        const next = lastSearch(onSearch);
+        expect(next).not.toHaveProperty("period_month");
+        expect(next).not.toHaveProperty("period_month_to");
+        expect(screen.getByRole("button", { name: /Jun 2026 - Jun 2026/i })).toBeTruthy();
     });
 });
