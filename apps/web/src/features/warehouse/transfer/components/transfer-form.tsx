@@ -179,7 +179,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
               const picked = currentOptions.find((item) => item.slug === slug);
               if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
             }} />
-            <SelectForm control={form.control} name={`items.${index}.stock_condition`} label="Kondisi" error={form.formState.errors.items?.[index]?.stock_condition} options={[{ value: "GOOD", label: transferConditionLabels.GOOD }, { value: "REJECT", label: transferConditionLabels.REJECT }]} />
+            <SelectForm control={form.control} name={`items.${index}.stock_condition`} className={row.stock_condition === "GOOD" ? "[&_button_span]:text-success" : "[&_button_span]:text-destructive"} label="Kondisi" error={form.formState.errors.items?.[index]?.stock_condition} options={[{ value: "GOOD", label: transferConditionLabels.GOOD }, { value: "REJECT", label: transferConditionLabels.REJECT }]} />
             <div className="space-y-1">
               <InputForm control={form.control} name={`items.${index}.qty`} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
               <p className="text-xs text-muted-foreground">Stok tersedia: <span className="tabular-nums">{formatQuantity(availableQty)}</span></p>

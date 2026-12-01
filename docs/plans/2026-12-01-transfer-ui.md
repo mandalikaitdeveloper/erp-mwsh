@@ -67,3 +67,7 @@ The current UI has nine status tabs, a noninteractive next-step label, zero-pref
 | Design and plan review round 3 | `docs/reviews/2026-12-01-transfer-ui-plan-r3.md` | Changes requested on `ad6bad758`; stock validation deferred |
 | Design and plan review round 4 | `docs/reviews/2026-12-01-transfer-ui-plan-r4.md` | Approved on `64a25f64a`; documentation notes applied |
 | T1 | `e5f403c58`; baseline 49 tests passed; RED 3 expected failures; route and hook tests | 27 passed |
+| T2 | `8c70444ae`; list UI suite | 23 passed |
+| T3 | `bc7b847bc`; wizard UI suite | 23 passed |
+| T4 | `f2b1bfd29`; detail and prepare UI suites | 60 passed |
+| T5 | `63c59d8f5`; receipt UI suite | 8 passed |

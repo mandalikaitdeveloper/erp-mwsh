@@ -445,7 +445,7 @@ Status: implemented.
 
 ## UI revision — 2026-12-01
 
-Status: planned (docs/plans/2026-12-01-transfer-ui.md). These screens revise the layouts above.
+Status: implemented (docs/plans/2026-12-01-transfer-ui.md). These screens revise the layouts above.
 Existing endpoints, permission keys, warehouse scope, and stock posting transitions remain authoritative. Stock validation is deferred.
 
 ```mermaid
