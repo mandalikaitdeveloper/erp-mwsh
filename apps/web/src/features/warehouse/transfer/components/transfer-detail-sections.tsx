@@ -14,7 +14,7 @@ import { useActionTransferApproveReceipt, useActionTransferRejectReceipt, useAct
 import { TransferDecisionDialog } from "./transfer-decision-dialog";
 
 interface TransferDetailSectionsProps { transfer: ResponseStockTransferDTO; sourceInScope: boolean; destinationInScope: boolean; onResolve: (lineId: string, maximum: number) => void; onPrintReceipt: (receiptId: string) => void }
-interface ReceiptRowProps { slug: string; version: number; transferStatus: ResponseStockTransferDTO["status"]; destinationInScope: boolean; receipt: NonNullable<ResponseStockTransferDTO["receipts"]>[number]; items: NonNullable<ResponseStockTransferDTO["items"]>; onPrintReceipt: (receiptId: string) => void }
+interface ReceiptRowProps { destinationName: string; slug: string; version: number; transferStatus: ResponseStockTransferDTO["status"]; destinationInScope: boolean; receipt: NonNullable<ResponseStockTransferDTO["receipts"]>[number]; items: NonNullable<ResponseStockTransferDTO["items"]>; onPrintReceipt: (receiptId: string) => void }
 interface ResolutionRowProps { slug: string; documentNumber: string; version: number; transferStatus: ResponseStockTransferDTO["status"]; sourceInScope: boolean; destinationInScope: boolean; resolution: NonNullable<ResponseStockTransferDTO["resolutions"]>[number]; items: NonNullable<ResponseStockTransferDTO["items"]> }
 
 /** The anchors of the object page header; a section shows only when it has content. */
@@ -56,8 +56,8 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
           </TableHeader>
           <TableBody>
             {(transfer.items ?? []).map((item) => <TableRow key={item.id}>
-              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
-              <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
+              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ? `SKU/Barcode: ${item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
+              <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.requested_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.prepared_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.pending_qty)}</TableCell>
@@ -76,7 +76,7 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
         </Table>
       </SectionCard>
     </ObjectPageSection>
-    {(transfer.receipts?.length ?? 0) > 0 && <ObjectPageSection id="penerimaan" label="Penerimaan"><SectionCard title="Penerimaan"><div className="flex flex-col gap-4">{transfer.receipts?.map((receipt) => <ReceiptRow key={receipt.id} slug={transfer.slug} version={transfer.version} transferStatus={transfer.status} destinationInScope={destinationInScope} receipt={receipt} items={transfer.items ?? []} onPrintReceipt={onPrintReceipt} />)}</div></SectionCard></ObjectPageSection>}
+    {(transfer.receipts?.length ?? 0) > 0 && <ObjectPageSection id="penerimaan" label="Penerimaan"><SectionCard title="Penerimaan"><div className="flex flex-col gap-4">{transfer.receipts?.map((receipt) => <ReceiptRow key={receipt.id} destinationName={transfer.destination_warehouse.name} slug={transfer.slug} version={transfer.version} transferStatus={transfer.status} destinationInScope={destinationInScope} receipt={receipt} items={transfer.items ?? []} onPrintReceipt={onPrintReceipt} />)}</div></SectionCard></ObjectPageSection>}
     {(transfer.resolutions?.length ?? 0) > 0 && <ObjectPageSection id="selisih" label="Selisih"><SectionCard title="Selisih"><div className="flex flex-col gap-3">{transfer.resolutions?.map((resolution) => <ResolutionRow key={resolution.id} slug={transfer.slug} documentNumber={transfer.document_number} version={transfer.version} transferStatus={transfer.status} sourceInScope={sourceInScope} destinationInScope={destinationInScope} resolution={resolution} items={transfer.items ?? []} />)}</div></SectionCard></ObjectPageSection>}
     <ObjectPageSection id="riwayat" label="Riwayat">
       <SectionCard title="Riwayat"><div className="flex flex-col gap-3">{(transfer.timeline ?? []).map((event) => <div key={`${event.action}-${event.created_at}`} className="border-l-2 border-border pl-3 text-sm"><p className="font-semibold">{formatTransferEventAction(event.action)}</p><p className="text-muted-foreground">{event.actor.name} · {formatWib(event.created_at)}{event.reason ? ` · ${event.reason}` : ""}</p></div>)}</div></SectionCard>
@@ -84,7 +84,7 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
   </div>;
 }
 
-function ReceiptRow({ slug, version, transferStatus, destinationInScope, receipt, items, onPrintReceipt }: ReceiptRowProps) {
+function ReceiptRow({ destinationName, slug, version, transferStatus, destinationInScope, receipt, items, onPrintReceipt }: ReceiptRowProps) {
   const [rejectOpen, setRejectOpen] = useState(false);
   const approve = useActionTransferApproveReceipt(slug, receipt.id);
   const reject = useActionTransferRejectReceipt(slug, receipt.id, rejectOpen);
@@ -92,7 +92,9 @@ function ReceiptRow({ slug, version, transferStatus, destinationInScope, receipt
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">Penerimaan #{receipt.sequence}</h3><StatusPill>{transferReceiptStatusLabels[receipt.status]}</StatusPill></div>
-        <p className="text-xs text-muted-foreground">{receipt.checked_by.name} · {formatWib(receipt.created_at)}</p>
+        <p className="text-xs text-muted-foreground">Penerimaan dicatat oleh: {receipt.checked_by.name} · {formatWib(receipt.created_at)}</p>
+        <p className="text-xs text-muted-foreground">Gudang tujuan: {destinationName}</p>
+        {receipt.decided_by && <p className="text-xs text-muted-foreground">{receipt.status === "REJECTED" ? "Ditolak oleh" : "Disetujui oleh"}: {receipt.decided_by.name}{receipt.decided_at ? ` · ${formatWib(receipt.decided_at)}` : ""}</p>}
         {receipt.reject_reason && <p className="mt-1 text-xs text-destructive">Alasan penolakan: {receipt.reject_reason}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -100,7 +102,7 @@ function ReceiptRow({ slug, version, transferStatus, destinationInScope, receipt
         {receipt.status === "ACCEPTED" && <Can perm={PERMISSIONS.warehouse.transferRead}><Button size="sm" variant="outline" onClick={() => onPrintReceipt(receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</Button></Can>}
       </div>
     </div>
-    <Table><TableHeader><TableRow><TableHead>Kode</TableHead><TableHead>Barang</TableHead><TableHead className="text-right tabular-nums">Jumlah Diterima</TableHead></TableRow></TableHeader><TableBody>{receipt.items.map((receiptItem) => { const item = items.find((line) => line.id === receiptItem.line_id); return <TableRow key={receiptItem.line_id}><TableCell>{item?.item.code ?? "—"}</TableCell><TableCell>{item?.item.name ?? "—"}</TableCell><TableCell className="text-right tabular-nums">{formatQuantity(receiptItem.qty)}</TableCell></TableRow>; })}</TableBody></Table>
+    <Table><TableHeader><TableRow><TableHead>SKU/Barcode</TableHead><TableHead>Barang</TableHead><TableHead className="text-right tabular-nums">Jumlah Diterima</TableHead></TableRow></TableHeader><TableBody>{receipt.items.map((receiptItem) => { const item = items.find((line) => line.id === receiptItem.line_id); return <TableRow key={receiptItem.line_id}><TableCell>{item ? item.item.code || "Belum tersedia" : "—"}</TableCell><TableCell>{item?.item.name ?? "—"}</TableCell><TableCell className="text-right tabular-nums">{formatQuantity(receiptItem.qty)}</TableCell></TableRow>; })}</TableBody></Table>
     <TransferDecisionDialog open={rejectOpen} title="Tolak Penerimaan" requiresReason pending={reject.isPending} onOpenChange={setRejectOpen} onConfirm={(body) => reject.mutateAsync({ ...body, expected_version: version })} />
   </div>;
 }

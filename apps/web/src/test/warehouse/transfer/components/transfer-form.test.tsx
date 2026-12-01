@@ -50,6 +50,11 @@ describe("TransferPrepare", () => {
     expect(prepare).not.toHaveBeenCalled();
   });
 
+  it("shows Good with the success text color", () => {
+    renderPrepare(true);
+    expect(screen.getByText("Good").className).toContain("text-success");
+  });
+
   it("hides preparation actions without prepare permission", () => {
     renderPrepare(false);
     expect(document.title).toBe("Siapkan Barang: TRF-001");

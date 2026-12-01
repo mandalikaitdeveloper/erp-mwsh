@@ -62,6 +62,7 @@ describe("warehouse transfer routes", () => {
     const query = vi.fn().mockResolvedValue({});
     const context = { store: {}, queryClient: { query } };
     const listOptions = listRoute.options as unknown as RouteTestOptions;
+    expect(listOptions.validateSearch?.({ status_group: "all" })).toMatchObject({ status_group: "all" });
     const parsed = listOptions.validateSearch?.({ status_group: "in_transit", page: 2 });
     expect(parsed).toMatchObject({ status_group: "in_transit", page: 2 });
     expect(listOptions.loaderDeps?.({ search: parsed })).toEqual({ search: parsed });
@@ -80,7 +81,7 @@ describe("warehouse transfer routes", () => {
       expect(query).toHaveBeenCalledTimes(route === editRoute ? 2 : 1);
       expect(query.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ staleTime: "static" }));
       const queryKeys = query.mock.calls.map((call) => (call[0] as { queryKey: unknown }).queryKey);
-      if (route === listRoute) expect(queryKeys).toEqual([warehouseTransferKeys.list({})]);
+      if (route === listRoute) expect(queryKeys).toEqual([warehouseTransferKeys.list({ status_group: "my_tasks" })]);
       if (route === newRoute) expect(queryKeys).toEqual([warehouseTransferKeys.warehouses({ purpose: "source" })]);
       if (route === detailRoute || route === prepareRoute || route === receiveRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1")]);
       if (route === editRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1"), warehouseTransferKeys.warehouses({ purpose: "source" })]);
@@ -117,7 +118,7 @@ describe("warehouse transfer routes", () => {
     const reset = vi.fn();
 
     function QueryResult() {
-      const query = useQuery({ queryKey: warehouseTransferKeys.list({}), queryFn });
+      const query = useQuery({ queryKey: warehouseTransferKeys.list({ status_group: "my_tasks" }), queryFn });
       return query.data ? createElement("p", null, query.data.items[0]?.document_number) : null;
     }
 
@@ -134,7 +135,7 @@ describe("warehouse transfer routes", () => {
       ),
     );
     await waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(queryClient.getQueryState(warehouseTransferKeys.list({}))?.status).toBe("error"));
+    await waitFor(() => expect(queryClient.getQueryState(warehouseTransferKeys.list({ status_group: "my_tasks" }))?.status).toBe("error"));
     await waitFor(() => expect(queryClient.getQueryState(["unrelated", "failure"])?.status).toBe("error"));
 
     fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
