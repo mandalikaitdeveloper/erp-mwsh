@@ -53,6 +53,21 @@ These decisions come before the Elements tables (L326). They follow `docs/DESIGN
 | Detail Gudang tab "Stok" | The month picker goes away; the search and the switch "Tampilkan stok nol" stay. The SKU is a link to the Kartu Stok of that item with this Warehouse chosen, only for a user with `warehouse:item-stock:{fg,rm}:read` of the item type. Without that key the SKU is plain text (hide what the user can never use) | DS-O03; README BR5, user design Q3 |
 | Sidebar | The group "Gudang" shows "Stok Finish Goods" and "Stok Raw Material" in place of "Stok FG Item" and "Stok RM Item". The old entries "Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM" stay; their removal is a later change (README → Non-goals) | README BR20 |
 
+## Fiori references (frontend-design, user at the start bundle)
+
+The ERP screen rules come from SAP Fiori for Web v1.154, rewritten for this stack in `frontend-design` (L390). Each screen
+follows these sections. The ERP keeps Poppins, its palette, and shadcn/ui (`frontend-design` → What stays ERP).
+
+| Screen | Fiori behavior | Reference |
+|---|---|---|
+| Daftar, Ringkasan | List report: one `h1`, tabs as views, a filter row (search first, then "Filter"), one table toolbar for counts, column settings, and export; identifier first and bold; numbers right | `frontend-design/references/floorplans.md` (List report); `references/list-and-table.md` (Filter row, Search, Views and tabs, Table toolbar and title, Columns, Export) |
+| Filter row | Search live with a debounce and a placeholder; the period is a range picker of fixed width; the reset shows only while a filter is active; no control leaves the card | `references/list-and-table.md` (Filter row, Search); L388 |
+| Row navigation | The identifier (SKU) is the link to the object view (Kartu Stok); row controls stay apart from row navigation; actions the user cannot use are hidden | `references/list-and-table.md` (Row actions and navigation) |
+| Kartu Stok | List report of one object's movements: header with the object identity and a back link, filters that apply at once, a summary line, a paged table, no primary action | `references/floorplans.md` (List report); `references/list-and-table.md` (Filter row, Empty and loading states) |
+| Adjust panel | Side panel for 8 fields or fewer, one primary action in the footer, labels above fields, "Buang perubahan?" on a changed close, uncertain outcome after a lost answer | `references/object-and-form.md` (side-panel test, validation); `references/actions-and-messages.md` (Action placement, Emphasis, Which message goes where; DS-M07) |
+| Empty, loading, error | Each empty case has its own text; a skeleton in the waiting region only; an `Alert` with "Coba Lagi" for a failed load | `references/list-and-table.md` (Empty and loading states); `references/actions-and-messages.md` (Which message goes where, Busy and loading) |
+| Wording | Standard Indonesian labels and message patterns | `references/ux-writing.md` (DS-W01–W05) |
+
 ## Elements
 
 ### Item stock screens, tab Daftar
