@@ -15,3 +15,5 @@ Existing route and mutation permissions remain in place. Next-step links use act
 ## Status
 
 Result: PENDING (user black-box sign-off). Live QA passed the tested transfer flow. A dedicated note-error navigation test and real-router leave-flow verification remain open. QA transfer TRF-202612-00002 remains pending send approval. Both test transactions, stock movements, QA warehouses, item and temporary QA accounts remain in the local database.
+
+Desktop evidence: `/var/folders/b2/jb6kg_2x4hx5cdj5vnv_768w0000gn/T/orca-browser-screenshots/8c3a5933-b4bf-47e0-a190-943a61c8ccd3-screenshot.png`. Mobile evidence: `/var/folders/b2/jb6kg_2x4hx5cdj5vnv_768w0000gn/T/orca-browser-screenshots/acdb20cb-aeee-4730-8593-b35d1cee61b4-screenshot.png`. The complete local fixture and transaction IDs are recorded in `/tmp/erp-live-qa/report-warehouse-transfer-20261201.md`.
