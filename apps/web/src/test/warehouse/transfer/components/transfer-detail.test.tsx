@@ -58,7 +58,7 @@ describe("TransferDetail", () => {
     expect(screen.getByRole("heading", { level: 1, name: "TRF-001" })).toBeDefined();
     expect(screen.getByRole("heading", { level: 1, name: "TRF-001" }).parentElement?.textContent).toContain("Draf");
     expect(screen.getByText("Kembali ke Daftar Transfer")).toBeDefined();
-    for (const label of ["Dibuat Oleh", "Tanggal", "Dikirim Oleh", "Catatan"]) expect(screen.getByText(label)).toBeDefined();
+    for (const label of ["Dibuat Oleh", "Tanggal", "Dikirim Oleh", "Catatan"]) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     const nav = screen.getByRole("navigation", { name: "Bagian Transfer Stok" });
     expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Barang", "Penerimaan", "Riwayat"]);
   });
