@@ -198,6 +198,12 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21. BR11 (S7c) 
 - Q12 Menu labels: → A: "Stok Finish Goods" and "Stok Raw Material", the stock of all Warehouses (user) → BR20.
 - Q13 Old menus "Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM": → A: deprecated and removed later, not in this job (user).
 
+### Session 2026-12-01, design (SA, `feature-design` step 2)
+
+- D1 Kartu Stok as a page or a side panel? → A: its own page, `/warehouse/item-stock/{fg,rm}/$itemId/kartu-stok` (user).
+- D2 How does the Daftar row open the Kartu Stok? → A: the SKU is a link; the row actions stay (user).
+- D3 Does the tab "Stok" of Detail Gudang open the Kartu Stok? → A: yes, the SKU is a link for a user with the read key of the item type (user).
+
 - ASSUMPTION A2: Ringkasan covers all conditions and all Warehouses of the screen, with the search only, as today → no Lokasi or Kondisi filter is added.
 - ASSUMPTION A3: the Kartu Stok shows one Warehouse and one condition at a time; it opens with the first Warehouse of the item that has a balance and the condition GOOD.
 - ASSUMPTION A4: the Kartu Stok date range defaults to the current month and is at most 12 months, like Ringkasan; it has no CSV or Print PDF in this change.
@@ -207,7 +213,19 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21. BR11 (S7c) 
 
 Ready: 2026-12-01, user (Mikael, SA) — the Definition of Ready holds (`feature-discovery` step 7). The user accepted ASSUMPTION A1–A4. After Ready the user added BR20 and BR21 (Session 2026-12-01, after Ready).
 
-Next: SA. The change has screens, so SA writes the `ui.md` requirements (Screen flow, Elements) in `feature-design` step 6 part A before the SA hand-off to ARC.
+### SA hand-off (2026-12-01)
+
+- Output: this README and [ui.md](ui.md) (Screen flow, Screens, Screen design decisions, Elements, Permission matrix, list mode, URL state, States, Messages).
+- Self-review (`feature-design` step 6 part A): PASS. Every user answer of rounds 1–3, the after-Ready changes, and D1–D3 appears in the docs. Every BR has an AC, except BR11 (S7c) and BR19 (ADR), which the DESIGN review checks. Every AC with a rejection has a negative case (AC3, AC4, AC13, AC21, AC22). Every screen element names its data source. No permission matrix cell is empty. The Screen design decisions table comes before the Elements tables (L326).
+- SA executor: claude:opus-5-5 (this session).
+- Open for ARC:
+  1. Fix the data names and endpoint paths that `ui.md` proposes (Ringkasan `opening_qty`, `in_qty`, `out_qty`, `closing_qty`, `available_qty`; the Kartu Stok `GET …/:itemId/card`).
+  2. Decide how Ringkasan excludes a condition change (BR15): by `posting_group_id`, or by a movement kind.
+  3. Decide the index for the as-of read (BR6) and the Kartu Stok paging (BR17), and whether `period_month` leaves `item_stock_movements`.
+  4. Write the ADR of the stock quantity model (BR9, BR10, BR19), and the delta of the parent README rows BR1, BR6, BR7, BR11, BR14, BR20, BR36, BR44, AC77.
+  5. Plan the guard of L388: the filter row rule in `frontend-ui`.
+
+Next: ARC.
 
 ## Open questions
 
