@@ -1,11 +1,12 @@
 import type { ItemType } from "@prisma/client";
-import type { ReportColumnDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import type { ReportCellDTO, ReportColumnDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import { ValidationError } from "../../../../../lib/errors.js";
 import type { ItemStockPageBalanceRow } from "./stock-read.shared.js";
+import { ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS, type ResponseItemStockSummaryItemDTO } from "./stock.schema.js";
 
 // Pure helpers of the item stock reports (docs/modules/warehouse/item-stock/api.md → Reports, BR36). The service
 // reads the rows and calls these functions for the columns, the labels, and the table. No function here touches the database.
-// The Ringkasan columns (Saldo Awal, Masuk, Keluar, Saldo Akhir, Tersedia) are written by T9 (item-stock-live BR13).
+// The Ringkasan columns (Saldo Awal, Masuk, Keluar, Saldo Akhir, Tersedia) are the movement report of item-stock-live BR13.
 
 // D09: ids reach a batched reader in chunks of this size. Export-csv and the item reports use the same size.
 export const REPORT_ID_BATCH = 1_000;
@@ -56,6 +57,40 @@ export const daftarColumns = (
         return { key, label };
     });
 };
+
+// Ringkasan columns (ui.md → Ringkasan table): the fixed movement columns of the shared contract, no month column.
+// A requested column keeps the order of the request. The shared schema already refuses a key outside the list.
+const SUMMARY_LABELS: Record<(typeof ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS)[number], string> = {
+    sku: "SKU",
+    name: "Nama",
+    opening: "Saldo Awal",
+    in: "Masuk",
+    out: "Keluar",
+    closing: "Saldo Akhir",
+    available: "Tersedia",
+};
+
+export const summaryColumns = (requested: readonly string[] | undefined): ReportColumnDTO[] =>
+    (requested ?? ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS).map((key) => {
+        const label = (SUMMARY_LABELS as Record<string, string | undefined>)[key];
+        if (label === undefined) throw unknownColumn();
+        return { key, label };
+    });
+
+// The report row of one Ringkasan row, keyed by the column keys of the contract.
+export const summaryReportValues = (row: ResponseItemStockSummaryItemDTO): Record<string, ReportCellDTO> => ({
+    sku: row.sku,
+    name: row.name,
+    opening: row.opening_qty,
+    in: row.in_qty,
+    out: row.out_qty,
+    closing: row.closing_qty,
+    available: row.available_qty,
+});
+
+// The title names the range, so a printed page shows what it covers.
+export const summaryReportTitle = (itemType: ItemType, from: string, to: string): string =>
+    `Ringkasan stok item ${itemType} ${from === to ? from : `${from} s.d. ${to}`}`;
 
 export const reportTable = (
     title: string,

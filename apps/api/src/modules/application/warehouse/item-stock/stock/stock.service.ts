@@ -1,21 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type ItemType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { addPeriodMonths, currentPeriodMonth, periodMonthDiff } from "@erp/shared/lib/period-month";
+import { AppError, BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { postItemStockEntries, lockItemStockItems, lockItemStockWarehouse } from "../../../../../lib/item-stock-ledger.js";
+import { logger } from "../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { chunk } from "../../../../../lib/utils/chunk.js";
 import { assertReportSize, REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../../../../lib/table-report.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { ReportCellDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import type {
-    QueryItemStockDTO,
-    QueryItemStockSummaryDTO,
-    RequestItemStockReportDTO,
-    RequestItemStockSummaryReportDTO,
-    ResponseItemStockDTO,
-    ResponseItemStockLocationsDTO,
-    ResponseItemStockSummaryDTO,
+import {
+    ITEM_STOCK_SUMMARY_MAX_MONTHS,
+    type QueryItemStockDTO,
+    type QueryItemStockSummaryDTO,
+    type RequestItemStockReportDTO,
+    type RequestItemStockSummaryReportDTO,
+    type ResponseItemStockDTO,
+    type ResponseItemStockLocationsDTO,
+    type ResponseItemStockSummaryDTO,
+    type ResponseItemStockSummaryItemDTO,
 } from "./stock.schema.js";
 import {
     REPORT_ID_BATCH,
@@ -23,6 +27,9 @@ import {
     locationColumnKey,
     locationsOf,
     reportTable,
+    summaryColumns,
+    summaryReportTitle,
+    summaryReportValues,
 } from "./stock-report.shared.js";
 import {
     adjustRequestHash,
@@ -33,11 +40,18 @@ import {
 } from "./stock-write.shared.js";
 import {
     countItemStock,
+    countItemStockSummary,
+    readItemStockAsOf,
+    readItemStockLive,
     readItemStockPage,
     readItemStockPageBalances,
+    readItemStockRange,
+    readItemStockSummaryPage,
     type ItemStockBalanceFilter,
     type ItemStockPageBalanceRow,
+    type ItemStockPageRow,
     type ItemStockReadClient,
+    type ItemStockSnapshotClient,
 } from "./stock-read.shared.js";
 
 // Item stock reads (docs/modules/warehouse/item-stock-live/api.md, README BR5, BR13; parent BR10, BR35, BR40). They
@@ -117,13 +131,89 @@ export async function list(itemType: ItemType, query: QueryItemStockDTO, db: Ite
     return { items, locations: locationsOf(balanceRows), total, page: query.page, take: query.take };
 }
 
-// T9 writes the Ringkasan movement report (item-stock-live BR7, BR15). The month rows that the old Ringkasan read no
-// longer exist (BR1), and the contract constant of its report fields is gone, so the screen and its reports answer 501
-// until T9 lands on this branch. The page and count readers in stock-read.shared.ts stay for T9.
-const summaryPending = (): AppError => new AppError("Ringkasan stok belum tersedia", 501, "STOCK_SUMMARY_PENDING");
+// A read with more than one statement, and every report, runs in one read-only RepeatableRead transaction (L389, C05).
+// Every statement then sees one committed state, so a posting that commits during the read is fully in it or fully out.
+const READ_TX = {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    maxWait: REPORT_TX_MAX_WAIT_MS,
+    timeout: REPORT_TX_TIMEOUT_MS,
+};
 
-export async function summary(_itemType: ItemType, _query: QueryItemStockSummaryDTO, _db?: ItemStockReadClient): Promise<ResponseItemStockSummaryDTO> {
-    throw summaryPending();
+type SummaryRange = { from: string; to: string };
+
+// The month range of a Ringkasan read. The query schema checks a range that holds both months. A report query holds
+// optional months, so the service checks the range after the defaults: at most 12 months, the end not before the start (AB5).
+const summaryRangeOf = (from: string | undefined, to: string | undefined): SummaryRange => {
+    const current = currentPeriodMonth();
+    const range = { from: from ?? current, to: to ?? current };
+    const months = periodMonthDiff(range.from, range.to) + 1;
+    if (months < 1 || months > ITEM_STOCK_SUMMARY_MAX_MONTHS) {
+        const message = months < 1 ? "Bulan akhir tidak boleh sebelum bulan awal" : `Rentang bulan maksimal ${ITEM_STOCK_SUMMARY_MAX_MONTHS} bulan`;
+        throw new ValidationError(message, [{ path: ["query", "period_month_to"], message }]);
+    }
+    return range;
+};
+
+const decimalOf = (text: string | undefined): Prisma.Decimal => new Prisma.Decimal(text ?? 0);
+
+// Ringkasan rows of the items (item-stock-live BR7, BR15; flow.md → Reads): three statements for any number of items.
+// Opening is the balance at the start of the first month. Masuk and Keluar come from the nets per posting group. Closing
+// is the live balance when the range ends in the current month, else the balance at the start of the month after it.
+// The statements share one snapshot, so opening + in − out = closing holds; a difference is a ledger defect (Data rules 2).
+async function readSummaryRows(db: ItemStockReadClient, items: ItemStockPageRow[], range: SummaryRange): Promise<ResponseItemStockSummaryItemDTO[]> {
+    if (items.length === 0) return [];
+    const ids = items.map((item) => item.item_id);
+    const afterRange = addPeriodMonths(range.to, 1);
+    const opening = await readItemStockAsOf(db, ids, range.from);
+    const moves = await readItemStockRange(db, ids, range.from, afterRange);
+    const closing = range.to === currentPeriodMonth() ? await readItemStockLive(db, ids) : await readItemStockAsOf(db, ids, afterRange);
+
+    const openingById = new Map(opening.map((row) => [row.item_id, row]));
+    const movesById = new Map(moves.map((row) => [row.item_id, row]));
+    const closingById = new Map(closing.map((row) => [row.item_id, row]));
+
+    return items.map((item) => {
+        const open = decimalOf(openingById.get(item.item_id)?.qty_txt);
+        const masuk = decimalOf(movesById.get(item.item_id)?.in_txt);
+        const keluar = decimalOf(movesById.get(item.item_id)?.out_txt);
+        const close = decimalOf(closingById.get(item.item_id)?.qty_txt);
+        if (!open.plus(masuk).minus(keluar).eq(close)) {
+            // The log names the item id and the four quantities for the repair; the answer holds none of them (S02).
+            logger.error("Item stock Ringkasan row breaks opening + in - out = closing", {
+                item_id: item.item_id, opening: open.toString(), in: masuk.toString(), out: keluar.toString(), closing: close.toString(),
+            });
+            throw new AppError("Ringkasan stok tidak konsisten, hubungi admin", 500, "STOCK_SUMMARY_INCONSISTENT");
+        }
+        return {
+            item_id: item.item_id,
+            sku: item.sku,
+            name: item.name,
+            opening_qty: open.toNumber(),
+            in_qty: masuk.toNumber(),
+            out_qty: keluar.toNumber(),
+            closing_qty: close.toNumber(),
+            available_qty: decimalOf(closingById.get(item.item_id)?.available_txt).toNumber(),
+        };
+    });
+}
+
+/**
+ * Ringkasan: the stock movement report of the live items of one type for a month range (item-stock-live BR7, BR15).
+ * The statement count is fixed: the page, the count, and the three readers of the rows (D09). All run in one snapshot (L389).
+ * The client parameter defaults to the module client (A05). A test passes a client that counts or hooks the statements.
+ */
+export async function summary(itemType: ItemType, query: QueryItemStockSummaryDTO, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockSummaryDTO> {
+    const range = summaryRangeOf(query.period_month, query.period_month_to);
+    const { skip } = GetPagination(query.page, query.take);
+    return db.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const pageRows = await readItemStockSummaryPage(tx, {
+            itemType, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take,
+        });
+        const total = await countItemStockSummary(tx, itemType, query.search);
+        const items = await readSummaryRows(tx, pageRows, range);
+        return { items, period_month: range.from, period_month_to: range.to, total, page: query.page, take: query.take };
+    }, READ_TX);
 }
 
 // S22, D10: the most live STANDARD Warehouses the lookup holds. Over the bound it refuses; a cut list would hide Warehouses.
@@ -148,13 +238,9 @@ export async function locations(): Promise<ResponseItemStockLocationsDTO> {
 }
 
 // Reports (BR36): every row of the view, as the screen filters it. Each report runs in one read-only RepeatableRead
-// transaction (C05). The count runs first, so an over-cap view is refused before any row is read (S18).
+// transaction (C05, READ_TX). The count runs first, so an over-cap view is refused before any row is read (S18).
 // The batched readers take chunks of REPORT_ID_BATCH ids, never one statement per row (D09).
-const REPORT_TX = {
-    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-    maxWait: REPORT_TX_MAX_WAIT_MS,
-    timeout: REPORT_TX_TIMEOUT_MS,
-};
+const REPORT_TX = READ_TX;
 
 // BR13: the Daftar report exports the live balance. The query has no month and the table has no month value.
 export async function reportDaftar(itemType: ItemType, request: RequestItemStockReportDTO): Promise<ResponseTableReportDTO> {
@@ -188,9 +274,33 @@ export async function reportDaftar(itemType: ItemType, request: RequestItemStock
     }, REPORT_TX);
 }
 
-// T9 writes the Ringkasan report (see summary above).
-export async function reportRingkasan(_itemType: ItemType, _request: RequestItemStockSummaryReportDTO): Promise<ResponseTableReportDTO> {
-    throw summaryPending();
+// BR13: the Ringkasan report exports the movement report of the range (BR7, BR15). It reads every matching item, in
+// chunks of REPORT_ID_BATCH ids with the three statements of `summary` for each chunk, in the one snapshot (L389).
+export async function reportRingkasan(itemType: ItemType, request: RequestItemStockSummaryReportDTO): Promise<ResponseTableReportDTO> {
+    const query = request.query ?? {};
+    const range = summaryRangeOf(query.period_month, query.period_month_to);
+    const columns = summaryColumns(request.columns);
+    return prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const total = await countItemStockSummary(tx, itemType, query.search);
+        assertReportSize(total);
+        const itemRows = await readItemStockSummaryPage(tx, {
+            itemType,
+            search: query.search,
+            sortBy: query.sortBy ?? "sku",
+            sortOrder: query.sortOrder ?? "asc",
+            skip: 0,
+            take: total,
+        });
+        const summaryRows = (await Promise.all(
+            chunk(itemRows, REPORT_ID_BATCH).map((items) => readSummaryRows(tx, items, range)),
+        )).flat();
+        const rows = summaryRows.map((row) => {
+            const values = summaryReportValues(row);
+            return Object.fromEntries(columns.map((column) => [column.key, values[column.key] ?? 0]));
+        });
+        return reportTable(summaryReportTitle(itemType, range.from, range.to), columns, rows);
+    }, REPORT_TX);
 }
 
 // Waits for a lock held by another posting, so the limit is the lock wait, not the default 2 s (flow.md → Lock order).

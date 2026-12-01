@@ -1,4 +1,5 @@
-import { Prisma, type ItemType, type StockCondition } from "@prisma/client";
+import { Prisma, type ItemType, type PrismaClient, type StockCondition } from "@prisma/client";
+import { BUSINESS_TIME_ZONE } from "@erp/shared/lib/period-month";
 import { likePattern } from "../../stock/stock.utils.js";
 import type { QueryItemStockDTO, QueryItemStockSummaryDTO } from "./stock.schema.js";
 
@@ -149,4 +150,90 @@ export async function countItemStockSummary(
         FROM items i
         WHERE ${itemWhere(itemType, search)}`;
     return rows[0]?.total ?? 0;
+}
+
+// A read with more than one statement runs in one read-only RepeatableRead transaction (L389, flow.md → Reads).
+// The service passes the module client; a test passes a client that counts or hooks the statements of the read.
+export type ItemStockSnapshotClient = Pick<PrismaClient, "$transaction">;
+
+// The quantities of one item for the Ringkasan: `qty_txt` is the on-hand balance over every condition of the live
+// Warehouses, `available_txt` is the GOOD part at STANDARD Warehouses (BR9). Text keeps the Decimal exact (D07).
+export type ItemStockQtyRow = { item_id: string; qty_txt: string; available_txt: string };
+export type ItemStockRangeRow = { item_id: string; in_txt: string; out_txt: string };
+
+// The first instant of a business month (Asia/Jakarta), as the UTC wall time that `created_at` stores (data.md → Columns).
+const monthStart = (month: string): Prisma.Sql =>
+    Prisma.sql`((${`${month}-01 00:00:00`}::timestamp AT TIME ZONE ${BUSINESS_TIME_ZONE}::text) AT TIME ZONE 'UTC')`;
+
+const signedQty = Prisma.sql`(CASE WHEN m.movement_type = 'IN' THEN m.qty ELSE -m.qty END)`;
+const isAvailableKey = (condition: Prisma.Sql, role: Prisma.Sql): Prisma.Sql => Prisma.sql`${condition} = 'GOOD' AND ${role} = 'STANDARD'`;
+
+/**
+ * The balance of the items at the start of a business month (BR6): the sum of the signed movements before that instant,
+ * over the live Warehouses. An item with no movement has no row. The index
+ * (item_id, warehouse_id, stock_condition, created_at, id) serves the scan.
+ */
+export async function readItemStockAsOf(client: ItemStockReadClient, itemIds: string[], month: string): Promise<ItemStockQtyRow[]> {
+    if (itemIds.length === 0) return [];
+    return client.$queryRaw<ItemStockQtyRow[]>(itemStockAsOfSql(itemIds, month));
+}
+
+// The as-of statement. It is a function of its own so a test can EXPLAIN the exact SQL that the read runs (N5).
+// The keys of the items come from `item_stock_balances` (one row per key, never deleted: data.md → Data rules). Each key
+// sums its own movements before the instant through an equality probe on the whole index prefix
+// (item_id, warehouse_id, stock_condition) and a range on created_at, so the scan never reads the movements of other keys.
+export const itemStockAsOfSql = (itemIds: string[], month: string): Prisma.Sql => Prisma.sql`
+    SELECT k.item_id,
+           COALESCE(SUM(a.qty), 0)::text AS qty_txt,
+           COALESCE(SUM(a.qty) FILTER (WHERE ${isAvailableKey(Prisma.sql`k.stock_condition`, Prisma.sql`w.stock_role`)}), 0)::text AS available_txt
+    FROM item_stock_balances k
+    JOIN warehouses w ON w.id = k.warehouse_id
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(SUM(${signedQty}), 0) AS qty
+        FROM item_stock_movements m
+        WHERE m.item_id = k.item_id AND m.warehouse_id = k.warehouse_id AND m.stock_condition = k.stock_condition
+          AND m.created_at < ${monthStart(month)}
+    ) a
+    WHERE w.deleted_at IS NULL AND k.item_id IN (${Prisma.join(itemIds)})
+    GROUP BY k.item_id`;
+
+/** The live balance of the items now, over the live Warehouses (the closing of the current month). */
+export async function readItemStockLive(client: ItemStockReadClient, itemIds: string[]): Promise<ItemStockQtyRow[]> {
+    if (itemIds.length === 0) return [];
+    return client.$queryRaw<ItemStockQtyRow[]>`
+        SELECT b.item_id,
+               COALESCE(SUM(b.qty), 0)::text AS qty_txt,
+               COALESCE(SUM(b.qty) FILTER (WHERE ${isAvailableKey(Prisma.sql`b.stock_condition`, Prisma.sql`w.stock_role`)}), 0)::text AS available_txt
+        FROM item_stock_balances b
+        JOIN warehouses w ON w.id = b.warehouse_id
+        WHERE w.deleted_at IS NULL AND b.item_id IN (${Prisma.join(itemIds)})
+        GROUP BY b.item_id`;
+}
+
+/**
+ * Masuk and Keluar of the items for the months from `fromMonth` up to, not including, `untilMonth` (BR15). The movements
+ * net per posting group and item first: a positive net adds to Masuk, a negative net to Keluar. A condition change
+ * (GOOD out, REJECT in, one group) nets to 0 and adds nothing.
+ */
+export async function readItemStockRange(
+    client: ItemStockReadClient,
+    itemIds: string[],
+    fromMonth: string,
+    untilMonth: string,
+): Promise<ItemStockRangeRow[]> {
+    if (itemIds.length === 0) return [];
+    return client.$queryRaw<ItemStockRangeRow[]>`
+        WITH net AS (
+            SELECT m.item_id, SUM(${signedQty}) AS net_qty
+            FROM item_stock_movements m
+            JOIN warehouses w ON w.id = m.warehouse_id
+            WHERE w.deleted_at IS NULL AND m.item_id IN (${Prisma.join(itemIds)})
+              AND m.created_at >= ${monthStart(fromMonth)} AND m.created_at < ${monthStart(untilMonth)}
+            GROUP BY m.posting_group_id, m.item_id
+        )
+        SELECT item_id,
+               COALESCE(SUM(net_qty) FILTER (WHERE net_qty > 0), 0)::text AS in_txt,
+               COALESCE(-SUM(net_qty) FILTER (WHERE net_qty < 0), 0)::text AS out_txt
+        FROM net
+        GROUP BY item_id`;
 }
