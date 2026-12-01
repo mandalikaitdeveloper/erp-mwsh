@@ -21,7 +21,7 @@ without a special setting per feature.
   Recommendation.
 - **Outcome of this change.** A master data editor defines a unit conversion once, in the unit
   master. An item editor selects it on an FG item or an RM item. Any user can check a conversion
-  ("Cek hitung"), and the item detail shows each unit of the item in its base unit.
+  ("Cek hitung"), and the item side panel shows each unit of the item in its base unit.
 - **Outcome of the target (slice S3b, not this change).** Recipe lines use a unit of the
   component's conversion, so the KT recipe line holds `1 PCS KTx` of KA. The Kertas Tester
   Recommendation then needs no anchor group. The decisions for S3b are recorded in
@@ -89,6 +89,7 @@ Discovery on `origin/staging` 1b53ef7c9, 2026-12-01.
 | Unit reader | Open the conversion screen, read one conversion, use "Cek hitung" | `master:unit:read` (exists) | global master data | planned |
 | Item editor | Select a conversion on an FG item or an RM item | `item:fg:write`, `item:rm:write` (exist) | global master data | planned |
 | Any active account | Read the conversion list for a picker | none (global lookup read, as the unit list) | global | planned (user Q14) |
+| Item editor | Read one conversion (the unit lines in the item side panel) | `item:fg:write` or `item:rm:write` (exist), besides `master:unit:read` | global | planned — ASSUMPTION A6 |
 
 No new permission key (Clarifications Q8). A system position passes every permission check. Do
 not use it to show a 403 or a hidden control.
@@ -98,7 +99,7 @@ not use it to show a 403 or a hidden control.
 In scope:
 - Unit conversion CRUD in the unit master: name, base unit, and levels with branches.
 - "Cek hitung": a quantity in one unit of a conversion, shown in another unit of it.
-- The conversion field on the FG item and RM item forms, and the unit lines on the item detail.
+- The conversion field on the FG item and RM item side panels, with the unit lines below it.
 - The unit delete check also counts items and conversions.
 
 Out of scope:
@@ -130,7 +131,7 @@ Out of scope:
 | BR13 | A unit that an item or a conversion uses cannot be deleted (409). This also closes the item gap of `unit.service.ts:131-140`. | finding + BR3, BR7 | service | planned |
 | BR14 | The item unit cannot change to a unit other than the base unit of its conversion. Clear the conversion first. | derived from BR7 | service | planned |
 | BR15 | "Cek hitung" takes a quantity, a source unit, and a target unit of one conversion, and shows the BR5 result. It saves nothing. | user Q12 | service | planned |
-| BR16 | The item detail shows each unit of the item's conversion as its value in the item base unit, by BR5. | user Q12 | service + UI | planned |
+| BR16 | The item side panel (RM form, FG Builder) shows each unit of the item's conversion as its value in the item base unit, by BR5. | user Q12, D4 | service + UI | planned |
 | BR17 | The conversion list uses infinite scroll and searches by name. | user Q13 | UI | planned |
 | BR18 | Each number of a level is above 0, at most 1,000,000,000, and has at most 6 decimals. A conversion holds at most 20 units, the base unit included. | user Q16 | shared schema + DB CHECK | planned |
 
@@ -148,11 +149,11 @@ Example conversion "Absorb 0.6MM", base KG: `5000 KG = 150 PACK`, `1 PACK = 100 
 | AC5 | BR5 | Given "Absorb 0.6MM". When 562.500 PCS KTL is converted to LEMBAR. Then the result is `2.197,265625` LEMBAR. To KG, the result is `732,421875` KG. | Cek hitung | service test |
 | AC6 | BR4, BR5 | Given "Absorb 0.6MM". When 1 PCS KTL is converted to PCS KTP (two branches). Then the result is 232 ÷ 256 = `0,90625` PCS KTP. | Cek hitung | service test |
 | AC7 | BR6 | Given "Absorb 0.6MM" without the unit ML. When "Cek hitung" converts 1 ML to KG. Then 422 "Satuan tidak ada di konversi ini". | Cek hitung | route test |
-| AC8 | BR7, BR16 | Given RM item KA-0.6MM with unit KG. When the editor selects "Absorb 0.6MM". Then the item is saved, and its detail shows `1 PACK = 33,333333 KG`, `1 LEMBAR = 0,333333 KG`, `1 PCS KTP = 0,001437 KG`. | item form, item detail | route test + UI test |
+| AC8 | BR7, BR16 | Given RM item KA-0.6MM with unit KG. When the editor selects "Absorb 0.6MM". Then the item is saved, and its side panel shows `1 PACK = 33,333333 KG`, `1 LEMBAR = 0,333333 KG`, `1 PCS KTP = 0,001437 KG`. | item side panel | route test + UI test |
 | AC9 | BR7 | Given RM item KA-0.6MM with unit Pcs. When the editor selects "Absorb 0.6MM" (base KG). Then 422 on the conversion field and the item is unchanged. | item form | route test |
 | AC10 | BR7 | Given FG item KTP-GOR with unit Pcs and a conversion with base Pcs. When the editor selects it. Then the item is saved. | item form | route test |
 | AC11 | BR8 | Given an item without a conversion. Then its form, detail, list, import, and export behave as before this change. | item screens | existing tests stay green |
-| AC12 | BR9 | Given KA-0.6MM uses "Absorb 0.6MM". When the editor changes `5000 KG = 150 PACK` to `5000 KG = 140 PACK`. Then the save succeeds, the next item detail shows `1 LEMBAR = 0,357143 KG`, and the activity log holds 150 and 140. | conversion form | service + route test |
+| AC12 | BR9 | Given KA-0.6MM uses "Absorb 0.6MM". When the editor changes `5000 KG = 150 PACK` to `5000 KG = 140 PACK`. Then the save succeeds, the next read of the item side panel shows `1 LEMBAR = 0,357143 KG`, and the activity log holds 150 and 140. | conversion form | service + route test |
 | AC13 | BR10 | Given LEMBAR has the child PCS KTP. When the editor removes the LEMBAR level only. Then 409 and nothing changes. When PCS KTP is removed first, then LEMBAR. Then both saves succeed. | conversion form | route test |
 | AC14 | BR11 | Given KA-0.6MM uses "Absorb 0.6MM". When the editor changes its base unit to PCS. Then 409 and nothing changes. | conversion form | route test |
 | AC15 | BR12 | Given KA-0.6MM uses "Absorb 0.6MM". When the editor deletes it. Then 409 "Konversi masih digunakan oleh item". After KA-0.6MM clears its conversion, the delete succeeds. | conversion list | route test |
@@ -189,7 +190,7 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 | C4 | Rules and examples | Clear | BR1–BR18, AC1–AC19 |
 | C5 | Data, lifecycle, delete strategy | Clear | user Q10 (block delete while used); hard delete of configuration rows, set in design |
 | C6 | States and transitions | N/A | a conversion has no status |
-| C7 | UX flow and list mode | Clear | user Q12 (Cek hitung + item detail), Q13 (infinite scroll); screens in `ui.md` by `feature-design` |
+| C7 | UX flow and list mode | Clear | user Q12, Q13 (infinite scroll), D1–D4; screens in [ui.md](ui.md) |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB7 |
 | C9 | Integrations and background work | N/A | no job, sheet, storage, or integration API; item CSV out of scope (user Q17) |
 | C10 | Non-functional, privacy, compliance | Clear | bounds user Q16; display user Q15; audit by activity log (BR9); no personal data |
@@ -237,10 +238,35 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 - Q17 (was ASSUMPTION A4): item CSV import, export, and print with the conversion? → A: not in
   this change; the item form only. (user)
 
+
+### Session 2026-12-01 (design, SA)
+
+- D1: Where is the conversion list? → A: "jadikan 1 page saja". Read as: a second tab "Konversi"
+  on the page `/master/unit`, beside "Satuan"; no new menu entry. (user; the reading is the
+  author's, the start bundle shows it)
+- D2: Create and edit form? → A: a side panel (`Sheet`), one column. (user)
+- D3: Where is "Cek hitung"? → A: in the conversion side panel, below the levels. (user)
+- D4: Items have no detail screen. Where do the unit lines show? → A: in the item side panel
+  (RM form, FG Builder steps Identitas and Tinjau), below the field "Konversi". (user)
+- ASSUMPTION A5: a level unit comes from the master unit list only. The level row cannot create
+  a unit; the editor adds it in the tab "Satuan" first.
+- ASSUMPTION A6: the item editor (`item:fg:write` or `item:rm:write`) may read one conversion,
+  so that the item side panel can show the unit lines. Q14 alone gives the picker list only.
+
 ## Ready
 
 Ready: 2026-12-01, user — the Definition of Ready holds (`feature-discovery` step 7).
-Next: SA — the `ui.md` requirements (screen flow, elements) by `feature-design` step 6 part A.
+Next: ARC — `api.md`, `data.md`, `flow.md`, and the plan.
+
+SA hand-off (2026-12-01, Mikael, SA executor `claude:opus-5-5` in this session):
+- Self-review (`feature-design` step 6 part A): pass. Every user answer (Q1–Q17, D1–D4) is in the
+  docs. Every BR has an AC; AC2, AC3, AC7, AC9, AC13–AC17, and AC19 are the negative cases. Every
+  screen has a Screen flow entry and an `Elements` table; every row names its data. The
+  permission matrix has no empty cell. The Screen design decisions table comes before `Elements`.
+- Open for `ARC`: ASSUMPTION A5 (level units from the master list only) and A6 (item editors read
+  one conversion); the exact-decimal method of BR5 under the rounding guard R013; the D14 lock for
+  BR11, BR12, and AB3; the cursor shape of the infinite list.
+- GitHub: milestone #57; phase issues SA #643, ARC #644, BE #645, FE #646, QA #647.
 
 ## Open questions
 
