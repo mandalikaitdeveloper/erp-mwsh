@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
+import { withoutControlChars } from "../../../../lib/log-text.js";
 import * as unitConversionService from "./unit-conversion.service.js";
 import type {
     QueryConvertUnitDTO,
@@ -15,10 +16,14 @@ import type { RequestUser } from "../../../../types/index.js";
 
 type Level = ResponseUnitConversionDTO["levels"][number];
 
+// S26, L139: the conversion name and the unit names are user text. Every log line of this controller strips their control characters.
 const levelText = ({ parent_quantity, parent_unit, child_quantity, child_unit }: Level): string =>
-    `${parent_quantity} ${parent_unit.name} = ${child_quantity} ${child_unit.name}`;
+    `${parent_quantity} ${withoutControlChars(parent_unit.name)} = ${child_quantity} ${withoutControlChars(child_unit.name)}`;
 
 const levelsText = (levels: Level[]): string => levels.map(levelText).join("; ");
+
+const describeWhole = ({ id, name, base_unit, levels }: ResponseUnitConversionDTO): string =>
+    `Unit conversion #${id}: ${withoutControlChars(name)}, base ${withoutControlChars(base_unit.name)}, levels [${levelsText(levels)}]`;
 
 // BR9: the log keeps the old and the new values. Only the changed parts go in, so a long conversion fits the 255-character column.
 const describeChange = (before: ResponseUnitConversionDTO, after: ResponseUnitConversionDTO): string => {
@@ -28,8 +33,10 @@ const describeChange = (before: ResponseUnitConversionDTO, after: ResponseUnitCo
     const added = after.levels.filter((level) => !oldLevels.has(levelText(level)));
 
     const changes: string[] = [];
-    if (before.name !== after.name) changes.push(`name "${before.name}" -> "${after.name}"`);
-    if (before.base_unit.id !== after.base_unit.id) changes.push(`base unit ${before.base_unit.name} -> ${after.base_unit.name}`);
+    if (before.name !== after.name) changes.push(`name "${withoutControlChars(before.name)}" -> "${withoutControlChars(after.name)}"`);
+    if (before.base_unit.id !== after.base_unit.id) {
+        changes.push(`base unit ${withoutControlChars(before.base_unit.name)} -> ${withoutControlChars(after.base_unit.name)}`);
+    }
     if (removed.length > 0 || added.length > 0) changes.push(`levels [${levelsText(removed)}] -> [${levelsText(added)}]`);
     return `Unit conversion #${after.id}: ${changes.length > 0 ? changes.join(", ") : "no value change"}`;
 };
@@ -54,7 +61,7 @@ export const createHandler = async (c: Context) => {
     const body = getValidated<RequestCreateUnitConversionDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const data = await unitConversionService.create(body, actorEmail);
-    await logActivity(c, "CREATE", `Unit conversion #${data.id}: ${data.name}, base ${data.base_unit.name}, levels [${levelsText(data.levels)}]`);
+    await logActivity(c, "CREATE", describeWhole(data));
     return sendSuccess(c, data, 201);
 };
 
@@ -70,6 +77,6 @@ export const updateHandler = async (c: Context) => {
 export const deleteHandler = async (c: Context) => {
     const { id } = getValidated<RequestUnitConversionParamDTO>(c, "param");
     const { deleted, before } = await unitConversionService.remove(id);
-    await logActivity(c, "DELETE", `Unit conversion #${before.id}: ${before.name}, base ${before.base_unit.name}, levels [${levelsText(before.levels)}]`);
+    await logActivity(c, "DELETE", describeWhole(before));
     return sendSuccess(c, { deleted }, 200);
 };

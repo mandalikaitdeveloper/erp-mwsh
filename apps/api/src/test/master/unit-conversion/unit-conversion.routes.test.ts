@@ -437,4 +437,42 @@ describe("master unit-conversion routes", () => {
             expect([again.status, missing.status]).toEqual([404, 404]);
         });
     });
+
+    describe("activity log text (S26, L139)", () => {
+        const CONTROL_CHARS = /[\u0000-\u001f\u007f]/u;
+
+        test("writes CREATE, UPDATE, and DELETE rows without the control characters of a name or a unit name", async () => {
+            const parent = (await prisma.unit.create({ data: { name: `${PREFIX}CTL\nA`, slug: `${SLUG_PREFIX}ctl-a` } })).id;
+            const child = (await prisma.unit.create({ data: { name: `${PREFIX}CTL\r\nB\t`, slug: `${SLUG_PREFIX}ctl-b` } })).id;
+            const actor = await tokenFor("forger", [P.master.unitCreate, P.master.unitUpdate, P.master.unitDelete]);
+            const created = await call("POST", "", actor, {
+                name: `${PREFIX}Forged\r\n[fake] UPDATE #1\tby admin`,
+                base_unit_id: parent,
+                levels: [level(parent, 1, child, 2)],
+            });
+            expect(created.status).toBe(201);
+            const conversion = ResponseUnitConversionSchema.parse(((await created.json()) as { data: unknown }).data);
+
+            const updated = await call("PUT", `/${conversion.id}`, actor, {
+                name: `${PREFIX}Renamed\n[fake] DELETE #1`,
+                base_unit_id: parent,
+                levels: [level(parent, 1, child, 3)],
+                version: conversion.version,
+            });
+            expect(updated.status).toBe(200);
+            const deleted = await call("DELETE", `/${conversion.id}`, actor);
+            expect(deleted.status).toBe(200);
+
+            const descriptions = [
+                ...(await activityOf("forger", "CREATE")),
+                ...(await activityOf("forger", "UPDATE")),
+                ...(await activityOf("forger", "DELETE")),
+            ].map(({ description }) => description ?? "");
+            expect(descriptions).toHaveLength(3);
+            for (const description of descriptions) expect(description).not.toMatch(CONTROL_CHARS);
+            expect(descriptions[0]).toContain(`${PREFIX}Forged[fake] UPDATE #1by admin`);
+            expect(descriptions[1]).toContain(`name "${PREFIX}Forged[fake] UPDATE #1by admin" -> "${PREFIX}Renamed[fake] DELETE #1"`);
+            expect(descriptions[2]).toContain(`${PREFIX}Renamed[fake] DELETE #1`);
+        });
+    });
 });
