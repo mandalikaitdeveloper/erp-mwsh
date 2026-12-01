@@ -111,3 +111,28 @@ it("clears the conversion when its base is unknown", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "PCS" }));
   expect(screen.getByText("null")).toBeTruthy();
 });
+
+it("clears a server field error and preserves number or null through resolver validation", async () => {
+  const { zodResolver } = await import("@hookform/resolvers/zod");
+  const { RmItemFormSchema } = await import("@/features/item/rm/rm-item-form.schema");
+  const submit = vi.fn();
+  state.list.mockResolvedValue({ items: [{ id: 5, name: "Konversi KG" }], total: 1, page: 1, take: 100 });
+  state.detail.mockResolvedValue({ id: 5, name: "Konversi KG", base_unit: { id: 1, name: "KG" }, units: [] });
+  function ResolverExample() {
+    const form = useForm({ resolver: zodResolver(RmItemFormSchema), defaultValues: { sku: "A10", name: "Item", category: "Umum", unit: " kg ", status: "ACTIVE" as const, description: "", min_stock: "", is_others: false, suppliers: [], unit_conversion_id: 5 as number | null } });
+    return <FormProvider {...form}><form onSubmit={form.handleSubmit((values) => { submit(values); form.setError("unit_conversion_id", { type: "server", message: "Konversi ditolak" }); })}><ItemUnitConversionField /><button type="submit">Simpan</button><output>{JSON.stringify(form.watch("unit_conversion_id"))}</output></form></FormProvider>;
+  }
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ResolverExample /></QueryClientProvider>);
+  await waitFor(() => expect(state.list).toHaveBeenCalledWith(expect.objectContaining({ base_unit_id: 1 })));
+  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+  expect(await screen.findByText("Konversi ditolak")).toBeTruthy();
+  fireEvent.click(screen.getByRole("combobox", { name: "Konversi" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Tanpa konversi" }));
+  await waitFor(() => expect(screen.queryByText("Konversi ditolak")).toBeNull());
+  expect(screen.getByText("null")).toBeTruthy();
+  fireEvent.click(screen.getByRole("combobox", { name: "Konversi" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Konversi KG" }));
+  expect(screen.getByText("5")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+  await waitFor(() => expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ unit_conversion_id: 5 })));
+});

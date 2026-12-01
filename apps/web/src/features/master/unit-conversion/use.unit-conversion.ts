@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type { QueryUnitConversionDTO, QueryConvertUnitDTO, RequestCreateUnitConversionDTO, RequestUpdateUnitConversionDTO, ResponseUnitConversionDTO } from "@erp/shared/master/unit-conversion/unit-conversion.schema";
 import { UNIT_CONVERSION_KEY, unitConversionQueries } from "./unit-conversion.queries";
@@ -36,7 +36,7 @@ export function useActionUnitConversion() {
     const deleteUnitConversion = useMutation<{ deleted: number }, ApiClientError, number>({
         mutationFn: (id) => service.deleteUnitConversion(id),
         onSuccess: () => { notify({ title: "Hapus Konversi", message: "Konversi dihapus" }); void qc.invalidateQueries({ queryKey: [UNIT_CONVERSION_KEY], type: "all" }); },
-        onError: (error) => setError({ message: error.message }),
+        onError: (error) => setError({ message: error instanceof ApiClientError ? error.message : "Gagal menghapus konversi. Coba lagi." }),
     });
     return { deleteUnitConversion };
 }

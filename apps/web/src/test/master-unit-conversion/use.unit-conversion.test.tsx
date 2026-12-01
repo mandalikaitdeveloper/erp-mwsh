@@ -4,6 +4,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
 vi.mock("@/features/master/unit-conversion/unit-conversion.service", () => ({
     list: vi.fn(), detail: vi.fn(), convert: vi.fn(), create: vi.fn(), update: vi.fn(), deleteUnitConversion: vi.fn(),
 }));
@@ -65,10 +66,21 @@ it("shows the server message without invalidation when deletion is rejected", as
     const store = createStore();
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     const invalidate = vi.spyOn(client, "invalidateQueries");
-    vi.mocked(service.deleteUnitConversion).mockRejectedValueOnce(new Error("Konversi masih digunakan"));
+    vi.mocked(service.deleteUnitConversion).mockRejectedValueOnce(new ApiClientError(409, "Konversi masih digunakan"));
     const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
     const { result } = renderHook(() => useActionUnitConversion(), { wrapper });
     result.current.deleteUnitConversion.mutate(1);
     await waitFor(() => expect(store.get(errorAtom).message).toBe("Konversi masih digunakan"));
     expect(invalidate).not.toHaveBeenCalled();
+});
+
+it("hides unexpected deletion errors", async () => {
+    const { errorAtom } = await import("@/shared/store");
+    const store = createStore();
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    vi.mocked(service.deleteUnitConversion).mockRejectedValueOnce(new Error("internal detail"));
+    const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
+    const { result } = renderHook(() => useActionUnitConversion(), { wrapper });
+    result.current.deleteUnitConversion.mutate(1);
+    await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal menghapus konversi. Coba lagi."));
 });

@@ -130,14 +130,15 @@ export function UnitList() {
             </Card></TabsContent>
             <TabsContent value="conversion">
                 <UnitConversionList
-                    search={conversionSearch.value}
+                    search={url.conversion_search ?? ""}
+                    searchInput={conversionSearch.value}
                     onSearch={conversionSearch.setValue}
                     onOpen={openConversion}
                 />
             </TabsContent>
             </Tabs>
 
-            <UnitConversionSheet open={tab === "conversion" && !!url.panel} id={url.panel === "edit" ? url.id ?? null : null} onOpenChange={(open) => { if (!open) void navigate({ search: (prev) => ({ ...prev, panel: undefined, id: undefined }) }); }} />
+            <UnitConversionSheet open={tab === "conversion" && (url.panel === "create" || (url.panel === "edit" && !!url.id))} id={url.panel === "edit" ? url.id ?? null : null} onOpenChange={(open) => { if (!open) void navigate({ search: (prev) => ({ ...prev, panel: undefined, id: undefined }) }); }} />
             <UnitFormDialog
                 id={editId}
                 open={formOpen}

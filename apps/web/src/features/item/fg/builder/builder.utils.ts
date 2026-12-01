@@ -12,7 +12,7 @@ export type FgBuilderStep = (typeof FG_BUILDER_STEPS)[number];
 // The fields that the step button (Lanjut on Identitas and Detail, Tinjau on Pembelian) validates before it leaves a step.
 // The summary step (Tinjau) has none; Tambah or Simpan validates every field on submit.
 export const FG_BUILDER_STEP_FIELDS: Record<FgBuilderStep, FieldPath<FgBuilderFormValues>[]> = {
-  identitas: ["sku", "name", "category", "unit"],
+  identitas: ["sku", "name", "category", "unit", "unit_conversion_id"],
   detail: ["size", "gender", "is_others", "status", "description"],
   pembelian: ["plan_purchase", "suppliers"],
   tinjau: [],
