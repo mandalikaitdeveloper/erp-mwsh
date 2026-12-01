@@ -249,3 +249,4 @@ Notes:
 | qa | Q1 retest (browser) | claude:opus-5-5 | e4f3c6356 | Orca browser edit of conversion #67 | PASS | base and first parent show KG; rename and 150 -> 140 saved (version 3, log row) |
 | review-CODE branch | r4 (Q1 delta) | agy gemini-4-neon-high | e4f3c6356 | delta 2913d79c6..e4f3c6356 | APPROVED, open h/m 0 | [r4](../reviews/2026-12-01-uom-conversion-code-branch-r4.md) |
 | qa | T23, T24 QA report | claude:opus-5-5 (QA holder Mikael) | e4f3c6356 | report | PASS (sign-off pending) | `docs/qa/2026-12-01-uom-conversion.md` (f2efae16c) |
+| self-review QA | – | claude:opus-5-5 (QA holder Mikael) | f2efae16c | `docs/qa/README.md` checklist | pass | every AC1-AC19 has a BB case (BB1-BB28), every BR1-BR18 has a WB row (WB1-WB18), Q1 has BB28 and WB19 with status fixed; evidence holds no password, token, or cookie |
