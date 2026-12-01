@@ -97,7 +97,7 @@ Nomor | Jenis | Gudang Asal | Gudang Tujuan | Status | Selisih Terbuka | Tanggal
 
 Floorplan: object page in create or edit mode. A page, not a dialog: the form has line items
 (DS-F04). Two groups: "Informasi Transfer" and "Barang". The available stock is helper text under
-the quantity. "Keluarkan" removes an unsaved line (DS-W) and is an outline button. Footer: Simpan
+the quantity. "Hapus" removes an unsaved line. The user chose this label for this screen. Footer: Simpan
 Draf, Simpan dan Ajukan (primary), Batal.
 
 ```wireframe
@@ -106,7 +106,7 @@ Informasi Transfer: Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
 Informasi Transfer: Catatan
 Barang | Tambah Barang @muted
 Barang | Kondisi | Jumlah @table
-Pilih barang | Good | 1 (Stok tersedia: n) | Keluarkan @muted
+Pilih barang | Good | 1 (Stok tersedia: n) | Hapus @muted
 Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
 ```
 

@@ -133,7 +133,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       case "SUBMIT": return <Button size="sm" disabled={submit.isPending} onClick={() => void submit.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan</Button>;
       case "PREPARE": return <Button size="sm" asChild><Link to="/warehouse/transfer/$slug/prepare" params={{ slug }}>Siapkan</Link></Button>;
       case "REQUEST_SEND": return <Button size="sm" disabled={requestSend.isPending} onClick={() => void requestSend.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Ajukan Persetujuan</Button>;
-      case "APPROVE_SEND": return <><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></>;
+      case "APPROVE_SEND": return <div role="group" aria-label="Aksi persetujuan kirim" className="flex flex-wrap items-center gap-2"><Button size="sm" disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></div>;
       case "SEND": return <Button size="sm" onClick={() => { setInsufficientStockMessage(null); setInsufficientStockLines([]); setDialog("send"); }}>Kirim</Button>;
       case "RECEIVE": return <Button size="sm" asChild><Link to="/warehouse/transfer/$slug/receive" params={{ slug }}>Catat Penerimaan</Link></Button>;
       case "APPROVE_RECEIPT": return <Button size="sm" variant="link" asChild><a href="#penerimaan">Lihat Penerimaan</a></Button>;

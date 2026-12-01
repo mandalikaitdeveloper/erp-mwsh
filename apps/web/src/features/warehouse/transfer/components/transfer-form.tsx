@@ -10,7 +10,7 @@ import { Stepper } from "@/components/ui/stepper";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { ObjectPageBackLink } from "@/components/layout/object-page";
 import { formatQuantity } from "@/lib/utils";
 import { InputForm } from "@/components/ui/form/input";
@@ -186,7 +186,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
               <InputForm control={form.control} name={`items.${index}.qty`} label="Jumlah" error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} className="text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
               <p className="text-xs text-muted-foreground">Stok tersedia: <span className="tabular-nums">{formatQuantity(availableQty)}</span></p>
             </div>
-            <Button type="button" variant="outline" size="sm" className="h-9 md:mt-0" aria-label={`Keluarkan baris ${index + 1}`} onClick={() => itemFields.remove(index)}>Keluarkan</Button>
+            <Button type="button" variant="outline" size="sm" className="h-9 md:mt-0" aria-label={`Hapus barang baris ${index + 1}`} onClick={() => itemFields.remove(index)}><Trash2 aria-hidden="true" /> Hapus</Button>
             {form.formState.errors.items?.[index]?.message && <p role="alert" className="text-destructive text-xs md:col-span-4">{form.formState.errors.items[index]?.message}</p>}
           </div>;
         })}</div>

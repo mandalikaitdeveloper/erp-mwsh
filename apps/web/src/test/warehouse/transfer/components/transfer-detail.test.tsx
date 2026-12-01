@@ -229,6 +229,7 @@ describe("TransferDetail", () => {
     renderPage();
     const line = screen.getByText("Menunggu: Persetujuan kirim oleh Kepala Gudang · Pusat SBY").closest("li");
     expect(line).not.toBeNull();
+    expect(within(line as HTMLElement).getByRole("group", { name: "Aksi persetujuan kirim" })).toBeDefined();
     expect(within(line as HTMLElement).getByRole("button", { name: "Setujui" })).toBeDefined();
     expect(within(line as HTMLElement).getByRole("button", { name: "Tolak" })).toBeDefined();
     expect(screen.getAllByRole("button", { name: "Setujui" })).toHaveLength(1);

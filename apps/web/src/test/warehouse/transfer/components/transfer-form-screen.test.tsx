@@ -335,15 +335,15 @@ describe("TransferForm", () => {
     expect(screen.getByText("Kembali ke Daftar Transfer")).toBeDefined();
   });
 
-  it("removes an unsaved line with a non-destructive Keluarkan button", async () => {
+  it("removes an unsaved line with a clearly named Hapus button", async () => {
     renderForm(true);
     await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
-    const remove = screen.getByRole("button", { name: "Keluarkan baris 1" });
+    const remove = screen.getByRole("button", { name: "Hapus barang baris 1" });
     expect(remove.className).not.toContain("bg-destructive");
     fireEvent.click(remove);
     expect(screen.queryByRole("combobox", { name: "Barang" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Hapus/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus barang baris 1" })).toBeNull();
   });
 
   it("disables draft save while create is pending", async () => {
