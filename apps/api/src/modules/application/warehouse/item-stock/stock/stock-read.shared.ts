@@ -1,5 +1,6 @@
 import { Prisma, type ItemType, type PrismaClient, type StockCondition } from "@prisma/client";
 import { BUSINESS_TIME_ZONE } from "@erp/shared/lib/period-month";
+import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../../../../lib/table-report.js";
 import { likePattern } from "../../stock/stock.utils.js";
 import type { QueryItemStockDTO, QueryItemStockSummaryDTO } from "./stock.schema.js";
 
@@ -49,8 +50,8 @@ const balanceWhere = (filter: ItemStockBalanceFilter): Prisma.Sql => {
 const hasFilter = (filter: ItemStockBalanceFilter): boolean => Boolean(filter.locationSlug || filter.condition);
 
 // One row per item with its live totals. `positive_rows` counts the matching rows above 0.
-const liveTotals = (filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`
-    WITH live_totals AS (
+const liveTotalsCte = (filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`
+    live_totals AS (
         SELECT b.item_id,
                COALESCE(SUM(b.qty), 0) AS total_qty,
                COUNT(*) FILTER (WHERE b.qty > 0) AS positive_rows
@@ -60,10 +61,19 @@ const liveTotals = (filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`
         GROUP BY b.item_id
     )`;
 
+const liveTotals = (filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`WITH ${liveTotalsCte(filter)}`;
+
 // Items that a Daftar view shows. With a filter, an item shows only when a matching row is above 0 (AC63).
-const listFrom = (itemType: ItemType, search: string | undefined, filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`
+// `extraJoin` adds a join of the caller after the totals (the report rows).
+const listFrom = (
+    itemType: ItemType,
+    search: string | undefined,
+    filter: ItemStockBalanceFilter,
+    extraJoin: Prisma.Sql = Prisma.empty,
+): Prisma.Sql => Prisma.sql`
     FROM items i
     LEFT JOIN live_totals t ON t.item_id = i.id
+    ${extraJoin}
     WHERE ${itemWhere(itemType, search)}
     ${hasFilter(filter) ? Prisma.sql`AND COALESCE(t.positive_rows, 0) > 0` : Prisma.empty}`;
 
@@ -127,6 +137,56 @@ export async function readItemStockPageBalances(
         ORDER BY w.name ASC, w.slug ASC`;
 }
 
+type ItemStockReportRow = ItemStockPageRow & {
+    location_slug: string | null;
+    location_name: string | null;
+    good_txt: string | null;
+    hold_txt: string | null;
+    reject_txt: string | null;
+};
+
+export type ItemStockReportRows = { items: ItemStockPageRow[]; balances: ItemStockPageBalanceRow[] };
+
+/**
+ * The Daftar report rows in one statement (D09, S22): every item of the view in the sort order, each with its balances
+ * of the live Warehouses, narrowed by the filter. The items join the balances, so no id list reaches SQL and the
+ * statement count does not depend on the rows. An item with no matching balance has one row with no Warehouse.
+ */
+export async function readItemStockReportRows(client: ItemStockReadClient, input: ItemStockPageInput): Promise<ItemStockReportRows> {
+    const rows = await client.$queryRaw<ItemStockReportRow[]>`
+        WITH ${liveTotalsCte(input.filter)},
+        live_rows AS (
+            SELECT b.item_id, w.slug AS location_slug, w.name AS location_name,
+                   COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS good_txt,
+                   COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'HOLD'), 0)::text AS hold_txt,
+                   COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0)::text AS reject_txt
+            FROM item_stock_balances b
+            JOIN warehouses w ON w.id = b.warehouse_id
+            WHERE ${balanceWhere(input.filter)}
+            GROUP BY b.item_id, w.id, w.slug, w.name
+        )
+        SELECT i.id AS item_id, i.sku, i.name, r.location_slug, r.location_name, r.good_txt, r.hold_txt, r.reject_txt
+        ${listFrom(input.itemType, input.search, input.filter, Prisma.sql`LEFT JOIN live_rows r ON r.item_id = i.id`)}
+        ORDER BY ${ITEM_STOCK_LIST_SORT[input.sortBy]} ${direction(input.sortOrder)}, i.sku ASC, i.id ASC, r.location_name ASC, r.location_slug ASC`;
+
+    // The rows of one item are next to each other: the sort ends on the item id.
+    const items: ItemStockPageRow[] = [];
+    const balances: ItemStockPageBalanceRow[] = [];
+    for (const row of rows) {
+        if (items[items.length - 1]?.item_id !== row.item_id) items.push({ item_id: row.item_id, sku: row.sku, name: row.name });
+        if (row.location_slug === null) continue;
+        balances.push({
+            item_id: row.item_id,
+            location_slug: row.location_slug,
+            location_name: row.location_name ?? row.location_slug,
+            good_txt: row.good_txt ?? "0",
+            hold_txt: row.hold_txt ?? "0",
+            reject_txt: row.reject_txt ?? "0",
+        });
+    }
+    return { items, balances };
+}
+
 // Ringkasan: the page of live items of one type (no balance filter; the summary shows every live item).
 export async function readItemStockSummaryPage(
     client: ItemStockReadClient,
@@ -156,11 +216,18 @@ export async function countItemStockSummary(
 // The service passes the module client; a test passes a client that counts or hooks the statements of the read.
 export type ItemStockSnapshotClient = Pick<PrismaClient, "$transaction">;
 
+// The options of that transaction (C05): RepeatableRead, and the wait and run bounds of the report transaction (S22).
+export const ITEM_STOCK_READ_TX = {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    maxWait: REPORT_TX_MAX_WAIT_MS,
+    timeout: REPORT_TX_TIMEOUT_MS,
+};
+
 // S22, D09 (security review F3): every read transaction marks itself read-only and sets a statement_timeout, so Postgres
 // stops a slow statement and releases its pooled connection. The Prisma transaction timeout (REPORT_TX_TIMEOUT_MS,
-// 45 s) cancels the client side only. The page reads (Ringkasan, Kartu Stok) use 30 s. A report reads every row of the
-// view in chunks, so it uses 40 s, which is below the 45 s of the report transaction. SET takes no bind parameter, so
-// each value is a fixed literal of its own tagged template.
+// 45 s) cancels the client side only. The page reads (Ringkasan, Kartu Stok, the Warehouse tab) use 30 s. A report reads
+// every row of the view in a fixed number of statements, so it uses 40 s, which is below the 45 s of the report
+// transaction. SET takes no bind parameter, so each value is a fixed literal of its own tagged template.
 export type ItemStockReadLimit = "page" | "report";
 
 export async function beginItemStockRead(tx: Pick<Prisma.TransactionClient, "$executeRaw">, limit: ItemStockReadLimit): Promise<void> {
@@ -174,6 +241,18 @@ export async function beginItemStockRead(tx: Pick<Prisma.TransactionClient, "$ex
 export type ItemStockQtyRow = { item_id: string; qty_txt: string; available_txt: string };
 export type ItemStockRangeRow = { item_id: string; in_txt: string; out_txt: string };
 
+// The items of a quantity read: the ids of a page, or the whole live view of one type with its search, which a report
+// reads. The view goes into SQL as a subquery, so a report never sends an id list (50,000 ids pass the parameter limit
+// of the driver, D09, S22). Both forms read the same items when the statements share one snapshot.
+export type ItemStockItems = string[] | { itemType: ItemType; search: string | undefined };
+
+const hasNoItems = (items: ItemStockItems): boolean => Array.isArray(items) && items.length === 0;
+
+const itemsIn = (column: Prisma.Sql, items: ItemStockItems): Prisma.Sql =>
+    Array.isArray(items)
+        ? Prisma.sql`${column} IN (${Prisma.join(items)})`
+        : Prisma.sql`${column} IN (SELECT i.id FROM items i WHERE ${itemWhere(items.itemType, items.search)})`;
+
 // The first instant of a business month (Asia/Jakarta), as the UTC wall time that `created_at` stores (data.md → Columns).
 const monthStart = (month: string): Prisma.Sql =>
     Prisma.sql`((${`${month}-01 00:00:00`}::timestamp AT TIME ZONE ${BUSINESS_TIME_ZONE}::text) AT TIME ZONE 'UTC')`;
@@ -186,16 +265,16 @@ const isAvailableKey = (condition: Prisma.Sql, role: Prisma.Sql): Prisma.Sql => 
  * over the live Warehouses. An item with no movement has no row. The index
  * (item_id, warehouse_id, stock_condition, created_at, id) serves the scan.
  */
-export async function readItemStockAsOf(client: ItemStockReadClient, itemIds: string[], month: string): Promise<ItemStockQtyRow[]> {
-    if (itemIds.length === 0) return [];
-    return client.$queryRaw<ItemStockQtyRow[]>(itemStockAsOfSql(itemIds, month));
+export async function readItemStockAsOf(client: ItemStockReadClient, items: ItemStockItems, month: string): Promise<ItemStockQtyRow[]> {
+    if (hasNoItems(items)) return [];
+    return client.$queryRaw<ItemStockQtyRow[]>(itemStockAsOfSql(items, month));
 }
 
 // The as-of statement. It is a function of its own so a test can EXPLAIN the exact SQL that the read runs (N5).
 // The keys of the items come from `item_stock_balances` (one row per key, never deleted: data.md → Data rules). Each key
 // sums its own movements before the instant through an equality probe on the whole index prefix
 // (item_id, warehouse_id, stock_condition) and a range on created_at, so the scan never reads the movements of other keys.
-export const itemStockAsOfSql = (itemIds: string[], month: string): Prisma.Sql => Prisma.sql`
+export const itemStockAsOfSql = (items: ItemStockItems, month: string): Prisma.Sql => Prisma.sql`
     SELECT k.item_id,
            COALESCE(SUM(a.qty), 0)::text AS qty_txt,
            COALESCE(SUM(a.qty) FILTER (WHERE ${isAvailableKey(Prisma.sql`k.stock_condition`, Prisma.sql`w.stock_role`)}), 0)::text AS available_txt
@@ -207,19 +286,19 @@ export const itemStockAsOfSql = (itemIds: string[], month: string): Prisma.Sql =
         WHERE m.item_id = k.item_id AND m.warehouse_id = k.warehouse_id AND m.stock_condition = k.stock_condition
           AND m.created_at < ${monthStart(month)}
     ) a
-    WHERE w.deleted_at IS NULL AND k.item_id IN (${Prisma.join(itemIds)})
+    WHERE w.deleted_at IS NULL AND ${itemsIn(Prisma.sql`k.item_id`, items)}
     GROUP BY k.item_id`;
 
 /** The live balance of the items now, over the live Warehouses (the closing of the current month). */
-export async function readItemStockLive(client: ItemStockReadClient, itemIds: string[]): Promise<ItemStockQtyRow[]> {
-    if (itemIds.length === 0) return [];
+export async function readItemStockLive(client: ItemStockReadClient, items: ItemStockItems): Promise<ItemStockQtyRow[]> {
+    if (hasNoItems(items)) return [];
     return client.$queryRaw<ItemStockQtyRow[]>`
         SELECT b.item_id,
                COALESCE(SUM(b.qty), 0)::text AS qty_txt,
                COALESCE(SUM(b.qty) FILTER (WHERE ${isAvailableKey(Prisma.sql`b.stock_condition`, Prisma.sql`w.stock_role`)}), 0)::text AS available_txt
         FROM item_stock_balances b
         JOIN warehouses w ON w.id = b.warehouse_id
-        WHERE w.deleted_at IS NULL AND b.item_id IN (${Prisma.join(itemIds)})
+        WHERE w.deleted_at IS NULL AND ${itemsIn(Prisma.sql`b.item_id`, items)}
         GROUP BY b.item_id`;
 }
 
@@ -230,17 +309,17 @@ export async function readItemStockLive(client: ItemStockReadClient, itemIds: st
  */
 export async function readItemStockRange(
     client: ItemStockReadClient,
-    itemIds: string[],
+    items: ItemStockItems,
     fromMonth: string,
     untilMonth: string,
 ): Promise<ItemStockRangeRow[]> {
-    if (itemIds.length === 0) return [];
+    if (hasNoItems(items)) return [];
     return client.$queryRaw<ItemStockRangeRow[]>`
         WITH net AS (
             SELECT m.item_id, SUM(${signedQty}) AS net_qty
             FROM item_stock_movements m
             JOIN warehouses w ON w.id = m.warehouse_id
-            WHERE w.deleted_at IS NULL AND m.item_id IN (${Prisma.join(itemIds)})
+            WHERE w.deleted_at IS NULL AND ${itemsIn(Prisma.sql`m.item_id`, items)}
               AND m.created_at >= ${monthStart(fromMonth)} AND m.created_at < ${monthStart(untilMonth)}
             GROUP BY m.posting_group_id, m.item_id
         )

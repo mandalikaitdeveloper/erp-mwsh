@@ -8,9 +8,6 @@ import { ITEM_STOCK_SUMMARY_REPORT_COLUMN_KEYS, type ResponseItemStockSummaryIte
 // reads the rows and calls these functions for the columns, the labels, and the table. No function here touches the database.
 // The Ringkasan columns (Saldo Awal, Masuk, Keluar, Saldo Akhir, Tersedia) are the movement report of item-stock-live BR13.
 
-// D09: ids reach a batched reader in chunks of this size. Export-csv and the item reports use the same size.
-export const REPORT_ID_BATCH = 1_000;
-
 export type ReportLocation = { slug: string; name: string };
 
 const DAFTAR_LABELS = new Map<string, string>([

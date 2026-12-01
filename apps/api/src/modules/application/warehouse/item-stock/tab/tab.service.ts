@@ -1,9 +1,10 @@
-import { Prisma, type ItemType } from "@prisma/client";
+import { Prisma, type ItemType, type PrismaClient } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import { likePattern } from "../../stock/stock.utils.js";
+import { ITEM_STOCK_READ_TX, beginItemStockRead } from "../stock/stock-read.shared.js";
 import type { QueryItemStockTabDTO, ResponseItemStockTabDTO } from "./tab.schema.js";
 
 // Detail Gudang tab "Stok" for item stock (docs/modules/warehouse/item-stock-live/api.md → Endpoints, README BR5;
@@ -69,28 +70,31 @@ const toNumber = (text: string): number => new Prisma.Decimal(text).toNumber();
 
 /**
  * Detail Gudang tab "Stok": one page of the live items of one Warehouse, with the totals of the filtered set (live BR5, BR24, BR40).
- * @param db The client for every read, including the Warehouse lookup. Defaults to the module client (A05). Tests pass a counting client (D09).
+ * The Warehouse lookup, the page, and the totals run in one read-only RepeatableRead transaction with a statement_timeout,
+ * so they show one committed state (L389, S22).
+ * @param db The client for the transaction. Defaults to the module client (A05). Tests pass a counting client (D09).
  * @throws NotFoundError with status 404 when the Warehouse is missing, outside the scope, in Trash, or the system Warehouse (BR24, BR40).
  */
 export async function readTab(
     slug: string,
     query: QueryItemStockTabDTO,
     scope: WarehouseScope,
-    db: Pick<Prisma.TransactionClient, "$queryRaw" | "warehouse"> = prisma,
+    db: Pick<PrismaClient, "$transaction"> = prisma,
 ): Promise<ResponseItemStockTabDTO> {
-    // BR24, BR40: a Warehouse outside the scope, in Trash, or the system Warehouse answers like a missing one.
-    const warehouse = await db.warehouse.findFirst({
-        where: { AND: [scopedSlugWhere(slug, scope), { deleted_at: null }, NOT_SYSTEM_WAREHOUSE] },
-        select: { id: true, slug: true, name: true },
-    });
-    if (!warehouse) throw new NotFoundError("Gudang tidak ditemukan");
-
     const filter: TabFilter = { itemType: query.item_type, search: query.search, includeZero: query.include_zero };
     const { skip } = GetPagination(query.page, query.take);
 
-    const [rows, totals] = await Promise.all([
-        db.$queryRaw<TabPageRow[]>`
-            WITH ${liveRowsCte(warehouse.id)}
+    const { warehouse, rows, totals } = await db.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        // BR24, BR40: a Warehouse outside the scope, in Trash, or the system Warehouse answers like a missing one.
+        const found = await tx.warehouse.findFirst({
+            where: { AND: [scopedSlugWhere(slug, scope), { deleted_at: null }, NOT_SYSTEM_WAREHOUSE] },
+            select: { id: true, slug: true, name: true },
+        });
+        if (!found) throw new NotFoundError("Gudang tidak ditemukan");
+
+        const pageRows = await tx.$queryRaw<TabPageRow[]>`
+            WITH ${liveRowsCte(found.id)}
             SELECT i.id AS item_id, i.sku, i.name, i.type AS item_type,
                    COALESCE(t.good_qty, 0)::text AS good_txt,
                    COALESCE(t.hold_qty, 0)::text AS hold_txt,
@@ -99,16 +103,17 @@ export async function readTab(
                    COALESCE(t.updated_at, i.updated_at) AS updated_at
             ${tabFrom(filter)}
             ORDER BY ${SORT[query.sortBy]} ${direction(query.sortOrder)}, i.sku ASC, i.id ASC
-            LIMIT ${query.take} OFFSET ${skip}`,
+            LIMIT ${query.take} OFFSET ${skip}`;
         // Totals of the filtered set, not of the page.
-        db.$queryRaw<TabTotalsRow[]>`
-            WITH ${liveRowsCte(warehouse.id)}
+        const totalRows = await tx.$queryRaw<TabTotalsRow[]>`
+            WITH ${liveRowsCte(found.id)}
             SELECT COUNT(*)::int AS total,
                    COALESCE(SUM(COALESCE(t.good_qty, 0)), 0)::text AS total_good,
                    COALESCE(SUM(COALESCE(t.hold_qty, 0)), 0)::text AS total_hold,
                    COALESCE(SUM(COALESCE(t.reject_qty, 0)), 0)::text AS total_reject
-            ${tabFrom(filter)}`,
-    ]);
+            ${tabFrom(filter)}`;
+        return { warehouse: found, rows: pageRows, totals: totalRows };
+    }, ITEM_STOCK_READ_TX);
 
     const summary = totals[0];
     return {

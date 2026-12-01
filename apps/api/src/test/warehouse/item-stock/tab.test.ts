@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import { QueryItemStockTabSchema } from "@erp/shared/warehouse/item-stock/tab/tab.schema";
 import prisma from "../../../config/prisma.js";
 import * as tabService from "../../../modules/application/warehouse/item-stock/tab/tab.service.js";
@@ -23,6 +24,47 @@ const ALL: WarehouseScope = { all: true };
 const ONLY_SBY: WarehouseScope = { all: false, slugs: [SBY] };
 
 const tabQuery = (params: Record<string, string> = {}) => QueryItemStockTabSchema.parse(params);
+
+type TxOptions = { isolationLevel?: Prisma.TransactionIsolationLevel; maxWait?: number; timeout?: number };
+type Snapshot = { $transaction: unknown };
+
+// A client that runs the callback in a real transaction. It counts the statements (countingTx, D09), records the
+// transaction options and the settings the read leaves in the transaction, and runs a hook after the n-th `$queryRaw`.
+const clientOf = (hooks: {
+    onStatement?: () => void;
+    seen?: { transactions: number; options: TxOptions[]; timeouts: string[]; readOnly: string[] };
+    afterQuery?: { statement: number; run: () => Promise<void> };
+}): Parameters<typeof tabService.readTab>[3] => ({
+    $transaction: async (callback: (tx: Prisma.TransactionClient) => Promise<unknown>, options: TxOptions) => {
+        if (hooks.seen) {
+            hooks.seen.transactions += 1;
+            hooks.seen.options.push(options);
+        }
+        return prisma.$transaction(async (tx) => {
+            let queries = 0;
+            const hooked = new Proxy(tx, {
+                get(target, key) {
+                    const value: unknown = Reflect.get(target, key, target);
+                    if (typeof value !== "function") return value;
+                    if (key !== "$queryRaw") return value.bind(target);
+                    return async (...args: unknown[]) => {
+                        const result = await Reflect.apply(value, target, args);
+                        queries += 1;
+                        if (hooks.afterQuery?.statement === queries) await hooks.afterQuery.run();
+                        return result;
+                    };
+                },
+            });
+            const counted = hooks.onStatement ? countingTx(hooked, hooks.onStatement) : hooked;
+            const result = await callback(counted);
+            if (hooks.seen) {
+                hooks.seen.timeouts.push((await tx.$queryRaw<Array<{ statement_timeout: string }>>`SHOW statement_timeout`)[0]!.statement_timeout);
+                hooks.seen.readOnly.push((await tx.$queryRaw<Array<{ transaction_read_only: string }>>`SHOW transaction_read_only`)[0]!.transaction_read_only);
+            }
+            return result;
+        }, options);
+    },
+} as Snapshot) as Parameters<typeof tabService.readTab>[3];
 
 describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () => {
     beforeAll(async () => {
@@ -167,8 +209,7 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
     test("D09: the statement count does not depend on the number of rows, one row or 25", async () => {
         const measure = async (take: string): Promise<{ statements: number; rows: number }> => {
             let statements = 0;
-            const counted = countingTx(prisma, () => { statements += 1; });
-            const result = await tabService.readTab(BULK, tabQuery({ take }), ALL, counted);
+            const result = await tabService.readTab(BULK, tabQuery({ take }), ALL, clientOf({ onStatement: () => { statements += 1; } }));
             return { statements, rows: result.items.length };
         };
 
@@ -181,11 +222,39 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         expect(many.statements).toBe(one.statements);
     });
 
-    test("A05: the Warehouse lookup runs on the client it is given, not on the module client", async () => {
-        // The given client refuses the Warehouse lookup. Only a lookup on the module client would answer.
-        const refused = new Error("the Warehouse lookup ran on the module client");
-        const client = { warehouse: { findFirst: () => Promise.reject(refused) } } as unknown as Parameters<typeof tabService.readTab>[3];
+    test("A05: the read runs on the client it is given, not on the module client", async () => {
+        // The given client refuses the transaction. Only a read on the module client would answer.
+        const refused = new Error("the read ran on the module client");
+        const client = { $transaction: () => Promise.reject(refused) } as unknown as Parameters<typeof tabService.readTab>[3];
 
         await expect(tabService.readTab(SBY, tabQuery(), ALL, client)).rejects.toBe(refused);
+    });
+
+    test("L389: the Warehouse lookup, the page, and the totals run in one read-only RepeatableRead transaction with a statement_timeout", async () => {
+        const seen = { transactions: 0, options: [] as TxOptions[], timeouts: [] as string[], readOnly: [] as string[] };
+
+        await tabService.readTab(SBY, tabQuery(), ALL, clientOf({ seen }));
+
+        expect(seen.transactions).toBe(1);
+        expect(seen.options[0]?.isolationLevel).toBe(Prisma.TransactionIsolationLevel.RepeatableRead);
+        expect(seen.timeouts).toEqual(["30s"]);
+        expect(seen.readOnly).toEqual(["on"]);
+    });
+
+    test("L389: a posting that commits after the page is not in the totals of the same read", async () => {
+        const walkId = await newItem("FG", `${P}SNAP-01`, `${P}Snap 01`);
+        const sbyId = (await prisma.warehouse.findUniqueOrThrow({ where: { slug: SBY }, select: { id: true } })).id;
+        await postStock(sbyId, [{ itemId: walkId, itemType: "FG", delta: 2 }]);
+        const params = tabQuery({ search: "SNAP-01" });
+
+        // `$queryRaw` statements of the read: 1 the page, 2 the totals. The posting commits after the page.
+        const during = await tabService.readTab(SBY, params, ALL, clientOf({
+            afterQuery: { statement: 1, run: () => postStock(sbyId, [{ itemId: walkId, itemType: "FG", delta: 5 }]) },
+        }));
+
+        expect(findRow(during.items, `${P}SNAP-01`).total_qty).toBe(2);
+        expect(during.totals.total_good).toBe(2);
+        const after = await tabService.readTab(SBY, params, ALL);
+        expect(after.totals.total_good).toBe(7);
     });
 });
