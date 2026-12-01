@@ -107,8 +107,8 @@ Notes:
 - QA report: `docs/qa/2026-12-01-uom-conversion.md` (black box AC1–AC19, white box BR1–BR18)
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (O3: `flamboyan_uom_contract`, `flamboyan_uom_contract_test`, `flamboyan_uom_be`, `flamboyan_uom_be_test`; `REDIS_DB` indexes checked with `redis-cli -n <n> dbsize` first; `fe` runs Vitest only)
+- Base commit: `07c58d2b2` (plan approval)
+- Environment per track (O3, 2026-12-01): contract = this worktree, dev `flamboyan_uom_contract` (Redis 6379 index 0, no tests), test `flamboyan_uom_contract_test` + Redis 6380 index 15; be = `feature/uom-conversion-be`, dev `flamboyan_uom_be` (6379 index 0), test `flamboyan_uom_be_test` + Redis 6380 index 14; fe = `feature/uom-conversion-fe`, Vitest only, no `apps/api/.env`. Every 6379 index holds keys (L105), so the test slots use the no-persistence test Redis 6380 (indexes 14 and 15 empty at assignment; the parallel full run uses 1..N). API and Vite ports: not used by workers
 - Start bundle (user, 2026-12-01): docs and plan approved as one set; D1, A5, A6 confirmed. Open data question (140 vs 150 packs) stays for S3b
 
 ## GitHub
@@ -132,3 +132,7 @@ Notes:
 | review-PLAN | r1 | codex:gpt-6-luna high | c8e6e35b4 | PLAN review | REVISE, open h/m 0 after F1 fixed | [r1](../reviews/2026-12-01-uom-conversion-plan-r1.md) |
 | launch | PLAN r2 | codex:gpt-6-luna high (orca) | eff65264a | `orca orchestration worker-start` ctx_12bf1d249d29 | 0 | `/tmp/uom-conversion/plan-r2.spec.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high | eff65264a | PLAN review (delta) | APPROVED, open h/m 0 | [r2](../reviews/2026-12-01-uom-conversion-plan-r2.md) |
+| launch | smoke | claude:sonnet (orca, Claude 2.1.326, Orca 1.4.284) | 07c58d2b2 | worker probe ctx_f5a9e11874ec | pass | two commits ec098db8a, 04e1bd2a3; bun, git, pg_isready, redis-cli exit 0 |
+| launch | smoke | codex:gpt-6.1-terra (orca, Codex 0.172.0) | 07c58d2b2 | worker probe ctx_ece3e3766d66 | pass | two commits f3e310682, fc4bcbaee; every command exit 0 |
+| launch | smoke | agy gemini-4-neon-high (orca antigravity, AGY 1.5.21) | 07c58d2b2 | reviewer probe ctx_cd9272fd9871 | pass | read-only; worktree status clean after |
+| cleanup | smoke | claude:opus-5-5 | – | `git worktree remove` + `git branch -D` of the three `chore/uom-probe-*` | 0 | own probe worktrees only |
