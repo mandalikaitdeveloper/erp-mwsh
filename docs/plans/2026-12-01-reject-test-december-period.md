@@ -46,6 +46,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 RED | claude:opus-5-5 | `cbce6c981` | `bun run --cwd apps/api test src/test/inventory/fg/stock/reject/reject.service.test.ts` | 1 | 27 pass, 1 fail: `a reject and its reverse for today post at 00:30 WIB on the first day of a month`, P2002 on `fg_id, location_id, stock_condition, period_month`. Test slot: `rejdec_test` on localhost:5432, Redis 127.0.0.1:6380 index 9 (container `rms-rejdec-redis`). |
+| task | T1 GREEN | claude:opus-5-5 | `cbce6c981` → T1 commit | Same test command; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck:heap` | 0, 0 | 28 pass, 0 fail. Typecheck 0 errors. Line 402 upserts the December row on `fg_stock_period_unique`. No lesson: one-line test fix; the clock-pinning rule exists (L183, L293). |
 
 ## Record
 
