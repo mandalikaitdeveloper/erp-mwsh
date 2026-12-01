@@ -195,9 +195,11 @@ jobs:
         working-directory: apps/api
 
       - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
-        run: bunx turbo run gate
+        # The API typecheck alone uses about 5.6 GB of heap (1.9 M types); a 7 GB runner fits it only when the
+        # packages run one at a time with a 6 GB heap (T7).
+        run: bunx turbo run gate --concurrency=1
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - name: BE-FE parity gate
         run: bun scripts/check-parity.ts --strict
