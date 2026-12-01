@@ -105,7 +105,7 @@ Notes:
 - Team mode: team
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-01-uom-conversion.md` (black box AC1–AC19, white box BR1–BR18)
-- Contract SHA: `PENDING`
+- Contract SHA: `971a65c6e` (T4, 2026-12-01)
 - Fork SHA: `PENDING`
 - Base commit: `07c58d2b2` (plan approval)
 - Environment per track (O3, 2026-12-01): contract = this worktree, dev `flamboyan_uom_contract` (Redis 6379 index 0, no tests), test `flamboyan_uom_contract_test` + Redis 6380 index 15; be = `feature/uom-conversion-be`, dev `flamboyan_uom_be` (6379 index 0), test `flamboyan_uom_be_test` + Redis 6380 index 14; fe = `feature/uom-conversion-fe`, Vitest only, no `apps/api/.env`. Every 6379 index holds keys (L105), so the test slots use the no-persistence test Redis 6380 (indexes 14 and 15 empty at assignment; the parallel full run uses 1..N). API and Vite ports: not used by workers
@@ -136,3 +136,8 @@ Notes:
 | launch | smoke | codex:gpt-6.1-terra (orca, Codex 0.172.0) | 07c58d2b2 | worker probe ctx_ece3e3766d66 | pass | two commits f3e310682, fc4bcbaee; every command exit 0 |
 | launch | smoke | agy gemini-4-neon-high (orca antigravity, AGY 1.5.21) | 07c58d2b2 | reviewer probe ctx_cd9272fd9871 | pass | read-only; worktree status clean after |
 | cleanup | smoke | claude:opus-5-5 | – | `git worktree remove` + `git branch -D` of the three `chore/uom-probe-*` | 0 | own probe worktrees only |
+| launch | T4 phase A | claude:sonnet (orca) | 356f83096 | `worker-start` ctx_3c52e721102e | 0 | schema.prisma only; `prisma validate` 0; incident: the worker ran `git checkout` on its own uncommitted schema.prisma (the phase A spec omitted the template line "Use git apply -R, not git checkout"); result checked by diff, no other file touched; no lesson (author slip, the template already has the rule) |
+| task | T4 migration.sql | claude:opus-5-5 | – | `env DATABASE_URL=<contract dev> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (L085) | 0 | output held 3 unintended `DROP INDEX` (L014); phase B removed them |
+| launch | T4 phase B | claude:sonnet (orca) | 356f83096 | `worker-start` ctx_8e1fa93ab036 | 0 | spec `/tmp/uom-conversion/t4-phaseB.spec.md` |
+| task | T4 | claude:sonnet (orca) | 356f83096 → 971a65c6e | `bun run test:migration`; `bun test src/master/unit-conversion src/item`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | migration test RED 14 fail → 539 pass; shared RED 5 fail + module missing → 216 pass; shared gate 2511 pass; parity 0 errors; typecheck green (first run OOM 137, L067) |
+| verify | T4 | claude:opus-5-5 | 971a65c6e | `shasum -a 256` vs `_prisma_migrations.checksum` on both contract DBs; `bun test src/master/unit-conversion src/item` | 0 | checksum equal on dev and test; no `DROP` in migration.sql; 216 pass; tree clean |
