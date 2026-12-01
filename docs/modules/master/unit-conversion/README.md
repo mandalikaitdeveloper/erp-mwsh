@@ -1,6 +1,6 @@
 # Master unit conversion
 
-Status: planned ([plan](../../../plans/2026-12-01-uom-conversion.md), start bundle approved 2026-12-01)
+Status: implemented on `feature/uom-conversion` ([plan](../../../plans/2026-12-01-uom-conversion.md)); QA pending
 Owner modules: backend `apps/api/src/modules/application/master/unit-conversion/` (new), `master/unit/` (delete check), `item/` (field and checks), the fraction helper in `apps/api/src/lib/`; contract `packages/shared/src/master/unit-conversion/` (new), `packages/shared/src/item/item.schema.ts`; frontend `apps/web/src/features/master/unit-conversion/` (new), `apps/web/src/features/master/unit/`, `apps/web/src/features/item/`
 Base path: `/api/app/master/unit-conversion`
 Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
@@ -89,13 +89,13 @@ Discovery on `origin/staging` 1b53ef7c9, 2026-12-01.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Unit editor | Create a unit conversion | `master:unit:create` (exists) | global master data | planned |
-| Unit editor | Change a unit conversion | `master:unit:update` (exists) | global master data | planned |
-| Unit editor | Delete a unit conversion | `master:unit:delete` (exists) | global master data | planned |
-| Unit reader | Open the conversion screen, read one conversion, use "Cek hitung" | `master:unit:read` (exists) | global master data | planned |
-| Item editor | Select a conversion on an FG item or an RM item | `item:fg:write`, `item:rm:write` (exist) | global master data | planned |
-| Any active account | Read the conversion list for a picker | none (global lookup read, as the unit list) | global | planned (user Q14) |
-| Item editor | Read one conversion (the unit lines in the item side panel) | `item:fg:write` or `item:rm:write` (exist), besides `master:unit:read` | global | planned (A6, user 2026-12-01) |
+| Unit editor | Create a unit conversion | `master:unit:create` (exists) | global master data | implemented |
+| Unit editor | Change a unit conversion | `master:unit:update` (exists) | global master data | implemented |
+| Unit editor | Delete a unit conversion | `master:unit:delete` (exists) | global master data | implemented |
+| Unit reader | Open the conversion screen, read one conversion, use "Cek hitung" | `master:unit:read` (exists) | global master data | implemented |
+| Item editor | Select a conversion on an FG item or an RM item | `item:fg:write`, `item:rm:write` (exist) | global master data | implemented |
+| Any active account | Read the conversion list for a picker | none (global lookup read, as the unit list) | global | implemented (user Q14) |
+| Item editor | Read one conversion (the unit lines in the item side panel) | `item:fg:write` or `item:rm:write` (exist), besides `master:unit:read` | global | implemented (A6, user 2026-12-01) |
 
 No new permission key (Clarifications Q8). A system position passes every permission check. Do
 not use it to show a 403 or a hidden control.
@@ -122,24 +122,24 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A unit conversion has a unique name and exactly one base unit. | user Q7 | DB unique + shared schema | planned |
-| BR2 | Each level adds one unit under one parent unit of the same conversion. The editor enters it as two numbers: `a <parent> = b <child>`, for example `5000 KG = 150 PACK`. Both numbers are stored as entered. | user Q5, Q6 | shared schema + DB CHECK | planned |
-| BR3 | A unit appears at most once in a conversion, the base unit included. So the levels form a tree, and no cycle exists. | derived from BR2 | DB unique + service | planned |
-| BR4 | A parent unit may have more than one child unit (branches). | user Q6 | service | planned |
-| BR5 | A conversion between two units of one conversion multiplies the ratios along the tree path between them. The server computes it with exact decimals and rounds only the shown result, half-up to 6 decimals, without trailing zeros. | SAP numerator/denominator practice; user Q15 | service | planned |
-| BR6 | A conversion from or to a unit that is not in the conversion is rejected. | derived from BR5 | service | planned |
-| BR7 | An FG item or an RM item selects at most one conversion. The item unit must equal the base unit of the conversion. | user Q11, Q5 ("UOM KA-* mungkin KG") | service | planned |
-| BR8 | An item without a conversion behaves as today: its unit is a label only. | user Q4 | — | planned |
-| BR9 | An editor may change the numbers and the levels of a conversion that items use. The change applies to the next read. The activity log keeps the old and the new values. | user Q9 | service + activity log | planned |
-| BR10 | A level that has child levels cannot be removed. Remove its children first. | derived from BR3 | service | planned |
-| BR11 | The base unit of a conversion that an item uses cannot change. | derived from BR7 | service | planned |
-| BR12 | A conversion that an item uses cannot be deleted (409). | user Q10 | service (D14) | planned |
-| BR13 | A unit that an item or a conversion uses cannot be deleted (409). This also closes the item gap of `unit.service.ts:131-140`. | finding + BR3, BR7 | service | planned |
-| BR14 | The item unit cannot change to a unit other than the base unit of its conversion. Clear the conversion first. | derived from BR7 | service | planned |
-| BR15 | "Cek hitung" takes a quantity, a source unit, and a target unit of one conversion, and shows the BR5 result. It saves nothing. | user Q12 | service | planned |
-| BR16 | The item side panel (RM form, FG Builder) shows each unit of the item's conversion as its value in the item base unit, by BR5. | user Q12, D4 | service + UI | planned |
-| BR17 | The conversion list uses infinite scroll and searches by name. | user Q13 | UI | planned |
-| BR18 | Each number of a level is above 0, at most 1,000,000,000, and has at most 6 decimals. A conversion holds at most 20 units, the base unit included. | user Q16 | shared schema + DB CHECK | planned |
+| BR1 | A unit conversion has a unique name and exactly one base unit. | user Q7 | DB unique + shared schema | implemented |
+| BR2 | Each level adds one unit under one parent unit of the same conversion. The editor enters it as two numbers: `a <parent> = b <child>`, for example `5000 KG = 150 PACK`. Both numbers are stored as entered. | user Q5, Q6 | shared schema + DB CHECK | implemented |
+| BR3 | A unit appears at most once in a conversion, the base unit included. So the levels form a tree, and no cycle exists. | derived from BR2 | DB unique + service | implemented |
+| BR4 | A parent unit may have more than one child unit (branches). | user Q6 | service | implemented |
+| BR5 | A conversion between two units of one conversion multiplies the ratios along the tree path between them. The server computes it with exact decimals and rounds only the shown result, half-up to 6 decimals, without trailing zeros. | SAP numerator/denominator practice; user Q15 | service | implemented |
+| BR6 | A conversion from or to a unit that is not in the conversion is rejected. | derived from BR5 | service | implemented |
+| BR7 | An FG item or an RM item selects at most one conversion. The item unit must equal the base unit of the conversion. | user Q11, Q5 ("UOM KA-* mungkin KG") | service | implemented |
+| BR8 | An item without a conversion behaves as today: its unit is a label only. | user Q4 | — | implemented |
+| BR9 | An editor may change the numbers and the levels of a conversion that items use. The change applies to the next read. The activity log keeps the old and the new values. | user Q9 | service + activity log | implemented |
+| BR10 | A level that has child levels cannot be removed. Remove its children first. | derived from BR3 | service | implemented |
+| BR11 | The base unit of a conversion that an item uses cannot change. | derived from BR7 | service | implemented |
+| BR12 | A conversion that an item uses cannot be deleted (409). | user Q10 | service (D14) | implemented |
+| BR13 | A unit that an item or a conversion uses cannot be deleted (409). This also closes the item gap of `unit.service.ts:131-140`. | finding + BR3, BR7 | service | implemented |
+| BR14 | The item unit cannot change to a unit other than the base unit of its conversion. Clear the conversion first. | derived from BR7 | service | implemented |
+| BR15 | "Cek hitung" takes a quantity, a source unit, and a target unit of one conversion, and shows the BR5 result. It saves nothing. | user Q12 | service | implemented |
+| BR16 | The item side panel (RM form, FG Builder) shows each unit of the item's conversion as its value in the item base unit, by BR5. | user Q12, D4 | service + UI | implemented |
+| BR17 | The conversion list uses infinite scroll and searches by name. | user Q13 | UI | implemented |
+| BR18 | Each number of a level is above 0, at most 1,000,000,000, and has at most 6 decimals. A conversion holds at most 20 units, the base unit included. | user Q16 | shared schema + DB CHECK | implemented |
 
 ## Acceptance criteria
 
@@ -174,13 +174,13 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Write without permission | An active account without `master:unit:create`, `update`, or `delete` writes a conversion | 403; nothing changes | S01 | route test | planned |
-| AB2 | Double create | The same create is sent twice in parallel | One 201; the other 409 | D13 | parallel route test | planned |
-| AB3 | Delete while assign | A delete of a conversion and an item save that selects it run in parallel | Either the delete gets 409, or the item save gets 422; no item points to a deleted conversion (composite FK) | BR12, D14 | parallel service test | planned |
-| AB4 | Cross-scope read | Not applicable: a conversion belongs to no warehouse, outlet, or client scope | — | S09 | N/A | planned |
-| AB5 | Extreme numbers | Zero, negative, or out-of-bound numbers, or too many units | 422 | BR18 | shared schema test | planned |
-| AB6 | Cycle or duplicate | A level that repeats a unit or makes a cycle | 422 | BR3 | shared schema test | planned |
-| AB7 | Client-computed values | The body carries a computed factor or a converted result | 422 (strict schema); the server computes it | S10 | route test | planned |
+| AB1 | Write without permission | An active account without `master:unit:create`, `update`, or `delete` writes a conversion | 403; nothing changes | S01 | route test | implemented |
+| AB2 | Double create | The same create is sent twice in parallel | One 201; the other 409 | D13 | parallel route test | implemented |
+| AB3 | Delete while assign | A delete of a conversion and an item save that selects it run in parallel | Either the delete gets 409, or the item save gets 422; no item points to a deleted conversion (composite FK) | BR12, D14 | parallel service test | implemented |
+| AB4 | Cross-scope read | Not applicable: a conversion belongs to no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
+| AB5 | Extreme numbers | Zero, negative, or out-of-bound numbers, or too many units | 422 | BR18 | shared schema test | implemented |
+| AB6 | Cycle or duplicate | A level that repeats a unit or makes a cycle | 422 | BR3 | shared schema test | implemented |
+| AB7 | Client-computed values | The body carries a computed factor or a converted result | 422 (strict schema); the server computes it | S10 | route test | implemented |
 
 ## SOP decisions
 
@@ -189,7 +189,7 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 | D11 | Hard delete of a conversion, blocked while an item uses it; levels cascade | Configuration; no posted record reads it in this change; the activity log keeps the values |
 | D12 | `version` on `unit_conversions`; `PUT` is one conditional update | Two editors on one conversion |
 | D13 | Unique `lower(name)`, unique `(conversion_id, child_unit_id)`, CHECK on quantities and parent ≠ child, composite FK item → (conversion, base unit) | Every row-level invariant in the database; the tree shape needs the body and stays a service check |
-| D14 | No explicit lock: the composite FK with `RESTRICT` decides the delete-vs-assign and base-change races; P2003 maps to 409 or 422 | One constraint check is atomic in Postgres |
+| D14 | No explicit lock: the composite FK with `RESTRICT` decides the delete-vs-assign and base-change races; the FK error (P2003 or P2039, L389) maps to 409 or 422 | One constraint check is atomic in Postgres |
 | D07, S12 | Exact `bigint` fractions in `apps/api/src/lib/`; the wire value is a decimal string | A conversion is a quantity; float arithmetic is forbidden |
 | S01 | `GET /` is a global lookup read (user Q14), on `GLOBAL_LOOKUP_READ_ROUTES`; `GET /:id` takes `master:unit:read` or an item write key (A6) | The item form needs the picker and the unit lines |
 | S10 | The server computes every value; a computed field in a body → 422 | AB7 |

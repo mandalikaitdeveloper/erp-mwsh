@@ -24,7 +24,7 @@ flowchart TD
   parent is refused; the form keeps parents first. (BR2, BR3, BR10)
 - `PUT` with a new `base_unit_id` while an item uses the conversion: the composite FK refuses
   the update (`ON UPDATE RESTRICT`). The service checks `item_count` first and answers 409; the
-  FK error P2003 maps to the same 409 when a parallel item save wins the race (BR11, D14).
+  FK error (P2003 or P2039, `isPrismaForeignKeyError`, L389) maps to the same 409 when a parallel item save wins the race (BR11, D14).
 - The name unique index maps P2002 to 409 on `name` (BR1, AB2).
 - The version check is one conditional `updateMany` (D12).
 
@@ -64,7 +64,7 @@ flowchart TD
   D2 -- yes --> W
   N --> W
   W --> F{Composite FK holds?}
-  F -- P2003, a parallel delete or base change won --> E422C
+  F -- FK error, a parallel delete or base change won --> E422C
   F -- ok --> R[200 or 201]
 ```
 
@@ -82,13 +82,13 @@ flowchart TD
 
 1. Count the items with this `unit_conversion_id` (Trash included: the FK sees them). Above 0 →
    409 "Konversi masih digunakan oleh <n> item".
-2. Delete. A parallel item save that wins makes the delete fail with P2003 → the same 409 (AB3).
+2. Delete. A parallel item save that wins makes the delete fail with the FK error (P2003 or P2039) → the same 409 (AB3).
 3. `logActivity` with the deleted name, base unit, and levels.
 
 ## Delete a unit (BR13)
 
 The count check of `unit.service.ts` (`remove`, `bulkRemove`) adds items, conversion base units,
-and level units (parent or child). P2003 from any FK maps to 409. The message names the users:
+and level units (parent or child). The FK error (P2003 or P2039) from any FK maps to 409. The message names the users:
 "Unit masih digunakan oleh item, Finish Good, Raw Material, atau konversi".
 
 ## Cross-module calls

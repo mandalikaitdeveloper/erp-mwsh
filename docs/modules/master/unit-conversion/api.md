@@ -16,7 +16,7 @@ its activity (`logActivity`), with the old and the new values on an edit (BR9).
 | `PUT /:id` | Replace name, base unit, and levels | `master:unit:update` | Konversi side panel "Simpan" | BR1–BR4, BR9–BR11, BR18; D12 |
 | `DELETE /:id` | Delete | `master:unit:delete` | tab Konversi "Hapus" | BR12 |
 
-Changed endpoints in other modules (planned: the contract lock adds these fields to `@erp/shared`; today `packages/shared/src/item/item.schema.ts:40-133` has none of them, and its request schemas are `.strict()`):
+Changed endpoints in other modules (implemented: the contract lock 971a65c6e added the optional fields to `packages/shared/src/item/item.schema.ts`; T10 fills them):
 
 | Method and path | Change | Rules |
 |---|---|---|

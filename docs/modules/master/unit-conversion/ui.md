@@ -32,9 +32,9 @@ editor. The item editor reaches the "Konversi" field from the item lists "Finish
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/master/unit?tab=unit` (`app/(application)/master/unit/index.tsx`) | Unit list (today's screen, unchanged) | `master:unit:read` | as today | implemented |
-| `/master/unit?tab=conversion` | Conversion list | `master:unit:read` | create (`master:unit:create`); delete (`master:unit:delete`) | planned |
-| `/master/unit?tab=conversion&panel=create` or `&panel=edit&id=<id>` (side panel on the conversion tab) | Create, edit, or view one conversion; "Cek hitung" | `master:unit:read` | save (`master:unit:create` or `master:unit:update`) | planned |
-| `/item/rm` and `/item/fg` side panels | Field "Konversi" and its unit lines | `item:rm:write`, `item:fg:write` | save (as today) | planned |
+| `/master/unit?tab=conversion` | Conversion list | `master:unit:read` | create (`master:unit:create`); delete (`master:unit:delete`) | implemented |
+| `/master/unit?tab=conversion&panel=create` or `&panel=edit&id=<id>` (side panel on the conversion tab) | Create, edit, or view one conversion; "Cek hitung" | `master:unit:read` | save (`master:unit:create` or `master:unit:update`) | implemented |
+| `/item/rm` and `/item/fg` side panels | Field "Konversi" and its unit lines | `item:rm:write`, `item:fg:write` | save (as today) | implemented |
 
 ## Screen design decisions (frontend-design, 2026-12-01)
 
@@ -156,16 +156,17 @@ Konversi: Absorb 0.6MM (pilih) | Tanpa konversi
 | URL param | Control | Default |
 |---|---|---|
 | `tab` | tabs | `unit` |
-| `search` | search input (Konversi tab) | empty |
+| `search` | search input (tab Satuan, as today) | empty |
+| `conversion_search` | search input (tab Konversi), debounced; separate from `search` so the Satuan loader does not rerun (CODE fe r1 S2-F1) | empty |
 | `panel`, `id` | side panel | closed |
 
 ## Forms
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Konversi create and edit | `name`, `base_unit_id`, `levels[]` (`parent_unit_id`, `parent_quantity`, `child_unit_id`, `child_quantity`) | 409 name → `name`; 422 → `name`, `levels.<i>.*`; 409 base unit in use → `base_unit_id`; 409 level with children → toast | planned |
-| Cek hitung | `quantity`, `from_unit_id`, `to_unit_id` | 422 → the field | planned |
-| Item RM form, FG Builder | `unit_conversion_id` (new, optional, nullable) | 422 → `unit_conversion_id`; 422 unit mismatch → `unit` | planned |
+| Konversi create and edit | `name`, `base_unit_id`, `levels[]` (`parent_unit_id`, `parent_quantity`, `child_unit_id`, `child_quantity`) | 409 name → `name`; 422 → `name`, `levels.<i>.*`; 409 base unit in use → `base_unit_id`; 409 level with children → toast | implemented |
+| Cek hitung | `quantity`, `from_unit_id`, `to_unit_id` | 422 → the field | implemented |
+| Item RM form, FG Builder | `unit_conversion_id` (new, optional, nullable) | 422 → `unit_conversion_id`; 422 unit mismatch → `unit` | implemented |
 
 ## States
 

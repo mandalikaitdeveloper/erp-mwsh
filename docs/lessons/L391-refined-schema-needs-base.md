@@ -17,7 +17,7 @@ When a contract lock refines a request schema, also export its unrefined base fo
 
 ## Guard
 
-`unit-conversion.schema.test.ts` asserts that the base schemas accept `.extend()` (commit ca9c018e8). The records task T21 adds the rule line to `.agents/skills/feature-plan/SKILL.md` → Task rules rule 2 (contract lock).
+`unit-conversion.schema.test.ts` asserts that the base schemas accept `.extend()` (commit ca9c018e8). The rule line in `.agents/skills/feature-plan/SKILL.md` → Task rules, rule 2 (records task T21).
 
 ## Evidence
 

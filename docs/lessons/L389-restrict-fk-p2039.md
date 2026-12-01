@@ -17,7 +17,7 @@ Map a foreign key error with isPrismaForeignKeyError; never match only P2003, be
 
 ## Guard
 
-The T11 race test in `apps/api/src/test/master/unit/unit.service.test.ts` forces the FK error. The records task T21 adds the rule line to `.agents/skills/backend-database/references/queries.md` (Plan gate: no skill edit inside a track).
+The T11 race test in `apps/api/src/test/master/unit/unit.service.test.ts` forces the FK error. The rule line in `.agents/skills/backend-database/references/queries.md` → Row locks (records task T21).
 
 ## Evidence
 
