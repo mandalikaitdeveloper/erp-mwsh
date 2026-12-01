@@ -29,6 +29,12 @@ vi.mock("@/lib/utils/print-host", async () => {
     return { printTableReportInHost: vi.fn(printTableReport) };
 });
 
+// The tabs render the SKU link, which is the router Link. They render without a router here, so `Link` is a plain anchor.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Link: (await import("../card/link-mock")).MockLink,
+}));
+
 // The buttons run the real report hook. Only the service below it is faked, so the test reads the body the
 // screen sends, the popup the print writes, and the error text the toast holds (AC49–AC61).
 const api = vi.hoisted(() => ({ granted: new Set<string>() }));
@@ -75,8 +81,8 @@ const DAFTAR_REPORT: ResponseItemStockReportDTO = {
 
 const RINGKASAN_REPORT: ResponseItemStockReportDTO = {
     title: "Ringkasan Stok FG Item",
-    columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Nama" }, { key: "period_2026-10_total", label: "Fisik Okt 2026" }],
-    rows: [{ sku: "GOR-30", name: "Gorden Biru", "period_2026-10_total": 12 }],
+    columns: [{ key: "sku", label: "SKU" }, { key: "name", label: "Nama" }, { key: "closing", label: "Saldo Akhir" }],
+    rows: [{ sku: "GOR-30", name: "Gorden Biru", closing: 12 }],
     total: 1,
 };
 
@@ -125,14 +131,9 @@ function renderDaftar(search: Record<string, unknown>, visibleColumnIds: string[
     ));
 }
 
-function renderRingkasan(search: Record<string, unknown>, visibleColumnIds: string[], heldPeriods: string[] = []) {
+function renderRingkasan(search: Record<string, unknown>, visibleColumnIds: string[]) {
     return render(withProviders(
-        <StockRingkasanReportButtons
-            type="fg"
-            search={ItemStockRouteSearchSchema.parse(search)}
-            visibleColumnIds={visibleColumnIds}
-            heldPeriods={heldPeriods}
-        />,
+        <StockRingkasanReportButtons type="fg" search={ItemStockRouteSearchSchema.parse(search)} visibleColumnIds={visibleColumnIds} />,
     ));
 }
 
@@ -144,9 +145,9 @@ describe("Daftar report buttons", () => {
         expect(screen.getByRole("button", { name: /^Print PDF/ })).toBeDefined();
     });
 
-    it("sends the search, the month, the filter, and the visible columns in table order on CSV (AC49)", async () => {
+    it("sends the search, the filter, and the visible columns in table order on CSV, with no month (AC49, BR5)", async () => {
         renderDaftar(
-            { search: "GOR", period_month: "2026-11", location_slug: "gfg-sby", stock_condition: "GOOD" },
+            { search: "GOR", location_slug: "gfg-sby", stock_condition: "GOOD" },
             ["total_qty", "sku", "location-gfg-sby", "good_qty", "name"],
         );
 
@@ -156,7 +157,6 @@ describe("Daftar report buttons", () => {
         expect(service.reportCsv).toHaveBeenCalledWith("fg", {
             query: {
                 search: "GOR",
-                period_month: "2026-11",
                 location_slug: "gfg-sby",
                 stock_condition: "GOOD",
                 sortBy: "sku",
@@ -167,13 +167,13 @@ describe("Daftar report buttons", () => {
     });
 
     it("prints the same rows and the visible columns in the print window (AC50)", async () => {
-        renderDaftar({ period_month: "2026-11" }, ["sku", "name"]);
+        renderDaftar({}, ["sku", "name"]);
 
         fireEvent.click(screen.getByRole("button", { name: /^Print PDF/ }));
 
         await waitFor(() => expect(popup.document.write).toHaveBeenCalledTimes(1));
         expect(service.report).toHaveBeenCalledWith("fg", {
-            query: { period_month: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            query: { sortBy: "sku", sortOrder: "asc" },
             columns: ["sku", "name"],
         });
         const html = String(popup.document.write.mock.calls[0]?.[0]);
@@ -183,7 +183,7 @@ describe("Daftar report buttons", () => {
     });
 
     it("prints through the host print path, and the cells stay escaped (FS03)", async () => {
-        renderDaftar({ period_month: "2026-11" }, ["sku", "name"]);
+        renderDaftar({}, ["sku", "name"]);
 
         fireEvent.click(screen.getByRole("button", { name: /^Print PDF/ }));
 
@@ -197,7 +197,7 @@ describe("Daftar report buttons", () => {
     it("shows the 400 text of an oversize report in an error toast (AC51)", async () => {
         const text = "Data terlalu besar. Persempit filter; maksimal 50.000 baris.";
         service.reportCsv.mockRejectedValueOnce(new ApiClientError(400, text));
-        renderDaftar({ period_month: "2026-11" }, ["sku"]);
+        renderDaftar({}, ["sku"]);
 
         fireEvent.click(screen.getByRole("button", { name: /^CSV/ }));
 
@@ -207,7 +207,7 @@ describe("Daftar report buttons", () => {
     it("shows the report rate-limit text for any 429, whatever the server message (AC54)", async () => {
         const text = "Terlalu banyak permintaan laporan. Tunggu sebentar, lalu coba lagi.";
         service.report.mockRejectedValueOnce(new ApiClientError(429, "Too many requests", { code: "RATE_LIMIT_EXCEEDED" }));
-        renderDaftar({ period_month: "2026-11" }, ["sku"]);
+        renderDaftar({}, ["sku"]);
 
         fireEvent.click(screen.getByRole("button", { name: /^Print PDF/ }));
 
@@ -226,9 +226,9 @@ describe("Daftar report buttons", () => {
 
 describe("Ringkasan report buttons", () => {
     const ringkasanSearch = { tab: "ringkasan", search: "GOR", period_month: "2026-10", period_month_to: "2026-11" };
-    const ringkasanColumns = ["sku", "name", "month-2026-10", "month-2026-11"];
+    const ringkasanColumns = ["sku", "name", "opening", "in", "out", "closing", "available"];
 
-    it("sends the range, the search, and the month columns in table order on CSV (AC55)", async () => {
+    it("sends the range, the search, and the report columns in table order on CSV (AC55)", async () => {
         renderRingkasan(ringkasanSearch, ringkasanColumns);
 
         fireEvent.click(screen.getByRole("button", { name: /^CSV/ }));
@@ -236,38 +236,30 @@ describe("Ringkasan report buttons", () => {
         await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
         expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
             query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
-            columns: [
-                "sku", "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
-                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_reject",
-            ],
+            columns: ["sku", "name", "opening", "in", "out", "closing", "available"],
         });
     });
 
-    it("sends the Hold column only for the month where a row holds some (BR36, AC55)", async () => {
-        renderRingkasan(ringkasanSearch, ringkasanColumns, ["2026-11"]);
+    it("sends only the visible report columns, in the order of the table (BR36)", async () => {
+        renderRingkasan(ringkasanSearch, ["closing", "sku", "actions", "available"]);
 
         fireEvent.click(screen.getByRole("button", { name: /^CSV/ }));
 
         await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
         expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
             query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
-            columns: [
-                "sku", "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
-                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
-            ],
+            columns: ["closing", "sku", "available"],
         });
     });
 
-    it("prints the same rows and the month columns in the print window (AC61)", async () => {
-        renderRingkasan(ringkasanSearch, ["sku", "name", "month-2026-10"]);
+    it("prints the same rows and the report columns in the print window (AC61)", async () => {
+        renderRingkasan(ringkasanSearch, ["sku", "name", "closing"]);
 
         fireEvent.click(screen.getByRole("button", { name: /^Print PDF/ }));
 
         await waitFor(() => expect(popup.document.write).toHaveBeenCalledTimes(1));
         const html = String(popup.document.write.mock.calls[0]?.[0]);
-        expect(html).toContain("<th>SKU</th><th>Nama</th><th>Fisik Okt 2026</th>");
+        expect(html).toContain("<th>SKU</th><th>Nama</th><th>Saldo Akhir</th>");
         expect(html).toContain("GOR-30");
         expect(html).toContain(">12</td>");
     });
@@ -287,7 +279,6 @@ describe("tab screens mount the report buttons", () => {
             hold_qty: 0,
             reject_qty: 0,
             total_qty: good,
-            last_balance: null,
         };
     }
 
@@ -299,33 +290,34 @@ describe("tab screens mount the report buttons", () => {
     it("puts CSV and Print PDF in the Daftar toolbar and sends the visible columns in table order (AC49)", async () => {
         hooks.useItemStockList.mockReturnValue({
             ...queryAnswer(),
-            data: { items: [daftarItem("GOR-30", 12)], total: 1, page: 1, take: 25, locations: [LOCATION], period_month: "2026-11" },
+            data: { items: [daftarItem("GOR-30", 12)], total: 1, page: 1, take: 25, locations: [LOCATION] },
         });
         hooks.useItemStockLocations.mockReturnValue({ ...queryAnswer(), data: { locations: [LOCATION] } });
 
         render(withProviders(
-            <StockDaftar type="fg" search={ItemStockRouteSearchSchema.parse({ period_month: "2026-11" })} onSearchChange={vi.fn()} />,
+            <StockDaftar type="fg" search={ItemStockRouteSearchSchema.parse({})} onSearchChange={vi.fn()} />,
         ));
 
         fireEvent.click(await screen.findByRole("button", { name: /^CSV/ }));
 
         await waitFor(() => expect(service.reportCsv).toHaveBeenCalledTimes(1));
         expect(service.reportCsv).toHaveBeenCalledWith("fg", {
-            query: { period_month: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            query: { sortBy: "sku", sortOrder: "asc" },
             columns: ["sku", "name", "location_gfg-sby", "good_qty", "reject_qty", "total_qty"],
         });
         expect(screen.getByRole("button", { name: /^Print PDF/ })).toBeDefined();
     });
 
-    it("sends the Hold column only for the month where the loaded rows hold some (AC55)", async () => {
+    it("puts CSV in the Ringkasan toolbar and sends the range and the report columns in table order (AC55)", async () => {
         const item: ResponseItemStockSummaryItemDTO = {
             item_id: "id-GOR-30",
             sku: "GOR-30",
             name: "Nama GOR-30",
-            months: [
-                { period_month: "2026-10", total_qty: 12, available_qty: 12, good_qty: 12, hold_qty: 0, reject_qty: 0 },
-                { period_month: "2026-11", total_qty: 12, available_qty: 9, good_qty: 9, hold_qty: 3, reject_qty: 0 },
-            ],
+            opening_qty: 10,
+            in_qty: 4,
+            out_qty: 2,
+            closing_qty: 12,
+            available_qty: 12,
         };
         hooks.useItemStockSummary.mockReturnValue({
             ...queryAnswer(),
@@ -345,47 +337,7 @@ describe("tab screens mount the report buttons", () => {
         await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
         expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
             query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
-            columns: [
-                "sku", "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
-                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
-            ],
-        });
-    });
-
-    it("puts CSV in the Ringkasan toolbar and sends the range and the month columns (AC55)", async () => {
-        const item: ResponseItemStockSummaryItemDTO = {
-            item_id: "id-GOR-30",
-            sku: "GOR-30",
-            name: "Nama GOR-30",
-            months: [
-                { period_month: "2026-10", total_qty: 12, available_qty: 12, good_qty: 12, hold_qty: 0, reject_qty: 0 },
-                { period_month: "2026-11", total_qty: 12, available_qty: 12, good_qty: 12, hold_qty: 0, reject_qty: 0 },
-            ],
-        };
-        hooks.useItemStockSummary.mockReturnValue({
-            ...queryAnswer(),
-            data: { items: [item], total: 1, page: 1, take: 25, period_month: "2026-10", period_month_to: "2026-11" },
-        });
-
-        render(withProviders(
-            <StockRingkasan
-                type="fg"
-                search={ItemStockRouteSearchSchema.parse({ tab: "ringkasan", period_month: "2026-10", period_month_to: "2026-11" })}
-                onSearchChange={vi.fn()}
-            />,
-        ));
-
-        fireEvent.click(await screen.findByRole("button", { name: /^CSV/ }));
-
-        await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
-        expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
-            query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
-            columns: [
-                "sku", "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
-                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_reject",
-            ],
+            columns: ["sku", "name", "opening", "in", "out", "closing", "available"],
         });
     });
 });
@@ -393,7 +345,7 @@ describe("tab screens mount the report buttons", () => {
 // A column set with no reportable column (the action column only) would send `columns: []`, which the shared schema refuses (FS06).
 describe("report buttons without a reportable column (FS06, DS-W03)", () => {
     it.each([{ columns: [] }, { columns: ["actions"] }])("disables both Daftar report buttons for the visible columns $columns", ({ columns }) => {
-        renderDaftar({ period_month: "2026-11" }, columns);
+        renderDaftar({}, columns);
 
         expect((screen.getByRole("button", { name: /^CSV/ }) as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("button", { name: /^Print PDF/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -407,7 +359,7 @@ describe("report buttons without a reportable column (FS06, DS-W03)", () => {
     });
 
     it("sends no report request while no column is reportable", () => {
-        renderDaftar({ period_month: "2026-11" }, []);
+        renderDaftar({}, []);
 
         fireEvent.click(screen.getByRole("button", { name: /^CSV/ }));
 

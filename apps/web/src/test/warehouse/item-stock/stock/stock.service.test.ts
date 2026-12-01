@@ -16,12 +16,11 @@ afterEach(() => {
 });
 
 const query = { page: 1, take: 25, sortBy: "sku" as const, sortOrder: "asc" as const };
-const listBody = { items: [], total: 0, page: 1, take: 25, locations: [], period_month: "2026-11" };
+const listBody = { items: [], total: 0, page: 1, take: 25, locations: [] };
 const summaryBody = { items: [], total: 0, page: 1, take: 25, period_month: "2026-11", period_month_to: "2026-12" };
 const adjustBody = {
     item_id: "00000000-0000-4000-8000-000000000001",
     location_slug: "gfg-sby",
-    period_month: "2026-11",
     mode: "IN" as const,
     qty: 3,
     reason: "Hitung ulang",
@@ -32,7 +31,7 @@ const adjustAnswer = {
         id: 7,
         item_id: adjustBody.item_id,
         location_slug: "gfg-sby",
-        period_month: "2026-11",
+        created_at: "2026-12-01T03:15:00.000Z",
         movement_type: "IN" as const,
         qty: 3,
         qty_before: 10,
@@ -45,11 +44,11 @@ const tableReport = { title: "Stok FG Item", columns: [{ key: "sku", label: "SKU
 describe("item stock service: Daftar and Ringkasan reads", () => {
     it("GETs /warehouse/item-stock/fg with the query as search params", async () => {
         apiFetchMock.mockResolvedValueOnce(listBody as never);
-        await stockService.list("fg", { ...query, period_month: "2026-11", search: "gor", take: 10 });
+        await stockService.list("fg", { ...query, search: "gor", take: 10 });
         expect(apiFetchMock.mock.calls).toStrictEqual([
             [
                 "/warehouse/item-stock/fg",
-                { searchParams: { page: 1, take: 10, sortBy: "sku", sortOrder: "asc", period_month: "2026-11", search: "gor" } },
+                { searchParams: { page: 1, take: 10, sortBy: "sku", sortOrder: "asc", search: "gor" } },
             ],
         ]);
     });
@@ -80,6 +79,19 @@ describe("item stock service: Daftar and Ringkasan reads", () => {
         expect(result).toMatchObject({ period_month: "2026-11", period_month_to: "2026-12" });
     });
 
+    it("parses a Ringkasan row of the movement report (BR7)", async () => {
+        const row = { item_id: "i1", sku: "GOR-30", name: "Gor", opening_qty: 10, in_qty: 5, out_qty: 3, closing_qty: 12, available_qty: 9 };
+        apiFetchMock.mockResolvedValueOnce({ ...summaryBody, items: [row], total: 1 } as never);
+        const result = await stockService.summary("fg", { ...query, period_month: "2026-11", period_month_to: "2026-12" });
+        expect(result.items).toStrictEqual([row]);
+    });
+
+    it("refuses a Ringkasan row of the old month shape", async () => {
+        const oldRow = { item_id: "i1", sku: "GOR-30", name: "Gor", months: [] };
+        apiFetchMock.mockResolvedValueOnce({ ...summaryBody, items: [oldRow], total: 1 } as never);
+        await expect(stockService.summary("fg", { ...query, period_month: "2026-11", period_month_to: "2026-12" })).rejects.toThrow();
+    });
+
     it("GETs the Warehouse lookup of one type without parameters", async () => {
         apiFetchMock.mockResolvedValueOnce({ locations: [] } as never);
         await stockService.locations("fg");
@@ -87,9 +99,11 @@ describe("item stock service: Daftar and Ringkasan reads", () => {
     });
 
     it("parses the list response with the shared schema", async () => {
-        apiFetchMock.mockResolvedValueOnce({ ...listBody, items: [{ item_id: "i1", sku: "GOR-30", name: "Gor", balances: [], good_qty: 0, hold_qty: 0, reject_qty: 0, total_qty: 0, last_balance: null }] } as never);
+        apiFetchMock.mockResolvedValueOnce({ ...listBody, items: [{ item_id: "i1", sku: "GOR-30", name: "Gor", balances: [], good_qty: 0, hold_qty: 0, reject_qty: 0, total_qty: 0 }] } as never);
         const result = await stockService.list("fg", query);
         expect(result.items[0]?.sku).toBe("GOR-30");
+        expect(result).not.toHaveProperty("period_month");
+        expect(result.items[0]).not.toHaveProperty("last_balance");
     });
 });
 
@@ -141,7 +155,7 @@ describe("item stock service: adjust (write)", () => {
 });
 
 describe("item stock service: reports (export-csv, print-report)", () => {
-    const reportBody = { query: { period_month: "2026-11", sortBy: "sku" as const, sortOrder: "asc" as const } };
+    const reportBody = { query: { sortBy: "sku" as const, sortOrder: "asc" as const } };
     const csvBlob = new Blob(["SKU\r\n"], { type: "text/csv" });
 
     it("POSTs the Daftar CSV request and returns the blob", async () => {
@@ -163,7 +177,7 @@ describe("item stock service: reports (export-csv, print-report)", () => {
     });
 
     it("POSTs the Ringkasan CSV and print to the summary paths", async () => {
-        const summaryBodyReq = { query: { period_month: "2026-11", period_month_to: "2026-12" } };
+        const summaryBodyReq = { query: { period_month: "2026-10", period_month_to: "2026-11" } };
         apiFetchBlobMock.mockResolvedValueOnce(csvBlob);
         const csv = await stockService.summaryReportCsv("fg", summaryBodyReq);
         apiFetchMock.mockResolvedValueOnce(tableReport as never);
@@ -176,6 +190,14 @@ describe("item stock service: reports (export-csv, print-report)", () => {
         ]);
         expect(csv).toBe(csvBlob);
         expect(printed.title).toBe("Stok FG Item");
+    });
+
+    it("rejects a Daftar report body with a period_month: the Daftar has no month (BR5)", async () => {
+        const withMonth = { query: { period_month: "2026-11" } };
+        await expect(stockService.reportCsv("fg", withMonth as never)).rejects.toThrow();
+        await expect(stockService.report("fg", withMonth as never)).rejects.toThrow();
+        expect(apiFetchBlobMock.mock.calls).toStrictEqual([]);
+        expect(apiFetchMock.mock.calls).toStrictEqual([]);
     });
 
     it("rejects an invalid report body with no request sent", async () => {

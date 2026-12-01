@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { SortableHeader } from "@/components/ui/table/sortable";
@@ -7,11 +8,29 @@ import type {
     ResponseItemStockSummaryItemDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockType } from "../stock.service";
-import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 import type { ItemStockSearch } from "../stock-state";
 
 type Sort = Pick<ItemStockSearch, "sortBy" | "sortOrder">;
 type LocationRef = { slug: string; name: string };
+
+const SKU_LINK_CLASS = "font-mono text-xs font-bold text-primary hover:underline";
+
+/**
+ * The SKU cell: the bold identifier as the typed link to the Kartu Stok route of its type (DS-G02, list-and-table → Row
+ * actions and navigation). The item id is the path param: a SKU is not safe in a path. `locationSlug` chooses the Warehouse.
+ */
+export function ItemStockSkuLink({ type, itemId, sku, locationSlug }: { type: ItemStockType; itemId: string; sku: string; locationSlug?: string }) {
+    const search = locationSlug ? { location_slug: locationSlug } : undefined;
+    return type === "fg" ? (
+        <Link to="/warehouse/item-stock/fg/$itemId/kartu-stok" params={{ itemId }} search={search} className={SKU_LINK_CLASS}>
+            {sku}
+        </Link>
+    ) : (
+        <Link to="/warehouse/item-stock/rm/$itemId/kartu-stok" params={{ itemId }} search={search} className={SKU_LINK_CLASS}>
+            {sku}
+        </Link>
+    );
+}
 
 /** FG quantities are whole numbers; RM quantities keep two decimals (FD08). */
 export function stockQtyText(value: number, type: ItemStockType): string {
@@ -51,8 +70,10 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
         {
             id: "sku",
             meta: { label: "SKU" },
+            // The identifier stays visible: the user cannot hide it (DS-G02).
+            enableHiding: false,
             header: sortableHeader("SKU", "sku", sort, onSort),
-            cell: ({ row }) => <span className="font-mono text-xs font-bold text-foreground">{row.original.sku}</span>,
+            cell: ({ row }) => <ItemStockSkuLink type={type} itemId={row.original.item_id} sku={row.original.sku} />,
         },
         {
             id: "name",
@@ -90,22 +111,7 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
             id: "total_qty",
             meta: { label: "Total", getCellClassName: () => "text-right tabular-nums" },
             header: sortableHeader("Total", "total_qty", sort, onSort),
-            cell: ({ row }) => {
-                const last = row.original.last_balance;
-                return (
-                    <div className="flex flex-col items-end gap-0.5">
-                        <span data-testid="total-qty" className="font-semibold tabular-nums">{fmt(row.original.total_qty)}</span>
-                        {last && (
-                            <span className="text-xs text-muted-foreground">
-                                <span>Belum SO bulan ini</span>
-                                {" · "}
-                                <span>Saldo terakhir {formatPeriodMonthLabel(last.period_month)}: </span>
-                                <span className="tabular-nums">{fmt(last.total_qty)}</span>
-                            </span>
-                        )}
-                    </div>
-                );
-            },
+            cell: ({ row }) => <span data-testid="total-qty" className="font-semibold tabular-nums">{fmt(row.original.total_qty)}</span>,
         },
     );
     if (props.onAdjust) {
@@ -126,22 +132,20 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
 
 interface RingkasanColumnsProps {
     type: ItemStockType;
-    months: readonly string[];
     sort: Sort;
     onSort: (key: string) => void;
 }
 
-/** One value of a month cell: the label and its number, side by side. */
-function MonthMetric({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="flex items-center justify-end gap-2 whitespace-nowrap text-xs">
-            <span className="text-muted-foreground">{label}</span>
-            <span className="font-semibold tabular-nums text-foreground">{value}</span>
-        </div>
-    );
-}
+/** The number columns of Ringkasan. The ids are the keys of the summary report, so the table order is the report order. */
+const RINGKASAN_QTY_COLUMNS = [
+    { id: "opening", label: "Saldo Awal", read: (row: ResponseItemStockSummaryItemDTO) => row.opening_qty },
+    { id: "in", label: "Masuk", read: (row: ResponseItemStockSummaryItemDTO) => row.in_qty },
+    { id: "out", label: "Keluar", read: (row: ResponseItemStockSummaryItemDTO) => row.out_qty },
+    { id: "closing", label: "Saldo Akhir", read: (row: ResponseItemStockSummaryItemDTO) => row.closing_qty },
+    { id: "available", label: "Tersedia", read: (row: ResponseItemStockSummaryItemDTO) => row.available_qty },
+] as const;
 
-/** Ringkasan: SKU, Nama, and per month Fisik, Tersedia, Good, Reject (Hold when held). */
+/** Ringkasan: SKU, Nama, Saldo Awal, Masuk, Keluar, Saldo Akhir, and Tersedia of the month range (BR7). */
 export function getStockRingkasanColumns(props: RingkasanColumnsProps): ColumnDef<ResponseItemStockSummaryItemDTO>[] {
     const { type, sort, onSort } = props;
     const fmt = (value: number) => stockQtyText(value, type);
@@ -149,8 +153,10 @@ export function getStockRingkasanColumns(props: RingkasanColumnsProps): ColumnDe
         {
             id: "sku",
             meta: { label: "SKU" },
+            // The identifier stays visible: the user cannot hide it (DS-G02).
+            enableHiding: false,
             header: sortableHeader("SKU", "sku", sort, onSort),
-            cell: ({ row }) => <span className="font-mono text-xs font-bold text-foreground">{row.original.sku}</span>,
+            cell: ({ row }) => <ItemStockSkuLink type={type} itemId={row.original.item_id} sku={row.original.sku} />,
         },
         {
             id: "name",
@@ -159,24 +165,17 @@ export function getStockRingkasanColumns(props: RingkasanColumnsProps): ColumnDe
             cell: ({ row }) => <span className="text-sm text-foreground">{row.original.name}</span>,
         },
     ];
-    for (const period of props.months) {
+    for (const column of RINGKASAN_QTY_COLUMNS) {
         columns.push({
-            id: `month-${period}`,
-            meta: { label: formatPeriodMonthLabel(period) },
-            header: rightAlignedHeader(formatPeriodMonthLabel(period)),
-            cell: ({ row }) => {
-                const month = row.original.months.find((entry) => entry.period_month === period);
-                if (!month) return <span className="text-xs text-muted-foreground">0</span>;
-                return (
-                    <div className="flex flex-col items-end gap-0.5">
-                        <MonthMetric label="Fisik" value={fmt(month.total_qty)} />
-                        <MonthMetric label="Tersedia" value={fmt(month.available_qty)} />
-                        <MonthMetric label="Good" value={fmt(month.good_qty)} />
-                        {month.hold_qty > 0 && <MonthMetric label="Hold" value={fmt(month.hold_qty)} />}
-                        <MonthMetric label="Reject" value={fmt(month.reject_qty)} />
-                    </div>
-                );
-            },
+            id: column.id,
+            meta: { label: column.label, getCellClassName: () => "text-right tabular-nums" },
+            header: rightAlignedHeader(column.label),
+            // Saldo Akhir is the key number of the row (list-and-table → Columns, "emphasize only the key number").
+            cell: ({ row }) => (
+                <span data-testid={`ringkasan-${column.id}`} className={column.id === "closing" ? "font-semibold tabular-nums" : "tabular-nums"}>
+                    {fmt(column.read(row.original))}
+                </span>
+            ),
         });
     }
     return columns;

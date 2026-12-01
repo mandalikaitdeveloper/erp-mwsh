@@ -59,12 +59,12 @@ export type ItemStockAdjustCommand =
     | WithoutIdempotencyKey<RequestAdjustItemStockFgDTO>
     | WithoutIdempotencyKey<RequestAdjustItemStockRmDTO>;
 
-// Sends exactly the wire fields. There is no stock_condition: the server posts GOOD (BR2).
+// Sends exactly the wire fields. There is no stock_condition (the server posts GOOD, BR2) and no month
+// (the movement time is the posting time on the server, BR4).
 export function toItemStockAdjustCommand(values: ItemStockAdjustFormValues): ItemStockAdjustCommand {
     return {
         item_id: values.item_id,
         location_slug: values.location_slug,
-        period_month: values.period_month,
         mode: values.mode,
         qty: parseQtyText(values.qty),
         reason: values.reason,

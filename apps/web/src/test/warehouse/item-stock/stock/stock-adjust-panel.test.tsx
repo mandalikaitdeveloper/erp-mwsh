@@ -11,7 +11,6 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { StockAdjustPanel, type StockAdjustPanelProps } from "@/features/warehouse/item-stock/stock/components/stock-adjust-panel";
 import type { ItemStockAdjustCommand } from "@/features/warehouse/item-stock/stock/stock.schema";
 import type { ItemStockAdjustTarget } from "@/features/warehouse/item-stock/stock/use.stock";
-import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 import { ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/item-stock/stock/stock.queries";
 import { currentUserAtom } from "@/features/auth/auth.store";
 
@@ -65,14 +64,9 @@ Element.prototype.scrollIntoView = vi.fn();
 
 const SBY = { slug: "gfg-sby", name: "Gudang Surabaya" };
 const PRD = { slug: "grm-prd", name: "Gudang Produksi RM" };
-const PAST_MONTH_WARNING = "Bulan ini sudah lewat. Adjust mengubah saldo bulan itu dan semua bulan sesudahnya.";
 const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
 const UNCERTAIN_CLOSE_TITLE = "Tutup tanpa memastikan status?";
 const DISCARD_TITLE = "Buang perubahan?";
-
-// Fake clock: Asia/Jakarta is December 2026, so the month list runs from 2026-06 to 2026-12.
-const CURRENT_MONTH = "2026-12";
-const MONTH_LIST = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
 
 // The item id is a UUID on the wire (the shared request schema), so each fixture item has a fixed UUID.
 const ID_GOR_30 = "00000000-0000-4000-8000-000000000001";
@@ -80,7 +74,7 @@ const ID_FO_AAA = "00000000-0000-4000-8000-000000000002";
 const ID_GB_2 = "00000000-0000-4000-8000-000000000003";
 
 function itemRow(item_id: string, sku: string, name: string): ResponseItemStockItemDTO {
-    return { item_id, sku, name, balances: [], good_qty: 0, hold_qty: 0, reject_qty: 0, total_qty: 0, last_balance: null };
+    return { item_id, sku, name, balances: [], good_qty: 0, hold_qty: 0, reject_qty: 0, total_qty: 0 };
 }
 
 const FG = itemRow(ID_GOR_30, "GOR-30", "GORGEOUS 30ML");
@@ -216,13 +210,13 @@ describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () 
         expect(bodyOf(0)).toEqual({
             item_id: ID_GOR_30,
             location_slug: "gfg-sby",
-            period_month: CURRENT_MONTH,
             mode: "IN",
             qty: 2,
             reason: "Adjust",
             idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
         });
         expect(bodyOf(0)).not.toHaveProperty("stock_condition");
+        expect(bodyOf(0)).not.toHaveProperty("period_month");
     });
 
     it("AC3: saves an RM quantity of 2,50 as 2.5", async () => {
@@ -256,7 +250,7 @@ describe("stock adjust panel: the quantity and the request (AC2, AC3, AC4)", () 
 });
 
 describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", () => {
-    it("AC5: OUT 6 in 2026-11 shows STOCK_INSUFFICIENT with the numbers of the response at the Qty field", async () => {
+    it("AC5: OUT 6 against 4 shows STOCK_INSUFFICIENT with the numbers of the response at the Qty field", async () => {
         hooks.adjust.mockRejectedValueOnce(new ApiClientError(
             400,
             "Saldo GOOD di gudang ini 4. Jumlah 6 melebihi saldo itu.",
@@ -264,7 +258,6 @@ describe("stock adjust panel: the server refusal on the Qty field (AC5, AC6)", (
         ));
         renderPanel(FG, "fg");
         choose("location_slug", SBY.name);
-        choose("period_month", formatPeriodMonthLabel("2026-11"));
         fireEvent.click(trigger("mode"));
         fireEvent.click(screen.getByRole("option", { name: "OUT" }));
         fill("6");
@@ -310,20 +303,17 @@ describe("stock adjust panel: the write key (FS01)", () => {
     });
 });
 
-describe("stock adjust panel: the month, the Warehouses and the close (AC16, AC27)", () => {
-    it("AC16: lists the current month and the 6 before it, and no older month", () => {
+describe("stock adjust panel: no month, the Warehouses and the close (AC4, AC16, AC27)", () => {
+    it("AC4: has the fields Item, Lokasi, Mode, Qty, and Alasan only, with no Bulan field and no past-month warning", () => {
         renderPanel(FG, "fg");
-        fireEvent.click(trigger("period_month"));
-        const options = screen.getAllByRole("option").map((option) => option.textContent);
-        expect(options).toEqual(MONTH_LIST.map(formatPeriodMonthLabel));
-    });
-
-    it("AC16: a past month shows the warning in the warning variant", () => {
-        renderPanel(FG, "fg");
-        expect(screen.queryByText(PAST_MONTH_WARNING)).toBeNull();
-        choose("period_month", formatPeriodMonthLabel("2026-11"));
-        const warning = screen.getByText(PAST_MONTH_WARNING).closest("[role='status']") as HTMLElement;
-        expect(warning.className).toContain("bg-warning/10");
+        expect(document.getElementById("period_month")).toBeNull();
+        expect(screen.queryByText(/^Bulan/)).toBeNull();
+        expect(screen.queryByText(/Bulan ini sudah lewat/)).toBeNull();
+        expect(screen.getByText("GOR-30 — GORGEOUS 30ML")).toBeTruthy();
+        expect(document.getElementById("location_slug")).not.toBeNull();
+        expect(document.getElementById("mode")).not.toBeNull();
+        expect(screen.getByLabelText(/^Qty/)).toBeTruthy();
+        expect(screen.getByLabelText(/^Alasan/)).toBeTruthy();
     });
 
     it("AC16: offers only the Warehouses that the read returns (no QC, no Dalam Perjalanan)", () => {

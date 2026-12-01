@@ -859,7 +859,7 @@ describe("Draft Logs stays reachable (D)", () => {
 describe("Gudang › Stock Opname menu placement", () => {
     it("places Stock Opname as the third child of Gudang with its own icon, url, perm, and keywords", () => {
         const gudang = groupNamed(SIDEBAR_GROUPS, "Data master")?.items.find((item) => item.title === "Gudang");
-        expect(gudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang", "Transfer Stok", "Stock Opname", "Stok FG Item", "Stok RM Item"]);
+        expect(gudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang", "Transfer Stok", "Stock Opname", "Stok Finish Goods", "Stok Raw Material"]);
 
         const [daftar, transfer, opname] = gudang?.items ?? [];
         expect(opname).toEqual(expect.objectContaining({
@@ -885,19 +885,19 @@ describe("Gudang › Stock Opname menu placement", () => {
 });
 
 describe("Gudang › Stok Item menu entries (N16, BR33, FS01)", () => {
-    it("adds Stok FG Item and Stok RM Item with their own url and read key", () => {
+    it("adds Stok Finish Goods and Stok Raw Material with their own url and read key", () => {
         const gudang = groupNamed(SIDEBAR_GROUPS, "Data master")?.items.find((item) => item.title === "Gudang");
-        const fg = gudang?.items?.find((item) => item.title === "Stok FG Item");
-        const rm = gudang?.items?.find((item) => item.title === "Stok RM Item");
+        const fg = gudang?.items?.find((item) => item.title === "Stok Finish Goods");
+        const rm = gudang?.items?.find((item) => item.title === "Stok Raw Material");
         expect(fg).toEqual(expect.objectContaining({ url: "/warehouse/item-stock/fg", perm: PERMISSIONS.warehouse.itemStockFgRead }));
         expect(rm).toEqual(expect.objectContaining({ url: "/warehouse/item-stock/rm", perm: PERMISSIONS.warehouse.itemStockRmRead }));
     });
 
     it("shows each Stok Item entry only to a holder of its own read key", () => {
         const fgOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.itemStockFgRead]));
-        expect(groupNamed(fgOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok FG Item"]);
+        expect(groupNamed(fgOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok Finish Goods"]);
 
         const rmOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.itemStockRmRead]));
-        expect(groupNamed(rmOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok RM Item"]);
+        expect(groupNamed(rmOnly, "Data master")?.items.find((item) => item.title === "Gudang")?.items?.map((item) => item.title)).toEqual(["Stok Raw Material"]);
     });
 });

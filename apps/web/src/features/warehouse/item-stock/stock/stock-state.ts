@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { currentPeriodMonth, periodMonthDiff } from "@erp/shared/lib/period-month";
+import { PeriodMonthSchema, currentPeriodMonth, periodMonthDiff } from "@erp/shared/lib/period-month";
 import {
     ITEM_STOCK_SUMMARY_MAX_MONTHS,
     ITEM_STOCK_SUMMARY_SORT_KEYS,
@@ -17,18 +17,33 @@ export type ItemStockTab = (typeof ITEM_STOCK_TABS)[number];
 
 // The URL of the screen: the list query of Daftar, the range of Ringkasan, and the tab (FD04).
 // The tab is a UI key, so it extends the shared query. An unknown tab falls back to Daftar.
+// The Daftar has no month (BR5): the two months are the Ringkasan range only. They stay unset in a URL that has no
+// range, so a Daftar URL stays clean. The default (the current month) comes from `monthRangeOf` at query time.
 export const ItemStockRouteSearchSchema = QueryItemStockSchema.extend({
     tab: z.enum(ITEM_STOCK_TABS).catch("daftar"),
-    period_month_to: QueryItemStockSummarySchema.shape.period_month_to,
-}).superRefine(checkRingkasanRange);
+    period_month: PeriodMonthSchema.optional(),
+    period_month_to: PeriodMonthSchema.optional(),
+}).superRefine(checkMonthRangeSearch);
 export type ItemStockSearch = z.infer<typeof ItemStockRouteSearchSchema>;
 
-// The range rule is the one of the shared Ringkasan query. Its issue on period_month_to drops only that field (FD04).
-function checkRingkasanRange(query: { period_month?: string | undefined; period_month_to?: string | undefined }, ctx: z.RefinementCtx): void {
-    const range = QueryItemStockSummarySchema.safeParse({ period_month: query.period_month, period_month_to: query.period_month_to });
+type MonthRangeSearch = { period_month?: string | undefined; period_month_to?: string | undefined };
+
+/**
+ * The range rule of a URL. It is the rule of the shared Ringkasan query (the Kartu Stok query has the same rule).
+ * An issue lands only on a month that the URL holds, so an invalid month drops alone and the other keys stay (FD04).
+ * A URL with one month checks that month alone: the missing end or start comes from `monthRangeOf` at query time.
+ */
+export function checkMonthRangeSearch(query: MonthRangeSearch, ctx: z.RefinementCtx): void {
+    const range = QueryItemStockSummarySchema.safeParse({
+        period_month: query.period_month ?? query.period_month_to,
+        period_month_to: query.period_month_to ?? query.period_month,
+    });
     if (range.success) return;
     for (const issue of range.error.issues) {
-        if (issue.path[0] === "period_month_to") ctx.addIssue({ code: "custom", path: ["period_month_to"], message: issue.message });
+        const key = issue.path[0];
+        if ((key === "period_month" || key === "period_month_to") && query[key] !== undefined) {
+            ctx.addIssue({ code: "custom", path: [key], message: issue.message });
+        }
     }
 }
 
@@ -44,8 +59,9 @@ export function validateItemStockSearch(raw: Record<string, unknown>): ItemStock
     return { ...UNSET_ITEM_STOCK_KEYS, ...parseSearchFieldByField(ItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
 
+/** The page title of the item stock screen and the text of its menu entry and of the Kartu Stok back link (BR20). */
 export function stockTitleOf(type: ItemStockType): string {
-    return type === "fg" ? "Stok FG Item" : "Stok RM Item";
+    return type === "fg" ? "Stok Finish Goods" : "Stok Raw Material";
 }
 
 /** The object name of a saved adjust in the messages (DS-W03): "Stok FG item diadjust", "Stok FG item tersimpan." */
@@ -63,7 +79,7 @@ export function itemStockWriteKeyOf(type: ItemStockType): PermissionKey {
     return type === "fg" ? PERMISSIONS.warehouse.itemStockFgWrite : PERMISSIONS.warehouse.itemStockRmWrite;
 }
 
-function withoutUndefined<T extends object>(value: T): T {
+export function withoutUndefined<T extends object>(value: T): T {
     // Object.fromEntries keeps the value types of the entries; the filter only drops the undefined ones.
     return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T;
 }
@@ -98,7 +114,6 @@ export function sortPatchOf<K extends ItemStockSearch["sortBy"]>(
 export function toDaftarQuery(search: ItemStockSearch): QueryItemStockDTO {
     return withoutUndefined({
         search: search.search,
-        period_month: search.period_month,
         location_slug: search.location_slug,
         stock_condition: search.stock_condition,
         page: search.page,
@@ -123,14 +138,18 @@ function rangeEndOf(from: string, to: string | undefined): string {
     return months < 1 || months > ITEM_STOCK_SUMMARY_MAX_MONTHS ? from : to;
 }
 
+/** The whole month range of a URL: the start defaults to the current month, a missing or invalid end falls back to the start. */
+export function monthRangeOf(search: MonthRangeSearch): { period_month: string; period_month_to: string } {
+    const period_month = search.period_month ?? currentPeriodMonth();
+    return { period_month, period_month_to: rangeEndOf(period_month, search.period_month_to) };
+}
+
 /** The query of Ringkasan. Its sort has SKU and name only, so another sort key falls back to SKU. */
 export function toRingkasanQuery(search: ItemStockSearch): QueryItemStockSummaryDTO {
-    const period_month = search.period_month ?? currentPeriodMonth();
     const sortBy: (typeof ITEM_STOCK_SUMMARY_SORT_KEYS)[number] = search.sortBy === "name" ? "name" : "sku";
     return withoutUndefined({
         search: search.search,
-        period_month,
-        period_month_to: rangeEndOf(period_month, search.period_month_to),
+        ...monthRangeOf(search),
         page: search.page,
         take: search.take,
         sortBy,
