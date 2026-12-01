@@ -26,7 +26,6 @@ export type StockLine = {
     itemId: string;
     itemType: ItemType;
     condition?: StockCondition;
-    period: Date;
     delta: number | string;
 };
 
@@ -49,14 +48,14 @@ export async function newItem(type: ItemType, sku: string, name: string): Promis
     return dto.id;
 }
 
-// One posting per Warehouse: the ledger locks one Warehouse per transaction (flow.md → Lock order).
+// One posting per Warehouse: the ledger locks one Warehouse per transaction (flow.md → Lock order). Each line adds its
+// delta to the one live row of its key (item-stock-live README BR1); a line has no month.
 export async function postStock(warehouseId: string, lines: StockLine[]): Promise<void> {
     const entries: ItemStockEntry[] = lines.map((line) => ({
         item_id: line.itemId,
         item_type: line.itemType,
         warehouse_id: warehouseId,
         stock_condition: line.condition ?? "GOOD",
-        period_month: line.period,
         delta: line.delta,
     }));
     await prisma.$transaction(async (tx) => {
