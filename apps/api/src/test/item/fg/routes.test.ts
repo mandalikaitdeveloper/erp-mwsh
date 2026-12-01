@@ -6,6 +6,8 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { holdLock } from "../../fixtures/race.js";
+import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 
 const PREFIX = "IFR-";
 const URL = "/api/app/item/fg";
@@ -42,6 +44,9 @@ const fgUpdate = (overrides: Record<string, unknown> = {}) => {
 };
 
 async function cleanup(): Promise<void> {
+    // Lines and recipes go before their items (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({ where: { recipe: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: UNIT } });
@@ -141,6 +146,66 @@ describe("FG item routes: 401 and 403", () => {
         const row = await prisma.item.findUniqueOrThrow({ where: { id: fg.id } });
         expect(row.sku).toBe(`${PREFIX}GOR-30`);
         expect(row.version).toBe(1);
+    });
+});
+
+describe("FG item routes: Trash with the recipe delete (BR36, AB18)", () => {
+    let trashOnly = "";
+    let trashAndRead = "";
+    beforeAll(async () => {
+        trashOnly = await mint(["item:fg:delete"], "item-fg-trasher@test.local");
+        trashAndRead = await mint(["item:fg:delete", "production:recipe:read"], "item-fg-trasher@test.local");
+    });
+
+    test("answers 401 for the Trash with the recipe delete without a token, and the item stays live", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+
+        const response = await app.request(`${URL}/${fg.id}?delete_recipe=true&version=${fg.version}`, { method: "DELETE" });
+
+        expect(response.status).toBe(401);
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
+    });
+
+    test("AC79 answers 403 for the recipe delete without production:recipe:write, and the item and its recipe stay", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-30`);
+        const component = await seedRm(`${PREFIX}FO-AAA`);
+        await seedRecipe(fg.id, [lineOf(component.id, 2)]);
+        await prisma.item.update({ where: { id: fg.id }, data: { version: 3 } });
+
+        const response = await app.request(`${URL}/${fg.id}?delete_recipe=true&version=3`, {
+            method: "DELETE",
+            headers: auth(trashAndRead),
+        });
+
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ code: "FORBIDDEN" });
+        expect(await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).toMatchObject({ deleted_at: null, version: 3 });
+        expect(await prisma.productionRecipeLine.count({ where: { recipe_item_id: fg.id } })).toBe(1);
+    });
+
+    test("AB18 answers 403 before the transaction: a held item lock does not delay the refusal", async () => {
+        const fg = await seedFg(`${PREFIX}GOR-31`);
+        const component = await seedRm(`${PREFIX}FO-BBB`);
+        await seedRecipe(fg.id, [lineOf(component.id, 2)]);
+        const hold = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${fg.id} FOR UPDATE`;
+        });
+        try {
+            const refused = (async () => {
+                const response = await app.request(`${URL}/${fg.id}?delete_recipe=true&version=${fg.version}`, {
+                    method: "DELETE",
+                    headers: auth(trashOnly),
+                });
+                return response.status;
+            })();
+            const outcome = await Promise.race([refused, Bun.sleep(3000).then(() => "waiting for the item lock")]);
+
+            expect(outcome).toBe(403);
+        } finally {
+            await hold.release();
+        }
+        expect(await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).toMatchObject({ deleted_at: null, version: fg.version });
+        expect(await prisma.productionRecipeLine.count({ where: { recipe_item_id: fg.id } })).toBe(1);
     });
 });
 

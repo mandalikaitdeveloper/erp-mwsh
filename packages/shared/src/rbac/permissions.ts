@@ -120,6 +120,10 @@ const CATALOG = {
     read:  { key: "forecast:recipe:read",  description: "Lihat resep (BOM) FG→RM" },
     write: { key: "forecast:recipe:write", description: "Kelola resep (BOM) FG→RM" },
   },
+  production: {
+    recipeRead: { key: "production:recipe:read", description: "Lihat resep (BOM) produksi dan detail bahan" },
+    recipeWrite: { key: "production:recipe:write", description: "Kelola resep (BOM) produksi: simpan, hapus, dan import" },
+  },
   prodev: {
     read: { key: "prodev:read", description: "Lihat Proyeksi New Launching, forecast, dan rekomendasi RM Prodev" },
     manage: { key: "prodev:manage", description: "Kelola Proyeksi New Launching: grup, BOM, forecast, dan Work Order draft" },

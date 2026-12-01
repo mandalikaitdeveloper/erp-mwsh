@@ -5,6 +5,8 @@ import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { createItem } from "../../modules/application/item/shared/item.shared.js";
 import { cleanItemTrash, cleanItemTrashIn, restoreItem } from "../../modules/application/item/shared/item-trash.shared.js";
+import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
+import { lineOf, seedRecipe } from "../production/recipe/recipe.fixture.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // T9: Trash, restore, and Clean Trash of FG and RM items (BR2, BR9, BR14, BR17, AC5, AC10).
@@ -88,6 +90,11 @@ async function holdTransaction(work: (tx: Parameters<Parameters<typeof prisma.$t
 }
 
 async function cleanup(): Promise<void> {
+    // Lines go before the recipes and the recipes before the items (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({
+        where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
+    });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.itemIssuance.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: CHANNEL } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
@@ -343,6 +350,72 @@ describe("Clean Trash against restore, held-lock race (D14, review r1 F2)", () =
         expect((await restore).id).toBe(item.id);
         expect((await trashRow(item.id)).deleted_at).toBeNull();
         expect(await prisma.itemIssuance.count({ where: { item_id: item.id } })).toBe(1);
+    });
+});
+
+// F2 (BR26, D14): a recipe save that commits while Clean Trash waits for the lock is seen. The component is
+// skipped and counted; Clean Trash does not fail with a 409 from the FK.
+describe("Clean Trash against a recipe save, held-lock race (BR26, AB10)", () => {
+    test("the save holds the component and adds a line; Clean Trash waits, skips the component, deletes the other", async () => {
+        const component = await seed("RM", `${PREFIX}RACE-K1`);
+        const plain = await seed("RM", `${PREFIX}RACE-K2`);
+        const gift = await seed("FG", `${PREFIX}RACE-GS`);
+        await seedRecipe(gift.id, []);
+        for (const item of [component, plain]) await prisma.item.update({ where: { id: item.id }, data: { deleted_at: new Date() } });
+        // The recipe save: it holds the component row, adds the line, and commits after Clean Trash waits.
+        const save = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${component.id} FOR UPDATE`;
+            await tx.productionRecipeLine.create({ data: { recipe_item_id: gift.id, component_item_id: component.id, quantity: 1 } });
+        });
+        try {
+            const clean = cleanItemTrash("RM");
+            await waitForLockWaiters(1);
+            await save.release();
+
+            expect(await clean).toMatchObject({ count: 1, skipped: 1, skus: [`${PREFIX}RACE-K2`] });
+        } finally {
+            await save.release();
+        }
+        expect((await trashRow(component.id)).deleted_at).not.toBeNull();
+        expect(await prisma.productionRecipeLine.count({ where: { component_item_id: component.id } })).toBe(1);
+    });
+});
+
+// BR26, AC42: Clean Trash skips an item with a recipe or a use as component, and counts it in `skipped`.
+describe("Clean Trash skips the items of a recipe (BR26, AC42)", () => {
+    const trashed = (id: string) => call("RM", "DELETE", `/${id}`, tokens.rmDelete!);
+
+    test("AC42 deletes OLD-02, keeps the RM component FO-AAA, and reports 1 skipped", async () => {
+        const component = await seed("RM", `${PREFIX}FO-AAA`);
+        const plain = await seed("RM", `${PREFIX}OLD-02`);
+        const gift = await seed("FG", `${PREFIX}GS15-C`);
+        await seedRecipe(gift.id, [lineOf(component.id, 1)]);
+        await trashed(component.id);
+        await trashed(plain.id);
+
+        const response = await call("RM", "DELETE", "/trash", tokens.rmDelete!);
+
+        expect(response.status).toBe(200);
+        expect(ResponseCleanTrashItemSchema.parse(((await response.json()) as { data: unknown }).data)).toEqual({ count: 1, skipped: 1 });
+        expect(await prisma.item.count({ where: { id: plain.id } })).toBe(0);
+        expect((await trashRow(component.id)).deleted_at).not.toBeNull();
+        expect(await prisma.productionRecipeLine.count({ where: { component_item_id: component.id } })).toBe(1);
+    });
+
+    test("AC42 Clean Trash of FG keeps an FG item with a recipe in Trash and deletes the plain FG", async () => {
+        const withRecipe = await seed("FG", `${PREFIX}GOR-30`);
+        const plain = await seed("FG", `${PREFIX}OLD-01`);
+        const component = await seed("RM", `${PREFIX}FO-BBB`);
+        await seedRecipe(withRecipe.id, [lineOf(component.id, 1)]);
+        await call("FG", "DELETE", `/${withRecipe.id}`, tokens.fgDelete!);
+        await call("FG", "DELETE", `/${plain.id}`, tokens.fgDelete!);
+
+        const response = await call("FG", "DELETE", "/trash", tokens.fgDelete!);
+
+        expect(((await response.json()) as { data: unknown }).data).toEqual({ count: 1, skipped: 1 });
+        expect(await prisma.item.count({ where: { id: plain.id } })).toBe(0);
+        expect((await trashRow(withRecipe.id)).deleted_at).not.toBeNull();
+        expect(await prisma.productionRecipe.count({ where: { item_id: withRecipe.id } })).toBe(1);
     });
 });
 

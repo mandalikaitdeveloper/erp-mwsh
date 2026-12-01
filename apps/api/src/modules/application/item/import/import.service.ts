@@ -3,6 +3,7 @@ import { ParseCSV } from "../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../lib/errors.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ItemTypeValue } from "../shared/item.shared.js";
+import { usedComponentIds } from "../shared/item-recipe-usage.shared.js";
 import type { SupplierReadAccess } from "../shared/item-supplier.shared.js";
 import { classifyImportRow, type ExistingImportItem } from "./import-classify.shared.js";
 import { purchaseRowError, type PurchaseItem } from "./import-purchase.shared.js";
@@ -175,6 +176,7 @@ export const preview = async (
     const found = skus.length === 0 ? [] : await prisma.item.findMany({
         where: { sku: { in: skus } },
         select: {
+            id: true,
             sku: true,
             type: true,
             deleted_at: true,
@@ -182,7 +184,7 @@ export const preview = async (
             suppliers: { select: { supplier_id: true, supplier: { select: { is_fragrance: true } } } },
         },
     });
-    const existing = new Map<string, ExistingImportItem & PurchaseItem>(found.map((item) => [item.sku, item]));
+    const existing = new Map<string, ExistingImportItem & PurchaseItem & { id: string }>(found.map((item) => [item.sku, item]));
 
     // One query for the supplier codes of the file (N7). A code that matches no supplier is not in the map.
     const codes = [...new Set(parsed.flatMap((entry) => (entry.parsed.record?.purchase ? [entry.parsed.record.purchase.supplier_code] : [])))];
@@ -198,6 +200,12 @@ export const preview = async (
     for (const { row, sku } of parsed) {
         if (sku !== "") rowsOfSku.set(sku, [...(rowsOfSku.get(sku) ?? []), row]);
     }
+    // BR30: one query for the live recipes that use a stored FG component this file turns off (api.md → Import).
+    const turningOff = parsed.flatMap(({ parsed: result }) => {
+        const item = result.record ? existing.get(result.record.sku) : undefined;
+        return item !== undefined && type === "FG" && result.record?.plan_purchase === false && item.plan_purchase ? [item.id] : [];
+    });
+    const usedAsComponent = await usedComponentIds(prisma, turningOff);
     const rows: ItemImportCachedRow[] = parsed.map(({ row, sku, supplier_code: supplierCode, parsed: result }) => {
         if (!result.record) return { row, sku, supplier_code: supplierCode, result: "error", errors: result.errors, record: null };
         const sameSku = rowsOfSku.get(result.record.sku) ?? [];
@@ -214,6 +222,7 @@ export const preview = async (
             supplier: result.record.purchase ? supplierByCode.get(result.record.purchase.supplier_code) : undefined,
             item,
             access,
+            usedInRecipe: item !== undefined && usedAsComponent.has(item.id),
         });
         if (purchaseError !== null) return { row, sku, supplier_code: supplierCode, result: "error", errors: [purchaseError], record: null };
         return { row, sku, supplier_code: supplierCode, result: classified.result, errors: [], record: result.record };

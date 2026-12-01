@@ -72,6 +72,20 @@ The retention job moves rows in batches: in one transaction per batch, it locks 
 
 Cross-module calls: none. No other module reads or writes items in this slice (BR18). The permission grant (BR15) is a data migration on `roles.permissions`, as `prisma/migrations/20260804000000_backfill_stock_permission_keys`.
 
+## S3a-1 delta (production recipe)
+
+Designed by [production/recipe/flow.md](../production/recipe/flow.md) (BR26, BR30, BR36). Status: implemented on the branch, QA pending.
+
+| Transition | Change | Guard |
+|---|---|---|
+| live → Trash with the recipe (FG, `delete_recipe=true`) | One transaction: lock the FG item row `FOR UPDATE`, check it is live and that the sent `version` matches (else 409 `STALE_VERSION`), hard delete the recipe header (lines by `Cascade`), then the existing conditional write of `deleted_at` with one `version` + 1. One activity log row names both. The 403 check for `production:recipe:write` runs before the transaction. Without `delete_recipe`, the Trash is unchanged and the recipe stays. See [Trash with the recipe](../production/recipe/flow.md#trash-with-the-recipe-br36) |
+| Trash → deleted (permanent delete) | Under the Trash row lock, the reasons are read in this order: issuance, FG recipe (409 `ITEM_HAS_RECIPE`), use as a component (409 `ITEM_IN_RECIPE`). The Restrict foreign keys stay the last guard and answer a generic 409 `CONFLICT` |
+| Trash → deleted (Clean Trash) | Skips the rows with a recipe or a use as a component, as it skips issuance. The activity log names the count of each reason |
+| Trash → archive (retention) | The candidate query skips an item that has a recipe or is a component |
+| item edit, bulk set, item import (`plan_purchase` off) | A component of a live recipe is refused with 409 `COMPONENT_USED_IN_RECIPE` (BR30), under the item row lock |
+
+The item feature reads the recipe tables only through `src/lib/recipe-usage.ts` and SQL `EXISTS`. It never imports the recipe service.
+
 ## S1b delta (item issuance)
 
 Trash → deleted (Clean Trash) and Trash → archive (retention) skip items that have issuance; a permanent delete of such an item answers 409 `ITEM_HAS_ISSUANCE`. Implemented by the S1b plan; design in [issuance/flow.md](issuance/flow.md#item-delete-paths-br13).

@@ -59,14 +59,14 @@ describe("collapsed sidebar navigation", () => {
         state.permissions = [PERMISSIONS.forecastRecipe.read];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: /^Forecast FG$/ }));
-        expect(screen.getByRole("link", { name: "Resep (BOM)" }).getAttribute("href")).toBe(`/forecast/recipe?horizon=${horizon}`);
+        expect(screen.getByRole("link", { name: "Resep (BOM) (Lama)" }).getAttribute("href")).toBe(`/forecast/recipe?horizon=${horizon}`);
     });
     it("does not forward an invalid Forecast horizon", () => {
         state.location = { pathname: "/forecast/others", search: { horizon: 13 } };
         state.permissions = [PERMISSIONS.forecastRecipe.read];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: /^Forecast FG$/ }));
-        expect(screen.getByRole("link", { name: "Resep (BOM)" }).getAttribute("href")).toBe("/forecast/recipe");
+        expect(screen.getByRole("link", { name: "Resep (BOM) (Lama)" }).getAttribute("href")).toBe("/forecast/recipe");
     });
     it("opens nested navigation filtered by permission and closes after choosing a link", () => {
         const onNavigate = vi.fn();

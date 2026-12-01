@@ -51,6 +51,7 @@ Answer these with evidence (`path:line`) before you ask the user anything:
    For access, read `docs/modules/rbac/README.md`, `permission-levels.ts`, and
    `permission-dependencies.ts`, and the latest approval rule. Before an access question, propose registry keys with their RBAC levels (L243).
    A write that posts stock, money, or a document gets the S11 stored key, not a status guard (L245).
+   A write that bumps a version has no same-version replay; claim idempotency only with a stored key (L363).
 4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
    check the model of each call: models share key names. Also search the table name for raw SQL (L082).
    Before a design changes a shared function, list every caller of it: `codegraph callers <symbol>` (L104).

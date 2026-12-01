@@ -12,7 +12,7 @@ import { itemImportQueue } from "../../../modules/application/item/import/queue/
 import { processItemImportJob } from "../../../modules/application/item/import/queue/item-import.worker.js";
 import * as importService from "../../../modules/application/item/import/import.service.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
-import { escapeCell } from "../../../modules/application/item/shared/item-report.shared.js";
+import { escapeCell } from "../../../lib/table-report.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // T10: the purchase columns of the item export, the print, and the import round trip (README BR10–BR12;

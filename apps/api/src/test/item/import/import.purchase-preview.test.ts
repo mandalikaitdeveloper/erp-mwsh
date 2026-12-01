@@ -8,6 +8,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { readItemImportStatus } from "../../../modules/application/item/import/import-status.shared.js";
 import { itemImportQueue } from "../../../modules/application/item/import/queue/item-import.queue.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
+import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // S2B purchase columns of the item import preview (README BR3, BR5–BR8; api.md → Import cell rules).
@@ -125,6 +126,11 @@ const seedFg = (sku: string, plan: boolean, links: Link[] = []) =>
     );
 
 async function cleanup(): Promise<void> {
+    // Recipe lines and headers go before the items they point to (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({
+        where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
+    });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
@@ -351,5 +357,35 @@ describe("S2B purchase columns of the item import preview", () => {
 
         expect([first.status, repeat.status]).toEqual([202, 202]);
         expect((await readItemImportStatus(import_id, ACTOR))?.supplier_access).toEqual({ general: true, fragrance: false });
+    });
+});
+
+// BR30: the preview refuses a row that turns the setting off on a component of a live recipe (api.md → Import).
+const RECIPE_USED_MESSAGE = "Rencanakan Pembelian tidak bisa dimatikan selama item dipakai di resep";
+
+describe("AC59: a FG import row that turns off a live component is a row error in the preview", () => {
+    test("AC59 previews the row as an error and KEM-GIF keeps the setting", async () => {
+        const kem = await seedFg(`${PREFIX}KEM-GIF`, true);
+        const gift = await seedFg(`${PREFIX}GS15-B`, false);
+        await seedRecipe(gift.id, [lineOf(kem.id, 1)]);
+        const content = fileOf("FG", [{ ...base("FG", `${PREFIX}KEM-GIF`), "PLAN PURCHASE": "FALSE" }]);
+
+        const preview = await previewOf("FG", content, FG_WRITE);
+
+        expect(preview.rows.map((row) => [row.result, row.errors])).toEqual([["error", [RECIPE_USED_MESSAGE]]]);
+        expect(preview.invalid).toBe(1);
+        expect(await prisma.item.findUniqueOrThrow({ where: { id: kem.id } })).toMatchObject({ plan_purchase: true });
+    });
+
+    test("AC61 a recipe of a trashed FG item does not block the same row", async () => {
+        const kem = await seedFg(`${PREFIX}KEM-GIF`, true);
+        const gift = await seedFg(`${PREFIX}GS15-B`, false);
+        await seedRecipe(gift.id, [lineOf(kem.id, 1)]);
+        await prisma.item.update({ where: { id: gift.id }, data: { deleted_at: new Date() } });
+        const content = fileOf("FG", [{ ...base("FG", `${PREFIX}KEM-GIF`), "PLAN PURCHASE": "FALSE" }]);
+
+        const preview = await previewOf("FG", content, FG_WRITE);
+
+        expect(preview.rows.map((row) => [row.result, row.errors])).toEqual([["update", []]]);
     });
 });

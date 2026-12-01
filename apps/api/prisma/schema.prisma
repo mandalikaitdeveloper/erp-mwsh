@@ -3798,8 +3798,11 @@ model Item {
   unit     Unit            @relation(fields: [unit_id], references: [id], onDelete: Restrict)
   size     FinishGoodSize? @relation(fields: [size_id], references: [id], onDelete: Restrict)
 
-  issuances ItemIssuance[]
-  suppliers ItemSupplier[]
+  issuances            ItemIssuance[]
+  suppliers            ItemSupplier[]
+  recipes              ProductionRecipe[]
+  recipe_components    ProductionRecipeLine[]
+  recipe_import_groups ProductionRecipeImportGroup[]
 
   @@unique([id, type])
   @@index([type, deleted_at, status, updated_at])
@@ -3875,4 +3878,61 @@ model ItemSupplier {
   @@unique([item_id], where: raw("is_preferred = TRUE"), map: "item_suppliers_one_preferred_per_item")
   @@index([supplier_id])
   @@map("item_suppliers")
+}
+
+// Recipe (BOM) of one FG item (docs/modules/production/recipe/data.md). Hard delete by the user, no Trash.
+// CHECK production_recipes_fg_only_check is hand-written SQL in the migration (D13); schema.prisma cannot show it.
+// One recipe per item comes from the PK item_id. Item.recipes is a list: a composite FK is a one-to-one
+// relation in Prisma only with an extra unique on (item_id, item_type), which data.md does not list.
+model ProductionRecipe {
+  item_id     String
+  item_type   ItemType
+  description String?  @db.VarChar(500)
+  created_by  String   @db.VarChar(100)
+  updated_by  String?  @db.VarChar(100)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  // Restrict: an FG item with a recipe is never deleted (BR26). The composite FK plus the CHECK keep the item FG (BR1).
+  item  Item                   @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
+  lines ProductionRecipeLine[]
+
+  @@id([item_id])
+  @@index([updated_at])
+  @@map("production_recipes")
+}
+
+// One component line of a recipe (BR3). The order of the lines is the order of id.
+// CHECK production_recipe_lines_quantity_check and production_recipe_lines_not_self_check are hand-written SQL in the migration (D13).
+model ProductionRecipeLine {
+  id                Int      @id @default(autoincrement())
+  recipe_item_id    String
+  component_item_id String
+  quantity          Decimal  @db.Decimal(18, 6)
+  use_size_calc     Boolean  @default(false)
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  // Cascade: a recipe dies with its lines (BR10). Restrict: an item that is a component is never deleted (BR26).
+  recipe    ProductionRecipe @relation(fields: [recipe_item_id], references: [item_id], onDelete: Cascade)
+  component Item             @relation(fields: [component_item_id], references: [id], onDelete: Restrict)
+
+  @@index([recipe_item_id, id])
+  @@index([component_item_id])
+  @@map("production_recipe_lines")
+}
+
+// Marker of one FG group that a recipe import chunk transaction committed. A retry of the same import
+// skips a group that has a marker, so an Append retry never repeats its lines. Cascade: a marker never
+// blocks an item delete. It matters only while the job retries; the created_at index serves the cleanup.
+model ProductionRecipeImportGroup {
+  import_id  String   @db.Uuid
+  fg_item_id String
+  created_at DateTime @default(now())
+
+  item Item @relation(fields: [fg_item_id], references: [id], onDelete: Cascade)
+
+  @@id([import_id, fg_item_id])
+  @@index([created_at])
+  @@map("production_recipe_import_groups")
 }

@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { ApiClientError } from "@/lib/api";
+import {
+    RecipeFormSchema,
+    isStaleRecipeVersion,
+    toRecipeSaveRequest,
+} from "@/features/production/recipe/recipe-form";
+
+const RM_ID = "22222222-2222-4222-8222-222222222222";
+
+const line = (quantity: string, use_size_calc = false) => ({ component_item_id: RM_ID, quantity, use_size_calc });
+
+describe("production recipe form schema (BR3, BR35)", () => {
+    it("accepts a quantity typed with a decimal comma or a dot", () => {
+        expect(RecipeFormSchema.safeParse({ description: "", items: [line("1,5"), line("2")] }).success).toBe(true);
+    });
+
+    it("refuses a quantity below 0.000001 with the shared message (BR3)", () => {
+        const result = RecipeFormSchema.safeParse({ description: "", items: [line("0")] });
+
+        expect(result.success).toBe(false);
+        expect(result.error?.issues[0]?.message).toBe("Kuantitas minimal 0.000001");
+    });
+
+    it("refuses a quantity with 7 decimals (BR3)", () => {
+        const result = RecipeFormSchema.safeParse({ description: "", items: [line("0,1234567")] });
+
+        expect(result.error?.issues[0]?.message).toBe("Kuantitas maksimal 6 angka desimal");
+    });
+
+    it("refuses a quantity text that is not a number", () => {
+        const result = RecipeFormSchema.safeParse({ description: "", items: [line("abc")] });
+
+        expect(result.error?.issues[0]?.message).toBe("Kuantitas wajib berupa angka");
+    });
+
+    it("refuses an empty line list with the Indonesian message (BR2)", () => {
+        const result = RecipeFormSchema.safeParse({ description: "", items: [] });
+
+        expect(result.error?.issues[0]?.message).toBe("Resep minimal punya 1 bahan baku");
+    });
+
+    it("refuses a description over 500 characters (BR2)", () => {
+        const result = RecipeFormSchema.safeParse({ description: "a".repeat(501), items: [line("1")] });
+
+        expect(result.error?.issues[0]?.message).toBe("Keterangan maksimal 500 karakter");
+    });
+});
+
+describe("production recipe save converter (BR33, BR35)", () => {
+    it("sends the loaded version and numbers, not strings", () => {
+        const body = toRecipeSaveRequest({ description: "Batch A", items: [line("1,5", true)] }, 3);
+
+        expect(body).toEqual({
+            version: 3,
+            description: "Batch A",
+            items: [{ component_item_id: RM_ID, quantity: 1.5, use_size_calc: true }],
+        });
+    });
+
+    it("sends a blank description as null", () => {
+        const body = toRecipeSaveRequest({ description: "   ", items: [line("2")] }, 1);
+
+        expect(body.description).toBeNull();
+    });
+
+    it("keeps two lines of one component as two lines (BR35)", () => {
+        const body = toRecipeSaveRequest({ description: "", items: [line("1"), line("2")] }, 4);
+
+        expect(body.items).toEqual([
+            { component_item_id: RM_ID, quantity: 1, use_size_calc: false },
+            { component_item_id: RM_ID, quantity: 2, use_size_calc: false },
+        ]);
+    });
+});
+
+describe("production recipe STALE_VERSION mapping (BR33)", () => {
+    it("recognises a 409 with the STALE_VERSION code", () => {
+        expect(isStaleRecipeVersion(new ApiClientError(409, "Resep sudah diubah", { code: "STALE_VERSION" }))).toBe(true);
+    });
+
+    it("does not treat another 409 as a stale version", () => {
+        expect(isStaleRecipeVersion(new ApiClientError(409, "Hapus gagal", { code: "CONFLICT" }))).toBe(false);
+    });
+
+    it("does not treat a plain error as a stale version", () => {
+        expect(isStaleRecipeVersion(new Error("STALE_VERSION"))).toBe(false);
+    });
+});

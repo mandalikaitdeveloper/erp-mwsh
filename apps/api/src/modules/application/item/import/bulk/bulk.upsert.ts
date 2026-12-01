@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 import { findOrCreateItemCategories } from "../../category/category.service.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
+import { usedComponentIds } from "../../shared/item-recipe-usage.shared.js";
 import { noSupplierAccess, type SupplierReadAccess } from "../../shared/item-supplier.shared.js";
 import { classifyImportRow, SKU_TAKEN_MESSAGE } from "../import-classify.shared.js";
 import { purchaseRowError } from "../import-purchase.shared.js";
@@ -116,6 +117,15 @@ export const bulkUpsertItemBatch = async (
         ? await readStoredPurchases(tx, locked.map((item) => item.id))
         : new Map<string, StoredItemPurchase>();
 
+    // BR30: one query for the live recipes that use a stored FG component this batch turns off. It runs under the item locks.
+    const turningOff = unique.flatMap((item) => {
+        const existing = lockedBySku.get(item.record.sku);
+        return type === "FG" && existing && item.record.plan_purchase === false && stored.get(existing.id)?.plan_purchase === true
+            ? [existing.id]
+            : [];
+    });
+    const usedAsComponent = await usedComponentIds(tx, turningOff);
+
     // 2. Classify again: the state can differ from the preview. S2B step 4: BR3, BR8, BR7, BR6 with the locked state.
     const toCreate: Prepared[] = [];
     const toUpdate: Prepared[] = [];
@@ -139,6 +149,7 @@ export const bulkUpsertItemBatch = async (
             supplier: code === undefined ? undefined : suppliers.get(code),
             item: existing ? stored.get(existing.id) : undefined,
             access,
+            usedInRecipe: existing !== undefined && usedAsComponent.has(existing.id),
         });
         if (purchaseError !== null) {
             errors.push({ row: item.row, sku: item.record.sku, message: purchaseError });

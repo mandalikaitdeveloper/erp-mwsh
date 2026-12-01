@@ -5,6 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createItem } from "../../../modules/application/item/shared/item.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 
 // Item purchase data (docs/modules/item/purchase/): bulk "Rencanakan Pembelian" (BR10).
@@ -86,6 +87,11 @@ async function seedSuppliers(): Promise<void> {
 }
 
 async function cleanup(): Promise<void> {
+    // Recipe lines and headers go before the items they point to (Restrict FKs, L144).
+    await prisma.productionRecipeLine.deleteMany({
+        where: { OR: [{ recipe: { item: { sku: { startsWith: PREFIX } } } }, { component: { sku: { startsWith: PREFIX } } }] },
+    });
+    await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     // Items cascade their supplier rows (BR14); the suppliers go after them (Restrict FK).
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: GENERAL_SLUG } });
@@ -267,5 +273,55 @@ describe("AB3, D14: bulk off races an edit that adds a supplier row", () => {
         const rowCount = await prisma.itemSupplier.count({ where: { item_id: fg.id } });
         expect(stored.plan_purchase === false && rowCount > 0).toBe(false);
         expect(rowCount).toBe(editResult.status === 200 ? 1 : 0);
+    });
+});
+
+describe("AC58, AB14: a bulk off refuses the whole batch when one item is a live component (BR30)", () => {
+    const BLOCKED_BY = (sku: string, recipes: string[]) => ({
+        code: "COMPONENT_USED_IN_RECIPE",
+        details: { used_in: [{ sku, recipes, recipes_total: recipes.length }] },
+    });
+
+    test("AC58 answers 409 for the 3 items, keeps all 3 on, and names KEM-GIF", async () => {
+        const kem = await seedFg(`${PREFIX}KEM-GIF`, { plan_purchase: true });
+        const ktb = await seedFg(`${PREFIX}KTB-GOR`, { plan_purchase: true });
+        const fgY = await seedFg(`${PREFIX}FG-Y`, { plan_purchase: true });
+        const gift = await seedFg(`${PREFIX}GS15-B`);
+        await seedRecipe(gift.id, [lineOf(kem.id, 1)]);
+
+        const response = await bulk(tokens.fgWriter, { ids: [kem.id, ktb.id, fgY.id], plan_purchase: false });
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject(BLOCKED_BY(`${PREFIX}KEM-GIF`, [`${PREFIX}GS15-B`]));
+        const stored = await prisma.item.findMany({ where: { id: { in: [kem.id, ktb.id, fgY.id] } } });
+        expect(stored.map((row) => row.plan_purchase)).toEqual([true, true, true]);
+    });
+
+    test("AB14 answers 409 for 500 items with one blocker, and all 500 keep the setting on", async () => {
+        const first = await seedFg(`${PREFIX}B-0`, { plan_purchase: true });
+        const shape = await prisma.item.findUniqueOrThrow({ where: { id: first.id }, select: { category_id: true, unit_id: true, size_id: true } });
+        await prisma.item.createMany({
+            data: Array.from({ length: 499 }, (_, index) => ({
+                sku: `${PREFIX}B-${index + 1}`,
+                type: "FG" as const,
+                name: `${PREFIX}Batch ${index + 1}`,
+                category_id: shape.category_id,
+                unit_id: shape.unit_id,
+                size_id: shape.size_id,
+                gender: "WOMEN" as const,
+                plan_purchase: true,
+            })),
+        });
+        const batch = await prisma.item.findMany({ where: { sku: { startsWith: `${PREFIX}B-` } }, select: { id: true, sku: true }, orderBy: { sku: "asc" } });
+        expect(batch).toHaveLength(500);
+        const blocker = batch[250]!;
+        const gift = await seedFg(`${PREFIX}GS15-C`);
+        await seedRecipe(gift.id, [lineOf(blocker.id, 1)]);
+
+        const response = await bulk(tokens.fgWriter, { ids: batch.map((row) => row.id), plan_purchase: false });
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject(BLOCKED_BY(blocker.sku, [`${PREFIX}GS15-C`]));
+        expect(await prisma.item.count({ where: { id: { in: batch.map((row) => row.id) }, plan_purchase: true } })).toBe(500);
     });
 });

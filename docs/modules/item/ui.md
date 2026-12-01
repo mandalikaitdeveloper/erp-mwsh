@@ -201,6 +201,17 @@ Both entries sit in the "Data master" group, right after "Daftar Produk" and "Da
 | `/item/fg` | paged, list window of ADR 0013 (`0013-list-offset-window.md`) | 25 | – | 30 s | 2026-11-27, user ("follow the base code": FG list is paged) |
 | `/item/rm` | paged, list window of ADR 0013 (`0013-list-offset-window.md`) | 25 | – | 30 s | 2026-11-27, user (RM list is paged) |
 
+## S3a-1 delta (production recipe)
+
+Designed by [production/recipe/ui.md](../production/recipe/ui.md#item-screens-delta-of-br26-br30-and-br36) (BR26, BR30, BR36 of [production/recipe/README.md](../production/recipe/README.md)). Status: implemented on the branch, QA pending.
+
+| Element | Change |
+|---|---|
+| "Hapus" confirmation, FG item with a recipe | For a user with `production:recipe:write`: the text "Produk ini punya Resep (BOM) dengan n bahan." and a checkbox "Hapus juga Resep (BOM)", unticked. A ticked box sends `delete_recipe` and the row `version`. For a user with `production:recipe:read` only: the same text with the note that the recipe stays, and no box. An FG item without a recipe, or a user without `production:recipe:read`, sees the existing dialog |
+| "Hapus" result and errors | The toast adds "dan resepnya dihapus" when the recipe was deleted. A 409 `STALE_VERSION` and a 403 show an `Alert` in the dialog, which stays open |
+| "Hapus Permanen" and "Kosongkan Sampah" | The 409 texts and the Clean Trash result name the recipe and the component reasons: [production/recipe/ui.md](../production/recipe/ui.md#item-screens-delta-of-br26-br30-and-br36). The server messages are in [api.md](api.md#s3a-1-delta-production-recipe) |
+| FG Builder, mass-edit panel, import preview | A 409 `COMPONENT_USED_IN_RECIPE` shows an `Alert` or a row error that names the recipes (BR30) |
+
 ## S1b delta (item issuance)
 
 The Kosongkan Sampah confirm and result text, and the Hapus Permanen error, change for items with issuance: [issuance/ui.md](issuance/ui.md#item-screens-delta-of-br13). Implemented (S1b).
