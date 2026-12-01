@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, Pool } from "pg";
 import { assertBenchTarget, type BenchTarget } from "../../../scripts/benchmark/guard.js";
-import { FIXTURE_ID_LIMIT, loadFixtures, removeFixtures, type LoadResult } from "../../../scripts/benchmark/fixtures.js";
+import { FIXTURE_ID_LIMIT, loadFixtures, removeFixtures, resetFixtures, type LoadResult } from "../../../scripts/benchmark/fixtures.js";
 import { nearestRank, summarizeLatencies } from "../../../scripts/benchmark/stats.js";
 import { buildCases, TAKE, type FlowCase } from "../../../scripts/benchmark/flows.js";
 import {
@@ -91,7 +91,11 @@ describe("L1: sampler failure", () => {
 
 describe("LockSampler", () => {
     let fixtures: LoadResult;
-    beforeAll(async () => { fixtures = await loadFixtures(target, { size: 1_000, finishGoods: FG_COUNT, locations: 12, warehouses: 2 }); });
+    beforeAll(async () => {
+        // Earlier files in the same serial run leave rows in the fixture tables (the preload reset runs once per run). Empty them first.
+        await resetFixtures(target);
+        fixtures = await loadFixtures(target, { size: 1_000, finishGoods: FG_COUNT, locations: 12, warehouses: 2 });
+    });
     afterAll(async () => { await removeFixtures(target); });
 
     test("counts a session that waits for a row lock and stops in finally", async () => {
