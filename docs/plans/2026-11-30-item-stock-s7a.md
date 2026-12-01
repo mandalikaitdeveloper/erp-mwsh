@@ -347,3 +347,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | ARC branch fix | – | claude:sonnet (Orca worker, ARC) | efd536610, 25baf8eaa | test:migration 509 pass | 0 | movement Warehouse FK test; api.md status |
 | review CODE branch r2 | – | codex:gpt-6-luna high | 25baf8eaa | delta + rejection check | APPROVED | whole-branch code review gate closed |
 | boundary ARC → QA | – | user (Mikael) | 5407c312f | boundary question; QA roster | – | "Lanjutkan QA"; QA final reviewer codex:gpt-6-luna high |
+| live QA | T30 | claude:haiku (Agent subagent, browser 570 px) | 5407c312f | 13 cases C01–C13 | 13 PASS, 1 visual FAIL | C05 message without numbers (ui.md:178,391) → D1; notes → D2 double empty text, D3 silent range refusal, D4 Hold columns in the Ringkasan CSV; docs ui.md:66, :67; not defects: devtools overlay (dev only), print content (automated AC50/AC61), toast capture, QC Warehouse absent from the seed (automated AC16) |
+| QA fix D1 | – | claude:haiku (Orca worker, be) | 2a271a076 | RED 4 → GREEN 28; item-stock 196; gate 0 | 0 | STOCK_INSUFFICIENT names the limiting balance (later-month minimum) and the qty |
+| QA fix D2–D4 | – | claude:haiku (Orca worker, fe) | 10ed02794, eb5b38296, e005a9a4c | RED → GREEN; warehouse suites; typecheck 0; conventions 0; verify-greps no hit | 0 | known limit: the Hold report rule reads the loaded page; matters from S7c |
+| integration 2 | – | orchestrator | 3d73ef266 | git merge --no-ff feature/item-stock-be, feature/item-stock-fe | 0 | QA fixes merged |
+| QA docs | – | claude:sonnet (Orca worker, ARC) | 062cad0f6 | docs only | – | ui.md Lainnya below xl, RM up to two decimals, insufficient message, range text, single empty state, Hold report limit |
+| review CODE QA delta | – | codex:gpt-6-luna high (2 slices) | 3d73ef266 | 2a271a076; 10ed02794, eb5b38296, e005a9a4c | APPROVED | – |
+| merge staging | – | orchestrator | this commit | git merge --no-ff origin/staging (#621 merged as 50e9675ed) | 0 | no file change: the branch already held the recipe commits |
+| live QA re-check | T30 | claude:haiku (Agent subagent) | 57e8110c1 | R02, R05, R07, R08 | 4 PASS | single empty state; message "Saldo GOOD di gudang ini 5. Jumlah 6 melebihi saldo itu."; range text; Ringkasan CSV without Hold; viewport 284 px (layout not rechecked); observation [Menebak]: the Sampai picker may disable the next-year button |
