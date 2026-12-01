@@ -68,13 +68,14 @@ export function TransferReceive({ slug }: Props) {
   };
 
   if (detail.isPending) return <div aria-label="Memuat penerimaan" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
-  if (detail.isError || !transfer) return <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
+  if (!transfer) return <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
   const stale = form.formState.isDirty && form.getValues("expected_version") !== transfer.version;
   return <TransferFormPage
     backLink={<Link to="/warehouse/transfer/$slug" params={{ slug }}><ObjectPageBackLink>Kembali ke Detail Transfer</ObjectPageBackLink></Link>}
     title={`Catat Penerimaan: ${transfer.document_number}`}
     description={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · Tanggal kirim: ${transfer.sent_at ? formatWib(transfer.sent_at) : "—"}`}
   >
+    {detail.isError && <Alert variant="destructive"><AlertDescription>Data terbaru gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>}
     {stale && <Alert><AlertDescription>Data transfer berubah. Kembali ke detail dan buka ulang penerimaan untuk memeriksa jumlah terbaru.</AlertDescription></Alert>}
     <Form methods={form} noValidate onSubmit={form.handleSubmit(save)}>
       <div className="flex flex-col gap-5">
