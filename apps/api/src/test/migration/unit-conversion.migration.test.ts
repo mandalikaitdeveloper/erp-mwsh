@@ -122,6 +122,16 @@ describe("Migration: unit conversion name, unique index on lower(name) (BR1)", (
   });
 });
 
+describe("Migration: unit conversion name, trigram index for the contains search (S22)", () => {
+  test("a GIN index with gin_trgm_ops exists on unit_conversions(name)", async () => {
+    const result = await client.query<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes WHERE tablename = 'unit_conversions' AND indexname = 'unit_conversions_name_trgm_idx'`);
+    expect(result.rowCount).toBe(1);
+    expect(result.rows[0]!.indexdef).toContain("USING gin");
+    expect(result.rows[0]!.indexdef).toContain("(name gin_trgm_ops)");
+  });
+});
+
 describe("Migration: item composite foreign key (BR7, BR11, BR12, BR14)", () => {
   test("the composite FK exists with ON DELETE RESTRICT and ON UPDATE RESTRICT", async () => {
     const result = await client.query<{ confdeltype: string; confupdtype: string; source: string[]; target: string[] }>(

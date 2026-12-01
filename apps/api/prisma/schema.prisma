@@ -3907,6 +3907,7 @@ model UnitConversion {
 
   @@unique([id, base_unit_id])
   @@index([base_unit_id])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "unit_conversions_name_trgm_idx")
   @@map("unit_conversions")
 }
 
