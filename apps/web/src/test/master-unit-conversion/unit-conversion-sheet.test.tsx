@@ -223,6 +223,10 @@ it("removes a leaf and limits the form to 19 levels", () => {
 it("retries a failed detail", () => {
     state.detailError = true;
     render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    const alert = screen.getByRole("alert");
+    expect(alert.className).toContain("text-destructive");
+    expect(alert.querySelector('[data-slot="alert-description"]')?.textContent).toContain("Konversi tidak dapat dimuat.");
+    expect(alert.querySelector('[data-slot="alert-description"] button')).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
     expect(state.refetch).toHaveBeenCalled();
 });
@@ -244,6 +248,10 @@ it("shows a skeleton, lookup error retry, and a calculation spinner", () => {
     state.lookupError = true;
     state.fetching = true;
     render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    const alert = screen.getByRole("alert");
+    expect(alert.className).toContain("text-destructive");
+    expect(alert.querySelector('[data-slot="alert-description"]')?.textContent).toContain("Satuan tidak dapat dimuat.");
+    expect(alert.querySelector('[data-slot="alert-description"] button')).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
     expect(state.lookupRefetch).toHaveBeenCalled();
     expect(screen.getByText("Memuat hasil...")).toBeTruthy();

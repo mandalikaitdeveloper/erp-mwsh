@@ -34,7 +34,7 @@ export function UnitConversionLevelRows({ form, units, readOnly }: UnitConversio
     const levels = useWatch({ control: form.control, name: "levels" }) ?? [];
     const base = useWatch({ control: form.control, name: "base_unit_id" });
     return <section className="space-y-3"><h3 className="font-semibold">Tingkat</h3>
-        {(form.formState.errors.levels?.message ?? form.formState.errors.levels?.root?.message) && <p role="alert">{form.formState.errors.levels?.message ?? form.formState.errors.levels?.root?.message}</p>}
+        {(form.formState.errors.levels?.message ?? form.formState.errors.levels?.root?.message) && <p role="alert" className="text-sm text-destructive">{form.formState.errors.levels?.message ?? form.formState.errors.levels?.root?.message}</p>}
         {fields.map((row, index) => {
             const current = levels[index];
             const parentIds = [base, ...levels.slice(0, index).map((level) => level.child_unit_id)];

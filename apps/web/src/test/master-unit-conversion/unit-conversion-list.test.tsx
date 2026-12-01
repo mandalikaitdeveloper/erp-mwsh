@@ -123,7 +123,7 @@ it("formats the date in WIB and the counts with grouping", () => {
     expect(screen.getByText(formatWib(updated))).toBeTruthy();
     expect(formatWib(updated)).toContain("WIB");
     expect(screen.getByText("1.234").className).toContain("tabular-nums");
-    expect(screen.getByText("56.789").parentElement?.className).toContain("text-right");
+    expect(screen.getByText("56.789").className).toContain("text-right");
 });
 
 it("renders a destructive alert on a list error", () => {

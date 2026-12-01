@@ -126,6 +126,9 @@ it("clears a server field error and preserves number or null through resolver va
   await waitFor(() => expect(state.list).toHaveBeenCalledWith(expect.objectContaining({ base_unit_id: 1 })));
   fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
   expect(await screen.findByText("Konversi ditolak")).toBeTruthy();
+  const invalid = screen.getByRole("combobox", { name: "Konversi" });
+  expect(invalid.getAttribute("aria-invalid")).toBe("true");
+  expect(invalid.parentElement?.className).toContain("border-destructive");
   fireEvent.click(screen.getByRole("combobox", { name: "Konversi" }));
   fireEvent.click(await screen.findByRole("option", { name: "Tanpa konversi" }));
   await waitFor(() => expect(screen.queryByText("Konversi ditolak")).toBeNull());
@@ -135,4 +138,13 @@ it("clears a server field error and preserves number or null through resolver va
   expect(screen.getByText("5")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
   await waitFor(() => expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ unit_conversion_id: 5 })));
+});
+
+it("accepts an undefined unit before form defaults load", () => {
+  function PendingExample() {
+    const form = useForm<{ unit?: string; unit_conversion_id: number | null }>({ defaultValues: { unit_conversion_id: null } });
+    return <FormProvider {...form}><ItemUnitConversionField /></FormProvider>;
+  }
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PendingExample /></QueryClientProvider>);
+  expect(screen.getByText("Tanpa konversi")).toBeTruthy();
 });
