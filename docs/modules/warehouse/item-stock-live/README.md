@@ -1,6 +1,6 @@
 # Item stock live balance
 
-Status: Ready on 2026-12-01 (SA). Not designed. Not planned.
+Status: Ready on 2026-12-01 (SA). Designed on 2026-12-01 (ARC): [ui](ui.md), [data](data.md), [api](api.md), [flow](flow.md), [ADR 0023](../../../architecture/0023-live-stock-quantity-model.md). Not planned.
 Owner modules: backend `apps/api/src/modules/application/warehouse/item-stock/` and `apps/api/src/lib/item-stock-ledger.ts`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`.
 Base path: `/api/app/warehouse/item-stock` (unchanged).
 Plans: none yet. Branch `feature/live-stock`. GitHub milestone #56.
@@ -96,9 +96,9 @@ Keep one live balance row per item, Warehouse, and condition, written in the sam
 | BR3 | A posting never makes a balance negative. | item stock BR5 | service + CHECK | planned |
 | BR4 | The time of a movement is the posting time on the server. A request cannot choose a month or a date. | user, round 1, Q4 | contract + service | planned |
 | BR5 | The Daftar of both item stock screens and the tab "Stok" of Detail Gudang show the live balance. They have no month picker. The text "Belum SO bulan ini" and the last balance are removed. | user, round 2, Q7 | API + UI | planned |
-| BR6 | The balance at a past point in time is the `qty_after` of the last movement of the key at or before that point. A key with no movement before that point reads 0. Month boundaries use Asia/Jakarta. | user, round 1, Q2; Odoo `product.py`; ERPNext Stock Balance | read | planned |
+| BR6 | The balance at a past point in time is the sum of the signed movements of the key before that point. A key with no movement before that point reads 0. Month boundaries use Asia/Jakarta. | user, round 1, Q2; Odoo `product.py`; ERPNext Stock Balance | read | planned |
 | BR7 | Ringkasan is a stock movement report for a month range of at most 12 months. One row per item: "Saldo Awal", "Masuk", "Keluar", "Saldo Akhir", and "Tersedia". "Saldo Awal" is the balance at the start of the first month (BR6). "Saldo Akhir" is the balance at the end of the last month; the current month uses the live balance. Each row holds Saldo Awal + Masuk − Keluar = Saldo Akhir. | user, round 3, Q6; ERPNext Stock Balance; SAP MB5B | read | planned |
-| BR8 | The migration sets each live balance to the balance row of the latest month of its item, Warehouse, and condition. Every movement stays. The migration stops when a live balance differs from the `qty_after` of the last movement of its key. | user, round 2, Q5 | migration | planned |
+| BR8 | The migration sets each live balance to the balance row of the latest month of its item, Warehouse, and condition. Every movement stays. The migration stops when a live balance differs from the sum of the signed movements of its key. | user, round 2, Q5 | migration | planned |
 | BR9 | The stock quantity model is fixed in an ADR: on hand is the balance per condition; reserved is the quantity promised to a document; available is the GOOD on hand at a STANDARD Warehouse minus reserved. HOLD, REJECT, the QC Warehouse, and the in-transit Warehouse are not available. | user, round 1, Q3; Odoo, Dynamics 365, ERPNext | ADR | planned |
 | BR10 | The reserved column and the reserve and release flow come with the first reserving flow (item transfer or production). Until then, reserved is 0 and available is the GOOD on hand of BR9. | user, round 1, Q3; transfer README:287 | ADR | planned |
 | BR11 | The stock opname on items (S7c) uses the live model: it freezes the Warehouse at "Mulai hitung", stores the system quantity and the time of the cut-off, posts the difference after approval as a movement that names the opname document, and keeps the document as the count history. It needs no month opening and no carry job. | user, round 2, Q8 and Q6; opname README; `count.service.ts:45-69`; ISA 501 A5, A8, A11 (<https://www.frc.org.uk/docs/5853/html>) | S7c design | planned (S7c) |
@@ -108,7 +108,7 @@ Keep one live balance row per item, Warehouse, and condition, written in the sam
 | BR15 | In Ringkasan, "Masuk" is the sum of the positive movements in the range and "Keluar" the sum of the negative movements, over all conditions. A condition change of one posting (GOOD to REJECT) adds nothing to Masuk or Keluar, because the physical stock does not change. "Tersedia" is the available stock of BR9 at the end of the range. | user, round 3, Q6; item stock BR10 | read | planned |
 | BR16 | The Kartu Stok of an item shows its movements at one Warehouse and one condition in a date range, oldest first. Above the rows it shows "Saldo awal", the balance at the start of the range (BR6), on every page. Each movement row shows the posting time, the type, the reason, Masuk or Keluar, and the running balance (`qty_after`). It opens from a row of the Daftar. | user, round 3, Q7 (Kartu Stok); kartu stok practice (jurnal.id, ERPNext Stock Ledger) | API + UI | planned |
 | BR17 | The Kartu Stok list is paged, with the list window of ADR 0013. The date range defaults to the current month and is at most 12 months. | user, round 3, list mode; ASSUMPTION A4 | contract + UI | planned |
-| BR18 | The Kartu Stok needs the read key of the item type and the Warehouse access scope. A Warehouse outside the scope answers 404 and is not in the Warehouse choice. | item stock BR24; ADR 0008; S09 | route + service | planned |
+| BR18 | The Kartu Stok needs the read key of the item type, like Daftar and Ringkasan, and covers every Warehouse. The Warehouse choice lists the live Warehouses that hold a balance row of the item. A Warehouse without such a row answers 404. | user, design D4; `docs/modules/warehouse/item-stock/api.md:17-19`; `docs/product-context.md` (Warehouse access scope does not cover stock monitoring) | route + service | planned |
 | BR19 | No period lock is built. The ADR states that a flow which needs a back-dated posting must first build a period lock ("stok dikunci sampai tanggal"), because a back-dated posting changes a reported month. | user, round 3, period lock; D365 inventory close; ERPNext "Stock Frozen Upto" | ADR | planned |
 | BR20 | The menu entries and page titles of the item stock screens become "Stok Finish Goods" and "Stok Raw Material", in the group "Gudang". Each screen shows the stock of all Warehouses. | user, 2026-12-01 (after Ready) | UI | planned |
 | BR21 | The filter row of Daftar and Ringkasan keeps the search box and the "Filter" button visible at every width. A month range picker has a fixed width; it never fills the row. The row follows the item list filter row. | user, 2026-12-01 (screenshot); `item-filter-row.tsx:12-31`; L388 | UI | planned |
@@ -130,8 +130,8 @@ Draft. Each row names its rule.
 | AC9 | BR6, BR7 | Given the movements of AC8, when the Ringkasan opens for 2026-10 to 2026-11, then the row shows Saldo Awal 0, Masuk 10, Keluar 4, Saldo Akhir 6. When an OUT 2 posts on 2026-12-02, the same range still shows Saldo Akhir 6 | `/warehouse/item-stock/rm` Ringkasan | route test |
 | AC10 | BR6, BR7 | Given a live RM item with no movement, when the Ringkasan opens for 2026-10 to 2026-11, then its row shows 0 in every column | Ringkasan | route test |
 | AC11 | BR6 | Given an IN 5 posted on 2026-11-30 23:30 Asia/Jakarta (16:30 UTC), when the Ringkasan opens for 2026-11 to 2026-11, then the 5 is in Masuk; for 2026-12 to 2026-12 it is in Saldo Awal | Ringkasan | service test |
-| AC12 | BR8 | Given staging rows for `FO-AAA`, `grm-prd`, GOOD: 2026-10 = 10 and 2026-11 = 6, and a last movement with qty after 6, when the migration runs, then one balance row with 6 remains and every movement stays | - | migration test |
-| AC13 | BR8 | Given a latest month row of 6 and a last movement with qty after 7, when the migration runs, then it stops with an error and changes nothing | - | migration test |
+| AC12 | BR8 | Given staging rows for `FO-AAA`, `grm-prd`, GOOD: 2026-10 = 10 and 2026-11 = 6, and the movements IN 10 and OUT 4, when the migration runs, then one balance row with 6 remains and every movement stays | - | migration test |
+| AC13 | BR8 | Given a latest month row of 6 and movements that sum to 7, when the migration runs, then it stops with an error that names the key and changes nothing | - | migration test |
 | AC14 | BR9, BR10, BR15 | Given `FO-AAA` with GOOD 8 and REJECT 3 at `grm-prd` and no other stock, when the Ringkasan of the current month opens, then Saldo Akhir shows 11 and Tersedia shows 8 | Ringkasan | route test |
 | AC15 | BR12 | Given an adjust that posted with key K, when the same body with key K is sent again, then the first result returns and the balance moves once. The same key with another qty answers 409 `IDEMPOTENCY_CONFLICT` | Adjust panel | service test |
 | AC16 | BR13 | Given the Daftar with 3 items that match "GOR", when "CSV" is pressed, then the file holds the live balances of those 3 rows and no month value | `/warehouse/item-stock/fg` Daftar | route + UI test |
@@ -140,7 +140,7 @@ Draft. Each row names its rule.
 | AC19 | BR16 | Given the movements of AC8, when the Kartu Stok of `FO-AAA` opens for `grm-prd`, GOOD, 2026-11-01 to 2026-12-31, then it shows Saldo awal 10, then a row of 2026-11-20 with Keluar 4 and Saldo 6, then a row of 2026-12-01 with Masuk 6 and Saldo 12 | Kartu Stok from the Daftar row | route + UI test |
 | AC20 | BR16 | Given an item with no movement at `grm-prd`, when its Kartu Stok opens, then it shows Saldo awal 0 and the empty text of the design | Kartu Stok | UI test |
 | AC21 | BR17 | Given 30 movements in the range, when the Kartu Stok opens, then page 1 shows Saldo awal and the 25 oldest movements, and page 2 shows Saldo awal and the last 5. A range of 13 months answers 422 | Kartu Stok | route test |
-| AC22 | BR18 | Given a user whose Warehouse scope holds only `gfg-sby`, when the Kartu Stok is asked for `grm-prd`, then the API answers 404, and the Warehouse choice lists only `gfg-sby` | Kartu Stok | route test |
+| AC22 | BR18 | Given FG item `GOR-30` with balance rows at `gfg-sby` and `gfg-cbb` only, and a user with `warehouse:item-stock:fg:read` and a Warehouse scope of `gfg-sby` only, when the Kartu Stok opens, then the Warehouse choice lists `gfg-cbb` and `gfg-sby`, and `gfg-cbb` loads. A request for `grm-prd` answers 404. A user without `fg:read` gets 403 | Kartu Stok | route test |
 | AC23 | BR20 | Given a user with `warehouse:item-stock:fg:read`, when the sidebar group "Gudang" opens, then it shows "Stok Finish Goods", and the page `/warehouse/item-stock/fg` has the title "Stok Finish Goods". The RM screen shows "Stok Raw Material" | sidebar, `/warehouse/item-stock/{fg,rm}` | UI test |
 | AC24 | BR21 | Given a window of 1280 px and of 390 px, when the Daftar and the Ringkasan open, then the search box shows its placeholder at full input width, the "Filter" button is visible, and no control runs past the card edge | `/warehouse/item-stock/{fg,rm}` | browser check (screenshot) |
 
@@ -153,8 +153,21 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21. BR11 (S7c) 
 | AB1 | Oversell race | 20 parallel OUT 1 adjusts on a GOOD balance of 5 | 5 succeed, 15 answer `STOCK_INSUFFICIENT`; the balance ends at 0 and never goes below 0 | BR3, D12–D14 | race test | planned |
 | AB2 | Double submit | The same adjust sent twice, or in parallel | One movement; the second gets the first result | BR12, S11 | service test | planned |
 | AB3 | Back-date attempt | The client sends `period_month` or a date in the adjust body | 422; nothing posts | BR4 | route test | planned |
-| AB4 | Cross-scope read | A user without the Warehouse scope reads the tab "Stok" or the Kartu Stok of that Warehouse | 404 `NOT_FOUND` | item stock BR24, BR18, S09 | route test | planned |
+| AB4 | Cross-scope read | A user without the Warehouse scope reads the tab "Stok" of that Warehouse; a user without the read key of the type reads a Kartu Stok; an RM route asks for an FG item | tab: 404 as today; Kartu Stok: 403 without the key, 404 `STOCK_ITEM_NOT_FOUND` for the other type | item stock BR24, AB15; BR18; S09 | route test | planned |
 | AB5 | Unbounded read | The client asks the Kartu Stok or the Ringkasan for a range above 12 months, or a page size above 100 | 422; no query runs | BR7, BR17, S18 | route test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D09 | Every read and the ledger stay set-based: a fixed statement count per request, no query per row | `flow.md` → Reads; parent D09 |
+| D05 | Sort keys of Ringkasan stay the enum `sku`, `name`; the Kartu Stok has one fixed order `created_at, id` | no user value reaches SQL |
+| D11 | Balances and movements are never deleted. The migration deletes the older month rows once, on staging data only | `data.md` → Delete strategy |
+| D12–D14 | One live row per key under the unique key; the posting locks it `FOR UPDATE` after the Warehouse and item locks; a parallel first insert fails the unique key | `flow.md` → Ledger, Lock order |
+| S11 | The adjust keeps its stored key; the request hash loses the month | parent BR9; `flow.md` → Adjust |
+| S18 | Ranges at most 12 months, `take` at most 100, list window 10,000, report cap 50,000 | AB5; parent BR36 |
+| H06 | Breaking contract change, one consumer in the same branch after the contract lock | `api.md` → Contract compatibility |
+| S01 | No new permission key; the Kartu Stok uses the read key of the type | BR18 |
 
 ## Coverage
 
@@ -203,6 +216,8 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21. BR11 (S7c) 
 - D1 Kartu Stok as a page or a side panel? → A: its own page, `/warehouse/item-stock/{fg,rm}/$itemId/kartu-stok` (user).
 - D2 How does the Daftar row open the Kartu Stok? → A: the SKU is a link; the row actions stay (user).
 - D3 Does the tab "Stok" of Detail Gudang open the Kartu Stok? → A: yes, the SKU is a link for a user with the read key of the item type (user).
+- D5 (ARC, technical): BR6 and BR8 read the history as the sum of the signed movements, not the last `qty_after`. A back-dated adjust of the month model stored the `qty_after` of its own month, so the last `qty_after` can differ from the latest balance on staging. The sum is the same for every new movement. No user-visible rule changes; ASSUMPTION A1 still holds.
+- D4 (ARC, reopens BR18): the first BR18 restated item stock BR24 with the wrong scope. The item stock routes cover every Warehouse; only the tab uses the Warehouse scope (`item-stock/api.md:17-19`). Which rule does the Kartu Stok follow? → A: the same as Daftar: the read key of the type, every Warehouse (user). BR18, AC22, and AB4 changed. L360 already holds this rule.
 
 - ASSUMPTION A2: Ringkasan covers all conditions and all Warehouses of the screen, with the search only, as today → no Lokasi or Kondisi filter is added.
 - ASSUMPTION A3: the Kartu Stok shows one Warehouse and one condition at a time; it opens with the first Warehouse of the item that has a balance and the condition GOOD.
@@ -216,7 +231,7 @@ Ready: 2026-12-01, user (Mikael, SA) — the Definition of Ready holds (`feature
 ### SA hand-off (2026-12-01)
 
 - Output: this README and [ui.md](ui.md) (Screen flow, Screens, Screen design decisions, Elements, Permission matrix, list mode, URL state, States, Messages).
-- Self-review (`feature-design` step 6 part A): PASS. Every user answer of rounds 1–3, the after-Ready changes, and D1–D3 appears in the docs. Every BR has an AC, except BR11 (S7c) and BR19 (ADR), which the DESIGN review checks. Every AC with a rejection has a negative case (AC3, AC4, AC13, AC21, AC22). Every screen element names its data source. No permission matrix cell is empty. The Screen design decisions table comes before the Elements tables (L326).
+- Self-review (`feature-design` step 6 part A): PASS. ARC reopened BR18 later (D4). Every user answer of rounds 1–3, the after-Ready changes, and D1–D3 appears in the docs. Every BR has an AC, except BR11 (S7c) and BR19 (ADR), which the DESIGN review checks. Every AC with a rejection has a negative case (AC3, AC4, AC13, AC21, AC22). Every screen element names its data source. No permission matrix cell is empty. The Screen design decisions table comes before the Elements tables (L326).
 - SA executor: claude:opus-5-5 (this session).
 - Open for ARC:
   1. Fix the data names and endpoint paths that `ui.md` proposes (Ringkasan `opening_qty`, `in_qty`, `out_qty`, `closing_qty`, `available_qty`; the Kartu Stok `GET …/:itemId/card`).

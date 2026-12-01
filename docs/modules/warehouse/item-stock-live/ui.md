@@ -28,7 +28,7 @@ The RM screen is the same flow with "Stok Raw Material" and the direct row butto
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/warehouse/item-stock/fg`, `/warehouse/item-stock/rm` (tabs Daftar, Ringkasan) | The live stock of all Warehouses, and the stock movement report of a month range | `warehouse:item-stock:{fg,rm}:read` | CSV, Print PDF (read); Adjust (`…:write`); SKU link → Kartu Stok (read) | planned (changes the S7a screens) |
-| `/warehouse/item-stock/fg/$itemId/kartu-stok`, `/warehouse/item-stock/rm/$itemId/kartu-stok` | Kartu Stok: the movements of one item at one Warehouse and one condition, with the running balance | `warehouse:item-stock:{fg,rm}:read` and the Warehouse access scope (README BR18) | none (read only) | planned (new) |
+| `/warehouse/item-stock/fg/$itemId/kartu-stok`, `/warehouse/item-stock/rm/$itemId/kartu-stok` | Kartu Stok: the movements of one item at one Warehouse and one condition, with the running balance | `warehouse:item-stock:{fg,rm}:read`, every Warehouse, like Daftar (README BR18) | none (read only) | planned (new) |
 | `/warehouse/$slug` (existing), tab "Stok" | The live stock of one Warehouse, both item types | `warehouse:stock:read` | SKU link → Kartu Stok, only with the read key of the item type | planned (changes S7a) |
 | Sidebar group "Gudang" | Menu entries "Stok Finish Goods" and "Stok Raw Material" | the read key of each type | – | planned (renames S7a entries) |
 
@@ -46,7 +46,7 @@ These decisions come before the Elements tables (L326). They follow `docs/DESIGN
 | Daftar table | Columns unchanged, except: the "Total" cell loses the line "Belum SO bulan ini · Saldo terakhir …". The SKU cell becomes a link (bold, the identifier) to the Kartu Stok of the item. The row actions stay: FG "Pilih aksi" menu (Adjust Stok, and Reject Stok in S7b), RM direct button "Adjust" | DS-G02, G04, list-and-table → Row actions ("keep its identifier link"); README BR5, BR16 |
 | Ringkasan table | One row per item. Columns: SKU (bold, link to the Kartu Stok), Nama, "Saldo Awal", "Masuk", "Keluar", "Saldo Akhir", "Tersedia". No month columns. Numbers align right; FG whole, RM up to two decimals | DS-G02, G03, T02; README BR7, BR15 |
 | Kartu Stok | Floorplan: list report on its own page (user, design Q1). The `h1` is "Kartu Stok", with the item SKU and name under it, and a link "Kembali ke Stok Finish Goods" (RM: "Kembali ke Stok Raw Material"). The route uses the item id: a SKU can hold any character except a leading formula character (`packages/shared/src/item/item.schema.ts:31-36`), so it is not a safe path segment | DS-F01, F02; README BR16 |
-| Kartu Stok filter row | Three controls, no "Filter" dialog: "Gudang" (select), "Kondisi" (select: GOOD, REJECT, HOLD when the item has HOLD), and the month range (`MonthRangePicker`, fixed width). They apply at once and live in the URL. Gudang opens with the first Warehouse of the item that has a balance, else the first Warehouse in scope; Kondisi opens with GOOD (ASSUMPTION A3) | list-and-table → Filter row; README BR16, BR17, A3, A4 |
+| Kartu Stok filter row | Three controls, no "Filter" dialog: "Gudang" (select), "Kondisi" (select: GOOD, REJECT, HOLD when the item has HOLD), and the month range (`MonthRangePicker`, fixed width). They apply at once and live in the URL. "Gudang" lists the live Warehouses that hold a balance row of the item, by name. It opens with the first of them with a balance above 0, else the first. Kondisi opens with GOOD (ASSUMPTION A3). An item with no balance row shows the empty state "Item ini belum punya stok di gudang mana pun." and no table | list-and-table → Filter row; README BR16, BR17, A3, A4 |
 | Kartu Stok summary | One line above the table: "Saldo awal <n> · Masuk <n> · Keluar <n> · Saldo akhir <n>" for the chosen range. It stays the same on every page. Saldo awal + Masuk − Keluar = Saldo akhir | README BR7, BR16 |
 | Kartu Stok table | Columns: "Waktu" (date and time, Asia/Jakarta), "Jenis" (Masuk, Keluar, Koreksi), "Keterangan" (the movement reason), "Oleh" (the actor), "Masuk", "Keluar", "Saldo" (running balance). Oldest first. Paged, 25 per page, list window of ADR 0013 (user, round 3). No selection column, no row action, no toolbar export (A4). Toolbar: the title with the count and the reload | DS-G02, G03; README BR16, BR17 |
 | Adjust side panel | The field "Bulan" and the past-month warning go away. Five fields remain: Item (read only), Lokasi, Mode, Qty, Alasan. The movement time is the posting time (README BR4) | DS-F04; README BR4 |
@@ -97,7 +97,7 @@ SKU (link) | Nama | Saldo Awal | Masuk | Keluar | Saldo Akhir | Tersedia @table
 | Search, month range | – | filter → the same `GET` | read | AC8, AC24 |
 | "CSV", "Print PDF" | the visible columns, all filtered rows, the range | → the summary report endpoints of the parent | read | AC16 |
 
-The data names are the SA proposal. `ARC` fixes them in `api.md`.
+The data names are fixed in [api.md](api.md).
 
 ### Kartu Stok `/warehouse/item-stock/{fg,rm}/$itemId/kartu-stok`
 
@@ -116,15 +116,15 @@ Waktu | Jenis | Keterangan | Oleh | Masuk | Keluar | Saldo @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Header | `sku`, `name` of the item | load → `GET /api/app/warehouse/item-stock/{fg,rm}/:itemId/card?location_slug&stock_condition&period_month&period_month_to&page&take` | `warehouse:item-stock:{fg,rm}:read` | AC19 |
-| "Gudang" select | the Warehouses inside the access scope | pick → the same `GET` | read + scope | AC22 |
+| "Gudang" select | `locations[]`, `location`: the live Warehouses with a balance row of the item, and the chosen one | pick → the same `GET` | read | AC22 |
 | "Kondisi" select | GOOD, REJECT (HOLD when held) | pick → the same `GET` | read | AC19 |
 | Month range | at most 12 months | pick → the same `GET`; over 12 months shows the field error | read | AC21 |
-| Summary line | `opening_qty`, `in_qty`, `out_qty`, `closing_qty` of the range | – | read | AC19, AC20 |
-| Table row | `created_at`, `movement_type`, `reason`, `actor`, `qty` (as Masuk or Keluar), `qty_after` | – | read | AC19, AC21 |
+| Summary line | `summary` (`opening_qty`, `in_qty`, `out_qty`, `closing_qty`) of the range | – | read | AC19, AC20 |
+| Table row | `created_at`, `movement_type`, `reason`, `actor`, `in_qty`, `out_qty`, `balance_qty` | – | read | AC19, AC21 |
 | Pager | `page`, `take` | → the same `GET` | read | AC21 |
 | "Kembali ke Stok …" | – | → `/warehouse/item-stock/{fg,rm}` | read | – |
 
-The endpoint path is the SA proposal. `ARC` fixes it in `api.md`.
+The endpoint and the data names are fixed in [api.md](api.md).
 
 ### Detail Gudang, tab "Stok" `/warehouse/$slug`
 
@@ -177,12 +177,12 @@ The roles of the parent `ui.md` → Permission matrix. Only the new or changed a
 |---|---|---|---|---|---|---|
 | Menu "Stok Finish Goods" and its page (`fg:read`) | allow | allow | deny | deny | deny | allow |
 | Menu "Stok Raw Material" and its page (`rm:read`) | deny | deny | allow | allow | deny | deny |
-| Kartu Stok of an FG item (`fg:read`, Warehouse scope) | allow | allow | deny | deny | deny | allow |
-| Kartu Stok of an RM item (`rm:read`, Warehouse scope) | deny | deny | allow | allow | deny | deny |
+| Kartu Stok of an FG item (`fg:read`, every Warehouse) | allow | allow | deny | deny | deny | allow |
+| Kartu Stok of an RM item (`rm:read`, every Warehouse) | deny | deny | allow | allow | deny | deny |
 | SKU link in the tab "Stok", FG item (`warehouse:stock:read` and `fg:read`) | deny | deny | deny | deny | deny | allow |
 | Adjust without a month (`…:write`) | deny | allow (FG) | deny | allow (RM) | deny | deny |
 
-A user holds the keys of several columns at once; each action checks its own key. A Warehouse outside the access scope is not in the "Gudang" select and answers 404 (README BR18).
+A user holds the keys of several columns at once; each action checks its own key. The Kartu Stok has no Warehouse scope, like Daftar and Ringkasan (README BR18). Only the tab "Stok" keeps the Warehouse scope of ADR 0008.
 
 ## List loading mode (user decision, FD04)
 
@@ -198,7 +198,7 @@ A user holds the keys of several columns at once; each action checks its own key
 |---|---|---|---|
 | Daftar | `period_month` | removed | – |
 | Ringkasan | `period_month`, `period_month_to` | month range | the current month for both |
-| Kartu Stok | `location_slug` | "Gudang" | the first Warehouse of the item with a balance, else the first in scope |
+| Kartu Stok | `location_slug` | "Gudang" | the first Warehouse of the item with a balance above 0, else the first with a balance row |
 | Kartu Stok | `stock_condition` | "Kondisi" | `GOOD` |
 | Kartu Stok | `period_month`, `period_month_to` | month range | the current month for both |
 | Kartu Stok | `page`, `take` | pager | 1, 25 |
@@ -211,7 +211,7 @@ An invalid value falls back to its default. An old link with `period_month` on D
 | Screen | Loading | Empty | Error | No permission |
 |---|---|---|---|---|
 | Daftar, Ringkasan | as the parent | as the parent | as the parent | as the parent |
-| Kartu Stok | `TableSkeleton` in the table region; the summary line shows a skeleton | No movement in the range: "Belum ada mutasi pada rentang ini." The summary line still shows Saldo awal and Saldo akhir. An unknown or trashed item: 404 page "Item tidak ditemukan." with the link back | `Alert` "Kartu stok gagal dimuat. Coba lagi." with "Coba Lagi" | route guard without the read key; a Warehouse outside the scope answers 404 and the page shows "Gudang tidak ditemukan." |
+| Kartu Stok | `TableSkeleton` in the table region; the summary line shows a skeleton | No balance row at any Warehouse: "Item ini belum punya stok di gudang mana pun." No movement in the range: "Belum ada mutasi pada rentang ini." The summary line still shows Saldo awal and Saldo akhir. An unknown or trashed item: 404 page "Item tidak ditemukan." with the link back | `Alert` "Kartu stok gagal dimuat. Coba lagi." with "Coba Lagi" | route guard without the read key; a Warehouse without a balance row of the item answers 404 and the page shows "Gudang tidak ditemukan." with the Warehouse choice |
 | Tab "Stok" | as today | "Belum ada stok di gudang ini." and the search text (the old text "pada periode ini" no longer fits) | as today | as today |
 
 ## Messages

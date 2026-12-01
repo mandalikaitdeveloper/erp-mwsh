@@ -1,5 +1,7 @@
 # Item stock
 
+Planned change (2026-12-01): [item stock live balance](../item-stock-live/README.md) replaces the month model of this module (BR1, BR6, BR7, BR11, BR14, BR20, BR33 menu names, BR36, BR44, AC8, AC16, AC77). Until its records task, the rows below describe S7a as built.
+
 Status: Ready on 2026-11-30 (SA, after the reopen and the Ready stop re-run). Designed on 2026-11-30 by ARC for S7a, S7b, and S7d (`data.md`, `api.md`, `flow.md`, SOP decisions below). S7c is not designed. S7a is implemented on branch `feature/item-stock` (records written 2026-12-01, status `qa`). S7b and S7d rows stay planned.
 Owner modules (proposed; the module `warehouse` is decided, round 1, Q2): backend `apps/api/src/modules/application/warehouse/item-stock/`, contract `packages/shared/src/warehouse/item-stock/`, frontend `apps/web/src/features/warehouse/item-stock/`. Item stock has its own tables and its own ledger code (BR21).
 Base path: `/api/app/warehouse/item-stock` (`/fg` and `/rm` per type). Web route: `/warehouse/item-stock/fg` and `/warehouse/item-stock/rm`.
