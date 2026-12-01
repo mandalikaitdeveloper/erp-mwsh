@@ -10,7 +10,7 @@ its activity (`logActivity`), with the old and the new values on an edit (BR9).
 | Method and path | Purpose | Permission | Consumer (`ui.md`) | Rules |
 |---|---|---|---|---|
 | `GET /` | List conversions | none: global lookup read (user Q14); the route file joins `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` | tab Konversi; item "Konversi" select | BR17 |
-| `GET /:id` | One conversion with its levels and its unit values | `requireAnyPerm(master:unit:read, item:fg:write, item:rm:write)` (ASSUMPTION A6) | Konversi side panel; item unit lines | BR5, BR16 |
+| `GET /:id` | One conversion with its levels and its unit values | `requireAnyPerm(master:unit:read, item:fg:write, item:rm:write)` (A6, user 2026-12-01) | Konversi side panel; item unit lines | BR5, BR16 |
 | `GET /:id/convert` | "Cek hitung" | `master:unit:read` | Konversi side panel | BR5, BR6, BR15 |
 | `POST /` | Create | `master:unit:create` | Konversi side panel "Tambah" | BR1–BR4, BR18 |
 | `PUT /:id` | Replace name, base unit, and levels | `master:unit:update` | Konversi side panel "Simpan" | BR1–BR4, BR9–BR11, BR18; D12 |
@@ -37,7 +37,7 @@ Item: `id`, `name`, `base_unit` (`id`, `name`), `unit_count`, `item_count`, `upd
 Paged envelope (`zPaginated`). The web list reads it as infinite scroll (`nextListPage`).
 
 The counts go beyond "name and base unit" (user Q14). They hold no personal or business data.
-The start bundle shows this with ASSUMPTION A6.
+The user confirmed this with A6 in the start bundle (2026-12-01).
 
 ### `GET /:id`
 

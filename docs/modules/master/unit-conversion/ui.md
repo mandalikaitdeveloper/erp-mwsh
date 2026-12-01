@@ -120,7 +120,7 @@ Konversi: Absorb 0.6MM (pilih) | Tanpa konversi
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Konversi select | conversions with base unit = the item unit: `id`, `name`, base unit | lookup → `GET /api/app/master/unit-conversion?base_unit_id=<id>` (global lookup read, user Q14) | `item:rm:write`, `item:fg:write` | AC8, AC9, AC10 |
-| Unit lines | per unit: `name`, value in the base unit (6 decimals) | `GET /api/app/master/unit-conversion/:id` (ASSUMPTION A6: also readable with an item write key) | `item:rm:write`, `item:fg:write` | AC8 |
+| Unit lines | per unit: `name`, value in the base unit (6 decimals) | `GET /api/app/master/unit-conversion/:id` (A6: also readable with an item write key) | `item:rm:write`, `item:fg:write` | AC8 |
 | Simpan | `unit_conversion_id` in the item body | `POST`, `PUT /api/app/item/{fg,rm}` (as today) | `item:rm:write`, `item:fg:write` | AC8, AC9, AC10, AC17 |
 | Field errors | `unit_conversion_id`, `unit` | – | – | AC9, AC17 |
 

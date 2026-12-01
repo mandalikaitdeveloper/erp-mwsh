@@ -89,7 +89,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-01)
 - Transport: `orca`
 - Orchestrator: `claude:opus-5-5` (this session)
 - Doc author: Mikael (`claude:opus-5-5`, orchestrator session) for SA and ARC
@@ -97,7 +97,7 @@ Notes:
 - Main executor (contract): Mikael (`claude:sonnet`, Orca worker)
 - Parallel executors: `be = Mikael (claude:sonnet, Orca worker)` (user first chose haiku, changed after the `roster.md` warning); `fe = Mikael (codex:gpt-6.1-terra, Orca worker)`
 - fe bypass approval (user, 2026-12-01): `--dangerously-bypass-approvals-and-sandbox` only in the `fe` track worktree, with no `apps/api/.env`, launched with `env -u DATABASE_URL -u REDIS_HOST -u REDIS_PORT -u REDIS_DB` (L092)
-- Per-position fields: `SA executor = claude:opus-5-5 (this session); Contract executor = claude:sonnet; be run shape = Orca worker; fe run shape = Orca worker; Code reviewer (branch) = agy gemini-4-neon-high read-only; QA final reviewer = PENDING`
+- Per-position fields: `SA executor = claude:opus-5-5 (this session); Contract executor = claude:sonnet; be run shape = Orca worker; fe run shape = Orca worker; Code reviewer (branch) = agy gemini-4-neon-high read-only; QA final reviewer = agy gemini-4-hydrogen-high read-only (user, start bundle)`
 - Code reviewer: contract and `be` track = `codex:gpt-6-luna` medium; `fe` track = `claude:sonnet` medium; whole branch = `agy gemini-4-neon-high` read-only (`--mode plan --sandbox`, saved diff file, no shell); fallback = `agy gemini-4-hydrogen-high` read-only
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR + CI check
@@ -109,13 +109,13 @@ Notes:
 - Fork SHA: `PENDING`
 - Base commit: `PENDING`
 - Environment per track: `PENDING` (O3: `flamboyan_uom_contract`, `flamboyan_uom_contract_test`, `flamboyan_uom_be`, `flamboyan_uom_be_test`; `REDIS_DB` indexes checked with `redis-cli -n <n> dbsize` first; `fe` runs Vitest only)
-- Start-bundle items for the user: D1 (tab reading of "1 page saja"), ASSUMPTION A5, ASSUMPTION A6, open data question (140 vs 150 packs, S3b)
+- Start bundle (user, 2026-12-01): docs and plan approved as one set; D1, A5, A6 confirmed. Open data question (140 vs 150 packs) stays for S3b
 
 ## GitHub
 
 - Milestone: #57
 - Phase issues: SA #643 (closed), ARC #644, BE #645, FE #646, QA #647
-- Issues: `PENDING` (track issues after the approval)
+- Issues: contract #648, be #649, fe #650, docs #651
 - Branch cleanup: `PENDING` (memory: the repo keeps merged branches; ask "hapus branch?" after the merge)
 
 ## Ledger

@@ -1,10 +1,10 @@
 # Master unit conversion
 
-Status: designed (DESIGN review APPROVED r2, 2026-12-01); plan pending
+Status: planned ([plan](../../../plans/2026-12-01-uom-conversion.md), start bundle approved 2026-12-01)
 Owner modules: backend `apps/api/src/modules/application/master/unit-conversion/` (new), `master/unit/` (delete check), `item/` (field and checks), the fraction helper in `apps/api/src/lib/`; contract `packages/shared/src/master/unit-conversion/` (new), `packages/shared/src/item/item.schema.ts`; frontend `apps/web/src/features/master/unit-conversion/` (new), `apps/web/src/features/master/unit/`, `apps/web/src/features/item/`
 Base path: `/api/app/master/unit-conversion`
 Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
-Plans: none yet
+Plans: [2026-12-01-uom-conversion](../../../plans/2026-12-01-uom-conversion.md)
 
 ## Purpose
 
@@ -95,7 +95,7 @@ Discovery on `origin/staging` 1b53ef7c9, 2026-12-01.
 | Unit reader | Open the conversion screen, read one conversion, use "Cek hitung" | `master:unit:read` (exists) | global master data | planned |
 | Item editor | Select a conversion on an FG item or an RM item | `item:fg:write`, `item:rm:write` (exist) | global master data | planned |
 | Any active account | Read the conversion list for a picker | none (global lookup read, as the unit list) | global | planned (user Q14) |
-| Item editor | Read one conversion (the unit lines in the item side panel) | `item:fg:write` or `item:rm:write` (exist), besides `master:unit:read` | global | planned — ASSUMPTION A6 |
+| Item editor | Read one conversion (the unit lines in the item side panel) | `item:fg:write` or `item:rm:write` (exist), besides `master:unit:read` | global | planned (A6, user 2026-12-01) |
 
 No new permission key (Clarifications Q8). A system position passes every permission check. Do
 not use it to show a 403 or a hidden control.
@@ -258,15 +258,15 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 ### Session 2026-12-01 (design, SA)
 
 - D1: Where is the conversion list? → A: "jadikan 1 page saja". Read as: a second tab "Konversi"
-  on the page `/master/unit`, beside "Satuan"; no new menu entry. (user; the reading is the
-  author's, the start bundle shows it)
+  on the page `/master/unit`, beside "Satuan"; no new menu entry. (user; the author's reading,
+  confirmed by the user in the start bundle, 2026-12-01)
 - D2: Create and edit form? → A: a side panel (`Sheet`), one column. (user)
 - D3: Where is "Cek hitung"? → A: in the conversion side panel, below the levels. (user)
 - D4: Items have no detail screen. Where do the unit lines show? → A: in the item side panel
   (RM form, FG Builder steps Identitas and Tinjau), below the field "Konversi". (user)
-- ASSUMPTION A5: a level unit comes from the master unit list only. The level row cannot create
+- A5 (confirmed by the user in the start bundle, 2026-12-01): a level unit comes from the master unit list only. The level row cannot create
   a unit; the editor adds it in the tab "Satuan" first.
-- ASSUMPTION A6: the item editor (`item:fg:write` or `item:rm:write`) may read one conversion,
+- A6 (confirmed by the user in the start bundle, 2026-12-01): the item editor (`item:fg:write` or `item:rm:write`) may read one conversion,
   so that the item side panel can show the unit lines. Q14 alone gives the picker list only. The
   global list also returns `unit_count` and `item_count` (no personal or business data).
 - Design consequence (ARC, 2026-12-01): AC13 answers 422, not 409. The edit sends the whole tree,
