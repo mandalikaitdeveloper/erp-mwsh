@@ -25,7 +25,7 @@ async function inRolledBackTransaction(run: () => Promise<void>): Promise<void> 
 }
 
 // A failed statement aborts the transaction; a savepoint keeps the later statements usable.
-async function expectRefused(sql: string, params: unknown[], codes: readonly string[], constraint: string): Promise<void> {
+async function expectRefused(sql: string, params: unknown[], codes: readonly (string | null)[], constraint: string): Promise<void> {
   await client.query("SAVEPOINT refused");
   let refusedWith: string | undefined;
   let violated: string | undefined;
