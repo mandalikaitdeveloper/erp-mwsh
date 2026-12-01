@@ -28,14 +28,14 @@ Modules: `-` (test fixture of `inventory`; no module doc changes)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-01 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING
+- Main executor: claude:opus-5-5 (this session), chosen by the user at the Plan stop
+- Code reviewer: codex:gpt-6.2-sol, effort high
 - Review cap: 5 (Bug)
-- Finish: PENDING
+- Finish: push + draft PR + CI check (user, 2026-12-01)
 - Team mode: solo
 - Positions: SA=n/a; ARC=kujangga; BE=kujangga; FE=n/a; QA=n/a
 
