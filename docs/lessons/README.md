@@ -418,3 +418,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L388 | 2026-12-01 | frontend | In a flex filter row, give MonthPicker a fixed width; its trigger defaults to w-full. | MonthPicker, w-full, filter-row, flex-1, search, layout, item-stock | active |
 | L389 | 2026-12-01 | database | Run a read of several statements over rows that writers change in one REPEATABLE READ transaction. | snapshot, repeatable-read, isolation, ledger, report, ringkasan, consistency | active |
 | L390 | 2026-12-01 | frontend | Quote the frontend-design checklist and its reference paths in every fe worker spec before UI work. | fiori, frontend-design, worker, spec, checklist, ui, floorplan | active |
+| L391 | 2026-12-01 | process | After a new executor model passes the probe, check its first real task; replace it after two empty failures. | probe, executor, worker, codex, terra, orca, failed, smoke | active |
