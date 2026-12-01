@@ -20,10 +20,14 @@ Compare a Decimal with the safe-integer bound before you call toNumber.
 
 ## Guard
 
-A safety part near 2^53 has 16 integer digits and 6 decimals. The default `Prisma.Decimal` keeps
-only 20 digits, so compute such BOM sums with a precision-40 clone.
-A module-local `Prisma.Decimal.clone({ precision: 40 })` in
-`apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts` (`resolveModelSafety`).
+Two computations need more than the 20 significant digits of the default `Prisma.Decimal`:
+
+- The Model safety part S and the M1 read need up to 38 digits for their column ranges
+  (`apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts:65`). The module uses a
+  precision-40 clone in `resolveModelSafety`.
+- A BOM product at or below the bound needs up to 22 digits
+  (`apps/api/src/lib/planning/recipe-bom.utils.ts:12`). These are 16 whole digits and 6 recipe decimals.
+
 `toWireNumber` in `apps/api/src/lib/planning/recipe-bom.utils.ts` checks the Decimal magnitude
 before `toNumber()`. The `large_value` cases of `apps/api/src/test/golden/rm-model-safety.json`
 and the route tests cover both reads.

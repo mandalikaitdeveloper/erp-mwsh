@@ -91,4 +91,4 @@ accepted them. All eight are accepted and fixed in the lessons, the index and th
 | M5 | low | Fixed. L357 Symptom is two sentences, and the unsupported ledger citation is gone |
 | M6 | low | Fixed. L360 limits the cause to T1–T3 (Q13) and to the T6 statements of CODE fe r2 and r3 (C2) |
 | M7 | low | Fixed. L358 and L364 rules are one instruction each; the second part moved to Guard. Index rows changed |
-| M8 | low | Fixed. A new ledger row `correction` names `a38ce4fad5`, `b5f1d3d198` and the fork base `248b98294`, and records the failure as a merge blocker until main fixes it |
+| M8 | low | Fixed. A new ledger row (Stage `verify`, Task `origin of the reject test fail` after round 2, M16) names `a38ce4fad5`, `b5f1d3d198` and the fork base `248b98294`, and records the failure as a merge blocker until main fixes it |

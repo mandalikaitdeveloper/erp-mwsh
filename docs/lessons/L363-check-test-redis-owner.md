@@ -1,13 +1,13 @@
 # L363 — Check both test Redis ports
 
 Date: 2026-12-01 · Area: tooling · Source: execution · Status: active
-Keywords: redis, 6380, 6379, docker, container, test slot, isolation test, lsof
+Keywords: redis, 6380, 6379, docker, container, test slot, isolation test, PING, lsof
 
 ## Symptom
 
-On 2026-12-01 Redis 6380 and 6379 stopped answering, and the next API suite failed
+On 2026-12-01 Redis 6380 and 6379 stopped answering. `docker ps -a` showed `erp-pr624-redis` and
+`erp-pr624-redis-default` exited (0) when Docker stopped. The next full API suite failed
 `parallel Redis isolation > writes no key to the shared Redis on 6379 (AC5)` with `Connection is closed`.
-`docker ps -a` showed `erp-pr624-redis` and `erp-pr624-redis-default` exited (0) when Docker stopped.
 
 ## Cause
 
@@ -17,15 +17,21 @@ together with Docker; the cause of the stop is unknown. The isolation test also 
 
 ## Rule
 
-Before an API test run, check that a Redis answers on 6380 and on 6379; the isolation test needs both.
+Before a full parallel API suite, send PING to Redis on 6380 and on 6379; the isolation test needs both.
 
 ## Guard
 
 None yet. A shared, managed test Redis is correct (`docs/ai-development-flow.md` §6.4): the run lock
-and one index per worker protect it. Check with `lsof -nP -iTCP:6380 -sTCP:LISTEN` and the same for
-6379. When none answers, start one without persistence on that port, and remove it after the run.
+and one index per worker protect it. A scoped serial run (`bun run test <path>`) uses no Redis on
+6380 (`apps/api/scripts/test-parallel.ts:5-8`). For that run, check the `.env.test` target and its
+index by §6.4.
+
+1. Find the process on each port with `lsof -nP -iTCP:6380 -sTCP:LISTEN`, and the same for 6379.
+2. Send `PING` to each port and expect `PONG`. The runner does the same for 6380 (`test-parallel.ts:184`).
+3. When a port has no Redis, start a temporary Redis without persistence on it for this run.
+4. After the run, stop only that temporary Redis, and only when no other run uses it.
 
 ## Evidence
 
-Plan ledger, rows `cleanup T17 browser slot`, `env final verify slot` and `verify backend final`.
+Plan ledger, rows `cleanup T17 browser slot`, `verify backend test run 2` and `env final verify slot`.
 `apps/api/src/test/isolation/parallel-redis-isolation.test.ts:62`.

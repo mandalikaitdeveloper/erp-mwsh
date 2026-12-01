@@ -19,8 +19,11 @@ Print an env URL only through a URL parser that keeps host, port, and database; 
 
 ## Guard
 
-None yet. Read the value with `new URL(...)` and print only `hostname`, `port`, and the database
-name. Pass a password to `psql` or `createdb` through `PGPASSWORD`, never on the command line.
+None yet.
+
+1. Read the value with `new URL(...)`.
+2. Print only `hostname`, `port`, and the database name.
+3. Pass a password to `psql` or `createdb` through `PGPASSWORD`, never on the command line.
 
 ## Evidence
 

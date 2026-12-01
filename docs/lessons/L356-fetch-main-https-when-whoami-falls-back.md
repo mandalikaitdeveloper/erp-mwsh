@@ -5,14 +5,14 @@ Keywords: team:whoami, fetch, ssh, https, stale checkout, origin/main, salinan t
 
 ## Symptom
 
-On 2026-11-30 the rm-model-safety analysis started on a stale checkout of `main`.
-`bun run team:whoami` printed `origin/main tidak terjangkau; salinan terakhir` and exited 0.
+On 2026-11-30 the rm-model-safety analysis started on a stale checkout of `main`. At `branch-finish`
+on 2026-12-01, `bun run team:whoami` printed `origin/main tidak terjangkau; salinan terakhir` and exited 0.
 
 ## Cause
 
-The script fetches over SSH. In this run, SSH rejected the agent session's key. The script then
-falls back to the last local copy of `origin/main` without an error. The agent read that line as a
-normal result.
+The script runs `git fetch origin main` (`scripts/team-config.ts:149-157`). In this clone `origin`
+uses an SSH URL, and SSH rejected the agent session's key. The script then reads the last local copy
+of `origin/main` and reports the fallback without an error. The agent read that line as a normal result.
 
 ## Rule
 
@@ -23,11 +23,14 @@ When team:whoami prints "salinan terakhir", fetch origin/main over HTTPS before 
 None yet. Follow-up: make `team:whoami` exit non-zero on the fallback, or add the HTTPS fetch to
 the boot sequence in `AGENTS.md`.
 
-1. Update the tracking ref:
+1. Update only the tracking ref:
    `git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch https://github.com/<owner>/<repo>.git main:refs/remotes/origin/main`.
-2. The fetch moves only `refs/remotes/origin/main`. Move the working branch with `git merge --ff-only origin/main`.
+   `team:whoami` reads that ref.
+2. Move a working branch only when you may update it, with `git merge --ff-only origin/main`.
+   Never move a worktree that is pinned to a reviewed SHA.
 
 ## Evidence
 
-Plan ledger, row `security O7 integrated scan`: SSH exit 128, HTTPS fetch exit 0. The same fallback
-line appeared again on 2026-12-01 at `branch-finish` (row `verify security after merge`).
+Plan ledger, row `security O7 integrated scan`: SSH exit 128, HTTPS fetch exit 0. Row
+`verify team:whoami at branch-finish`: the fallback line. Row `verify security after merge`: the verify
+script's own SSH fetch failed on 2026-12-01.

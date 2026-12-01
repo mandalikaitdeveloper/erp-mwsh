@@ -21,11 +21,13 @@ In a QA dev env, generate a throwaway OIDC_SIGNING_KEYS and wrap its JSON in sin
 ## Guard
 
 None yet. Follow-up: add these steps to step 3 of `frontend-testing` → Browser and E2E gate.
+Never copy a real key into a QA env.
 
 1. Create a key pair with `crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])`.
-2. Export the private key as a JWK, and add `kid`, `alg: "ES256"` and `use: "sig"`.
-3. Put the JWK in a set: `{"keys":[<jwk>]}`. `apps/api/src/lib/oidc-signing.ts:33-43` refuses a JWK without the `keys` array.
-4. Write the set as `OIDC_SIGNING_KEYS='<json>'`. Never copy a real key.
+2. Export the private key as a JWK.
+3. Add `kid`, `alg: "ES256"` and `use: "sig"` to the JWK.
+4. Put the JWK in a set: `{"keys":[<jwk>]}`. `apps/api/src/lib/oidc-signing.ts:33-43` refuses a JWK without the `keys` array.
+5. Write the set as `OIDC_SIGNING_KEYS='<json>'`.
 
 ## Evidence
 
