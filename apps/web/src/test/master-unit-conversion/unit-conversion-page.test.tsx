@@ -14,7 +14,7 @@ vi.mock("@/features/master/unit/components/table/columns", () => ({ UnitColumns:
 vi.mock("@/features/master/unit/components/unit-form-dialog", () => ({ UnitFormDialog: () => null }));
 vi.mock("@/components/ui/table/data", () => ({ DataTable: () => null }));
 vi.mock("@/features/master/unit-conversion/components/unit-conversion-sheet", () => ({ UnitConversionSheet: () => null }));
-vi.mock("@/features/master/unit-conversion/components/unit-conversion-list", () => ({ UnitConversionList: ({ search, onSearch, onOpen }: { search: string; onSearch: (value: string) => void; onOpen: (id?: number) => void }) => { state.openCallbacks.push(onOpen); return <input aria-label="Cari konversi" value={search} onChange={(e) => onSearch(e.target.value)} />; } }));
+vi.mock("@/features/master/unit-conversion/components/unit-conversion-list", () => ({ UnitConversionList: ({ search, searchInput, onSearch, onOpen }: { search: string; searchInput: string; onSearch: (value: string) => void; onOpen: (id?: number) => void }) => { state.openCallbacks.push(onOpen); return <input aria-label="Cari konversi" data-committed={search} value={searchInput} onChange={(e) => onSearch(e.target.value)} />; } }));
 import { UnitList } from "@/features/master/unit/components";
 it("switches the header and navigates the conversion tab without clearing unit search", () => {
     state.search.tab = "unit";
@@ -45,4 +45,15 @@ it("keeps the open callback stable across a page render", () => {
     const first = state.openCallbacks.at(-1);
     view.rerender(<UnitList />);
     expect(state.openCallbacks.at(-1)).toBe(first);
+});
+
+it("keeps the committed search unchanged while text is typed or pasted", () => {
+    state.search.tab = "conversion";
+    state.search.conversion_search = "";
+    render(<UnitList />);
+    const input = screen.getByLabelText("Cari konversi");
+    fireEvent.change(input, { target: { value: "abc" } });
+    expect(input.getAttribute("data-committed")).toBe("");
+    fireEvent.change(input, { target: { value: "x".repeat(150) } });
+    expect(input.getAttribute("data-committed")).toBe("");
 });

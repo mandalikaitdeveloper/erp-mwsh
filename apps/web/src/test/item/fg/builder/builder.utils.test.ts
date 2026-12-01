@@ -237,3 +237,8 @@ it("loads a saved conversion ID and defaults an absent conversion to null", () =
   expect(toFgBuilderFormValues(itemRow({ unit_conversion: { id: 8, name: "Absorb 0.6MM" } })).unit_conversion_id).toBe(8);
   expect(toFgBuilderFormValues(itemRow()).unit_conversion_id).toBeNull();
 });
+
+it("validates conversion on the Identitas step", async () => {
+  const { FG_BUILDER_STEP_FIELDS } = await import("@/features/item/fg/builder/builder.utils");
+  expect(FG_BUILDER_STEP_FIELDS.identitas).toContain("unit_conversion_id");
+});

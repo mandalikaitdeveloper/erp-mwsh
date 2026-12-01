@@ -11,3 +11,8 @@ export function toUpdateUnitConversion(values: UnitConversionFormValues): Reques
     if (!("version" in values)) throw new Error("Missing conversion version");
     return { ...toCreateUnitConversion(values), version: values.version };
 }
+const validationIssueSchema = z.object({ path: z.union([z.string(), z.array(z.union([z.string(), z.number()]))]), message: z.string() });
+export function conversionErrorIssues(body: unknown) {
+    const parsed = z.object({ details: z.array(validationIssueSchema) }).safeParse(body);
+    return parsed.success ? parsed.data.details : [];
+}

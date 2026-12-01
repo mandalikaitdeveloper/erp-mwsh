@@ -7,8 +7,10 @@ import { QueryConvertUnitSchema, type QueryConvertUnitDTO, type ResponseUnitConv
 import { useUnitConversionConvert } from "../use.unit-conversion";
 import { formatUnitConversionDecimal } from "../unit-conversion-format";
 import { UnitSelect } from "./unit-conversion-level-rows";
+import { conversionErrorIssues } from "../unit-conversion-form.schema";
 
-export function UnitConversionCheck({ detail, dirty }: { detail: ResponseUnitConversionDTO; dirty: boolean }) {
+type UnitConversionCheckProps = { detail: ResponseUnitConversionDTO; dirty: boolean };
+export function UnitConversionCheck({ detail, dirty }: UnitConversionCheckProps) {
     const [quantity, setQuantity] = useState("1");
     const [from, setFrom] = useState(detail.base_unit.id);
     const [to, setTo] = useState(detail.base_unit.id);
@@ -16,9 +18,11 @@ export function UnitConversionCheck({ detail, dirty }: { detail: ResponseUnitCon
     const [query, setQuery] = useState<QueryConvertUnitDTO | null>(null);
     const result = useUnitConversionConvert(detail.id, query);
     const units = [detail.base_unit, ...detail.units.map(({ unit }) => unit)];
-    const body = result.error instanceof ApiClientError ? result.error.body as { details?: Array<{ path: string | Array<string | number>; message: string }> } | undefined : undefined;
-    const serverError = (key: string) => body?.details?.find((issue) => (Array.isArray(issue.path) ? issue.path.join(".") : issue.path) === key)?.message;
+    const issues = result.error instanceof ApiClientError ? conversionErrorIssues(result.error.body) : [];
+    const serverError = (key: string) => issues.find((issue) => (Array.isArray(issue.path) ? issue.path.join(".") : issue.path) === key)?.message;
+    const hasFieldError = ["quantity", "from_unit_id", "to_unit_id"].some((key) => serverError(key));
     const check = () => {
+        if (result.isFetching) return;
         const parsed = QueryConvertUnitSchema.safeParse({ quantity, from_unit_id: from, to_unit_id: to });
         if (!parsed.success) {
             const next: typeof errors = {};
@@ -31,7 +35,8 @@ export function UnitConversionCheck({ detail, dirty }: { detail: ResponseUnitCon
             return;
         }
         setErrors({});
-        setQuery(parsed.data);
+        if (query && query.quantity === parsed.data.quantity && query.from_unit_id === parsed.data.from_unit_id && query.to_unit_id === parsed.data.to_unit_id) void result.refetch();
+        else setQuery(parsed.data);
     };
     return <section className="space-y-3"><h3 className="font-semibold">Cek hitung</h3>
         {dirty && <p className="text-sm text-muted-foreground">Simpan dulu untuk cek hitung dengan data baru</p>}
@@ -63,9 +68,9 @@ export function UnitConversionCheck({ detail, dirty }: { detail: ResponseUnitCon
             disabled={false}
         />
         {(errors.to_unit_id || serverError("to_unit_id")) && <p role="alert">{errors.to_unit_id || serverError("to_unit_id")}</p>}
-        <Button type="button" variant="outline" onClick={check}>Cek hitung</Button>
-        {result.isFetching && <p role="status"><Loader2 className="inline size-4 animate-spin" /> Memuat hasil...</p>}
-        {result.isError && !body?.details?.length && <p role="alert">{result.error.message}</p>}
+        <Button type="button" variant="outline" onClick={check} disabled={result.isFetching}>Cek hitung</Button>
+        {result.isFetching && <p role="status"><Loader2 aria-hidden="true" className="inline size-4 animate-spin" /> Memuat hasil...</p>}
+        {result.isError && !hasFieldError && <p role="alert">{result.error instanceof ApiClientError ? result.error.message : "Terjadi kesalahan. Coba lagi."}</p>}
         {query && result.data && <p>Hasil: {formatUnitConversionDecimal(result.data.value)} {result.data.to_unit.name}</p>}
     </section>;
 }

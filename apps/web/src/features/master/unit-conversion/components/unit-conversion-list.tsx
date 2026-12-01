@@ -13,7 +13,8 @@ import { UNIT_CONVERSION_PAGE_SIZE } from "../unit-conversion.queries";
 import { conversionColumns } from "./table/columns";
 
 const noop = () => undefined;
-export function UnitConversionList({ search, onSearch, onOpen }: { search: string; onSearch: (value: string) => void; onOpen: (id?: number) => void }) {
+type Props = { search: string; searchInput: string; onSearch: (value: string) => void; onOpen: (id?: number) => void };
+export function UnitConversionList({ search, searchInput, onSearch, onOpen }: Props) {
     const list = useUnitConversionList({ search: search || undefined });
     const { deleteUnitConversion } = useActionUnitConversion();
     const columns = useMemo(
@@ -28,14 +29,14 @@ export function UnitConversionList({ search, onSearch, onOpen }: { search: strin
                 <InputGroupAddon><Search className="h-4 w-4" /></InputGroupAddon>
                 <InputGroupInput
                     placeholder="Cari nama konversi..."
-                    value={search}
+                    value={searchInput}
                     onChange={(event) => onSearch(event.target.value)}
                 />
             </InputGroup>
         </CardHeader>
         <CardContent className="p-4">
             {list.isLoading ? <TableSkeleton /> : list.isError ? (
-                <Alert><AlertDescription>
+                <Alert variant="destructive"><AlertDescription>
                     Konversi tidak dapat dimuat. <Button variant="outline" onClick={() => void list.refetch()}>Coba lagi</Button>
                 </AlertDescription></Alert>
             ) : items.length === 0 ? (

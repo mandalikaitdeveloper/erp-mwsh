@@ -8,17 +8,20 @@ import { UnitConversionSheet } from "@/features/master/unit-conversion/component
 import { createUnitConversionFormSchema, toCreateUnitConversion } from "@/features/master/unit-conversion/unit-conversion-form.schema";
 
 Element.prototype.scrollIntoView = vi.fn();
-const state = vi.hoisted(() => ({ editable: false, create: vi.fn(), update: vi.fn(), convertError: null as Error | null, value: "0.001437", params: vi.fn(), detailError: false, detailLoading: false, lookupError: false, lookupLoading: false, refetch: vi.fn(), lookupRefetch: vi.fn(), fetching: false }));
+const state = vi.hoisted(() => ({ editable: false, create: vi.fn(), update: vi.fn(), convertError: null as Error | null, value: "0.001437", params: vi.fn(), detailError: false, detailLoading: false, lookupError: false, lookupLoading: false, refetch: vi.fn(), lookupRefetch: vi.fn(), fetching: false, convertRefetch: vi.fn() }));
 const detail = vi.hoisted(() => ({ id: 1, name: "Absorb", base_unit: { id: 1, name: "KG" }, levels: [{ parent_unit: { id: 1, name: "KG" }, parent_quantity: 5000, child_unit: { id: 2, name: "PACK" }, child_quantity: 150 }, { parent_unit: { id: 2, name: "PACK" }, parent_quantity: 1, child_unit: { id: 3, name: "PCS" }, child_quantity: 100 }], units: [{ unit: { id: 3, name: "PCS" }, value_in_base: "0.001437" }], item_count: 4, version: 1 }));
+const navigation = vi.hoisted(() => ({ options: null as null | { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean }, blocked: false, proceed: vi.fn(), reset: vi.fn() }));
+vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), useBlocker: (options: typeof navigation.options) => { navigation.options = options; return { status: navigation.blocked ? "blocked" : "idle", proceed: navigation.proceed, reset: navigation.reset }; } }));
+const secondDetail = { ...detail, id: 2, name: "Second", version: 2 };
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => state.editable }) }));
 vi.mock("@/features/master/unit/use.unit", () => ({ useInventoryUnit: () => ({ units: { items: [{ id: 1, name: "KG" }, { id: 2, name: "PACK" }, { id: 3, name: "PCS" }, { id: 4, name: "LEMBAR" }] }, isLoading: state.lookupLoading, isError: state.lookupError, refetch: state.lookupRefetch }) }));
 vi.mock("@/features/master/unit-conversion/use.unit-conversion", () => ({
-    useUnitConversionDetail: () => ({ data: detail, isLoading: state.detailLoading, isError: state.detailError, refetch: state.refetch }),
-    useUnitConversionConvert: (_id: number, params: unknown) => (state.params(params), { data: state.convertError ? undefined : { value: state.value, to_unit: { name: "KG" } }, isError: !!state.convertError, isFetching: state.fetching, error: state.convertError }),
+    useUnitConversionDetail: (id: number | null) => ({ data: id === 2 ? secondDetail : detail, isLoading: state.detailLoading, isError: state.detailError, refetch: state.refetch }),
+    useUnitConversionConvert: (_id: number, params: unknown) => (state.params(params), { data: state.convertError ? undefined : { value: state.value, to_unit: { name: "KG" } }, isError: !!state.convertError, isFetching: state.fetching, error: state.convertError, refetch: state.convertRefetch }),
     useFormUnitConversion: () => ({ create: { mutateAsync: state.create }, update: { mutateAsync: state.update } }),
 }));
 
-afterEach(() => { vi.clearAllMocks(); state.editable = false; state.value = "0.001437"; state.convertError = null; state.detailError = false; state.detailLoading = false; state.lookupError = false; state.lookupLoading = false; state.fetching = false; });
+afterEach(() => { vi.clearAllMocks(); state.editable = false; state.value = "0.001437"; state.convertError = null; state.detailError = false; state.detailLoading = false; state.lookupError = false; state.lookupLoading = false; state.fetching = false; navigation.blocked = false; navigation.options = null; });
 
 it("validates quantity limits and converts a branch", () => {
     const values = { name: "Absorb", base_unit_id: 1, levels: [{ parent_unit_id: 1, parent_quantity: 5000, child_unit_id: 2, child_quantity: 150 }, { parent_unit_id: 1, parent_quantity: 1, child_unit_id: 3, child_quantity: 1 }] };
@@ -279,4 +282,62 @@ it("clears a child when it becomes the base unit", async () => {
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Satuan dasar" }), { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("option", { name: "PCS" }));
     expect(screen.getByRole("combobox", { name: "Satuan anak 2" }).textContent).toContain("Pilih satuan");
+});
+
+
+it("resets dirty drafts when reopened and when switching records", async () => {
+    state.editable = true;
+    const wrap = (open: boolean, id: number | null) => <Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open={open} id={id} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>;
+    const view = render(wrap(true, null));
+    fireEvent.change(screen.getByLabelText("Nama"), { target: { value: "Draft" } });
+    view.rerender(wrap(false, null));
+    view.rerender(wrap(true, 1));
+    expect((screen.getByLabelText("Nama") as HTMLInputElement).value).toBe("Absorb");
+    fireEvent.change(screen.getByLabelText("Nama"), { target: { value: "Changed" } });
+    view.rerender(wrap(true, 2));
+    expect((screen.getByLabelText("Nama") as HTMLInputElement).value).toBe("Second");
+    state.update.mockResolvedValueOnce({});
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(state.update).toHaveBeenCalledWith({ id: 2, body: { name: "Second", base_unit_id: 1, version: 2, levels: [{ parent_unit_id: 1, parent_quantity: 5000, child_unit_id: 2, child_quantity: 150 }, { parent_unit_id: 2, parent_quantity: 1, child_unit_id: 3, child_quantity: 100 }] } }));
+});
+
+it("shows a levels validation error", async () => {
+    state.editable = true;
+    const { ApiClientError } = await import("@/lib/api");
+    state.update.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { details: [{ path: ["levels"], message: "Satuan sudah dihapus" }] }));
+    render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText("Satuan sudah dihapus")).toBeTruthy();
+});
+
+it("retries the same failed calculation", () => {
+    state.convertError = new Error("failure");
+    render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Cek hitung" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cek hitung" }));
+    expect(state.convertRefetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Terjadi kesalahan. Coba lagi.")).toBeTruthy();
+});
+
+it("blocks navigation and unload until the user discards changes", () => {
+    state.editable = true;
+    const view = render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    fireEvent.change(screen.getByLabelText("Nama"), { target: { value: "Changed" } });
+    expect(navigation.options?.shouldBlockFn()).toBe(true);
+    expect(navigation.options?.enableBeforeUnload()).toBe(true);
+    navigation.blocked = true;
+    view.rerender(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Buang" }));
+    expect(navigation.proceed).toHaveBeenCalledTimes(1);
+    expect(navigation.options?.shouldBlockFn()).toBe(false);
+});
+
+it("reports an unrendered version validation error", async () => {
+    state.editable = true;
+    const { ApiClientError } = await import("@/lib/api");
+    state.update.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { details: [{ path: ["version"], message: "Versi tidak valid" }] }));
+    const store = createStore();
+    render(<Provider store={store}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(store.get(errorAtom).message).toBe("Versi tidak valid"));
 });

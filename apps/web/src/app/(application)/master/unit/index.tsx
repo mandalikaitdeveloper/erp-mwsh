@@ -14,12 +14,15 @@ type UnitPageSearch = QueryUnitDTO & {
     id?: number;
 };
 export function parseUnitSearch(search: Record<string, unknown>): UnitPageSearch {
-    return QueryUnitSchema.extend({
+    const parsed = QueryUnitSchema.extend({
         tab: z.enum(["unit", "conversion"]).catch("unit"),
         conversion_search: z.string().trim().max(100).optional().catch(undefined),
         panel: z.enum(["create", "edit"]).optional().catch(undefined),
         id: zQueryNumber.pipe(z.number().int().positive()).optional().catch(undefined),
     }).parse(search);
+    if (parsed.panel === "edit" && !parsed.id) parsed.panel = undefined;
+    if (parsed.panel !== "edit") parsed.id = undefined;
+    return parsed;
 }
 export const Route = createFileRoute("/(application)/master/unit/")({
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.unitRead),
