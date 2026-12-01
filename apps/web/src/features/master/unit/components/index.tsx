@@ -16,12 +16,20 @@ import {
 import { UnitColumns } from "./table/columns";
 import { UnitFormDialog } from "./unit-form-dialog";
 import type { ResponseUnitDTO } from "@erp/shared/master/unit/unit.schema";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UnitConversionList } from "@/features/master/unit-conversion/components/unit-conversion-list";
+import { z } from "zod";
 
 export function UnitList() {
     usePageTitle("Satuan UOM");
     const table = useInventoryUnitTableState();
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
+    const navigate = useNavigate({ from: "/master/unit/" });
+    const url = z.object({ tab: z.enum(["unit", "conversion"]).catch("unit"), search: z.string().optional() }).parse(useSearch({ strict: false }));
+    const tab = url.tab ?? "unit";
+    const openConversion = (id?: number) => void navigate({ search: (prev) => ({ ...prev, tab: "conversion", panel: id ? "edit" : "create", id }) });
 
     const { data, meta, isLoading, isFetching } = useInventoryUnitQuery(table.queryParams);
     const { deleteUnit } = useActionInventoryUnit();
@@ -59,16 +67,22 @@ export function UnitList() {
                     size="sm"
                     className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
                     onClick={() => {
+                        if (tab === "conversion") {
+                            openConversion();
+                            return;
+                        }
                         setEditId(null);
                         setFormOpen(true);
                     }}
                 >
-                    <Plus className="h-4 w-4 mr-2" /> Tambah Unit
+                    <Plus className="h-4 w-4 mr-2" /> {tab === "unit" ? "Tambah Satuan" : "Tambah Konversi"}
                 </Button>
                 </Can>
             </div>
 
-            <Card className="rounded-md border-border shadow-none">
+            <Tabs value={tab} onValueChange={(value) => void navigate({ search: (prev) => ({ ...prev, tab: value === "conversion" ? "conversion" : "unit", search: undefined, panel: undefined, id: undefined }) })}>
+            <TabsList><TabsTrigger value="unit">Satuan</TabsTrigger><TabsTrigger value="conversion">Konversi</TabsTrigger></TabsList>
+            <TabsContent value="unit"><Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
                     <InputGroup className="w-full md:w-72 bg-card">
                         <InputGroupAddon>
@@ -101,7 +115,9 @@ export function UnitList() {
                         />
                     )}
                 </CardContent>
-            </Card>
+            </Card></TabsContent>
+            <TabsContent value="conversion"><UnitConversionList search={url.search ?? ""} onSearch={(value) => void navigate({ search: (prev) => ({ ...prev, search: value || undefined }) })} onOpen={openConversion} /></TabsContent>
+            </Tabs>
 
             <UnitFormDialog
                 id={editId}
