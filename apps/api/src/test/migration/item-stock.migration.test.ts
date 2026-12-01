@@ -50,13 +50,11 @@ async function fixtures() {
 
 type Fixtures = Awaited<ReturnType<typeof fixtures>>;
 
-const MONTH = "2026-11-01";
-
-function insertBalance(f: Fixtures, v: { itemId: string; itemType: "FG" | "RM"; qty: number | string; condition?: string; month?: string; warehouseId?: string }) {
+function insertBalance(f: Fixtures, v: { itemId: string; itemType: "FG" | "RM"; qty: number | string; condition?: string; warehouseId?: string }) {
   return client.query(
-    `INSERT INTO "item_stock_balances" ("item_id","item_type","warehouse_id","stock_condition","period_month","qty","updated_at")
-     VALUES ($1,$2::"ItemType",$3,$4::"StockCondition",$5::date,$6,now())`,
-    [v.itemId, v.itemType, v.warehouseId ?? f.warehouse, v.condition ?? "GOOD", v.month ?? MONTH, v.qty]);
+    `INSERT INTO "item_stock_balances" ("item_id","item_type","warehouse_id","stock_condition","qty","updated_at")
+     VALUES ($1,$2::"ItemType",$3,$4::"StockCondition",$5,now())`,
+    [v.itemId, v.itemType, v.warehouseId ?? f.warehouse, v.condition ?? "GOOD", v.qty]);
 }
 
 interface MovementInput {
@@ -81,10 +79,10 @@ const KEY_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 function insertMovement(f: Fixtures, v: MovementInput) {
   return client.query(
     `INSERT INTO "item_stock_movements"
-       ("item_id","item_type","warehouse_id","stock_condition","period_month","movement_type","qty","qty_before","qty_after",
+       ("item_id","item_type","warehouse_id","stock_condition","movement_type","qty","qty_before","qty_after",
         "reason","actor","posting_group_id","idempotency_scope","idempotency_key","request_hash")
-     VALUES ($1,$2::"ItemType",$3,$4::"StockCondition",$5::date,$6::"MovementType",$7,$8,$9,'Adjust','is@test.local',$10::uuid,$11,$12::uuid,$13)`,
-    [v.itemId, v.itemType, v.warehouseId ?? f.warehouse, v.condition ?? "GOOD", MONTH, v.type ?? "IN", v.qty, v.before, v.after,
+     VALUES ($1,$2::"ItemType",$3,$4::"StockCondition",$5::"MovementType",$6,$7,$8,'Adjust','is@test.local',$9::uuid,$10,$11::uuid,$12)`,
+    [v.itemId, v.itemType, v.warehouseId ?? f.warehouse, v.condition ?? "GOOD", v.type ?? "IN", v.qty, v.before, v.after,
       v.postingGroup ?? GROUP_A, v.scope ?? null, v.key ?? null, v.hash ?? null]);
 }
 
@@ -216,13 +214,12 @@ describe("Migration: item stock, foreign keys (BR3, BR19, BR27)", () => {
 });
 
 describe("Migration: item stock, unique keys (BR1, BR9, BR44)", () => {
-  test("BR1: a second balance for the same item, Warehouse, condition, and month is refused", async () => {
+  test("BR1: a second balance for the same item, Warehouse, and condition is refused (no month key)", async () => {
     const f = await fixtures();
     await insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 3 });
 
-    expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 4 }))).toContain("item_stock_balances_item_id_warehouse_id_stock_condition_pe_key");
+    expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 4 }))).toContain("item_stock_balances_item_id_warehouse_id_stock_condition_key");
     expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 4, condition: "REJECT" }))).toBe("");
-    expect(await refused(() => insertBalance(f, { itemId: f.fg, itemType: "FG", qty: 4, month: "2026-12-01" }))).toBe("");
   });
 
   test("BR44: a second movement for the same posting group, item, Warehouse, and condition is refused", async () => {
