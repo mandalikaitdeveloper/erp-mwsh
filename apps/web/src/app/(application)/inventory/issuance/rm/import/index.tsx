@@ -1,14 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
+import type { jotaiStore } from "@/lib/store";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RMIssuanceImport } from "@/features/inventory/issuance/rm/import/components";
 import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { ApiClientError } from "@/lib/api";
 
+export function guardRMIssuanceImportRoute(store: typeof jotaiStore): void {
+    requirePermission(store, PERMISSIONS.inventory.rmIssuanceImport);
+}
+
 export const Route = createFileRoute("/(application)/inventory/issuance/rm/import/")({
-    beforeLoad: ({ context }) =>
-        requirePermission(context.store, PERMISSIONS.inventory.rmIssuanceImport),
+    beforeLoad: ({ context }) => guardRMIssuanceImportRoute(context.store),
     component: () => (
         <IssuanceShell>
             <RMIssuanceImport />

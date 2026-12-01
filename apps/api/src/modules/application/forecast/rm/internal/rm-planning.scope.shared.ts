@@ -1,4 +1,5 @@
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { escapeLike } from "../../../../../lib/sql-like.js";
 import { Prisma } from "@prisma/client";
 import type {
     RmPlanningGroupDTO,
@@ -18,7 +19,7 @@ import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.
 import { BOM_ELIGIBLE_FG_STATUSES } from "../../recipe/recipe-bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import type { RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
-import { monthDate } from "../../internal/forecast.period.utils.js";
+import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 
 type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
 
@@ -72,6 +73,8 @@ export type RmPlanningScopeInput = {
     sortOrder: "asc" | "desc";
     anchor: { month: number; year: number };
     activeMode: boolean;
+    /** The `is_others=true` list and report (N8): only Others RM, ordered by the reference-month demand. */
+    others?: boolean;
     skip: number;
     take: number;
     report?: { selected?: readonly string[]; maxRows: number };
@@ -135,17 +138,31 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
 };
 
 /**
- * Default-order join: per-RM demand derived from the latest FG-issuance month,
- * exploded through the recipe exactly like `fetchBomSalesMap` (BOM-eligible, non-deleted
- * FG; `use_size_calc` applies the FG size). Others RM add their latest-month RM
- * issuance instead (they have no recipe). Expressed as SQL so the page stays
- * database-paginated. Empty/missing issuance ⇒ every demand is NULL (order falls
- * back to base.id); the latest month is resolved by self-subquery.
+ * BR11: the BOM-eligible recipe line of a non-deleted ACTIVE or FAVOURITE FG. It is the same
+ * eligibility as the BOM usage (`fetchBomSalesMap`) and as the Others list predicate.
  */
-const LATEST_DEMAND_JOIN = Prisma.sql`
-    LEFT JOIN (
+const BOM_RECIPE_EXISTS_SQL = Prisma.sql`EXISTS (
+    SELECT 1 FROM fg_recipe_items ri
+    JOIN finish_goods fg ON fg.id = ri.fg_id
+    WHERE ri.rm_id = rm.id AND fg.deleted_at IS NULL
+        AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
+)`;
+
+/**
+ * Which usage parts the demand order reads. BOM_ONLY: FG Forecast is active. RM_PLUS_BOM: inactive.
+ */
+type RmDemandSource = "BOM_ONLY" | "RM_PLUS_BOM";
+
+/**
+ * N7, BR8, BR9, BR11: the usage of one reference month per RM, one row per `rm_id`. The BOM part
+ * equals `fetchBomSalesMap` (ACTIVE and FAVOURITE FG, quantity × size when `use_size_calc`); the RM
+ * part equals `fetchDirectIssuanceMap` (every channel). BOM_ONLY reads the BOM part only and no
+ * `rm_issuances` row.
+ */
+const rmDemandSql = (reference: { year: number; month: number }, source: RmDemandSource): Prisma.Sql => {
+    const bomPart = Prisma.sql`
         SELECT ri.rm_id,
-            SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS demand_qty
+            SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS usage_qty
         FROM fg_recipe_items ri
         JOIN finish_goods fg ON fg.id = ri.fg_id AND fg.deleted_at IS NULL
             AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
@@ -153,22 +170,34 @@ const LATEST_DEMAND_JOIN = Prisma.sql`
         JOIN (
             SELECT fi.fg_id, SUM(fi.qty)::numeric AS qty
             FROM fg_issuances fi
-            WHERE (fi.year, fi.month) = (
-                SELECT year, month FROM fg_issuances ORDER BY year DESC, month DESC LIMIT 1
-            )
+            WHERE fi.year = ${reference.year} AND fi.month = ${reference.month}
             GROUP BY fi.fg_id
         ) iss ON iss.fg_id = ri.fg_id
-        GROUP BY ri.rm_id
+        GROUP BY ri.rm_id`;
+    const issuancePart = source === "BOM_ONLY"
+        ? Prisma.empty
+        : Prisma.sql`
         UNION ALL
-        SELECT ris.rm_id, SUM(ris.qty) AS demand_qty
+        SELECT ris.rm_id, SUM(ris.qty) AS usage_qty
         FROM rm_issuances ris
-        JOIN raw_materials orm ON orm.id = ris.rm_id AND orm.is_others = true
-        WHERE (ris.year, ris.month) = (
-            SELECT year, month FROM rm_issuances ORDER BY year DESC, month DESC LIMIT 1
-        )
-        GROUP BY ris.rm_id
-    ) demand ON demand.rm_id = base.id
-`;
+        WHERE ris.year = ${reference.year} AND ris.month = ${reference.month}
+        GROUP BY ris.rm_id`;
+    return Prisma.sql`SELECT parts.rm_id, SUM(parts.usage_qty) AS demand_qty
+        FROM (${bomPart} ${issuancePart}) parts
+        GROUP BY parts.rm_id`;
+};
+
+/** Default-order join of the reference month (N7): `demand.demand_qty` per RM; no row ⇒ NULL. */
+const demandJoinSql = (reference: { year: number; month: number }, source: RmDemandSource): Prisma.Sql =>
+    Prisma.sql`LEFT JOIN (${rmDemandSql(reference, source)}) demand ON demand.rm_id = base.id`;
+
+/** Fallback after the demand step of an Others order (flow.md): barcode for `code` or a status filter, else updated_at. */
+const othersFallbackOrderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
+    const direction = input.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    return input.sortBy === "code" || input.status !== undefined
+        ? Prisma.sql`base.barcode ${direction} NULLS LAST, base.id ASC`
+        : Prisma.sql`base.updated_at ${direction} NULLS LAST, base.id ASC`;
+};
 
 /**
  * Resolve the RM page scope (regular and Others RM). Supplier grouping, visibility, search and
@@ -195,14 +224,19 @@ export const fetchRmPlanningScope = async (
     const itemRows = groupItems.length > 0
         ? Prisma.sql`SELECT * FROM unnest(${groupItems.map((item) => item.rm_id)}::text[], ${groupItems.map((item) => item.group_name)}::text[], ${groupItems.map((item) => item.role)}::int[], ${groupItems.map((item) => item.eligible)}::boolean[]) AS t(rm_id, group_name, role, eligible)`
         : Prisma.sql`SELECT NULL::text AS rm_id, NULL::text AS group_name, NULL::int AS role, NULL::boolean AS eligible WHERE false`;
+    // BE-SEC-01: LIKE wildcards in the term match literally (ESCAPE '\'), as the RM Issuance search does.
+    const searchTerm = input.search ? escapeLike(input.search) : "";
     const search = input.search
-        ? Prisma.sql`AND (rm.name ILIKE ${`%${input.search}%`} OR rm.barcode ILIKE ${`${input.search}%`} OR gi.group_name ILIKE ${`%${input.search}%`})`
+        ? Prisma.sql`AND (rm.name ILIKE ${`%${searchTerm}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${searchTerm}%`} ESCAPE '\\' OR gi.group_name ILIKE ${`%${searchTerm}%`} ESCAPE '\\')`
         : Prisma.empty;
     const groupFilter = input.group
         ? Prisma.sql`AND base.planning_group = ${input.group}`
         : Prisma.empty;
+    // N8: the Others list applies visibility and the excluded barcodes only while FG Forecast is active.
+    const filterSetApplies = !input.others || input.activeMode;
     const visibilityFilter =
-        input.visibility === "VISIBLE"
+        !filterSetApplies ? Prisma.empty
+        : input.visibility === "VISIBLE"
             ? Prisma.sql`AND base.hidden = false`
             : input.visibility === "HIDDEN"
               ? Prisma.sql`AND base.hidden = true`
@@ -219,6 +253,19 @@ export const fetchRmPlanningScope = async (
     };
     const reviewFilter = input.workOrderReview ? reviewSql[input.workOrderReview] : Prisma.empty;
 
+    // Mode predicate, before count, order, pagination, and SELECTED membership (BR11, N8):
+    // - Others list: rm.is_others = true; while active, also a BOM-eligible recipe line (no other Others RM).
+    // - Regular list: while active, an RM with a BOM-eligible recipe line or a valid anchor group; an Others RM only through its recipe.
+    // - Regular list with a group filter while inactive: the pre-existing predicate.
+    const modePredicate = input.others
+        ? input.activeMode
+            ? Prisma.sql`AND rm.is_others = true AND ${BOM_RECIPE_EXISTS_SQL}`
+            : Prisma.sql`AND rm.is_others = true`
+        : input.activeMode
+            ? Prisma.sql`AND (${BOM_RECIPE_EXISTS_SQL} OR (rm.is_others = false AND COALESCE(gi.eligible, false)))`
+            : input.group !== undefined
+                ? Prisma.sql`AND (rm.is_others OR COALESCE(gi.eligible, false) OR ${BOM_RECIPE_EXISTS_SQL})`
+                : Prisma.empty;
     const buffered = bufferedNeedProduceSql({
         forecast: Prisma.sql`rmf`,
         rmId: Prisma.sql`rm.id`,
@@ -261,13 +308,8 @@ export const fetchRmPlanningScope = async (
             LEFT JOIN rm_recommendation_corrections corr
                 ON corr.rm_id = rm.id AND corr.year = ${anchor.year} AND corr.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL
-            ${input.activeMode || input.group !== undefined ? Prisma.sql`AND (rm.is_others OR COALESCE(gi.eligible, false) OR EXISTS (
-                SELECT 1 FROM fg_recipe_items ri
-                JOIN finish_goods fg ON fg.id = ri.fg_id
-                WHERE ri.rm_id = rm.id AND fg.deleted_at IS NULL
-                    AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
-            ))` : Prisma.empty}
-            ${excludedBarcodeSql}
+            ${modePredicate}
+            ${filterSetApplies ? excludedBarcodeSql : Prisma.empty}
             ${search}
             ${rmCategorySql(input.categorySlugs)}
             ${input.report?.selected ? Prisma.sql`AND rm.slug = ANY(${[...input.report.selected]}::text[])` : Prisma.empty}
@@ -280,21 +322,27 @@ export const fetchRmPlanningScope = async (
     };
     const filters = Prisma.sql`WHERE true ${groupFilter} ${visibilityFilter} ${statusFilter} ${reviewFilter}`;
 
-    // Default ordering: greatest demand from the latest FG-issuance month first,
-    // computed in SQL (LATEST_DEMAND_JOIN) so the page remains DB-paginated.
-    if (input.sortBy === undefined && input.group !== "FP_IMPORT" && input.group !== "FP_LOCAL" && input.group !== "TESTER") {
+    // Demand order of the reference month (BR9, BR11, N7), computed in SQL so the page stays DB-paginated.
+    // The Others list takes it for every sort except need_produce, then its fallback field (flow.md).
+    // Demand is NULL for an RM without usage in that month, so it sorts after the others.
+    const reference = shiftMonth(anchor.year, anchor.month, -1);
+    const demandOrder = input.others
+        ? input.sortBy !== "need_produce"
+        : input.sortBy === undefined && input.group !== "FP_IMPORT" && input.group !== "FP_LOCAL" && input.group !== "TESTER";
+    if (demandOrder) {
         const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
             ${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}
         `);
         const total = countRows[0]?.total ?? 0;
         validateCount(total);
         if (total === 0) return { rmIds: [], total: 0 };
+        const tieBreak = input.others ? othersFallbackOrderSql(input) : Prisma.sql`base.id ASC`;
         const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             ${baseCte}
             SELECT base.id FROM base
-            ${LATEST_DEMAND_JOIN}
+            ${demandJoinSql(reference, input.activeMode ? "BOM_ONLY" : "RM_PLUS_BOM")}
             ${filters}
-            ORDER BY COALESCE(demand.demand_qty, 0) DESC, base.id ASC
+            ORDER BY COALESCE(demand.demand_qty, 0) DESC, ${tieBreak}
             ${pagination}
         `);
         return { rmIds: pageRows.map((row) => row.id), total };

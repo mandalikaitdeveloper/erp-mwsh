@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { useActionIssuanceRekapReport, buildIssuanceRekapReportRequest } from "../use.issuance";
 import { useMemo, useState } from "react";
@@ -26,9 +27,16 @@ import {
   useAllChannels,
 } from "../use.issuance";
 import { RMRekapColumns } from "./table/rekap-columns";
+import { RMIssuanceDisabled } from "./rm-issuance-disabled";
 import type { ResponseRMIssuanceRekapDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 
+/** The rekap screen, or the info page while FG Forecast is active (BR4, AC12). The screen's queries run only when it renders. */
 export function RMIssuanceRekap() {
+  const enabled = useRmIssuanceEnabled();
+  return enabled ? <RMIssuanceRekapScreen /> : <RMIssuanceDisabled />;
+}
+
+function RMIssuanceRekapScreen() {
   usePageTitle("Rekap Pengeluaran RM");
   const navigate = useNavigate();
   const table = useRMIssuanceRekapTableState();
@@ -75,7 +83,7 @@ export function RMIssuanceRekap() {
             Pivot qty per channel untuk satu periode.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
@@ -130,14 +138,14 @@ export function RMIssuanceRekap() {
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="space-y-3 p-4 md:p-6">
-          <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
-            <div className="flex items-center gap-3">
-              <InputGroup className="w-full md:w-64 bg-card">
+          <div className="flex min-w-0 flex-col md:flex-row gap-3 md:items-center md:justify-between">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <InputGroup className="w-full min-w-0 md:w-64 bg-card">
                 <InputGroupAddon>
                   <Search className="h-4 w-4 text-muted-foreground" />
                 </InputGroupAddon>
                 <InputGroupInput
-                  placeholder="Cari nama produk..."
+                  placeholder="Cari nama atau barcode..."
                   value={table.search}
                   className="h-9 text-xs font-medium"
                   onChange={(e) => table.setSearch(e.target.value)}

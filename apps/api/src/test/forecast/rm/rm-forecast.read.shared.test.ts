@@ -9,6 +9,9 @@ import {
     getForecastRmOpenPo,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import type { ForecastRmReadDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
+import { resolveRmUsageMap } from "../../../modules/application/forecast/rm/internal/rm-usage.shared.js";
+import { updateGlobalSettings } from "../../../modules/application/forecast/settings/settings.service.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
 import { cleanupProdev } from "../../prodev/prodev.fixtures.js";
 import {
@@ -81,10 +84,10 @@ const ANCHOR = { year: 2026, month: 8 };
 // These fixtures exercise the independent RM engine source; pin the mode so the
 // active FG-BOM projection does not zero out an RM with no FG recipe.
 const FORECAST_SETTING_ID = 1;
-let previousFgForecastActive: boolean | null = null;
+// T06: the file saves the whole settings row before its tests and restores it after them.
+let forecastSettingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
-    const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
-    previousFgForecastActive = setting?.fg_forecast_active ?? null;
+    forecastSettingBefore = await snapshotForecastSetting();
     await prisma.forecastSetting.upsert({
         where: { id: FORECAST_SETTING_ID },
         create: { id: FORECAST_SETTING_ID, fg_forecast_active: false },
@@ -92,14 +95,7 @@ beforeAll(async () => {
     });
 });
 afterAll(async () => {
-    if (previousFgForecastActive === null) {
-        await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
-    } else {
-        await prisma.forecastSetting.update({
-            where: { id: FORECAST_SETTING_ID },
-            data: { fg_forecast_active: previousFgForecastActive },
-        });
-    }
+    if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
 });
 
 const cleanup = async (): Promise<void> => {
@@ -908,5 +904,255 @@ describe("Open PO readers with QC count corrections (R1-F4)", () => {
         const rmA = await getForecastRmDetail(prisma, "rm-open-a", ANCHOR.month, ANCHOR.year);
         expect(rmA.open_po_quantity).toBe(75);
         expect(rmA.open_po_monthly.reduce((sum, bucket) => sum + bucket.quantity, 0)).toBe(75);
+    });
+});
+
+// Issuance-mode fixtures (README common data, RM usage BR8-BR11). Every RM and FG
+// uses the RMUSE prefix so the cleanup removes only these rows.
+const USAGE_PREFIX = "RMUSE-";
+const USAGE_ACTOR = "rm-usage-read@test.local";
+const USAGE_ANCHOR = { year: 2026, month: 11 };
+const USAGE_PERIOD = { year: 2026, month: 10 };
+
+type UsageFixture = {
+    box: string;
+    safe: string;
+    tape: string;
+    rec: string;
+    disc: string;
+    chAll: number;
+    chOff: number;
+};
+
+const setFgForecastActive = (active: boolean) =>
+    prisma.forecastSetting.upsert({
+        where: { id: FORECAST_SETTING_ID },
+        create: { id: FORECAST_SETTING_ID, fg_forecast_active: active },
+        update: { fg_forecast_active: active },
+    });
+
+const cleanupUsageFixtures = async (): Promise<void> => {
+    const rmIds = (await prisma.rawMaterial.findMany({
+        where: { barcode: { startsWith: USAGE_PREFIX } },
+        select: { id: true },
+    })).map(({ id }) => id);
+    const fgIds = (await prisma.finishGood.findMany({
+        where: { code: { startsWith: USAGE_PREFIX } },
+        select: { id: true },
+    })).map(({ id }) => id);
+    await prisma.rMForecast.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: { in: rmIds } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg_id: { in: fgIds } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { fg_id: { in: fgIds } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg_id: { in: fgIds } } });
+    await prisma.finishGood.deleteMany({ where: { id: { in: fgIds } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: rmIds } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RMUSE_" } } });
+};
+
+const seedUsageRm = (key: string, isOthers: boolean) =>
+    prisma.rawMaterial.create({
+        data: {
+            barcode: `${USAGE_PREFIX}${key.toUpperCase()}`,
+            slug: `rmuse-${key}`,
+            name: `RMUSE ${key}`,
+            is_others: isOthers,
+            updated_by: USAGE_ACTOR,
+        },
+    });
+
+const seedUsageFg = (key: string, status: "ACTIVE" | "DISCONTINUE") =>
+    prisma.finishGood.create({
+        data: {
+            code: `${USAGE_PREFIX}FG-${key}`,
+            slug: `rmuse-fg-${key.toLowerCase()}`,
+            name: `RMUSE FG ${key}`,
+            status,
+            updated_by: USAGE_ACTOR,
+        },
+    });
+
+const seedUsageRecipe = async (fgId: string, rmId: string, quantity: number): Promise<void> => {
+    await prisma.fGRecipe.create({ data: { fg_id: fgId, updated_by: USAGE_ACTOR } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fgId, rm_id: rmId, quantity, use_size_calc: false } });
+};
+
+const seedUsageFixtures = async (): Promise<UsageFixture> => {
+    const chAll = await prisma.issuanceChannel.create({ data: { code: "RMUSE_ALL", name: "RMUSE ALL", created_by: USAGE_ACTOR } });
+    const chOff = await prisma.issuanceChannel.create({ data: { code: "RMUSE_OFF", name: "RMUSE OFF", created_by: USAGE_ACTOR } });
+    const box = await seedUsageRm("box", false);
+    const safe = await seedUsageRm("safe", false);
+    const tape = await seedUsageRm("tape", true);
+    const rec = await seedUsageRm("rec", true);
+    const disc = await seedUsageRm("disc", true);
+
+    // BOX: RM Issuance 2026-10 of 100 (ALL) and 200 (OFFLINE); FG-A 700 through the BOM (AC17, AC22).
+    const fgA = await seedUsageFg("A", "ACTIVE");
+    await seedUsageRecipe(fgA.id, box.id, 1);
+    await prisma.fGIssuance.create({ data: { fg_id: fgA.id, channel_id: chAll.id, year: 2026, month: 10, qty: 700, created_by: USAGE_ACTOR } });
+    await prisma.rMIssuance.create({ data: { rm_id: box.id, channel_id: chAll.id, year: 2026, month: 10, qty: 100, created_by: USAGE_ACTOR } });
+    await prisma.rMIssuance.create({ data: { rm_id: box.id, channel_id: chOff.id, year: 2026, month: 10, qty: 200, created_by: USAGE_ACTOR } });
+
+    // SAFE: RM Issuance only, 2026-07..10 = 1,000, 1,000, 1,200, 800 (AC20).
+    for (const [month, qty] of [[7, 1000], [8, 1000], [9, 1200], [10, 800]] as const) {
+        await prisma.rMIssuance.create({ data: { rm_id: safe.id, channel_id: chAll.id, year: 2026, month, qty, created_by: USAGE_ACTOR } });
+    }
+
+    // TAPE: Others with RM Issuance 2026-10 of 40 and no recipe (AC21, AC23).
+    await prisma.rMIssuance.create({ data: { rm_id: tape.id, channel_id: chAll.id, year: 2026, month: 10, qty: 40, created_by: USAGE_ACTOR } });
+
+    // REC: Others in the recipe of ACTIVE FG-B, 2 per unit, FG Issuance 50 per month (AC34).
+    const fgB = await seedUsageFg("B", "ACTIVE");
+    await seedUsageRecipe(fgB.id, rec.id, 2);
+    for (const month of [7, 8, 9, 10]) {
+        await prisma.fGIssuance.create({ data: { fg_id: fgB.id, channel_id: chAll.id, year: 2026, month, qty: 50, created_by: USAGE_ACTOR } });
+    }
+
+    // DISC: Others only in the recipe of a DISCONTINUE FG (AC34).
+    const fgD = await seedUsageFg("D", "DISCONTINUE");
+    await seedUsageRecipe(fgD.id, disc.id, 1);
+    await prisma.fGIssuance.create({ data: { fg_id: fgD.id, channel_id: chAll.id, year: 2026, month: 10, qty: 30, created_by: USAGE_ACTOR } });
+
+    return { box: box.id, safe: safe.id, tape: tape.id, rec: rec.id, disc: disc.id, chAll: chAll.id, chOff: chOff.id };
+};
+
+const seedStoredRmForecast = (rmId: string, month: number, year: number, base: number) =>
+    prisma.rMForecast.create({
+        data: {
+            rm_id: rmId,
+            month,
+            year,
+            base_forecast: base,
+            final_forecast: base,
+            forecast_for: new Date(Date.UTC(year, month - 1, 1)),
+            generated_in: new Date(Date.UTC(2026, 10, 1)),
+            is_actionable: true,
+            updated_by: USAGE_ACTOR,
+        },
+    });
+
+const usageListQuery = (overrides: { search: string; is_others: boolean }) => ({
+    start_month: USAGE_ANCHOR.month,
+    start_year: USAGE_ANCHOR.year,
+    horizon: 1,
+    page: 1,
+    take: 50,
+    ...overrides,
+});
+
+describe("resolveRmUsageMap — usage parts by FG Forecast mode (BR8, BR11)", () => {
+    let fixture: UsageFixture;
+    beforeEach(async () => {
+        await cleanupUsageFixtures();
+        fixture = await seedUsageFixtures();
+    });
+    afterEach(cleanupUsageFixtures);
+
+    test("inactive: RM Issuance of every channel plus the BOM usage, for a regular and an Others RM (AC17, AC21)", async () => {
+        const usage = await resolveRmUsageMap(prisma, [fixture.box, fixture.tape], [USAGE_PERIOD], "RM_ISSUANCE_AND_BOM");
+
+        expect(usage.get(`${fixture.box}|2026|10`)).toEqual({ rm_issuance: 300, bom_usage: 700 });
+        expect(usage.get(`${fixture.tape}|2026|10`)).toEqual({ rm_issuance: 40, bom_usage: 0 });
+    });
+
+    test("active: the BOM usage only, and RM Issuance is zero for every RM (AC22, BR11)", async () => {
+        await setFgForecastActive(true);
+        const usage = await resolveRmUsageMap(prisma, [fixture.box, fixture.tape, fixture.rec], [USAGE_PERIOD], "BOM_ONLY");
+
+        expect(usage.get(`${fixture.box}|2026|10`)).toEqual({ rm_issuance: 0, bom_usage: 700 });
+        expect(usage.get(`${fixture.tape}|2026|10`)).toEqual({ rm_issuance: 0, bom_usage: 0 });
+        expect(usage.get(`${fixture.rec}|2026|10`)).toEqual({ rm_issuance: 0, bom_usage: 100 });
+    });
+});
+
+describe("Forecast RM usage follows FG Forecast mode (BR8, BR9, BR11)", () => {
+    let fixture: UsageFixture;
+    beforeEach(async () => {
+        await cleanupUsageFixtures();
+        fixture = await seedUsageFixtures();
+    });
+    afterEach(async () => {
+        await cleanupUsageFixtures();
+        await setFgForecastActive(false);
+    });
+
+    test("inactive: the history column shows RM Issuance plus BOM, with both parts (AC17)", async () => {
+        await setFgForecastActive(false);
+        const [item] = (await getForecastRm(prisma, usageListQuery({ search: "RMUSE-BOX", is_others: false }))).items;
+
+        const entry = item?.sales_history.find((h) => h.year === 2026 && h.month === 10);
+        expect(entry).toMatchObject({ actual_sales: 1000, rm_issuance: 300, bom_usage: 700 });
+    });
+
+    test("inactive: the safety average of a regular RM uses the BR8 usage of the window (AC20)", async () => {
+        await setFgForecastActive(false);
+        const [item] = (await getForecastRm(prisma, usageListQuery({ search: "RMUSE-SAFE", is_others: false }))).items;
+
+        expect(item?.effective_safety_stock).toBe(1000);
+    });
+
+    test("inactive: an Others RM shows its RM Issuance as usage, with the RM part and no BOM part (AC21)", async () => {
+        await setFgForecastActive(false);
+        const [item] = (await getForecastRm(prisma, usageListQuery({ search: "RMUSE-TAPE", is_others: true }))).items;
+
+        const entry = item?.sales_history.find((h) => h.year === 2026 && h.month === 10);
+        expect(entry).toMatchObject({ actual_sales: 40, rm_issuance: 40, bom_usage: 0 });
+    });
+
+    test("active: the history column shows the BOM usage only and no RM part (AC22)", async () => {
+        await setFgForecastActive(true);
+        const [item] = (await getForecastRm(prisma, usageListQuery({ search: "RMUSE-BOX", is_others: false }))).items;
+
+        const entry = item?.sales_history.find((h) => h.year === 2026 && h.month === 10);
+        expect(entry).toMatchObject({ actual_sales: 700, rm_issuance: 0, bom_usage: 700 });
+    });
+
+    test("active: an Others RM in an ACTIVE recipe reads BOM usage 100 and plans from FG_BOM (AC34, AC35)", async () => {
+        await setFgForecastActive(true);
+        const rm = await getForecastRmDetail(prisma, "rmuse-rec", USAGE_ANCHOR.month, USAGE_ANCHOR.year);
+
+        const entry = rm.sales_history.find((h) => h.year === 2026 && h.month === 10);
+        expect(entry).toMatchObject({ actual_sales: 100, rm_issuance: 0, bom_usage: 100 });
+        expect(rm.planning?.source).toBe("FG_BOM");
+    });
+
+    test("active: the Others list reports FG_BOM for an Others RM in an ACTIVE recipe; inactive keeps the Others mapper with no planning overlay (AC34)", async () => {
+        await setFgForecastActive(true);
+        const [active] = (await getForecastRm(prisma, usageListQuery({ search: "RMUSE-REC", is_others: true }))).items;
+        expect(active?.planning?.source).toBe("FG_BOM");
+
+        await setFgForecastActive(false);
+        const [inactive] = (await getForecastRm(prisma, usageListQuery({ search: "RMUSE-REC", is_others: true }))).items;
+        expect(inactive?.planning).toBeUndefined();
+    });
+
+    test("active: the detail of an Others RM outside every ACTIVE or FAVOURITE recipe answers 404 (AC23, BR11)", async () => {
+        await seedStoredRmForecast(fixture.tape, USAGE_ANCHOR.month, USAGE_ANCHOR.year, 40);
+        await setFgForecastActive(true);
+
+        await expect(getForecastRmDetail(prisma, "rmuse-tape", USAGE_ANCHOR.month, USAGE_ANCHOR.year))
+            .rejects.toMatchObject({ statusCode: 404 });
+        await expect(getForecastRmDetail(prisma, "rmuse-disc", USAGE_ANCHOR.month, USAGE_ANCHOR.year))
+            .rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("settings save changes no issuance row and no stored forecast (AC24, BR12)", async () => {
+        await seedStoredRmForecast(fixture.box, USAGE_ANCHOR.month, USAGE_ANCHOR.year, 555);
+        const issuanceBefore = await prisma.rMIssuance.count({ where: { rm_id: fixture.box } });
+
+        const settingBefore = await snapshotForecastSetting();
+        try {
+            const settings = { forecast_method: "MODEL" as const, use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
+            await updateGlobalSettings({ ...settings, fg_forecast_active: true }, USAGE_ACTOR);
+            await updateGlobalSettings({ ...settings, fg_forecast_active: false }, USAGE_ACTOR);
+
+            expect(await prisma.rMIssuance.count({ where: { rm_id: fixture.box } })).toBe(issuanceBefore);
+            const stored = await prisma.rMForecast.findFirst({ where: { rm_id: fixture.box, month: USAGE_ANCHOR.month, year: USAGE_ANCHOR.year } });
+            expect(Number(stored?.base_forecast)).toBe(555);
+        } finally {
+            await restoreForecastSetting(settingBefore);
+        }
     });
 });

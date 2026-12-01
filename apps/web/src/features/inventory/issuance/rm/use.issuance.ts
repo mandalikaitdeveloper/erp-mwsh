@@ -3,12 +3,16 @@ import { RequestRMIssuanceReportSchema, RequestRMIssuanceRekapReportSchema, type
 import { useEffect, useCallback, useMemo } from "react";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
+import { useSetAtom, useStore } from "jotai";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { disableRmIssuance, refreshMeFeatures } from "@/features/auth/auth.shell";
+import type { RefreshSession } from "@/features/auth/auth.refresh-lock";
+import { currentRefreshSession } from "@/features/auth/auth.refresh-session";
 import { rmIssuanceQueries, RM_ISSUANCE_QUERY_ROOT } from "./issuance.queries";
+import { isRmIssuanceDisabledError, RM_ISSUANCE_DISABLED_TOAST } from "./issuance-mode";
 import { channelQueries } from "../channel/channel.queries";
 import * as issuanceService from "./issuance.service";
 import type {
@@ -35,18 +39,62 @@ export function useRMIssuanceRekap(params: QueryRMIssuanceRekapDTO | undefined) 
     return useQuery(rmIssuanceQueries.rekap(params));
 }
 
+/**
+ * Reaction to "RM Issuance is off" (BR3, BR4, N6). A 409 `RM_ISSUANCE_DISABLED` of a write (`fromError`, with the toast) or a
+ * worker status of the same name (`fromWorker`) is authoritative: the flag turns false at once, so the pages show the info
+ * page, and `/api/auth/me` is read again under the session guard. A failed read keeps the false value.
+ *
+ * The rejection belongs to the session that started the request (N6). `begin` reads that session when the write or the status
+ * request starts; `fromError` and `fromWorker` take it back and do nothing when that session is no longer the live one.
+ */
+export function useRmIssuanceDisabled() {
+    const store = useStore();
+    const qc = useQueryClient();
+    const setError = useSetAtom(errorAtom);
+
+    /** Call it in the step that starts a write or a status request, and pass the result to `fromError` or `fromWorker`. */
+    const begin = useCallback((): RefreshSession => currentRefreshSession(store), [store]);
+
+    const fromWorker = useCallback(
+        (requestedBy: RefreshSession | undefined) => {
+            if (!requestedBy || !disableRmIssuance(store, qc, requestedBy)) return;
+            void refreshMeFeatures(store, qc).catch(() => undefined);
+        },
+        [store, qc],
+    );
+
+    /** Returns true when `error` was the rejection; any other error is left to the caller. */
+    const fromError = useCallback(
+        (error: unknown, requestedBy: RefreshSession | undefined): boolean => {
+            if (!isRmIssuanceDisabledError(error)) return false;
+            // A rejection of a session that is gone is no message for the session that is live now.
+            if (requestedBy?.isCurrent()) setError({ message: RM_ISSUANCE_DISABLED_TOAST });
+            fromWorker(requestedBy);
+            return true;
+        },
+        [setError, fromWorker],
+    );
+
+    return { begin, fromError, fromWorker };
+}
+
 export function useFormRMIssuance() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
+    const disabled = useRmIssuanceDisabled();
     const invalidate = () =>
         qc.invalidateQueries({ queryKey: [...RM_ISSUANCE_QUERY_ROOT], type: "all" });
 
-    const saveBulk = useMutation<RMIssuanceBulkSaveResult, ApiClientError, RequestRMIssuanceDTO>({
+    const saveBulk = useMutation<RMIssuanceBulkSaveResult, ApiClientError, RequestRMIssuanceDTO, RefreshSession>({
         mutationKey: ["inventory.rm.issuance", "save"],
         mutationFn: (body) => issuanceService.saveBulk(body),
+        onMutate: () => disabled.begin(),
         onSuccess: () => {
             setNotif({ title: "Simpan Pengeluaran", message: "Data pengeluaran RM berhasil disimpan" });
             invalidate();
+        },
+        onError: (error, _body, requestedBy) => {
+            disabled.fromError(error, requestedBy);
         },
     });
 
@@ -57,18 +105,23 @@ export function useActionRMIssuance() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
+    const disabled = useRmIssuanceDisabled();
     const invalidate = () =>
         qc.invalidateQueries({ queryKey: [...RM_ISSUANCE_QUERY_ROOT], type: "all" });
 
-    const lock = useMutation<ResponseRMIssuanceLockDTO, ApiClientError, RequestRMIssuanceLockDTO>({
+    const lock = useMutation<ResponseRMIssuanceLockDTO, ApiClientError, RequestRMIssuanceLockDTO, RefreshSession>({
         mutationKey: ["inventory.rm.issuance", "lock"],
         mutationFn: (body) => issuanceService.lock(body),
+        onMutate: () => disabled.begin(),
         onSuccess: (data) => {
             setNotif({
                 title: data.affected > 0 ? "Kunci Pengeluaran" : "Tidak Ada Perubahan",
                 message: `${data.affected} baris terpengaruh`,
             });
             invalidate();
+        },
+        onError: (error, _body, requestedBy) => {
+            disabled.fromError(error, requestedBy);
         },
     });
 

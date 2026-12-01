@@ -12,6 +12,8 @@ import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type Role
 import { ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { softDelete as softDeleteWarehouse } from "../../modules/application/warehouse/warehouse.service.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../forecast/rm/forecast-setting.snapshot.js";
+import { hold, lockWaiters, waitUntil } from "../inventory/issuance/rm/rm-issuance.fixture.js";
 
 const PREFIX = `rsvc-${Date.now()}`;
 const MISSING = "11111111-1111-4111-8111-111111111111";
@@ -318,5 +320,83 @@ describe("deleteRole", () => {
         const free = await createRoleFixture(PREFIX, "del-free");
         await deleteRole(free.roleId);
         expect(await prisma.role.findUnique({ where: { id: free.roleId } })).toBeNull();
+    });
+});
+
+// BR4 (server part) and plan N5: while FG Forecast is active, RM Issuance is off. The save keeps the stored
+// `inventory:rm-issuance:*` keys and ignores submitted ones. While FG Forecast is inactive, the submitted set is saved.
+describe("updateRolePermissions and RM Issuance keys (BR4)", () => {
+    const RM_READ = "inventory:rm-issuance:read";
+    const RM_WRITE = "inventory:rm-issuance:write";
+    const RM_LOCK = "inventory:rm-issuance:lock";
+
+    const storedKeys = async (roleId: string): Promise<string[]> =>
+        (await prisma.role.findUniqueOrThrow({ where: { id: roleId }, select: { permissions: true } })).permissions.sort();
+
+    // T06: the settings singleton outlives this file. Restore the row saved before the describe.
+    let forecastSettingBefore: ForecastSettingSnapshot | undefined;
+    beforeAll(async () => {
+        forecastSettingBefore = await snapshotForecastSetting();
+    });
+    afterAll(async () => {
+        if (forecastSettingBefore !== undefined) await restoreForecastSetting(forecastSettingBefore);
+    });
+
+    beforeEach(async () => {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, fg_forecast_active: true },
+            update: { fg_forecast_active: true },
+        });
+    });
+
+    test("while FG Forecast is active, the save keeps stored RM Issuance keys and drops submitted ones", async () => {
+        const role = await createRoleFixture(PREFIX, "rm-active", { permissions: [RM_READ, RM_LOCK] });
+
+        const saved = await updateRolePermissions(role.roleId, ["supplier:read", RM_WRITE], TEST_SUPERADMIN_ID);
+
+        expect([...saved.permissions].sort()).toEqual([RM_LOCK, RM_READ, "supplier:read"]);
+        expect(await storedKeys(role.roleId)).toEqual([RM_LOCK, RM_READ, "supplier:read"]);
+    });
+
+    test("while FG Forecast is inactive, the save stores the submitted RM Issuance keys as sent", async () => {
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
+        const role = await createRoleFixture(PREFIX, "rm-inactive", { permissions: [RM_READ, RM_LOCK] });
+
+        await updateRolePermissions(role.roleId, ["supplier:read", RM_WRITE], TEST_SUPERADMIN_ID);
+
+        expect(await storedKeys(role.roleId)).toEqual([RM_WRITE, "supplier:read"]);
+    });
+
+    test("a missing settings row counts as active: the stored RM Issuance keys stay", async () => {
+        const role = await createRoleFixture(PREFIX, "rm-norow", { permissions: [RM_READ] });
+        await prisma.forecastSetting.deleteMany();
+        try {
+            await updateRolePermissions(role.roleId, ["supplier:read"], TEST_SUPERADMIN_ID);
+            expect(await storedKeys(role.roleId)).toEqual([RM_READ, "supplier:read"]);
+        } finally {
+            await prisma.forecastSetting.create({ data: {} });
+        }
+    });
+
+    // T07, plan N5: the save takes RBAC_GRANT, the Role row, then FOR SHARE on the settings row. A held settings
+    // row (a mode change in progress) makes the save wait. After the commit, the save applies the mode it reads.
+    test("a role save that waits on a mode change applies the committed mode and does not read the old one", async () => {
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: false } });
+        const role = await createRoleFixture(PREFIX, "rm-race", { permissions: [RM_READ] });
+        const holder = await hold((tx) => tx.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: true } }));
+        let saveSettled = false;
+        const save = updateRolePermissions(role.roleId, ["supplier:read", RM_WRITE], TEST_SUPERADMIN_ID)
+            .finally(() => { saveSettled = true; });
+        try {
+            await waitUntil(async () => (await lockWaiters()) >= 1);
+            expect(saveSettled).toBe(false);
+        } finally {
+            await holder.release();
+        }
+        await save;
+
+        // Committed mode: active. The submitted RM Issuance key is dropped and the stored one stays.
+        expect(await storedKeys(role.roleId)).toEqual([RM_READ, "supplier:read"]);
     });
 });

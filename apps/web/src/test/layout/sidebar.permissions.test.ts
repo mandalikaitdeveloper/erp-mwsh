@@ -576,8 +576,8 @@ describe("sidebar permission filtering", () => {
         expect(childUrls).not.toContain("/inventory/issuance/channels");
     });
 
-    it("shows Raw Material Issuance child for an RM reader", () => {
-        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.rmIssuanceRead]));
+    it("shows Raw Material Issuance child for an RM reader while the RM Issuance flag is true (AC11)", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.rmIssuanceRead]), false, { rmIssuanceEnabled: true });
         const issuanceItems = itemsOf(groups, "Issuance");
         expect(issuanceItems).toHaveLength(1);
 
@@ -585,6 +585,44 @@ describe("sidebar permission filtering", () => {
         expect(childUrls).toContain("/inventory/issuance/rm");
         expect(childUrls).not.toContain("/inventory/issuance/fg");
         expect(childUrls).not.toContain("/inventory/issuance/channels");
+    });
+
+    describe("RM Issuance flag false (AC11, BR4)", () => {
+        const rmReader = canFrom([PERMISSIONS.inventory.rmIssuanceRead]);
+
+        it("hides Raw Material and the Issuance group for an RM-only reader", () => {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, rmReader, true, { rmIssuanceEnabled: false });
+            expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
+            expect(itemsOf(groups, "Issuance")).toHaveLength(0);
+        });
+
+        it("reads a missing flag as false", () => {
+            expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, rmReader), "Raw Material")).toHaveLength(0);
+            expect(itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, rmReader, false, {}), "Issuance")).toHaveLength(0);
+        });
+
+        it("keeps the Issuance group with only the Finished Good child for an FG and RM reader", () => {
+            const both = canFrom([PERMISSIONS.inventory.fgIssuanceRead, PERMISSIONS.inventory.rmIssuanceRead]);
+            const issuance = itemsOf(filterSidebarGroups(SIDEBAR_GROUPS, both, false, { rmIssuanceEnabled: false }), "Issuance");
+            expect(issuance).toHaveLength(1);
+            expect(issuance[0]!.items!.map((i) => i.url)).toEqual(["/inventory/issuance/fg"]);
+        });
+
+        it("hides Raw Material from a super-admin too: the mode, not the permission, hides it", () => {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), false, { rmIssuanceEnabled: false });
+            expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
+            expect(itemsOf(groups, "Finished Good")).toHaveLength(1);
+        });
+
+        it("shows Raw Material to a super-admin when the flag is true", () => {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true), false, { rmIssuanceEnabled: true });
+            expect(itemsOf(groups, "Raw Material")).toHaveLength(1);
+        });
+    });
+
+    it("keeps Raw Material hidden with the flag true when the user lacks inventory:rm-issuance:read", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgIssuanceRead]), false, { rmIssuanceEnabled: true });
+        expect(itemsOf(groups, "Raw Material")).toHaveLength(0);
     });
 
     it("shows Channel Issuance child only with channel-manage permission", () => {

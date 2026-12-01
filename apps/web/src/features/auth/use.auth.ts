@@ -19,6 +19,7 @@ import {
   endActAsAtom,
   isActAsAtom,
   isAuthenticatedAtom,
+  rmIssuanceEnabledAtom,
   setSessionAtom,
   setTokensAtom,
 } from "./auth.store";
@@ -34,6 +35,9 @@ export const useAuth = () => {
   const accessToken = useAtomValue(effectiveTokenAtom);
   return useQuery(authQueries.me(accessToken));
 };
+
+/** READ — RM Issuance flag of the current user (BR5). False until /me answers. UX only: the server rejects a write itself. */
+export const useRmIssuanceEnabled = (): boolean => useAtomValue(rmIssuanceEnabledAtom);
 
 /** WRITE — login. */
 export const useFormAuth = () => {

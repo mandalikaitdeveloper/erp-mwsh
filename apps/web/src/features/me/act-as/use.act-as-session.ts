@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { ACT_AS_KEY } from "./act-as.queries";
 import { authQueries } from "@/features/auth/auth.queries";
+import { refreshMeFeatures } from "@/features/auth/auth.shell";
 import {
     actAsCanStartAtom,
     actAsGenerationAtom,
@@ -130,6 +131,8 @@ export function useActAsLifecycle(): void {
         if (!ended) return;
         store.set(actAsEndedAtom, null);
         void qc.resetQueries();
+        // The own user comes back with a false RM Issuance flag; /me with the own token brings the real one (BR5, N6).
+        void refreshMeFeatures(store, qc).catch(() => undefined);
         setNotif({ title: "Act-as", message: "Sesi act-as berakhir" });
         void navigate({ to: "/user" });
     }, [ended]);
