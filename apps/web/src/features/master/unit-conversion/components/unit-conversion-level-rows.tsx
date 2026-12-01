@@ -7,9 +7,10 @@ import { UNIT_CONVERSION_MAX_LEVELS } from "@erp/shared/master/unit-conversion/u
 import type { UnitConversionFormValues } from "../unit-conversion-form.schema";
 
 export type UnitOption = { id: number; name: string };
-export function UnitSelect({ value, onChange, units, disabled, label }: { value: number; onChange: (value: number) => void; units: UnitOption[]; disabled: boolean; label: string }) {
+type UnitSelectProps = { value: number; onChange: (value: number) => void; units: UnitOption[]; disabled: boolean; label: string; id?: string; "aria-invalid"?: boolean | "true" | "false"; "aria-describedby"?: string };
+export function UnitSelect({ value, onChange, units, disabled, label, id, "aria-invalid": invalid, "aria-describedby": describedBy }: UnitSelectProps) {
     return <Select value={value > 0 ? String(value) : ""} onValueChange={(v) => onChange(Number(v))} disabled={disabled}>
-        <SelectTrigger aria-label={label} className="w-full"><SelectValue placeholder="Pilih satuan" /></SelectTrigger>
+        <SelectTrigger id={id} aria-invalid={invalid} aria-describedby={describedBy} aria-label={label} className="w-full"><SelectValue placeholder="Pilih satuan" /></SelectTrigger>
         <SelectContent>{units.map((unit) => <SelectItem key={unit.id} value={String(unit.id)}>{unit.name}</SelectItem>)}</SelectContent>
     </Select>;
 }
@@ -27,11 +28,13 @@ export function clearInvalidParents(form: UseFormReturn<UnitConversionFormValues
         }
     });
 }
-export function UnitConversionLevelRows({ form, units, readOnly }: { form: UseFormReturn<UnitConversionFormValues>; units: UnitOption[]; readOnly: boolean }) {
+type UnitConversionLevelRowsProps = { form: UseFormReturn<UnitConversionFormValues>; units: UnitOption[]; readOnly: boolean };
+export function UnitConversionLevelRows({ form, units, readOnly }: UnitConversionLevelRowsProps) {
     const { fields, append, remove } = useFieldArray({ control: form.control, name: "levels" });
     const levels = useWatch({ control: form.control, name: "levels" }) ?? [];
     const base = useWatch({ control: form.control, name: "base_unit_id" });
     return <section className="space-y-3"><h3 className="font-semibold">Tingkat</h3>
+        {(form.formState.errors.levels?.message ?? form.formState.errors.levels?.root?.message) && <p role="alert">{form.formState.errors.levels?.message ?? form.formState.errors.levels?.root?.message}</p>}
         {fields.map((row, index) => {
             const current = levels[index];
             const parentIds = [base, ...levels.slice(0, index).map((level) => level.child_unit_id)];
@@ -43,10 +46,9 @@ export function UnitConversionLevelRows({ form, units, readOnly }: { form: UseFo
                 <p className="text-sm font-medium">Tingkat {index + 1}</p>
                 <div className="grid grid-cols-2 gap-2">
                     {/* Dynamic level fields need row-specific controls and error paths. */}
-                    {(["parent_quantity", "child_quantity"] as const).map((key) => <FormField key={key} control={form.control} name={`levels.${index}.${key}`} render={({ field }) => <FormItem className={key === "parent_quantity" ? "order-1" : "order-3"}>
+                    {(["parent_quantity", "parent_unit_id", "child_quantity", "child_unit_id"] as const).map((key) => key === "parent_quantity" || key === "child_quantity" ? <FormField key={key} control={form.control} name={`levels.${index}.${key}`} render={({ field }) => <FormItem>
                         <FormLabel>{key === "parent_quantity" ? "Angka induk" : "Angka anak"}</FormLabel><FormControl><Input type="number" step="any" disabled={readOnly} defaultValue={field.value} name={field.name} ref={field.ref} onBlur={field.onBlur} onChange={(e) => field.onChange(e.target.value === "" ? NaN : Number(e.target.value))} /></FormControl><FormMessage />
-                    </FormItem>} />)}
-                    {(["parent_unit_id", "child_unit_id"] as const).map((key) => <FormField key={key} control={form.control} name={`levels.${index}.${key}`} render={({ field }) => <FormItem className={key === "parent_unit_id" ? "order-2" : "order-4"}>
+                    </FormItem>} /> : <FormField key={key} control={form.control} name={`levels.${index}.${key}`} render={({ field }) => <FormItem>
                         <FormLabel>{key === "parent_unit_id" ? "Satuan induk" : "Satuan anak"}</FormLabel><FormControl><UnitSelect
                             label={`${key === "parent_unit_id" ? "Satuan induk" : "Satuan anak"} ${index + 1}`}
                             value={field.value}
