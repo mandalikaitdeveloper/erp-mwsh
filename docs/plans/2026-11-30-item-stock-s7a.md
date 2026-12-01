@@ -222,7 +222,7 @@ The user confirms these with the plan. Each one is a derived choice that no user
 - Doc reviewer: `codex:gpt-6-luna` effort high
 - Main executor: n/a (team mode: contract and be are separate fields)
 - Parallel executors: `be = claude:haiku; fe = claude:haiku` (user, start bundle 2026-11-30; risk: Haiku FE history in `roster.md` §2; the orchestrator reads every test file and reruns the fe gate)
-- Per-position fields: `SA executor = claude:sonnet (doc author, T1 done); Contract executor = claude:sonnet; be run shape = parallel with fe (one Orca worker per track, own worktree); fe run shape = parallel with be; Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = PENDING (asked at the QA phase start)`
+- Per-position fields: `SA executor = claude:sonnet (doc author, T1 done); Contract executor = claude:sonnet; be run shape = parallel with fe (one Orca worker per track, own worktree); fe run shape = parallel with be; Code reviewer (branch) = codex:gpt-6-luna effort medium; QA final reviewer = codex:gpt-6-luna effort high, slices of 5 ACs (user, QA phase start 2026-12-01); QA live tester = claude:haiku (Agent subagent, browser 570 px); QA report author = claude:sonnet (Orca worker)`
 - Code reviewer: `codex:gpt-6-luna` effort medium, slices of at most 5 files; fallback `agy:gemini-4-neon-high`
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR + CI check
@@ -346,3 +346,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review CODE branch r1 | – | codex:gpt-6-luna high (5 slices) | c4d440d08 | whole branch from fork 05a5778e6 | REVISE | w2, w3 APPROVED; w1, w5 low accepted; w4 rejected (clean-trash-message.ts:14 + use.rm.ts:125 = issuance ui.md:179) |
 | ARC branch fix | – | claude:sonnet (Orca worker, ARC) | efd536610, 25baf8eaa | test:migration 509 pass | 0 | movement Warehouse FK test; api.md status |
 | review CODE branch r2 | – | codex:gpt-6-luna high | 25baf8eaa | delta + rejection check | APPROVED | whole-branch code review gate closed |
+| boundary ARC → QA | – | user (Mikael) | 5407c312f | boundary question; QA roster | – | "Lanjutkan QA"; QA final reviewer codex:gpt-6-luna high |
