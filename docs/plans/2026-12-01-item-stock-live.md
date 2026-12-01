@@ -115,7 +115,7 @@ the SKU link.
 - Team mode: team (`docs/team.md` at `origin/staging`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-01-item-stock-live.md` (black box AC1–AC25, white box BR1–BR21)
-- Contract SHA: `PENDING`
+- Contract SHA: `e98750f2a` (T4, 2026-12-01)
 - Fork SHA: `PENDING`
 - Base commit: `36a396421` (the approval commit)
 - Environment per track (O3, 2026-12-01; every Redis index 3–15 on 6379 held keys, so the tracks use the throwaway test Redis on 6380, `redis-cli -p 6380 -n <n> dbsize` 0 before use, L105):
@@ -151,3 +151,5 @@ the SKU link.
 | launch | O3 probe | codex:gpt-6.1-terra medium | `36a396421` | same, dispatch `ctx_c49d9bb9525a`, worktree `probe-live-terra` | pass | commits `7b76149eb`, `2245a9c77`; every command exit 0 |
 | launch | T4 phase A | claude:sonnet medium | `0a307be6f` → uncommitted | schema edit, dispatch `ctx_51d926cc5ae1` | 0 | `prisma format` 0 (reverted: it reformatted 7 other models), `prisma validate` 0. Forbidden command used: `git checkout` on `schema.prisma` to undo the format (spec said `git apply -R`); scope was its own edit only |
 | task | T4 migration SQL | claude:opus-5-5 (orchestrator) | – | `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` on `flamboyan_live_stock_contract` | 0 | `prisma/migrations/20261201110538_item_stock_live/migration.sql`; holds 3 unintended `DROP INDEX` (L014) for phase B to remove |
+| task | T4 contract lock | claude:sonnet medium | `778ecec2c` → `e98750f2a` | migrate deploy dev and test 0; `test:migration` 529 pass; shared item-stock 62 pass; `packages/shared gate` 2497 pass; `check:parity` 0; `turbo typecheck` 2 (N3 callers only, 95 lines: `/tmp/live-stock/T4-tsc-errors.txt`) | 0 | orchestrator rerun: shared item-stock 62 pass, `item-stock-live.migration.test.ts` 5 pass (AC12, AC13), `item-stock.migration.test.ts` 21 pass, `migrate status` up to date on the contract test DB. Worker gaps: skill files not read in full (stated); `schema.prisma` default written as `'UTC'::text` to match the Postgres normal form; ledger `src/lib/item-stock-ledger.ts` still writes `period_month` in raw SQL (no tsc error; T7 fixes it); extra callers `isolation.test.ts`, `item-stock-delete-guard.race.test.ts` are in T8 |
+| hand-off | T6 | claude:opus-5-5 (ARC) | `e98750f2a` | contract SHA to BE (Mikael) and FE (Mikael); N3 caller errors in `/tmp/live-stock/T4-tsc-errors.txt` | – | PRD `contract-locked`, `Next: BE, FE` |
