@@ -3,53 +3,72 @@
 Status: planned (plan pending)
 
 Base path: `/api/app/purchase/po`. Contract: `packages/shared/src/purchase/po/`. No new endpoint
-and no new permission key. Consumers: the `Elements` rows of [ui.md](ui.md); the QC app for the
-integration row (external; it reads `po_number` as text of up to 20 characters).
+and no new permission key.
 
 ## Changed endpoints
 
-| Method | Path | Change | Permission (unchanged) | Rules |
+| Method | Path | Change | Permission (unchanged) | Consumer | Rules | Status |
+|---|---|---|---|---|---|---|
+| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key; the creator and the submitter cannot approve (`approval.service.ts:284-292`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
+| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key, and `publish` when the PO approval is off (`approval.service.ts:131`, `:147`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
+| `PATCH` | `/:slug/amend` | The request field `po_number` is removed. New optional field `po_number_change`, new required field `idempotency_key`. A date change gives the number of BR9 or BR10 | `purchase:po:<category>:amend` | `ui.md` → sheet "Ubah PO" | BR9–BR15, BR17 | planned |
+| `GET` | `/:slug` | The response adds `number_series` | Category `read` key | `ui.md` → header and sheet | BR2, BR7, BR8 | planned |
+
+## Unchanged endpoints that this change relies on
+
+| Method | Path | Why it matters | Consumer | Status |
 |---|---|---|---|---|
-| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key | BR1–BR6, BR8 |
-| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key | BR1–BR6, BR8 |
-| `PATCH` | `/:slug/amend` | The request field `po_number` is removed. New optional field `po_number_change`. A date change gives the number of BR9 or BR10 | `purchase:po:<category>:amend` | BR9–BR15 |
-| `GET` | `/:slug` | The response adds `number_series` | Category `read` key | BR2, BR7, BR8 |
-| `GET` | `/api/integration/v1/purchase-orders/:po_number` | No change. A new number and a retired number resolve as today | Existing integration scopes | BR16 |
+| `GET` | `/` (PO list) | `sort_by=po_number` keeps the stored sort key `po_number_sort` (ASSUMPTION A4). A new number is its own sort key | PO list screen (existing) | unchanged |
+| `GET` | `/api/integration/v1/purchase-orders/:po_number` | A new number and a retired number resolve as today (`integration/purchase-order/purchase-order.service.ts:125-136`); the v1 shape does not change | QC app (external integration client; it reads `po_number` as text of up to 20 characters) | unchanged |
 
 ## Request: `PATCH /:slug/amend`
 
 | Field | Type | Rule |
 |---|---|---|
 | `po_number` | removed | The request schema is strict (`packages/shared/src/purchase/po/amend/amend.schema.ts:65`), so a request with this key gets 400 (AC29, AB7). The server alone builds a number (S10) |
-| `po_number_change` | optional object, one of two modes | Counts as a change for "Minimal satu perubahan wajib diisi" |
-| `po_number_change.mode` = `AUTOMATIC` | no other field | The request for the format of the PO (BR12). 422 when the stored number is a conforming number |
-| `po_number_change.mode` = `MANUAL`, `sequence` | `sequence`: text of exactly 3 digits, `001`–`999` | The manual sequence value (BR13). A wrong form is 400 at the route |
+| `idempotency_key` | UUID, required | BR17. Scope: the PO, the action `amend`, and the actor. The hash covers every other field of the body |
+| `po_number_change` | optional; one of two strict objects, told apart by `mode` | Counts as a change for "Minimal satu perubahan wajib diisi" |
+| `po_number_change` = `{ mode: "AUTOMATIC" }` | no other field | BR12. Valid only without a PO date change (AC41). 422 when the stored number is a conforming number (AC26) |
+| `po_number_change` = `{ mode: "MANUAL", sequence }` | `sequence`: text of exactly 3 digits, `001`–`999` | BR13. The server builds the number from the prefix of the PO, the new PO date, and `sequence` |
 
-`po_date`, `expected_version`, and `reason` stay as they are.
+`po_date`, `expected_version`, and `reason` stay as they are. The UI reads `version` and
+`category` from the existing detail response (`packages/shared/src/purchase/po/po.schema.ts:522-537`).
+
+Validation paths (400 `VALIDATION_ERROR`; the route validates with status 400,
+`amend/amend.route.ts:15`):
+
+| Input | Issue path |
+|---|---|
+| Unknown root key, for example `po_number` | the root (`[]`, issue `unrecognized_keys`) |
+| Unknown key inside `po_number_change`, or an unknown `mode` | `["po_number_change"]` |
+| `sequence` not 3 digits `001`–`999` | `["po_number_change", "sequence"]` |
 
 The number that a valid request gives:
 
 | `po_number_change` | PO date | Prefix kind | Result |
 |---|---|---|---|
-| `MANUAL` | same or new | any | The number built from the prefix of the PO, the new PO date, and `sequence` (BR13). 409 when another PO holds that value in the same prefix and sequence period (BR14). The automatic sequence does not move (BR5) |
-| `AUTOMATIC` | same or new | any | The next automatic number of the prefix and the sequence period of the new PO date (BR12) |
+| `MANUAL` | same or new | any | The built number (BR13). 409 when another PO holds that value in the same prefix and sequence period, or when the built number is a retired number of this PO (BR14). The automatic sequence does not move (BR5). A built number equal to the current number is no number change (BR11) |
+| `AUTOMATIC` | same | any | The next automatic number of the prefix and sequence period of the PO date (BR12) |
+| `AUTOMATIC` | new | any | 422 (AC41) |
 | not sent | same day | any | The number does not change (BR11) |
 | not sent | another day | `POI`, `POL` | The next automatic number of the prefix on the new PO date (BR9) |
-| not sent | another day, same year | fragrance, stored number in the fragrance format of that prefix | The stored sequence value with the new date (BR10). When that text is a retired number of this PO: the next automatic number of the year (ASSUMPTION A6) |
-| not sent | another day | fragrance, other cases | The next automatic number of the prefix in the year of the new PO date (BR10) |
+| not sent | another day, same year | fragrance | The stored sequence value with the new date, or the next automatic number of the year in the three cases of BR10 |
+| not sent | another year | fragrance | The next automatic number of the prefix in the year of the new PO date (BR10) |
 
-Every row that changes the number retires the old number (the registry trigger, unchanged).
+Every row that changes the number retires the old number (the registry trigger, unchanged). A
+repeat with the same `idempotency_key` and body returns the first response and writes no second
+activity log (BR17; the pattern of `approval.controller.ts:16-29`).
 
 ## Response addition: `GET /:slug`
 
 | Field | Type | Meaning |
 |---|---|---|
-| `number_series` | `{ prefix, format } \| null`, optional | The number prefix of this PO and its format name (`GENERAL` or `FRAGRANCE`). Null when the PO category is `FRAGRANCE` and the deployment has no fragrance prefix (BR8). The web app builds the previews of `ui.md` from it. UX only; the server builds the saved number |
+| `number_series` | `{ prefix, format } \| null` | The number prefix of this PO and its format name (`GENERAL` or `FRAGRANCE`). Null when the PO category is `FRAGRANCE` and the deployment has no fragrance prefix (BR8). The web app builds the previews of `ui.md` from it. UX only; the server builds the saved number |
 
-The app response schema is not strict, so the field is additive (H06). The fields
-`number_change_block`, `po_date_rule`, and `retired_po_numbers` that `ui.md` names already exist
-([po-number-edit/api.md](../po-number-edit/api.md)). The PO list (`GET /`) does not change:
-`sort_by=po_number` keeps the stored sort key (ASSUMPTION A4).
+The contract lock adds the field as optional (L212). The backend task that fills it makes it
+required and nullable. The app response schema is not strict, so the field is additive (H06).
+The fields `number_change_block`, `po_date_rule`, and `retired_po_numbers` already exist
+([po-number-edit/api.md](../po-number-edit/api.md)).
 
 ## Shared functions (`@erp/shared`, one new file in `purchase/po/`)
 
@@ -59,7 +78,7 @@ Pure functions that the API and the web app both use (DRY; the pattern of `po-da
 |---|---|---|
 | Build a number | From a series (prefix, format), a PO date, and a sequence value → `POL20261126001` or `FOM26112026-028` | BR3, BR4 |
 | Preview text | From a series and a PO date → `POL20261126` or `FOM26112026-` (the fixed part) | `ui.md` |
-| Parse a number | A stored number → prefix, format, date, sequence period, sequence value, suffix; or "no series form" | BR5, BR10, BR14 |
+| Parse a number | A stored number → prefix, format, date, series key, sequence value, suffix; or "no series form". The grammar is in [data.md](data.md#number-grammar) | BR5, BR10, BR14, AC54 |
 | Conforming check | A stored number, a series, and a PO date → true or false | BR12 |
 
 The same file holds the request schema of `po_number_change` and the schema of `number_series`.
@@ -69,20 +88,24 @@ user after this change; the plan removes them. `PurchaseOrderNumberSchema` (any 
 
 ## Error cases (new and changed rows)
 
-| Case | Status | Code | Field | Message |
+| Case | Status | Code | Field path | Message |
 |---|---|---|---|---|
-| Request with `po_number`, or a `sequence` that is not 3 digits `001`–`999` | 400 | `VALIDATION_ERROR` | `po_number` or `po_number_change` | "Urutan nomor PO: 3 digit, 001–999" for the sequence |
+| A body that fails the request schema | 400 | `VALIDATION_ERROR` | see "Validation paths" | "Urutan nomor PO: 3 digit, 001–999" for `sequence` |
 | `AUTOMATIC` on a conforming number | 422 | `VALIDATION_ERROR` | `po_number_change` | "Nomor PO sudah sesuai format" |
-| Manual value held by another PO (current or retired), same prefix and sequence period | 409 | `PURCHASE_ORDER_NUMBER_TAKEN` (existing) | `po_number_change` | "Nomor PO sudah dipakai" |
-| No free value up to 999, `POI` or `POL` | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | — | "Urutan nomor PO untuk tanggal ini sudah habis (maksimal 999). Pilih Tanggal PO lain." |
-| No free value up to 999, fragrance | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | — | "Urutan nomor PO fragrance tahun ini sudah habis (maksimal 999). Hubungi administrator sistem." |
-| `FRAGRANCE` PO needs a number and the deployment has no fragrance prefix | 409 | `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | — | "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." |
+| `AUTOMATIC` with a changed PO date | 422 | `VALIDATION_ERROR` | `po_number_change` | "Format baru hanya bisa dipilih tanpa mengubah Tanggal PO" |
+| Manual value held by another PO, or the built number is a retired number of this PO | 409 | `PURCHASE_ORDER_NUMBER_TAKEN` (existing) | `po_number_change.sequence` | "Nomor PO sudah dipakai" |
+| An automatic number hits the guard (only a direct SQL writer that skips the sequence lock can cause it) | 409 | `PURCHASE_ORDER_NUMBER_TAKEN` | none | "Nomor PO sudah dipakai"; a retry takes the next value |
+| No free value up to 999, `POI` or `POL` | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | none | "Urutan nomor PO untuk tanggal ini sudah habis (maksimal 999). Pilih Tanggal PO lain." |
+| No free value up to 999, fragrance | 409 | `PURCHASE_ORDER_NUMBER_EXHAUSTED` | none | "Urutan nomor PO fragrance tahun ini sudah habis (maksimal 999). Hubungi administrator sistem." |
+| `FRAGRANCE` PO needs a number and the deployment has no fragrance prefix | 409 | `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | none | "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." |
+| The same `idempotency_key` with another body | 409 | `IDEMPOTENCY_CONFLICT` (existing) | none | existing message |
 | Date or number change on a blocked PO | 422 | existing | `po_date` or `po_number_change` | The existing blocked text |
-| Stale version; no amend key of the category | 409; 403 | existing | — | existing |
+| Stale version | 409 | `STALE_PURCHASE_ORDER_VERSION` (existing) | none | existing |
+| No amend key of the category | 403 | existing | none | existing |
 
-The old rows "Format nomor PO: PO-YYYYMM-NNNNNN", "Bulan nomor PO harus sama dengan bulan Tanggal
-PO", and "Nomor dokumen bulan ini sudah melebihi batas (999999)" for PO numbers no longer occur.
-The Purchase receipt number keeps its own exhausted message.
+The rows "Format nomor PO: PO-YYYYMM-NNNNNN", "Bulan nomor PO harus sama dengan bulan Tanggal PO",
+and "Nomor dokumen bulan ini sudah melebihi batas (999999)" no longer occur for PO numbers. The
+Purchase receipt number keeps its own exhausted message.
 
 ## Configuration
 
@@ -92,9 +115,9 @@ The Purchase receipt number keeps its own exhausted message.
 
 ## Contract changes
 
-- Breaking for the amend request: `po_number` is removed and `po_number_change` is added (H06).
-  The web app changes in the same branch. An older web build that sends a manual `po_number` gets
-  400; its other amend fields keep working. The start bundle tells the user.
+- Breaking for the amend request: `po_number` is removed; `po_number_change` and a required
+  `idempotency_key` are added (H06). The web app changes in the same branch. An older web build
+  gets 400 on every amend until it reloads. The start bundle tells the user.
 - Additive for the detail response: `number_series`.
 - The integration API v1 does not change.
 - No permission key changes.

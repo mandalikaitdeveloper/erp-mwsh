@@ -123,11 +123,33 @@ every new PO the wanted form of its PO category, and lets a user change an old n
   Codebase findings). BR4 rests on the user sample `FOM22092026-026`.
 - Not read: production data. The clone has no registry table yet; the registry migration
   `20261125050202_purchase_order_numbers` gives every existing number one current row.
-- Affected: sorts by PO number in the PO list, the tracking list, and the RM forecast open PO
-  lines use `po_number_sort` (`purchase/po/po.service.ts:466`, `:488`, `:651`;
-  `forecast/rm/internal/rm-forecast.read.shared.ts:807-853`).
+- Affected: sorts by PO number use `po_number_sort`: the PO list (`purchase/po/po.service.ts:466`,
+  `:488`), the PO line list `listLines` (`po.service.ts:651`), and the RM forecast open PO lines
+  (`forecast/rm/internal/rm-forecast.read.shared.ts:807-853`). The tracking list sorts by PO date
+  and id (`purchase/tracking/tracking.service.ts:259`).
+- Affected: the integration API finds a PO by its current or a retired number
+  (`apps/api/src/modules/integration/purchase-order/purchase-order.service.ts:125-136`).
 - Affected: `qc`, `forecast/rm`, tracking, and the print output show `po_number` through the PO
   relation. They follow a new number with no change.
+- Affected: the web amend converter builds the manual `po_number`
+  (`apps/web/src/features/purchase/po/po-amend-payload.ts:46-48`, `:83-88`). The amend sheet maps a
+  409 with the number-taken code to the number field and every other 409 to the stale dialog
+  (`apps/web/src/features/purchase/po/components/actions/amend-drawer.tsx:120-136`,
+  `amend-form.ts:142-154`).
+- Exists: lock order today. Approve and submit lock the PO, its lines, and the allocated work
+  orders before the number sequence (`approval.service.ts:127-150`, `:276-297`). The amend locks
+  the sequence (`amend.service.ts:94-96`) before it locks the work orders of a quantity change
+  (`amend.service.ts:176-187`).
+- Exists: approve and submit store a replay per idempotency key in
+  `purchase_order_decision_requests` (`po/approval/decision-request.shared.ts:16-80`,
+  `schema.prisma:1921-1935`); a replay writes no second activity log
+  (`po/approval/approval.controller.ts:16-29`). The amend has no idempotency key; it relies on
+  `expected_version` ([po-number-edit](../po-number-edit/README.md) D12).
+- Exists: submit with the PO approval off needs the `order` and the `publish` keys
+  (`approval.service.ts:131`, `:147`). The creator and the submitter of a PO cannot approve it
+  (`approval.service.ts:284-292`).
+- Exists: the shared outcome layer for a lost answer (`apps/web/src/hooks/use-command-outcome.ts`,
+  ADR 0015). Only the tracking module uses it (`apps/web/src/features/purchase/tracking/use.tracking.ts`).
 - Not found: a number prefix per PO category; a sequence per day or per year; an organization,
   company, or tenant model (`schema.prisma`); a writer of `POI...` numbers in `apps/api/src`
   (git history search, 2026-12-01).
@@ -177,15 +199,15 @@ every new PO the wanted form of its PO category, and lets a user change an old n
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchasing approver | Approve a PO; the PO gets a number in the format of its PO category | `purchase:po:<fragrance\|import\|local>:approve` (existing) | The PO category of the key | planned |
-| Purchasing user | Submit a PO when the PO approval is off; the PO gets its number | `purchase:po:<category>:order` (existing) | The PO category of the key | planned |
+| Purchasing approver | Approve a PO that the approver did not create or submit; the PO gets a number in the format of its PO category | `purchase:po:<fragrance\|import\|local>:approve` (existing) | The PO category of the key | planned |
+| Purchasing user | Submit a PO when the PO approval is off (it publishes at once); the PO gets its number | `purchase:po:<category>:order` and `purchase:po:<category>:publish` (existing, both needed) | The PO category of the keys | planned |
 | Purchasing user with the amend key | Change the PO date and the PO number in the change action | `purchase:po:<category>:amend` (existing) | The PO category of the key | planned |
 | Integration client (QC app) | Read a PO by its current or a retired number | Existing integration scopes | PO category per scope | unchanged |
 | Deployment administrator | Set the fragrance prefix of the deployment | none (deployment configuration, outside the application) | The deployment | planned |
 
 No new permission key. The fragrance prefix adds no organization boundary and no data ownership:
 it only names the number series of one deployment (S09). A system position passes every
-permission check.
+permission check; the creator and submitter rule of approve still applies to it.
 
 ## Scope
 
@@ -197,6 +219,8 @@ In scope:
 - The number change when the change action moves the PO date.
 - A request in the change action that changes a non-conforming number to the format of its PO.
 - A manual sequence value in the change action.
+- An idempotency key and a replay for the change action, and the uncertain outcome of a lost
+  answer in the "Ubah PO" sheet (BR17, DS-M07).
 
 Out of scope:
 - A migration that changes stored numbers (user Q5).
@@ -224,17 +248,18 @@ the Purchase receipt number (po-number-six-digits BR2).
 | BR3 | A `POI` or `POL` number has the general format `<prefix><YYYYMMDD of the PO date><NNN>`. Its sequence period is the PO date. | user request; Q2, Q4, Q6 | service + DB | planned |
 | BR4 | A fragrance number has the fragrance format `<fragrance prefix><DDMMYYYY of the PO date>-<NNN>`. Its sequence period is the year of the PO date. | user sample `FOM22092026-026`; Q10, Q11 | service + DB | planned |
 | BR5 | A sequence value runs from `001` to `999`. An automatic number takes the lowest value above the last automatic value of its prefix and sequence period that no current or retired number of that prefix and period holds. A legacy number with a letter suffix holds its base value. | Q2, Q13, Q19; po-number-edit BR11 (a number is given once) | service + DB | planned |
-| BR6 | When no sequence value up to `999` is free for a prefix and sequence period, the automatic number gets 409 and nothing changes. | Q2 (3 digits) | service + DB | planned |
+| BR6 | When no value from the last automatic value plus 1 to 999 is free for a prefix and sequence period, the automatic number gets 409 and nothing changes. | Q2 (3 digits) | service + DB | planned |
 | BR7 | The fragrance prefix is a deployment configuration value of 3 uppercase letters, other than `POI` and `POL`. The ERP stores no organization name. | Q9 ("diambil dari env"); `docs/product-context.md` | configuration | planned |
 | BR8 | On a deployment with no fragrance prefix, a `FRAGRANCE` PO gets no number: approve, submit with the PO approval off, and a change action that needs a new number are rejected. Other PO categories are not affected. | Q15 | service | planned |
 | BR9 | When the change action moves the PO date of a `POI` or `POL` PO to another day and gives no manual sequence value, the PO gets the next automatic number of its prefix on the new PO date. The old number becomes a retired number. | Q7 | service | planned |
-| BR10 | When the change action moves the PO date of a fragrance PO inside one year, the number keeps its sequence value and takes the new date. A move to another year gives the next automatic number of that year. The old number becomes a retired number. | Q14 | service | planned |
-| BR11 | When an amend changes neither the PO date nor the PO number, the PO number does not change. | derived from BR9, BR10; po-number-edit BR9 | service | planned |
-| BR12 | On request, the change action replaces a non-conforming number with the next automatic number of the PO prefix and sequence period, with no date change. A conforming number gets no such replacement. | Q1, Q5 | service + form | planned |
+| BR10 | When the change action moves the PO date of a fragrance PO inside one year, the number keeps its sequence value and takes the new date. It gets the next automatic number of that year instead when the stored number is not in the fragrance format of its prefix, when another PO holds that value in that year, or when the new text is a retired number of this PO. A move to another year gives the next automatic number of that year. The old number becomes a retired number. | Q14, Q21; ASSUMPTION A6 → rule (DESIGN r1 F4) | service | planned |
+| BR11 | When an amend changes neither the PO date nor the PO number, the PO number does not change. A manual sequence value that builds the current number is no number change. | derived from BR9, BR10; po-number-edit BR9 | service | planned |
+| BR12 | On request, the change action replaces a non-conforming number with the next automatic number of the PO prefix and sequence period, without a PO date change. The check compares the stored number with the stored PO date. A conforming number gets no such replacement. | Q1, Q5 | service + form | planned |
 | BR13 | For a manual number, the user gives only the sequence value, from `001` to `999`. The ERP builds the number from the number prefix of the PO and the new PO date. | Q8 | contract + service + form | planned |
-| BR14 | A manual sequence value is rejected when a current or a retired number of another PO holds that value for the same prefix and sequence period. | Q8; po-number-edit BR10, BR11 | service + DB | planned |
+| BR14 | A manual sequence value is rejected when a current or a retired number of another PO holds that value for the same prefix and sequence period, or when the built number is a retired number of this PO. | Q8; po-number-edit BR10, BR11 | service + DB | planned |
 | BR15 | A stored number changes only through the change action, under its block: status `ORDERED`, no Purchase receipt, no non-cancelled QC incoming. No migration changes a stored number. | Q5; po-number-edit BR6 | service | planned |
 | BR16 | Every stored number stays readable where a PO number is shown or looked up: old format, legacy numbers, and retired numbers. | Q5; po-number-six-digits BR5; po-number-edit BR11 | contract + service | planned |
+| BR17 | A change action request carries an idempotency key. A repeat with the same key and the same body returns the first result and changes nothing. The same key with another body gets 409. | Q22; S11 | contract + service + DB | planned |
 
 ## Acceptance criteria
 
@@ -242,78 +267,107 @@ The examples assume that the current business month is December 2026 and that th
 prefix of the deployment is `FOM`, unless the row says otherwise. "Import PO", "local PO", and
 "fragrance PO" mean a PO of that PO category.
 
+Fixture of the change action examples, unless the row says otherwise: the PO is `ORDERED`, has
+no Purchase receipt and no QC incoming, and has no payment term that the change would force to
+resend. The request carries the current `expected_version`, a reason, and a new
+`idempotency_key`. The actor holds the amend key of the PO category. "The change action sets PO
+date X" means a request with `po_date` X and no `po_number_change`.
+
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
 | AC1 | BR1, BR2, BR3 | Given an import PO with PO date 2026-12-03 and no `POI` number on 2026-12-03, when the approver approves it, then its number is `POI20261203001` (14 characters) | `/purchase/po/$slug` | service test |
 | AC2 | BR2, BR3 | Given AC1 is done, when the approver approves a local PO with PO date 2026-12-03, then its number is `POL20261203001` | `/purchase/po/$slug` | service test |
 | AC3 | BR3 | Given the automatic numbers `POI20261203001` and `POI20261203002` exist and no `POI` number exists on 2026-12-04, when the approver approves an import PO with PO date 2026-12-04, then its number is `POI20261204001` | `/purchase/po/$slug` | service test |
 | AC4 | BR1, BR3 | Given today is 2026-12-10, a local PO without WO lines has PO date 2026-11-30, and no `POL` number exists on 2026-11-30, when the approver approves it, then its number is `POL20261130001` (the PO date, not the approval day) | `/purchase/po/$slug` | service test |
-| AC5 | BR1 | Given the PO approval is off and no `POL` number exists on 2026-12-04, when the user submits a local PO with PO date 2026-12-04, then the PO is `ORDERED` with number `POL20261204001` | `/purchase/po/$slug` | service test |
+| AC5 | BR1 | Given the PO approval is off and no `POL` number exists on 2026-12-04, when a user with the `order` and `publish` keys of `LOCAL` submits a local PO with PO date 2026-12-04, then the PO is `ORDERED` with number `POL20261204001` | `/purchase/po/$slug` | service test |
 | AC6 | BR2, BR4 | Given a PO of a fragrance supplier with source `IMPORT`, PO date 2026-12-03, and no `FOM` number of 2026, when the approver approves it, then its number is `FOM03122026-001` (15 characters) | `/purchase/po/$slug` | service test |
 | AC7 | BR4, BR5 | Given the last automatic `FOM` value of 2026 is `026` (`FOM22092026-026`) and no number holds `027`, when the approver approves a fragrance PO with PO date 2026-12-03, then its number is `FOM03122026-027` | `/purchase/po/$slug` | service test |
 | AC8 | BR4 | Given the current business month is January 2027, `FOM03122026-027` exists, and no `FOM` number of 2027 exists, when the approver approves a fragrance PO with PO date 2027-01-05, then its number is `FOM05012027-001` | `/purchase/po/$slug` | service test |
 | AC9 | BR5 | Given the registry holds the current numbers `POI20261003001` and `POI20261003002` and the retired number `POI20261003003`, and no automatic `POI` number was given on 2026-10-03, when the approver approves an import PO without WO lines with PO date 2026-10-03, then its number is `POI20261003004` | `/purchase/po/$slug` | service test |
 | AC10 | BR5 | Given the automatic numbers `POI20261203001` and `POI20261203002`, and another PO holds the manual number `POI20261203004`, when the approver approves two import POs with PO date 2026-12-03 one after the other, then their numbers are `POI20261203003` and `POI20261203005` | `/purchase/po/$slug` | service test |
 | AC11 | BR6 | Given the `POL` values `001` to `998` of 2026-12-05 are held, when the approver approves a local PO with PO date 2026-12-05, then its number is `POL20261205999` | - | service test |
-| AC12 | BR6 | Given the `POL` values `001` to `999` of 2026-12-05 are held, when the approver approves a local PO with PO date 2026-12-05, then the response is 409, the PO keeps its status, and it has no number | - | service test |
-| AC13 | BR6 | Given the `FOM` values `001` to `999` of 2026 are held, when the approver approves a fragrance PO with PO date 2026-12-20, then the response is 409, the PO keeps its status, and it has no number | - | service test |
+| AC12 | BR6 | Given the `POL` values `001` to `999` of 2026-12-05 are held, when the approver approves a local PO with PO date 2026-12-05, then the response is 409 `PURCHASE_ORDER_NUMBER_EXHAUSTED`, and the PO status, version, pending approval, registry rows, and sequence row are as before | - | service test |
+| AC13 | BR6 | Given the `FOM` values `001` to `999` of 2026 are held, when the approver approves a fragrance PO with PO date 2026-12-20, then the response is 409 `PURCHASE_ORDER_NUMBER_EXHAUSTED`, the PO keeps its status, and it has no number | - | service test |
 | AC14 | BR7 | Given the configured fragrance prefix is `fom1`, `FO`, or `POI`, when the API starts, then the start fails with a configuration error | - | configuration test |
-| AC15 | BR8 | Given the deployment has no fragrance prefix, when the approver approves a fragrance PO, then the response is 409, the PO stays `PENDING_APPROVAL`, and it has no number | `/purchase/po/$slug` | route test |
+| AC15 | BR8 | Given the deployment has no fragrance prefix, when the approver approves a fragrance PO, then the response is 409 `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, the PO stays `PENDING_APPROVAL`, and it has no number | `/purchase/po/$slug` | route test |
 | AC16 | BR8 | Given the deployment has no fragrance prefix and no `POI` number exists on 2026-12-03, when the approver approves an import PO with PO date 2026-12-03, then its number is `POI20261203001` | `/purchase/po/$slug` | service test |
-| AC17 | BR9 | Given an `ORDERED` local PO without WO lines, number `POL20261203001`, PO date 2026-12-03, no Purchase receipt, no QC incoming, and no `POL` number on 2026-12-01, when the change action sets PO date 2026-12-01 with reason "Salah tanggal", then the number is `POL20261201001` and `POL20261203001` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
+| AC17 | BR9 | Given a local PO without WO lines, number `POL20261203001`, PO date 2026-12-03, and no `POL` number on 2026-12-01, when the change action sets PO date 2026-12-01 with reason "Salah tanggal", then the number is `POL20261201001` and `POL20261203001` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
 | AC18 | BR9, BR16 | Given AC17 is done, when the integration client calls `GET /purchase-orders/POL20261203001`, then the response is 200 with `po_number` `POL20261201001` | - | route test |
-| AC19 | BR9 | Given an `ORDERED` local PO without WO lines, old number `PO-202611-000124`, PO date 2026-11-26, and no `POL` number on 2026-11-20, when the change action sets PO date 2026-11-20, then the number is `POL20261120001` and `PO-202611-000124` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
-| AC20 | BR10 | Given an `ORDERED` fragrance PO without WO lines, number `FOM22092026-026`, PO date 2026-09-22, no Purchase receipt, and no QC incoming, when the change action sets PO date 2026-09-20, then the number is `FOM20092026-026`, `FOM22092026-026` is a retired number, and the next automatic `FOM` value of 2026 does not change | `/purchase/po/$slug` Ubah PO | service test |
-| AC21 | BR10 | Given the current business month is January 2027, an `ORDERED` fragrance PO without WO lines has number `FOM05012027-002` and PO date 2027-01-05, the last automatic `FOM` value of 2026 is `027`, and no number holds `028`, when the change action sets PO date 2026-12-28, then the number is `FOM28122026-028` and `FOM05012027-002` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
-| AC22 | BR11 | Given an `ORDERED` PO with number `POL20261203001`, when an amend changes only one unit price, then the number stays `POL20261203001` and no sequence changes | `/purchase/po/$slug` Ubah PO | service test |
-| AC23 | BR12 | Given an `ORDERED` local PO, old number `PO-202611-000124`, PO date 2026-11-26, no Purchase receipt, no QC incoming, and no `POL` number on 2026-11-26, when the user asks for the new format in the change action with reason "Format baru", then the number is `POL20261126001`, `PO-202611-000124` is a retired number, and the detail shows "Nomor lama: PO-202611-000124" | `/purchase/po/$slug` Ubah PO | route test + QA black box |
-| AC24 | BR12 | Given an `ORDERED` fragrance PO, old number `PO-202611-000125`, PO date 2026-11-26, the last automatic `FOM` value of 2026 is `027`, and no number holds `028`, when the user asks for the new format in the change action, then the number is `FOM26112026-028` and `PO-202611-000125` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
-| AC25 | BR12 | Given an `ORDERED` local PO with number `POL20261125001`, PO date 2026-11-26 (the date part differs), and no `POL` number on 2026-11-26, when the user asks for the new format in the change action, then the number is `POL20261126001` and `POL20261125001` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
-| AC26 | BR12 | Given an `ORDERED` local PO with the conforming number `POL20261126001` and PO date 2026-11-26, when a client asks for the new format with no other change, then the response is 422 and the number stays `POL20261126001` | `/purchase/po/$slug` Ubah PO | route test |
-| AC27 | BR13 | Given an `ORDERED` import PO, number `POI20261203001`, PO date 2026-12-03, no Purchase receipt, and no QC incoming, when the user saves the manual sequence value `050`, then the number is `POI20261203050` and `POI20261203001` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
-| AC28 | BR13 | Given an `ORDERED` fragrance PO, number `FOM03122026-027`, PO date 2026-12-03, and no number holds the `FOM` value `040` of 2026, when the user saves the manual sequence value `040`, then the number is `FOM03122026-040` | `/purchase/po/$slug` Ubah PO | service test |
-| AC29 | BR13 | Given the PO of AC27, when a client sends the manual number `PO-202612-000050`, the sequence value `000`, or the sequence value `0050`, then the response is 400 `VALIDATION_ERROR` and the number does not change | - | route test + shared test |
-| AC30 | BR13 | Given the PO of AC27, when a client sends a number with another prefix (`POL20261203050`) or another date (`POI20261204050`), then the request is rejected and the number does not change | - | route test |
-| AC31 | BR14 | Given another PO holds the current number `POI20261203002`, when the user saves the manual sequence value `002` on the PO of AC27, then the response is 409 on the number field "Nomor PO sudah dipakai" | `/purchase/po/$slug` Ubah PO | route test |
+| AC19 | BR9 | Given a local PO without WO lines, old number `PO-202611-000124`, PO date 2026-11-26, and no `POL` number on 2026-11-20, when the change action sets PO date 2026-11-20, then the number is `POL20261120001` and `PO-202611-000124` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
+| AC20 | BR10 | Given a fragrance PO without WO lines, number `FOM22092026-026`, PO date 2026-09-22, and no other PO holds the `FOM` value `026` of 2026, when the change action sets PO date 2026-09-20, then the number is `FOM20092026-026`, `FOM22092026-026` is a retired number, and the last automatic `FOM` value of 2026 does not change | `/purchase/po/$slug` Ubah PO | service test |
+| AC21 | BR10 | Given the current business month is January 2027, a fragrance PO without WO lines has number `FOM05012027-002` and PO date 2027-01-05, the last automatic `FOM` value of 2026 is `027`, and no number holds `028`, when the change action sets PO date 2026-12-28, then the number is `FOM28122026-028` and `FOM05012027-002` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
+| AC22 | BR11 | Given a PO with number `POL20261203001`, when an amend changes only the expected delivery date, then the number stays `POL20261203001` and no sequence row changes | `/purchase/po/$slug` Ubah PO | service test |
+| AC23 | BR12 | Given a local PO, old number `PO-202611-000124`, PO date 2026-11-26, and no `POL` number on 2026-11-26, when the user picks "Format baru" and saves with reason "Format baru", then the number is `POL20261126001`, `PO-202611-000124` is a retired number, and the detail shows "Nomor lama: PO-202611-000124" | `/purchase/po/$slug` Ubah PO | route test + QA black box |
+| AC24 | BR12 | Given a fragrance PO, old number `PO-202611-000125`, PO date 2026-11-26, the last automatic `FOM` value of 2026 is `027`, and no number holds `028`, when the client sends `po_number_change` `AUTOMATIC`, then the number is `FOM26112026-028` and `PO-202611-000125` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
+| AC25 | BR12 | Given a local PO with number `POL20261125001`, PO date 2026-11-26 (the date part differs), and no `POL` number on 2026-11-26, when the client sends `po_number_change` `AUTOMATIC`, then the number is `POL20261126001` and `POL20261125001` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
+| AC26 | BR12 | Given a local PO with the conforming number `POL20261126001` and PO date 2026-11-26, when a client sends `po_number_change` `AUTOMATIC` with no other change, then the response is 422 on `po_number_change` "Nomor PO sudah sesuai format" and the number stays `POL20261126001` | - | route test |
+| AC27 | BR13 | Given an import PO, number `POI20261203001`, and PO date 2026-12-03, when the user saves the manual sequence value `050`, then the number is `POI20261203050` and `POI20261203001` is a retired number | `/purchase/po/$slug` Ubah PO | service test |
+| AC28 | BR13 | Given a fragrance PO, number `FOM03122026-027`, PO date 2026-12-03, and no number holds the `FOM` value `040` of 2026, when the user saves the manual sequence value `040`, then the number is `FOM03122026-040` | `/purchase/po/$slug` Ubah PO | service test |
+| AC29 | BR13 | Given the PO of AC27, when a client sends the root field `po_number` `PO-202612-000050`, or a `MANUAL` sequence `000` or `0050`, then the response is 400 `VALIDATION_ERROR` and the number does not change | - | route test + shared test |
+| AC30 | BR13 | Given the PO of AC27, when a client sends `po_number_change` with an extra field (`prefix` `POL`, or `po_number`) in mode `AUTOMATIC` or `MANUAL`, then the response is 400 `VALIDATION_ERROR` on `po_number_change` and the number does not change | - | route test + shared test |
+| AC31 | BR14 | Given another PO holds the current number `POI20261203002`, when the user saves the manual sequence value `002` on the PO of AC27, then the response is 409 `PURCHASE_ORDER_NUMBER_TAKEN` "Nomor PO sudah dipakai" at the sequence field | `/purchase/po/$slug` Ubah PO | route test |
 | AC32 | BR14 | Given `POI20261203007` is a retired number of another PO, when the user saves the manual sequence value `007` on the PO of AC27, then the response is 409 "Nomor PO sudah dipakai" | `/purchase/po/$slug` Ubah PO | route test |
-| AC33 | BR14 | Given another PO holds `FOM22092026-026`, when the user saves the manual sequence value `026` on an `ORDERED` fragrance PO with PO date 2026-10-01, then the response is 409 "Nomor PO sudah dipakai" (the same prefix and year, another date) | `/purchase/po/$slug` Ubah PO | route test |
-| AC34 | BR15 | Given a `PARTIALLY_RECEIVED` PO with old number `PO-202611-000050`, when the user asks for the new format, then the response is 422 with the existing blocked text and the number stays `PO-202611-000050` | `/purchase/po/$slug` Ubah PO | route test |
-| AC35 | BR15 | Given an `ORDERED` PO with old number `PO-202611-000051` and one non-cancelled QC incoming, when the user asks for the new format, then the response is 422 with the existing blocked text and the number stays | `/purchase/po/$slug` Ubah PO | route test |
+| AC33 | BR14 | Given another PO holds `FOM22092026-026`, when the user saves the manual sequence value `026` on a fragrance PO with PO date 2026-10-01, then the response is 409 "Nomor PO sudah dipakai" (the same prefix and year, another date) | `/purchase/po/$slug` Ubah PO | route test |
+| AC34 | BR15 | Given a `PARTIALLY_RECEIVED` PO with old number `PO-202611-000050`, when a client sends `po_number_change` `AUTOMATIC`, then the response is 422 with the existing blocked text and the number stays `PO-202611-000050` | - | route test |
+| AC35 | BR15 | Given a PO with old number `PO-202611-000051` and one non-cancelled QC incoming, when a client sends `po_number_change` `AUTOMATIC`, then the response is 422 with the existing blocked text and the number stays | - | route test |
 | AC36 | BR15 | Given stored numbers in the old format, legacy numbers, and retired numbers, when the release migrations run, then every `po_number` of `purchase_orders` and `purchase_order_numbers` equals its value before the migrations | - | migration test |
-| AC37 | BR16 | Given a `RECEIVED` PO with old number `PO-202610-000050`, an `ORDERED` PO with legacy number `PRO20260827001`, and an `ORDERED` PO with number `FOM22092026-026`, when a user opens each PO detail and the integration client reads each number, then every response is 200 with the stored number | `/purchase/po/$slug` | route test |
+| AC37 | BR16 | Given a `RECEIVED` PO with old number `PO-202610-000050`, a PO with legacy number `PRO20260827001`, and a PO with number `FOM22092026-026`, when a user opens each PO detail and the integration client reads each number, then every response is 200 with the stored number | `/purchase/po/$slug` | route test |
 | AC38 | BR5 | Given the legacy numbers `POL20260930005-A` and `POL20260930005-B` exist and the `POL` values `001` to `004` of 2026-09-30 are held, when the approver approves a local PO without WO lines with PO date 2026-09-30, then its number is `POL20260930006` | `/purchase/po/$slug` | service test |
+| AC39 | BR10 | Given fragrance PO A has number `FOM22092026-026` and PO date 2026-09-22, PO B holds the legacy number `FOM01102026-026`, the last automatic `FOM` value of 2026 is `027`, and no number holds `028`, when the change action sets the PO date of A to 2026-09-20, then the number of A is `FOM20092026-028` | `/purchase/po/$slug` Ubah PO | service test |
+| AC40 | BR10 | Given a fragrance PO with current number `FOM20092026-026`, retired number `FOM22092026-026`, and PO date 2026-09-20, the last automatic `FOM` value of 2026 is `027`, and no number holds `028`, when the user picks 2026-09-22 in the sheet, then the outcome line shows "FOM22092026-… (nomor baru otomatis saat disimpan)"; after the save the number is `FOM22092026-028` | `/purchase/po/$slug` Ubah PO | service test + web logic test |
+| AC41 | BR12 | Given a local PO with old number `PO-202611-000124` and PO date 2026-11-26, when a client sends `po_number_change` `AUTOMATIC` with `po_date` 2026-11-20, then the response is 422 on `po_number_change` "Format baru hanya bisa dipilih tanpa mengubah Tanggal PO" and nothing changes | - | route test |
+| AC42 | BR14 | Given an import PO with current number `POI20261203001`, its own retired number `POI20261203007`, and PO date 2026-12-03, when the user saves the manual sequence value `007`, then the response is 409 "Nomor PO sudah dipakai" | `/purchase/po/$slug` Ubah PO | route test |
+| AC43 | BR11 | Given an import PO with number `POI20261203001` and PO date 2026-12-03, when the user saves the manual sequence value `001` with a new expected delivery date, then the date is saved and the number stays `POI20261203001`; when the request has the manual sequence value `001` and no other change, then the response is 422 "Tidak ada perubahan" | `/purchase/po/$slug` Ubah PO | route test |
+| AC44 | BR17 | Given AC17 was saved with idempotency key K, when the client sends the same body with key K again, then the response equals the first response, the number stays `POL20261201001`, and the PO has one version step, one `AMENDED` change row, and one activity log entry for that change | - | route test |
+| AC45 | BR17 | Given AC44, when the client sends key K with another reason, then the response is 409 `IDEMPOTENCY_CONFLICT` and nothing changes | - | route test |
+| AC46 | BR17 | Given the answer of "Simpan" in "Ubah PO" is lost after the server saved the change, then the sheet stays open and read-only with the warning "Status penyimpanan belum pasti" and the primary action "Kirim Ulang"; "Kirim Ulang" sends the same key and body, and the sheet then closes with the saved number on the detail | `/purchase/po/$slug` Ubah PO | UI test + QA black box |
+| AC47 | BR1 | Given the PO approval is off, when a user with only the `order` key of `LOCAL` submits a local PO, then the response is 403 and the PO stays `DRAFT` with no number | - | route test |
+| AC48 | BR1 | Given the creator of an import PO holds the `approve` key of `IMPORT`, when the creator approves that PO, then the response is 403 and the PO has no number | - | route test |
+| AC49 | BR5, BR6 | Given the last automatic `POL` value of 2026-12-05 is `002` and another PO holds the manual number `POL20261205999`, when the approver approves two local POs with PO date 2026-12-05 one after the other, then their numbers are `POL20261205003` and `POL20261205004` | - | service test |
+| AC50 | BR8 | Given the deployment has no fragrance prefix and a fragrance PO without WO lines has number `FOM22092026-026` and PO date 2026-09-22, when the change action sets PO date 2026-09-20, then the response is 409 `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` and nothing changes | - | route test |
+| AC51 | BR8 | Given the deployment has no fragrance prefix and the PO approval is off, when a user with the `order` and `publish` keys of `FRAGRANCE` submits a fragrance PO, then the response is 409 `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, the PO stays `DRAFT` with its version, and no registry row or sequence row is written | - | route test |
+| AC52 | BR15 | Given a `PARTIALLY_RECEIVED` PO and a viewer with the amend key, when the detail opens, then the pencil is hidden and "Ubah PO" is shown; its section "Tanggal & Nomor PO" shows the blocked note, and the other sections stay editable | `/purchase/po/$slug` | UI test |
+| AC53 | BR15 | Given an `ORDERED` PO with one Purchase receipt row, when a client sends `po_number_change` `AUTOMATIC`, then the response is 422 with the `HAS_RECEIPT` blocked text and the number does not change | - | route test |
+| AC54 | BR3, BR4, BR5 | Given the numbers `POL20261203001`, `POL20260930005-A`, `FOM22092026-026`, `PRO20260827001`, `POL20261203000`, `FOM31022026-026`, `PRO2026051801`, `PO-202611-000124`, and `ALK120260506`, when the shared parser and the SQL series functions read them, then both give `POL:20261203` 1, `POL:20260930` 5, `FOM:2026` 26, `PRO:20260827` 1, and no series for the other five | - | shared test + migration test |
+| AC55 | BR8 | Given the deployment has no fragrance prefix and a viewer with the amend key opens a fragrance PO, when the detail loads, then the pencil is hidden and the section "Tanggal & Nomor PO" of "Ubah PO" shows "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." | `/purchase/po/$slug` | UI test |
+| AC56 | BR6 | Given the `POL` values `001` to `999` of 2026-12-01 are held, when the user moves a local PO to PO date 2026-12-01 and saves, then the response is 409 `PURCHASE_ORDER_NUMBER_EXHAUSTED`, nothing changes, and the sheet shows the message in its `Alert` and stays open | `/purchase/po/$slug` Ubah PO | route test + UI test |
 
-QA scope: report needed: black box AC1–AC38, white box BR1–BR16 (form, configuration, and number rule change).
+QA scope: report needed: black box AC1–AC56, white box BR1–BR17 (form, configuration, and number rule change).
 
 ## Abuse cases
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Number squatting | A user saves the manual sequence value `999` on one prefix and sequence period | The number is saved. Automatic numbers continue from the last automatic value (BR5); no day and no year stops. The history names the actor and the reason | BR5; po-number-edit BR12 | service test | planned |
-| AB2 | Parallel approval | Two POs of one prefix and one sequence period are approved in parallel | Two different numbers; no duplicate | BR5, D13 | service test (held-lock race) | planned |
-| AB3 | Manual and automatic race | A manual sequence value `005` and an approval that would take `005` run in parallel | One PO holds `005`. The other gets another value or 409. No value is held twice | BR5, BR14, D14 | service test | planned |
+| AB1 | Number squatting | A user saves the manual sequence value `999` on one prefix and sequence period | The number is saved. Automatic numbers continue from the last automatic value (BR5) and skip `999`; no day and no year stops. The history names the actor and the reason | BR5; po-number-edit BR12 | service test (AC49) | planned |
+| AB2 | Parallel approval | Two POs of one prefix and one sequence period are approved in parallel | Two different numbers; no duplicate; the second waits for the sequence row | BR5, D13, D14 | service test (held-lock race) | planned |
+| AB3 | Manual and automatic race | A manual sequence value `005` and an approval whose next free value is `005` run in parallel | Manual takes the sequence row first: it gets `005`, the approval then gets `006`. Approval first: it gets `005`, the manual gets 409 "Nomor PO sudah dipakai" | BR5, BR14, D14 | service test (held-lock race, both orders) | planned |
 | AB4 | Fragrance value on two dates | Two fragrance POs with different PO dates in one year save the manual sequence value `030` in parallel. The two number texts differ | One success; the other gets 409. One PO holds `030` in that year | BR14, D13, D14 (L321) | route test + parallel SQL test | planned |
 | AB5 | Cross-scope change | An actor with only `purchase:po:import:amend` changes the number of a PO of a fragrance supplier with source `IMPORT` | 403; nothing changes | S05; po-number-edit BR7 | route test | planned |
-| AB6 | Prefix chosen by the client | A client sends a number or a prefix of another PO category, or another fragrance prefix (`FOP...` on a `FOM` deployment) | Rejected; the number does not change. The server alone sets the prefix and the date | BR2, BR13, S10 | route test | planned |
-| AB7 | Old format by direct API | A client sends the manual number `PO-202612-000050` to the amend endpoint | 400 `VALIDATION_ERROR`; the number does not change | BR13, S10 | route test | planned |
-| AB8 | Reuse of a retired number | A user tries the sequence value of a retired number of another PO | 409 "Nomor PO sudah dipakai" | BR14 | route test | planned |
-| AB9 | Double submit | The same change action is sent twice, or in parallel | One effect; the second gets 409 stale | po-number-edit BR14, S11 | route test | planned |
+| AB6 | Prefix chosen by the client | A client sends a prefix, a date, or a full number in the amend body | 400; the number does not change. The server alone sets the prefix and the date | BR2, BR13, S10 | route test (AC29, AC30) | planned |
+| AB7 | Old format by direct API | A client sends the root field `po_number` `PO-202612-000050` to the amend endpoint | 400 `VALIDATION_ERROR`; the number does not change | BR13, S10 | route test (AC29) | planned |
+| AB8 | Reuse of a retired number | A user tries the sequence value of a retired number of this PO or of another PO | 409 "Nomor PO sudah dipakai" | BR14 | route test (AC32, AC42) | planned |
+| AB9 | Double submit and lost answer | The same change action is sent twice, or in parallel, with one idempotency key | One effect; the repeat returns the first response (BR17). A send with an old version and a new key gets 409 stale | BR17, S11, D12 | route test (AC44, AC45) | planned |
+| AB10 | Lock-order deadlock | An amend that changes the PO date and a line quantity of fragrance PO A, and the approval of fragrance PO B that shares a work order with A, run in parallel | No deadlock: both take the work order rows before the sequence row, so one waits for the other | D14, T07 | service test (held-lock race) | planned |
+| AB11 | Direct SQL around the guard | A SQL insert of `POL20260930005-A` for PO B after PO A got `POL20260930005`; or a SQL update that sets `series_key` and `series_value` of a registry row to null | The insert fails with 23505. The update keeps the columns computed from `po_number`, so the value stays held | D13, L321 | parallel SQL test | planned |
 
 ## SOP decisions
 
 | Rule | Decision | Reason |
 |---|---|---|
 | S10 | The request carries only the mode and the 3-digit sequence value (`po_number_change`). The server builds every number from the PO category, the configuration, and the PO date | A document number is an authority field; the client cannot choose a prefix or a date (AB6) |
-| H06 | Breaking change of the amend request: `po_number` is removed, `po_number_change` is added. The web app changes in the same branch. `number_series` on the detail response is additive | BR13: the user gives only the sequence value. The request schema is strict, so the old field gets 400 (AC29) |
+| S11 | The change action requires an `idempotency_key`. The replay reuses `purchase_order_decision_requests` with the action `amend`; the hash covers the whole body without the key. A replay writes no second activity log | Q22; the approve and submit pattern (`decision-request.shared.ts`) |
+| H06 | Breaking change of the amend request: `po_number` is removed; `po_number_change` and a required `idempotency_key` are added. The web app changes in the same branch. `number_series` on the detail response is additive | BR13, BR17. The request schema is strict, so an old request gets 400 (AC29) |
 | D13 | New table `purchase_order_number_sequences` with CHECKs; derived registry columns `series_key` and `series_value`; guard trigger `purchase_order_numbers_series_guard` with an advisory lock, not a unique index | One PO may hold one value in two numbers (BR10), and two legacy POs share one value (Q19). A trigger with its own lock is the repo pattern (L321, `purchase_order_numbers_equivalent_check`) |
-| D14 | Lock order of a number write: PO row, then the one sequence row of the target series, then the advisory locks of the registry insert | Every writer takes one sequence row, so no cycle exists ([data.md](data.md)) |
+| D14 | Lock order of every number write: policy lock (submit only), PO row, PO lines, allocated work order rows (when the action locks them), the one sequence row of the target series, then the advisory locks of the registry insert. The amend takes the number after every other lock of the amend | DESIGN r1 F1: the amend locked the sequence before the work orders, approve after them ([data.md](data.md), AB10) |
 | D11 | The sequence table is never deleted by the application. No stored number is migrated | A counter; BR15 |
 | S02 | No change: the `AMENDED` change row and the activity log of the amend carry the old and the new number | Existing amend audit |
 | S05 | No change: the amend key of the PO category. The number prefix gives no permission | AB5 |
-| S11 | No new key: the change action keeps `expected_version` (po-number-edit BR14); approve and submit keep their existing guards | The number is given inside those existing writes |
 | - (BR7) | The fragrance prefix is the environment value `PURCHASE_FRAGRANCE_PO_PREFIX`, checked at the API start | Q9; the pattern of `apps/api/src/config/env.ts` |
 | - (BR5) | No sequence backfill. `last_value` starts at 0 and the search skips every held value | Old numbers were typed by users and have gaps and shared values (Codebase findings) |
-| DS-F04, DS-B05, DS-O02, DS-O03 | The edit stays in the "Ubah PO" sheet; one icon-only pencil opens it; the number choice uses the existing `ToggleGroup`; the pencil is hidden on a blocked PO | D1; [ui.md](ui.md) |
+| DS-O02 | The number choice is a `Select` with at most 3 options | Q23 (user); the existing block, no new dependency |
+| DS-F04 | The edit stays in the "Ubah PO" sheet, which holds line items. This is an existing deviation that the user kept | D1 (user); `ui.md` |
+| DS-M07, FS12 | The "Ubah PO" sheet adopts the uncertain outcome of a lost answer through the shared outcome layer | Q22; `docs/DESIGN.md` Known Deviations: adopt when a write dialog is touched |
+| DS-B05, DS-O03 | One icon-only pencil at the PO title opens the sheet; it is hidden when the viewer can never use it | `ui.md` |
 
 ## Coverage
 
@@ -322,16 +376,16 @@ QA scope: report needed: black box AC1–AC38, white box BR1–BR16 (form, confi
 | C1 | Problem and outcome | Clear | user request and user message 2026-12-01; Q1 |
 | C2 | Actors, permissions, scope | Clear | Existing approve, order, and amend keys per PO category (`purchase/internal/purchase-order.shared.ts:50-82`); no new key; AB5. No organization isolation: the fragrance prefix is one configuration value per deployment (Q9, S09) |
 | C3 | Scope and non-goals | Clear | Q1, Q5, Q8, Q12 |
-| C4 | Rules and examples | Clear | BR1–BR16, AC1–AC38 |
+| C4 | Rules and examples | Clear | BR1–BR17, AC1–AC56 |
 | C5 | Data, lifecycle, delete strategy | Clear | No migration of stored numbers (Q5); the registry keeps retired numbers; stored number forms read on 2026-12-01 (Codebase findings, L322) |
 | C6 | States and transitions | Clear | No status change; the change block stays (Q5; `purchase-order.shared.ts:865-878`) |
 | C7 | UX flow and list mode | Clear | The existing "Ubah PO" sheet, section "Tanggal & Nomor PO"; no new list (list mode N/A). Entry: a small pencil icon at the right of the PO title (the PO number) in the detail header (Q17) |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB9, AC12–AC16, AC26, AC29–AC35, AC38 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB11, AC12–AC16, AC26, AC29–AC35, AC38–AC56 |
 | C9 | Integrations and background work | Clear | The integration API takes any `po_number` of 1–20 characters and resolves retired numbers (`po-number-six-digits` C9); no job |
 | C10 | Non-functional, privacy, compliance | Clear | Cap 999 per prefix and sequence period (Q2, Q11); `VarChar(20)` fits 15 characters; the amend audit stays (S02); no personal data |
 | C11 | Impact on modules and the contract | Clear | Codebase findings: `@erp/shared` manual number schema, purchase, forecast/rm sort, integration read, API configuration |
 | C12 | Terminology | Clear | New terms in "Terms"; the user approved them at the Ready stop |
-| C13 | Completion signal | Clear | AC1–AC38 |
+| C13 | Completion signal | Clear | AC1–AC56 |
 
 ## Clarifications
 
@@ -367,23 +421,34 @@ QA scope: report needed: black box AC1–AC38, white box BR1–BR16 (form, confi
 - ASSUMPTION A3: the number prefix is read when the number is given. A later change of the supplier category or of the configured fragrance prefix does not change a given number; that number is then a non-conforming number (BR12) → default applies (shown at the Ready stop)
 - ASSUMPTION A4: a sort by PO number orders new numbers by their stored text; fragrance numbers (`DDMMYYYY`) then do not sort by date. The numeric rule of old-format numbers stays (po-number-six-digits BR9) → default applies (shown at the Ready stop); `feature-design` may propose a sort key
 - ASSUMPTION A5: a legacy number that matches the format of its PO, for example `POI20261003001`, is a conforming number. A `PRO...` number, a suffix number, and `ALK120260506` are non-conforming numbers; the user decides per PO whether to change one → default applies (shown at the Ready stop)
-- ASSUMPTION A6: when BR10 would rebuild a retired number of the same PO, the PO gets the next automatic number of that year instead → default applies (shown at the Ready stop). Basis: a number text is given once (po-number-edit BR11)
+- ASSUMPTION A6: when BR10 would rebuild a retired number of the same PO, the PO gets the next automatic number of that year instead → default applied (shown at the Ready stop); now part of BR10 (DESIGN r1 F4, Q21)
 - ASSUMPTION A7: a configured fragrance prefix with a wrong form stops the API start (AC14), as `envalid` does for every invalid value (`apps/api/src/config/env.ts:10`). `api.md` sets the error codes of AC15 and AC30 → default applies (shown at the Ready stop)
 
 ### Design session 2026-12-01
 
 - D1: What does the pencil open? → A: the existing "Ubah PO" sheet, at the section "Tanggal & Nomor PO"; no new dialog (user)
-- D2 (agent, shown in the start bundle): the number choice in the sheet has the options "Tetap" (or "Otomatis" when the date changes), "Format baru" (only for a non-conforming number), and "Urutan manual". The mock showed radio buttons; the design uses the existing `ToggleGroup` block, because the repo has no radio block (DS-N04)
+- D2 (agent, shown in the start bundle): the number choice in the sheet has the options "Tetap" (or "Otomatis" when the date changes), "Format baru" (only for a non-conforming number on an unchanged date), and "Urutan manual". The control is a `Select` (Q23)
 - D3 (agent, shown in the start bundle): the amend request changes shape (`po_number` out, `po_number_change` in). This is a breaking contract change (H06); the web app changes in the same branch
 - D4 (agent): the error codes of ASSUMPTION A7 are `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` and `PURCHASE_ORDER_NUMBER_EXHAUSTED`, both 409; AC30 gets 400, because the request has no field for a prefix or a date ([api.md](api.md))
+- D6 (agent, DESIGN r1 F6): `po_number_change` `AUTOMATIC` with a changed PO date gets 422 (AC41). BR12 applies only on an unchanged date; a date change already gives the number of BR9 or BR10
 - D5 (agent): a fragrance PO whose stored number is not in the fragrance format of its prefix gets the next automatic number when its PO date moves (BR10, second sentence); it holds no sequence value to keep ([flow.md](flow.md))
+
+### DESIGN review r1 session 2026-12-01
+
+- Model change: the user switched this session to `claude:claude-opus-5-5` (`/model`) after the DESIGN r1 launch. From then on, the orchestrator and doc author is `claude:claude-opus-5-5`. The family stays `anthropic`, so the doc reviewer (`codex`, `openai`) and the code reviewer (`agy`, `google`) stay independent
+- Q21: A fragrance PO date moves inside one year and another PO holds its sequence value in that year (legacy data only) → A: the next automatic number of that year (user). BR10 now holds it, with ASSUMPTION A6 as a rule
+- Q22: The answer of "Simpan" in "Ubah PO" is lost → A: an idempotency key and a replay for the change action, and the uncertain outcome in the sheet (user). New BR17
+- Q23: Control of the number choice → A: `Select` (user); replaces the `ToggleGroup` of D2
+- Review dispositions: `docs/reviews/2026-12-01-po-number-format-design-r1.md`
 
 ## Ready
 
 Ready: 2026-12-01, user (solo) — the Definition of Ready holds (`feature-discovery` step 7). After
 the user's "ya", Q18–Q20 added one clause to BR5 and AC38; no other rule changed.
 
-Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A; screens exist).
+Design: `ui.md`, `api.md`, `data.md`, and `flow.md` written 2026-12-01; the DESIGN review loop runs
+([r1](../../../reviews/2026-12-01-po-number-format-design-r1.md)). Next: ARC writes the plan
+(`feature-plan`, solo: this session) after the DESIGN review is `APPROVED`.
 
 ## Open questions
 
