@@ -145,7 +145,7 @@ Draft. Each row names its rule.
 | AC24 | BR21 | Given a window of 1280 px and of 390 px, when the Daftar and the Ringkasan open, then the search box shows its placeholder at full input width, the "Filter" button is visible, and no control runs past the card edge | `/warehouse/item-stock/{fg,rm}` | browser check (screenshot) |
 | AC25 | BR7 | Given `FO-AAA` with GOOD 10 at `grm-prd` and the Ringkasan of the current month in progress, when an IN 5 commits between its statements, then the row shows either Saldo Awal 10, Masuk 0, Saldo Akhir 10 or Saldo Awal 10, Masuk 5, Saldo Akhir 15, never a mix | `/warehouse/item-stock/rm` Ringkasan | service test (held-lock race) |
 
-QA scope: report needed: black box AC1–AC25, white box BR1–BR21. BR11 (S7c) and BR19 (ADR) have no example in this change: the DESIGN review checks them in the ADR and the parent README.
+QA scope: report needed: black box AC1–AC25, white box BR1–BR21. BR11 (S7c) and BR19 (ADR) have no example in this change. The plan checks them: T4 (no date field in any request schema) and T19 (the parent BR11 row and ADR 0023).
 
 ## Abuse cases
 
