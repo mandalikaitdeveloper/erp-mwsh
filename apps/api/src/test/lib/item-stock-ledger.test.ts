@@ -143,7 +143,12 @@ describe("AC5 and AC6: an OUT never makes a balance negative in its month or a l
         await post([entry(rm, "RM", -6, { period: DEC })], ctx("Setup"));
         expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 10 }, { month: "2026-12", qty: 4 }]);
 
-        await expect(post([entry(rm, "RM", -6, { period: NOV })])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        // The most that can go out is the smallest balance of 2026-11 and later: min(10, 4) = 4.
+        await expect(post([entry(rm, "RM", -6, { period: NOV })])).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 4. Jumlah 6 melebihi saldo itu.",
+        });
 
         expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 10 }, { month: "2026-12", qty: 4 }]);
         expect(await movementsOf(rm)).toHaveLength(2);
@@ -153,9 +158,29 @@ describe("AC5 and AC6: an OUT never makes a balance negative in its month or a l
         const rm = await newItem("RM");
         await post([entry(rm, "RM", 10)], ctx("Setup"));
 
-        await expect(post([entry(rm, "RM", -11)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        await expect(post([entry(rm, "RM", -11)])).rejects.toMatchObject({
+            statusCode: 400,
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 10. Jumlah 11 melebihi saldo itu.",
+        });
 
         expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 10 }]);
+    });
+
+    test("AC6: an FG OUT shows whole numbers, and an RM OUT shows up to two decimals without zeros", async () => {
+        const fg = await newItem("FG");
+        const rm = await newItem("RM");
+        await post([entry(fg, "FG", 12)], ctx("Setup"));
+        await post([entry(rm, "RM", 2.5)], ctx("Setup"));
+
+        await expect(post([entry(fg, "FG", -20)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 12. Jumlah 20 melebihi saldo itu.",
+        });
+        await expect(post([entry(rm, "RM", -3.25)])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 2.5. Jumlah 3.25 melebihi saldo itu.",
+        });
     });
 });
 
@@ -379,8 +404,14 @@ describe("readItemStockBalances and assertItemStockCovers", () => {
         await post([entry(rm, "RM", -6, { period: DEC })], ctx("Setup"));
         const check = (entries: ItemStockEntry[]) => prisma.$transaction((tx) => assertItemStockCovers(tx, entries), TX);
 
-        await expect(check([entry(rm, "RM", -6, { period: NOV })])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
-        await expect(check([entry(rm, "RM", -5, { period: DEC })])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        await expect(check([entry(rm, "RM", -6, { period: NOV })])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 4. Jumlah 6 melebihi saldo itu.",
+        });
+        await expect(check([entry(rm, "RM", -5, { period: DEC })])).rejects.toMatchObject({
+            code: "STOCK_INSUFFICIENT",
+            message: "Saldo GOOD di gudang ini 4. Jumlah 5 melebihi saldo itu.",
+        });
         await check([entry(rm, "RM", -4, { period: NOV })]);
 
         expect(await balances(rm)).toEqual([{ month: "2026-11", qty: 10 }, { month: "2026-12", qty: 4 }]);

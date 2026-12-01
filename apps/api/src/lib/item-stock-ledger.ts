@@ -52,7 +52,13 @@ const ZERO = new Prisma.Decimal(0);
 
 const invalidQty = () => new BadRequestError("Jumlah stok tidak valid", "STOCK_QTY_INVALID");
 const outOfRange = () => new BadRequestError("Saldo stok melebihi batas", "STOCK_QTY_OUT_OF_RANGE");
-const insufficient = () => new BadRequestError("Saldo stok tidak mencukupi", "STOCK_INSUFFICIENT");
+// The message names the balance that limits the OUT and the requested qty (ui.md → Messages). Plain digits; FG whole, RM two decimals.
+const messageQty = (value: Prisma.Decimal, itemType: ItemType): string => value.toDecimalPlaces(itemType === "FG" ? 0 : 2).toFixed();
+const insufficient = (entry: ItemStockEntry, limit: Prisma.Decimal, requested: Prisma.Decimal) =>
+    new BadRequestError(
+        `Saldo ${entry.stock_condition} di gudang ini ${messageQty(limit, entry.item_type)}. Jumlah ${messageQty(requested, entry.item_type)} melebihi saldo itu.`,
+        "STOCK_INSUFFICIENT",
+    );
 const postingConflict = () => new ConflictError("Saldo stok berubah bersamaan, coba lagi", "STOCK_POSTING_CONFLICT");
 
 const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
@@ -101,7 +107,7 @@ export async function readItemStockBalances(client: RawClient, keys: ItemStockKe
  */
 export async function assertItemStockCovers(client: RawClient, entries: ItemStockEntry[]): Promise<void> {
     if (entries.length === 0) return;
-    const deltas = entries.map((entry) => ({ key: balanceKey(entry), period: entry.period_month.getTime(), delta: normalizeDelta(entry) }));
+    const deltas = entries.map((entry) => ({ key: balanceKey(entry), period: entry.period_month.getTime(), delta: normalizeDelta(entry), entry }));
     const keys = [...new Map(entries.map((entry) => [balanceKey(entry), keySql(entry)])).values()];
     const rows = await client.$queryRaw<Array<ItemStockBalanceRow & { period_month: Date }>>`
         SELECT item_id, warehouse_id, stock_condition, period_month, qty
@@ -116,10 +122,14 @@ export async function assertItemStockCovers(client: RawClient, entries: ItemStoc
         // A balance changes only at a row month or at a posting month, so these points cover every change.
         const points = new Set<number>(group.map((item) => item.period));
         for (const row of rowsOfKey) if (row.period_month.getTime() >= earliest) points.add(row.period_month.getTime());
-        for (const point of points) {
-            const base = rowsOfKey.filter((row) => row.period_month.getTime() <= point).at(-1)?.qty ?? ZERO;
+        const sorted = [...points].sort((left, right) => left - right);
+        const balanceAt = (point: number) => rowsOfKey.filter((row) => row.period_month.getTime() <= point).at(-1)?.qty ?? ZERO;
+        for (const point of sorted) {
             const cumulative = group.filter((item) => item.period <= point).reduce((sum, item) => sum.plus(item.delta), ZERO);
-            if (base.plus(cumulative).isNegative()) throw insufficient();
+            if (balanceAt(point).plus(cumulative).isNegative()) {
+                // Every point is at or after the earliest posting month, so the minimum is the most that can go out (BR5).
+                throw insufficient(group[0]!.entry, Prisma.Decimal.min(...sorted.map(balanceAt)), cumulative.negated());
+            }
         }
     }
 }
@@ -266,7 +276,10 @@ function applyDeltas(
         const earlier = rows.filter((row) => row.period_month.getTime() < period).at(-1);
         const before = exact?.qty ?? earlier?.qty ?? ZERO;
         const after = before.plus(delta);
-        assertBalance(after);
+        // The most that can go out: the smallest balance of this month and every later month, before this entry (BR5).
+        const limit = Prisma.Decimal.min(before, ...rows.filter((row) => row.period_month.getTime() > period).map((row) => row.qty));
+        const refuse = () => insufficient(entry, limit, delta.negated());
+        assertBalance(after, refuse);
         if (exact) {
             exact.qty = after;
             exact.changed = true;
@@ -276,7 +289,7 @@ function applyDeltas(
         }
         for (const later of rows.filter((row) => row.period_month.getTime() > period)) {
             const next = later.qty.plus(delta);
-            assertBalance(next);
+            assertBalance(next, refuse);
             later.qty = next;
             later.changed = true;
         }
@@ -285,8 +298,8 @@ function applyDeltas(
     return rowsByKey;
 }
 
-function assertBalance(qty: Prisma.Decimal): void {
-    if (qty.isNegative()) throw insufficient();
+function assertBalance(qty: Prisma.Decimal, refuse: () => BadRequestError): void {
+    if (qty.isNegative()) throw refuse();
     if (qty.greaterThan(QTY_LIMIT)) throw outOfRange();
 }
 
