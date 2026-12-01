@@ -89,7 +89,7 @@ export function TransferReceive({ slug }: Props) {
               const item = transfer.items?.find((line) => line.id === field.line_id);
               if (!item) return null;
               return <TableRow key={field.id}>
-                <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
+                <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ? `SKU/Barcode: ${item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
                 <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.sent_qty)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatQuantity(item.received_qty)}</TableCell>

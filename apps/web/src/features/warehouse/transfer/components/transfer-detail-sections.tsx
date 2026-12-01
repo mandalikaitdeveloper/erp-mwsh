@@ -56,7 +56,7 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
           </TableHeader>
           <TableBody>
             {(transfer.items ?? []).map((item) => <TableRow key={item.id}>
-              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
+              <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ? `SKU/Barcode: ${item.item.code}` : "SKU/Barcode belum tersedia"}</span></TableCell>
               <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.requested_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.prepared_qty)}</TableCell>
@@ -102,7 +102,7 @@ function ReceiptRow({ destinationName, slug, version, transferStatus, destinatio
         {receipt.status === "ACCEPTED" && <Can perm={PERMISSIONS.warehouse.transferRead}><Button size="sm" variant="outline" onClick={() => onPrintReceipt(receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</Button></Can>}
       </div>
     </div>
-    <Table><TableHeader><TableRow><TableHead>Kode</TableHead><TableHead>Barang</TableHead><TableHead className="text-right tabular-nums">Jumlah Diterima</TableHead></TableRow></TableHeader><TableBody>{receipt.items.map((receiptItem) => { const item = items.find((line) => line.id === receiptItem.line_id); return <TableRow key={receiptItem.line_id}><TableCell>{item?.item.code ?? "—"}</TableCell><TableCell>{item?.item.name ?? "—"}</TableCell><TableCell className="text-right tabular-nums">{formatQuantity(receiptItem.qty)}</TableCell></TableRow>; })}</TableBody></Table>
+    <Table><TableHeader><TableRow><TableHead>Kode</TableHead><TableHead>Barang</TableHead><TableHead className="text-right tabular-nums">Jumlah Diterima</TableHead></TableRow></TableHeader><TableBody>{receipt.items.map((receiptItem) => { const item = items.find((line) => line.id === receiptItem.line_id); return <TableRow key={receiptItem.line_id}><TableCell>{item?.item.code ? `SKU/Barcode: ${item.item.code}` : "SKU/Barcode belum tersedia"}</TableCell><TableCell>{item?.item.name ?? "—"}</TableCell><TableCell className="text-right tabular-nums">{formatQuantity(receiptItem.qty)}</TableCell></TableRow>; })}</TableBody></Table>
     <TransferDecisionDialog open={rejectOpen} title="Tolak Penerimaan" requiresReason pending={reject.isPending} onOpenChange={setRejectOpen} onConfirm={(body) => reject.mutateAsync({ ...body, expected_version: version })} />
   </div>;
 }

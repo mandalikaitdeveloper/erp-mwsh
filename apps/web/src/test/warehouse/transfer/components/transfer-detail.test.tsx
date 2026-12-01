@@ -11,13 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransferDetail } from "@/features/warehouse/transfer/components/transfer-detail";
 import { ApiClientError } from "@/lib/api";
 
-const state = vi.hoisted(() => ({ status: "DRAFT" as string, receiptStatus: "ACCEPTED" as string, sentAt: false, resolutionKind: "LOSS" as "LOSS" | "RETURN", hasDifference: false, coveredDifference: false, fractionalDifference: false, submitted: false, preparedBy: null as string | null, loadError: false, permissions: new Set<string>(), scoped: [] as string[], nextSteps: [] as WarehouseNextStepDTO[], sendApprovalRequired: null as boolean | null, cancelFrom: null as string | null }));
+const state = vi.hoisted(() => ({ status: "DRAFT" as string, receiptStatus: "ACCEPTED" as string, receiptDecided: false, sentAt: false, resolutionKind: "LOSS" as "LOSS" | "RETURN", hasDifference: false, coveredDifference: false, fractionalDifference: false, submitted: false, preparedBy: null as string | null, loadError: false, permissions: new Set<string>(), scoped: [] as string[], nextSteps: [] as WarehouseNextStepDTO[], sendApprovalRequired: null as boolean | null, cancelFrom: null as string | null }));
 const mutation = vi.hoisted(() => vi.fn());
 const actions = vi.hoisted(() => ({ submit: vi.fn(async () => undefined), requestSend: vi.fn(async () => undefined), approve: vi.fn(async () => undefined), send: vi.fn(async () => undefined) }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({ ...(await importOriginal<typeof import("@tanstack/react-router")>()), useNavigate: () => vi.fn(), Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
-  useTransferDetail: () => state.loadError ? ({ isPending: false, isError: true, refetch: mutation }) : ({ data: { slug: "trf-001", document_number: "TRF-001", entity_type: "FG", status: state.status, version: 1, source_warehouse: { slug: "gudang-a", name: "Gudang A" }, destination_warehouse: { slug: "gudang-b", name: "Gudang B" }, notes: null, send_approval_required: state.sendApprovalRequired, sent_by: null, sent_at: state.sentAt ? new Date("2026-01-02") : null, send_posting_group_id: null, cancel_reason: null, cancelled_by: null, cancelled_at: null, created_by: "admin", created_at: new Date("2026-01-01"), updated_at: new Date("2026-01-01"), summary: { line_count: 1, total_requested: 5, total_prepared: state.status === "DRAFT" ? 0 : 5, total_sent: 5, total_open: state.hasDifference || state.coveredDifference ? 2 : 0 }, items: state.hasDifference || state.coveredDifference || state.fractionalDifference ? [{ id: "line-001", item: { slug: "item-a", code: "A-1", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 5, pending_qty: state.coveredDifference ? 2 : 0, sent_qty: state.fractionalDifference ? 0.3 : 5, received_qty: state.fractionalDifference ? 0.1 : 3, returned_qty: state.fractionalDifference ? 0.2 : 0, lost_qty: 0, free_qty: state.coveredDifference ? 0 : 2 }] : [], receipts: [{ id: "receipt-001", sequence: 1, status: state.receiptStatus, approval_required: true, checked_by: { id: "user-1", email: "a@example.test", name: "Petugas" }, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-02"), items: [] }], resolutions: state.hasDifference ? [{ id: "resolution-001", line_id: "line-001", kind: state.resolutionKind, qty: 2, reason: "Rusak", status: "PENDING", created_at: new Date("2026-01-03") }] : [], next_steps: state.nextSteps, timeline: [...(state.submitted ? [{ action: "SUBMIT", actor: { name: "Staff" }, created_at: new Date("2026-01-02") }] : []), ...(state.preparedBy ? [{ action: "PREPARE", actor: { id: state.preparedBy, email: "p@example.test", name: "Penyiap" }, created_at: new Date("2026-01-02") }] : []), ...(state.status === "CANCELLED" ? [{ action: "CANCEL", status_before: state.cancelFrom, status_after: "CANCELLED", reason: null, actor: { name: "Staff" }, created_at: new Date("2026-01-04") }] : [])] }, isPending: false, isError: false }),
+  useTransferDetail: () => state.loadError ? ({ isPending: false, isError: true, refetch: mutation }) : ({ data: { slug: "trf-001", document_number: "TRF-001", entity_type: "FG", status: state.status, version: 1, source_warehouse: { slug: "gudang-a", name: "Gudang A" }, destination_warehouse: { slug: "gudang-b", name: "Gudang B" }, notes: null, send_approval_required: state.sendApprovalRequired, sent_by: null, sent_at: state.sentAt ? new Date("2026-01-02") : null, send_posting_group_id: null, cancel_reason: null, cancelled_by: null, cancelled_at: null, created_by: "admin", created_at: new Date("2026-01-01"), updated_at: new Date("2026-01-01"), summary: { line_count: 1, total_requested: 5, total_prepared: state.status === "DRAFT" ? 0 : 5, total_sent: 5, total_open: state.hasDifference || state.coveredDifference ? 2 : 0 }, items: state.hasDifference || state.coveredDifference || state.fractionalDifference ? [{ id: "line-001", item: { slug: "item-a", code: "A-1", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 5, pending_qty: state.coveredDifference ? 2 : 0, sent_qty: state.fractionalDifference ? 0.3 : 5, received_qty: state.fractionalDifference ? 0.1 : 3, returned_qty: state.fractionalDifference ? 0.2 : 0, lost_qty: 0, free_qty: state.coveredDifference ? 0 : 2 }] : [], receipts: [{ id: "receipt-001", sequence: 1, status: state.receiptStatus, approval_required: true, checked_by: { id: "user-1", email: "a@example.test", name: "Petugas" }, decided_by: state.receiptDecided ? { id: "user-2", email: "b@example.test", name: "Penyetuju" } : null, decided_at: state.receiptDecided ? new Date("2026-01-03") : null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-02"), items: [] }], resolutions: state.hasDifference ? [{ id: "resolution-001", line_id: "line-001", kind: state.resolutionKind, qty: 2, reason: "Rusak", status: "PENDING", created_at: new Date("2026-01-03") }] : [], next_steps: state.nextSteps, timeline: [...(state.submitted ? [{ action: "SUBMIT", actor: { name: "Staff" }, created_at: new Date("2026-01-02") }] : []), ...(state.preparedBy ? [{ action: "PREPARE", actor: { id: state.preparedBy, email: "p@example.test", name: "Penyiap" }, created_at: new Date("2026-01-02") }] : []), ...(state.status === "CANCELLED" ? [{ action: "CANCEL", status_before: state.cancelFrom, status_after: "CANCELLED", reason: null, actor: { name: "Staff" }, created_at: new Date("2026-01-04") }] : [])] }, isPending: false, isError: false }),
   useActionTransferSubmit: () => ({ mutateAsync: actions.submit, isPending: false }), useActionTransferRequestSend: () => ({ mutateAsync: actions.requestSend, isPending: false }), useActionTransferApproveSend: () => ({ mutateAsync: actions.approve, isPending: false }), useActionTransferRejectSend: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferSend: () => ({ mutateAsync: actions.send, isPending: false }), useActionTransferCancel: () => ({ mutateAsync: mutation, isPending: false }),
   useActionTransferResolveDifference: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferApproveReceipt: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferRejectReceipt: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferApproveLoss: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferRejectLoss: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferConfirmReturn: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferCancelResolution: () => ({ mutateAsync: mutation, isPending: false }),
 }));
@@ -38,7 +38,7 @@ function nextStep(code: WarehouseNextStepDTO["code"], options: { peran?: Warehou
 const stepperOf = () => screen.getByRole("list", { name: "Langkah transfer" });
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { state.status = "DRAFT"; state.receiptStatus = "ACCEPTED"; state.sentAt = false; state.resolutionKind = "LOSS"; state.hasDifference = false; state.coveredDifference = false; state.fractionalDifference = false; state.submitted = false; state.preparedBy = null; state.loadError = false; state.permissions.clear(); state.scoped = ["warehouse:read:gudang-a", "warehouse:read:gudang-b"]; state.nextSteps = []; state.sendApprovalRequired = null; state.cancelFrom = null; });
+beforeEach(() => { state.status = "DRAFT"; state.receiptStatus = "ACCEPTED"; state.receiptDecided = false; state.sentAt = false; state.resolutionKind = "LOSS"; state.hasDifference = false; state.coveredDifference = false; state.fractionalDifference = false; state.submitted = false; state.preparedBy = null; state.loadError = false; state.permissions.clear(); state.scoped = ["warehouse:read:gudang-a", "warehouse:read:gudang-b"]; state.nextSteps = []; state.sendApprovalRequired = null; state.cancelFrom = null; });
 
 describe("TransferDetail", () => {
   it("sets document title and shows standard retry alert on load error", () => {
@@ -66,6 +66,13 @@ describe("TransferDetail", () => {
     renderPage();
     expect(screen.getByText(/Penerimaan dicatat oleh: Petugas/)).toBeDefined();
     expect(screen.getByText(/Gudang tujuan: Gudang B/)).toBeDefined();
+  });
+  it.each([["ACCEPTED", "Disetujui oleh"], ["REJECTED", "Ditolak oleh"]])("shows the receipt decision actor for %s", (status, label) => {
+    state.receiptStatus = status;
+    state.receiptDecided = true;
+    renderPage();
+    expect(screen.getByText(new RegExp(`${label}: Penyetuju`))).toBeDefined();
+    expect(screen.getByText(/Penerimaan dicatat oleh: Petugas/)).toBeDefined();
   });
   it("makes the card step Ajukan the one primary action of a Draf transfer (DS-B01, N8)", () => {
     state.scoped = ["warehouse:read:gudang-a"];
@@ -320,7 +327,7 @@ describe("TransferDetail", () => {
     expect(screen.queryByRole("button", { name: "Cetak" })).toBeNull();
     draft.unmount();
 
-    state.receiptStatus = "ACCEPTED";
+    state.receiptStatus = "ACCEPTED"; state.receiptDecided = false;
     state.status = "PACKING_LIST";
     renderPage();
     fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
@@ -341,7 +348,7 @@ describe("TransferDetail", () => {
     expect(screen.queryByRole("menuitem", { name: "Berita Acara Selisih" })).toBeNull();
     cleanup();
     state.coveredDifference = false;
-    state.receiptStatus = "ACCEPTED";
+    state.receiptStatus = "ACCEPTED"; state.receiptDecided = false;
     state.hasDifference = true;
     renderPage();
     fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
