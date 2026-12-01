@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { AlertTriangle, Search } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "@/components/ui/table/data";
+import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
@@ -79,6 +80,22 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
         return <p className="py-12 text-center text-sm font-bold text-foreground">Gudang tidak ditemukan</p>;
     }
 
+    // The standard table toolbar: title with the count, reload, column settings. No export: the tab has no report endpoint (DS-B02).
+    const title = itemType === "FG" ? "Item FG" : "Item RM";
+    const toolbar = (columnSettings?: ReactNode) => (
+        <ListReportToolbar
+            entityLabel={title}
+            title={title}
+            total={data?.total ?? 0}
+            selectedCount={0}
+            columnSettings={columnSettings}
+            showTableTools
+            onClearSelection={() => undefined}
+            isFetching={isFetching}
+            onRefresh={() => void refetch()}
+        />
+    );
+
     const loading = (isLoading || isFetching) && !data;
     const errorMessage = error
         ? error instanceof ApiClientError && error.status === 429
@@ -148,12 +165,17 @@ export function WarehouseItemStockTabSection({ slug, query, navigate }: Props) {
                 ) : loading ? (
                     <TableSkeleton />
                 ) : data && data.items.length === 0 ? (
-                    <p className="py-12 text-center text-sm font-medium text-muted-foreground">
-                        {query.search ? "Tidak ada item yang cocok dengan pencarian." : "Belum ada stok di gudang ini."}
-                    </p>
+                    // Without rows the table is not rendered: its own empty row would repeat the empty state (DS-G06).
+                    <>
+                        {toolbar()}
+                        <p className="py-12 text-center text-sm font-medium text-muted-foreground">
+                            {query.search ? "Tidak ada item yang cocok dengan pencarian." : "Belum ada stok di gudang ini."}
+                        </p>
+                    </>
                 ) : (
                     <DataTable
                         tableId={`warehouse-item-stock-tab-${slug}-${itemType}`}
+                        renderToolbar={toolbar}
                         columns={columns}
                         data={data?.items ?? []}
                         page={query.page}

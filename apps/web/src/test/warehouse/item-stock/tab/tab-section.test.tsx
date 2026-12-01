@@ -132,6 +132,43 @@ describe("tab Stok: HOLD shows when a row on the page is held (ui.md, hold_qty w
     });
 });
 
+describe("tab Stok: the table toolbar above the column headings (DS-B02, DS-B04, S10-F1)", () => {
+    it("shows the title with the count of the FG tab, and the toolbar comes before the table", () => {
+        state({ data: { ...answer([FG_ROW]), total: 42 } });
+        renderSection();
+        const toolbar = screen.getByRole("group", { name: "Toolbar Daftar Item FG" });
+        // The space before the count is a CSS margin of the toolbar, so textContent has none.
+        expect(toolbar.querySelector("h2")?.textContent).toBe("Item FG(42)");
+        const table = screen.getByRole("table");
+        expect(toolbar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("shows the title with the count of the RM tab", () => {
+        state({ data: { ...answer([RM_ROW]), total: 7 } });
+        renderSection({ ...QUERY, item_type: "RM" });
+        expect(screen.getByRole("group", { name: "Toolbar Daftar Item RM" }).querySelector("h2")?.textContent).toBe("Item RM(7)");
+    });
+
+    it("reload reads the tab again", () => {
+        const refetch = vi.fn();
+        state({ refetch });
+        renderSection();
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Item FG" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the column settings control", () => {
+        renderSection();
+        expect(screen.getByRole("button", { name: "Kolom" })).toBeDefined();
+    });
+
+    it("has no CSV or Print PDF button, since the tab has no report endpoint", () => {
+        renderSection();
+        expect(screen.queryByRole("button", { name: /CSV/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Print PDF/ })).toBeNull();
+    });
+});
+
 describe("tab Stok: the live balance with no month (AC7, BR5)", () => {
     it("shows 15 for the item with no month picker (AC7)", () => {
         state({ data: answer([{ ...FG_ROW, good_qty: 15, reject_qty: 0, total_qty: 15 }]) });
