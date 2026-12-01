@@ -182,9 +182,16 @@ export const preview = async (
             deleted_at: true,
             plan_purchase: true,
             suppliers: { select: { supplier_id: true, supplier: { select: { is_fragrance: true } } } },
+            // BR14: the base unit of the stored conversion, in the same query (D09).
+            unit_conversion: { select: { base_unit: { select: { slug: true } } } },
         },
     });
-    const existing = new Map<string, ExistingImportItem & PurchaseItem & { id: string }>(found.map((item) => [item.sku, item]));
+    const existing = new Map<string, ExistingImportItem & PurchaseItem & { id: string }>(
+        found.map(({ unit_conversion, ...item }) => [
+            item.sku,
+            { ...item, conversion_base_unit_slug: unit_conversion?.base_unit.slug ?? null },
+        ]),
+    );
 
     // One query for the supplier codes of the file (N7). A code that matches no supplier is not in the map.
     const codes = [...new Set(parsed.flatMap((entry) => (entry.parsed.record?.purchase ? [entry.parsed.record.purchase.supplier_code] : [])))];
@@ -213,7 +220,7 @@ export const preview = async (
             return { row, sku, supplier_code: supplierCode, result: "error", errors: [`SKU duplikat di file (baris ${sameSku.join(", ")})`], record: null };
         }
         const item = existing.get(result.record.sku);
-        const classified = classifyImportRow(type, item);
+        const classified = classifyImportRow(type, item, result.record.unit);
         if (classified.result === "error") return { row, sku, supplier_code: supplierCode, result: "error", errors: [classified.message], record: null };
         // S2B: BR3, BR8, BR7, BR6 on the purchase cells, with the access of this request.
         const purchaseError = purchaseRowError({

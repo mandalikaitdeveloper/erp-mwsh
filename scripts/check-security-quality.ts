@@ -29,6 +29,7 @@ const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
 // The lists hold reference data (names, or the latest exchange rates) that many screens read. Add a file only with an owner decision in a plan.
 const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set([
     "apps/api/src/modules/application/master/unit/unit.route.ts",
+    "apps/api/src/modules/application/master/unit-conversion/unit-conversion.route.ts",
     "apps/api/src/modules/application/master/size/size.route.ts",
     "apps/api/src/modules/application/master/fg-category/fg-category.route.ts",
     "apps/api/src/modules/application/master/rm-category/rm-category.route.ts",

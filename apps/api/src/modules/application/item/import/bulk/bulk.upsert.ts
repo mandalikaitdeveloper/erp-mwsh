@@ -33,7 +33,7 @@ export type ItemImportBatchOutcome = {
     errors: ItemImportRowError[];
 };
 
-type LockedItem = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null };
+type LockedItem = { id: string; sku: string; type: ItemTypeValue; deleted_at: Date | null; conversion_base_unit_slug: string | null };
 type Prepared = ItemImportBatchRow & { id: string };
 
 const idsBySlug = <T extends { id: number; slug: string }>(rows: T[]) => new Map(rows.map((row) => [row.slug, row.id]));
@@ -105,9 +105,14 @@ export const bulkUpsertItemBatch = async (
     const suppliers = await lockBatchSuppliers(tx, [...new Set(codes)]);
 
     // 1. Lock the existing items of the batch in id order, so two runs never wait on each other in a cycle.
+    // BR14: the base unit slug of the stored conversion comes in the same statement. `FOR UPDATE OF items`
+    // locks only the item rows: a plain FOR UPDATE fails on the nullable side of the LEFT JOIN.
     const locked = await tx.$queryRaw<LockedItem[]>`
-        SELECT id, sku, type::text AS type, deleted_at FROM items
-        WHERE sku = ANY(${unique.map((item) => item.record.sku)}::text[]) ORDER BY id FOR UPDATE`;
+        SELECT items.id, items.sku, items.type::text AS type, items.deleted_at, base_unit.slug AS conversion_base_unit_slug
+        FROM items
+        LEFT JOIN unit_conversions ON unit_conversions.id = items.unit_conversion_id
+        LEFT JOIN units AS base_unit ON base_unit.id = unit_conversions.base_unit_id
+        WHERE items.sku = ANY(${unique.map((item) => item.record.sku)}::text[]) ORDER BY items.id FOR UPDATE OF items`;
     const lockedBySku = new Map(locked.map((item) => [item.sku, item]));
 
     // S2B step 3: the setting and the supplier rows of the locked items. Read only when a row needs them (a SUPPLIER
@@ -133,7 +138,7 @@ export const bulkUpsertItemBatch = async (
     let skipped = 0;
     for (const item of unique) {
         const existing = lockedBySku.get(item.record.sku);
-        const classified = classifyImportRow(type, existing);
+        const classified = classifyImportRow(type, existing, item.record.unit);
         if (classified.result === "error") {
             errors.push({ row: item.row, sku: item.record.sku, message: classified.message });
             continue;

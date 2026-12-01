@@ -13,7 +13,7 @@ import type { PaginatedResponse } from "@erp/shared/types";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { getOrCreateSize, getOrCreateUnit } from "../../../../lib/get-or-create.js";
-import { isPrismaCheckViolationOn, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
+import { isPrismaCheckViolationOn, isPrismaForeignKeyError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import { countRecipeLines } from "../../../../lib/recipe-usage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { findOrCreateItemCategory } from "../category/category.service.js";
@@ -63,6 +63,8 @@ export const ITEM_INCLUDE = {
     category: { select: { id: true, slug: true, name: true } },
     unit: { select: { name: true } },
     size: { select: { size: true } },
+    // BR16: the conversion of the item (id and name) comes in the same query as the row (D09).
+    unit_conversion: { select: { id: true, name: true } },
 } satisfies Prisma.ItemInclude;
 
 // The create, edit, and detail response also reads the supplier rows (BR8 filters them out).
@@ -84,6 +86,7 @@ export const mapItem = (row: ItemRow): ResponseItemDTO => ({
     gender: row.gender,
     min_stock: row.min_stock === null ? null : Number(row.min_stock),
     is_others: row.is_others,
+    unit_conversion: row.unit_conversion,
     plan_purchase: row.plan_purchase,
     version: row.version,
     updated_by: row.updated_by,
@@ -108,6 +111,7 @@ type LockedItemRow = {
     deleted_at: Date | null;
     version: number;
     plan_purchase: boolean;
+    unit_conversion_id: number | null;
 };
 
 export const staleVersion = () =>
@@ -131,6 +135,47 @@ const preferredRequiredError = () =>
     new ValidationError("Validasi gagal", [
         { code: "custom", path: ["suppliers"], message: ITEM_PREFERRED_REQUIRED_MESSAGE },
     ]);
+
+// Unit conversion (BR7, BR14): the item unit equals the base unit of its conversion. The checks run
+// on the final state before the write; the composite FK on `items` is the guard for a race (D14).
+const UNIT_CONVERSION_FK = "items_unit_conversion_id_unit_id_fkey";
+
+const conversionFieldError = (field: "unit" | "unit_conversion_id", message: string) =>
+    new ValidationError("Validasi gagal", [{ code: "custom", path: [field], message }]);
+
+const conversionNotFound = () => conversionFieldError("unit_conversion_id", "Konversi tidak ditemukan");
+const conversionBaseMismatch = () =>
+    conversionFieldError("unit_conversion_id", "Satuan item harus sama dengan satuan dasar konversi");
+const unitBlockedByConversion = () =>
+    conversionFieldError("unit", "Satuan harus sama dengan satuan dasar konversi. Hapus konversi dulu");
+
+// `requested`: the body value (undefined = omitted, null = clear, a number = set). `stored`: the id on the
+// locked row, null on create. The omitted value keeps the stored id (N3). Returns the id to write.
+const assertConversionMatchesUnit = async (
+    tx: Prisma.TransactionClient,
+    unitId: number,
+    requested: number | null | undefined,
+    stored: number | null,
+): Promise<number | null> => {
+    const conversionId = requested === undefined ? stored : requested;
+    if (conversionId === null) return null;
+    const conversion = await tx.unitConversion.findUnique({ where: { id: conversionId }, select: { base_unit_id: true } });
+    if (!conversion) throw conversionNotFound();
+    if (conversion.base_unit_id !== unitId) {
+        // BR14: a stored conversion that the new unit no longer matches is a unit error. A conversion
+        // the body selects is a conversion error (BR7).
+        throw conversionId === stored ? unitBlockedByConversion() : conversionBaseMismatch();
+    }
+    return conversionId;
+};
+
+// D14: a parallel delete or base change of the conversion wins at the composite FK.
+// Prisma reports the constraint in the message or in `meta` (adapter error); the name picks this FK only.
+const isConversionForeignKeyViolation = (error: unknown): boolean => {
+    if (!isPrismaForeignKeyError(error)) return false;
+    const { message, meta } = error as { message?: unknown; meta?: unknown };
+    return String(message).includes(UNIT_CONVERSION_FK) || JSON.stringify(meta ?? {}).includes(UNIT_CONVERSION_FK);
+};
 
 export const buildWhere = (
     type: ItemTypeValue,
@@ -290,6 +335,7 @@ export const createItem = async (
 
             const category = await findOrCreateItemCategory(tx, data.category);
             const unit = await getOrCreateUnit(tx, data.unit.trim());
+            const unitConversionId = await assertConversionMatchesUnit(tx, unit.id, data.unit_conversion_id, null);
             const columns = await typeColumns(tx, input);
             const created = await tx.item.create({
                 data: {
@@ -298,6 +344,7 @@ export const createItem = async (
                     name: data.name,
                     category_id: category.id,
                     unit_id: unit.id,
+                    unit_conversion_id: unitConversionId,
                     status: data.status ?? "ACTIVE",
                     description: data.description ?? null,
                     plan_purchase: planPurchase,
@@ -312,6 +359,7 @@ export const createItem = async (
         return mapItemDetail(row, access);
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
+        if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
         return rethrowSkuTaken(error);
     }
 };
@@ -335,7 +383,7 @@ export const updateItem = async (
                     : { rows: new Map(), createdSupplierIds: new Set(), incomingFragranceIds: [] };
             // Step 2: lock the item row, then check live, the path type, and the version.
             const [locked] = await tx.$queryRaw<LockedItemRow[]>`
-                SELECT id, sku, type, deleted_at, version, plan_purchase FROM items WHERE id = ${id} FOR UPDATE`;
+                SELECT id, sku, type, deleted_at, version, plan_purchase, unit_conversion_id FROM items WHERE id = ${id} FOR UPDATE`;
             if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();
             if (locked.version !== data.version) throw staleVersion();
             // Step 3: BR8 after the lock, so a fragrance row that just committed is seen.
@@ -354,6 +402,12 @@ export const updateItem = async (
 
             const category = await findOrCreateItemCategory(tx, data.category);
             const unit = await getOrCreateUnit(tx, data.unit.trim());
+            const unitConversionId = await assertConversionMatchesUnit(
+                tx,
+                unit.id,
+                data.unit_conversion_id,
+                locked.unit_conversion_id,
+            );
             const columns = await typeColumns(tx, input);
             await tx.item.update({
                 where: { id },
@@ -361,6 +415,7 @@ export const updateItem = async (
                     name: data.name,
                     category_id: category.id,
                     unit_id: unit.id,
+                    unit_conversion_id: unitConversionId,
                     status: data.status,
                     description: data.description ?? null,
                     plan_purchase: planPurchase,
@@ -376,6 +431,7 @@ export const updateItem = async (
         return mapItemDetail(row, access);
     } catch (error) {
         if (isPrismaCheckViolationOn(error, PREFERRED_CONSTRAINT)) throw preferredRequiredError();
+        if (isConversionForeignKeyViolation(error)) throw conversionNotFound();
         return rethrowSkuTaken(error);
     }
 };
