@@ -4,25 +4,41 @@ import {
     buildSalesHistoryMap,
     buildForecastRmResponse,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.mapper.utils.js";
-import type { SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
+import { makeZeroSalesHistory, type SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 describe("buildSalesHistoryMap", () => {
-    test("fills zeros for periods with no issuance row", () => {
-        const periods: [
-            { month: number; year: number },
-            { month: number; year: number },
-            { month: number; year: number },
-        ] = [
-            { month: 11, year: 2025 },
-            { month: 12, year: 2025 },
-            { month: 1, year: 2026 },
-        ];
-        const map = buildSalesHistoryMap(["rm-1"], periods, []);
+    const periods: [
+        { month: number; year: number },
+        { month: number; year: number },
+        { month: number; year: number },
+    ] = [
+        { month: 11, year: 2025 },
+        { month: 12, year: 2025 },
+        { month: 1, year: 2026 },
+    ];
+
+    test("fills zeros for periods with no usage, with both usage parts", () => {
+        const map = buildSalesHistoryMap(["rm-1"], periods, new Map());
         expect(map.get("rm-1")).toEqual([
-            { month: 11, year: 2025, actual_sales: 0 },
-            { month: 12, year: 2025, actual_sales: 0 },
-            { month: 1, year: 2026, actual_sales: 0 },
+            { month: 11, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+            { month: 12, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+            { month: 1, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+        ]);
+    });
+
+    test("keeps the RM Issuance and BOM parts and shows their sum as the total (BR10)", () => {
+        const usage = new Map([["rm-1|2025|12", { rm_issuance: 40, bom_usage: 60 }]]);
+        const map = buildSalesHistoryMap(["rm-1"], periods, usage);
+        expect(map.get("rm-1")?.[1]).toEqual({ month: 12, year: 2025, actual_sales: 100, rm_issuance: 40, bom_usage: 60 });
+    });
+});
+
+describe("makeZeroSalesHistory", () => {
+    test("every zero month carries both usage parts, as the API always fills them", () => {
+        expect(makeZeroSalesHistory(2)).toEqual([
+            { month: 0, year: 0, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+            { month: 0, year: 0, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
         ]);
     });
 });
@@ -44,9 +60,9 @@ describe("buildForecastRmResponse", () => {
             [],
             new Map(),
             [
-                { month: 11, year: 2025, actual_sales: 0 },
-                { month: 12, year: 2025, actual_sales: 0 },
-                { month: 1, year: 2026, actual_sales: 0 },
+                { month: 11, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+                { month: 12, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+                { month: 1, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
             ],
             0,
             null,
@@ -78,9 +94,9 @@ describe("buildForecastRmResponse", () => {
             [],
             new Map(),
             [
-                { month: 11, year: 2025, actual_sales: 0 },
-                { month: 12, year: 2025, actual_sales: 0 },
-                { month: 1, year: 2026, actual_sales: 0 },
+                { month: 11, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+                { month: 12, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+                { month: 1, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
             ],
             500,
             null,
@@ -132,7 +148,7 @@ describe("buildForecastRmResponse", () => {
                 },
             ],
             new Map(),
-            [{ month: 12, year: 2025, actual_sales: 100 }],
+            [{ month: 12, year: 2025, actual_sales: 100, rm_issuance: 100, bom_usage: 0 }],
             0,
             null,
             0,
@@ -180,7 +196,7 @@ describe("buildForecastRmResponse", () => {
             [{ month: 1, year: 2026 }, { month: 2, year: 2026 }, { month: 3, year: 2026 }],
             [forecast(1, 40), forecast(2, 30), forecast(3, 20)],
             new Map(),
-            [{ month: 12, year: 2025, actual_sales: 0 }],
+            [{ month: 12, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
             50,
             null,
             0,
@@ -211,7 +227,7 @@ describe("buildForecastRmResponse", () => {
             [{ month: 8, year: 2026 }],
             [],
             new Map(),
-            [{ month: 7, year: 2026, actual_sales: 0 }],
+            [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
             50,
             null,
             0,
@@ -230,7 +246,7 @@ describe("buildForecastRmResponse", () => {
             [{ month: 8, year: 2026 }],
             [],
             new Map(),
-            [{ month: 7, year: 2026, actual_sales: 0 }],
+            [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
             50,
             null,
             0,
@@ -265,7 +281,7 @@ describe("buildForecastRmResponse", () => {
                 [{ month: 8, year: 2026 }],
                 [],
                 new Map(),
-                [{ month: 7, year: 2026, actual_sales: 0 }],
+                [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
                 50,
                 null,
                 0,
@@ -299,13 +315,31 @@ describe("buildForecastRmResponse — work order PO gaps", () => {
         const build = (gaps?: NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]>) =>
             buildForecastRmResponse(
                 rm, [{ month: 8, year: 2026 }], [], new Map(),
-                [{ month: 7, year: 2026, actual_sales: 0 }],
+                [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
                 50, null, 0, 0, null, false, 0, [], null, undefined, gaps,
             );
 
         expect(build().work_order_po_gaps).toEqual([]);
         const gaps = [{ month: 7, year: 2026, work_order_quantity: 100, po_quantity: 40 }];
         expect(build(gaps).work_order_po_gaps).toEqual(gaps);
+    });
+});
+
+describe("buildForecastRmResponse — is_others (BR15)", () => {
+    const build = (isOthers: boolean) =>
+        buildForecastRmResponse(
+            {
+                id: "rm-flag", slug: "rm-flag", barcode: null, name: "RM Flag",
+                is_others: isOthers, unit: null, forecast_param: null,
+            },
+            [{ month: 8, year: 2026 }], [], new Map(),
+            [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
+            0, null, 0, 0,
+        );
+
+    test("fills is_others from the RM", () => {
+        expect(build(true).is_others).toBe(true);
+        expect(build(false).is_others).toBe(false);
     });
 });
 
@@ -326,9 +360,9 @@ describe("buildForecastRmResponse — safety stock Others", () => {
     }) as unknown as SelectedRM;
 
     const emptyHistory = [
-        { month: 11, year: 2025, actual_sales: 0 },
-        { month: 12, year: 2025, actual_sales: 0 },
-        { month: 1, year: 2026, actual_sales: 0 },
+        { month: 11, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+        { month: 12, year: 2025, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
+        { month: 1, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 },
     ];
 
     test("computes SS = avgUsage x safety_percentage / 100", () => {

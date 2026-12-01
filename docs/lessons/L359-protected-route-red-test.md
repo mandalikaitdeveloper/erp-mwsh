@@ -1,4 +1,4 @@
-# L352 — Prove a new protected route with an authenticated request
+# L359 — Prove a new protected route with an authenticated request
 
 Date: 2026-11-30 · Area: backend · Source: execution · Status: active
 Keywords: 401, authenticate, route, TDD, red, permission

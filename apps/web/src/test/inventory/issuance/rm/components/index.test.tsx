@@ -35,6 +35,9 @@ vi.mock("@/features/inventory/issuance/rm/components/form/lock-dialog", () => ({
         ) : null,
 }));
 
+// The list screen shows only while RM Issuance is enabled (BR4); the info page is tested in rm-issuance-disabled.test.tsx.
+vi.mock("@/features/auth/use.auth", () => ({ useRmIssuanceEnabled: () => true }));
+
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }),
 }));
@@ -182,7 +185,7 @@ describe("RMIssuanceList", () => {
         } as never);
 
         render(<RMIssuanceList />);
-        const searchInput = screen.getByPlaceholderText("Cari nama produk...");
+        const searchInput = screen.getByPlaceholderText("Cari nama atau barcode...");
         fireEvent.change(searchInput, { target: { value: "alkohol" } });
         expect(setSearch).toHaveBeenCalledWith("alkohol");
     });

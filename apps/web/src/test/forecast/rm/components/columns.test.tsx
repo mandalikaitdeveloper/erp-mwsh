@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, describe, test, expect, vi } from "vitest";
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getPlanningColumns } from "@/features/forecast/rm/components/planning-columns";
 import { getForecastRmColumns } from "@/features/forecast/rm/components/columns";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
 
 const denied = vi.hoisted(() => new Set<string>());
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => !denied.has(key) }) }));
@@ -171,6 +178,35 @@ describe("getForecastRmColumns", () => {
         });
     });
 
+    describe("AC44: the Run action of an RM row (BR15)", () => {
+        const runButtonsOfCodeCell = () => {
+            const codeCell = screen.getByText("RM-001").closest("td");
+            expect(codeCell).toBeTruthy();
+            return within(codeCell as HTMLElement).queryAllByRole("button");
+        };
+
+        test("a regular RM row shows the Run action when FG Forecast is inactive", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive={false} rowOverrides={{ is_others: false }} /></QueryClientProvider>);
+            expect(runButtonsOfCodeCell()).toHaveLength(1);
+        });
+
+        test("an Others RM row shows no Run action", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive={false} rowOverrides={{ is_others: true }} /></QueryClientProvider>);
+            expect(screen.getByText("RM-001")).toBeTruthy();
+            expect(runButtonsOfCodeCell()).toHaveLength(0);
+        });
+
+        test("a row without is_others behaves as a regular RM row", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive={false} /></QueryClientProvider>);
+            expect(runButtonsOfCodeCell()).toHaveLength(1);
+        });
+
+        test("a regular RM row shows no Run action while FG Forecast is active", () => {
+            render(<QueryClientProvider client={new QueryClient()}><TestTable fgForecastActive /></QueryClientProvider>);
+            expect(runButtonsOfCodeCell()).toHaveLength(0);
+        });
+    });
+
     test("renders the RM code and name", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
@@ -250,6 +286,85 @@ describe("getForecastRmColumns", () => {
         expect(screen.getByText("Des 2025")).toBeTruthy();
         expect(screen.getByText("90")).toBeTruthy();
         expect(screen.queryByText("80")).toBeNull();
+    });
+
+    test("AC18: hovering a usage month shows the RM Issuance part and the BOM part", async () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable
+                    salesHistoryMonths={1}
+                    rowOverrides={{ sales_history: [{ month: 10, year: 2026, actual_sales: 1000, rm_issuance: 300, bom_usage: 700 }] }}
+                />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText("1.000")).toBeTruthy();
+        const trigger = screen.getByRole("button", { name: /Rincian pemakaian Okt 2026/i });
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("RM Issuance 300")).toBeTruthy();
+        expect(within(tooltip).getByText("BOM 700")).toBeTruthy();
+    });
+
+    test("AC18: the usage cell opens its tooltip on keyboard focus", async () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable
+                    salesHistoryMonths={1}
+                    rowOverrides={{ sales_history: [{ month: 10, year: 2026, actual_sales: 1000, rm_issuance: 300, bom_usage: 700 }] }}
+                />
+            </QueryClientProvider>,
+        );
+
+        const trigger = screen.getByRole("button", { name: /Rincian pemakaian Okt 2026/i });
+        await act(async () => {
+            trigger.focus();
+        });
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("RM Issuance 300")).toBeTruthy();
+        expect(within(tooltip).getByText("BOM 700")).toBeTruthy();
+    });
+
+    test("BR10: a month without the parts shows the total and no tooltip", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable salesHistoryMonths={1} rowOverrides={{ sales_history: [{ month: 10, year: 2026, actual_sales: 1000 }] }} />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText("1.000")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Rincian pemakaian/i })).toBeNull();
+        expect(screen.queryByText(/^RM Issuance /)).toBeNull();
+        expect(screen.queryByText(/^BOM /)).toBeNull();
+    });
+
+    test("BR10: a month with only one part shows the total and no invented value", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable salesHistoryMonths={1} rowOverrides={{ sales_history: [{ month: 10, year: 2026, actual_sales: 1000, rm_issuance: 300 }] }} />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText("1.000")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Rincian pemakaian/i })).toBeNull();
+    });
+
+    test("AC20: the Safety Stok (Avg) hint names the usage as RM Issuance + BOM", async () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} />
+            </QueryClientProvider>,
+        );
+
+        const hint = screen.getByRole("button", { name: /Lihat formula Safety Stock — Avg 4 Bulan/i });
+        await act(async () => {
+            hint.focus();
+        });
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Safety Stock = AVG(pemakaian RM: RM Issuance + BOM, 4 bulan terakhir)")).toBeTruthy();
+        expect(within(tooltip).queryByText(/penjualan RM dari BOM/)).toBeNull();
     });
 
     test("renders MAPE in active and inactive modes after Forecast", () => {

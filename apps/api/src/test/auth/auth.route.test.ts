@@ -1,7 +1,8 @@
-import { describe, test, expect } from 'bun:test';
+import { afterAll, beforeAll, describe, test, expect } from 'bun:test';
 import app from '../../app.js';
 import prisma from '../../config/prisma.js';
 import { hashPassword } from '../../lib/password.js';
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from '../forecast/rm/forecast-setting.snapshot.js';
 
 const BASE = '/api/auth';
 const PASSWORD = 'Password1!';
@@ -187,5 +188,75 @@ describe('GET /api/auth/me', () => {
   test('401 with invalid token', async () => {
     const res = await get('/me', 'v3.local.invalid');
     expect(res.status).toBe(401);
+  });
+});
+
+// ── GET /me: rm_issuance_enabled (BR5, AB4) ───────────────────────────
+describe('GET /api/auth/me — rm_issuance_enabled', () => {
+  // T06: the settings singleton outlives this file. Restore the row saved before the describe.
+  let settingBefore: ForecastSettingSnapshot | undefined;
+  beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+  });
+  afterAll(async () => {
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+  });
+
+  async function setFgForecastActive(active: boolean) {
+    await prisma.forecastSetting.upsert({
+      where: { id: 1 },
+      create: { id: 1, fg_forecast_active: active },
+      update: { fg_forecast_active: active },
+    });
+  }
+
+  async function loginAs(email: string): Promise<string> {
+    await createAccount(email);
+    const loginRes = await post('/login', { email, password: PASSWORD });
+    return (await loginRes.json()).data.accessToken;
+  }
+
+  test('AC14: true for a user without forecast keys while FG Forecast is inactive', async () => {
+    const token = await loginAs('me-flag-inactive@example.com');
+    await setFgForecastActive(false);
+    try {
+      const res = await get('/me', token);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.data.account.permissions.filter((key: string) => key.startsWith('forecast:'))).toEqual([]);
+      expect(body.data.account.features.rm_issuance_enabled).toBe(true);
+    } finally {
+      await setFgForecastActive(true);
+    }
+  });
+
+  test('false while FG Forecast is active', async () => {
+    const token = await loginAs('me-flag-active@example.com');
+    await setFgForecastActive(true);
+    const body = await (await get('/me', token)).json();
+    expect(body.data.account.features.rm_issuance_enabled).toBe(false);
+  });
+
+  test('AC14: false when no settings row exists', async () => {
+    const token = await loginAs('me-flag-norow@example.com');
+    await prisma.forecastSetting.deleteMany();
+    try {
+      const body = await (await get('/me', token)).json();
+      expect(body.data.account.features.rm_issuance_enabled).toBe(false);
+    } finally {
+      await prisma.forecastSetting.create({ data: {} });
+    }
+  });
+
+  test('AB4: features carry only rm_issuance_enabled, no other forecast setting', async () => {
+    const token = await loginAs('me-flag-leak@example.com');
+    await setFgForecastActive(false);
+    try {
+      const body = await (await get('/me', token)).json();
+      expect(body.data.account.features).toEqual({ rm_issuance_enabled: true });
+      expect(JSON.stringify(body)).not.toContain('fg_forecast_active');
+    } finally {
+      await setFgForecastActive(true);
+    }
   });
 });

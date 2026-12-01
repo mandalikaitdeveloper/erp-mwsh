@@ -1,4 +1,4 @@
-# L350 — A forecast row is not a run record
+# L357 — A forecast row is not a run record
 
 Date: 2026-11-30 · Area: docs · Source: review finding · Status: active
 Keywords: design, previous run, rm_forecasts, model_used, reset, horizon, skip, run record, provenance

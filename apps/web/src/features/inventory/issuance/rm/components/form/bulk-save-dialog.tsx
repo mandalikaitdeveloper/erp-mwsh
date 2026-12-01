@@ -24,7 +24,8 @@ import {
     type RequestRMIssuanceDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { useFormRMIssuance, useActiveChannels, useRMIssuanceRekap } from "../../use.issuance";
-import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
+import { RmIssuancePicker } from "./rm-issuance-picker";
+import { isRmIssuanceDisabledError } from "../../issuance-mode";
 
 interface Props {
     open: boolean;
@@ -116,6 +117,11 @@ export function BulkSaveDialog({ open, onOpenChange, presetRmSlug, defaultPeriod
             await saveBulk.mutateAsync({ ...body, channels: changed });
             onOpenChange(false);
         } catch (e) {
+            // BR3, AC28: FG Forecast turned active. The hook turned the flag false; the page shows the info page.
+            if (isRmIssuanceDisabledError(e)) {
+                onOpenChange(false);
+                return;
+            }
             const handled = handleApiFormError(e, form.setError);
             if (!handled) {
                 setSubmitError(e instanceof ApiClientError ? e.message : "Terjadi kesalahan");
@@ -139,7 +145,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetRmSlug, defaultPeriod
                             control={form.control}
                             name="rm_slug"
                             render={({ field }) => (
-                                <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} isOthers />
+                                <RmIssuancePicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} />
                             )}
                         />
                         {form.formState.errors.rm_slug && (
@@ -182,8 +188,8 @@ export function BulkSaveDialog({ open, onOpenChange, presetRmSlug, defaultPeriod
                                     const channel = displayedChannels[i];
                                     return (
                                     <div key={field.id} className="flex items-center gap-2">
-                                        <div className="flex w-24 min-w-0 items-center gap-1">
-                                            <span className="truncate text-[10px] font-bold text-muted-foreground">
+                                        <div className="flex w-24 shrink-0 items-center gap-1">
+                                            <span className="break-words text-[10px] font-bold leading-tight text-muted-foreground">
                                                 {channel?.label ?? field.channel_code}
                                             </span>
                                             {channel && !channel.isActive && (

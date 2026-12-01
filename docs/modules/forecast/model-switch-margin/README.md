@@ -37,7 +37,12 @@ decision per RM and period, so a planner can see when and why the model changed.
   (stored `model_used` and `mape`), the Recommendation in `RM_ENGINE` mode, and a new model
   history per RM and period.
 
+The run scores eligible regular RM. With FG Forecast inactive, monthly usage includes direct RM issuance and FG issuance through the BOM.
+Others RM use manual forecasts. Their existing model history remains readable. [Issuance mode BR8 and BR15](../issuance-mode/README.md#business-rules)
+
 ## Codebase findings
+
+Discovery used commit `248b98294` before the issuance mode change.
 
 - Exists. Auto scores every candidate model with a rolling one-step backtest over all months
   from the first month with sales, up to 14 months. It computes MAE and MAPE per candidate and

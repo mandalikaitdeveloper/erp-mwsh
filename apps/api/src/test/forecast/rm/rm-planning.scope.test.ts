@@ -14,6 +14,7 @@ const DEC = { month: 12, year: 2026 };
 const JAN = { month: 1, year: 2027 };
 
 async function cleanup(): Promise<void> {
+    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: RM_PREFIX } } } });
     await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: RM_PREFIX } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: RM_PREFIX } } });
     await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -234,8 +235,8 @@ describe("fetchRmPlanningScope", () => {
             } });
             await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
             await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
-            // The far-future month is the latest FG issuance month, so only these rows drive the order.
-            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2099, month: 1, qty, created_by: ACTOR } });
+            // 2026-11 is the reference month of the DEC 2026 read period (BR9, D10): only these rows drive the order.
+            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 11, qty, created_by: ACTOR } });
             return rm;
         };
         const active = await seed("ACTIVE", 100);
@@ -319,5 +320,102 @@ describe("getForecastRm scope pagination", () => {
         expect(page3.total).toBe(5);
         expect(page1.items).toHaveLength(2);
         expect(page3.items).toHaveLength(1);
+    });
+});
+
+describe("Others RM while FG Forecast is active (BR11)", () => {
+    const FORECAST_SETTING_ID = 1;
+    let previousMode: boolean | null = null;
+    beforeEach(async () => {
+        const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
+        previousMode = setting?.fg_forecast_active ?? null;
+        await prisma.forecastSetting.upsert({
+            where: { id: FORECAST_SETTING_ID },
+            create: { id: FORECAST_SETTING_ID, fg_forecast_active: true },
+            update: { fg_forecast_active: true },
+        });
+    });
+    afterEach(async () => {
+        if (previousMode === null) await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
+        else await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { fg_forecast_active: previousMode } });
+    });
+
+    async function createOthersRm(suffix: string) {
+        return prisma.rawMaterial.create({
+            data: { barcode: `${RM_PREFIX}${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`, is_others: true },
+        });
+    }
+
+    test("AC23: an Others RM outside every recipe is not in the default list, the is_others list, or the report; SELECTED answers 409", async () => {
+        const tape = await createOthersRm("OTH-TAPE");
+        const rec = await createOthersRm("OTH-REC");
+        const fg = await prisma.finishGood.create({ data: { code: `${RM_PREFIX}FG-REC`, slug: `${RM_PREFIX}fg-rec`, name: "FG rec", status: "ACTIVE", updated_by: ACTOR } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rec.id, quantity: 1 } });
+        const period = { start_month: DEC.month, start_year: DEC.year, search: RM_PREFIX };
+
+        const defaultList = await getForecastRm(prisma, { ...period, page: 1, take: 100 });
+        expect(defaultList.items.map((item) => item.rm_slug)).toEqual([rec.slug]);
+        expect(defaultList.total).toBe(1);
+
+        const others = await getForecastRm(prisma, { ...period, is_others: true, page: 1, take: 100 });
+        expect(others.items.map((item) => item.rm_slug)).toEqual([rec.slug]);
+        expect(others.total).toBe(1);
+
+        const report = await getForecastRm(prisma, { ...period, is_others: true }, { maxRows: 1000 });
+        expect(report.items.map((item) => item.rm_slug)).toEqual([rec.slug]);
+
+        await expect(getForecastRm(prisma, { ...period, is_others: true }, { selected: [tape.slug], maxRows: 1000 })).rejects.toThrow("Pilihan data berubah");
+        await expect(getForecastRm(prisma, period, { selected: [tape.slug], maxRows: 1000 })).rejects.toThrow("Pilihan data berubah");
+    });
+
+    test("need_produce on the Others list follows the FG BOM need, not the stored RM need; an RM with no stored row is listed", async () => {
+        const p = await createOthersRm("OTH-P");
+        const q = await createOthersRm("OTH-Q");
+        const r = await createOthersRm("OTH-R");
+        const fg = await prisma.finishGood.create({ data: { code: `${RM_PREFIX}FG-BOM`, slug: `${RM_PREFIX}fg-bom`, name: "FG bom", status: "ACTIVE", updated_by: ACTOR } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.createMany({ data: [
+            { fg_id: fg.id, rm_id: p.id, quantity: new Prisma.Decimal(0.5) },
+            { fg_id: fg.id, rm_id: q.id, quantity: new Prisma.Decimal(0.8) },
+            { fg_id: fg.id, rm_id: r.id, quantity: new Prisma.Decimal(0.2) },
+        ] });
+        // The FG BOM need starts at the anchor month (DEC 2026, loadRmPlanningSource): FG forecast 100 gives P 50, Q 80, R 20.
+        const m1 = new Date(Date.UTC(2026, 11, 1));
+        await prisma.forecast.create({ data: { fg_id: fg.id, month: 12, year: 2026, base_forecast: new Prisma.Decimal(100), final_forecast: new Prisma.Decimal(100), model_used: "LINEAR_REGRESSION", status: "DRAFT", forecast_for: m1, generated_in: m1 } });
+        // Stored RM need (anchor month) is the opposite order: P 90, Q 10. R has no stored row.
+        const anchor = new Date(Date.UTC(2026, 11, 1));
+        await prisma.rMForecast.createMany({ data: [
+            { rm_id: p.id, month: 12, year: 2026, base_forecast: new Prisma.Decimal(90), final_forecast: new Prisma.Decimal(90), need_produce: new Prisma.Decimal(90), forecast_for: anchor, generated_in: anchor },
+            { rm_id: q.id, month: 12, year: 2026, base_forecast: new Prisma.Decimal(10), final_forecast: new Prisma.Decimal(10), need_produce: new Prisma.Decimal(10), forecast_for: anchor, generated_in: anchor },
+        ] });
+
+        const query = { start_month: DEC.month, start_year: DEC.year, search: RM_PREFIX, is_others: true, sortBy: "need_produce" as const, page: 1, take: 100 };
+        const desc = await getForecastRm(prisma, { ...query, sortOrder: "desc" });
+        expect(desc.items.map((item) => item.rm_slug)).toEqual([q.slug, p.slug, r.slug]);
+        const asc = await getForecastRm(prisma, { ...query, sortOrder: "asc" });
+        expect(asc.items.map((item) => item.rm_slug)).toEqual([r.slug, p.slug, q.slug]);
+        const report = await getForecastRm(prisma, { ...query, sortOrder: "desc" }, { maxRows: 1000 });
+        expect(report.items.map((item) => item.rm_slug)).toEqual([q.slug, p.slug, r.slug]);
+    });
+});
+
+// BE-SEC-01: a LIKE wildcard in the search term matches literally, as the RM Issuance search does.
+describe("fetchRmPlanningScope search wildcards (BE-SEC-01)", () => {
+    test("a search for a literal % or _ matches only the names that contain it", async () => {
+        const percent = await createRm("WLD-100%");
+        const plainDigits = await createRm("WLD-100X");
+        const underscore = await createRm("WLD_UNDER");
+        const plainLetters = await createRm("WLDXUNDER");
+
+        const percentScope = (await fetchRmPlanningScope(prisma, { ...base, search: "%" })).rmIds;
+        expect(percentScope).toContain(percent.id);
+        expect(percentScope).not.toContain(plainDigits.id);
+        expect(percentScope).not.toContain(underscore.id);
+
+        const underscoreScope = (await fetchRmPlanningScope(prisma, { ...base, search: "_" })).rmIds;
+        expect(underscoreScope).toContain(underscore.id);
+        expect(underscoreScope).not.toContain(plainLetters.id);
+        expect(underscoreScope).not.toContain(percent.id);
     });
 });

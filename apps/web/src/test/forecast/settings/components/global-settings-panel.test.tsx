@@ -63,6 +63,7 @@ const globalQueryState = vi.hoisted(() => ({
 }));
 
 const updatePercentagesMock = vi.fn();
+const menuState = vi.hoisted(() => ({ failed: false, reload: vi.fn() }));
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGlobalSettings: () => ({
@@ -75,6 +76,8 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     useFormSettingsGlobal: () => ({
         mutate: updateGlobalSettingsMock,
         isPending: false,
+        menuRefreshFailed: menuState.failed,
+        reloadMenu: menuState.reload,
     }),
     usePercentages: () => ({ data: globalQueryState.percentages, isFetching: globalQueryState.growthFetching, isError: globalQueryState.growthError, isPending: false }),
     useFormSettingsPercentages: () => ({
@@ -175,12 +178,28 @@ describe("GlobalSettingsPanel", () => {
         globalQueryState.growthFetching = false;
         globalQueryState.growthError = false;
         globalQueryState.percentages = [];
+        menuState.failed = false;
         mockSetting.forecast_method = "MODEL";
         mockSetting.use_lead_time = true;
         mockSetting.fg_forecast_active = true;
         mockSetting.auto_selection_metric = "MAE";
         mockSetting.auto_mape_threshold = null;
         mockSetting.auto_switch_margin = 2;
+    });
+
+    test("AC27: shows no menu alert while the menu refresh did not fail", () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.queryByText("Pengaturan tersimpan, tetapi menu belum diperbarui.")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull();
+    });
+
+    test("AC27: a failed menu refresh after a confirmed save shows a warning Alert with Muat Ulang", () => {
+        menuState.failed = true;
+        render(<GlobalSettingsPanel />, { wrapper });
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toContain("Pengaturan tersimpan, tetapi menu belum diperbarui.");
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+        expect(menuState.reload).toHaveBeenCalledTimes(1);
     });
 
     test("renders MODEL as active (pressed) by default", () => {
@@ -491,6 +510,7 @@ describe("GlobalSettingsPanel method scope (BR7-BR9)", () => {
         globalQueryState.growthFetching = false;
         globalQueryState.growthError = false;
         globalQueryState.percentages = [];
+        menuState.failed = false;
         mockSetting.forecast_method = "MODEL";
         mockSetting.use_lead_time = true;
         mockSetting.fg_forecast_active = true;

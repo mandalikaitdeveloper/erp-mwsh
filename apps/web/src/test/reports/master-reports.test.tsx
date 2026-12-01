@@ -102,6 +102,11 @@ vi.mock("@/features/auth/use.permissions", () => ({
         hasAll: () => true,
     }),
 }));
+// BR14: the bulk Others action shows only while RM Issuance is on (FG Forecast inactive).
+vi.mock("@/features/auth/use.auth", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/auth/use.auth")>()),
+    useRmIssuanceEnabled: () => true,
+}));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/components/ui/table/data", () => ({
     DataTable: ({ tableId, enableMultiSelect, onRowSelectionChange, renderToolbar }: {

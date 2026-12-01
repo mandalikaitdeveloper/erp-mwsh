@@ -139,6 +139,7 @@ QA scope: report needed: black box AC1–AC17, white box BR1–BR9.
 - Q: Toko and Gudang in Model? → A: Remove. Only Percentage uses them.
 - Q: Others safety in Model? → A: Others follow the formula of the method (Model: SS = Z × MAE). Replaced by Q1, Q5, and Q9.
 - Q: FG inactive? → A: FG gives only sales. The sales go to RM through the BOM, and the RM run makes the forecast. See Q2 for the window-based RM and BOM safety.
+  Replaced 2026-11-30 by [issuance-mode](../issuance-mode/README.md) BR8: the RM run reads RM Issuance plus the BOM.
 - Q: Settings inputs in Model? → A: Hide them; Percentage still uses them (BR7).
 - Q2: RM and BOM safety when FG is inactive? → A: Keep the window formula (BR6).
 - Q3: What decides Toko and Gudang? → A: The M1 row `model_used` (BR3).

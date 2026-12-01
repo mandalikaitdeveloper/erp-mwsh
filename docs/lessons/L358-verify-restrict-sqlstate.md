@@ -1,4 +1,4 @@
-# L351 — Verify the SQLSTATE of a restricted delete on the CI database version
+# L358 — Verify the SQLSTATE of a restricted delete on the CI database version
 
 Date: 2026-11-30 · Area: database · Source: verify · Status: active
 Keywords: PostgreSQL, restrict, SQLSTATE, 23503, 23001, migration

@@ -1,4 +1,4 @@
-# L349 — Source the item type and its planning path before a scope option names a run
+# L356 — Source the item type and its planning path before a scope option names a run
 
 Date: 2026-11-30 · Area: process · Source: user correction · Status: active
 Keywords: discovery, scope, option, FG, RM, FG_BOM, RM_ENGINE, unsourced, feature-discovery, question

@@ -184,6 +184,14 @@ async function assertWarehouseKeysActive(tx: Prisma.TransactionClient, slugs: st
     }
 }
 
+// BR4: every RM Issuance key starts with this prefix. While RM Issuance is off, the stored keys stay and submitted ones are dropped.
+const RM_ISSUANCE_KEY_PREFIX = "inventory:rm-issuance:";
+
+function keepStoredRmIssuanceKeys(submitted: string[], stored: string[]): string[] {
+    const isRmIssuanceKey = (key: string): boolean => key.startsWith(RM_ISSUANCE_KEY_PREFIX);
+    return [...submitted.filter((key) => !isRmIssuanceKey(key)), ...stored.filter(isRmIssuanceKey)];
+}
+
 export async function updateRolePermissions(id: string, permissions: string[], actorId: string): Promise<ResponseRoleDTO> {
     const next = [...new Set(permissions)];
     // A scoped key (`warehouse:read:<slug>`, ADR 0008) is valid by form here; the transaction checks its Warehouse.
@@ -208,15 +216,20 @@ export async function updateRolePermissions(id: string, permissions: string[], a
             if (isProtectedRole(current)) {
                 throw new ValidationError("Jabatan system memiliki akses penuh otomatis. Daftar hak akses tidak dipakai.");
             }
-            // Lock order (plan N2): RBAC_GRANT, the Role row, then each Warehouse row. The soft delete of a Warehouse
-            // takes only the Warehouse row, so the two paths cannot deadlock.
+            // BR4, plan N5: FOR SHARE keeps the mode fixed for this save. Lock order: RBAC_GRANT, the Role row, the settings
+            // row, then each Warehouse row. The settings save locks only its row, and the soft delete of a Warehouse takes only
+            // the Warehouse row, so no path waits in reverse order.
+            const settings = await tx.$queryRaw<Array<{ fg_forecast_active: boolean }>>`SELECT fg_forecast_active FROM forecast_settings WHERE id = 1 FOR SHARE`;
+            // RM Issuance is off while FG Forecast is active. A missing settings row counts as active (schema default).
+            const rmIssuanceOff = settings[0]?.fg_forecast_active ?? true;
+            const keysToSave = rmIssuanceOff ? keepStoredRmIssuanceKeys(next, current.permissions) : next;
             await assertWarehouseKeysActive(tx, warehouseSlugs);
             const previous = new Set(current.permissions);
-            await assertKeysValid(tx, next, previous);
-            await assertPermissionsDelegable(tx, actorId, next.filter((key) => !previous.has(key)));
-            const row = await tx.role.update({ where: { id }, data: { permissions: next }, select: ROLE_SELECT });
-            const nextSet = new Set(next);
-            const changedKeys = [...next.filter((key) => !previous.has(key)), ...[...previous].filter((key) => !nextSet.has(key))];
+            await assertKeysValid(tx, keysToSave, previous);
+            await assertPermissionsDelegable(tx, actorId, keysToSave.filter((key) => !previous.has(key)));
+            const row = await tx.role.update({ where: { id }, data: { permissions: keysToSave }, select: ROLE_SELECT });
+            const nextSet = new Set(keysToSave);
+            const changedKeys = [...keysToSave.filter((key) => !previous.has(key)), ...[...previous].filter((key) => !nextSet.has(key))];
             // BR6a: the SSO revocation time of this Role, in this transaction and after RBAC_GRANT. The reconciler
             // (BR6) ends the open sessions of its accounts at or before this Postgres time. Another key edit stamps nothing.
             const endsSsoSessions = changedKeys.length > 0 && changedKeys.some(await satelliteKeyMatcher(tx));

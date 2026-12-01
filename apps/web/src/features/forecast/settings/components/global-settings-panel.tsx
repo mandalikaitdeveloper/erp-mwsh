@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Settings } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Form } from "@/components/ui/form/main";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -269,6 +270,17 @@ export function GlobalSettingsPanel({
           onSubmit={form.handleSubmit(onSubmit)}
           className="contents"
         >
+          {updateSettings.menuRefreshFailed && (
+            <Alert variant="warning">
+              <AlertDescription>
+                <p>Pengaturan tersimpan, tetapi menu belum diperbarui.</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void updateSettings.reloadMenu()}>
+                  Muat Ulang
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+
           {serverChanged && (
             <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-foreground">
               <p>Pengaturan server berubah. Perubahan belum disimpan tetap dipertahankan. Simpan akan mengirim draft Anda.</p>
