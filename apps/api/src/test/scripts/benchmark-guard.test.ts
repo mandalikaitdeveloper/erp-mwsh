@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
     assertBenchDatabaseName, assertBenchTarget, assertPgDataDirectory, VPS_PROFILE_FILE, type GuardInput,
@@ -111,7 +112,8 @@ describe("M1: assertBenchDatabaseName (entry check)", () => {
 });
 
 describe("assertPgDataDirectory (AB4)", () => {
-    const root = "/tmp/large-data-benchmark/guard-test";
+    // A unique directory per run: a fixed /tmp path can belong to another user on a shared runner (EACCES).
+    let root = "";
     const target = () => assertBenchTarget(input());
 
     function makeDataDirectory(name: string, options: { port: number; include?: boolean }): string {
@@ -123,7 +125,7 @@ describe("assertPgDataDirectory (AB4)", () => {
         return directory;
     }
 
-    beforeAll(() => rmSync(root, { recursive: true, force: true }));
+    beforeAll(() => { root = mkdtempSync(join(tmpdir(), "large-data-benchmark-guard-")); });
     afterAll(() => rmSync(root, { recursive: true, force: true }));
 
     test("accepts a data directory of the benchmark port with the profile include", () => {
