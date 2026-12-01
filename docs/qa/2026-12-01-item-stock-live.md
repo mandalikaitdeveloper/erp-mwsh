@@ -9,7 +9,7 @@ Result: PASS · Sign-off: pending (QA holder and user black box)
 
 - API: `http://localhost:3010` (`bun src/server.ts`, branch `feature/live-stock`) · Web: `http://localhost:3011` (`vite dev`) · Database: `flamboyan_live_stock_qa`, a `pg_dump` clone of the local development database `flamboyan`, migrated with `20261201110538_item_stock_live` (never the production database). Redis 6380 index 10.
 - Data: the clone had no item and no item stock row. QA created 4 items (`QA-GOR-30`, `QA-KTB-50`, `QA-FO-AAA`, `QA-BTL-30`) and 10 adjusts through the API, then moved three `QA-FO-AAA` movements at `grm-prd` to 2026-10-15, 2026-11-20, and 2026-12-01 (the AC8 data) with one SQL update in the clone only (scripts `/tmp/live-stock/qa/seed.ts`, `seed2.ts`, `backdate.sql`).
-- Accounts: Super Admin (system position) of the clone, with a throwaway password set in the clone only. A system position passes every permission check, so the permission cases rely on the route tests (L054).
+- Accounts: Super Admin (system position) of the clone, with a one-time login credential set in the clone only; its value is not recorded anywhere in the repository. A system position passes every permission check, so the permission cases rely on the route tests (L054).
 - Tools: Orca browser (split pane), page measurement in same-origin iframes at 390 px and 1280 px (L221), Bun `fetch` script `/tmp/live-stock/qa/bb-api.ts`.
 
 ## Black box

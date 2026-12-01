@@ -207,3 +207,4 @@ the SKU link.
 | verify | after the QA fix | claude:opus-5-5 (QA) | `eb586e3b5` | `apps/web gate` 5047 pass; `test:ui` item-stock and layout 226 pass; browser breadcrumb "Stok Finish Goods" | 0 | – |
 | qa | T22 white box | claude:opus-5-5 (QA) | `eb586e3b5` | WB1–WB16 | PASS | `docs/qa/2026-12-01-item-stock-live.md` |
 | self-review QA | – | claude:opus-5-5 (QA) | `06c529ef7` | `docs/qa/README.md` checklist | PASS | every AC1–AC25 has a BB case (BB1–BB19), every BR1–BR21 has a WB row (WB1–WB16), every finding has a status (QA-F1 fixed, QA-F3 outside the change); no secret in the evidence |
+| review-QA final | r1 | codex:gpt-6-luna high | `f9b03eef8` | `.agents/prompt-review.md` → Team mode, dispatch `ctx_5fc55fa38150` | APPROVED (low only), `f9b03eef8`, 0 high/medium open | `docs/reviews/2026-12-01-item-stock-live-qa-final-r1.md` |
