@@ -1,4 +1,4 @@
-import { spyOn } from "bun:test";
+import { afterAll, mock, spyOn } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
@@ -133,6 +133,9 @@ export const fakeS3Storage = (): void => {
     if (!isMocked(s3Lib.deleteObject)) spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
 };
 fakeS3Storage();
+// The fake stays in place only for the file that imports this module. Without this restore, every later file of the
+// same serial run (for example lib/s3.test.ts) would call the fake instead of the real putObject and deleteObject.
+afterAll(() => mock.restore());
 
 /** A small valid PDF; `variant` changes the bytes (and so the SHA-256) without changing the type. */
 export const pdfFile = (name = "sj.pdf", variant = ""): File =>
