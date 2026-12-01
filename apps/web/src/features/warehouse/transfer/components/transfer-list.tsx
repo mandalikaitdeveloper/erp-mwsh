@@ -20,12 +20,12 @@ import { transferEntityLabels, transferStatusGroupLabels } from "../transfer.lab
 import { TransferListTable } from "./transfer-list-table";
 
 // "Perlu Tindakan Saya" is a filter (C4), not a status group: "Semua" sums the seven groups only.
-const STATUS_TABS = ["my_tasks", "all", ...STOCK_TRANSFER_STATUS_GROUPS] as const;
+const STATUS_TABS = ["my_tasks", "all"] as const;
 const ENTITY_OPTIONS = [{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }];
 
 interface EmptyCase { title: string; description?: string }
 
-function tabCount(group: (typeof STATUS_TABS)[number], groupCounts: ResponseStockTransferListDTO["group_counts"] | undefined): number {
+function tabCount(group: (typeof STATUS_TABS)[number] | (typeof STOCK_TRANSFER_STATUS_GROUPS)[number], groupCounts: ResponseStockTransferListDTO["group_counts"] | undefined): number {
   if (!groupCounts) return 0;
   if (group === "all") return STOCK_TRANSFER_STATUS_GROUPS.reduce((sum, key) => sum + groupCounts[key], 0);
   return groupCounts[group] ?? 0;
@@ -95,7 +95,7 @@ export function TransferList() {
             {STATUS_TABS.map((group) => {
               const count = tabCount(group, data?.group_counts);
               return (
-                <Button key={group} type="button" role="tab" aria-selected={table.statusGroup === group} variant="ghost" className="h-10 shrink-0 rounded-none border-b-2 border-transparent px-3 text-muted-foreground aria-selected:border-primary aria-selected:text-primary" onClick={() => table.setStatusGroup(group)}>
+                <Button key={group} type="button" role="tab" aria-selected={group === "all" ? table.statusGroup !== "my_tasks" : table.statusGroup === group} variant="ghost" className="h-10 shrink-0 rounded-none border-b-2 border-transparent px-3 text-muted-foreground aria-selected:border-primary aria-selected:text-primary" onClick={() => table.setStatusGroup(group)}>
                   {transferStatusGroupLabels[group]} ({count})
                 </Button>
               );
@@ -111,6 +111,7 @@ export function TransferList() {
                 </InputGroupAddon>
               )}
             </InputGroup>
+            <SelectFilter aria-label="Status" placeholder="Semua Status" value={STOCK_TRANSFER_STATUS_GROUPS.some((group) => group === table.statusGroup) ? table.statusGroup : null} options={STOCK_TRANSFER_STATUS_GROUPS.map((group) => ({ value: group, label: `${transferStatusGroupLabels[group]} (${tabCount(group, data?.group_counts)})` }))} onChange={(value) => { const group = STOCK_TRANSFER_STATUS_GROUPS.find((item) => item === value); if (group) table.setStatusGroup(group); }} onReset={() => table.setStatusGroup("all")} />
             <SelectFilter aria-label="Jenis" placeholder="Semua Jenis" value={table.queryParams.entity_type ?? null} options={ENTITY_OPTIONS}
               onChange={(value) => table.setEntityType(value === "RM" || value === "FG" ? value : undefined)} onReset={() => table.setEntityType(undefined)} />
             <SelectFilter aria-label="Gudang asal" placeholder="Semua Gudang Asal" canSearching value={table.queryParams.source_warehouse ?? null} options={warehouseOptions}
@@ -135,6 +136,7 @@ export function TransferList() {
               <ArrowLeftRight aria-hidden="true" className="size-6 text-muted-foreground" />
               <h3 className="text-sm font-semibold text-foreground">{empty.title}</h3>
               {empty.description && <p className="text-sm text-muted-foreground">{empty.description}</p>}
+              {table.statusGroup === "my_tasks" && <Button type="button" variant="outline" size="sm" onClick={() => table.setStatusGroup("all")}>Lihat Semua</Button>}
             </div>
           )}
         </CardContent>

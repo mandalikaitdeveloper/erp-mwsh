@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { SnapshotDiff } from "@/features/forecast/settings/components/history-snapshot-diff";
 import type { ForecastConfigSnapshotDTO } from "@erp/shared/forecast/settings/history.schema";
@@ -78,5 +78,36 @@ describe("SnapshotDiff — SETTINGS kind", () => {
         expect(screen.getByText("MAPE")).toBeTruthy();
         expect(screen.getByText("Batas Ambang MAPE")).toBeTruthy();
         expect(screen.getByText("15.5%")).toBeTruthy();
+    });
+});
+
+describe("SnapshotDiff — Margin Ganti Model (AC26)", () => {
+    const settings = (margin?: number): ForecastConfigSnapshotDTO => ({
+        kind: "SETTINGS",
+        forecast_method: "MODEL",
+        use_lead_time: true,
+        sales_history_months: 3,
+        safety_window_months: 4,
+        fg_forecast_active: false,
+        outlet_service_level: 80,
+        auto_selection_metric: "MAPE",
+        auto_mape_threshold: null,
+        ...(margin === undefined ? {} : { auto_switch_margin: margin }),
+    });
+
+    const marginRow = () => screen.getByText("Margin Ganti Model").closest("tr") as HTMLElement;
+
+    test("shows 2 → 3 when the margin changed", () => {
+        render(<SnapshotDiff before={settings(2)} after={settings(3)} />);
+        const cells = within(marginRow()).getAllByRole("cell");
+        expect(cells[1]?.textContent).toBe("2");
+        expect(cells[2]?.textContent).toBe("3");
+    });
+
+    test("shows the placeholder for a snapshot written before the field", () => {
+        render(<SnapshotDiff before={settings()} after={settings(3)} />);
+        const cells = within(marginRow()).getAllByRole("cell");
+        expect(cells[1]?.textContent).toBe("—");
+        expect(cells[2]?.textContent).toBe("3");
     });
 });
