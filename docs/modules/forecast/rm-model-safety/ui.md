@@ -32,7 +32,7 @@ flowchart LR
 | `/forecast/recipe` (`app/(application)/forecast/recipe/index.tsx`) | Recipe BOM with Komposisi bahan | `forecast:recipe:read` | unchanged | implemented (values, caption) |
 | `/forecast/recipe/materials/$rm_slug` (`app/(application)/forecast/recipe/materials/$rm_slug.tsx`) | FG allocation and summary per RM | `forecast:recipe:read` | unchanged | implemented (values, summary text) |
 | `/forecast/settings` (`app/(application)/forecast/settings.tsx`) | Anchor group preview dialog | `forecast:read` (route guard) | unchanged | implemented (values) |
-| `/forecast` (`app/(application)/forecast/index.tsx`) | Forecast FG | `forecast:read` | unchanged | implemented (one text) |
+| `/forecast` (`app/(application)/forecast/index.tsx`) | Forecast FG | `forecast:read` | unchanged | implemented (two texts) |
 
 ## Elements
 
@@ -107,8 +107,8 @@ Floorplan: dialog from the anchor group section (unchanged). The API also accept
 
 ### Forecast FG `/forecast`
 
-Floorplan: list report (unchanged). Only the Safety Stock FC (Model) text changes. Every value
-stays (AC11).
+Floorplan: list report (unchanged). Only the two Safety Stock FC help texts change: T3 (Model) and
+T6 (Percentage). Every value stays (AC11).
 
 | Element | Data shown (wire names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
