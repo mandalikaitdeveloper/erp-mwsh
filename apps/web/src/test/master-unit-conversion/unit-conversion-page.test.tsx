@@ -38,7 +38,6 @@ it("debounces conversion search without changing unit search", async () => {
     expect(call.search({ search: "KG" })).toMatchObject({ search: "KG", conversion_search: "PACK" });
 });
 
-
 it("keeps the open callback stable across a page render", () => {
     state.search.tab = "conversion";
     state.openCallbacks.length = 0;

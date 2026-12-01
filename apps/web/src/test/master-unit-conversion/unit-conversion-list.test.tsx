@@ -69,7 +69,7 @@ it("shows Lihat and hides Hapus without write permissions", () => {
 
 it("offers an outline action in the empty state", () => {
     renderList();
-    expect(screen.getByRole("button", { name: "Tambah Konversi" }).getAttribute("data-variant")).toBe("outline");
+    expect(screen.getByRole("button", { name: "Tambah Konversi" }).classList.contains("border-border")).toBe(true);
 });
 
 it("retries a list error", () => {
