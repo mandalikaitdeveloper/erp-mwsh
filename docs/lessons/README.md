@@ -414,3 +414,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L384 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |
 | L385 | 2026-12-01 | tooling | Before routing CI jobs to a runner, compare their peak memory with its RAM; cap the runner memory. | self-hosted runner, CI, memory, OOM, turbo, concurrency, heap, swap, MemoryMax, VPS | active |
 | L386 | 2026-12-01 | tooling | In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target. | zsh, word splitting, loop, cd, worktree, git merge, main checkout, shell | active |
+| L387 | 2026-12-01 | frontend | Mock useNavigate when a component test has no RouterProvider; find stderr warnings with the verbose reporter. | useRouter, RouterProvider, useNavigate, vi.mock, stderr, reporter, verbose, warning, vitest | active |
