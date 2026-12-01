@@ -21,7 +21,7 @@ In a QA dev env, generate a throwaway OIDC_SIGNING_KEYS and wrap its JSON in sin
 ## Guard
 
 None yet. Follow-up: add these steps to step 3 of `frontend-testing` → Browser and E2E gate.
-Never copy a real key into a QA env: it gives the QA env the signing material of its source env.
+Never copy a real key into a QA env. A real key gives the QA env the signing material of its source env.
 
 1. Create a key pair with `crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])`.
 2. Export the private key as a JWK.

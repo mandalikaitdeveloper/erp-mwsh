@@ -89,6 +89,6 @@ The coordinator read `apps/api/scripts/test-parallel.ts:298-318`, `apps/api/src/
 | M19 | low | Fixed. L356 step 2 states the pinned-worktree warning and the permission condition before the fast-forward |
 | M20 | low | Fixed. The QA r2 row has its recorded text from `047dc1ecf` again. New row `verify append-only ledger check` records the POLICY item 3.2 check against the approved `22149ead7`: the text above `## Ledger` is unchanged and every changed line is an added row |
 | M21 | low | Fixed. Row `delta r1 M1–M8` uses Stage `verify` |
-| M22 | low | Fixed. Row `env final verify slot` covers only the 6380 Redis (before run 1) and the database (after run 1). New row `env control Redis` records the 6379 Redis after run 2. L363 cites both |
+| M22 | low | Fixed. Row `env final verify slot` covers only the 6380 Redis (before run 1) and the database (after run 1). New row `env control Redis` (Stage `verify` after round 4, M31) records the 6379 Redis after run 2. L363 cites both |
 | M23 | low | Fixed. L362 rule names the Node Playwright that matches the cached Chromium build. Index row changed |
 | M24 | low | Fixed. L361 gives the reason: a real key gives the QA env the signing material of its source env |

@@ -16,7 +16,7 @@ package. The browser gate assumes the Python package.
 
 ## Rule
 
-Without Python Playwright, load the Node Playwright that matches the cached Chromium build from a folder outside the repo.
+Without Python Playwright, load from a folder outside the repo a Node Playwright package matched to the cached Chromium build.
 
 ## Guard
 
