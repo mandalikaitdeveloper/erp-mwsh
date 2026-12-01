@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
   itemOptionResults: new Map<string, Array<{ slug: string; code: string; name: string; good_qty: number; reject_qty: number }>>(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, useBlocker: () => ({ status: "idle" }), Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => mocks.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: undefined, isPending: false, isError: false, refetch: vi.fn() }),
@@ -75,9 +75,15 @@ function renderEditForm(transfer: Parameters<typeof TransferForm>[0]["transfer"]
   return render(<Provider store={store}><TransferForm transfer={transfer} /></Provider>);
 }
 
-async function fillValidTransfer(qty = "1") {
+async function goToItems() {
   fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
   fireEvent.click(await screen.findByRole("option", { name: "Gudang B" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+  await screen.findByRole("button", { name: "Tambah Barang" });
+}
+
+async function fillValidTransfer(qty = "1") {
+  await goToItems();
   fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
   fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
   fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
@@ -85,6 +91,36 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("selects the only eligible source warehouse", async () => {
+    const original = mocks.warehouses;
+    mocks.warehouses = [original[0]!];
+    renderForm(true, null);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Gudang asal" }).textContent).toContain("Gudang A"));
+    mocks.warehouses = original;
+  });
+
+  it("keeps selected items when a source change is cancelled", async () => {
+    renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: /Informasi Transfer/ }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Gudang asal" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Gudang C" }));
+    expect(await screen.findByRole("dialog", { name: "Ubah pilihan dan keluarkan barang?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("dialog").querySelector("button")!);
+    expect(screen.getByRole("combobox", { name: "Gudang asal" }).textContent).toContain("Gudang A");
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Barang" }).textContent).toContain("Barang A"));
+  });
+
+  it("guides the user through information, items and review", async () => {
+    renderForm(true);
+    expect(screen.getByRole("heading", { name: "Informasi Transfer" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tambah Barang" })).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Gudang B" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Barang" })).toBeTruthy());
+  });
   it("does not show destination loading before source selection", () => {
     renderForm(true, null);
     const destination = screen.getByRole("combobox", { name: "Gudang tujuan" });
@@ -164,6 +200,7 @@ describe("TransferForm", () => {
   });
   it("keeps searched item label and stock after selecting result outside default page", async () => {
     renderForm(true);
+    await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
     fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
@@ -175,6 +212,7 @@ describe("TransferForm", () => {
 
   it("keeps another row's selected option out of this row's dropdown", async () => {
     renderForm(true);
+    await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     const itemSelectors = screen.getAllByRole("combobox", { name: "Barang" });
@@ -191,17 +229,20 @@ describe("TransferForm", () => {
 
   it("shows empty search state when server returns no items", async () => {
     renderForm(true);
+    await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
     fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "missing" } });
     expect(await screen.findByText("No results found")).toBeDefined();
   });
 
-  it("shows saved item labels and stock in edit mode", () => {
+  it("shows saved item labels and stock in edit mode", async () => {
     renderEditForm({
       slug: "transfer-a", document_number: "TRF-EDIT-001", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" },
       items: [{ item: { slug: "saved-item", code: "RM-S", name: "Barang Tersimpan" }, stock_condition: "GOOD", requested_qty: 1 }],
     } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await screen.findByRole("button", { name: "Tambah Barang" });
     expect(document.title).toBe("Ubah Transfer Stok: TRF-EDIT-001");
     expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-S Barang Tersimpan");
     expect(screen.getByRole("spinbutton", { name: "Jumlah" })).toBeDefined();
@@ -210,6 +251,7 @@ describe("TransferForm", () => {
 
   it("filters server results and keeps selected item label during search", async () => {
     renderForm(true);
+    await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
     fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
@@ -239,6 +281,8 @@ describe("TransferForm", () => {
     mocks.submitCreated.mockRejectedValueOnce(new ApiClientError(500, "Gagal sementara")).mockResolvedValueOnce({ slug: "trf-a" });
     renderForm(true);
     await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await screen.findByRole("heading", { name: "Ringkasan" });
     fireEvent.click(screen.getByRole("button", { name: "Simpan dan Ajukan" }));
     await waitFor(() => expect(screen.getByText("Gagal sementara")).toBeDefined());
     fireEvent.click(screen.getByRole("button", { name: "Simpan dan Ajukan" }));
@@ -262,7 +306,7 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getAllByRole("combobox", { name: "Barang" })[1]!);
     fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     await waitFor(() => expect(screen.getByText("Baris tidak boleh duplikat")).toBeDefined());
     expect(mocks.create).not.toHaveBeenCalled();
   });
@@ -271,12 +315,13 @@ describe("TransferForm", () => {
     renderForm(true);
     expect(screen.getByRole("heading", { level: 1, name: "Transfer Stok Baru" })).toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: "Informasi Transfer" })).toBeDefined();
-    expect(screen.getByRole("heading", { level: 2, name: "Barang" })).toBeDefined();
+    expect(screen.getByRole("list", { name: "Langkah transfer" })).toBeDefined();
     expect(screen.getByText("Kembali ke Daftar Transfer")).toBeDefined();
   });
 
   it("removes an unsaved line with a non-destructive Keluarkan button", async () => {
     renderForm(true);
+    await goToItems();
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     const remove = screen.getByRole("button", { name: "Keluarkan baris 1" });
     expect(remove.className).not.toContain("bg-destructive");
@@ -285,10 +330,10 @@ describe("TransferForm", () => {
     expect(screen.queryByRole("button", { name: /^Hapus/ })).toBeNull();
   });
 
-  it("disables both submit actions while create is pending", () => {
+  it("disables draft save while create is pending", async () => {
     mocks.pending = true;
     renderForm(true);
+    await fillValidTransfer();
     expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Simpan dan Ajukan" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
