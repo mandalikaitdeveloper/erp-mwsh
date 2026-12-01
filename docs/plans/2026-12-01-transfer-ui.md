@@ -71,3 +71,6 @@ The current UI has nine status tabs, a noninteractive next-step label, zero-pref
 | T3 | `bc7b847bc`; wizard UI suite | 23 passed |
 | T4 | `f2b1bfd29`; detail and prepare UI suites | 60 passed |
 | T5 | `63c59d8f5`; receipt UI suite | 8 passed |
+| Security | `docs/reviews/2026-12-01-transfer-ui-fe-security.md` | PASS; 27 changed files |
+| Code review | `docs/reviews/2026-12-01-transfer-ui-code-r3.md` | APPROVED at `977d15b90` |
+| QA | `docs/qa/2026-12-01-transfer-ui.md` | User black-box sign-off pending; browser not run |

@@ -14,4 +14,4 @@ Existing route and mutation permissions remain in place. Next-step links use act
 
 ## Status
 
-Automated evidence recorded. Visual QA and final independent review remain pending.
+Result: PENDING (user black-box sign-off). Code review approved at `977d15b90`; see `docs/reviews/2026-12-01-transfer-ui-code-r3.md`. Visual QA and real-router leave-flow verification remain pending.
