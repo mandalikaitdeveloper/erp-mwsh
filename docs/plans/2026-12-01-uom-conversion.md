@@ -106,7 +106,7 @@ Notes:
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-01-uom-conversion.md` (black box AC1–AC19, white box BR1–BR18)
 - Contract SHA: `971a65c6e` (T4, 2026-12-01)
-- Fork SHA: `PENDING`
+- Fork SHA: `971a65c6e` (worktrees `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/feature-UOM-be`, `-fe`)
 - Base commit: `07c58d2b2` (plan approval)
 - Environment per track (O3, 2026-12-01): contract = this worktree, dev `flamboyan_uom_contract` (Redis 6379 index 0, no tests), test `flamboyan_uom_contract_test` + Redis 6380 index 15; be = `feature/uom-conversion-be`, dev `flamboyan_uom_be` (6379 index 0), test `flamboyan_uom_be_test` + Redis 6380 index 14; fe = `feature/uom-conversion-fe`, Vitest only, no `apps/api/.env`. Every 6379 index holds keys (L105), so the test slots use the no-persistence test Redis 6380 (indexes 14 and 15 empty at assignment; the parallel full run uses 1..N). API and Vite ports: not used by workers
 - Start bundle (user, 2026-12-01): docs and plan approved as one set; D1, A5, A6 confirmed. Open data question (140 vs 150 packs) stays for S3b
@@ -141,3 +141,5 @@ Notes:
 | launch | T4 phase B | claude:sonnet (orca) | 356f83096 | `worker-start` ctx_8e1fa93ab036 | 0 | spec `/tmp/uom-conversion/t4-phaseB.spec.md` |
 | task | T4 | claude:sonnet (orca) | 356f83096 → 971a65c6e | `bun run test:migration`; `bun test src/master/unit-conversion src/item`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | migration test RED 14 fail → 539 pass; shared RED 5 fail + module missing → 216 pass; shared gate 2511 pass; parity 0 errors; typecheck green (first run OOM 137, L067) |
 | verify | T4 | claude:opus-5-5 | 971a65c6e | `shasum -a 256` vs `_prisma_migrations.checksum` on both contract DBs; `bun test src/master/unit-conversion src/item` | 0 | checksum equal on dev and test; no `DROP` in migration.sql; 216 pass; tree clean |
+| launch | be-1 (T7, T11) | claude:sonnet (orca) | 971a65c6e | `worker-start` ctx_e6077fd9177d | 0 | `/tmp/uom-conversion/specs/be-1.md` |
+| launch | fe-1 (T14) | codex:gpt-6.1-terra (orca) | 971a65c6e | `worker-start` ctx_148550016545 | 0 | `/tmp/uom-conversion/specs/fe-1.md` |
