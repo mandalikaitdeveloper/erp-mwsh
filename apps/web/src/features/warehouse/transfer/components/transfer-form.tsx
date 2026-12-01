@@ -192,7 +192,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
       {step === 2 && <TransferFormSection title="Ringkasan">
         <p>{transferEntityLabels[entity]} · {sourceOptions.find((w) => w.slug === source)?.name ?? source} → {destinationSelectOptions.find((w) => w.value === form.getValues("destination_warehouse_slug"))?.label ?? form.getValues("destination_warehouse_slug")}</p>
         <p>Catatan: {form.getValues("notes") || "—"}</p>
-        {rows.map((row, index) => <p key={itemFields.fields[index]?.id}>{selectedOptions.get(row.item_slug)?.name ?? itemOptions.data?.find((item) => item.slug === row.item_slug)?.name ?? savedOptions.get(row.item_slug)?.name ?? row.item_slug} · {transferConditionLabels[row.stock_condition]} · {formatQuantity(row.qty)}</p>)}
+        {rows.map((row, index) => <p key={itemFields.fields[index]?.id}>{selectedOptions.get(row.item_slug)?.name ?? itemOptions.data?.find((item) => item.slug === row.item_slug)?.name ?? savedOptions.get(row.item_slug)?.name ?? row.item_slug} · <span className={row.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[row.stock_condition]}</span> · {formatQuantity(row.qty)}</p>)}
         <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setStep(0)}>Ubah Informasi</Button><Button type="button" variant="outline" onClick={() => setStep(1)}>Ubah Barang</Button></div>
       </TransferFormSection>}
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}

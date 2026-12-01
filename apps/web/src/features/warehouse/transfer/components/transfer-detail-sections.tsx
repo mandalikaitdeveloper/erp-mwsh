@@ -57,7 +57,7 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
           <TableBody>
             {(transfer.items ?? []).map((item) => <TableRow key={item.id}>
               <TableCell className={`${PIN_LEFT} bg-card`}><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
-              <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
+              <TableCell><span className={item.stock_condition === "GOOD" ? "text-success" : "text-destructive"}>{transferConditionLabels[item.stock_condition]}</span></TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.requested_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.prepared_qty)}</TableCell>
               <TableCell className={numberClass}>{formatQuantity(item.pending_qty)}</TableCell>
