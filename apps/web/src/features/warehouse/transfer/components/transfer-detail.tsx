@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ObjectPageBackLink, ObjectPageHeader } from "@/components/layout/object-page";
@@ -61,7 +62,7 @@ function transferFinal(transfer: ResponseStockTransferDTO): NextStepFinal | null
 }
 
 function KeyFact({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="min-w-0"><dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="text-sm font-semibold text-foreground">{children}</dd></div>;
+  return <div className="min-w-0"><dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="break-words text-sm font-semibold text-foreground">{children}</dd></div>;
 }
 
 function stockShortLines(body: unknown): string[] {
@@ -149,14 +150,14 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       title={transfer.document_number}
       statuses={<StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill>}
       subtitle={`${transfer.source_warehouse.name} → ${transfer.destination_warehouse.name} · ${transferEntityLabels[transfer.entity_type]}`}
-      note={<dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:flex sm:flex-wrap">
+      note={<dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         <KeyFact label="Dibuat Oleh">{transfer.created_by}</KeyFact>
         <KeyFact label="Tanggal">{formatWib(transfer.created_at)}</KeyFact>
         <KeyFact label="Dikirim Oleh">{transfer.sent_by?.name ?? "—"}</KeyFact>
         <KeyFact label="Catatan">{transfer.notes?.trim() ? transfer.notes : "—"}</KeyFact>
       </dl>}
       sections={detailSections}
-      actions={<div className="flex shrink-0 flex-wrap items-center gap-2"><Can perm={PERMISSIONS.warehouse.transferRead}>{hasPrintOptions && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Cetak</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canPrintPackingList && <DropdownMenuItem onSelect={() => void runPrint("PACKING_LIST")}>{transferPrintLabels.PACKING_LIST}</DropdownMenuItem>}{canPrintDeliveryNote && <DropdownMenuItem onSelect={() => void runPrint("DELIVERY_NOTE")}>{transferPrintLabels.DELIVERY_NOTE}</DropdownMenuItem>}{canPrintDifferenceReport && <DropdownMenuItem onSelect={() => void runPrint("DIFFERENCE_REPORT")}>{transferPrintLabels.DIFFERENCE_REPORT}</DropdownMenuItem>}{acceptedReceipts.map((receipt) => <DropdownMenuItem key={receipt.id} onSelect={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</Can>
+      actions={<div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 md:w-auto"><Can perm={PERMISSIONS.warehouse.transferRead}>{hasPrintOptions && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm"><Printer className="h-4 w-4" aria-hidden="true" />Cetak</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canPrintPackingList && <DropdownMenuItem onSelect={() => void runPrint("PACKING_LIST")}>{transferPrintLabels.PACKING_LIST}</DropdownMenuItem>}{canPrintDeliveryNote && <DropdownMenuItem onSelect={() => void runPrint("DELIVERY_NOTE")}>{transferPrintLabels.DELIVERY_NOTE}</DropdownMenuItem>}{canPrintDifferenceReport && <DropdownMenuItem onSelect={() => void runPrint("DIFFERENCE_REPORT")}>{transferPrintLabels.DIFFERENCE_REPORT}</DropdownMenuItem>}{acceptedReceipts.map((receipt) => <DropdownMenuItem key={receipt.id} onSelect={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</Can>
       {sourceInScope && transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button></Can>}
       {sourceInScope && transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button size="sm" variant="outline" onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button></Can>}
       {sourceInScope && ["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button size="sm" variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div>}
