@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 vi.mock("@/features/master/unit-conversion/unit-conversion.service", () => ({
     list: vi.fn(), detail: vi.fn(), convert: vi.fn(), create: vi.fn(), update: vi.fn(), deleteUnitConversion: vi.fn(),
 }));
+import { itemUnitConversionQueries } from "@/features/item/item-unit-conversion.queries";
 import * as service from "@/features/master/unit-conversion/unit-conversion.service";
 import { unitConversionQueries, UNIT_CONVERSION_KEY } from "@/features/master/unit-conversion/unit-conversion.queries";
 import { useFormUnitConversion, useActionUnitConversion } from "@/features/master/unit-conversion/use.unit-conversion";
@@ -39,4 +40,23 @@ it("invalidates conversion queries after writes", async () => {
     expect(vi.mocked(service.create).mock.calls).toEqual([[body]]);
     expect(vi.mocked(service.update).mock.calls).toEqual([[7, { ...body, version: 1 }]]);
     expect(vi.mocked(service.deleteUnitConversion).mock.calls).toEqual([[7]]);
+});
+
+
+it("invalidates item conversion list and detail after each master write", async () => {
+    const client = new QueryClient();
+    const itemListKey = itemUnitConversionQueries.list(1).queryKey;
+    const itemDetailKey = itemUnitConversionQueries.detail(7).queryKey;
+    expect(itemListKey[0]).toBe(UNIT_CONVERSION_KEY);
+    expect(itemDetailKey[0]).toBe(UNIT_CONVERSION_KEY);
+    const wrapper = ({ children }: { children: ReactNode }) => <Provider store={createStore()}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
+    const { result } = renderHook(() => ({ form: useFormUnitConversion(), action: useActionUnitConversion() }), { wrapper });
+    const body = { name: "Absorb", base_unit_id: 1, levels: [] };
+    for (const run of [() => result.current.form.create.mutate(body), () => result.current.form.update.mutate({ id: 7, body: { ...body, version: 1 } }), () => result.current.action.deleteUnitConversion.mutate(7)]) {
+        client.setQueryData(itemListKey, { pages: [], pageParams: [] });
+        client.setQueryData(itemDetailKey, { id: 7, name: "Absorb", base_unit: { id: 1, name: "KG" }, levels: [], units: [], item_count: 0, version: 1, updated_by: null, updated_at: new Date() });
+        run();
+        await waitFor(() => expect(client.getQueryState(itemDetailKey)?.isInvalidated).toBe(true));
+        expect(client.getQueryState(itemListKey)?.isInvalidated).toBe(true);
+    }
 });

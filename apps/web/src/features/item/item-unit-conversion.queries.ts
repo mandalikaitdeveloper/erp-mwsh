@@ -2,7 +2,7 @@ import { infiniteQueryOptions, queryOptions, skipToken } from "@tanstack/react-q
 import { nextListPage } from "@erp/shared/lib/boundary";
 import * as service from "./item-unit-conversion.service";
 
-export const ITEM_UNIT_CONVERSION_KEY = "item.unit-conversion";
+export const ITEM_UNIT_CONVERSION_KEY = "master.unit-conversion";
 export const itemUnitConversionQueries = {
   list: (baseUnitId: number | null) => infiniteQueryOptions({
     queryKey: [ITEM_UNIT_CONVERSION_KEY, "list", baseUnitId],

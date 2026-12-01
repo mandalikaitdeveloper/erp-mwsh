@@ -4,16 +4,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QueryConvertUnitSchema, type QueryConvertUnitDTO, type ResponseUnitConversionDTO } from "@erp/shared/master/unit-conversion/unit-conversion.schema";
 import { useUnitConversionConvert } from "../use.unit-conversion";
+import { formatUnitConversionDecimal } from "../unit-conversion-format";
 import { UnitSelect } from "./unit-conversion-level-rows";
 
 export function UnitConversionCheck({ detail, dirty }: { detail: ResponseUnitConversionDTO; dirty: boolean }) {
     const [quantity, setQuantity] = useState("1");
-    const [from, setFrom] = useState(detail.units[0]?.unit.id ?? 0);
-    const [to, setTo] = useState(detail.units[0]?.unit.id ?? 0);
+    const [from, setFrom] = useState(detail.base_unit.id);
+    const [to, setTo] = useState(detail.base_unit.id);
     const [errors, setErrors] = useState<Partial<Record<"quantity" | "from_unit_id" | "to_unit_id", string>>>({});
     const [query, setQuery] = useState<QueryConvertUnitDTO | null>(null);
     const result = useUnitConversionConvert(detail.id, query);
-    const units = detail.units.map(({ unit }) => unit);
+    const units = [detail.base_unit, ...detail.units.map(({ unit }) => unit)];
     const body = result.error instanceof ApiClientError ? result.error.body as { details?: Array<{ path: string | Array<string | number>; message: string }> } | undefined : undefined;
     const serverError = (key: string) => body?.details?.find((issue) => (Array.isArray(issue.path) ? issue.path.join(".") : issue.path) === key)?.message;
     return <section className="space-y-3"><h3 className="font-semibold">Cek hitung</h3>
@@ -41,6 +42,6 @@ export function UnitConversionCheck({ detail, dirty }: { detail: ResponseUnitCon
         }}>Cek hitung</Button>
         {result.isFetching && <p>Memuat hasil...</p>}
         {result.isError && !body?.details?.length && <p role="alert">{result.error.message}</p>}
-        {query && result.data && <p>Hasil: {Number(result.data.value).toLocaleString("id-ID", { maximumFractionDigits: 6 })} {result.data.to_unit.name}</p>}
+        {query && result.data && <p>Hasil: {formatUnitConversionDecimal(result.data.value)} {result.data.to_unit.name}</p>}
     </section>;
 }

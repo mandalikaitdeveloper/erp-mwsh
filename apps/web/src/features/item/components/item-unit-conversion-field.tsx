@@ -3,15 +3,11 @@ import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatUnitConversionDecimal } from "@/features/master/unit-conversion/unit-conversion-format";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { itemUnitConversionQueries } from "../item-unit-conversion.queries";
 
 type ConversionForm = { unit: string; unit_conversion_id?: number | null };
-function formatDecimal(value: string): string {
-  const [integer, fraction] = value.split(".");
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return fraction ? `${grouped},${fraction}` : grouped;
-}
 export function ItemUnitConversionSummary({ id }: { id: number | null | undefined }) {
   const detail = useQuery(itemUnitConversionQueries.detail(id ?? null));
   if (!id) return <span>Tanpa konversi</span>;
@@ -22,7 +18,7 @@ export function ItemUnitConversionSummary({ id }: { id: number | null | undefine
     <p>{detail.data.name}</p>
     {detail.data.units.filter(({ unit }) => unit.id !== detail.data.base_unit.id).map(({ unit, value_in_base }) => (
       <p key={unit.id} className="text-sm text-muted-foreground">
-        1 {unit.name} = {formatDecimal(value_in_base)} {detail.data.base_unit.name}
+        1 {unit.name} = {formatUnitConversionDecimal(value_in_base)} {detail.data.base_unit.name}
       </p>
     ))}
   </div>;

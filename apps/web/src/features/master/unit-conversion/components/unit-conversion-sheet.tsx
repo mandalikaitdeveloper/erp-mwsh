@@ -48,12 +48,13 @@ export function UnitConversionSheet({ open, id, onOpenChange }: { open: boolean;
                 const issue = body?.details?.find((item) => ["name", "base_unit_id"].includes(Array.isArray(item.path) ? item.path.join(".") : item.path));
                 if (issue) { form.setError((Array.isArray(issue.path) ? issue.path.join(".") : issue.path) as "name" | "base_unit_id", { message: issue.message }); return; }
             }
-            setError({ message: error instanceof Error ? error.message : "Konversi tidak dapat disimpan." });
+            setError({ message: error instanceof ApiClientError ? error.message : "Terjadi kesalahan. Coba lagi." });
         }
     };
     return <><Sheet open={open} onOpenChange={(next) => { if (!next) close(); }}><SheetContent className="sm:max-w-xl">
         <SheetHeader><SheetTitle>{id === null ? "Tambah Konversi Satuan" : `${readOnly ? "Lihat" : "Ubah"} Konversi ${detail.data?.name ?? ""}`}</SheetTitle><SheetDescription>Atur satuan dan tingkat konversi.</SheetDescription></SheetHeader>
         {id !== null && detail.isLoading ? <p className="px-4">Memuat konversi...</p> : id !== null && detail.isError ? <div className="px-4" role="alert">Konversi tidak dapat dimuat. <Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba lagi</Button></div> : <Form {...form}><form onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4 px-4">
+            {id !== null && detail.data && <p>Dipakai {detail.data.item_count} item</p>}
             <FormField control={form.control} name="name" render={({ field }) => <FormItem><FormLabel>Nama</FormLabel><FormControl><Input {...field} disabled={readOnly} /></FormControl><FormMessage /></FormItem>} />
             <FormField control={form.control} name="base_unit_id" render={({ field }) => <FormItem><FormLabel>Satuan dasar</FormLabel><FormControl><UnitSelect label="Satuan dasar" value={field.value} onChange={field.onChange} units={units} disabled={readOnly} /></FormControl><FormMessage /></FormItem>} />
             <UnitConversionLevelRows form={form} units={units} readOnly={readOnly} />
