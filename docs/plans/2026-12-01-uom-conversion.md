@@ -238,3 +238,4 @@ Notes:
 | task | fe fix E2 branch r1 | codex:gpt-6.1-terra (Codex TUI) | 2ddc21c5c → 9e2b1d536 | web gate (4973); `test:ui` (443); verify-greps; parity --strict | 0 | B4-F1 committed URL search with a separate input value; B4-F2..F6; B6-F1 Controller maps "none" to null and ids to numbers; B6-F2..F4. RED 4 list assertions → GREEN. Orchestrator rerun `test:ui src/test/master-unit-conversion src/test/item` 440 pass |
 | task | merge fe | claude:opus-5-5 | → 522347e22 | `git merge --no-ff feature/uom-conversion-fe` | 0 | no conflict |
 | review-CODE branch | r2 | agy gemini-4-neon-high | f4a7c4b28 | 5 slices (delta) | REVISE, open h/m 1 (R2-2-F1 accepted); 7 lows accepted | [r2](../reviews/2026-12-01-uom-conversion-code-branch-r2.md) |
+| launch | fe fix F branch r2 (R2-2-F1..F4, R2-3-F1, R2-4-F1..F3) | codex:gpt-6.1-terra (Codex TUI, GPT-6.1 Terra high confirmed) | 35141f0d9 | `worker-start --terminal` ctx_0bb5f33ae82f | 0 | `/tmp/uom-conversion/specs/fe-fix-f.md` |
