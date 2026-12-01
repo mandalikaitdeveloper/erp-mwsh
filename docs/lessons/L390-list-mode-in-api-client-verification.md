@@ -17,7 +17,7 @@ Copy each ui.md list loading mode value, staleTime included, into the api-client
 
 ## Guard
 
-The T14 fix adds a `staleTime` assertion to `use.unit-conversion.test.tsx`. The records task T21 adds the rule line to `.agents/skills/feature-plan/SKILL.md` → Task rules.
+The T14 fix adds a `staleTime` assertion to `use.unit-conversion.test.tsx`. The rule line in `.agents/skills/feature-plan/SKILL.md` → Task rules, rule 7 (records task T21).
 
 ## Evidence
 

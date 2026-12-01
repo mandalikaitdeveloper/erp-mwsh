@@ -1,13 +1,39 @@
 import { Prisma, type Unit } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
-import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
+import { isPrismaForeignKeyError, isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type { QueryUnitDTO, RequestUnitDTO, ResponseUnitDTO } from "./unit.schema.js";
 
 const UNIT_SORT_KEYS = new Set(["id", "name", "slug"]);
+
+const UNIT_IN_USE_MESSAGE = "Unit masih digunakan oleh item, Finish Good, Raw Material, atau konversi";
+
+// Every relation whose FK restricts a unit delete (BR13): items, finish goods, raw materials,
+// conversion base units, and conversion level units (parent or child).
+const UNIT_USAGE_COUNT = {
+    select: {
+        finishGoods: true,
+        rawMaterials: true,
+        items: true,
+        unit_conversions: true,
+        parent_conversion_levels: true,
+        child_conversion_levels: true,
+    },
+} satisfies Prisma.UnitCountOutputTypeDefaultArgs;
+
+const isUsed = (counts: Prisma.UnitCountOutputType): boolean =>
+    Object.values(counts).some((count) => count > 0);
+
+// A parallel write that wins the race fails the delete with an FK error (D14). It is the same 409.
+const mapDeleteError = (error: unknown): unknown => {
+    if (error instanceof NotFoundError || error instanceof ConflictError) return error;
+    if (isPrismaNotFoundError(error)) return new NotFoundError("Unit tidak ditemukan");
+    if (isPrismaForeignKeyError(error)) return new ConflictError(UNIT_IN_USE_MESSAGE, "UNIT_IN_USE");
+    return error;
+};
 
 const mapResponse = (unit: Unit): ResponseUnitDTO => ({
     id: unit.id,
@@ -130,23 +156,16 @@ export const remove = async (
         return await prisma.$transaction(async (tx) => {
             const unit = await tx.unit.findUnique({
                 where: { id },
-                select: {
-                    id: true,
-                    _count: { select: { finishGoods: true, rawMaterials: true } },
-                },
+                select: { id: true, _count: UNIT_USAGE_COUNT },
             });
             if (!unit) throw new NotFoundError("Unit tidak ditemukan");
-            if (unit._count.finishGoods > 0 || unit._count.rawMaterials > 0) {
-                throw new ConflictError("Unit masih digunakan oleh Finish Good atau Raw Material");
-            }
+            if (isUsed(unit._count)) throw new ConflictError(UNIT_IN_USE_MESSAGE, "UNIT_IN_USE");
 
             await tx.unit.delete({ where: { id } });
             return { deleted: 1 };
         });
     } catch (error) {
-        if (error instanceof NotFoundError || error instanceof ConflictError) throw error;
-        if (isPrismaNotFoundError(error)) throw new NotFoundError("Unit tidak ditemukan");
-        throw error;
+        throw mapDeleteError(error);
     }
 };
 
@@ -159,28 +178,21 @@ export const bulkRemove = async (
         return await prisma.$transaction(async (tx) => {
             const units = await tx.unit.findMany({
                 where: { id: { in: uniqueIds } },
-                select: {
-                    id: true,
-                    _count: { select: { finishGoods: true, rawMaterials: true } },
-                },
+                select: { id: true, _count: UNIT_USAGE_COUNT },
             });
             const foundIds = new Set(units.map((unit) => unit.id));
             const missingId = uniqueIds.find((id) => !foundIds.has(id));
             if (missingId !== undefined) {
                 throw new NotFoundError(`Unit #${missingId} tidak ditemukan`);
             }
-            const referenced = units.find(
-                (unit) => unit._count.finishGoods > 0 || unit._count.rawMaterials > 0,
-            );
-            if (referenced) {
-                throw new ConflictError("Salah satu unit masih digunakan oleh Finish Good atau Raw Material");
+            if (units.some((unit) => isUsed(unit._count))) {
+                throw new ConflictError(UNIT_IN_USE_MESSAGE, "UNIT_IN_USE");
             }
 
             const result = await tx.unit.deleteMany({ where: { id: { in: uniqueIds } } });
             return { deleted: result.count };
         });
     } catch (error) {
-        if (error instanceof NotFoundError || error instanceof ConflictError) throw error;
-        throw error;
+        throw mapDeleteError(error);
     }
 };

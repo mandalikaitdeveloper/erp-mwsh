@@ -12,6 +12,7 @@ import { lineOf, seedRecipe } from "../../production/recipe/recipe.fixture.js";
 const PREFIX = "IFR-";
 const URL = "/api/app/item/fg";
 const UNIT = `${PREFIX}UNIT`;
+const OTHER_UNIT = `${PREFIX}OTHER-UNIT`;
 const SIZES = [9911, 9912];
 const WRITER_EMAIL = "item-fg-writer@test.local";
 
@@ -48,8 +49,10 @@ async function cleanup(): Promise<void> {
     await prisma.productionRecipeLine.deleteMany({ where: { recipe: { item: { sku: { startsWith: PREFIX } } } } });
     await prisma.productionRecipe.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
     await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
+    // Conversions go after their items and before their units (Restrict FKs).
+    await prisma.unitConversion.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.itemCategory.deleteMany({ where: { name: { startsWith: PREFIX } } });
-    await prisma.unit.deleteMany({ where: { name: UNIT } });
+    await prisma.unit.deleteMany({ where: { name: { in: [UNIT, OTHER_UNIT] } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: { in: SIZES } } });
     await prisma.loggingActivity.deleteMany({ where: { email: WRITER_EMAIL } });
 }
@@ -406,6 +409,56 @@ describe("FG item routes: update", () => {
         expect(response.status).toBe(409);
         expect(((await response.json()) as { code: string }).code).toBe("STALE_VERSION");
         expect(await prisma.loggingActivity.count({ where: { email: WRITER_EMAIL } })).toBe(0);
+    });
+});
+
+// Unit conversion on an item (unit-conversion BR7, BR14): the status and the field of each 422.
+describe("FG item routes: unit conversion", () => {
+    const seedConversion = async (name: string, baseUnitName: string) => {
+        const unit = await prisma.unit.upsert({
+            where: { slug: baseUnitName.toLowerCase() },
+            update: {},
+            create: { name: baseUnitName, slug: baseUnitName.toLowerCase() },
+        });
+        return prisma.unitConversion.create({ data: { name: `${PREFIX}${name}`, base_unit_id: unit.id } });
+    };
+    const send = (method: "POST" | "PUT", path: string, body: Record<string, unknown>) =>
+        app.request(`${URL}${path}`, { method, headers: json(tokens.fgWrite), body: JSON.stringify(body) });
+    const fieldOf = async (response: Response) =>
+        ((await response.json()) as { details: Array<{ path: string[] }> }).details.map((detail) => detail.path.join("."));
+
+    test("AC10 creates an FG item with a conversion that has the item unit as base, and answers the conversion", async () => {
+        const conversion = await seedConversion("KTP", UNIT);
+
+        const response = await send("POST", "", fgBody(`${PREFIX}KTP-GOR`, { unit_conversion_id: conversion.id }));
+
+        expect(response.status).toBe(201);
+        const body = (await response.json()) as { data: unknown };
+        expect(ResponseItemSchema.parse(body.data).unit_conversion).toEqual({ id: conversion.id, name: conversion.name });
+    });
+
+    test("AC9 answers 422 on unit_conversion_id for a conversion with another base unit, and stores no item", async () => {
+        const conversion = await seedConversion("KG-BASE", OTHER_UNIT);
+
+        const response = await send("POST", "", fgBody(`${PREFIX}KTP-BAD`, { unit_conversion_id: conversion.id }));
+
+        expect(response.status).toBe(422);
+        expect(await fieldOf(response)).toEqual(["unit_conversion_id"]);
+        expect(await prisma.item.count({ where: { sku: `${PREFIX}KTP-BAD` } })).toBe(0);
+    });
+
+    test("AC17 answers 422 on unit for a unit change away from the base of the stored conversion, and the row stays", async () => {
+        const conversion = await seedConversion("KTP", UNIT);
+        const created = await seedFg(`${PREFIX}KTP-EDIT`);
+        const withConversion = await send("PUT", `/${created.id}`, fgUpdate({ unit_conversion_id: conversion.id, version: created.version }));
+        expect(withConversion.status).toBe(200);
+
+        const response = await send("PUT", `/${created.id}`, fgUpdate({ unit: OTHER_UNIT, version: created.version + 1 }));
+
+        expect(response.status).toBe(422);
+        expect(await fieldOf(response)).toEqual(["unit"]);
+        const stored = await prisma.item.findUniqueOrThrow({ where: { id: created.id } });
+        expect(stored).toMatchObject({ unit_conversion_id: conversion.id, version: created.version + 1 });
     });
 });
 

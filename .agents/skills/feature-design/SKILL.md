@@ -82,6 +82,7 @@ all modules, grouped by module, with at most 5 questions per module.
 Before a design adds a database invariant, grep its columns in `scripts/`, seeds, and test fixtures (L137).
 Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns. `schema.prisma` does not show CHECK constraints (L261).
 Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
+Before a design plans a hand-written FK, validate the relation in a scratch Prisma schema first (L388).
 Before a design adds a stock location, name what writes its balance row in each new month. Every stock read uses the rows of its exact month (L238).
 Before moving static registry keys to data, grep every helper import and key parser; name each in the design (L202).
 Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound (L380).
