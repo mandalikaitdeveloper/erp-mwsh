@@ -3,7 +3,7 @@
 Date: 2026-12-01 · Branch: `feature/live-stock` · Plan: [2026-12-01-item-stock-live](../plans/2026-12-01-item-stock-live.md)
 Modules: [item stock live balance](../modules/warehouse/item-stock-live/README.md) (delta of [item stock](../modules/warehouse/item-stock/README.md)); ADR [0023](../architecture/0023-live-stock-quantity-model.md)
 Head commit: `eb586e3b5` · Team mode: team · QA holder: Mikael
-Result: PASS · Sign-off: pending (QA holder and user black box)
+Result: PASS · Sign-off: Mikael, 2026-12-02
 
 ## Environment
 
@@ -86,4 +86,4 @@ CODE review (another model family): `codex:gpt-6-luna` high. be track APPROVED i
 - [x] No high or medium finding is open (QA-F1 low fixed; QA-F3 low outside this change).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (Mikael). Black box sign-off: pending (user). Rollout R1 runs before the merge to `staging`.
+QA sign-off: Mikael, 2026-12-02. Black box sign-off: Mikael (user), 2026-12-02. Rollout R1 runs before the merge to `staging`.
