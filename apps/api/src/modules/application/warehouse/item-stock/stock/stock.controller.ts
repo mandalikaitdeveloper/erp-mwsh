@@ -7,6 +7,8 @@ import { serializeTableReportCsv } from "../../../../../lib/table-report.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type {
+    ParamItemStockCardDTO,
+    QueryItemStockCardDTO,
     QueryItemStockDTO,
     QueryItemStockSummaryDTO,
     RequestItemStockReportDTO,
@@ -38,6 +40,14 @@ export const createStockHandlers = (itemType: ItemType) => ({
     summary: async (c: Context) => {
         const query = getValidated<QueryItemStockSummaryDTO>(c, "query");
         const data = await stockService.summary(itemType, query);
+        c.header("Cache-Control", "no-store");
+        return sendSuccess(c, data, 200);
+    },
+    // A GET writes no activity log (S02 covers mutations only).
+    card: async (c: Context) => {
+        const { itemId } = getValidated<ParamItemStockCardDTO>(c, "param");
+        const query = getValidated<QueryItemStockCardDTO>(c, "query");
+        const data = await stockService.card(itemType, itemId, query);
         c.header("Cache-Control", "no-store");
         return sendSuccess(c, data, 200);
     },

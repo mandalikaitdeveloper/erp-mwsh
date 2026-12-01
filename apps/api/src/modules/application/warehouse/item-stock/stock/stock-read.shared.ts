@@ -237,3 +237,85 @@ export async function readItemStockRange(
         FROM net
         GROUP BY item_id`;
 }
+
+// ─── Kartu Stok (item-stock-live BR16–BR18; flow.md → Reads) ───────────────────────────────────────────────────────
+// One key is one item at one Warehouse and one condition. Every statement reads the movements of that key through the
+// index (item_id, warehouse_id, stock_condition, created_at, id). The service runs them in one snapshot (L389).
+
+export type ItemStockCardKey = { itemId: string; warehouseId: string; condition: StockCondition };
+
+const cardKeyWhere = (key: ItemStockCardKey): Prisma.Sql =>
+    Prisma.sql`m.item_id = ${key.itemId} AND m.warehouse_id = ${key.warehouseId} AND m.stock_condition = ${key.condition}::"StockCondition"`;
+
+export type ItemStockCardItemRow = { id: string; sku: string; name: string };
+
+/** The live item of the route type, or null for a missing, trashed, or other-type item (the route answers 404). */
+export async function readItemStockCardItem(client: ItemStockReadClient, itemType: ItemType, itemId: string): Promise<ItemStockCardItemRow | null> {
+    const rows = await client.$queryRaw<ItemStockCardItemRow[]>`
+        SELECT i.id, i.sku, i.name
+        FROM items i
+        WHERE i.id = ${itemId} AND i.type = ${itemType}::"ItemType" AND i.deleted_at IS NULL`;
+    return rows[0] ?? null;
+}
+
+export type ItemStockCardLocationRow = { warehouse_id: string; slug: string; name: string; qty_txt: string };
+
+/** The live Warehouses that hold a balance row of the item, in name order, with the item quantity over every condition. */
+export async function readItemStockCardLocations(client: ItemStockReadClient, itemId: string): Promise<ItemStockCardLocationRow[]> {
+    return client.$queryRaw<ItemStockCardLocationRow[]>`
+        SELECT w.id AS warehouse_id, w.slug, w.name, COALESCE(SUM(b.qty), 0)::text AS qty_txt
+        FROM item_stock_balances b
+        JOIN warehouses w ON w.id = b.warehouse_id
+        WHERE b.item_id = ${itemId} AND w.deleted_at IS NULL
+        GROUP BY w.id, w.slug, w.name
+        ORDER BY w.name ASC, w.slug ASC`;
+}
+
+export type ItemStockCardSummaryRow = { opening_txt: string; in_txt: string; out_txt: string; total: number };
+
+/**
+ * Saldo awal (the signed sum before the range start, BR6), Masuk and Keluar of the range, and the row count of the
+ * range, in one statement over the movements of the key before the range end.
+ */
+export async function readItemStockCardSummary(client: ItemStockReadClient, key: ItemStockCardKey, fromMonth: string, untilMonth: string): Promise<ItemStockCardSummaryRow> {
+    const rows = await client.$queryRaw<ItemStockCardSummaryRow[]>`
+        SELECT COALESCE(SUM(${signedQty}) FILTER (WHERE m.created_at < ${monthStart(fromMonth)}), 0)::text AS opening_txt,
+               COALESCE(SUM(m.qty) FILTER (WHERE m.movement_type = 'IN' AND m.created_at >= ${monthStart(fromMonth)}), 0)::text AS in_txt,
+               COALESCE(SUM(m.qty) FILTER (WHERE m.movement_type = 'OUT' AND m.created_at >= ${monthStart(fromMonth)}), 0)::text AS out_txt,
+               (COUNT(*) FILTER (WHERE m.created_at >= ${monthStart(fromMonth)}))::int AS total
+        FROM item_stock_movements m
+        WHERE ${cardKeyWhere(key)} AND m.created_at < ${monthStart(untilMonth)}`;
+    return rows[0] ?? { opening_txt: "0", in_txt: "0", out_txt: "0", total: 0 };
+}
+
+export type ItemStockCardMovementRow = {
+    id: number;
+    created_at: Date;
+    movement_type: "IN" | "OUT";
+    reason: string;
+    actor: string;
+    in_txt: string;
+    out_txt: string;
+    balance_txt: string;
+};
+
+/**
+ * One page of the movements of the key in the range, oldest first. The running balance is Saldo awal plus the signed
+ * sum in (created_at, id) order. The window runs over the whole range of the key before LIMIT and OFFSET, so every
+ * page shows the right balance. It does not use qty_after: that column follows the posting order, not the time.
+ */
+export async function readItemStockCardPage(
+    client: ItemStockReadClient,
+    key: ItemStockCardKey,
+    range: { fromMonth: string; untilMonth: string; openingTxt: string; skip: number; take: number },
+): Promise<ItemStockCardMovementRow[]> {
+    return client.$queryRaw<ItemStockCardMovementRow[]>`
+        SELECT m.id, m.created_at, m.movement_type::text AS movement_type, m.reason, m.actor,
+               (CASE WHEN m.movement_type = 'IN' THEN m.qty ELSE 0 END)::text AS in_txt,
+               (CASE WHEN m.movement_type = 'OUT' THEN m.qty ELSE 0 END)::text AS out_txt,
+               (${range.openingTxt}::numeric + SUM(${signedQty}) OVER (ORDER BY m.created_at ASC, m.id ASC))::text AS balance_txt
+        FROM item_stock_movements m
+        WHERE ${cardKeyWhere(key)} AND m.created_at >= ${monthStart(range.fromMonth)} AND m.created_at < ${monthStart(range.untilMonth)}
+        ORDER BY m.created_at ASC, m.id ASC
+        LIMIT ${range.take} OFFSET ${range.skip}`;
+}

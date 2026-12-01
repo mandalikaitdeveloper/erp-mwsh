@@ -12,10 +12,12 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { ReportCellDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import {
     ITEM_STOCK_SUMMARY_MAX_MONTHS,
+    type QueryItemStockCardDTO,
     type QueryItemStockDTO,
     type QueryItemStockSummaryDTO,
     type RequestItemStockReportDTO,
     type RequestItemStockSummaryReportDTO,
+    type ResponseItemStockCardDTO,
     type ResponseItemStockDTO,
     type ResponseItemStockLocationsDTO,
     type ResponseItemStockSummaryDTO,
@@ -42,6 +44,10 @@ import {
     countItemStock,
     countItemStockSummary,
     readItemStockAsOf,
+    readItemStockCardItem,
+    readItemStockCardLocations,
+    readItemStockCardPage,
+    readItemStockCardSummary,
     readItemStockLive,
     readItemStockPage,
     readItemStockPageBalances,
@@ -213,6 +219,75 @@ export async function summary(itemType: ItemType, query: QueryItemStockSummaryDT
         const total = await countItemStockSummary(tx, itemType, query.search);
         const items = await readSummaryRows(tx, pageRows, range);
         return { items, period_month: range.from, period_month_to: range.to, total, page: query.page, take: query.take };
+    }, READ_TX);
+}
+
+/**
+ * Kartu Stok: the movements of one item at one Warehouse and one condition in a month range, oldest first, with Saldo
+ * awal above the rows (item-stock-live BR16, BR17, BR18; flow.md → Reads). The query schema holds the range rules.
+ * The statement count is fixed: the read-only mark, the item, the Warehouses, the summary, and the page (D09). All run
+ * in one snapshot (L389). An item with no balance row answers 200 with no Warehouse, no row, and zeros.
+ * The client parameter defaults to the module client (A05). A test passes a client that counts or hooks the statements.
+ * @throws NotFoundError STOCK_ITEM_NOT_FOUND for a missing, trashed, or other-type item.
+ * @throws NotFoundError STOCK_LOCATION_NOT_FOUND for a `location_slug` without a balance row of the item at a live Warehouse.
+ */
+export async function card(
+    itemType: ItemType,
+    itemId: string,
+    query: QueryItemStockCardDTO,
+    db: ItemStockSnapshotClient = prisma,
+): Promise<ResponseItemStockCardDTO> {
+    const { skip } = GetPagination(query.page, query.take);
+    const fromMonth = query.period_month;
+    const untilMonth = addPeriodMonths(query.period_month_to, 1);
+    return db.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const item = await readItemStockCardItem(tx, itemType, itemId);
+        if (!item) throw new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
+        const places = await readItemStockCardLocations(tx, itemId);
+        // The default Warehouse is the first with stock above 0 over every condition, else the first with a balance row (BR18).
+        const place = query.location_slug
+            ? places.find((candidate) => candidate.slug === query.location_slug)
+            : (places.find((candidate) => decimalOf(candidate.qty_txt).gt(0)) ?? places[0]);
+        if (query.location_slug && !place) throw new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
+
+        const head = {
+            item: { id: item.id, sku: item.sku, name: item.name },
+            locations: places.map(({ slug, name }) => ({ slug, name })),
+            location: place ? { slug: place.slug, name: place.name } : null,
+            stock_condition: query.stock_condition,
+            period_month: query.period_month,
+            period_month_to: query.period_month_to,
+            page: query.page,
+            take: query.take,
+        };
+        const empty = { ...head, items: [], total: 0, summary: { opening_qty: 0, in_qty: 0, out_qty: 0, closing_qty: 0 } };
+        if (!place) return empty;
+
+        const key = { itemId: item.id, warehouseId: place.warehouse_id, condition: query.stock_condition };
+        const sums = await readItemStockCardSummary(tx, key, fromMonth, untilMonth);
+        const opening = decimalOf(sums.opening_txt);
+        const masuk = decimalOf(sums.in_txt);
+        const keluar = decimalOf(sums.out_txt);
+        const summaryOf = { opening_qty: opening.toNumber(), in_qty: masuk.toNumber(), out_qty: keluar.toNumber(), closing_qty: opening.plus(masuk).minus(keluar).toNumber() };
+        if (sums.total === 0) return { ...empty, summary: summaryOf };
+
+        const movements = await readItemStockCardPage(tx, key, { fromMonth, untilMonth, openingTxt: sums.opening_txt, skip, take: query.take });
+        return {
+            ...head,
+            summary: summaryOf,
+            items: movements.map((row) => ({
+                id: row.id,
+                created_at: row.created_at,
+                movement_type: row.movement_type,
+                reason: row.reason,
+                actor: row.actor,
+                in_qty: decimalOf(row.in_txt).toNumber(),
+                out_qty: decimalOf(row.out_txt).toNumber(),
+                balance_qty: decimalOf(row.balance_txt).toNumber(),
+            })),
+            total: sums.total,
+        };
     }, READ_TX);
 }
 
