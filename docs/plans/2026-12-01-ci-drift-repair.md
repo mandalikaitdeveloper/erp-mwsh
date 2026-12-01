@@ -1,0 +1,34 @@
+# Plan mini — CI drift repair
+
+- Job: chore · Branch: `chore/ci-drift-repair` (from `staging` 50e9675ed) · Tier: Fast (plan mini)
+- Plan approved: 2026-12-01, Mikael (Plan stop)
+- Reviewer: codex:gpt-6-luna effort high (another model family; the change touches `.github/workflows/` and `scripts/`)
+- Team mode: team; positions: BE=Mikael (tests and CI); this session acts for BE
+- Executor: claude:haiku (Orca worker); orchestrator: this session
+
+## Problem
+
+CI runs again on 2026-12-01 after a long stop. The `staging` head 50e9675ed is red, and PRs #622 and #623 show the same failures. Local runs pass, so each failure comes from a CI difference: Postgres 16 (local 18), no `REDIS_DB` in the job env, the serial full-suite order, a slower runner, and the git version.
+
+| Job | Failing test | Evidence (CI log of 50e9675ed) | Likely cause |
+|---|---|---|---|
+| backend-migration | `forecast-discontinue.test.ts:283`, `rm-planning-notes.test.ts:41`, `warehouse-transfer-scope-supply.migration.test.ts:197` | expected SQLSTATE 23001, received 23503 | Postgres 16 reports a RESTRICT block as 23503; 17+ as 23001. Precedent: `purchase-tracking.test.ts:16-17` accepts both; product code accepts both (`item-trash.shared.ts:11-12`) |
+| backend-integration | `parallel-redis-isolation.test.ts:25,35`, `benchmark-report.test.ts:378` (via `test-environment.ts:45`) | `Expected: NaN`; "Destructive tests require an isolated Redis database" | the job env sets no `REDIS_DB` |
+| backend-integration | `s3.test.ts` (putObject, deleteObject: 4 tests) | mock not called (0 calls) | [Guessing] a module mock leaks or loses order in the serial full run (L362) |
+| backend-integration | `member caps … (AC21)` | statement timeout after 134 s | slow CI runner against a fixed timeout |
+| backend-integration | `rm.service.test.ts:796` export → import round trip | `invalid` 1, expected 0 | [Guessing] date or order dependent |
+| backend-integration | `reject.service.test.ts:402` | P2002 on 2026-12-01 | hard-coded 2026-12-01 fixture (fixed on `feature/item-stock` in b1078dffb) |
+| workflow | `scripts/__tests__/check-positions.test.ts:636` | "Aborting commit due to empty commit message" | `git commit --no-edit` after `merge --no-commit` on the CI git |
+
+## Tasks
+
+| # | Task | Files | Verification |
+|---|---|---|---|
+| T1 | Accept 23001 or 23503 for a RESTRICT block in the three migration tests (precedent `purchase-tracking.test.ts:16-17`) | the three migration test files | `bun run --cwd apps/api test:migration` on local Postgres 18, and on a Postgres 16 container if one is available (else state it) |
+| T2 | Set `REDIS_DB` in the `backend-integration` job env (an index that differs from any dev index), and reproduce each remaining integration failure with the CI env (`NODE_ENV=test`, `REDIS_DB` as set, `bun run test:serial` full run); fix each at its root cause: s3 mock, member-caps timeout, rm export round trip; cherry-pick b1078dffb for the reject date test | `.github/workflows/sop-gate.yml`, the failing test files (product code only if a root cause is a product bug: then stop and ask) | full `bun run --cwd apps/api test:serial` with the CI env: 0 fail |
+| T3 | Give the evil-merge commit in `check-positions.test.ts` an explicit message (`-m`), so it does not depend on the git version | `scripts/__tests__/check-positions.test.ts` | `bun run test:scripts` |
+
+## Record
+
+- Verify: PENDING
+- Lessons: PENDING
