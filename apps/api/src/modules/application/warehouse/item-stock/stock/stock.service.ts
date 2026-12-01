@@ -41,6 +41,7 @@ import {
     type AdjustOutcome,
 } from "./stock-write.shared.js";
 import {
+    beginItemStockRead,
     countItemStock,
     countItemStockSummary,
     readItemStockAsOf,
@@ -105,45 +106,48 @@ const bodyOf = (totals: BalanceTotals) => ({
     total_qty: totalOf(totals).toNumber(),
 });
 
-/**
- * Daftar: the page of live items of one type with the live balance of each Warehouse (item-stock-live BR5).
- * The statement count is fixed: the page, the count, and one read of the page balances (D09).
- * The client parameter defaults to the module client (A05 parameter injection). Tests pass a counting client.
- */
-export async function list(itemType: ItemType, query: QueryItemStockDTO, db: ItemStockReadClient = prisma): Promise<ResponseItemStockDTO> {
-    const filter = filterOf(query);
-    const scope = { itemType, search: query.search, filter };
-    const { skip } = GetPagination(query.page, query.take);
-
-    const [pageRows, total] = await Promise.all([
-        readItemStockPage(db, { ...scope, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
-        countItemStock(db, scope),
-    ]);
-    const balanceRows = await readItemStockPageBalances(db, pageRows.map((row) => row.item_id), filter);
-
-    const balancesByItem = groupByItem(balanceRows);
-    const items = pageRows.map((item) => {
-        const rows = balancesByItem.get(item.item_id) ?? [];
-        return {
-            item_id: item.item_id,
-            sku: item.sku,
-            name: item.name,
-            balances: rows.map((row) => ({ location_slug: row.location_slug, ...bodyOf(totalsOf(row)) })),
-            ...bodyOf(sumBalances(rows)),
-        };
-    });
-
-    // The Warehouses that have stock on the page, in name order (api.md → Response shapes).
-    return { items, locations: locationsOf(balanceRows), total, page: query.page, take: query.take };
-}
-
-// A read with more than one statement, and every report, runs in one read-only RepeatableRead transaction (L389, C05).
-// Every statement then sees one committed state, so a posting that commits during the read is fully in it or fully out.
+// A read with more than one statement, and every report, runs in one RepeatableRead transaction (L389, C05). Every
+// statement then sees one committed state, so a posting that commits during the read is fully in it or fully out.
 const READ_TX = {
     isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
     maxWait: REPORT_TX_MAX_WAIT_MS,
     timeout: REPORT_TX_TIMEOUT_MS,
 };
+
+/**
+ * Daftar: the page of live items of one type with the live balance of each Warehouse (item-stock-live BR5).
+ * The statement count is fixed: the page, the count, and one read of the page balances (D09). The three statements
+ * run in one RepeatableRead transaction, so the page, the total, and the balances show one committed state (L389).
+ * The client parameter defaults to the module client (A05 parameter injection). Tests pass a counting client.
+ */
+export async function list(itemType: ItemType, query: QueryItemStockDTO, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockDTO> {
+    const filter = filterOf(query);
+    const scope = { itemType, search: query.search, filter };
+    const { skip } = GetPagination(query.page, query.take);
+
+    return db.$transaction(async (tx) => {
+        const [pageRows, total] = await Promise.all([
+            readItemStockPage(tx, { ...scope, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
+            countItemStock(tx, scope),
+        ]);
+        const balanceRows = await readItemStockPageBalances(tx, pageRows.map((row) => row.item_id), filter);
+
+        const balancesByItem = groupByItem(balanceRows);
+        const items = pageRows.map((item) => {
+            const rows = balancesByItem.get(item.item_id) ?? [];
+            return {
+                item_id: item.item_id,
+                sku: item.sku,
+                name: item.name,
+                balances: rows.map((row) => ({ location_slug: row.location_slug, ...bodyOf(totalsOf(row)) })),
+                ...bodyOf(sumBalances(rows)),
+            };
+        });
+
+        // The Warehouses that have stock on the page, in name order (api.md → Response shapes).
+        return { items, locations: locationsOf(balanceRows), total, page: query.page, take: query.take };
+    }, READ_TX);
+}
 
 type SummaryRange = { from: string; to: string };
 
@@ -188,7 +192,9 @@ async function readSummaryRows(db: ItemStockReadClient, items: ItemStockPageRow[
             logger.error("Item stock Ringkasan row breaks opening + in - out = closing", {
                 item_id: item.item_id, opening: open.toString(), in: masuk.toString(), out: keluar.toString(), closing: close.toString(),
             });
-            throw new AppError("Ringkasan stok tidak konsisten, hubungi admin", 500, "STOCK_SUMMARY_INCONSISTENT");
+            // E05: an invariant break is a bug, so it is a plain Error. The errorHandler logs it once and answers the
+            // generic INTERNAL_SERVER_ERROR. The message holds no quantity (S02).
+            throw new Error("Item stock Ringkasan row breaks opening + in - out = closing");
         }
         return {
             item_id: item.item_id,
@@ -212,7 +218,7 @@ export async function summary(itemType: ItemType, query: QueryItemStockSummaryDT
     const range = summaryRangeOf(query.period_month, query.period_month_to);
     const { skip } = GetPagination(query.page, query.take);
     return db.$transaction(async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        await beginItemStockRead(tx, "page");
         const pageRows = await readItemStockSummaryPage(tx, {
             itemType, search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take,
         });
@@ -241,7 +247,7 @@ export async function card(
     const fromMonth = query.period_month;
     const untilMonth = addPeriodMonths(query.period_month_to, 1);
     return db.$transaction(async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        await beginItemStockRead(tx, "page");
         const item = await readItemStockCardItem(tx, itemType, itemId);
         if (!item) throw new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
         const places = await readItemStockCardLocations(tx, itemId);
@@ -318,12 +324,17 @@ export async function locations(): Promise<ResponseItemStockLocationsDTO> {
 const REPORT_TX = READ_TX;
 
 // BR13: the Daftar report exports the live balance. The query has no month and the table has no month value.
-export async function reportDaftar(itemType: ItemType, request: RequestItemStockReportDTO): Promise<ResponseTableReportDTO> {
+// The client parameter defaults to the module client (A05). A test passes a client that hooks the transaction.
+export async function reportDaftar(
+    itemType: ItemType,
+    request: RequestItemStockReportDTO,
+    db: ItemStockSnapshotClient = prisma,
+): Promise<ResponseTableReportDTO> {
     const query = request.query ?? {};
     const filter: ItemStockBalanceFilter = { locationSlug: query.location_slug, condition: query.stock_condition };
     const scope = { itemType, search: query.search, filter };
-    return prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    return db.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "report");
         const total = await countItemStock(tx, scope);
         assertReportSize(total);
         const itemRows = await readItemStockPage(tx, {
@@ -351,12 +362,16 @@ export async function reportDaftar(itemType: ItemType, request: RequestItemStock
 
 // BR13: the Ringkasan report exports the movement report of the range (BR7, BR15). It reads every matching item, in
 // chunks of REPORT_ID_BATCH ids with the three statements of `summary` for each chunk, in the one snapshot (L389).
-export async function reportRingkasan(itemType: ItemType, request: RequestItemStockSummaryReportDTO): Promise<ResponseTableReportDTO> {
+export async function reportRingkasan(
+    itemType: ItemType,
+    request: RequestItemStockSummaryReportDTO,
+    db: ItemStockSnapshotClient = prisma,
+): Promise<ResponseTableReportDTO> {
     const query = request.query ?? {};
     const range = summaryRangeOf(query.period_month, query.period_month_to);
     const columns = summaryColumns(request.columns);
-    return prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    return db.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "report");
         const total = await countItemStockSummary(tx, itemType, query.search);
         assertReportSize(total);
         const itemRows = await readItemStockSummaryPage(tx, {

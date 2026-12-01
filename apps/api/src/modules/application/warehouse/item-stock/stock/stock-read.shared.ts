@@ -156,6 +156,19 @@ export async function countItemStockSummary(
 // The service passes the module client; a test passes a client that counts or hooks the statements of the read.
 export type ItemStockSnapshotClient = Pick<PrismaClient, "$transaction">;
 
+// S22, D09 (security review F3): every read transaction marks itself read-only and sets a statement_timeout, so Postgres
+// stops a slow statement and releases its pooled connection. The Prisma transaction timeout (REPORT_TX_TIMEOUT_MS,
+// 45 s) cancels the client side only. The page reads (Ringkasan, Kartu Stok) use 30 s. A report reads every row of the
+// view in chunks, so it uses 40 s, which is below the 45 s of the report transaction. SET takes no bind parameter, so
+// each value is a fixed literal of its own tagged template.
+export type ItemStockReadLimit = "page" | "report";
+
+export async function beginItemStockRead(tx: Pick<Prisma.TransactionClient, "$executeRaw">, limit: ItemStockReadLimit): Promise<void> {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    if (limit === "report") await tx.$executeRaw`SET LOCAL statement_timeout = '40s'`;
+    else await tx.$executeRaw`SET LOCAL statement_timeout = '30s'`;
+}
+
 // The quantities of one item for the Ringkasan: `qty_txt` is the on-hand balance over every condition of the live
 // Warehouses, `available_txt` is the GOOD part at STANDARD Warehouses (BR9). Text keeps the Decimal exact (D07).
 export type ItemStockQtyRow = { item_id: string; qty_txt: string; available_txt: string };

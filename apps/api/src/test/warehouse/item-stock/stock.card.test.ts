@@ -378,8 +378,8 @@ describe("Kartu Stok read cost and snapshot (D09, L389)", () => {
         expect(one.body.items).toHaveLength(1);
         expect(many.body.items).toHaveLength(12);
         expect(paged.body.items).toHaveLength(5);
-        // The read-only mark, the item, the Warehouses, the summary, and the page.
-        expect(one.statements).toBe(5);
+        // The read-only mark, the statement timeout (F3), the item, the Warehouses, the summary, and the page.
+        expect(one.statements).toBe(6);
         expect(many.statements).toBe(one.statements);
         expect(paged.statements).toBe(one.statements);
     });

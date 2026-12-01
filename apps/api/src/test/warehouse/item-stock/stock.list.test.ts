@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import { QueryItemStockSchema, ResponseItemStockSchema, type ResponseItemStockDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import prisma from "../../../config/prisma.js";
 import * as stockService from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
+import type { ItemStockSnapshotClient } from "../../../modules/application/warehouse/item-stock/stock/stock-read.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
     ACTOR, cleanupItemStock, findRow, get, newItem, newWarehouse, postStock, query,
@@ -16,6 +18,9 @@ import {
 const FG_READ = "warehouse:item-stock:fg:read";
 const RM_READ = "warehouse:item-stock:rm:read";
 const PATH = "/api/app/warehouse/item-stock/fg";
+
+// The options of the interactive transaction that the service passes (isolation level, wait, timeout).
+type TxOptions = { isolationLevel?: Prisma.TransactionIsolationLevel; maxWait?: number; timeout?: number };
 
 describe("GET /api/app/warehouse/item-stock/fg (Daftar, base data)", () => {
     const P = "isl-";
@@ -241,11 +246,15 @@ describe("GET /api/app/warehouse/item-stock/fg (Daftar, query count D09)", () =>
 
     afterAll(() => cleanupItemStock(Q));
 
-    // Counts the statements of one list read. The service takes a counting client (countingTx, D09), so the count
-    // covers every call the service makes. The statement count must not depend on the number of rows.
+    // Counts the statements of one list read. The list runs in one transaction (I3), so the client runs the callback in
+    // a real transaction and counts each call on its transaction client (countingTx, D09). The statement count must not
+    // depend on the number of rows.
     const statementsOf = async (search: string, take: number): Promise<{ statements: number; rows: number }> => {
         let statements = 0;
-        const counted = countingTx(prisma, () => { statements += 1; });
+        const counted: ItemStockSnapshotClient = {
+            $transaction: (async (callback: (tx: Prisma.TransactionClient) => Promise<unknown>, options: unknown) =>
+                prisma.$transaction((tx) => callback(countingTx(tx, () => { statements += 1; })), options as TxOptions)) as ItemStockSnapshotClient["$transaction"],
+        };
         const body = await stockService.list("FG", QueryItemStockSchema.parse({ search, take }), counted);
         return { statements, rows: body.items.length };
     };

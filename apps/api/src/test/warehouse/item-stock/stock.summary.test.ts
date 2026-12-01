@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Hono } from "hono";
 import { Prisma } from "@prisma/client";
 import { ResponseItemStockSummarySchema, QueryItemStockSummarySchema, type ResponseItemStockSummaryDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import prisma from "../../../config/prisma.js";
+import { AppError } from "../../../lib/errors.js";
+import { errorHandler } from "../../../middleware/error.handler.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockEntries } from "../../../lib/item-stock-ledger.js";
 import * as stockService from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import { itemStockAsOfSql, type ItemStockSnapshotClient } from "../../../modules/application/warehouse/item-stock/stock/stock-read.shared.js";
@@ -287,19 +290,33 @@ describe("Ringkasan snapshot (AC25, L389)", () => {
         });
     }
 
-    test("BR7: a row that breaks opening + in − out = closing answers 500 STOCK_SUMMARY_INCONSISTENT, with no quantity in the message", async () => {
+    test("BR7, F2 (E04, E05): a row that breaks opening + in − out = closing throws a plain Error, and the errorHandler answers 500 INTERNAL_SERVER_ERROR with no quantity", async () => {
         const sku = `${S}FO-BAD`;
         const itemId = await newItem("RM", sku, `${S}Fo Bad`);
         await postStock(prd, [{ itemId, itemType: "RM", delta: 7 }]);
         const params = QueryItemStockSummarySchema.parse({ search: sku, period_month: M0, period_month_to: M0 });
         // The closing statement answers a quantity that the ledger never produced.
-        const broken = clientAfterStatement(5, async (result) =>
+        const broken = () => clientAfterStatement(5, async (result) =>
             (result as Array<Record<string, unknown>>).map((row) => ({ ...row, qty_txt: "99", available_txt: "99" })));
 
-        const error = await stockService.summary("RM", params, broken).catch((caught: unknown) => caught);
+        const error = await stockService.summary("RM", params, broken()).catch((caught: unknown) => caught);
 
-        expect(error).toMatchObject({ statusCode: 500, code: "STOCK_SUMMARY_INCONSISTENT" });
+        // E04: no hand-thrown 500. An AppError carries a status code and a code; a plain Error carries neither.
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(AppError);
+        expect(error).not.toHaveProperty("statusCode");
         expect((error as Error).message).not.toContain("99");
+
+        // The errorHandler logs once and answers the generic 500 (E05).
+        const app = new Hono();
+        app.onError(errorHandler);
+        app.get("/", async () => stockService.summary("RM", params, broken()).then(() => new Response("ok")));
+        const res = await app.request("/");
+        const body = await res.json();
+
+        expect(res.status).toBe(500);
+        expect(body).toMatchObject({ success: false, code: "INTERNAL_SERVER_ERROR" });
+        expect(JSON.stringify(body)).not.toContain("99");
     });
 });
 
