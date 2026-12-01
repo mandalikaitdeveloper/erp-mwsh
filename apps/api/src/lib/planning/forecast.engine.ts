@@ -3,6 +3,7 @@
  * (forecast.service.ts) supplies plain number[] history and consumes plain
  * number[] projections.
  */
+import type { ForecastModelDecisionReasonDTO } from "@erp/shared/enums";
 
 function computeMAE(actual: number[], fitted: number[]): { mae: number; errors: number[] } {
     if (actual.length === 0) return { mae: 0, errors: [] };
@@ -226,16 +227,54 @@ export type ForecastEngineOptions = {
     selectionMetric: ForecastAccuracyMetric;
     mapeThreshold: number | null;
     metricMode?: ForecastMetricMode;
+    /** Scores every model on its last N one-step points only; MAPE is rounded to 2 decimals (BR2, BR13). */
+    scoringWindow?: number;
+    /**
+     * Auto picks against the previous model by MAPE (BR4–BR8, BR12); `selectionMetric` and
+     * `mapeThreshold` do not apply then. A concrete model ignores it.
+     */
+    incumbent?: ForecastEngineIncumbent;
 };
 
-type ConcreteForecastModel = Exclude<ForecastModelKey, "AUTO">;
+export type ConcreteForecastModel = Exclude<ForecastModelKey, "AUTO">;
 
 export type ForecastEngineResult = EngineResult & {
     modelActuallyUsed: ConcreteForecastModel;
     mape: number | null;
+    /** Set only for Auto with an incumbent. */
+    decision?: ForecastModelDecision;
 };
 
-const CONCRETE_MODELS = [
+/** One backtest point: the one-step forecast of a month from all earlier months (BR2). */
+export type ForecastOneStepPoint = { actual: number; forecast: number };
+
+/** MAPE per candidate model; a missing or null score means the model has no MAPE. */
+export type ForecastModelScores = Partial<Record<ConcreteForecastModel, number | null>>;
+
+export type ForecastAutoPickReason = Exclude<ForecastModelDecisionReasonDTO, "MANUAL">;
+
+/** The Auto pick of one RM. Every MAPE is rounded to 2 decimals (BR13). */
+export type ForecastModelDecision = {
+    previousModel: ConcreteForecastModel | null;
+    previousMape: number | null;
+    bestModel: ConcreteForecastModel | null;
+    bestMape: number | null;
+    chosenModel: ConcreteForecastModel;
+    chosenMape: number | null;
+    reason: ForecastAutoPickReason;
+};
+
+export type ForecastEngineIncumbent = {
+    /** The previous model of the RM (BR3), or null without one. */
+    previousModel: ConcreteForecastModel | null;
+    /** Percentage points of MAPE (BR6); 0 turns the margin rule off (BR8). */
+    margin: number;
+    /** MAPE guard of the previous model (BR5); null turns the guard off. */
+    threshold: number | null;
+};
+
+/** Candidate order of Auto; a MAPE tie keeps the earlier candidate. */
+export const CONCRETE_MODELS = [
     "SIMPLE_MOVING_AVERAGE",
     "MA3",
     "WEIGHTED_MOVING_AVERAGE",
@@ -271,29 +310,61 @@ const runConcreteModel = (
     }
 };
 
+/** Point k forecasts month k from months 1 to k−1; the first month has no point (BR2). */
+const oneStepPoints = (model: ConcreteForecastModel, history: number[]): ForecastOneStepPoint[] => {
+    const points: ForecastOneStepPoint[] = [];
+    for (let index = 1; index < history.length; index++) {
+        const actual = history[index]!;
+        const forecast = runConcreteModel(model, history.slice(0, index), 1).forecasted[0] ?? 0;
+        if (!Number.isFinite(Math.abs(actual - forecast))) continue;
+        points.push({ actual, forecast });
+    }
+    return points;
+};
+
+const lastPoints = (points: readonly ForecastOneStepPoint[], windowPoints: number): readonly ForecastOneStepPoint[] =>
+    points.slice(Math.max(0, points.length - windowPoints));
+
+/** Mean APE in percent; a point with actual 0 has no APE. */
+const meanApe = (points: readonly ForecastOneStepPoint[]): number | null => {
+    const percentageErrors = points
+        .filter((point) => point.actual !== 0)
+        .map((point) => (Math.abs(point.actual - point.forecast) / Math.abs(point.actual)) * 100);
+    return percentageErrors.length === 0
+        ? null
+        : percentageErrors.reduce((sum, error) => sum + error, 0) / percentageErrors.length;
+};
+
+/** Whole hundredths; toPrecision(12) drops float noise such as 1000.4999999999995 first. */
+const toHundredths = (value: number): number => Math.round(Number((value * 100).toPrecision(12)));
+
+/** Rounds a non-negative MAPE to 2 decimals, half away from zero (BR13). */
+const roundMape = (value: number): number => toHundredths(value) / 100;
+
+/**
+ * MAPE of the last `windowPoints` one-step points, rounded to 2 decimals (BR2, BR13).
+ * A point with actual 0 stays in the window without an APE. Null when no kept point has an APE.
+ */
+export function windowMape(points: readonly ForecastOneStepPoint[], windowPoints: number): number | null {
+    const mape = meanApe(lastPoints(points, windowPoints));
+    return mape === null ? null : roundMape(mape);
+}
+
+/** Without `windowPoints`, every point counts and MAPE is not rounded (the current behavior). */
 const rollingMetrics = (
     model: ConcreteForecastModel,
     history: number[],
+    windowPoints?: number,
 ): { mae: number; mape: number | null; errors: number[] } => {
     if (history.length < 2) return { mae: 0, mape: null, errors: [] };
 
-    const errors: number[] = [];
-    const percentageErrors: number[] = [];
-    for (let index = 1; index < history.length; index++) {
-        const actual = history[index]!;
-        const predicted = runConcreteModel(model, history.slice(0, index), 1).forecasted[0] ?? 0;
-        const absoluteError = Math.abs(actual - predicted);
-        if (!Number.isFinite(absoluteError)) continue;
-        errors.push(absoluteError);
-        if (actual !== 0) percentageErrors.push((absoluteError / Math.abs(actual)) * 100);
-    }
-
+    const allPoints = oneStepPoints(model, history);
+    const points = windowPoints === undefined ? allPoints : lastPoints(allPoints, windowPoints);
+    const errors = points.map((point) => Math.abs(point.actual - point.forecast));
     const mae = errors.length === 0
         ? 0
         : errors.reduce((sum, error) => sum + error, 0) / errors.length;
-    const mape = percentageErrors.length === 0
-        ? null
-        : percentageErrors.reduce((sum, error) => sum + error, 0) / percentageErrors.length;
+    const mape = windowPoints === undefined ? meanApe(points) : windowMape(allPoints, windowPoints);
     return { mae, mape, errors };
 };
 
@@ -302,19 +373,20 @@ const executeConcreteModel = (
     history: number[],
     horizon: number,
     metricMode: ForecastMetricMode,
+    windowPoints?: number,
 ): ForecastEngineResult => {
     const projection = runConcreteModel(model, history, horizon);
+    const metrics = rollingMetrics(model, history, windowPoints);
     if (metricMode === "LEGACY") {
         return {
             forecasted: projection.forecasted,
             modelActuallyUsed: model,
             mae: projection.mae,
-            mape: rollingMetrics(model, history).mape,
+            mape: metrics.mape,
             errors: projection.errors,
         };
     }
 
-    const metrics = rollingMetrics(model, history);
     return {
         forecasted: projection.forecasted,
         modelActuallyUsed: model,
@@ -324,13 +396,71 @@ const executeConcreteModel = (
     };
 };
 
-const heuristicModel = (history: number[]): ConcreteForecastModel => {
+const heuristicModel = (history: readonly number[]): ConcreteForecastModel => {
     const nonZeroCount = history.filter((value) => value > 0).length;
     if (nonZeroCount >= 12) return "ETS";
     if (nonZeroCount >= 6) return "THETA";
     if (nonZeroCount >= 3) return "WEIGHTED_MOVING_AVERAGE";
     return "LINEAR_REGRESSION";
 };
+
+export type PickAutoModelInput = ForecastEngineIncumbent & {
+    scores: ForecastModelScores;
+    /** Engine history; only the fallback without any MAPE reads it (BR12). */
+    history: readonly number[];
+};
+
+/**
+ * Auto pick of the RM mode (`flow.md` → Auto pick). Compares MAPE values rounded to
+ * 2 decimals, in whole hundredths (BR13); the lowest MAPE keeps candidate order on ties.
+ */
+export function pickAutoModel({
+    scores,
+    previousModel,
+    margin,
+    threshold,
+    history,
+}: PickAutoModelInput): ForecastModelDecision {
+    const rounded = CONCRETE_MODELS.flatMap((model) => {
+        const mape = scores[model];
+        return mape === null || mape === undefined || !Number.isFinite(mape)
+            ? []
+            : [{ model, mape: roundMape(mape) }];
+    });
+    const previous = previousModel === null ? undefined : rounded.find((score) => score.model === previousModel);
+    const best = rounded.reduce<(typeof rounded)[number] | undefined>(
+        (lowest, score) => (lowest === undefined || score.mape < lowest.mape ? score : lowest),
+        undefined,
+    );
+
+    if (best === undefined) {
+        return {
+            previousModel,
+            previousMape: null,
+            bestModel: null,
+            bestMape: null,
+            chosenModel: heuristicModel(history),
+            chosenMape: null,
+            reason: "NO_MAPE",
+        };
+    }
+
+    const decide = (chosen: (typeof rounded)[number], reason: ForecastAutoPickReason): ForecastModelDecision => ({
+        previousModel,
+        previousMape: previous?.mape ?? null,
+        bestModel: best.model,
+        bestMape: best.mape,
+        chosenModel: chosen.model,
+        chosenMape: chosen.mape,
+        reason,
+    });
+
+    if (toHundredths(margin) === 0) return decide(best, "MARGIN_OFF");
+    if (previous === undefined) return decide(best, "NEW");
+    if (threshold !== null && toHundredths(previous.mape) > toHundredths(threshold)) return decide(best, "THRESHOLD");
+    if (toHundredths(previous.mape) - toHundredths(best.mape) > toHundredths(margin)) return decide(best, "MARGIN");
+    return decide(previous, "KEPT");
+}
 
 const finiteScore = (
     result: ForecastEngineResult,
@@ -347,16 +477,34 @@ export function runForecastEngine(
     options: ForecastEngineOptions = { selectionMetric: "MAE", mapeThreshold: null },
 ): ForecastEngineResult {
     const metricMode = options.metricMode ?? "LEGACY";
-    if (model !== "AUTO") return executeConcreteModel(model, history, horizon, metricMode);
-    if (metricMode === "LEGACY") return executeConcreteModel(heuristicModel(history), history, horizon, metricMode);
+    const windowPoints = options.scoringWindow;
+    if (model !== "AUTO") return executeConcreteModel(model, history, horizon, metricMode, windowPoints);
+
+    if (options.incumbent !== undefined) {
+        const candidates = CONCRETE_MODELS.map((candidate) =>
+            executeConcreteModel(candidate, history, horizon, metricMode, windowPoints),
+        );
+        const scores: ForecastModelScores = {};
+        for (const candidate of candidates) scores[candidate.modelActuallyUsed] = candidate.mape;
+        const decision = pickAutoModel({ ...options.incumbent, scores, history });
+        const chosen = candidates.find((candidate) => candidate.modelActuallyUsed === decision.chosenModel)
+            ?? executeConcreteModel(decision.chosenModel, history, horizon, metricMode, windowPoints);
+        return { ...chosen, decision };
+    }
+
+    if (metricMode === "LEGACY") {
+        return executeConcreteModel(heuristicModel(history), history, horizon, metricMode, windowPoints);
+    }
 
     const candidates = CONCRETE_MODELS.map((candidate) =>
-        executeConcreteModel(candidate, history, horizon, metricMode),
+        executeConcreteModel(candidate, history, horizon, metricMode, windowPoints),
     );
     const scored = candidates.filter(
         (candidate) => finiteScore(candidate, options.selectionMetric) !== null,
     );
-    if (scored.length === 0) return executeConcreteModel(heuristicModel(history), history, horizon, metricMode);
+    if (scored.length === 0) {
+        return executeConcreteModel(heuristicModel(history), history, horizon, metricMode, windowPoints);
+    }
 
     const threshold = options.mapeThreshold;
     const eligible = options.selectionMetric === "MAPE" && threshold !== null

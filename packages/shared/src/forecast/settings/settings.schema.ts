@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ForecastMethodEnumSchema, ForecastAutoMetricEnumSchema } from "../../enums.js";
 import { zDate } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import { SAFETY_STOCK_SERVICE_LEVELS } from "../../outlet/safety-stock/safety-stock.schema.js";
 
 /** Service level (%) for Outlet Safety Stock inside Forecast; maps to Z via SAFETY_STOCK_Z_BY_LEVEL. */
@@ -14,6 +15,11 @@ export const WarehouseSafetyStockPercentageSchema = z.number()
   .refine((value) => (WAREHOUSE_SAFETY_STOCK_PERCENTAGES as readonly number[]).includes(value), "Persentase Safety Stock Gudang tidak tersedia");
 export type WarehouseSafetyStockPercentageDTO = z.infer<typeof WarehouseSafetyStockPercentageSchema>;
 
+/** Auto switch margin (percentage points) that the migration stores and the form shows by default (BR8). */
+export const FORECAST_AUTO_SWITCH_MARGIN_DEFAULT = 2;
+// Auto switch margin, 0 = off (BR6, BR8). Mirrors forecast_settings_auto_switch_margin_check; 2 decimals (AB2).
+const autoSwitchMargin = z.number().min(0).max(100).refine(hasMaxDecimals(2), "Margin maksimal 2 angka desimal");
+
 export const RequestForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
   use_lead_time: z.boolean(),
@@ -24,6 +30,8 @@ export const RequestForecastSettingSchema = z.object({
   warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema.default(0),
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
   auto_mape_threshold: z.number().min(0).max(999.99).nullable().default(null),
+  // No default: an absent margin keeps the stored value (BR8, AC25).
+  auto_switch_margin: autoSwitchMargin.optional(),
 }).superRefine((data, ctx) => {
   if (data.fg_forecast_active && data.auto_mape_threshold !== null) {
     ctx.addIssue({
@@ -62,6 +70,8 @@ export const ResponseForecastSettingSchema = z.object({
   fg_horizon_months: fgHorizonMonths,
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
+  // Additive, optional in the contract lock (L212); the server always fills it.
+  auto_switch_margin: z.number().min(0).max(100).optional(),
   updated_by: z.string().nullable(),
   updated_at: zDate,
 });
