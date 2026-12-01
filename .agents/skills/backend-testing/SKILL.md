@@ -105,7 +105,8 @@ bun run check:arch                                               # architecture 
 bun run --cwd ../../packages/shared test                         # contract tests
 ```
 
-Before a full parallel API suite, confirm that the test Redis answers on 6380 and a Redis on 6379 (L378).
+Before a full parallel API suite, confirm that the test Redis answers on 6380 and a Redis on 6379.
+Match the 6380 server to the managed test Redis: a `PONG` alone does not show which Redis answered (L378).
 Run the affected files while you work, with the package timeout:
 `bun test --serial --timeout 60000 <files>` (L029). Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).

@@ -145,7 +145,7 @@ After a yes:
    (`SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
    in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them). On a restored production dump,
    start the API with dummy S3 values; `/me` presigns avatars (L058).
-   In a QA env, generate a throwaway `OIDC_SIGNING_KEYS` set (`{"keys":[<ES256 JWK with kid>]}`).
+   In a QA dev env, generate a throwaway `OIDC_SIGNING_KEYS` set (`{"keys":[<ES256 JWK with kid>]}`).
    Wrap its JSON in single quotes; never copy a real key (L376).
    Without Python Playwright, load a Node Playwright matched to the cached Chromium build from a folder outside the repo (L377).
 4. Give this worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another worktree (L205).
