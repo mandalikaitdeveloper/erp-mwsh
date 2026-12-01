@@ -26,7 +26,7 @@ export const createStockHandlers = (itemType: ItemType) => ({
         if (data.replayed) return sendSuccess(c, data, 200);
         // S26, L139: the reason is user text; the log line keeps none of its control characters.
         await logActivity(c, "CREATE",
-            `Stok item ${itemType} ${item_sku} @${data.movement.location_slug} bulan ${data.movement.period_month}: ${body.mode} ${body.qty} (${withoutControlChars(body.reason)})`);
+            `Stok item ${itemType} ${item_sku} @${data.movement.location_slug}: ${body.mode} ${body.qty} (${withoutControlChars(body.reason)})`);
         return sendSuccess(c, data, 201);
     },
     list: async (c: Context) => {

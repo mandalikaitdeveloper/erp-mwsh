@@ -1,15 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type ItemType } from "@prisma/client";
-import { periodMonthDiff } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
-import { AppError, BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { postItemStockEntries, lockItemStockItems, lockItemStockWarehouse } from "../../../../../lib/item-stock-ledger.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { chunk } from "../../../../../lib/utils/chunk.js";
 import { assertReportSize, REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS } from "../../../../../lib/table-report.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { ReportCellDTO, ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import { formatPeriodMonth, resolvePeriodMonth } from "../../stock/stock.utils.js";
 import type {
     QueryItemStockDTO,
     QueryItemStockSummaryDTO,
@@ -19,46 +17,32 @@ import type {
     ResponseItemStockLocationsDTO,
     ResponseItemStockSummaryDTO,
 } from "./stock.schema.js";
-import { ITEM_STOCK_SUMMARY_MAX_MONTHS, ITEM_STOCK_SUMMARY_REPORT_FIELDS } from "./stock.schema.js";
 import {
     REPORT_ID_BATCH,
     daftarColumns,
     locationColumnKey,
     locationsOf,
-    monthKeysOf,
-    periodColumnKey,
     reportTable,
-    summaryColumns,
 } from "./stock-report.shared.js";
 import {
     adjustRequestHash,
     adjustScope,
-    assertAdjustPeriod,
     findAdjustReplay,
     type AdjustBody,
     type AdjustOutcome,
 } from "./stock-write.shared.js";
 import {
     countItemStock,
-    countItemStockSummary,
-    readItemStockLastBalances,
-    readItemStockMonths,
     readItemStockPage,
     readItemStockPageBalances,
-    readItemStockSummaryPage,
     type ItemStockBalanceFilter,
-    type ItemStockMonthRow,
     type ItemStockPageBalanceRow,
     type ItemStockReadClient,
 } from "./stock-read.shared.js";
 
-// Item stock reads (docs/modules/warehouse/item-stock/api.md, BR7, BR10, BR20, BR35, BR40). They read only the item
-// stock tables and the Warehouse table (BR21). Every money-like value is a Prisma.Decimal until the response (D07).
-
-const toNumber = (text: string): number => new Prisma.Decimal(text).toNumber();
-
-// The Daftar and Ringkasan views use the Asia/Jakarta month when the request has no month (api.md → Request rules).
-const monthOf = (value: string | undefined): Date => resolvePeriodMonth(value);
+// Item stock reads (docs/modules/warehouse/item-stock-live/api.md, README BR5, BR13; parent BR10, BR35, BR40). They
+// read only the item stock tables and the Warehouse table (BR21). Daftar and its report show the live balance with
+// no month. Every money-like value is a Prisma.Decimal until the response (D07).
 
 const filterOf = (query: QueryItemStockDTO): ItemStockBalanceFilter => ({
     locationSlug: query.location_slug,
@@ -101,114 +85,45 @@ const bodyOf = (totals: BalanceTotals) => ({
     total_qty: totalOf(totals).toNumber(),
 });
 
-// The client parameter defaults to the module client (A05 parameter injection). Tests pass a counting client (D09).
+/**
+ * Daftar: the page of live items of one type with the live balance of each Warehouse (item-stock-live BR5).
+ * The statement count is fixed: the page, the count, and one read of the page balances (D09).
+ * The client parameter defaults to the module client (A05 parameter injection). Tests pass a counting client.
+ */
 export async function list(itemType: ItemType, query: QueryItemStockDTO, db: ItemStockReadClient = prisma): Promise<ResponseItemStockDTO> {
-    const period = monthOf(query.period_month);
     const filter = filterOf(query);
-    const scope = { itemType, period, search: query.search, filter };
+    const scope = { itemType, search: query.search, filter };
     const { skip } = GetPagination(query.page, query.take);
 
     const [pageRows, total] = await Promise.all([
         readItemStockPage(db, { ...scope, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
         countItemStock(db, scope),
     ]);
-    const itemIds = pageRows.map((row) => row.item_id);
-    const [balanceRows, lastRows] = await Promise.all([
-        readItemStockPageBalances(db, period, itemIds, filter),
-        readItemStockLastBalances(db, period, itemIds),
-    ]);
+    const balanceRows = await readItemStockPageBalances(db, pageRows.map((row) => row.item_id), filter);
 
     const balancesByItem = groupByItem(balanceRows);
-    const lastByItem = new Map(lastRows.map((row) => [row.item_id, row]));
     const items = pageRows.map((item) => {
         const rows = balancesByItem.get(item.item_id) ?? [];
-        const last = lastByItem.get(item.item_id);
-        const lastBalance = last && !last.has_period_row && last.prev_period && last.prev_total_txt !== null
-            ? { period_month: formatPeriodMonth(last.prev_period), total_qty: toNumber(last.prev_total_txt) }
-            : null;
         return {
             item_id: item.item_id,
             sku: item.sku,
             name: item.name,
             balances: rows.map((row) => ({ location_slug: row.location_slug, ...bodyOf(totalsOf(row)) })),
             ...bodyOf(sumBalances(rows)),
-            last_balance: lastBalance,
         };
     });
 
     // The Warehouses that have stock on the page, in name order (api.md → Response shapes).
-    const locations = locationsOf(balanceRows);
-
-    return {
-        items,
-        locations,
-        period_month: formatPeriodMonth(period),
-        total,
-        page: query.page,
-        take: query.take,
-    };
+    return { items, locations: locationsOf(balanceRows), total, page: query.page, take: query.take };
 }
 
-/**
- * Ringkasan: the page of live items of one type, with one cell per month of the range (BR7, BR10).
- * A missing month takes the other month of the range, or the current month when neither is given.
- * @throws ValidationError when the range ends before it starts, or spans more than ITEM_STOCK_SUMMARY_MAX_MONTHS months.
- */
-export async function summary(itemType: ItemType, query: QueryItemStockSummaryDTO, db: ItemStockReadClient = prisma): Promise<ResponseItemStockSummaryDTO> {
-    // A missing month takes the other month of the range, or the current month when neither is given.
-    const from = monthOf(query.period_month ?? query.period_month_to);
-    const to = monthOf(query.period_month_to ?? query.period_month);
-    const months = periodMonthDiff(formatPeriodMonth(from), formatPeriodMonth(to)) + 1;
-    if (months < 1) {
-        throw new ValidationError("Bulan akhir tidak boleh sebelum bulan awal", [{ path: ["period_month_to"], message: "Bulan akhir tidak boleh sebelum bulan awal" }]);
-    }
-    if (months > ITEM_STOCK_SUMMARY_MAX_MONTHS) {
-        const message = `Rentang bulan maksimal ${ITEM_STOCK_SUMMARY_MAX_MONTHS} bulan`;
-        throw new ValidationError(message, [{ path: ["period_month_to"], message }]);
-    }
-    const { skip } = GetPagination(query.page, query.take);
-    const search = query.search;
+// T9 writes the Ringkasan movement report (item-stock-live BR7, BR15). The month rows that the old Ringkasan read no
+// longer exist (BR1), and the contract constant of its report fields is gone, so the screen and its reports answer 501
+// until T9 lands on this branch. The page and count readers in stock-read.shared.ts stay for T9.
+const summaryPending = (): AppError => new AppError("Ringkasan stok belum tersedia", 501, "STOCK_SUMMARY_PENDING");
 
-    const [pageRows, total] = await Promise.all([
-        readItemStockSummaryPage(db, { itemType, search, sortBy: query.sortBy, sortOrder: query.sortOrder, skip, take: query.take }),
-        countItemStockSummary(db, itemType, search),
-    ]);
-    const monthRows = await readItemStockMonths(db, from, to, pageRows.map((row) => row.item_id));
-
-    const monthKeys = monthKeysOf(from, months);
-    const monthsByItem = new Map<string, Map<string, ItemStockMonthRow>>();
-    for (const row of monthRows) {
-        const byMonth = monthsByItem.get(row.item_id) ?? new Map<string, ItemStockMonthRow>();
-        byMonth.set(formatPeriodMonth(row.period_month), row);
-        monthsByItem.set(row.item_id, byMonth);
-    }
-
-    return {
-        items: pageRows.map((item) => {
-            const byMonth = monthsByItem.get(item.item_id);
-            return {
-                item_id: item.item_id,
-                sku: item.sku,
-                name: item.name,
-                months: monthKeys.map((period_month) => {
-                    const row = byMonth?.get(period_month);
-                    return {
-                        period_month,
-                        total_qty: row ? toNumber(row.total_txt) : 0,
-                        available_qty: row ? toNumber(row.available_txt) : 0,
-                        good_qty: row ? toNumber(row.good_txt) : 0,
-                        hold_qty: row ? toNumber(row.hold_txt) : 0,
-                        reject_qty: row ? toNumber(row.reject_txt) : 0,
-                    };
-                }),
-            };
-        }),
-        period_month: formatPeriodMonth(from),
-        period_month_to: formatPeriodMonth(to),
-        total,
-        page: query.page,
-        take: query.take,
-    };
+export async function summary(_itemType: ItemType, _query: QueryItemStockSummaryDTO, _db?: ItemStockReadClient): Promise<ResponseItemStockSummaryDTO> {
+    throw summaryPending();
 }
 
 // S22, D10: the most live STANDARD Warehouses the lookup holds. Over the bound it refuses; a cut list would hide Warehouses.
@@ -241,19 +156,11 @@ const REPORT_TX = {
     timeout: REPORT_TX_TIMEOUT_MS,
 };
 
-const SUMMARY_TEXT_FIELD = {
-    total: "total_txt",
-    available: "available_txt",
-    good: "good_txt",
-    hold: "hold_txt",
-    reject: "reject_txt",
-} as const;
-
+// BR13: the Daftar report exports the live balance. The query has no month and the table has no month value.
 export async function reportDaftar(itemType: ItemType, request: RequestItemStockReportDTO): Promise<ResponseTableReportDTO> {
     const query = request.query ?? {};
-    const period = monthOf(query.period_month);
     const filter: ItemStockBalanceFilter = { locationSlug: query.location_slug, condition: query.stock_condition };
-    const scope = { itemType, period, search: query.search, filter };
+    const scope = { itemType, search: query.search, filter };
     return prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         const total = await countItemStock(tx, scope);
@@ -266,7 +173,7 @@ export async function reportDaftar(itemType: ItemType, request: RequestItemStock
             take: total,
         });
         const balanceRows = (await Promise.all(
-            chunk(itemRows.map((row) => row.item_id), REPORT_ID_BATCH).map((ids) => readItemStockPageBalances(tx, period, ids, filter)),
+            chunk(itemRows.map((row) => row.item_id), REPORT_ID_BATCH).map((ids) => readItemStockPageBalances(tx, ids, filter)),
         )).flat();
         const balancesByItem = groupByItem(balanceRows);
         const showHold = balanceRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
@@ -281,69 +188,28 @@ export async function reportDaftar(itemType: ItemType, request: RequestItemStock
     }, REPORT_TX);
 }
 
-export async function reportRingkasan(itemType: ItemType, request: RequestItemStockSummaryReportDTO): Promise<ResponseTableReportDTO> {
-    const query = request.query ?? {};
-    // A missing month takes the other month of the range, as the Ringkasan screen does. The schema checks the range.
-    const from = monthOf(query.period_month ?? query.period_month_to);
-    const to = monthOf(query.period_month_to ?? query.period_month);
-    const keys = monthKeysOf(from, periodMonthDiff(formatPeriodMonth(from), formatPeriodMonth(to)) + 1);
-    const search = query.search;
-    return prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        const total = await countItemStockSummary(tx, itemType, search);
-        assertReportSize(total);
-        const itemRows = await readItemStockSummaryPage(tx, {
-            itemType,
-            search,
-            sortBy: query.sortBy ?? "sku",
-            sortOrder: query.sortOrder ?? "asc",
-            skip: 0,
-            take: total,
-        });
-        const monthRows = (await Promise.all(
-            chunk(itemRows.map((row) => row.item_id), REPORT_ID_BATCH).map((ids) => readItemStockMonths(tx, from, to, ids)),
-        )).flat();
-        const monthsByItem = new Map<string, Map<string, ItemStockMonthRow>>();
-        for (const row of monthRows) {
-            const byMonth = monthsByItem.get(row.item_id) ?? new Map<string, ItemStockMonthRow>();
-            byMonth.set(formatPeriodMonth(row.period_month), row);
-            monthsByItem.set(row.item_id, byMonth);
-        }
-        const showHold = monthRows.some((row) => new Prisma.Decimal(row.hold_txt).gt(0));
-        const columns = summaryColumns(request.columns, keys, { showHold });
-        const rows = itemRows.map((item) => {
-            const byMonth = monthsByItem.get(item.item_id);
-            const values: Record<string, ReportCellDTO> = { sku: item.sku, name: item.name };
-            for (const key of keys) {
-                const row = byMonth?.get(key);
-                for (const field of ITEM_STOCK_SUMMARY_REPORT_FIELDS) {
-                    values[periodColumnKey(key, field)] = row ? toNumber(row[SUMMARY_TEXT_FIELD[field]]) : 0;
-                }
-            }
-            return Object.fromEntries(columns.map((column) => [column.key, values[column.key] ?? 0]));
-        });
-        return reportTable(`Stok item ${itemType} Ringkasan`, columns, rows);
-    }, REPORT_TX);
+// T9 writes the Ringkasan report (see summary above).
+export async function reportRingkasan(_itemType: ItemType, _request: RequestItemStockSummaryReportDTO): Promise<ResponseTableReportDTO> {
+    throw summaryPending();
 }
 
 // Waits for a lock held by another posting, so the limit is the lock wait, not the default 2 s (flow.md → Lock order).
 const WRITE_TX = { maxWait: 10_000, timeout: 30_000 };
 
-// Adjust: one IN or OUT of GOOD for one item at one Warehouse (api.md → Adjust body, BR2–BR5, BR9, BR14, BR27).
+// Adjust: one IN or OUT of GOOD for one item at one Warehouse (api.md → Adjust body, BR2–BR5, BR9, BR27; live BR4, BR12).
 // The lock order is the Warehouse FOR SHARE, then the item FOR UPDATE (flow.md → Lock order). Every check after
-// the locks reads the committed rows (L354). The posting goes through the item ledger (BR4).
+// the locks reads the committed rows (L354). The posting goes through the item ledger. The movement time is the
+// posting time on the server: the body has no month and no date.
 export async function adjust(itemType: ItemType, body: AdjustBody, actor: { id: string; email: string }): Promise<AdjustOutcome> {
     const key = body.idempotency_key.toLowerCase();
     const scope = adjustScope(actor.id);
     const requestHash = adjustRequestHash(itemType, body);
-    // The replay lookup runs before the month and balance checks (api.md → Behavior rules).
+    // The replay lookup runs before the balance checks (api.md → Behavior rules).
     const replay = await findAdjustReplay(prisma, scope, key, requestHash);
     if (replay) return replay;
 
     // The sign comes from mode. A zero, negative, or non-finite qty would flip or void the posted delta.
     if (!Number.isFinite(body.qty) || body.qty <= 0) throw new BadRequestError("Jumlah stok tidak valid", "STOCK_QTY_INVALID");
-    const period = resolvePeriodMonth(body.period_month);
-    assertAdjustPeriod(period);
 
     try {
         return await prisma.$transaction(async (tx) => {
@@ -374,7 +240,6 @@ export async function adjust(itemType: ItemType, body: AdjustBody, actor: { id: 
                     warehouse_id: place.id,
                     // Adjust posts GOOD only (BR2): the body has no condition field.
                     stock_condition: "GOOD",
-                    period_month: period,
                     delta: body.mode === "IN" ? body.qty : -body.qty,
                     idempotency_key: key,
                 }],
@@ -386,13 +251,16 @@ export async function adjust(itemType: ItemType, body: AdjustBody, actor: { id: 
                 },
             );
 
+            // The ledger returns the movement id; the database set the posting time (BR4), so one read gives the response its time.
+            const { created_at } = await tx.itemStockMovement.findUniqueOrThrow({ where: { id: posting!.movement_id }, select: { created_at: true } });
+
             return {
                 data: {
                     movement: {
                         id: posting!.movement_id,
                         item_id: item.id,
                         location_slug: body.location_slug,
-                        period_month: body.period_month,
+                        created_at,
                         movement_type: body.mode,
                         qty: body.qty,
                         qty_before: posting!.qty_before.toNumber(),

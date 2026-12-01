@@ -6,11 +6,13 @@ import { redisClient } from "../../../config/redis.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { NOV, OCT, cleanupItemStock, newItem, newWarehouse, post, postStock, tokenWith } from "./stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, post, postStock, tokenWith } from "./stock.fixture.js";
 
 // POST /api/app/warehouse/item-stock/{fg,rm}/report/{csv,print} and .../summary/report/{csv,print} (BR36).
 // Covers AC49, AC50, AC51, AC52, AC53, AC55, AC61, AB10, AB13, AB14 (the limiter), and the 401 and 403 of every
 // report route. Each describe owns its prefix; cleanupItemStock removes the rows of that prefix.
+// The Daftar report exports the live balance and has no month (item-stock-live BR13, AC16). The Ringkasan report
+// describes below are the movement report of T9 (BR7, BR13): T9 rewrites their expected columns and values.
 
 const FG_READ = "warehouse:item-stock:fg:read";
 const RM_READ = "warehouse:item-stock:rm:read";
@@ -45,8 +47,8 @@ const printed = async (path: string, body: unknown, token: string): Promise<Resp
 const lines = (rows: string[]): string => BOM + rows.join(CRLF) + CRLF;
 
 describe("Daftar report: CSV and print (BR36, AC49, AC50, AC53, AB13)", () => {
-    // GOR-30: SBY GOOD 10, CBB GOOD 4 (total 14). GOR-10: CBB REJECT 2. GOR-5: SBY GOOD 1 in 2026-10, then GOOD 3 in
-    // 2026-11; the month row of 2026-11 opens at the 2026-10 balance (BR6), so its total is 4. ABC-6 matches no search below.
+    // GOR-30: SBY GOOD 10, CBB GOOD 4 (total 14). GOR-10: CBB REJECT 2. GOR-5: SBY GOOD 3, then GOOD 1 on the same
+    // live row (total 4). ABC-6 matches no search below.
     beforeAll(async () => {
         await cleanupItemStock(P);
         const sby = await newWarehouse({ slug: SBY, name: "RPT Sidoarjo", types: ["FINISH_GOODS"] });
@@ -55,22 +57,22 @@ describe("Daftar report: CSV and print (BR36, AC49, AC50, AC53, AB13)", () => {
         const gor10 = await newItem("FG", `${GOR}-10`, `${P}Gor 10`);
         const gor5 = await newItem("FG", `${GOR}-5`, `${P}Gor 5`);
         const abc6 = await newItem("FG", `${P}ABC-6`, `${P}Abc 6`);
-        await postStock(sby, [{ itemId: gor30, itemType: "FG", period: NOV, delta: 10 }]);
-        await postStock(sby, [{ itemId: gor5, itemType: "FG", period: NOV, delta: 3 }]);
-        await postStock(sby, [{ itemId: gor5, itemType: "FG", period: OCT, delta: 1 }]);
-        await postStock(cbb, [{ itemId: gor30, itemType: "FG", period: NOV, delta: 4 }]);
-        await postStock(cbb, [{ itemId: gor10, itemType: "FG", condition: "REJECT", period: NOV, delta: 2 }]);
-        await postStock(sby, [{ itemId: abc6, itemType: "FG", period: OCT, delta: 6 }]);
+        await postStock(sby, [{ itemId: gor30, itemType: "FG", delta: 10 }]);
+        await postStock(sby, [{ itemId: gor5, itemType: "FG", delta: 3 }]);
+        await postStock(sby, [{ itemId: gor5, itemType: "FG", delta: 1 }]);
+        await postStock(cbb, [{ itemId: gor30, itemType: "FG", delta: 4 }]);
+        await postStock(cbb, [{ itemId: gor10, itemType: "FG", condition: "REJECT", delta: 2 }]);
+        await postStock(sby, [{ itemId: abc6, itemType: "FG", delta: 6 }]);
     });
 
     afterAll(async () => {
         await cleanupItemStock(P);
     });
 
-    const daftar = { search: GOR, period_month: "2026-11" };
+    const daftar = { search: GOR };
     const columns = ["sku", "name", `location_${SBY}`, "good_qty", "reject_qty", "total_qty"];
 
-    test("CSV holds the 3 matching rows, the visible columns in table order, raw numbers, a BOM, and CRLF (AC49)", async () => {
+    test("AC16 and AC49: CSV holds the live balances of the 3 matching rows, the visible columns in table order, raw numbers, a BOM, and CRLF, and no month value", async () => {
         const text = await csv(DAFTAR_CSV, { query: daftar, columns }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines([
@@ -79,17 +81,31 @@ describe("Daftar report: CSV and print (BR36, AC49, AC50, AC53, AB13)", () => {
             `${GOR}-30,${P}Gor 30,10,14,0,14`,
             `${GOR}-5,${P}Gor 5,4,4,0,4`,
         ]));
+        expect(text).not.toMatch(/\b20\d{2}-\d{2}\b/);
+        expect(text.toLowerCase()).not.toContain("bulan");
     });
 
-    test("another month, a filter, or a hidden column gives a different file (AC49)", async () => {
+    test("a filter or a hidden column gives a different file (AC49)", async () => {
         const token = await tokenWith([FG_READ]);
-        const base = await csv(DAFTAR_CSV, { query: daftar, columns }, token);
+        const shown = ["sku", "name", "total_qty"];
+        const base = await csv(DAFTAR_CSV, { query: daftar, columns: shown }, token);
 
-        const october = await csv(DAFTAR_CSV, { query: { ...daftar, period_month: "2026-10" }, columns }, token);
-        const hidden = await csv(DAFTAR_CSV, { query: daftar, columns: ["sku", "name", "total_qty"] }, token);
+        const rejectOnly = await csv(DAFTAR_CSV, { query: { ...daftar, stock_condition: "REJECT" }, columns: shown }, token);
+        const moreColumns = await csv(DAFTAR_CSV, { query: daftar, columns }, token);
 
-        expect(october).not.toBe(base);
-        expect(hidden).not.toBe(base);
+        expect(rejectOnly).not.toBe(base);
+        expect(moreColumns).not.toBe(base);
+    });
+
+    test("BR13: a report query with period_month answers 422 on every Daftar report route, and writes no activity row", async () => {
+        const token = await tokenWith([FG_READ, RM_READ]);
+        const count = () => prisma.loggingActivity.count({ where: { email: STAFF_EMAIL, description: { startsWith: "Laporan stok item" } } });
+        const before = await count();
+
+        for (const path of [DAFTAR_CSV, DAFTAR_PRINT, `${BASE}/rm/report/csv`, `${BASE}/rm/report/print`]) {
+            expect((await post(path, { query: { ...daftar, period_month: "2026-11" }, columns }, token)).status).toBe(422);
+        }
+        expect(await count()).toBe(before);
     });
 
     test("the stock condition filter narrows the report rows like the screen (AC49, AC63)", async () => {
@@ -159,11 +175,11 @@ describe("Ringkasan report: CSV and print (BR36, AC55, AC61)", () => {
         const gor30 = await newItem("FG", `${GOR}-30`, `${P}Gor 30`);
         const gor10 = await newItem("FG", `${GOR}-10`, `${P}Gor 10`);
         const gor5 = await newItem("FG", `${GOR}-5`, `${P}Gor 5`);
-        await postStock(sby, [{ itemId: gor30, itemType: "FG", period: NOV, delta: 10 }]);
-        await postStock(cbb, [{ itemId: gor30, itemType: "FG", period: NOV, delta: 4 }]);
-        await postStock(cbb, [{ itemId: gor10, itemType: "FG", condition: "REJECT", period: NOV, delta: 2 }]);
-        await postStock(sby, [{ itemId: gor5, itemType: "FG", period: NOV, delta: 3 }]);
-        await postStock(sby, [{ itemId: gor5, itemType: "FG", period: OCT, delta: 1 }]);
+        await postStock(sby, [{ itemId: gor30, itemType: "FG", delta: 10 }]);
+        await postStock(cbb, [{ itemId: gor30, itemType: "FG", delta: 4 }]);
+        await postStock(cbb, [{ itemId: gor10, itemType: "FG", condition: "REJECT", delta: 2 }]);
+        await postStock(sby, [{ itemId: gor5, itemType: "FG", delta: 3 }]);
+        await postStock(sby, [{ itemId: gor5, itemType: "FG", delta: 1 }]);
     });
 
     afterAll(async () => {
@@ -220,16 +236,16 @@ describe("RM report: CSV and print with 2-decimal quantities (BR36, AC49, AC50, 
     const PRD = `${R}grm-prd`;
     const FO = `${R}FO-AAA`;
     const RM_READ_TOKEN = () => tokenWith([RM_READ]);
-    const daftar = { search: R, period_month: "2026-11" };
+    const daftar = { search: R };
     const range = { search: R, period_month: "2026-11", period_month_to: "2026-11" };
 
-    // FO-AAA at PRD: GOOD 3.75 and REJECT 0.5 in November. The Warehouse total is 4.25.
+    // FO-AAA at PRD: GOOD 3.75 and REJECT 0.5. The Warehouse total is 4.25.
     beforeAll(async () => {
         await cleanupItemStock(R);
         const prd = await newWarehouse({ slug: PRD, name: "RMR Produksi", types: ["RAW_MATERIAL"] });
         const fo = await newItem("RM", FO, `${R}Fo AAA`);
-        await postStock(prd, [{ itemId: fo, itemType: "RM", period: NOV, delta: "3.75" }]);
-        await postStock(prd, [{ itemId: fo, itemType: "RM", condition: "REJECT", period: NOV, delta: "0.5" }]);
+        await postStock(prd, [{ itemId: fo, itemType: "RM", delta: "3.75" }]);
+        await postStock(prd, [{ itemId: fo, itemType: "RM", condition: "REJECT", delta: "0.5" }]);
     });
 
     afterAll(async () => {
@@ -284,7 +300,7 @@ describe("RM report: CSV and print with 2-decimal quantities (BR36, AC49, AC50, 
 describe("the 50,000 row cap (AC51, AB14)", () => {
     const BULK = `${P}bulk`;
     const template = `${P}tpl-FG`;
-    const search = { query: { search: BULK, period_month: "2026-11" }, columns: ["sku"] };
+    const search = { query: { search: BULK }, columns: ["sku"] };
 
     // One statement inserts the rows, copying the attributes of a template item (FG needs its size).
     const seedBulk = async (count: number): Promise<void> => {
@@ -316,8 +332,14 @@ describe("the 50,000 row cap (AC51, AB14)", () => {
         const res = await post(DAFTAR_CSV, search, token);
         expect(res.status).toBe(400);
         expect(((await res.json()) as { message: string }).message).toBe("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+    });
 
-        const summary = await post(RINGKASAN_CSV, { query: { search: BULK, period_month: "2026-11" } }, token);
+    // T9 owns the Ringkasan report: until it lands, the route answers 501 STOCK_SUMMARY_PENDING and this case fails.
+    test("the Ringkasan report refuses 50,001 rows with the same 400 (AC51)", async () => {
+        await newItem("FG", `${BULK}-extra-2`, "Bulk extra 2");
+
+        const summary = await post(RINGKASAN_CSV, { query: { search: BULK } }, await tokenWith([FG_READ]));
+
         expect(summary.status).toBe(400);
     });
 });
@@ -346,7 +368,7 @@ describe("formula cells in the CSV of both tabs (AC52, AB10)", () => {
     ];
 
     test("the Daftar CSV escapes a name that starts with a formula character (AC52, AB10)", async () => {
-        const text = await csv(DAFTAR_CSV, { query: { search: ESC, period_month: "2026-11" }, columns: ["sku", "name"] }, await tokenWith([FG_READ]));
+        const text = await csv(DAFTAR_CSV, { query: { search: ESC }, columns: ["sku", "name"] }, await tokenWith([FG_READ]));
 
         expect(text).toBe(lines(expected));
     });
@@ -368,7 +390,7 @@ describe("report rate limit (AB14, S15)", () => {
         env.NODE_ENV = "production";
         try {
             const token = await tokenWith([FG_READ]);
-            const body = { query: { search: `${P}limit`, period_month: "2026-11" } };
+            const body = { query: { search: `${P}limit` } };
             for (let index = 0; index < 30; index++) {
                 expect((await post(DAFTAR_CSV, body, token)).status).toBe(200);
             }
@@ -391,7 +413,7 @@ describe("report rate limit (AB14, S15)", () => {
                 await tokenWith([FG_READ]),
                 await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "staff", email: "second-account@test.local", perms: [FG_READ], is_system: false }),
             ];
-            const body = { query: { search: `${P}ip`, period_month: "2026-11" } };
+            const body = { query: { search: `${P}ip` } };
             for (let index = 0; index < 30; index++) {
                 expect((await post(DAFTAR_CSV, body, tokens[index % 2]!)).status).toBe(200);
             }

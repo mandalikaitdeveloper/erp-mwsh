@@ -2,10 +2,11 @@ import { Prisma, type ItemType, type StockCondition } from "@prisma/client";
 import { likePattern } from "../../stock/stock.utils.js";
 import type { QueryItemStockDTO, QueryItemStockSummaryDTO } from "./stock.schema.js";
 
-// Read SQL of Daftar and Ringkasan (docs/modules/warehouse/item-stock/flow.md → Reads). The statements read the item
-// stock tables and the Warehouse table only (BR21). They show live items (BR40) and live Warehouses only. The caller
-// passes the client, so only the service imports config/prisma (arch D1). Each statement count is fixed per request
-// (D09): the service never runs one statement per row.
+// Read SQL of Daftar and Ringkasan (docs/modules/warehouse/item-stock-live/flow.md → Reads). The statements read the
+// item stock tables and the Warehouse table only (BR21). They show live items (BR40) and live Warehouses only. The
+// Daftar reads the live balance row of each key, with no month (item-stock-live BR1, BR5). The caller passes the
+// client, so only the service imports config/prisma (arch D1). Each statement count is fixed per request (D09): the
+// service never runs one statement per row.
 
 export type ItemStockReadClient = Pick<Prisma.TransactionClient, "$queryRaw">;
 
@@ -37,37 +38,36 @@ const itemWhere = (itemType: ItemType, search: string | undefined): Prisma.Sql =
     return Prisma.sql`i.type = ${itemType}::"ItemType" AND i.deleted_at IS NULL ${text}`;
 };
 
-// Balance rows of one exact month in live Warehouses, narrowed by the filter.
-const balanceWhere = (period: Date, filter: ItemStockBalanceFilter): Prisma.Sql => {
+// Live balance rows in live Warehouses, narrowed by the filter.
+const balanceWhere = (filter: ItemStockBalanceFilter): Prisma.Sql => {
     const location = filter.locationSlug ? Prisma.sql`AND w.slug = ${filter.locationSlug}` : Prisma.empty;
     const condition = filter.condition ? Prisma.sql`AND b.stock_condition = ${filter.condition}::"StockCondition"` : Prisma.empty;
-    return Prisma.sql`b.period_month = ${period}::date AND w.deleted_at IS NULL ${location} ${condition}`;
+    return Prisma.sql`w.deleted_at IS NULL ${location} ${condition}`;
 };
 
 const hasFilter = (filter: ItemStockBalanceFilter): boolean => Boolean(filter.locationSlug || filter.condition);
 
-// One row per item with its totals of the month. `positive_rows` counts the matching rows above 0.
-const monthTotals = (period: Date, filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`
-    WITH month_totals AS (
+// One row per item with its live totals. `positive_rows` counts the matching rows above 0.
+const liveTotals = (filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`
+    WITH live_totals AS (
         SELECT b.item_id,
                COALESCE(SUM(b.qty), 0) AS total_qty,
                COUNT(*) FILTER (WHERE b.qty > 0) AS positive_rows
         FROM item_stock_balances b
         JOIN warehouses w ON w.id = b.warehouse_id
-        WHERE ${balanceWhere(period, filter)}
+        WHERE ${balanceWhere(filter)}
         GROUP BY b.item_id
     )`;
 
 // Items that a Daftar view shows. With a filter, an item shows only when a matching row is above 0 (AC63).
 const listFrom = (itemType: ItemType, search: string | undefined, filter: ItemStockBalanceFilter): Prisma.Sql => Prisma.sql`
     FROM items i
-    LEFT JOIN month_totals t ON t.item_id = i.id
+    LEFT JOIN live_totals t ON t.item_id = i.id
     WHERE ${itemWhere(itemType, search)}
     ${hasFilter(filter) ? Prisma.sql`AND COALESCE(t.positive_rows, 0) > 0` : Prisma.empty}`;
 
 export type ItemStockListScope = {
     itemType: ItemType;
-    period: Date;
     search: string | undefined;
     filter: ItemStockBalanceFilter;
 };
@@ -83,7 +83,7 @@ export type ItemStockPageRow = { item_id: string; sku: string; name: string };
 
 export async function readItemStockPage(client: ItemStockReadClient, input: ItemStockPageInput): Promise<ItemStockPageRow[]> {
     return client.$queryRaw<ItemStockPageRow[]>`
-        ${monthTotals(input.period, input.filter)}
+        ${liveTotals(input.filter)}
         SELECT i.id AS item_id, i.sku, i.name
         ${listFrom(input.itemType, input.search, input.filter)}
         ORDER BY ${ITEM_STOCK_LIST_SORT[input.sortBy]} ${direction(input.sortOrder)}, i.sku ASC, i.id ASC
@@ -92,7 +92,7 @@ export async function readItemStockPage(client: ItemStockReadClient, input: Item
 
 export async function countItemStock(client: ItemStockReadClient, scope: ItemStockListScope): Promise<number> {
     const rows = await client.$queryRaw<Array<{ total: number }>>`
-        ${monthTotals(scope.period, scope.filter)}
+        ${liveTotals(scope.filter)}
         SELECT COUNT(*)::int AS total
         ${listFrom(scope.itemType, scope.search, scope.filter)}`;
     return rows[0]?.total ?? 0;
@@ -110,7 +110,6 @@ export type ItemStockPageBalanceRow = {
 // The balances of the page items, one row per item and Warehouse. An empty page reads nothing (Prisma.join needs a value).
 export async function readItemStockPageBalances(
     client: ItemStockReadClient,
-    period: Date,
     itemIds: string[],
     filter: ItemStockBalanceFilter,
 ): Promise<ItemStockPageBalanceRow[]> {
@@ -122,49 +121,9 @@ export async function readItemStockPageBalances(
                COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0)::text AS reject_txt
         FROM item_stock_balances b
         JOIN warehouses w ON w.id = b.warehouse_id
-        WHERE ${balanceWhere(period, filter)} AND b.item_id IN (${Prisma.join(itemIds)})
+        WHERE ${balanceWhere(filter)} AND b.item_id IN (${Prisma.join(itemIds)})
         GROUP BY b.item_id, w.id, w.slug, w.name
         ORDER BY w.name ASC, w.slug ASC`;
-}
-
-export type ItemStockLastBalanceRow = {
-    item_id: string;
-    has_period_row: boolean;
-    prev_period: Date | null;
-    prev_total_txt: string | null;
-};
-
-// For each page item: whether the month has a row in a live Warehouse, and the carried balance of the earlier months.
-// Each row holds the balance of its month, carried forward by the ledger. The latest row of each Warehouse and
-// condition before the month gives that carried balance. The sum of those rows is the last balance (AC8, BR7, BR48).
-export async function readItemStockLastBalances(
-    client: ItemStockReadClient,
-    period: Date,
-    itemIds: string[],
-): Promise<ItemStockLastBalanceRow[]> {
-    if (itemIds.length === 0) return [];
-    return client.$queryRaw<ItemStockLastBalanceRow[]>`
-        SELECT i.id AS item_id,
-               EXISTS (
-                   SELECT 1 FROM item_stock_balances x
-                   JOIN warehouses xw ON xw.id = x.warehouse_id AND xw.deleted_at IS NULL
-                   WHERE x.item_id = i.id AND x.period_month = ${period}::date
-               ) AS has_period_row,
-               prev.period_month AS prev_period,
-               prev.total_txt AS prev_total_txt
-        FROM items i
-        LEFT JOIN LATERAL (
-            SELECT MAX(l.period_month) AS period_month, SUM(l.qty)::text AS total_txt
-            FROM (
-                SELECT DISTINCT ON (b.warehouse_id, b.stock_condition) b.period_month, b.qty
-                FROM item_stock_balances b
-                JOIN warehouses w ON w.id = b.warehouse_id AND w.deleted_at IS NULL
-                WHERE b.item_id = i.id AND b.period_month < ${period}::date
-                ORDER BY b.warehouse_id, b.stock_condition, b.period_month DESC
-            ) l
-            HAVING SUM(l.qty) > 0
-        ) prev ON TRUE
-        WHERE i.id IN (${Prisma.join(itemIds)})`;
 }
 
 // Ringkasan: the page of live items of one type (no balance filter; the summary shows every live item).
@@ -190,38 +149,4 @@ export async function countItemStockSummary(
         FROM items i
         WHERE ${itemWhere(itemType, search)}`;
     return rows[0]?.total ?? 0;
-}
-
-export type ItemStockMonthRow = {
-    item_id: string;
-    period_month: Date;
-    total_txt: string;
-    available_txt: string;
-    good_txt: string;
-    hold_txt: string;
-    reject_txt: string;
-};
-
-// The month rows of the range for the page items. A month without a row is absent here; the service fills it with 0 (BR7).
-// Tersedia leaves out the QC Warehouse (BR10). Fisik is every condition of every live Warehouse.
-export async function readItemStockMonths(
-    client: ItemStockReadClient,
-    from: Date,
-    to: Date,
-    itemIds: string[],
-): Promise<ItemStockMonthRow[]> {
-    if (itemIds.length === 0) return [];
-    return client.$queryRaw<ItemStockMonthRow[]>`
-        SELECT b.item_id, b.period_month,
-               COALESCE(SUM(b.qty), 0)::text AS total_txt,
-               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD' AND w.stock_role <> 'QC_INCOMING'), 0)::text AS available_txt,
-               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'GOOD'), 0)::text AS good_txt,
-               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'HOLD'), 0)::text AS hold_txt,
-               COALESCE(SUM(b.qty) FILTER (WHERE b.stock_condition = 'REJECT'), 0)::text AS reject_txt
-        FROM item_stock_balances b
-        JOIN warehouses w ON w.id = b.warehouse_id
-        WHERE w.deleted_at IS NULL
-          AND b.period_month BETWEEN ${from}::date AND ${to}::date
-          AND b.item_id IN (${Prisma.join(itemIds)})
-        GROUP BY b.item_id, b.period_month`;
 }

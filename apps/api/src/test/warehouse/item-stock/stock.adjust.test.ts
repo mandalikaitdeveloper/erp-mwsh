@@ -4,10 +4,11 @@ import prisma from "../../../config/prisma.js";
 import { adjust } from "../../../modules/application/warehouse/item-stock/stock/stock.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
-import { cleanupItemStock, monthDate, monthKey, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse, postStock, trashItem } from "./stock.fixture.js";
 
-// Service tests of the adjust posting (docs/modules/warehouse/item-stock/api.md → Adjust body, BR2–BR5, BR9, BR14,
-// BR27). Real Postgres. Each assertion reads the balance and movement rows back from the tables (T07), not the response.
+// Service tests of the adjust posting (docs/modules/warehouse/item-stock/api.md → Adjust body, BR2–BR5, BR9, BR27;
+// item-stock-live README BR4, BR12). Real Postgres. Each assertion reads the balance and movement rows back from the
+// tables (T07), not the response. The adjust has no month: the movement time is the posting time on the server.
 
 const P = "isa-";
 const EMAIL = "item-stock-adjust@test.local";
@@ -22,7 +23,6 @@ const TRASH_WH = `${P}trash`;
 type AdjustInput = {
     item_id: string;
     location_slug: string;
-    period_month: string;
     mode: "IN" | "OUT";
     qty: number;
     reason: string;
@@ -50,7 +50,6 @@ async function freshItem(type: "FG" | "RM"): Promise<string> {
 const input = (itemId: string, over: Partial<AdjustInput> = {}): AdjustInput => ({
     item_id: itemId,
     location_slug: RM_WH,
-    period_month: monthKey(0),
     mode: "IN",
     qty: 5,
     reason: "Adjust",
@@ -58,10 +57,10 @@ const input = (itemId: string, over: Partial<AdjustInput> = {}): AdjustInput => 
     ...over,
 });
 
-// The balance of one item, Warehouse, and GOOD month. Null when the month has no row.
-async function balanceOf(itemId: string, slug: string, period: string = monthKey(0)): Promise<number | null> {
+// The live GOOD balance of one item at one Warehouse. Null when the key has no row.
+async function balanceOf(itemId: string, slug: string): Promise<number | null> {
     const row = await prisma.itemStockBalance.findFirst({
-        where: { item_id: itemId, period_month: monthDate(period), warehouse: { slug } },
+        where: { item_id: itemId, stock_condition: "GOOD", warehouse: { slug } },
     });
     return row ? Number(row.qty) : null;
 }
@@ -73,7 +72,7 @@ const adjustMovements = (itemId: string) =>
 describe("item stock adjust: posting (AC2, AC3, AC4)", () => {
     test("AC4: IN 5 of an RM item rises from 10 to 15 and writes one movement with the actor", async () => {
         const itemId = await freshItem("RM");
-        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 10 }]);
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", delta: 10 }]);
 
         const out = await adjust("RM", input(itemId), actor);
 
@@ -81,23 +80,24 @@ describe("item stock adjust: posting (AC2, AC3, AC4)", () => {
         expect(out.data.movement).toMatchObject({
             item_id: itemId,
             location_slug: RM_WH,
-            period_month: monthKey(0),
             movement_type: "IN",
             qty: 5,
             qty_before: 10,
             qty_after: 15,
         });
+        expect(out.data.movement).not.toHaveProperty("period_month");
         expect(await balanceOf(itemId, RM_WH)).toBe(15);
         const rows = await adjustMovements(itemId);
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ actor: EMAIL, movement_type: "IN" });
+        expect(out.data.movement.created_at.getTime()).toBe(rows[0]!.created_at.getTime());
         expect(Number(rows[0]!.qty_before)).toBe(10);
         expect(Number(rows[0]!.qty_after)).toBe(15);
     });
 
     test("AC4: OUT 4 of an RM item falls from 10 to 6 and writes one OUT movement", async () => {
         const itemId = await freshItem("RM");
-        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 10 }]);
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", delta: 10 }]);
 
         const out = await adjust("RM", input(itemId, { mode: "OUT", qty: 4 }), actor);
 
@@ -142,26 +142,23 @@ describe("item stock adjust: posting (AC2, AC3, AC4)", () => {
     });
 });
 
-describe("item stock adjust: balances and months (AC5, AC6)", () => {
-    test("AC5: OUT 6 in the earlier month is refused when the later month would fall below 0", async () => {
+describe("item stock adjust: live balance (AC6, BR3)", () => {
+    test("BR3: OUT 6 against the live GOOD 10 leaves 4 on the one live row, and a second OUT 6 is refused", async () => {
         const itemId = await freshItem("RM");
-        const earlier = monthKey(-1);
-        const later = monthKey(0);
-        // Earlier 10; the later month is 4 after its own OUT 6 (10 - 6). Both months are seeded through the ledger.
-        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(earlier), delta: 10 }]);
-        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(later), delta: -6 }]);
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", delta: 10 }]);
 
-        await expect(adjust("RM", input(itemId, { period_month: earlier, mode: "OUT", qty: 6 }), actor))
+        await adjust("RM", input(itemId, { mode: "OUT", qty: 6 }), actor);
+        await expect(adjust("RM", input(itemId, { mode: "OUT", qty: 6 }), actor))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
 
-        expect(await balanceOf(itemId, RM_WH, earlier)).toBe(10);
-        expect(await balanceOf(itemId, RM_WH, later)).toBe(4);
-        expect(await adjustMovements(itemId)).toHaveLength(0);
+        expect(await balanceOf(itemId, RM_WH)).toBe(4);
+        expect(await prisma.itemStockBalance.count({ where: { item_id: itemId } })).toBe(1);
+        expect(await adjustMovements(itemId)).toHaveLength(1);
     });
 
     test("AC6: OUT 11 against GOOD 10 is refused and the balance stays 10", async () => {
         const itemId = await freshItem("FG");
-        await postStock(await warehouseId(FG_WH), [{ itemId, itemType: "FG", period: monthDate(monthKey(0)), delta: 10 }]);
+        await postStock(await warehouseId(FG_WH), [{ itemId, itemType: "FG", delta: 10 }]);
 
         await expect(adjust("FG", input(itemId, { location_slug: FG_WH, mode: "OUT", qty: 11 }), actor))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
@@ -198,7 +195,7 @@ describe("item stock adjust: idempotency (AC10, AB2 in sequence)", () => {
 
     test("AC10: a replayed OUT answers the first movement when the balance is now 0", async () => {
         const itemId = await freshItem("RM");
-        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 4 }]);
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", delta: 4 }]);
         const request = input(itemId, { mode: "OUT", qty: 4 });
         const first = await adjust("RM", request, actor);
 
@@ -234,29 +231,30 @@ describe("item stock adjust: idempotency (AC10, AB2 in sequence)", () => {
     });
 });
 
-describe("item stock adjust: period and Warehouse (AC16, AC27)", () => {
-    test("AC16: a month 7 months back is refused with STOCK_PERIOD_INVALID", async () => {
+describe("item stock adjust: movement time and Warehouse (BR4, AC16, AC27)", () => {
+    test("BR4: the movement time is the posting time on the server, with no month on the movement", async () => {
         const itemId = await freshItem("RM");
+        const before = Date.now() - 2_000;
 
-        await expect(adjust("RM", input(itemId, { period_month: monthKey(-7) }), actor))
-            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_PERIOD_INVALID" });
+        const out = await adjust("RM", input(itemId), actor);
 
-        expect(await adjustMovements(itemId)).toHaveLength(0);
+        const after = Date.now() + 2_000;
+        const createdAt = out.data.movement.created_at.getTime();
+        expect(createdAt).toBeGreaterThanOrEqual(before);
+        expect(createdAt).toBeLessThanOrEqual(after);
+        expect(out.data.movement).not.toHaveProperty("period_month");
     });
 
-    test("AC16: a month 6 months back is allowed", async () => {
+    test("BR1: two adjusts of one key move one live row and write two movements in posting order", async () => {
         const itemId = await freshItem("RM");
 
-        const out = await adjust("RM", input(itemId, { period_month: monthKey(-6) }), actor);
+        const first = await adjust("RM", input(itemId, { qty: 3 }), actor);
+        const second = await adjust("RM", input(itemId, { qty: 4 }), actor);
 
-        expect(out.data.movement.period_month).toBe(monthKey(-6));
-    });
-
-    test("AC16: a month ahead of this month is refused with STOCK_PERIOD_INVALID", async () => {
-        const itemId = await freshItem("RM");
-
-        await expect(adjust("RM", input(itemId, { period_month: monthKey(1) }), actor))
-            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_PERIOD_INVALID" });
+        expect(await prisma.itemStockBalance.count({ where: { item_id: itemId } })).toBe(1);
+        expect(await balanceOf(itemId, RM_WH)).toBe(7);
+        expect(second.data.movement.created_at.getTime()).toBeGreaterThanOrEqual(first.data.movement.created_at.getTime());
+        expect(second.data.movement).toMatchObject({ qty_before: 3, qty_after: 7 });
     });
 
     test("AC16: an adjust at the QC Warehouse is refused with STOCK_LOCATION_INVALID", async () => {
@@ -312,7 +310,7 @@ describe("item stock adjust: tampered quantity (AB3)", () => {
 describe("item stock adjust: quantity sign", () => {
     test("a negative qty on IN is refused with STOCK_QTY_INVALID and does not post the negated delta", async () => {
         const itemId = await freshItem("RM");
-        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", period: monthDate(monthKey(0)), delta: 10 }]);
+        await postStock(await warehouseId(RM_WH), [{ itemId, itemType: "RM", delta: 10 }]);
 
         await expect(adjust("RM", input(itemId, { mode: "IN", qty: -5 }), actor))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_INVALID" });

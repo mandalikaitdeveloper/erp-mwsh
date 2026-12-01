@@ -5,13 +5,14 @@ import * as tabService from "../../../modules/application/warehouse/item-stock/t
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import {
-    NOV, OCT, cleanupItemStock, findRow, newItem, newWarehouse, postStock, restoreItem, trashItem,
+    cleanupItemStock, findRow, newItem, newWarehouse, postStock, restoreItem, trashItem,
 } from "./stock.fixture.js";
 
 // Detail Gudang tab "Stok" of item stock: the service (docs/modules/warehouse/item-stock/api.md → Tab).
-// Covers BR20 (exact month), BR24 (scope, AB4), BR27 (any item in any Warehouse, AC27), BR33 (both item types, AC36),
-// BR40 (trashed item hidden; trashed or system Warehouse answers 404), include_zero, the totals of the filtered set,
-// the page window (AC36 API part), and the statement count of D09.
+// Covers the live balance (item-stock-live BR5, AC7), BR24 (scope, AB4), BR27 (any item in any Warehouse, AC27),
+// BR33 (both item types, AC36), BR40 (trashed item hidden; trashed or system Warehouse answers 404), include_zero,
+// the totals of the filtered set, the page window (AC36 API part), and the statement count of D09.
+// The tab has no month: no query field and no response field.
 
 const P = "ist-";
 const SBY = `${P}gfg-sby`;
@@ -21,7 +22,7 @@ const BULK = `${P}gfg-bulk`;
 const ALL: WarehouseScope = { all: true };
 const ONLY_SBY: WarehouseScope = { all: false, slugs: [SBY] };
 
-const tabQuery = (params: Record<string, string> = {}) => QueryItemStockTabSchema.parse({ period_month: "2026-11", ...params });
+const tabQuery = (params: Record<string, string> = {}) => QueryItemStockTabSchema.parse(params);
 
 describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () => {
     beforeAll(async () => {
@@ -34,21 +35,19 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         const gor = await newItem("FG", `${P}GOR-30`, `${P}Gor 30`);
         const ktb = await newItem("FG", `${P}KTB-OTB`, `${P}Ktb Otb`);
         const abc = await newItem("FG", `${P}ABC-10`, `${P}Abc 10`);
-        const oct = await newItem("FG", `${P}OCT-6`, `${P}Oct 6`);
         await newItem("FG", `${P}NEW-01`, `${P}New 01`);
         const del = await newItem("FG", `${P}DEL-01`, `${P}Del 01`);
         const fo = await newItem("RM", `${P}FO-AAA`, `${P}Fo Aaa`);
 
         await postStock(sbyId, [
-            { itemId: gor, itemType: "FG", period: NOV, delta: 10 },
-            { itemId: ktb, itemType: "FG", period: NOV, delta: 12 },
-            { itemId: abc, itemType: "FG", condition: "REJECT", period: NOV, delta: 2 },
-            { itemId: oct, itemType: "FG", period: OCT, delta: 6 },
-            { itemId: del, itemType: "FG", period: NOV, delta: 3 },
-            { itemId: fo, itemType: "RM", period: NOV, delta: 5 },
+            { itemId: gor, itemType: "FG", delta: 10 },
+            { itemId: ktb, itemType: "FG", delta: 12 },
+            { itemId: abc, itemType: "FG", condition: "REJECT", delta: 2 },
+            { itemId: del, itemType: "FG", delta: 3 },
+            { itemId: fo, itemType: "RM", delta: 5 },
         ]);
         await postStock(prdId, [
-            { itemId: ktb, itemType: "FG", period: NOV, delta: 12 },
+            { itemId: ktb, itemType: "FG", delta: 12 },
         ]);
         await trashItem(del);
 
@@ -56,7 +55,7 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         const bulkLines = [];
         for (let index = 1; index <= 30; index += 1) {
             const id = await newItem("FG", `${P}BULK-${String(index).padStart(2, "0")}`, `${P}Bulk ${index}`);
-            bulkLines.push({ itemId: id, itemType: "FG" as const, period: NOV, delta: 1 });
+            bulkLines.push({ itemId: id, itemType: "FG" as const, delta: 1 });
         }
         await postStock(bulkId, bulkLines);
     });
@@ -90,12 +89,12 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
         expect(second.page).toBe(2);
     });
 
-    test("BR20: the balance of the exact month only; an October balance is not in November", async () => {
-        const october = await tabService.readTab(SBY, tabQuery({ period_month: "2026-10" }), ALL);
-        const november = await tabService.readTab(SBY, tabQuery(), ALL);
+    test("BR5: the tab has no month in its body, and an old link with period_month still shows the live balance", async () => {
+        const plain = await tabService.readTab(SBY, tabQuery(), ALL);
+        const oldLink = await tabService.readTab(SBY, tabQuery({ period_month: "2026-01" }), ALL);
 
-        expect(findRow(october.items, `${P}OCT-6`)).toMatchObject({ good_qty: 6 });
-        expect(november.items.some((row) => row.sku === `${P}OCT-6`)).toBe(false);
+        expect(plain).not.toHaveProperty("period_month");
+        expect(findRow(oldLink.items, `${P}GOR-30`)).toMatchObject({ good_qty: 10, total_qty: 10 });
     });
 
     test("BR40: a trashed item is hidden from the tab; a restore shows it again", async () => {
@@ -104,7 +103,7 @@ describe("item stock tab service (Detail Gudang, BR20, BR27, BR33, BR40)", () =>
 
         const rst = await newItem("FG", `${P}RST-01`, `${P}Rst 01`);
         const rstWarehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: SBY }, select: { id: true } });
-        await postStock(rstWarehouse.id, [{ itemId: rst, itemType: "FG", period: NOV, delta: 4 }]);
+        await postStock(rstWarehouse.id, [{ itemId: rst, itemType: "FG", delta: 4 }]);
         await trashItem(rst);
         expect((await tabService.readTab(SBY, tabQuery(), ALL)).items.some((row) => row.sku === `${P}RST-01`)).toBe(false);
 
