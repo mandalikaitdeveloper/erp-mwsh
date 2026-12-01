@@ -41,9 +41,12 @@ describe("TransferFormSchema", () => {
 
   it("accepts fractional reject RM quantities and rejects empty required slugs", () => {
     expect(TransferFormSchema.safeParse({ ...valid, entity_type: "RM", items: [{ ...valid.items[0], stock_condition: "REJECT", qty: 1.25 }] }).success).toBe(true);
+    const emptyDestination = TransferFormSchema.safeParse({ ...valid, destination_warehouse_slug: "" });
+    expect(emptyDestination.success).toBe(false);
+    if (!emptyDestination.success) expect(emptyDestination.error.issues).toContainEqual(expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Pilih gudang tujuan" }));
     const emptySlug = TransferFormSchema.safeParse({ ...valid, source_warehouse_slug: " " });
     expect(emptySlug.success).toBe(false);
-    if (!emptySlug.success) expect(emptySlug.error.issues).toContainEqual(expect.objectContaining({ path: ["source_warehouse_slug"], message: "Slug wajib diisi" }));
+    if (!emptySlug.success) expect(emptySlug.error.issues).toContainEqual(expect.objectContaining({ path: ["source_warehouse_slug"], message: "Pilih gudang asal" }));
   });
 
   it("accepts 2000-character trimmed notes and rejects notes above shared limit", () => {

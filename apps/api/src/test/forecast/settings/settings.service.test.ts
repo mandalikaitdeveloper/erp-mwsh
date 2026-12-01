@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { FORECAST_AUTO_SWITCH_MARGIN_DEFAULT } from "@erp/shared/forecast/settings/settings.schema";
 import prisma from "../../../config/prisma.js";
 import {
     confirmBootstrap,
@@ -54,6 +55,11 @@ async function cleanup(): Promise<void> {
         });
         createdSizeIds.clear();
     }
+    // The RM run tests of the same worker read the margin: restore the migration default (BR8).
+    await prisma.forecastSetting.updateMany({
+        where: { id: 1 },
+        data: { auto_switch_margin: FORECAST_AUTO_SWITCH_MARGIN_DEFAULT },
+    });
 }
 
 async function createFg(
@@ -267,6 +273,69 @@ describe("forecast settings global service", () => {
             auto_selection_metric: "MAE",
             auto_mape_threshold: null,
         });
+    });
+});
+
+describe("forecast settings auto switch margin (BR8)", () => {
+    // RM mode: the margin applies to the Auto pick when FG Forecast is inactive.
+    const rmModeBody = {
+        forecast_method: "MODEL" as const,
+        use_lead_time: false,
+        sales_history_months: 3,
+        safety_window_months: 4,
+        fg_forecast_active: false,
+    };
+    const storedMargin = async (): Promise<number> => {
+        const row = await prisma.forecastSetting.findUniqueOrThrow({
+            where: { id: 1 },
+            select: { auto_switch_margin: true },
+        });
+        return Number(row.auto_switch_margin);
+    };
+
+    test("saves the margin and returns it as a number", async () => {
+        const saved = await updateGlobalSettings({ ...rmModeBody, auto_switch_margin: 7.25 }, ACTOR);
+
+        expect(saved.auto_switch_margin).toBe(7.25);
+        expect(await storedMargin()).toBe(7.25);
+        expect((await getGlobalSettings()).auto_switch_margin).toBe(7.25);
+    });
+
+    test("AC25: keeps the stored margin when the request has no auto_switch_margin", async () => {
+        await updateGlobalSettings({ ...rmModeBody, auto_switch_margin: 7 }, ACTOR);
+
+        const saved = await updateGlobalSettings({ ...rmModeBody, use_lead_time: true }, ACTOR);
+
+        expect(saved.auto_switch_margin).toBe(7);
+        expect(await storedMargin()).toBe(7);
+        const history = await prisma.forecastConfigHistory.findFirst({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+            orderBy: { id: "desc" },
+        });
+        expect(history?.before).toMatchObject({ kind: "SETTINGS", use_lead_time: false, auto_switch_margin: 7 });
+        expect(history?.after).toMatchObject({ kind: "SETTINGS", use_lead_time: true, auto_switch_margin: 7 });
+    });
+
+    test("AC26: records a margin-only change in the history snapshot, before and after", async () => {
+        await updateGlobalSettings({ ...rmModeBody, auto_switch_margin: 2 }, ACTOR);
+        await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
+
+        await updateGlobalSettings({ ...rmModeBody, auto_switch_margin: 3 }, ACTOR);
+
+        const history = await prisma.forecastConfigHistory.findMany({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+        });
+        expect(history).toHaveLength(1);
+        expect(history[0]?.before).toMatchObject({ kind: "SETTINGS", auto_switch_margin: 2 });
+        expect(history[0]?.after).toMatchObject({ kind: "SETTINGS", auto_switch_margin: 3 });
+    });
+
+    test("leaves the internal model_decisions_since out of the PUT and GET responses", async () => {
+        const saved = await updateGlobalSettings(rmModeBody, ACTOR);
+        const read = await getGlobalSettings();
+
+        expect(saved).not.toHaveProperty("model_decisions_since");
+        expect(read).not.toHaveProperty("model_decisions_since");
     });
 });
 

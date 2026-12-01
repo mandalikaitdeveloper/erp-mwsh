@@ -74,6 +74,18 @@ describe("transfer query factories and read hooks", () => {
 });
 
 describe("useTransferTableState", () => {
+  it("defaults to my tasks and maps explicit all to an unfiltered API query", () => {
+    useNavigateMock.mockReturnValue(vi.fn());
+    const { wrapper } = makeWrapper();
+    useSearchMock.mockReturnValue({ page: 1 });
+    const taskView = renderHook(() => useTransferTableState(), { wrapper });
+    expect(taskView.result.current.statusGroup).toBe("my_tasks");
+    expect(taskView.result.current.queryParams.status_group).toBe("my_tasks");
+    useSearchMock.mockReturnValue({ page: 1, status_group: "all" });
+    const allView = renderHook(() => useTransferTableState(), { wrapper });
+    expect(allView.result.current.statusGroup).toBe("all");
+    expect(allView.result.current.queryParams.status_group).toBeUndefined();
+  });
   it("keeps status_group in URL state and resets page on tab change", () => {
     const navigate = vi.fn();
     useSearchMock.mockReturnValue({ page: 3, take: 20, status_group: "draft", search: "TRF-10" });
@@ -98,7 +110,7 @@ describe("useTransferTableState", () => {
     const { result } = renderHook(() => useTransferTableState(), { wrapper });
     act(() => { result.current.setStatusGroup("all"); result.current.setEntityType("RM"); result.current.setSourceWarehouse("wh-a"); result.current.setDestinationWarehouse("wh-b"); result.current.setPage(3); result.current.setPageSize(50); result.current.reset(); });
     const updates = navigate.mock.calls.map(([arg]) => arg.search({ page: 4, take: 20, search: "old", status_group: "draft" }));
-    expect(updates[0]).toMatchObject({ status_group: undefined, page: 1 });
+    expect(updates[0]).toMatchObject({ status_group: "all", page: 1 });
     expect(updates[1]).toMatchObject({ entity_type: "RM", page: 1 });
     expect(updates[2]).toMatchObject({ source_warehouse: "wh-a", page: 1 });
     expect(updates[3]).toMatchObject({ destination_warehouse: "wh-b", page: 1 });

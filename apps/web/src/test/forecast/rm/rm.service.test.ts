@@ -212,6 +212,46 @@ describe("forecastRmService", () => {
     });
 });
 
+const modelHistoryItem = {
+    year: 2026,
+    month: 11,
+    previous_model: "THETA",
+    previous_mape: 18.5,
+    best_model: "ETS",
+    best_mape: 16,
+    chosen_model: "ETS",
+    chosen_mape: 16,
+    reason: "MARGIN",
+    margin_used: 2,
+    threshold_used: null,
+    updated_at: "2026-11-30T08:00:00.000Z",
+};
+const modelHistory = (items: unknown[]) => ({ rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun", items });
+
+describe("getModelHistory", () => {
+    beforeEach(() => apiFetchMock.mockReset());
+
+    test("GETs the model-history endpoint of one RM and parses the shared response", async () => {
+        apiFetchMock.mockResolvedValue(modelHistory([modelHistoryItem]) as never);
+        const result = await forecastRmService.getModelHistory("kain-katun");
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/kain-katun/model-history");
+        expect(result.items[0]).toMatchObject({ month: 11, chosen_model: "ETS", reason: "MARGIN", margin_used: 2, threshold_used: null });
+        expect(result.items[0]?.updated_at).toBeInstanceOf(Date);
+    });
+
+    test("encodes the slug in the path", async () => {
+        apiFetchMock.mockResolvedValue(modelHistory([]) as never);
+        await forecastRmService.getModelHistory("a/b");
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/a%2Fb/model-history");
+    });
+
+    test("rejects a response that violates the shared schema", async () => {
+        apiFetchMock.mockResolvedValue(modelHistory([{ ...modelHistoryItem, reason: "AUTO" }]) as never);
+        await expect(forecastRmService.getModelHistory("kain-katun")).rejects.toThrow();
+    });
+});
+
 describe("planning list and export filters", () => {
     test("list forwards group and visibility", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });

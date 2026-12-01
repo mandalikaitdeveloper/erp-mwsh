@@ -1,0 +1,471 @@
+{
+  "calculation": "Forecast RM model switch margin: Auto pick and window MAPE",
+  "rules_doc": "docs/modules/forecast/model-switch-margin/README.md",
+  "note": "Hand-computed expected values, copied from docs/plans/2026-11-30-forecast-model-switch-margin.md → Golden cases. MAPE is in percent. A candidate that the plan row does not list scores 20.00. Margin 2 and no threshold unless the inputs say otherwise. An Auto pick case without engineHistory passes an empty engine history; only the BR12 fallback reads it. Never copy a value from the implementation. A change needs a new change_reason and approved_on; never delete a case, retire it.",
+  "inventory": [
+    {
+      "rule": "BR2 window on the full engine: AC11 (10 months, 28.19 not 35.46), AC12 (actual 0 in the window), AC27 (4 and 14 months), manual 6-point score",
+      "test": "apps/api/src/test/forecast/forecast.engine.test.ts → runForecastEngine — RM mode scoring window"
+    },
+    {
+      "rule": "BR4–BR8, BR12 Auto pick through runForecastEngine with an incumbent (AC1–AC8)",
+      "test": "apps/api/src/test/forecast/forecast.engine.test.ts → runForecastEngine — RM mode Auto pick"
+    },
+    {
+      "rule": "BR11 Auto without the new options keeps the current pick and stores no decision (AC14)",
+      "test": "apps/api/src/test/forecast/forecast.engine.test.ts → runForecastEngine — RM mode Auto pick"
+    },
+    {
+      "rule": "BR13 comparisons in hundredths (18.30 − 16.30, threshold after rounding)",
+      "test": "apps/api/src/test/forecast/forecast.engine.test.ts → pickAutoModel"
+    }
+  ],
+  "cases": [
+    {
+      "id": "G1",
+      "ac": "AC1",
+      "rules": ["BR6"],
+      "tags": ["normal"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 2,
+        "threshold": null,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 20,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 16,
+          "THETA": 18.5
+        }
+      },
+      "intermediate": [
+        { "step": "lowest MAPE: ETS 16.00", "value": 16, "rounding": "2 decimals (BR13)" },
+        { "step": "previous THETA 18.50 − lowest 16.00 = 2.50 > margin 2", "value": 2.5, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.ETS": { "value": true },
+        "reason.MARGIN": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G2",
+      "ac": "AC2",
+      "rules": ["BR7"],
+      "tags": ["normal"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 2,
+        "threshold": null,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 20,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 16,
+          "THETA": 17.2
+        }
+      },
+      "intermediate": [
+        { "step": "lowest MAPE: ETS 16.00", "value": 16, "rounding": "2 decimals (BR13)" },
+        { "step": "previous THETA 17.20 − lowest 16.00 = 1.20 ≤ margin 2", "value": 1.2, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.THETA": { "value": true },
+        "reason.KEPT": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G3",
+      "ac": "AC3",
+      "rules": ["BR6", "BR7"],
+      "tags": ["boundary"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 2,
+        "threshold": null,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 20,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 16,
+          "THETA": 18
+        }
+      },
+      "intermediate": [
+        { "step": "lowest MAPE: ETS 16.00", "value": 16, "rounding": "2 decimals (BR13)" },
+        { "step": "previous THETA 18.00 − lowest 16.00 = 2.00, not > margin 2", "value": 2, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.THETA": { "value": true },
+        "reason.KEPT": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G4",
+      "ac": "AC4",
+      "rules": ["BR5"],
+      "tags": ["boundary"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 2,
+        "threshold": 15,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 20,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 15,
+          "THETA": 15.8
+        }
+      },
+      "intermediate": [
+        { "step": "previous THETA 15.80 > threshold 15: margin not checked", "value": 15.8, "rounding": "2 decimals (BR13)" },
+        { "step": "lowest MAPE: ETS 15.00", "value": 15, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.ETS": { "value": true },
+        "reason.THRESHOLD": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G5",
+      "ac": "AC5",
+      "rules": ["BR5", "BR7"],
+      "tags": ["boundary"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 2,
+        "threshold": 15,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 20,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 14,
+          "THETA": 15
+        }
+      },
+      "intermediate": [
+        { "step": "previous THETA 15.00 is not > threshold 15", "value": 15, "rounding": "2 decimals (BR13)" },
+        { "step": "previous THETA 15.00 − lowest ETS 14.00 = 1.00 ≤ margin 2", "value": 1, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.THETA": { "value": true },
+        "reason.KEPT": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G6",
+      "ac": "AC6",
+      "rules": ["BR4"],
+      "tags": ["normal"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": null,
+        "margin": 2,
+        "threshold": null,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 20,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 16,
+          "THETA": 20
+        }
+      },
+      "intermediate": [
+        { "step": "no previous model; lowest MAPE: ETS 16.00", "value": 16, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.ETS": { "value": true },
+        "reason.NEW": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G7",
+      "ac": "AC7",
+      "rules": ["BR12"],
+      "tags": ["missing_data"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": null,
+        "margin": 2,
+        "threshold": null,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": null,
+          "MA3": null,
+          "WEIGHTED_MOVING_AVERAGE": null,
+          "EXPONENTIAL_SMOOTHING": null,
+          "HOLT_WINTERS": null,
+          "LINEAR_REGRESSION": null,
+          "ETS": null,
+          "THETA": null
+        },
+        "engineHistory": [0, 0]
+      },
+      "intermediate": [
+        { "step": "no candidate has a MAPE", "value": 0, "rounding": "none" },
+        { "step": "current fallback: months with usage in [0, 0] = 0 → LINEAR_REGRESSION (0–2 months)", "value": 0, "rounding": "none" }
+      ],
+      "expected": {
+        "chosen.LINEAR_REGRESSION": { "value": true },
+        "reason.NO_MAPE": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G8",
+      "ac": "AC8",
+      "rules": ["BR8"],
+      "tags": ["boundary"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 0,
+        "threshold": null,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 10,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 20,
+          "THETA": 10
+        }
+      },
+      "intermediate": [
+        { "step": "margin 0: the margin rule is off", "value": 0, "rounding": "2 decimals (BR13)" },
+        { "step": "lowest MAPE 10.00 tie of SMA and THETA → first in candidate order: SMA", "value": 10, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.SIMPLE_MOVING_AVERAGE": { "value": true },
+        "reason.MARGIN_OFF": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G9",
+      "ac": "AC24",
+      "rules": ["BR13", "BR7"],
+      "tags": ["rounding"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 2,
+        "threshold": null,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 20,
+          "MA3": 20,
+          "WEIGHTED_MOVING_AVERAGE": 20,
+          "EXPONENTIAL_SMOOTHING": 20,
+          "HOLT_WINTERS": 20,
+          "LINEAR_REGRESSION": 20,
+          "ETS": 16.0,
+          "THETA": 18.004
+        }
+      },
+      "intermediate": [
+        { "step": "round THETA 18.004 → 18.00", "value": 18, "rounding": "2 decimals, half away from zero (BR13)" },
+        { "step": "round ETS 16.000 → 16.00", "value": 16, "rounding": "2 decimals, half away from zero (BR13)" },
+        { "step": "18.00 − 16.00 = 2.00, not > margin 2", "value": 2, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.THETA": { "value": true },
+        "reason.KEPT": { "value": true },
+        "previousMape": { "value": 18, "precision": 6 },
+        "bestMape": { "value": 16, "precision": 6 }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G10",
+      "ac": "–",
+      "rules": ["BR5"],
+      "tags": ["large_value"],
+      "subject": "pickAutoModel",
+      "inputs": {
+        "previousModel": "THETA",
+        "margin": 2,
+        "threshold": 999.99,
+        "scores": {
+          "SIMPLE_MOVING_AVERAGE": 1200,
+          "MA3": 1200,
+          "WEIGHTED_MOVING_AVERAGE": 1200,
+          "EXPONENTIAL_SMOOTHING": 1200,
+          "HOLT_WINTERS": 1200,
+          "LINEAR_REGRESSION": 1200,
+          "ETS": 980,
+          "THETA": 1000.5
+        }
+      },
+      "intermediate": [
+        { "step": "previous THETA 1000.50 > threshold 999.99", "value": 1000.5, "rounding": "2 decimals (BR13)" },
+        { "step": "lowest MAPE: ETS 980.00", "value": 980, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "chosen.ETS": { "value": true },
+        "reason.THRESHOLD": { "value": true }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G11",
+      "ac": "AC11",
+      "rules": ["BR2"],
+      "tags": ["normal"],
+      "subject": "windowMape",
+      "inputs": {
+        "windowPoints": 6,
+        "points": [
+          { "actual": 100, "forecast": 150 },
+          { "actual": 100, "forecast": 150 },
+          { "actual": 100, "forecast": 150 },
+          { "actual": 100, "forecast": 110 },
+          { "actual": 100, "forecast": 110 },
+          { "actual": 100, "forecast": 110 },
+          { "actual": 100, "forecast": 110 },
+          { "actual": 100, "forecast": 110 },
+          { "actual": 100, "forecast": 110 }
+        ]
+      },
+      "intermediate": [
+        { "step": "keep the last 6 of 9 points: 6 × (100, 110)", "value": 6, "rounding": "none" },
+        { "step": "APE = |100 − 110| ÷ 100 × 100 = 10 each", "value": 10, "rounding": "none" },
+        { "step": "mean of 6 × 10 = 10.00 (all 9 points would give (3 × 50 + 6 × 10) ÷ 9 = 23.33)", "value": 10, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "mape": { "value": 10, "precision": 6 }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G12",
+      "ac": "AC12",
+      "rules": ["BR2"],
+      "tags": ["missing_data"],
+      "subject": "windowMape",
+      "inputs": {
+        "windowPoints": 6,
+        "points": [
+          { "actual": 100, "forecast": 110 },
+          { "actual": 0, "forecast": 50 },
+          { "actual": 100, "forecast": 120 },
+          { "actual": 100, "forecast": 130 },
+          { "actual": 100, "forecast": 140 },
+          { "actual": 100, "forecast": 150 }
+        ]
+      },
+      "intermediate": [
+        { "step": "actual 0 has no APE: 5 APE values 10, 20, 30, 40, 50", "value": 5, "rounding": "none" },
+        { "step": "mean (10 + 20 + 30 + 40 + 50) ÷ 5 = 30.00", "value": 30, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "mape": { "value": 30, "precision": 6 }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G13",
+      "ac": "AC27",
+      "rules": ["BR2"],
+      "tags": ["boundary"],
+      "subject": "windowMape",
+      "inputs": {
+        "windowPoints": 6,
+        "points": [
+          { "actual": 100, "forecast": 90 },
+          { "actual": 100, "forecast": 120 },
+          { "actual": 100, "forecast": 130 }
+        ]
+      },
+      "intermediate": [
+        { "step": "4 months of usage → 3 points, fewer than 6: keep all", "value": 3, "rounding": "none" },
+        { "step": "mean (10 + 20 + 30) ÷ 3 = 20.00", "value": 20, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "mape": { "value": 20, "precision": 6 }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    },
+    {
+      "id": "G14",
+      "ac": "–",
+      "rules": ["BR2"],
+      "tags": ["large_value"],
+      "subject": "windowMape",
+      "inputs": {
+        "windowPoints": 6,
+        "points": [
+          { "actual": 1000000000, "forecast": 1250000000 },
+          { "actual": 1000000000, "forecast": 1250000000 },
+          { "actual": 1000000000, "forecast": 1250000000 },
+          { "actual": 1000000000, "forecast": 1250000000 },
+          { "actual": 1000000000, "forecast": 1250000000 },
+          { "actual": 1000000000, "forecast": 1250000000 }
+        ]
+      },
+      "intermediate": [
+        { "step": "APE = |1,000,000,000 − 1,250,000,000| ÷ 1,000,000,000 × 100 = 25 each", "value": 25, "rounding": "none" },
+        { "step": "mean of 6 × 25 = 25.00", "value": 25, "rounding": "2 decimals (BR13)" }
+      ],
+      "expected": {
+        "mape": { "value": 25, "precision": 6 }
+      },
+      "approved_by": "kujangga",
+      "approved_on": "2026-11-30",
+      "change_reason": "First approval in the start bundle of the forecast-model-switch-margin plan"
+    }
+  ]
+}
