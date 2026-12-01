@@ -704,7 +704,7 @@ Warehouse staff need a clearer transfer flow on desktop and mobile. The change c
 
 - The list shows nine status tabs. `transfer-list.tsx` renders a filter row and one table toolbar.
 - The list shows actionable `next_steps` as text. `transfer-list-table.tsx` links the document number to detail.
-- The list defaults to all transfers when `status_group` is absent. The menu uses `my_tasks` when its badge is positive.
+- The current list defaults to all transfers when `status_group` is absent. The menu uses `my_tasks` when its badge is positive.
 - Source options respect warehouse scope and entity type. `transfer-form.tsx` does not select a single eligible source automatically.
 - Receipt input starts at zero. Each line supplies `free_qty`, the quantity available for a new receipt.
 - Practice: guided steps can end with a read-only review before submission. [SAP guided maintenance](https://experience.sap.com/files/guidelines/CRM-UI-Guidelines-Customers.pdf#page=83). ERP requires a summary for a wizard (DS-F05).
@@ -720,7 +720,7 @@ Warehouse staff need a clearer transfer flow on desktop and mobile. The change c
 | UI4 | Guide create and edit through Information, Items, and a read-only summary. | A user reviews warehouse and items before submission. |
 | UI5 | Select the source automatically only when exactly one eligible warehouse exists. Preserve explicit valid selections. | A user with two eligible warehouses selects the source. |
 | UI6 | Ask before clearing selected items when source or item type changes. | A user cancels the change. The prior selection and items remain. |
-| UI7 | Offer draft save at each step once the required draft data is complete. | A user with complete draft data saves before the summary. |
+| UI7 | Offer draft save on any step once type, source, destination, and one valid item exist. | A user with complete draft data saves before the summary. |
 | UI8 | Prefill receipt quantities with the available remaining quantity. Show calculated differences. | Ten sent and four already received leaves an initial six. |
 | UI9 | Emphasize the next action and waiting party on the detail screen. | A user sees the responsible role and warehouse for the open step. |
 
@@ -730,6 +730,7 @@ Warehouse staff need a clearer transfer flow on desktop and mobile. The change c
 - Review continues until approved. Finish with push, draft PR, and CI check. GitHub issue tracking is off.
 - Keep frontend scope and existing permissions. Review every transfer screen in order.
 - List identity: document number and source and destination. Preserve paged loading.
+- Display condition labels as Good and Reject, per user decision.
 - Available receipt quantity excludes received, returned, lost, and pending quantities.
 
 ### Coverage
@@ -746,7 +747,7 @@ The user reports that a transfer draft can be saved with a quantity above the so
 
 Codebase finding: draft `create` and `edit` resolve items without comparing their quantities to stock. The stock ledger already checks nonnegative balances during send. A saved draft can become stale because other transactions can consume stock before send. Existing idempotent replays and partial edit requests require explicit cases in the design and tests.
 
-#### Stock validation rules and examples
+#### Deferred stock validation rules and examples — not requirements
 
 | Rule | Requirement | Example |
 |---|---|---|
@@ -755,9 +756,9 @@ Codebase finding: draft `create` and `edit` resolve items without comparing thei
 | SV3 | Validate the current stock again at send without reserving stock at save. | A valid draft saved at 30 fails send when available stock falls to 20. |
 | SV4 | Preserve idempotent replay and enforce existing authorization and warehouse scope. | Replaying a successful save returns its stored result without making a second document. |
 
-User decisions: check at save and send without reservation. Backend executor: Claude Haiku, high effort, USD 10 maximum.
+Earlier discovery considered checks at save and send without reservation. The user deferred that decision with the live stock design.
 
-#### Stock validation details and abuse cases
+#### Deferred stock validation details and abuse cases — not requirements
 
 - On create and every edit, validate the complete resulting draft, including unchanged lines. A note-only edit can fail if stock has fallen.
 - On submit, prepare, request send, and approve send, keep existing rules. On send, the existing ledger checks `prepared_qty` for each item and condition atomically.

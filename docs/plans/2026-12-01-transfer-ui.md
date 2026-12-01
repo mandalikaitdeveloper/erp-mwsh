@@ -17,9 +17,9 @@ Clarify the existing warehouse transfer flow on desktop and mobile. Follow the p
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T1 | fe | FE | route | `apps/web/src/features/warehouse/transfer/use.transfer.ts`, transfer route and tests | frontend-route, frontend-testing | FD04, FQ01 | First fail then pass `transfer.routes.test.ts` and `use.transfer.test.tsx` for default tasks, explicit all mapped to API, filters and pagination | – |
-| T2 | fe | FE | ui | `apps/web/src/features/warehouse/transfer/components/transfer-list*`, list tests | frontend-design, frontend-ui, frontend-testing | DS-F01, DS-G01, FU05 | First fail then pass `components/transfer-list.test.tsx` for tabs, counts, status filter, every next-step code, empty link and responsive priorities | T1 |
+| T2 | fe | FE | ui | `apps/web/src/features/warehouse/transfer/components/transfer-list*`, `apps/web/src/features/warehouse/transfer/transfer.labels.ts`, list tests | frontend-design, frontend-ui, frontend-testing | DS-F01, DS-G01, FU05 | First fail then pass `components/transfer-list.test.tsx` for tabs, counts, status filter, every next-step code and hash target, loading before section availability, empty link and responsive priorities | T1 |
 | T3 | fe | FE | form | `apps/web/src/features/warehouse/transfer/components/transfer-form*`, form tests | frontend-design, frontend-forms, frontend-ui, frontend-testing | DS-F05, FF01, FQ01 | First fail then pass `components/transfer-form.test.tsx` for wizard, scoped source selection, controlled confirmation, draft, unsaved guard and summary | T2 |
-| T4 | fe | FE | ui | `apps/web/src/features/warehouse/transfer/transfer.labels.ts`, detail and prepare components and tests | frontend-design, frontend-ui, frontend-testing | DS-A05, DS-O01, FS01 | First fail then pass `components/transfer-detail.test.tsx` and prepare tests for conditions, next-step role, permissions and concurrent steps | T3 |
+| T4 | fe | FE | ui | detail and prepare components and tests | frontend-design, frontend-ui, frontend-testing | DS-A05, DS-O01, FS01 | First fail then pass `components/transfer-detail.test.tsx` and prepare tests for conditions, next-step role, permissions and concurrent steps | T3 |
 | T5 | fe | FE | form | `apps/web/src/features/warehouse/transfer/components/transfer-receive.tsx`, receipt tests | frontend-forms, frontend-ui, frontend-testing | FF01, FQ01, DS-A05 | First fail then pass `components/transfer-receive.test.tsx` for free quantity, pending quantities, partial receipt, zero lines, changed version and difference; compare UI elements and permissions | T4 |
 | T6 | docs | ARC | docs | `docs/modules/warehouse/transfer/` | module-documentation | UI1–UI9 | Reconcile planned rows with delivered behavior | T5 |
 | T7 | qa | QA | qa | `docs/qa/2026-12-01-transfer-ui.md` | frontend-testing | UI1–UI9 | Record black-box cases and browser evidence or unavailability | T6 |
@@ -52,12 +52,15 @@ User deferred stock validation and the live stock model. No BE implementation is
 
 ## Review and final verification
 
-Run the frontend security gate and independent code review. Run `frontend-verify` on the final commit. Run `branch-finish` before push and draft PR. Browser evidence requires separate approval.
+The current UI has nine status tabs, a noninteractive next-step label, zero-prefilled receipts, and a single-page create form. These code paths explain the reported flow gaps. Run the frontend security gate and independent code review. Run `frontend-verify` on the final commit. Run `branch-finish` before push and draft PR. Browser evidence requires separate approval.
 
 
 ## Ledger
 
 | Item | Evidence | Result |
 |---|---|---|
-| Discovery | `docs/modules/warehouse/transfer/README.md` | Ready 2026-12-01, user; stock revision approved for design |
-| Design and plan review round 1 | `docs/reviews/2026-12-01-transfer-ui-plan-r1.md` | Changes requested; revised for expanded scope |
+| Discovery | `docs/modules/warehouse/transfer/README.md` | Ready 2026-12-01, user; stock validation deferred |
+| Design and plan review round 1 | `docs/reviews/2026-12-01-transfer-ui-plan-r1.md` | Changes requested on `8e8a740c5`; revised |
+| Design and plan review round 2 | `docs/reviews/2026-12-01-transfer-ui-plan-r2.md` | Changes requested on `0bbc1caf0`; revised |
+| Design and plan review round 3 | `docs/reviews/2026-12-01-transfer-ui-plan-r3.md` | Changes requested on `ad6bad758`; stock validation deferred |
+| Design and plan review round 4 | `docs/reviews/2026-12-01-transfer-ui-plan-r4.md` | Approved on `64a25f64a`; documentation notes applied |
