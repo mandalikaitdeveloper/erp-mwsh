@@ -59,8 +59,9 @@ export function validateItemStockSearch(raw: Record<string, unknown>): ItemStock
     return { ...UNSET_ITEM_STOCK_KEYS, ...parseSearchFieldByField(ItemStockRouteSearchSchema, raw, { textKeys: TEXT_KEYS }) };
 }
 
+/** The page title of the item stock screen and the text of its menu entry and of the Kartu Stok back link (BR20). */
 export function stockTitleOf(type: ItemStockType): string {
-    return type === "fg" ? "Stok FG Item" : "Stok RM Item";
+    return type === "fg" ? "Stok Finish Goods" : "Stok Raw Material";
 }
 
 /** The object name of a saved adjust in the messages (DS-W03): "Stok FG item diadjust", "Stok FG item tersimpan." */

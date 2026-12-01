@@ -13,6 +13,12 @@ vi.mock("@/features/warehouse/item-stock/tab/use.tab", async (importOriginal) =>
     useWarehouseItemStockTab: hooks.useWarehouseItemStockTab,
 }));
 
+// The SKU link is the router Link. The section renders without a router here, so `Link` is a plain anchor with the same href.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Link: (await import("../card/link-mock")).MockLink,
+}));
+
 // The SKU link needs the read key of the item type (ui.md → Detail Gudang, tab "Stok"). A test sets the keys it grants.
 const auth = vi.hoisted(() => ({ granted: new Set<string>() }));
 vi.mock("@/features/auth/use.permissions", () => ({

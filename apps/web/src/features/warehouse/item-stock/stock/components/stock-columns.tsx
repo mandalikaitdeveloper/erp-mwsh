@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { SortableHeader } from "@/components/ui/table/sortable";
@@ -12,21 +13,22 @@ import type { ItemStockSearch } from "../stock-state";
 type Sort = Pick<ItemStockSearch, "sortBy" | "sortOrder">;
 type LocationRef = { slug: string; name: string };
 
-/**
- * The path of the Kartu Stok of one item (ui.md → Daftar, SKU link). The route comes in the Kartu Stok task, so this is
- * a plain path for now. The item id is a path segment: a SKU is not safe there. `locationSlug` chooses the Warehouse.
- */
-export function itemStockCardPath(type: ItemStockType, itemId: string, locationSlug?: string): string {
-    const path = `/warehouse/item-stock/${type}/${encodeURIComponent(itemId)}/kartu-stok`;
-    return locationSlug ? `${path}?${new URLSearchParams({ location_slug: locationSlug }).toString()}` : path;
-}
+const SKU_LINK_CLASS = "font-mono text-xs font-bold text-primary hover:underline";
 
-/** The SKU cell: the bold identifier as the link to the Kartu Stok (DS-G02, list-and-table → Row actions and navigation). */
+/**
+ * The SKU cell: the bold identifier as the typed link to the Kartu Stok route of its type (DS-G02, list-and-table → Row
+ * actions and navigation). The item id is the path param: a SKU is not safe in a path. `locationSlug` chooses the Warehouse.
+ */
 export function ItemStockSkuLink({ type, itemId, sku, locationSlug }: { type: ItemStockType; itemId: string; sku: string; locationSlug?: string }) {
-    return (
-        <a href={itemStockCardPath(type, itemId, locationSlug)} className="font-mono text-xs font-bold text-primary hover:underline">
+    const search = locationSlug ? { location_slug: locationSlug } : undefined;
+    return type === "fg" ? (
+        <Link to="/warehouse/item-stock/fg/$itemId/kartu-stok" params={{ itemId }} search={search} className={SKU_LINK_CLASS}>
             {sku}
-        </a>
+        </Link>
+    ) : (
+        <Link to="/warehouse/item-stock/rm/$itemId/kartu-stok" params={{ itemId }} search={search} className={SKU_LINK_CLASS}>
+            {sku}
+        </Link>
     );
 }
 

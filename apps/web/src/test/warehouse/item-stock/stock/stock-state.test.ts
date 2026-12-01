@@ -10,6 +10,7 @@ import {
     countStockFilters,
     rangeLimitMessageOf,
     stockFilterResetPatch,
+    stockTitleOf,
     toDaftarQuery,
     toRingkasanQuery,
     validateItemStockSearch,
@@ -229,6 +230,17 @@ describe("requirePermission on the item stock routes (FQ04)", () => {
         const store = createStore();
         store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.warehouse.itemStockFgRead] }));
         expect(() => requirePermission(store, PERMISSIONS.warehouse.itemStockFgRead)).not.toThrow();
+    });
+});
+
+describe("stockTitleOf (BR20)", () => {
+    // One source for the page title, the back link of the Kartu Stok, and the menu entry text.
+    it("names the FG screen Stok Finish Goods", () => {
+        expect(stockTitleOf("fg")).toBe("Stok Finish Goods");
+    });
+
+    it("names the RM screen Stok Raw Material", () => {
+        expect(stockTitleOf("rm")).toBe("Stok Raw Material");
     });
 });
 

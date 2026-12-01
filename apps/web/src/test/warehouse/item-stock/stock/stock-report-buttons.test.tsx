@@ -29,6 +29,12 @@ vi.mock("@/lib/utils/print-host", async () => {
     return { printTableReportInHost: vi.fn(printTableReport) };
 });
 
+// The tabs render the SKU link, which is the router Link. They render without a router here, so `Link` is a plain anchor.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Link: (await import("../card/link-mock")).MockLink,
+}));
+
 // The buttons run the real report hook. Only the service below it is faked, so the test reads the body the
 // screen sends, the popup the print writes, and the error text the toast holds (AC49–AC61).
 const api = vi.hoisted(() => ({ granted: new Set<string>() }));

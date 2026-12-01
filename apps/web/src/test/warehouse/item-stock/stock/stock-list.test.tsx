@@ -42,9 +42,11 @@ vi.mock("@/features/warehouse/item-stock/stock/stock.service", async (importOrig
 }));
 
 // The Adjust panel guards the close and the navigation with the router blocker (ui.md, DS-O05). Idle in these tests.
+// The SKU link is the router Link. The screen renders without a router here, so `Link` is a plain anchor with the same href.
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useBlocker: () => ({ status: "idle", proceed: () => undefined, reset: () => undefined }),
+    Link: (await import("../card/link-mock")).MockLink,
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({

@@ -1,0 +1,34 @@
+import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { requirePermission } from "@/features/auth/require-permission";
+import { itemStockCardQueries } from "@/features/warehouse/item-stock/card/card.queries";
+import { toCardQuery, validateItemStockCardSearch } from "@/features/warehouse/item-stock/card/card-state";
+import { KartuStokScreen } from "@/features/warehouse/item-stock/card/components/card-screen";
+import { PERMISSIONS } from "@/shared/permissions";
+
+export const Route = createFileRoute("/(application)/warehouse/item-stock/fg/$itemId/kartu-stok")({
+    // The page needs the read key of FG item stock, for every Warehouse (BR18, FS01). The API answers 403 without it.
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.itemStockFgRead),
+    // The input type has no required key, so a typed link names only the keys it sets (the SKU link sets the Warehouse).
+    validateSearch: (raw: Record<string, unknown> & SearchSchemaInput) => validateItemStockCardSearch(raw),
+    loaderDeps: ({ search }) => ({ search }),
+    loader: ({ context, params, deps }) => {
+        const user = context.store.get(currentUserAtom);
+        if (!user) return;
+        // A failed prefetch is not a route error: the page reads again and shows its own 404 and error states (ui.md → States).
+        return context.queryClient
+            .query({ ...itemStockCardQueries.card(user.id, "fg", params.itemId, toCardQuery(deps.search)), staleTime: "static" })
+            .catch(() => undefined);
+    },
+    pendingComponent: TableSkeleton,
+    component: ItemStockFgCardPage,
+});
+
+// The URL holds the list state. Each change writes the next search into this route.
+function ItemStockFgCardPage() {
+    const { itemId } = Route.useParams();
+    const search = Route.useSearch();
+    const navigate = Route.useNavigate();
+    return <KartuStokScreen type="fg" itemId={itemId} search={search} onSearchChange={(next) => void navigate({ search: next })} />;
+}
