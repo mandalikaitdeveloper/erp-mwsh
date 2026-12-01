@@ -190,3 +190,10 @@ Notes:
 | review-CODE be | r1 | codex:gpt-6-luna medium | 4d60cf941 | 5 slices | REVISE, open h/m 1 (F2-1 accepted; F1-1 rejected with a probe); slice 5 BLOCKED by truncated output, retried | [r1](../reviews/2026-12-01-uom-conversion-code-be-r1.md) |
 | launch | review-CODE be r1 slice 5 retry | codex:gpt-6-luna medium | 4d60cf941 | `worker-start` ctx_c4ce63b7c574 | 0 | chunked reads |
 | launch | be fix r1 (F2-1) | claude:sonnet (orca) | 4d60cf941 | `worker-start` ctx_fcb2aa943457 | 0 | `/tmp/uom-conversion/specs/be-fix-r1.md` |
+| review-CODE be | r1 slice 5 retry | codex:gpt-6-luna medium | 4d60cf941 | slice 5 | REVISE: F5-1 rejected with evidence (`mapDeleteError` + race test `unit.service.test.ts:258`) | [r1](../reviews/2026-12-01-uom-conversion-code-be-r1.md) |
+| task | be fix r1 (F2-1) | claude:sonnet (orca) | 4d60cf941 → c061abb86 | `bun run --cwd apps/api test src/test/master/unit-conversion/`; gate; `check:security` | 0 | suspended account 403 on `GET /` and `GET /:id`, status restored in finally; 64 pass |
+| verify | be fix r1 | claude:opus-5-5 | c061abb86 | rerun `unit-conversion.routes.test.ts` | 0 | 28 pass |
+| launch | review-CODE be r2 (delta) | codex:gpt-6-luna medium | c061abb86 | `worker-start` ctx_a76390b941d1 | 0 | `/tmp/uom-conversion/specs/code-be-r2.md` |
+| task | T17 | codex:gpt-6.1-terra (Codex TUI) | 0df4079d0 → 56de4b56f | `test:logic src/test/item` (438); `test:ui src/test/item` (381); typecheck; parity | 0 | RED service and converters → pass; 110 "No QueryClient" fixed by a shared field stub in `fixtures.ts`; 1 deleted line in 20 files, no assertion removed; empty hint, FG selection, and edit id assertions without independent RED |
+| verify | T17 | claude:opus-5-5 | 56de4b56f | rerun `test:ui src/test/item`, `test:logic src/test/item` | 0 | 381 and 438 pass; tree clean |
+| launch | fe-5 (T19) | codex:gpt-6.1-terra (Codex TUI) | 56de4b56f | `worker-start --terminal` ctx_b3dec9a965ae | 0 | `/tmp/uom-conversion/specs/fe-5.md` (security checkpoint) |
