@@ -193,7 +193,8 @@ jobs:
         working-directory: apps/api
 
       - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
-        run: bunx turbo run gate
+        # One package at a time: the self-hosted runner has 2 vCPU and 7.4 GB RAM (T5).
+        run: bunx turbo run gate --concurrency=1
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
