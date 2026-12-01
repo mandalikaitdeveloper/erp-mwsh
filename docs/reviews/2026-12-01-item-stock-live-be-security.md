@@ -3,8 +3,8 @@
 Skill: backend-security-review
 Scope: apps/api (warehouse/item-stock stock and tab, lib/item-stock-ledger.ts, migration 20261201110538_item_stock_live; diff `81744a049..bb32adb02`)
 Findings: F1 low (month 0000-01 reaches SQL and answers 500, S06, H03); F2 low (hand-thrown 500 STOCK_SUMMARY_INCONSISTENT, E04); F3 low (the as-of and card statements scan the whole key history, no statement_timeout, S22, D09); I1 to I5 info, no action required. No high or medium finding.
-Remediation: planned, not applied in this launch (T11 is a checkpoint). F1: month lower bound in the contract (ARC) and a service guard (BE). F2: plain `Error` for the invariant break. F3: `SET LOCAL statement_timeout` in the read transactions and the benchmark of flow.md → Reads. See "Remediation (planned)".
-Re-review: pending. The continuation launch re-runs `test:serial` of the item-stock folder, the API typecheck, and `bun run check:security` after the accepted fixes, and records the output here.
+Remediation: applied in the continuation launch, commit `6f1adf5bb` (F1 contract part in `14d04c945`). F1: contract lower bound `2000-01` plus route tests. F2: plain `Error`. F3: `SET LOCAL statement_timeout` in the four read transactions. I3: Daftar list in one snapshot. I1 rejected. See "Remediation".
+Re-review: item-stock `test:serial` of the track (335 pass, 0 fail, 20 files), `apps/api gate` (0 error, arch 80 pass, `tsc --noEmit` clean), `packages/shared test` (2500 pass), `check:parity` (0 error), and `apps/api build` all exit 0 on `6f1adf5bb`. `bun run check:security` runs at O7 on the commit that holds this file. See "Commands and exit codes".
 
 Reviewer: BE position (team mode), session of 2026-12-01. HEAD `bb32adb02`. Code was read only; no source file changed.
 
@@ -23,20 +23,22 @@ Section result: 0 high, 0 medium, 3 low, 5 info. Confidence labels follow `AGENT
 | I4 | Info | S12, D07, L108 | `stock.service.ts:101-106`, `stock.service.ts:272` | The response DTO converts Decimal sums with `toNumber()`. Doubles keep two decimals exact up to about 9e13. `QTY_LIMIT` is 9,999,999,999,999,999.99 and one adjust is at most 1e9, so a display above 9e13 needs about 90,000 adjusts at the maximum. The stored value stays exact. | Accept. Revisit if a flow can post larger quantities. |
 | I5 | Info | S11 | `stock-write.shared.ts:26-34` | The request hash lost the month. A retry that crosses the deploy, with a key stored under the old hash, answers 409 `IDEMPOTENCY_CONFLICT`. It never posts twice, so it fails safe. | None. Mention it in the rollout note. |
 
-## Remediation (planned)
+## Remediation
 
-Section result: nothing applied. The continuation launch applies the accepted fixes.
+Section result: F1, F2, F3, and I3 fixed in commit `6f1adf5bb`. I1 rejected. I2, I4, I5 kept with no action. Test-first: the RED run came before the code change (L107).
 
-1. F1: ARC adds the lower bound to the shared month check. BE adds the service guard and the three 422 tests (Ringkasan, Kartu Stok, Ringkasan report). The contract lock reopens for one field rule.
-2. F2: BE replaces the hand-thrown 500 with a plain `Error` and updates `stock.summary.test.ts:290-301`.
-3. F3: BE adds `SET LOCAL statement_timeout` to the four read transactions and records the benchmark. The user decides whether the closing table (ADR 0023) comes before the release.
-4. I1, I3: ARC or BE decides at the continuation launch. I2, I4, I5: no action.
+1. **F1 (fixed).** The contract refuses a month before `2000-01` at `validate()` (`ITEM_STOCK_MIN_PERIOD_MONTH`, message "Bulan tidak boleh sebelum 2000-01"), and a missing range side defaults to the current month. ARC landed it in `14d04c945`, merged into this branch before this launch. BE added no service guard: `validate()` answers first. BE added `stock.month-bound.test.ts` (5 tests): the Ringkasan for `0000-01` to `0000-02` and for `0000-01` alone, the Kartu Stok of an unknown item (422, not 404), and the Ringkasan CSV and print (422 and no activity row) answer 422, and `2000-01` itself passes. RED: these tests passed on their first run, because the contract fix was already in the branch. They guard the contract rule against a later change. **[Likely]** They fail when the bound is removed: without it Postgres answers 22008 and the Ringkasan answers 500, the Kartu Stok of an unknown item answers 404. BE did not remove the bound to prove it, because `packages/` is outside the BE write set.
+2. **F2 (fixed).** `stock.service.ts` now throws `new Error(...)` after the `logger.error` call, with the same metadata (item id and four quantities). The message holds no quantity. `AppError` stays imported for the adjust path. The test in `stock.summary.test.ts` now expects a plain `Error` (not an `AppError`, no `statusCode`) and runs the `errorHandler` on it: 500 `INTERNAL_SERVER_ERROR`, no quantity in the body. RED: `not.toBeInstanceOf(AppError)` failed, the error was still the `AppError`.
+3. **F3 (fixed).** `beginItemStockRead(tx, limit)` in `stock-read.shared.ts` runs `SET TRANSACTION READ ONLY`, then `SET LOCAL statement_timeout = '30s'` (Ringkasan and Kartu Stok) or `'40s'` (the Daftar report and the Ringkasan report, below `REPORT_TX_TIMEOUT_MS` = 45 s). Each value is a fixed literal in a tagged template. `reportDaftar` and `reportRingkasan` gained an optional `db` parameter (default `prisma`, A05) so a test can read the setting; the controller passes none. `stock.read-tx.test.ts` runs `SHOW statement_timeout` inside each transaction and expects `30s`, `30s`, `40s`, `40s`. RED: the setting was `0`. The Kartu Stok statement count in `stock.card.test.ts` moves from 5 to 6 (the new `SET LOCAL`); it still does not depend on the row count. The benchmark of flow.md → Reads is not run in this launch and stays open for the finish. The user decides whether the closing table (ADR 0023) comes before the release.
+4. **I3 (fixed).** `list()` runs the page, the count, and the balances in `READ_TX` (RepeatableRead), with 3 statements as before and no `SET` statement. The `db` parameter is an `ItemStockSnapshotClient` now; `stock.list.test.ts` counts through a transaction client. `stock.read-tx.test.ts` posts an IN after the page and the count, and the balances of the same read do not show it. RED: `list()` called `$queryRaw` on the client, which has none (TypeError).
+5. **I1 (rejected).** The locations lookup is outside this diff and bounded at 500 rows.
+6. **I2, I4, I5.** Kept as written. No action.
 
 ## Review record
 
 Routes reviewed: 19. Changed or new: `GET /{fg,rm}/:itemId/card` (new), `GET /{fg,rm}` (live balance), `GET /{fg,rm}/summary` (movement report), `POST /{fg,rm}/adjust` (no month), `POST /{fg,rm}/summary/report/{csv,print}` (movement columns), `GET /:slug/item-stock` (tab, live). Unchanged siblings read for gaps: `GET /{fg,rm}/locations`, `POST /{fg,rm}/report/{csv,print}`.
 
-Business rules without a test (step 0): none. AB1 `stock.adjust.race.test.ts`; AB2 `stock.adjust.routes.test.ts:130`; AB3 `stock.adjust.routes.test.ts:88,99`; AB4 `stock.card.test.ts:241,251` and `tab.routes.test.ts:66`; AB5 `stock.card.test.ts:290,299` and `stock.summary.test.ts:196,210`. The `0000-01` case of F1 has no test.
+Business rules without a test (step 0): none. AB1 `stock.adjust.race.test.ts`; AB2 `stock.adjust.routes.test.ts:130`; AB3 `stock.adjust.routes.test.ts:88,99`; AB4 `stock.card.test.ts:241,251` and `tab.routes.test.ts:66`; AB5 `stock.card.test.ts:290,299` and `stock.summary.test.ts:196,210`. The `0000-01` case of F1 had no test at review time; `stock.month-bound.test.ts` covers it now.
 
 ### Coverage (owasp.md)
 - Idempotency: not found. The adjust stores scope (`ITEM_STOCK_ADJUST:<actor id>`), key, and `request_hash` on the movement in the posting transaction. The unique key `(idempotency_scope, idempotency_key)` backs it (`schema.prisma:3983`). The hash has no month and holds the item type. Replay returns 200 with no second activity log. Another payload is 409. A concurrent identical request resolves to the winner (replay check under the locks, P2002 fallback). I5 is the only side effect.
@@ -89,6 +91,17 @@ Business rules without a test (step 0): none. AB1 `stock.adjust.race.test.ts`; A
 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | 0 | `tsc --noEmit` prints no error |
 | `git diff --stat 81744a049..HEAD -- apps/api/src/lib/stock-ledger.ts apps/api/src/modules/application/inventory apps/api/src/modules/application/warehouse/stock apps/api/src/test/inventory` | 0 | prints nothing: AC17 holds, the old stock is untouched |
 | Probe of F1 (script in the session scratchpad, outside the repo): `readItemStockAsOf` with `0000-01`, and the shared schemas with `0000-01` to `0000-02` | 0 | schemas accept it; Postgres raises `22008`; Prisma P2010 |
+
+Re-review after the fixes (commit `6f1adf5bb`, test database `flamboyan_live_stock_be_test`, Redis 6380 index 14):
+
+| Command | Exit | Result |
+|---|---|---|
+| RED: `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/stock.month-bound.test.ts src/test/warehouse/item-stock/stock.read-tx.test.ts src/test/warehouse/item-stock/stock.summary.test.ts` (new tests, before the code change) | 1 | 26 pass, 6 fail: F3 x3 (`0`, not `30s`), I3 x2 (`$queryRaw` is not a function), F2 x1 (still an `AppError`). F1 tests passed (contract already fixed) |
+| `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/ src/test/lib/item-stock-ledger.test.ts src/test/item/item-stock-delete-guard.test.ts src/test/item/item-stock-delete-guard.race.test.ts src/test/item/retention/item-retention.test.ts src/test/warehouse/warehouse.item-stock-guard.test.ts src/test/warehouse/warehouse.item-stock-guard.race.test.ts` | 0 | 335 pass, 0 fail, 1098 expect calls, 20 files |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | conventions 0 error, 0 warn; arch 80 pass, 0 fail; `tsc --noEmit` prints no error |
+| `bun run --cwd packages/shared test` | 0 | 2500 pass, 0 fail, 140 files |
+| `bun run check:parity` | 0 | enum-parity 0 error, enum-inline 0 error, module-parity 0 warn |
+| `bun run --cwd apps/api build` | 0 | Prisma client generated; the working tree stays clean |
 
 `bun run check:security` is not run in this launch. The orchestrator runs it at O7 on the commit that holds this file.
 
