@@ -122,20 +122,20 @@ Draft. Each row names its rule.
 | AC1 | BR1, BR2 | Given RM item `FO-AAA` with GOOD 10 at `grm-prd`, when an adjust IN 5 posts, then the one balance row of `FO-AAA`, `grm-prd`, GOOD holds 15, and one movement has qty 5, qty before 10, qty after 15 | Adjust panel `/warehouse/item-stock/rm` | service test |
 | AC2 | BR1 | Given no balance row for FG item `GOR-30` at `gfg-sby`, when an adjust IN 12 posts, then one balance row with 12 exists, and a second IN 3 updates the same row to 15 | Adjust panel `/warehouse/item-stock/fg` | service test |
 | AC3 | BR3 | Given GOOD 12 for `GOR-30` at `gfg-sby`, when an adjust OUT 20 posts, then it is refused with `STOCK_INSUFFICIENT` "Saldo GOOD di gudang ini 12. Jumlah 20 melebihi saldo itu.", and the balance stays 12 | Adjust panel | service test |
-| AC4 | BR4 | Given the adjust body with a field `period_month`, when it is sent, then the API answers 422 and nothing posts | - | route test |
-| AC5 | BR4 | Given an adjust on 2026-12-01 10:00 Asia/Jakarta, when it posts, then the movement time is that posting time | - | service test |
+| AC4 | BR4 | Given the adjust body with a field `period_month`, when it is sent, then the API answers 422 and nothing posts | N/A (API contract) | route test |
+| AC5 | BR4 | Given the database time T1 read just before an adjust and T2 read just after it, when the adjust posts, then the movement `created_at` is at or after T1 and at or before T2, and no request field changes it | N/A (API contract) | service test |
 | AC6 | BR5 | Given `FO-AAA` with GOOD 15 at `grm-prd`, when the Daftar opens, then it shows 15 with no month picker and no "Belum SO bulan ini" text | `/warehouse/item-stock/rm` Daftar | route + UI test |
 | AC7 | BR5 | Given the same item, when the tab "Stok" of Detail Gudang `grm-prd` opens, then it shows 15 with no month picker | `/warehouse/grm-prd` tab Stok | route + UI test |
 | AC8 | BR6, BR7 | Given movements of `FO-AAA` at `grm-prd` GOOD: IN 10 on 2026-10-15, OUT 4 on 2026-11-20, IN 6 on 2026-12-01, when the Ringkasan opens for 2026-11 to 2026-12 on 2026-12-01, then the row shows Saldo Awal 10, Masuk 6, Keluar 4, Saldo Akhir 12, Tersedia 12 | `/warehouse/item-stock/rm` Ringkasan | route test |
 | AC9 | BR6, BR7 | Given the movements of AC8, when the Ringkasan opens for 2026-10 to 2026-11, then the row shows Saldo Awal 0, Masuk 10, Keluar 4, Saldo Akhir 6. When an OUT 2 posts on 2026-12-02, the same range still shows Saldo Akhir 6 | `/warehouse/item-stock/rm` Ringkasan | route test |
 | AC10 | BR6, BR7 | Given a live RM item with no movement, when the Ringkasan opens for 2026-10 to 2026-11, then its row shows 0 in every column | Ringkasan | route test |
 | AC11 | BR6 | Given an IN 5 posted on 2026-11-30 23:30 Asia/Jakarta (16:30 UTC), when the Ringkasan opens for 2026-11 to 2026-11, then the 5 is in Masuk; for 2026-12 to 2026-12 it is in Saldo Awal | Ringkasan | service test |
-| AC12 | BR8 | Given staging rows for `FO-AAA`, `grm-prd`, GOOD: 2026-10 = 10 and 2026-11 = 6, and the movements IN 10 and OUT 4, when the migration runs, then one balance row with 6 remains and every movement stays | - | migration test |
-| AC13 | BR8 | Given a latest month row of 6 and movements that sum to 7, when the migration runs, then it stops with an error that names the key and changes nothing | - | migration test |
+| AC12 | BR8 | Given staging rows for `FO-AAA`, `grm-prd`, GOOD: 2026-10 = 10 and 2026-11 = 6, and the movements IN 10 and OUT 4, when the migration runs, then one balance row with 6 remains and every movement stays | N/A (migration) | migration test |
+| AC13 | BR8 | Given a latest month row of 6 and movements that sum to 7, when the migration runs, then it stops with an error that names the key and changes nothing | N/A (migration) | migration test |
 | AC14 | BR9, BR10, BR15 | Given `FO-AAA` with GOOD 8 and REJECT 3 at `grm-prd` and no other stock, when the Ringkasan of the current month opens, then Saldo Akhir shows 11 and Tersedia shows 8 | Ringkasan | route test |
 | AC15 | BR12 | Given an adjust that posted with key K, when the same body with key K is sent again, then the first result returns and the balance moves once. The same key with another qty answers 409 `IDEMPOTENCY_CONFLICT` | Adjust panel | service test |
 | AC16 | BR13 | Given the Daftar with 3 items that match "GOR", when "CSV" is pressed, then the file holds the live balances of those 3 rows and no month value | `/warehouse/item-stock/fg` Daftar | route + UI test |
-| AC17 | BR14 | Given the old FG and RM stock test suites, when they run after this change, then they pass with no change | - | existing tests |
+| AC17 | BR14 | Given the old FG and RM stock test suites, when they run after this change, then they pass with no change | N/A (old stock tests) | existing tests |
 | AC18 | BR15 | Given FG item `GOR-30` with GOOD 10 at `gfg-sby` on 2026-12-01, when one posting moves 2 from GOOD to REJECT on 2026-12-02, then the Ringkasan of 2026-12 shows Saldo Awal 10, Masuk 0, Keluar 0, Saldo Akhir 10, Tersedia 8 | Ringkasan | service test |
 | AC19 | BR16 | Given the movements of AC8, when the Kartu Stok of `FO-AAA` opens for `grm-prd`, GOOD, 2026-11-01 to 2026-12-31, then it shows Saldo awal 10, then a row of 2026-11-20 with Keluar 4 and Saldo 6, then a row of 2026-12-01 with Masuk 6 and Saldo 12 | Kartu Stok from the Daftar row | route + UI test |
 | AC20 | BR16 | Given an item with no movement at `grm-prd`, when its Kartu Stok opens, then it shows Saldo awal 0 and the empty text of the design | Kartu Stok | UI test |
@@ -143,8 +143,9 @@ Draft. Each row names its rule.
 | AC22 | BR18 | Given FG item `GOR-30` with balance rows at `gfg-sby` and `gfg-cbb` only, and a user with `warehouse:item-stock:fg:read` and a Warehouse scope of `gfg-sby` only, when the Kartu Stok opens, then the Warehouse choice lists `gfg-cbb` and `gfg-sby`, and `gfg-cbb` loads. A request for `grm-prd` answers 404. A user without `fg:read` gets 403 | Kartu Stok | route test |
 | AC23 | BR20 | Given a user with `warehouse:item-stock:fg:read`, when the sidebar group "Gudang" opens, then it shows "Stok Finish Goods", and the page `/warehouse/item-stock/fg` has the title "Stok Finish Goods". The RM screen shows "Stok Raw Material" | sidebar, `/warehouse/item-stock/{fg,rm}` | UI test |
 | AC24 | BR21 | Given a window of 1280 px and of 390 px, when the Daftar and the Ringkasan open, then the search box shows its placeholder at full input width, the "Filter" button is visible, and no control runs past the card edge | `/warehouse/item-stock/{fg,rm}` | browser check (screenshot) |
+| AC25 | BR7 | Given `FO-AAA` with GOOD 10 at `grm-prd` and the Ringkasan of the current month in progress, when an IN 5 commits between its statements, then the row shows either Saldo Awal 10, Masuk 0, Saldo Akhir 10 or Saldo Awal 10, Masuk 5, Saldo Akhir 15, never a mix | `/warehouse/item-stock/rm` Ringkasan | service test (held-lock race) |
 
-QA scope: report needed: black box AC1–AC24, white box BR1–BR21. BR11 (S7c) and BR19 (ADR) have no example in this change: the DESIGN review checks them in the ADR and the parent README.
+QA scope: report needed: black box AC1–AC25, white box BR1–BR21. BR11 (S7c) and BR19 (ADR) have no example in this change: the DESIGN review checks them in the ADR and the parent README.
 
 ## Abuse cases
 
@@ -185,7 +186,7 @@ QA scope: report needed: black box AC1–AC24, white box BR1–BR21. BR11 (S7c) 
 | C10 | Non-functional, privacy, compliance | Clear | ranges at most 12 months (AB5); PSAK 202 needs no quantity per period; ISA 501 count evidence in S7c (BR11) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings → Affected |
 | C12 | Terminology | Clear | "Kartu Stok", "Saldo Awal", "Masuk", "Keluar", "Saldo Akhir" (user, round 3); "on hand" and "reserved" reach no screen in this change (BR10) |
-| C13 | Completion signal | Clear | AC1–AC24 |
+| C13 | Completion signal | Clear | AC1–AC25 |
 
 ## Clarifications
 

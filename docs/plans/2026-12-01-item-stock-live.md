@@ -1,0 +1,128 @@
+# Plan: item stock live balance
+
+Date: 2026-12-01 · Branch: `feature/live-stock` (flow §2.0) · Tier: Full
+Modules: [item stock live balance](../modules/warehouse/item-stock-live/README.md) (delta of [item stock](../modules/warehouse/item-stock/README.md)); ADR [0023](../architecture/0023-live-stock-quantity-model.md)
+
+## Change brief
+
+Item stock keeps one balance row per item, Warehouse, condition, and month. This change keeps one live balance per
+item, Warehouse, and condition (README BR1). The ledger is the history: a past balance is the sum of the signed
+movements before that time (BR6, data.md → Data rules 3). The adjust loses its month (BR4). Daftar and the tab "Stok"
+show the live balance (BR5). Ringkasan becomes a movement report: Saldo Awal, Masuk, Keluar, Saldo Akhir, Tersedia
+(BR7, BR15). A new Kartu Stok page shows one item at one Warehouse and condition with the running balance (BR16–BR18).
+The menu entries become "Stok Finish Goods" and "Stok Raw Material" (BR20), and the filter rows get a fixed layout
+(BR21, L388). ADR 0023 fixes the stock quantity model (on hand, reserved, available) for the later modules (BR9, BR10).
+One migration collapses the month rows on staging (BR8). Non-goals: the old FG and RM stock (BR14), a reserved column,
+item opname (S7c), back-dated postings, a period lock (BR19), outlet stock, the removal of the old menus.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). One holder holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready stop passed (2026-12-01); SA hand-off note with the self-review (`6af3fddd9`) | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T19–T20 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared gate` green. Records: module docs `implemented`, parent docs merged, PRD row, Postman, the L388 rule | BE (Mikael), FE (Mikael); after T19: QA (Mikael) |
+| BE | Mikael | T7–T12 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged into `feature/live-stock` | ARC (Mikael) for records |
+| FE | Mikael | T13–T18 | `fe` tasks in the ledger, affected tests and web type check green, security self-review, browser check, track merged | ARC (Mikael) for records |
+| QA | Mikael | T21–T24 | CODE review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2 (flow §1
+principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/warehouse/item-stock-live/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`810f09c3f`, `917b43180`); `ui.md` (`6af3fddd9`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from README → Ready → SA hand-off | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA hand-off at `6af3fddd9`; issue #634 closed, #635 commented; boundary answer "Lanjutkan ke scope ARC" | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma` (models `ItemStockBalance`, `ItemStockMovement`), `apps/api/prisma/migrations/<ts>_item_stock_live/migration.sql`, `apps/api/src/test/migration/item-stock.migration.test.ts`, `packages/shared/src/warehouse/item-stock/stock/stock.schema.ts`, `stock.schema.test.ts`, `packages/shared/src/warehouse/item-stock/tab/tab.schema.ts`, `tab.schema.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D01, D11, D13, H01, H06, H07, S18 | One commit (L111), two phases (orchestrator O4, see N1, N2). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` (AC12, AC13 fail first). Then `cd packages/shared && bun test src/warehouse/item-stock` (fails first: AC4 body, summary and card shapes, range rules); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the callers that N3 lists (flow §6.2 step 4) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint has a consumer; every `ui.md` data name has a source | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded; the N3 caller list with its type errors to BE and FE; PRD row `contract-locked`, `Next: BE, FE`. ARC stops until T12 and T18 | T4, T5 |
+| T7 | be | BE | service (ledger) | `apps/api/src/lib/item-stock-ledger.ts`, `apps/api/src/test/lib/item-stock-ledger.test.ts`, `apps/api/src/test/warehouse/item-stock/stock.fixture.ts` | `backend-database`, `backend-testing` | D09, D12, D13, D14, S11, R013 | `bun run --cwd apps/api test:serial src/test/lib/item-stock-ledger.test.ts` (fails first: one live row per key, AC1, AC2, AC3, AC5 posting time, the `clock_timestamp` order of N4, the Data rules 2 sum check); `bun run --cwd apps/api typecheck` green for `src/lib/` | T6 |
+| T8 | be | BE | endpoint (Daftar, tab, adjust, Daftar report, guards) | `apps/api/src/modules/application/warehouse/item-stock/stock/{stock-read.shared,stock-write.shared,stock-report.shared,stock.service,stock.controller}.ts`, `apps/api/src/modules/application/warehouse/item-stock/tab/tab.service.ts`, tests `apps/api/src/test/warehouse/item-stock/{stock.list,stock.adjust,stock.adjust.routes,stock.adjust.race,stock.report,stock.routes,tab,tab.routes,isolation}.test.ts`, `apps/api/src/test/item/item-stock-delete-guard.race.test.ts`, `apps/api/src/test/warehouse/{warehouse.item-stock-guard,warehouse.service}.test.ts` | `backend-endpoint`, `backend-testing` | A01, S02, S11, D09, D05, T07 | `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/ src/test/item/item-stock-delete-guard.race.test.ts src/test/warehouse/warehouse.item-stock-guard.test.ts src/test/warehouse/warehouse.service.test.ts` (fails first: AC4, AC6, AC7, AC15, AC16, AB1, AB2, AB3); `bun run --cwd apps/api typecheck` green | T7 |
+| T9 | be | BE | endpoint (Ringkasan movement report) | `stock-read.shared.ts`, `stock.service.ts`, `stock-report.shared.ts` (summary parts), tests `apps/api/src/test/warehouse/item-stock/{stock.summary,stock.report}.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing`, `export-csv`, `print-report` | D09, D05, S18, T09 | `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/stock.summary.test.ts src/test/warehouse/item-stock/stock.report.test.ts` (fails first: AC8, AC9, AC10, AC11, AC14, AC18, AC25 held-lock race between the statements, AB5, the statement count per request, see N5); `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | endpoint (Kartu Stok) | `stock-read.shared.ts` (card reads), `stock.service.ts`, `stock.controller.ts`, `stock.route.ts`, test `apps/api/src/test/warehouse/item-stock/stock.card.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S09, D09, D05, L389 | `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/stock.card.test.ts` (fails first: AC19, AC20, AC21, AC22, AB4, 401, 403, 404, 422); `bun run --cwd apps/api typecheck`; `bun run --cwd apps/api build` (rpc types for the web) | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; evidence file `docs/reviews/2026-12-01-item-stock-live-be-security.md`; ledger row `self-review BE` | T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/live-stock-be` merged into `feature/live-stock` after its CODE track review (codex:gpt-6-luna high) is `APPROVED`; next ARC (Mikael) for records. BE stops | T11 |
+| T13 | fe | FE | api-client | `apps/web/src/features/warehouse/item-stock/stock/{stock.schema,stock.service,stock.queries,use.stock,stock-state,stock-report}.ts`, `apps/web/src/features/warehouse/item-stock/tab/{tab.service,tab.queries,use.tab}.ts`, new `apps/web/src/features/warehouse/item-stock/card/{card.service,card.queries,use.card,card-state}.ts`, tests `apps/web/src/test/warehouse/item-stock/stock/{stock.schema,stock.service,stock.queries,stock-state,stock-report,use.stock}.test.ts*`, `apps/web/src/test/warehouse/item-stock/tab/{tab.service,use.tab}.test.ts*`, new `apps/web/src/test/warehouse/item-stock/card/` | `frontend-api-client`, `frontend-route`, `frontend-testing` | FA02, FD04, FT02, FQ07 | `bun run --cwd apps/web test:logic src/test/warehouse/item-stock` (fails first: no `period_month` in Daftar, tab, adjust; summary fields; card query and the URL defaults of `ui.md` → URL state); `bun run --cwd apps/web typecheck` green | T6 |
+| T14 | fe | FE | ui (Daftar, Ringkasan, tab, adjust, sidebar) | `apps/web/src/features/warehouse/item-stock/stock/components/{stock-daftar,stock-ringkasan,stock-columns,stock-adjust-form,stock-adjust-panel,stock-filter-dialog,stock-list-screen,stock-empty-state}.tsx`, `apps/web/src/features/warehouse/item-stock/tab/components/{tab-section,tab-columns}.tsx`, `apps/web/src/components/layout/sidebar.config.ts`, tests `apps/web/src/test/warehouse/item-stock/stock/{stock-list,stock-adjust-panel,stock-load-error,stock-report-buttons}.test.tsx`, `apps/web/src/test/warehouse/item-stock/tab/tab-section.test.tsx`, `apps/web/src/test/layout/{sidebar-nav.test.tsx,sidebar.permissions.test.ts,warehouse-sidebar.test.ts}`, `apps/web/src/test/warehouse/components/detail.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | DS-G01, DS-G02, DS-G04, DS-F04, DS-W01, F001, FU04, L388 | `bun run --cwd apps/web test:ui src/test/warehouse/item-stock src/test/layout src/test/warehouse/components/detail.test.tsx` (fails first: AC6, AC7, AC14 Ringkasan columns, AC23 labels, the SKU links, the tab link only with the read key); `bun run --cwd apps/web typecheck`; visual: `/warehouse/item-stock/fg` Daftar and Ringkasan at 390 px and 1280 px (AC24, browser check with the user's yes, FQ06) | T13 |
+| T15 | fe | FE | route, ui (Kartu Stok) | new `apps/web/src/app/(application)/warehouse/item-stock/{fg,rm}/$itemId/kartu-stok.tsx`, new `apps/web/src/features/warehouse/item-stock/card/components/`, `apps/web/src/routeTree.gen.ts`, tests `apps/web/src/test/warehouse/item-stock/card/`, `apps/web/src/test/warehouse/item-stock/stock/item-stock-routes.test.ts` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FD04, FR01, DS-F01, DS-G02, DS-G06, FU04 | `bun run --cwd apps/web test:ui src/test/warehouse/item-stock/card` and `test:logic` for the route guard (fails first: AC19, AC20, AC21 pager and range error, AC22 Warehouse choice, the 404 states); `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web build`; visual: the Kartu Stok page at 390 px and 1280 px | T14 |
+| T16 | fe | FE | tests (screen check) | – | `frontend-testing` | L230 | Check each `ui.md` Elements row and permission matrix line against the components; record the result in the ledger; `bun scripts/check-parity.ts` (warnings only before the merge, flow §6.2) | T15 |
+| T17 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; evidence file `docs/reviews/2026-12-01-item-stock-live-fe-security.md`; ledger row `self-review FE` | T16 |
+| T18 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/live-stock-fe` merged into `feature/live-stock` after its CODE track review (claude:sonnet) is `APPROVED`; next ARC (Mikael) for records. FE stops | T17 |
+| T19 | docs | ARC | docs | `docs/modules/warehouse/item-stock-live/`, `docs/modules/warehouse/item-stock/{README,ui,data,api,flow}.md` (rows of the banner), `docs/architecture/0023-live-stock-quantity-model.md` (Accepted), `docs/architecture/README.md`, `docs/prd/README.md`, `docs/product-context.md` (the "Stok item" vocabulary row: live balance, Kartu Stok), `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `.agents/skills/frontend-ui/SKILL.md` (filter row rule, L388 guard), `.agents/skills/backend-database/SKILL.md` (snapshot rule, L389 guard), `docs/lessons/L388-monthpicker-width-in-filter-row.md`, `docs/lessons/L389-snapshot-for-multi-statement-reads.md` (Guard lines) | `module-documentation`, `lessons-learned` | – | Links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow`; committed before the CODE branch review | T12, T18 |
+| T20 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; PRD `qa`, `Next: QA`; next QA (Mikael). ARC stops | T19 |
+| T21 | qa | QA | black box | `docs/qa/2026-12-01-item-stock-live.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC25 with negative, boundary, and permission cases; every row PASS (`docs/qa/README.md`) | T20 |
+| T22 | qa | QA | white box | `docs/qa/2026-12-01-item-stock-live.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR21 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T20 |
+| T23 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` (`.agents/prompt-review.md` → Team mode) | T21, T22 |
+| T24 | qa | QA | hand-off | `docs/qa/2026-12-01-item-stock-live.md` → Sign-off | none (hand-off) | – | QA sign-off; the migration rehearsal on a staging clone recorded (flow.md → Migration and rollout 2); then `branch-finish`; end stop. QA stops | T23 |
+
+Notes:
+
+- N1 (migration): the worker edits `schema.prisma` and stops; the main session writes the SQL with
+  `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (`migrate dev` refuses a
+  non-interactive session, orchestrator O4). The worker then puts the data check and the delete of data.md → Data rules
+  4 steps 1 and 2 before the generated `DROP` and `CREATE` statements, and keeps only the statements of that rule. The
+  check is a `DO` block that raises an exception with the first differing key.
+- N2 (contract lock is breaking): L212 asks for an additive lock. This change removes `period_month` by design (README
+  BR1, BR4, BR5), so the lock cannot be additive. Flow §6.2 step 4 allows type errors in the caller files that the
+  hand-off lists (N3). Each owning track fixes them in its first task (T7, T8 for `be`; T13 for `fe`).
+- N3 (callers broken by the lock): `apps/api/src/lib/item-stock-ledger.ts`; `apps/api/src/modules/application/warehouse/item-stock/stock/{stock-read.shared,stock-write.shared,stock-report.shared,stock.service,stock.controller}.ts`;
+  `apps/api/src/modules/application/warehouse/item-stock/tab/tab.service.ts`; the API tests of T7 and T8;
+  `apps/web/src/features/warehouse/item-stock/**`; the web tests of T13. T4 records the exact `tsc` errors in its ledger row.
+- N4 (movement time): `created_at` defaults to `clock_timestamp() AT TIME ZONE 'UTC'` (data.md → Columns). T7 tests two
+  postings of one key where the first transaction starts earlier and commits later: the history order follows the lock.
+- N5 (read cost, flow.md → Reads): T9 adds a test with 2,000 movements on one key that asserts the fixed statement count
+  and the Ringkasan result. The BE self-review records `EXPLAIN` of the as-of statement on the track test database; it
+  must use the index `(item_id, warehouse_id, stock_condition, created_at, id)`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | ARC (Mikael); executor claude:sonnet medium | `feature/live-stock` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/item-stock.migration.test.ts`, `packages/shared/src/warehouse/item-stock/`. ARC keeps these after the lock (team mode) | `apps/web/`, `apps/api/src/` except the migration test |
+| be | BE (Mikael); executor claude:sonnet high | `feature/live-stock-be` | `apps/api/src/lib/item-stock-ledger.ts` (§6.3 backend wiring `src/lib/`: one writer), `apps/api/src/modules/application/warehouse/item-stock/`, `apps/api/src/test/lib/item-stock-ledger.test.ts`, `apps/api/src/test/warehouse/item-stock/`, `apps/api/src/test/item/item-stock-delete-guard.race.test.ts`, `apps/api/src/test/warehouse/warehouse.item-stock-guard.test.ts`, `apps/api/src/test/warehouse/warehouse.service.test.ts`, `docs/reviews/2026-12-01-item-stock-live-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | FE (Mikael); executor codex:terra medium | `feature/live-stock-fe` | `apps/web/src/features/warehouse/item-stock/`, `apps/web/src/app/(application)/warehouse/item-stock/`, `apps/web/src/test/warehouse/item-stock/`, `apps/web/src/components/layout/sidebar.config.ts` (§6.3 frontend wiring: one writer), `apps/web/src/test/layout/`, `apps/web/src/test/warehouse/components/detail.test.tsx`, `apps/web/src/routeTree.gen.ts`, `docs/reviews/2026-12-01-item-stock-live-fe-security.md` | `apps/api/`, `packages/` |
+| docs | ARC (Mikael), orchestrator session | `feature/live-stock`, after the tracks merge | `docs/modules/warehouse/`, `docs/architecture/`, `docs/prd/README.md`, `docs/product-context.md`, Postman collection, `.agents/skills/frontend-ui/SKILL.md`, `.agents/skills/backend-database/SKILL.md`, `docs/lessons/`, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA (Mikael) | `feature/live-stock`, after the records commit | `docs/qa/2026-12-01-item-stock-live.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No path is in two rows. `apps/web/src/features/warehouse/components/detail.tsx` does not change: the tab component owns
+the SKU link.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (Orca chat session; `orca status` app running, 2026-12-01)
+- Orchestrator: claude:opus-5-5 (this session)
+- Doc author: claude:opus-5-5 (this session)
+- Doc reviewer: codex:gpt-6-luna, effort high
+- Main executor (contract): claude:sonnet, effort medium (user, start-feature step 4)
+- Parallel executors: `be = claude:sonnet, effort high (user, changed from haiku); fe = codex:terra, effort medium (user)`
+- Per-position fields: `SA executor = claude:opus-5-5 (this session); Contract executor = claude:sonnet medium; be run shape = Orca worker in its own worktree; fe run shape = Orca worker in its own worktree; Code reviewer (branch) = codex:gpt-6-luna high; QA final reviewer = PENDING`
+- Code reviewer: contract and `be` → codex:gpt-6-luna high; `fe` → claude:sonnet (user: the FE builder is Codex)
+- Review cap: `PENDING` (Full default 5)
+- Finish: push + draft PR + CI check
+- GitHub tracking: yes
+- Team mode: team (`docs/team.md` at `origin/staging`)
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `docs/qa/2026-12-01-item-stock-live.md` (black box AC1–AC25, white box BR1–BR21)
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: contract and `be` need a development and a `_test` database each, and a free `REDIS_DB` index; `fe` runs Vitest only)
+
+## GitHub
+
+- Milestone: #56
+- Phase issues: SA #634 (closed), ARC #635, BE #636, FE #637, QA #638
+- Issues: `PENDING` (track issues after the plan approval)
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` off, memory note; `POLICY.md`)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5-5 | `6af3fddd9` | `feature-design` step 6 part A | PASS | README → Ready → SA hand-off (ARC reopened BR18 later, D4) |
+| launch | DESIGN r1 | codex:gpt-6-luna high | `2c16a5c65` | Orca worker-start, run `run_dae98b8b234d`, detached review worktree | running | `docs/reviews/2026-12-01-item-stock-live-design-r1.md` (pending) |

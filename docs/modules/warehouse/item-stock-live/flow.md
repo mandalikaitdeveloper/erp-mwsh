@@ -46,6 +46,13 @@ Asia/Jakarta months: the start of `YYYY-MM` is `YYYY-MM-01T00:00+07:00`, stored 
 of `created_at`). `currentBusinessMonth` in `packages/shared/src/lib/period-month.ts` gives the current month. The
 statement count per request is fixed (D09).
 
+**One snapshot per read (L389).** A read with more than one statement (Ringkasan, its CSV and print, the Kartu Stok)
+runs in one read-only `prisma.$transaction` with `isolationLevel: RepeatableRead`. Every statement then sees the same
+committed state, so a posting that commits during the read is either fully in it or fully out of it, and
+`opening + in − out = closing` holds. A report reads its chunks in that one transaction too. Daftar and the tab keep
+their parent reads (list and count already run in one transaction in `stock.service.ts`); a one-statement read needs
+no snapshot.
+
 - **Daftar, tab**: the parent SQL without the month predicate: `item_stock_balances` joined to live Warehouses.
 - **As-of balance** of keys at time T (README BR6): `SUM(CASE movement_type WHEN 'IN' THEN qty ELSE -qty END)` of the
   movements with `created_at < T`, grouped by key. The index `(item_id, warehouse_id, stock_condition, created_at, id)`
@@ -57,8 +64,8 @@ statement count per request is fixed (D09).
      future transfer between two Warehouses nets to 0 too, because in-transit stock counts as stock.
   3. Closing and Tersedia per item: the live rows when `period_month_to` is the current month; else the as-of balance at
      the start of the month after `period_month_to`. Tersedia filters GOOD at Warehouses with `stock_role = 'STANDARD'`.
-  The service asserts `opening + in − out = closing` per row before it answers; a difference is a 500 with a log line
-  (a ledger defect, Data rules 2). The live rows equal the as-of sum by Data rules 2.
+  The service asserts `opening + in − out = closing` per row before it answers; a difference inside one snapshot is a
+  ledger defect (Data rules 2): a 500 with a log line. The live rows equal the as-of sum by Data rules 2.
 - **Kartu Stok** (one key, two statements plus the lookups):
   1. Lookup: the item (live, route type); the Warehouses with a balance row of the item (live, by name); the default
      Warehouse is the first with `qty > 0`, else the first.
