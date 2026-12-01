@@ -16,10 +16,12 @@ more. `toNumber()` rounds to the nearest double, so a guard after it sees an in-
 
 ## Rule
 
-Compare a Decimal with the safe-integer bound before toNumber, and use precision 40 for sums near 2^53.
+Compare a Decimal with the safe-integer bound before you call toNumber.
 
 ## Guard
 
+A safety part near 2^53 has 16 integer digits and 6 decimals. The default `Prisma.Decimal` keeps
+only 20 digits, so compute such BOM sums with a precision-40 clone.
 A module-local `Prisma.Decimal.clone({ precision: 40 })` in
 `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts` (`resolveModelSafety`).
 `toWireNumber` in `apps/api/src/lib/planning/recipe-bom.utils.ts` checks the Decimal magnitude

@@ -16,14 +16,15 @@ package. The browser gate assumes the Python package.
 
 ## Rule
 
-When Python Playwright is missing, run Node Playwright from the Bun cache through NODE_PATH; install nothing.
+When Python Playwright is missing, run Node Playwright of the cached Chromium version through NODE_PATH, outside the repo.
 
 ## Guard
 
-None yet. Follow-up: add the fallback to `frontend-testing` → Browser and E2E gate. Match the
-version to the cached Chromium with `browsers.json` of `playwright-core` in the Bun cache. Put
-the package in a tool folder outside the repo (`bun add playwright@<version> --prefer-offline`).
-Run `NODE_PATH=<folder>/node_modules bun <harness>` from `.design-board/qa/<topic>/`.
+None yet. Follow-up: add the fallback to `frontend-testing` → Browser and E2E gate.
+
+1. Find the Playwright version whose `browsers.json` (in `playwright-core` of the Bun cache) names the cached Chromium build.
+2. Install that version into a tool folder outside the repo: `bun add playwright@<version> --prefer-offline`. The flag uses the cache when the package is there.
+3. Run `NODE_PATH=<folder>/node_modules bun <harness>` from `.design-board/qa/<topic>/`. The run reuses the cached Chromium, so no browser download runs.
 
 ## Evidence
 

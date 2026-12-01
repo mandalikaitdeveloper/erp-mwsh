@@ -10,8 +10,10 @@ rounds found a tooltip sentence that was false for one case, for example T6 unde
 
 ## Cause
 
-Each draft restated the server rule BR1–BR10 in the tooltip. Every branch of the rule added a
-clause, and each clause could be wrong for one reader context.
+The T1–T3 drafts restated more of the server rule than the changed case, and the owner limited them
+to that case (Q13). On T6, CODE fe r2 (C2) found a statement that was false for a later month. CODE fe r3
+(C2) found one that was false for a Model FG read as an anchor member. Each added clause could be
+wrong for one reader context.
 
 ## Rule
 
@@ -19,8 +21,8 @@ Write a help tooltip for the changed case only, and say that every other case ke
 
 ## Guard
 
-User decision Q13 in `docs/modules/forecast/rm-model-safety/README.md` → Clarifications.
-`docs/modules/forecast/rm-model-safety/ui.md` → Texts: "A tooltip does not repeat it."
+User decision Q13 in `docs/modules/forecast/rm-model-safety/README.md` → Clarifications. It covers
+T1–T3. `docs/modules/forecast/rm-model-safety/ui.md` → Texts: "A tooltip does not repeat it."
 Follow-up: fold the rule into `frontend-design` → UX writing.
 
 ## Evidence
