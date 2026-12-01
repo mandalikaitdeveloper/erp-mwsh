@@ -59,7 +59,6 @@ it("fetches the Stok tab with the key and the query", async () => {
         total: 0,
         page: 1,
         take: 25,
-        period_month: "2026-11",
     });
     store.set(currentUserAtom, user("u1", [STOCK_READ]));
     renderHook(() => useWarehouseItemStockTab("pusat-sby", query, true), { wrapper: Wrapper });

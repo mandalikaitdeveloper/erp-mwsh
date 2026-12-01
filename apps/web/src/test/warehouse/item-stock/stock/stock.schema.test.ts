@@ -11,7 +11,6 @@ const KEY = "11111111-1111-4111-8111-111111111111";
 const values: ItemStockAdjustFormValues = {
     item_id: "00000000-0000-4000-8000-000000000001",
     location_slug: "gfg-sby",
-    period_month: "2026-11",
     mode: "IN",
     qty: "1,5",
     reason: "Hitung ulang",
@@ -38,6 +37,11 @@ describe("item stock adjust form schema (FG)", () => {
     it("refuses an unknown field such as stock_condition (AB8)", () => {
         expect(ItemStockAdjustFgFormSchema.safeParse({ ...values, qty: "3", stock_condition: "HOLD" }).success).toBe(false);
     });
+
+    it("refuses a period_month: the movement time is the posting time (BR4, AC4)", () => {
+        expect(ItemStockAdjustFgFormSchema.safeParse({ ...values, qty: "3", period_month: "2026-11" }).success).toBe(false);
+        expect(ItemStockAdjustRmFormSchema.safeParse({ ...values, qty: "3", period_month: "2026-11" }).success).toBe(false);
+    });
 });
 
 describe("item stock adjust form schema (RM)", () => {
@@ -53,18 +57,18 @@ describe("item stock adjust form schema (RM)", () => {
 });
 
 describe("toItemStockAdjustRequest", () => {
-    it("sends exactly the seven wire fields with the panel key and no stock_condition (BR2)", () => {
+    it("sends exactly the six wire fields with the panel key, no stock_condition and no period_month (BR2, BR4)", () => {
         const body = toItemStockAdjustRequest({ ...values, qty: "1,5" }, KEY);
         expect(body).toStrictEqual({
             item_id: values.item_id,
             location_slug: "gfg-sby",
-            period_month: "2026-11",
             mode: "IN",
             qty: 1.5,
             reason: "Hitung ulang",
             idempotency_key: KEY,
         });
         expect(body).not.toHaveProperty("stock_condition");
+        expect(body).not.toHaveProperty("period_month");
     });
 
     it("produces a body the shared FG and RM request schemas accept", () => {

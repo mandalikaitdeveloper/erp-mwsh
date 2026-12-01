@@ -26,7 +26,8 @@ import type { ItemStockAdjustCommand } from "./stock.schema";
 import { withReportRateLimitText } from "./stock-report";
 
 // READ gate: the key of the type (FG or RM). The API is the authority; this only keeps the query idle (UX).
-function useItemStockReader(type: ItemStockType) {
+// The Kartu Stok read (`card/use.card.ts`) uses the same gate.
+export function useItemStockReader(type: ItemStockType) {
     const user = useAtomValue(currentUserAtom);
     const permissions = usePermissions();
     const readKey = type === "fg" ? PERMISSIONS.warehouse.itemStockFgRead : PERMISSIONS.warehouse.itemStockRmRead;
@@ -100,7 +101,10 @@ export const ITEM_STOCK_ADJUST_POST_REPLAY_CODES = [
     "STOCK_POSTING_CONFLICT",
 ] as const;
 
-/** The cached reads of the type that an adjust changes: the enabled Daftar and Ringkasan reads (not the Warehouse lookup). */
+/**
+ * The cached reads of the type that an adjust changes: the enabled Daftar, Ringkasan, and Kartu Stok reads (not the
+ * Warehouse lookup). The Kartu Stok key nests under the same root (`card/card.queries.ts`).
+ */
 function itemStockReadKeys(queryClient: QueryClient, type: ItemStockType): QueryKey[] {
     return queryClient
         .getQueryCache()

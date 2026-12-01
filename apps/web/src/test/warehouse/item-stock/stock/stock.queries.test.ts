@@ -12,7 +12,7 @@ import { itemStockQueries, ITEM_STOCK_QUERY_ROOT } from "@/features/warehouse/it
 
 const query = { page: 1, take: 25, sortBy: "sku" as const, sortOrder: "asc" as const };
 const summaryQuery = { page: 1, take: 25, sortBy: "sku" as const, sortOrder: "asc" as const, period_month: "2026-11", period_month_to: "2026-12" };
-const listAnswer = { items: [], total: 0, page: 1, take: 25, locations: [], period_month: "2026-11" };
+const listAnswer = { items: [], total: 0, page: 1, take: 25, locations: [] };
 const summaryAnswer = { items: [], total: 0, page: 1, take: 25, period_month: "2026-11", period_month_to: "2026-12" };
 
 beforeEach(() => {
@@ -34,7 +34,10 @@ describe("item stock query keys", () => {
         expect(itemStockQueries.list("acc-a", "fg", { ...query, page: 2 }).queryKey).not.toEqual(base);
         expect(itemStockQueries.list("acc-a", "fg", { ...query, location_slug: "gfg-sby" }).queryKey).not.toEqual(base);
         expect(itemStockQueries.list("acc-a", "fg", { ...query, stock_condition: "REJECT" }).queryKey).not.toEqual(base);
-        expect(itemStockQueries.list("acc-a", "fg", { ...query, period_month: "2026-10" }).queryKey).not.toEqual(base);
+    });
+
+    it("has no month in the Daftar key: the Daftar reads the live balance (BR5)", () => {
+        expect(JSON.stringify(itemStockQueries.list("acc-a", "fg", query).queryKey)).not.toContain("period_month");
     });
 
     it("keeps the Ringkasan and the Warehouse lookup apart from Daftar", () => {
