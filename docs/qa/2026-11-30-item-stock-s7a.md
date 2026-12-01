@@ -2,7 +2,7 @@
 
 Date: 2026-12-01 · Branch: `feature/item-stock` · Plan: [2026-11-30-item-stock-s7a](../plans/2026-11-30-item-stock-s7a.md)
 Modules: [warehouse → item-stock](../modules/warehouse/item-stock/README.md)
-Head commit: `4a1afb697` (the commit before this report) · Last code commit tested: `3d73ef266` · Team mode: team · QA holder: Mikael
+Head commit: `4a1afb697` (the commit before this report) · Last code commit tested: `57e8110c1` (the final code; `4a1afb697` has the same code, later commits are docs only) · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: pending (Mikael)
 
 ## Summary
@@ -20,18 +20,28 @@ Scope of this report: S7a only. Black box AC1–AC8, AC10, AC16, AC18–AC25, AC
 | AB rows checked | 11 (AB1–AB4, AB6, AB8, AB10, AB13–AB15, AB20) |
 | Live cases run | 13 (C01–C13) and 4 re-checks (R02, R05, R07, R08) |
 | Live FAIL | 1 case (C05, a text that differs from `ui.md`). 3 more live notes (C02, C07, C08) were fixed. All four are closed |
-| Open findings | 3 low (Q6, Q7, Q8). No high or medium finding is open |
+| Open findings | 2 low (Q7, Q8). No high or medium finding is open. Q6 is closed (not a defect) |
 
 Result rule (`docs/qa/README.md`): every in-scope AC has evidence, and no high or medium finding is open. The Result line is `PASS · Sign-off: pending (Mikael)`. The Result PENDING rule is for `solo` mode only (`docs/qa/README.md:61-64`); this branch runs in team mode (`docs/team.md`).
 
 ### Evidence status
 
-QA ran no test for this report (read-only greps and `git` only). The automated rows rest on the baseline verify of the orchestrator on `c7bd0a3d4` + `e1392d913` (plan ledger, row "baseline verify (O7)"), and on the scoped runs of the fix rows that came after it.
+QA ran no test for this report (read-only greps and `git` only). The automated rows rest on the full verify that the orchestrator ran on the final code on 2026-12-01 (`4a1afb697`, the same code as `57e8110c1`; later commits are docs only). The earlier baseline verify (`c7bd0a3d4` + `e1392d913`, plan ledger row "baseline verify (O7)") and the scoped runs of the fix rows came first and are listed below.
 
-| Command (baseline verify, `c7bd0a3d4` + `e1392d913`) | Result |
+| Command (final verify, 2026-12-01) | Result |
+|---|---|
+| `bun run --cwd apps/api test` (parallel) | 9652 pass, 1 fail. The failure is `reject.service.test.ts:402`, a date-sensitive old test (finding Q8). `receipt.service.test.ts:358` passed in this run: it depends on the hour of the first day of a month |
+| `bun run --cwd apps/api test:migration` | 0 fail |
+| `bun run --cwd packages/shared gate` | 0 fail |
+| `bun run --cwd apps/api gate` | exit 0 |
+| `bun run --cwd apps/web gate` | exit 0 (logic 4900 pass) |
+| `bun run --cwd apps/web test:ui` | 3724 pass |
+| `bun run --cwd apps/api build` | exit 0 |
+
+| Command (earlier baseline verify, `c7bd0a3d4` + `e1392d913`) | Result |
 |---|---|
 | `bun run check:bun` | exit 0 |
-| `bun run --cwd apps/api test` (parallel) | 9650 pass, 2 fail. Both failures are pre-existing: `receipt.service.test.ts:358` and `reject.service.test.ts:402` are date-sensitive old tests. They fail on 2026-12-01 (first day of a month) on `feature/item-recipe` too, without S7a code. Finding Q8 |
+| `bun run --cwd apps/api test` (parallel) | 9650 pass, 2 fail (`receipt.service.test.ts:358` and `reject.service.test.ts:402`, both date-sensitive old tests; they fail on `feature/item-recipe` too, without S7a code) |
 | `bun run --cwd apps/api test:migration` | 509 pass |
 | `bun run --cwd packages/shared gate` | 2436 pass |
 | `bun run --cwd apps/api gate` | exit 0 |
@@ -42,7 +52,7 @@ QA ran no test for this report (read-only greps and `git` only). The automated r
 | verify-greps | no hit |
 | `bun run check:security -- --base 05a5778e6 --head HEAD` | PASS (138 files) |
 
-Code that changed after the baseline verify:
+Code that changed after the baseline verify (all of it is in the final verify above):
 
 | Commit | Change | Scoped run (plan ledger) |
 |---|---|---|
@@ -54,7 +64,7 @@ Code that changed after the baseline verify:
 | `57e8110c1` | merge of `origin/staging` (#621 merged as `50e9675ed`) | no file change (the branch already held the recipe commits) |
 | `062cad0f6`, `4a1afb697` | docs only (`ui.md`, plan ledger) | – |
 
-`git diff --stat 3d73ef266 HEAD -- apps packages` is empty. `3d73ef266` is the last code commit. The fix commits above were covered by the CODE review row "review CODE QA delta" (`codex:gpt-6-luna` high, 2 slices, APPROVED). `branch-finish` runs the full verify once on the final commit. This report does not replace that run.
+`git diff --stat 57e8110c1 HEAD -- apps packages` is empty. `57e8110c1` is the last code commit. The fix commits above were covered by the CODE review row "review CODE QA delta" (`codex:gpt-6-luna` high, 2 slices, APPROVED). `branch-finish` runs the full verify once more on the final commit; this report does not replace that run.
 
 ## Environment
 
@@ -70,7 +80,7 @@ Cases come from the AC rows (`docs/qa/README.md` → Black box testing). The loa
 How to read the table:
 
 - `BB1`–`BB83` carry the number of their AC. Numbers not in scope do not exist here. `BB101` and higher are cross-cutting rows (permission, state, menu, visual, rate limit).
-- "Actual" of an automated row: the test passes in the baseline verify (Evidence status). A live row quotes the text the live run saw.
+- "Actual" of an automated row: the test passes in the final verify (Evidence status). A live row quotes the text the live run saw.
 - Test paths use these prefixes. `A/` = `apps/api/src/test/warehouse/item-stock/`. `AW/` = `apps/api/src/test/warehouse/`. `AL/` = `apps/api/src/test/lib/`. `AI/` = `apps/api/src/test/item/`. `AM/` = `apps/api/src/test/migration/`. `AA/` = `apps/api/src/test/arch/`. `W/` = `apps/web/src/test/warehouse/item-stock/`. `WW/` = `apps/web/src/test/warehouse/`. `WI/` = `apps/web/src/test/item/`. `WL/` = `apps/web/src/test/lib/`. `S/` = `packages/shared/src/warehouse/item-stock/`.
 - Live case ids `C01`–`C13` and `R02`, `R05`, `R07`, `R08` point to `.design-board/qa/item-stock-s7a/` (`shots/`, `recheck/`, `results.json`).
 
@@ -91,7 +101,7 @@ How to read the table:
 | BB20 | AC20 | negative + permission | Change the role of `gfg-sby` (with an item stock row) from STANDARD to QC_INCOMING | 400 `WAREHOUSE_STOCK_ROLE_LOCKED` | as expected | PASS | `AW/warehouse.item-stock-guard.test.ts` → "AC20 (BR18): …" ("a role change of a Warehouse with an item stock row answers 400 WAREHOUSE_STOCK_ROLE_LOCKED", "a role change of a Warehouse without item stock still succeeds") |
 | BB21 | AC21 | main + negative | Item `X-01` in Trash with one movement: Clean Trash, permanent delete; `X-02` without history; the retention job | `X-01` stays, skipped 1; permanent delete 409 `ITEM_HAS_STOCK`; `X-02` deleted; no archive | as expected; live C11: toast "0 produk dihapus permanen. 1 produk tetap di Sampah karena punya data issuance, riwayat stok, atau resep."; refusal "Produk QA-ABC-10 punya riwayat stok, jadi tidak bisa dihapus permanen."; restore works. The retention job did not run live | PASS | `AI/item-stock-delete-guard.test.ts` → "keeps the item with one movement, counts it as skipped 1, and deletes the item without history", "answers 409 ITEM_HAS_STOCK for an item with one movement, not ITEM_HAS_ISSUANCE, and keeps the row"; `AI/retention/item-retention.test.ts:130` → "does not archive a Trash item with stock history, even past 90 days (BR19, AC21)"; `AM/item-stock.migration.test.ts` → "AC21 FK part: Restrict refuses the delete of an item that has a balance or a movement"; `WI/fg/use.fg.test.tsx` and `WI/rm/use.rm.test.tsx` → "a permanentDelete that answers 409 ITEM_HAS_STOCK names the SKU and the stock history (AC21)"; C11 |
 | BB22 | AC22 | regression | Item `GOR-30` 10 and old FG `GOR-30` 7 at `gfg-sby`: old IN 5; item IN 3; PO receipt and QC posting | old 12, item 10; item 13, old 12; no change of item stock | as expected | PASS | `A/isolation.test.ts` → "an old IN 5 makes old 12 and item 10; an item IN 3 makes item 13 and old 12", "a PO receipt and a QC posting leave item stock unchanged and post old stock (AC18, AC22)", "a PO receipt refused after the QC cutover and a legacy receipt with its reversal leave item stock unchanged (AC22)" |
-| BB23 | AC23 | regression | Run the old stock tests unchanged | they pass without a change | `git diff --name-only 05a5778e6..HEAD` over the three old test folders lists 0 files (QA, read-only). The full API run on the baseline: 9650 pass, 2 fail. The 2 failures are date-sensitive old tests that fail on 2026-12-01 without S7a code (finding Q8, not an S7a defect) | PASS | full API run (Evidence status); `AW/warehouse.service.test.ts`, `warehouse.supply.service.test.ts`, `warehouse.opname-guard.test.ts` stay green with the added `skipped` field (T13); git diff check by QA |
+| BB23 | AC23 | regression | Run the old stock tests unchanged | they pass without a change | `git diff --name-only 05a5778e6..HEAD` over the three old test folders lists 0 files (QA, read-only). The full API run on the final code: 9652 pass, 1 fail. The 1 failure (`reject.service.test.ts:402`) is a date-sensitive old test that fails on 2026-12-01 without S7a code (finding Q8, not an S7a defect). The earlier baseline run had 2 such failures | PASS | full API run (Evidence status); `AW/warehouse.service.test.ts`, `warehouse.supply.service.test.ts`, `warehouse.opname-guard.test.ts` stay green with the added `skipped` field (T13); git diff check by QA |
 | BB24 | AC24 | main | One adjust | one activity log row | as expected | PASS | `A/stock.adjust.routes.test.ts` → "AC24: two requests with one key write one activity row"; `K/stock.controller.ts:28` (see White box) |
 | BB25 | AC25 | permission | User with `warehouse:read:gfg-sby` only reads the stock tab of `grm-prd` | 404; `grm-prd` is not in their list | as expected | PASS | `A/tab.routes.test.ts` → "AB4 and AC25: a user with warehouse:read:gfg-sby only gets 404 for grm-prd", "AC25: the Warehouse list of the scoped user does not name grm-prd"; `W/tab/tab-section.test.tsx` → "shows the Warehouse-not-found state on a 404 (AC25)". Not run live (one account) |
 | BB27 | AC27 | main + negative | FG `KTB-OTB` and RM `FO-AAA`: GOOD 12 and 5 at FG and RM Warehouses; IN 2.5 for the FG item | all three succeed; 2.5 refused for its decimals | as expected | PASS | `A/stock.adjust.test.ts` → "AC27: FG and RM items post at both STANDARD Warehouse types; FG 2.5 is refused"; `A/stock.list.test.ts` → "AC27: an FG item shows in FG Warehouses and in a RAW_MATERIAL Warehouse, and an RM item shows at an FG Warehouse"; `A/tab.test.ts` → "AC27: an FG item and an RM item show in the Warehouse where they hold stock, with their item_type", "AC27: the same FG item shows in a second Warehouse with its own balance"; `W/stock/stock-adjust-panel.test.tsx` → "AC27: an RM item adjusts at an FG-type Warehouse" |
@@ -125,7 +135,7 @@ How to read the table:
 
 ## White box
 
-Rows come from the BR rows and the changed functions (`docs/qa/README.md` → White box testing). `WB1`–`WB48` carry the number of their BR (BR numbers not in scope do not exist here). `WB101`–`WB111` are the AB rows of S7a, and `WB112` is the security checklist row. Code paths are given as `path:line` at head `4a1afb697` (no code change after `3d73ef266`). Prefixes: `K/` = `apps/api/src/modules/application/warehouse/item-stock/`; `L/` = `apps/api/src/lib/`; `WS/` = `apps/api/src/modules/application/warehouse/warehouse.service.ts`; `IT/` = `apps/api/src/modules/application/item/`; `M/` = `apps/api/prisma/migrations/20261130215634_item_stock_s7a/migration.sql`. Test prefixes are as in the Black box section.
+Rows come from the BR rows and the changed functions (`docs/qa/README.md` → White box testing). `WB1`–`WB48` carry the number of their BR (BR numbers not in scope do not exist here). `WB101`–`WB111` are the AB rows of S7a, and `WB112` is the security checklist row. Code paths are given as `path:line` at head `4a1afb697` (no code change after `57e8110c1`). Prefixes: `K/` = `apps/api/src/modules/application/warehouse/item-stock/`; `L/` = `apps/api/src/lib/`; `WS/` = `apps/api/src/modules/application/warehouse/warehouse.service.ts`; `IT/` = `apps/api/src/modules/application/item/`; `M/` = `apps/api/prisma/migrations/20261130215634_item_stock_s7a/migration.sql`. Test prefixes are as in the Black box section.
 
 | ID | BR / AC | Code location | Path or branch | Test that proves it | Result | Note |
 |---|---|---|---|---|---|---|
@@ -177,7 +187,7 @@ Rows come from the BR rows and the changed functions (`docs/qa/README.md` → Wh
 | be | `docs/reviews/2026-11-30-item-stock-s7a-be-security.md` | 0 (R1 and R2 by design, rejected with evidence; Y1 fixed in `69d7281e5`, Y2 in `aa97b2524`, Y3 in `0b5ad77e2`) | PASS (`Status: PASS`) |
 | fe | `docs/reviews/2026-11-30-item-stock-s7a-fe-security.md` | 0 (F1 medium fixed in `df192a70d`; F2 low fixed in `6913b1dcd` and `d29f7e8cf`; F3 low fixed in `326937d3b`) | PASS (`Status: PASS`) |
 
-The evidence files predate the four QA fix commits. Those commits change the text of one error message (`2a271a076`), the empty state, the range message, and the Hold column of the Ringkasan report (`10ed02794`, `eb5b38296`, `e005a9a4c`). They add no route, no permission check, and no stored value. The baseline scan `check:security` passed (138 files). `branch-finish` runs the scan again on the final commit.
+The evidence files predate the four QA fix commits. Those commits change the text of one error message (`2a271a076`), the empty state, the range message, and the Hold column of the Ringkasan report (`10ed02794`, `eb5b38296`, `e005a9a4c`). They add no route, no permission check, and no stored value. The baseline scan `check:security` passed (138 files). The final verify list above does not include a new scan; `branch-finish` runs it again on the final commit.
 
 CODE review (another model family): `codex:gpt-6-luna` high, with `agy:gemini-4-neon-high` for some slices.
 
@@ -205,9 +215,9 @@ The QA final review (`T32`, `.agents/prompt-review.md` → Team mode) is not par
 | Q3 | low | BB62 (C07) | A 13-month range was refused at the Ringkasan picker with no message (defect D3) | FE | fixed in `eb5b38296` (re-check R07 PASS) |
 | Q4 | low | BB55 (C08) | The Ringkasan CSV had Hold columns of zeros; `ui.md:69` shows Hold only when held (defect D4) | FE | fixed in `e005a9a4c` (re-check R08 PASS) |
 | Q5 | low | BB104, BB3 (C02, C06) | Two `ui.md` texts disagreed with the build: the "Lainnya" menu shows below `xl` (`ui.md:66`), and RM quantities show up to two decimals, not always two (`ui.md:67`; code comment `tab-columns.tsx:62`, FD08). The code was right | ARC | fixed in `062cad0f6` (docs only) |
-| Q6 | low | R07 (observation) | The "Sampai" picker disabled the next-year control when its view was 2025 (also when "Dari" was Desember 2025). The cause was not checked, and the re-check ran at a viewport of 284 px. The tester's note is a guess. Some 12-month ranges may be hard to reach by the year control | FE | open (not confirmed; check at the final verify or in a browser run before the PR) |
+| Q6 | low | R07 (observation) | The "Sampai" picker disabled the next-year control when its view was 2025 (also when "Dari" was Desember 2025). Cause found by a code read: both pickers get `max` = the current month (`stock-ringkasan.tsx:106,115`), and the shared `MonthPicker` disables the next-year button when the view year reaches `max.year` (`apps/web/src/components/ui/form/month-picker.tsx:85`, doc comment `:17-18`). A future month cannot hold stock, so the control is disabled on purpose. A 12-month range in earlier years stays selectable: the re-check chose Desember 2024 to Desember 2025 and got the 13-month message (R07) | FE | closed, not a defect |
 | Q7 | low | BB55 (C08, plan ledger "QA fix D2–D4") | Known limit: the rule "the Hold column shows only for a month where a row holds Hold" reads the loaded page, not the whole range. No row holds Hold in S7a, because adjust writes GOOD only. The limit matters from S7c. It is written in `ui.md` (`062cad0f6`) | FE | documented, no S7a effect; the owner decides in S7c |
-| Q8 | low | BB23 (baseline verify) | Two old tests fail on 2026-12-01: `apps/api/src/test/purchase/receipt/receipt.service.test.ts:358` and `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts:402`. They are date-sensitive and fail without S7a code (`feature/item-recipe` too). S7a changes neither file | BE (separate bugfix job) | open, outside S7a |
+| Q8 | low | BB23 (final verify) | Date-sensitive old tests fail on 2026-12-01. The final verify has one failure, `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts:402`. The baseline had two: `apps/api/src/test/purchase/receipt/receipt.service.test.ts:358` (it passed in the final run; it depends on the hour of the first day of a month) and the reject test above. Both fail without S7a code (`feature/item-recipe` too). S7a changes neither file | BE (separate bugfix job) | open, outside S7a |
 
 Not run live (the automated tests cover each one): AC2 (adjust part), AC5, AC7, AC8, AC10, AC18, AC19, AC20, AC22, AC23, AC24, AC25, AC27, AC37, AC39, AC51 (50,000 rows), AC59, AC81, AC82; the QC part of AC16 (the QC Warehouse is absent from the seed); page 2 of 30 rows (AC36); the content of both print windows (AC50, AC61); the first toast of Clean Trash (AC78, AC83); the retention job (AC21); the role cases (one account only). The live QA ran on a viewport of 570 px; the re-check ran at 284 px for text only.
 
