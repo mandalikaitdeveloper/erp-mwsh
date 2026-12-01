@@ -207,7 +207,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         id: "ID stabil grup (UUID, opak). Pakai sebagai kunci baris. Nilai tidak berubah bila nama berubah. Null untuk UNGROUPED.",
         name: "Nama grup. Null untuk UNGROUPED; tampilkan label sendiri.",
         member_count: "Jumlah FG yang belum dihapus di bagian ini, semua status, sebelum batas members. Di UNGROUPED dengan search, jumlah FG yang cocok.",
-        members: "FG anggota, urut role (MAIN_BOTTLE, VIAL, ATOMIZER, SINGLE, tanpa role) lalu code. Maksimal 500 per bagian, 5.000 per halaman, dan 3 MiB JSON anggota per halaman. Bagian setelah batas halaman mengirim array kosong; bandingkan panjang array dengan member_count.",
+        members: "FG anggota, urut role (MAIN_BOTTLE, VIAL, ATOMIZER, SINGLE, tanpa role) lalu code dalam urutan byte (collation C). Maksimal 500 per bagian, 5.000 per halaman, dan 3 MiB JSON anggota per halaman. Bagian setelah batas halaman mengirim array kosong; bandingkan panjang array dengan member_count.",
     },
     IntegrationForecastGroupMember: {
         slug: "ID stabil FG. Pakai sebagai kunci baris.",

@@ -167,6 +167,21 @@ describe("members and counts (BR6, BR9)", () => {
             `${P}-r-009`, `${P}-r-002`, `${P}-r-005`, `${P}-r-003`, `${P}-r-007`, `${P}-r-001`,
         ]);
     });
+
+    test("orders members by code in byte order, so `-B` sorts before `-a` in groups and UNGROUPED (BR9)", async () => {
+        await cleanupForecastGroupFixtures();
+        const group = await createGroup(`${P} byte Alpha`);
+        await createFgs([
+            { code: `${P}-a`, groupId: group.id }, { code: `${P}-B`, groupId: group.id },
+            { code: `${P}-u-a` }, { code: `${P}-u-B` },
+        ]);
+
+        const result = await forecastGroupService.page(query(P), NOW);
+
+        expect(result.items.find((item) => item.id === group.id)!.members.map((m) => m.code)).toEqual([`${P}-B`, `${P}-a`]);
+        expect(result.items.at(-1)).toMatchObject({ kind: "UNGROUPED" });
+        expect(result.items.at(-1)!.members.map((m) => m.code)).toEqual([`${P}-u-B`, `${P}-u-a`]);
+    });
 });
 
 describe("search (BR10, N6)", () => {

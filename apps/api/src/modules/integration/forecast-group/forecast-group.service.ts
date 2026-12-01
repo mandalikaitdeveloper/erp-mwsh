@@ -68,7 +68,8 @@ const fillSections = (keys: SectionKeyRow[], bySection: Map<string, SectionMembe
     });
 };
 
-// Role order of BR9, shared by both member reads.
+// Role order of BR9, shared by both member reads. Codes follow it in byte order (COLLATE "C"), not the
+// database collation: glibc en_US.utf8 is slow on long 4-byte codes, and the 5 s guard cancels that sort (57014).
 const roleOrder = (column: Prisma.Sql): Prisma.Sql =>
     Prisma.sql`CASE ${column}::text WHEN 'MAIN_BOTTLE' THEN 0 WHEN 'VIAL' THEN 1 WHEN 'ATOMIZER' THEN 2 WHEN 'SINGLE' THEN 3 ELSE 4 END`;
 
@@ -130,7 +131,7 @@ export const page = async (
                     FROM unnest(${groupIds}::text[]) WITH ORDINALITY AS k(group_id, ord)
                     CROSS JOIN LATERAL (
                         SELECT (COUNT(*) OVER ())::int AS member_total,
-                            (ROW_NUMBER() OVER (ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)}, f.code))::int AS member_rank,
+                            (ROW_NUMBER() OVER (ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)}, f.code COLLATE "C"))::int AS member_rank,
                             f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
                         FROM finish_good_forecast_params fp
                         JOIN finish_goods f ON f.id = fp.fg_id
@@ -155,7 +156,7 @@ export const page = async (
                 FROM finish_goods f
                 LEFT JOIN finish_good_forecast_params fp ON fp.fg_id = f.id
                 WHERE f.deleted_at IS NULL AND fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)}
-                ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code ASC
+                ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code COLLATE "C" ASC
                 LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}`;
             bySection.set(UNGROUPED_KEY, {
                 member_count: rows[0]?.member_total ?? 0,

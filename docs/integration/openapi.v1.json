@@ -3471,7 +3471,7 @@
             "items": {
               "$ref": "#/components/schemas/IntegrationForecastGroupMember"
             },
-            "description": "FG anggota, urut role (MAIN_BOTTLE, VIAL, ATOMIZER, SINGLE, tanpa role) lalu code. Maksimal 500 per bagian, 5.000 per halaman, dan 3 MiB JSON anggota per halaman. Bagian setelah batas halaman mengirim array kosong; bandingkan panjang array dengan member_count."
+            "description": "FG anggota, urut role (MAIN_BOTTLE, VIAL, ATOMIZER, SINGLE, tanpa role) lalu code dalam urutan byte (collation C). Maksimal 500 per bagian, 5.000 per halaman, dan 3 MiB JSON anggota per halaman. Bagian setelah batas halaman mengirim array kosong; bandingkan panjang array dengan member_count."
           }
         },
         "required": [
