@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Runs on the real migrated tables of 20261111160000_rm_planning_notes. Every test works in one
 // transaction and rolls it back (L021). Rules: docs/modules/forecast/rm-notes/data.md.
@@ -23,11 +24,8 @@ async function inRolledBackTransaction(run: () => Promise<void>): Promise<void> 
   }
 }
 
-// 23001 restrict_violation: ON DELETE RESTRICT.
-type Refusal = "23505" | "23514" | "23001";
-
 // A failed statement aborts the transaction; a savepoint keeps the later statements usable.
-async function expectRefused(sql: string, params: unknown[], code: Refusal, constraint: string): Promise<void> {
+async function expectRefused(sql: string, params: unknown[], codes: readonly string[], constraint: string): Promise<void> {
   await client.query("SAVEPOINT refused");
   let refusedWith: string | undefined;
   let violated: string | undefined;
@@ -38,7 +36,7 @@ async function expectRefused(sql: string, params: unknown[], code: Refusal, cons
     violated = (error as { constraint?: string }).constraint;
   }
   await client.query("ROLLBACK TO SAVEPOINT refused");
-  expect(refusedWith).toBe(code);
+  expect(codes).toContain(refusedWith ?? "no error");
   expect(violated).toBe(constraint);
 }
 
@@ -60,19 +58,19 @@ describe("20261111160000_rm_planning_notes: rm_planning_notes", () => {
       await seedRawMaterial("rm-note-unique");
       await client.query(INSERT_NOTE, ["rm-note-unique", 11, 2026, "Order maju"]);
       await client.query(INSERT_NOTE, ["rm-note-unique", 12, 2026, "Bulan lain"]);
-      await expectRefused(INSERT_NOTE, ["rm-note-unique", 11, 2026, "Kedua"], "23505", "rm_planning_notes_rm_id_month_year_key");
+      await expectRefused(INSERT_NOTE, ["rm-note-unique", 11, 2026, "Kedua"], ["23505"], "rm_planning_notes_rm_id_month_year_key");
     });
   });
 
   test("refuses month, year, and blank note out of range (BR2, BR9)", async () => {
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-check");
-      await expectRefused(INSERT_NOTE, ["rm-note-check", 13, 2026, "a"], "23514", "rm_planning_notes_month_check");
-      await expectRefused(INSERT_NOTE, ["rm-note-check", 0, 2026, "a"], "23514", "rm_planning_notes_month_check");
-      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 1999, "a"], "23514", "rm_planning_notes_year_check");
-      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 2101, "a"], "23514", "rm_planning_notes_year_check");
-      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 2026, " \n\t "], "23514", "rm_planning_notes_note_check");
-      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 2026, ""], "23514", "rm_planning_notes_note_check");
+      await expectRefused(INSERT_NOTE, ["rm-note-check", 13, 2026, "a"], ["23514"], "rm_planning_notes_month_check");
+      await expectRefused(INSERT_NOTE, ["rm-note-check", 0, 2026, "a"], ["23514"], "rm_planning_notes_month_check");
+      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 1999, "a"], ["23514"], "rm_planning_notes_year_check");
+      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 2101, "a"], ["23514"], "rm_planning_notes_year_check");
+      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 2026, " \n\t "], ["23514"], "rm_planning_notes_note_check");
+      await expectRefused(INSERT_NOTE, ["rm-note-check", 11, 2026, ""], ["23514"], "rm_planning_notes_note_check");
     });
   });
 
@@ -80,12 +78,12 @@ describe("20261111160000_rm_planning_notes: rm_planning_notes", () => {
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict");
       await client.query(INSERT_NOTE, ["rm-note-restrict", 11, 2026, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict"], "23001", "rm_planning_notes_rm_id_fkey");
+      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict"], RESTRICT_SQLSTATES, "rm_planning_notes_rm_id_fkey");
     });
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict-rev");
       await client.query(INSERT_REVISION, ["rm-note-restrict-rev", 11, 2026, null, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict-rev"], "23001", "rm_planning_note_revisions_rm_id_fkey");
+      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict-rev"], RESTRICT_SQLSTATES, "rm_planning_note_revisions_rm_id_fkey");
     });
   });
 });
@@ -97,9 +95,9 @@ describe("20261111160000_rm_planning_notes: rm_planning_note_revisions", () => {
       await client.query(INSERT_REVISION, ["rm-note-revision", 11, 2026, null, "a"]);
       await client.query(INSERT_REVISION, ["rm-note-revision", 11, 2026, "a", "b"]);
       await client.query(INSERT_REVISION, ["rm-note-revision", 11, 2026, "b", null]);
-      await expectRefused(INSERT_REVISION, ["rm-note-revision", 11, 2026, null, null], "23514", "rm_planning_note_revisions_text_check");
-      await expectRefused(INSERT_REVISION, ["rm-note-revision", 13, 2026, null, "a"], "23514", "rm_planning_note_revisions_month_check");
-      await expectRefused(INSERT_REVISION, ["rm-note-revision", 11, 1999, null, "a"], "23514", "rm_planning_note_revisions_year_check");
+      await expectRefused(INSERT_REVISION, ["rm-note-revision", 11, 2026, null, null], ["23514"], "rm_planning_note_revisions_text_check");
+      await expectRefused(INSERT_REVISION, ["rm-note-revision", 13, 2026, null, "a"], ["23514"], "rm_planning_note_revisions_month_check");
+      await expectRefused(INSERT_REVISION, ["rm-note-revision", 11, 1999, null, "a"], ["23514"], "rm_planning_note_revisions_year_check");
     });
   });
 

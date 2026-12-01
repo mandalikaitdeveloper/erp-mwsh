@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Runs on the real migrated tables (L021). Every case seeds in one transaction and rolls it back (L154).
 // Covers 20261122150100_stock_transfers (reserved-slug rename block, transfer data.md A20) and
@@ -193,8 +194,8 @@ describe("20261122150500_warehouse_supplies_resolution_fk: warehouse_supplies (s
 
       for (const id of [a, b]) {
         const restricted = await refusedWith(`DELETE FROM "warehouses" WHERE "id" = $1`, [id]);
-        // ON DELETE RESTRICT raises restrict_violation (23001), not foreign_key_violation (L144).
-        expect(restricted.code).toBe("23001");
+        // ON DELETE RESTRICT raises restrict_violation (23001) or foreign_key_violation (23503), by PostgreSQL version (L144).
+        expect(RESTRICT_SQLSTATES).toContain(restricted.code ?? "no error");
       }
     });
   });

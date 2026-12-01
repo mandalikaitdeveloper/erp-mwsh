@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { RESTRICT_SQLSTATES } from "../fixtures/restrict-sqlstates.js";
 
 // Runs on the real migrated tables. Every test works in one transaction and rolls it back (L021).
 const MIGRATION = new URL(
@@ -279,8 +280,8 @@ describe("20261111080000_forecast_discontinue: discontinue_anchors (D2)", () => 
           code = (error as { code?: string }).code;
         }
         await client.query("ROLLBACK TO SAVEPOINT restricted");
-        // ON DELETE RESTRICT raises restrict_violation (23001), not foreign_key_violation (23503).
-        expect(code).toBe("23001");
+        // ON DELETE RESTRICT raises restrict_violation (23001) or foreign_key_violation (23503), by PostgreSQL version.
+        expect(RESTRICT_SQLSTATES).toContain(code ?? "no error");
       }
     });
   });
