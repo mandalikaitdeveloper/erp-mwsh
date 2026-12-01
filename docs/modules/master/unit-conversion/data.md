@@ -72,6 +72,13 @@ hand-written SQL in the migration; a comment in `schema.prisma` names them, as
 `items_plan_purchase_fg_check` does (`schema.prisma:3839`). The migration test asserts each
 hand-written constraint (L261).
 
+## Index choices
+
+- Name search (S22): GIN trigram `unit_conversions_name_trgm_idx` (security F2, migration `20261201150000`).
+- Name uniqueness (BR1): unique index on `lower(name)`.
+- Sort by name: no B-tree index on `name` (D02 exception, branch review B1-F1). The table holds tens of rows of master data, and a
+  list read takes at most 100 rows. Add `@@index([name, id])` when the table grows past a few thousand rows.
+
 ## Delete strategy (D11)
 
 | Table | Strategy | Reason |
