@@ -13,7 +13,7 @@ Scope of this report: S7a only. Black box AC1–AC8, AC10, AC16, AC18–AC25, AC
 |---|---|
 | AC in scope | 41 |
 | AC with an automated test | 40 (all except AC41) |
-| AC with live evidence as well (full or partial) | 21 (AC1, AC3, AC4, AC6, AC16, AC21, AC36, AC41, AC49, AC50, AC52, AC54, AC55, AC60, AC61, AC62, AC63, AC78, AC79, AC80, AC83). Partial: AC16, AC21, AC36, AC50, AC61, AC78, AC80, AC83 |
+| AC with live evidence as well (full or partial) | 21 (AC1, AC3, AC4, AC6, AC16, AC21, AC36, AC41, AC49, AC50, AC52, AC54, AC55, AC60, AC61, AC62, AC63, AC78, AC79, AC80, AC83). Partial: AC4, AC16, AC21, AC36, AC50, AC61, AC78, AC80, AC83 |
 | AC with live evidence only | 1 (AC41: a QA black box case by design, L190; live case C13) |
 | AC with no test and no live case (GAP) | 0 |
 | BR with a code location and a test | 28 of 28 |
@@ -21,6 +21,7 @@ Scope of this report: S7a only. Black box AC1–AC8, AC10, AC16, AC18–AC25, AC
 | Live cases run | 13 (C01–C13) and 4 re-checks (R02, R05, R07, R08) |
 | Live cases that passed only after a fix | 4 (C02, C05, C07, C08). C05 first FAILED (the text of the Qty message). C02, C07, and C08 first passed their behavior with a defect note. Each fix has its own re-check that PASSED: R02, R05, R07, R08. The first-run result stays in the record (see Live summary) |
 | QA final review r1 | 4 slices: 2 APPROVED (qa2, qa3), 2 findings accepted and closed (see QA final review) |
+| QA final review r2 | 2 slices: r2a (round 1 fixes confirmed; its new finding rejected), r2b (4 of 5 sampled AC APPROVED; 1 low finding accepted and closed) (see QA final review) |
 | Open findings | 1 low (Q7). No high or medium finding is open. Q6 is closed (not a defect). Q8 is fixed in `b1078dffb` |
 
 Result rule (`docs/qa/README.md`): every in-scope AC has evidence, and no high or medium finding is open. The Result line is `PASS · Sign-off: pending (Mikael)`. The Result PENDING rule is for `solo` mode only (`docs/qa/README.md:61-64`); this branch runs in team mode (`docs/team.md`).
@@ -103,7 +104,7 @@ How to read the table:
 | BB1 | AC1 | main | Item `GOR-30` has GOOD 10 at `gfg-sby` and 4 at `gfg-cbb`. Open the Daftar | two location rows 10 and 4, total 14 | as expected; live C02: `QA-GOR-30` CIBUBUR 4, PUSAT SBY 10, GOOD 14, Total 14 | PASS | `A/stock.list.test.ts` → "AC1: shows one row per Warehouse with its balance and a total of 14"; `W/stock/stock-list.test.tsx` → "shows a column per Warehouse with its balance, and the total of both"; C02 |
 | BB2 | AC2 | negative | Adjust with a `stock_condition` HOLD, then with a mode HOLD; then a valid adjust (adjust part only; reject is S7b) | 422, no balance changes; the posted condition is GOOD | as expected | PASS | `A/stock.adjust.routes.test.ts` → "AB8: a body with stock_condition HOLD answers 422 and changes no balance", "AB8: a mode of HOLD answers 422"; `A/stock.adjust.test.ts` → "AC2: an adjust posts GOOD only; no HOLD or REJECT row is created"; `W/stock/stock-adjust-panel.test.tsx` → "AC2: offers no HOLD choice and only the modes IN and OUT", "AC2: sends the exact request body without a condition field"; `S/stock/stock.schema.test.ts` → "AB8: a body with stock_condition is refused as an unknown field, even with HOLD" |
 | BB3 | AC3 | main + negative | RM `FO-AAA` IN 2.50; FG `GOR-30` IN 2.5 and `1.000` | RM balance +2.50; FG refused for its decimals | as expected; live C06: row 10,5 → 13; live C04: FG 2.5 and `1.000` gave "Qty FG harus bilangan bulat" and nothing saved | PASS | `A/stock.adjust.test.ts` → "AC3: RM IN 2.50 rises by 2.50", "AC3: FG IN 2.5 is refused for its decimals and writes nothing"; `AL/item-stock-ledger.test.ts` → "AC3: an FG IN 2.5 is refused for its decimals, and an RM IN 2.50 posts"; `S/stock/stock.schema.test.ts` → "AC3: RM accepts 2.50 and FG refuses 2.5"; `W/stock/stock-adjust-panel.test.tsx` → "AC3: saves an RM quantity of 2,50 as 2.5", "AC3: refuses an FG quantity of 2,5 at the Qty field and sends nothing"; C04, C06 |
-| BB4 | AC4 | main | RM `FO-AAA` GOOD 10 at `grm-prd`; IN 5 with reason "Adjust" | balance 15; one IN movement, qty 5, before 10, after 15, the actor | as expected; live C04: IN 5 on `QA-NEW-01`, toast "Stok FG item diadjust", row shows 5 | PASS | `AL/item-stock-ledger.test.ts` → "AC4: IN 5 on RM with GOOD 10 at a Warehouse gives 15 and one IN movement from 10 to 15"; `A/stock.adjust.test.ts` → "AC4: IN 5 of an RM item rises from 10 to 15 and writes one movement with the actor", "AC4: OUT 4 of an RM item falls from 10 to 6 and writes one OUT movement"; `W/stock/stock-adjust-panel.test.tsx` → "AC4: a saved IN 5 closes the panel once and shows the success toast of the type"; C04 |
+| BB4 | AC4 | main | RM `FO-AAA` GOOD 10 at `grm-prd`; IN 5 with reason "Adjust" | balance 15; one IN movement, qty 5, before 10, after 15, the actor | as expected; live: visible FG adjust only (C04: IN 5 on FG `QA-NEW-01`, toast "Stok FG item diadjust", row shows 5). The RM scenario (`FO-AAA`, the movement fields) was not run live; it rests on `apps/api/src/test/warehouse/item-stock/stock.adjust.test.ts:74-96` | PASS | `AL/item-stock-ledger.test.ts` → "AC4: IN 5 on RM with GOOD 10 at a Warehouse gives 15 and one IN movement from 10 to 15"; `A/stock.adjust.test.ts` → "AC4: IN 5 of an RM item rises from 10 to 15 and writes one movement with the actor", "AC4: OUT 4 of an RM item falls from 10 to 6 and writes one OUT movement"; `W/stock/stock-adjust-panel.test.tsx` → "AC4: a saved IN 5 closes the panel once and shows the success toast of the type"; C04 (FG adjust only) |
 | BB5 | AC5 | negative | GOOD 10 in 2026-11 and 4 in 2026-12; OUT 6 in 2026-11 | `STOCK_INSUFFICIENT` (2026-12 would be -2); both months unchanged | as expected | PASS | `AL/item-stock-ledger.test.ts` → "AC5: OUT 6 in 2026-11 is refused because 2026-12 would be -2, and nothing changes"; `A/stock.adjust.test.ts` → "AC5: OUT 6 in the earlier month is refused when the later month would fall below 0"; `W/stock/stock-adjust-panel.test.tsx` → "AC5: OUT 6 in 2026-11 shows STOCK_INSUFFICIENT with the numbers of the response at the Qty field". Not run live |
 | BB6 | AC6 | negative + boundary | GOOD 5 (live) or 10 (test); OUT 6 (live) or OUT 11 (test) | 400 `STOCK_INSUFFICIENT` at the Qty field; balance unchanged | as expected for the refusal itself (balance unchanged). Live C05 first run: FAIL on the message text: "Saldo stok tidak mencukupi" with no numbers (defect D1, Q1). Fix `2a271a076`. The separate re-check R05 PASSED: "Saldo GOOD di gudang ini 5. Jumlah 6 melebihi saldo itu."; `QA-NEW-01` stays 5, no movement. The AC6 live record is C05 FAIL, then R05 PASS; it is not a first-run PASS | PASS (after fix; C05 first run FAIL, R05 PASS) | `AL/item-stock-ledger.test.ts` → "AC6: OUT 11 with GOOD 10 is refused and the balance stays 10" (and the test of `2a271a076`: the message names the balance); `A/stock.adjust.test.ts` → "AC6: OUT 11 against GOOD 10 is refused and the balance stays 10"; `W/stock/stock-adjust-panel.test.tsx` → "AC6: OUT 11 against 10 shows the refusal at the same Qty field"; C05 (first run, FAIL), R05 (re-check, PASS) |
 | BB7 | AC7 | main | GOOD 10 in 2026-11, no 2026-12 row; IN 5 in 2026-12; then IN 3 in 2026-11 | 2026-12 = 15, 2026-11 = 10; then 13 and 18 | as expected | PASS | `AL/item-stock-ledger.test.ts` → "AC7: IN 5 in 2026-12 opens it at 10, then IN 3 in 2026-11 moves both months". Not run live |
@@ -229,7 +230,18 @@ Round r1 of the QA final review (`T32`, `.agents/prompt-review.md` → Team mode
 | qa3 | APPROVED | none | – |
 | qa4 | REVISE | Q1, medium: Result PASS conflicted with AC23 while an old stock test failed | accepted. Fixed in `b1078dffb` (finding Q8 of this report). BB23 and the Evidence status now show 9653 pass, 0 fail, 637 files |
 
-Both accepted findings are closed in this version of the report. A re-review of these two points is the decision of the orchestrator. The end stop (`T33`) follows.
+Both accepted findings are closed in this version of the report.
+
+### QA final review r2
+
+Round r2 of the QA final review: `codex:gpt-6-luna` high, 2 slices. The review ran on the report after r1 (`08d304922`).
+
+| Slice | Verdict | Finding | Disposition |
+|---|---|---|---|
+| r2a | round 1 findings confirmed fixed | R2a-1: a live black box run per AC is required | rejected. `docs/qa/README.md:33` accepts "screenshot path, response excerpt, or test name" as black box evidence. The recipe QA report has the same mix of live and test evidence, and it was approved (`docs/reviews/2026-11-30-production-recipe-qa-final-r2.md`). Live cases stay as they are (21 AC; 20 more AC rest on tests only) |
+| r2b | 4 APPROVED (AC8, AC16, AC20, AC52), 1 low finding (AC4) | BB4 claimed a live run for AC4, but C04 was an FG adjust (toast "Stok FG item diadjust"). AC4 is the RM scenario (`FO-AAA` IN 5, reason "Adjust", the movement fields) | accepted. BB4 now reads "visible FG adjust only (C04)"; the RM movement fields rest on `apps/api/src/test/warehouse/item-stock/stock.adjust.test.ts:74-96`. The summary table lists AC4 as a partial live AC. The result of the row stays PASS: the automated tests prove the RM scenario |
+
+The Result line stays PASS: every in-scope AC has evidence, and no high or medium finding is open. The end stop (`T33`) follows.
 
 ## Findings
 
@@ -254,4 +266,4 @@ Not run live (the automated tests cover each one): AC2 (adjust part), AC5, AC7, 
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence. The live files hold none; the first line of `data.json` names the seed account without a password.
 
-QA sign-off: pending (Mikael). The QA final review round r1 is recorded above. The sign-off follows the end stop (T33).
+QA sign-off: pending (Mikael). The QA final review rounds r1 and r2 are recorded above. The sign-off follows the end stop (T33).
