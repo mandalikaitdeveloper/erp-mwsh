@@ -40,7 +40,15 @@ Item stock keeps one balance row per item, Warehouse, condition, and month. The 
 
 Discovery on `feature/live-stock` at `1b53ef7c9` (staging), 2026-12-01. No CodeGraph index in this worktree; files read directly.
 
-### Exists
+### Exists (before this change)
+
+The rows below record the code at discovery (`1b53ef7c9`, before this change). They are history, not the current design.
+After the change (`feature/live-stock`, records 2026-12-01): `item_stock_balances` holds one live row per item, Warehouse, and
+condition with no `period_month` (migration `20261201110538_item_stock_live`); `item_stock_movements` has no `period_month`
+and `created_at` defaults to `clock_timestamp()`; `postItemStockEntries` updates the live row; Daftar and the tab read the
+live rows; Ringkasan and the Kartu Stok read the ledger in one read-only RepeatableRead transaction; the adjust body has no
+month. The current design is in [data.md](data.md), [api.md](api.md), and [flow.md](flow.md).
+
 
 - `ItemStockBalance` (`item_stock_balances`): `item_id`, `item_type`, `warehouse_id`, `stock_condition`, `period_month`, `qty Decimal(18,2)`. Unique `(item_id, warehouse_id, stock_condition, period_month)`. Indexes `(period_month, item_id)`, `(warehouse_id, period_month)`. FK to `items` and `warehouses` with `Restrict` (`apps/api/prisma/schema.prisma:3938-3956`).
 - `ItemStockMovement` (`item_stock_movements`): `period_month`, `movement_type`, `qty`, `qty_before`, `qty_after`, `reason`, `actor`, `posting_group_id`, idempotency columns, `created_at`. Indexes `(item_id, created_at)`, `(warehouse_id, created_at)`, `(created_at)` (`schema.prisma:3961-3990`). Migration `20261130215634_item_stock_s7a`.

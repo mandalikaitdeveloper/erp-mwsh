@@ -3472,7 +3472,7 @@
                     "adjust"
                   ]
                 },
-                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:fg:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty is a whole number. period_month is the current month or one of the 6 before. 400 STOCK_INSUFFICIENT when a month would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429). The movement time is the posting time; the body has no month (item-stock-live BR4). A `period_month` field answers 422."
+                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:fg:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty is a whole number. 400 STOCK_INSUFFICIENT when the live GOOD balance would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429). The movement time is the posting time; the body has no month (item-stock-live BR4). A `period_month` field answers 422."
               }
             },
             {
@@ -3863,7 +3863,7 @@
                     "adjust"
                   ]
                 },
-                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:rm:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty has at most 2 decimals. period_month is the current month or one of the 6 before. 400 STOCK_INSUFFICIENT when a month would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429). The movement time is the posting time; the body has no month (item-stock-live BR4). A `period_month` field answers 422."
+                "description": "One IN or OUT of GOOD for one item at one Warehouse. Needs warehouse:item-stock:rm:write. 201 for the first send, 200 with replayed true for the same key and payload. The body has no stock_condition (422). qty has at most 2 decimals. 400 STOCK_INSUFFICIENT when the live GOOD balance would go below 0. 409 IDEMPOTENCY_CONFLICT for the same key with another payload. Body limit 16 KB (413). Rate limited (429). The movement time is the posting time; the body has no month (item-stock-live BR4). A `period_month` field answers 422."
               }
             },
             {
