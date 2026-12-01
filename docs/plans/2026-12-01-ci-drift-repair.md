@@ -35,5 +35,7 @@ CI runs again on 2026-12-01 after a long stop. The `staging` head 50e9675ed is r
 
 ## Record
 
-- Verify: PENDING
-- Lessons: PENDING
+- Verify (2026-12-01, ci-drift worktree): `bun run --cwd apps/api test src/test/integration/forecast-group.service.test.ts` 20 pass 0 fail; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (after `bunx prisma generate`); `bun run --cwd apps/api test:migration` 503 pass 0 fail; reject service test 28 pass; `check:security` PASS (28 changed files, backend scope). VPS Postgres 16 proof of T8: `page()` 93 ms, AC21 1.64 s and 1.67 s. Full CI run on the final head: PENDING (the user stopped CI on 2026-12-01).
+- Security: Fast security check, `docs/reviews/2026-12-01-ci-drift-repair-security.md`, no finding.
+- CODE review: `docs/reviews/2026-12-01-ci-drift-repair-code.md`, all slices APPROVED.
+- Lessons: L385 (runner memory before routing CI, was L372 then L376 before the staging renumbers), L386 (check the directory before git in a shell loop).
