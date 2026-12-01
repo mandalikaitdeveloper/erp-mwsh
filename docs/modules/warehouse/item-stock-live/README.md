@@ -24,6 +24,7 @@ Item stock keeps one balance row per item, Warehouse, condition, and month. The 
   - Back-dated postings (user, round 1, Q4).
   - Stock valuation or cost.
   - Outlet stock (item stock follow-up 1).
+  - Removing the old menu entries "Stok FG", "Summary Stok FG", "Stok RM", and "Summary Stok RM". The user plans to deprecate and remove them later (user, 2026-12-01: "nantinya untuk menu lama ini akan kita hilangkan dan deprecated"). They stay unchanged here (BR14).
   - Organization or tenant isolation (`AGENTS.md` → Open decisions).
 - **Affected modules and data.** `warehouse/item-stock` (storage, ledger, reads, adjust, reports, the new Kartu Stok read), `lib/item-stock-ledger.ts`, the `@erp/shared` item stock contract, the web item stock screens and the Detail Gudang tab "Stok". The planned S7b (reject), S7c (transfer, opname), and S7d (import "Saldo Awal") requirements change in the parent README. Data: `item_stock_balances`, `item_stock_movements` on staging only. Item stock is not in production (item stock BR22).
 
@@ -109,6 +110,8 @@ Keep one live balance row per item, Warehouse, and condition, written in the sam
 | BR17 | The Kartu Stok list is paged, with the list window of ADR 0013. The date range defaults to the current month and is at most 12 months. | user, round 3, list mode; ASSUMPTION A4 | contract + UI | planned |
 | BR18 | The Kartu Stok needs the read key of the item type and the Warehouse access scope. A Warehouse outside the scope answers 404 and is not in the Warehouse choice. | item stock BR24; ADR 0008; S09 | route + service | planned |
 | BR19 | No period lock is built. The ADR states that a flow which needs a back-dated posting must first build a period lock ("stok dikunci sampai tanggal"), because a back-dated posting changes a reported month. | user, round 3, period lock; D365 inventory close; ERPNext "Stock Frozen Upto" | ADR | planned |
+| BR20 | The menu entries and page titles of the item stock screens become "Stok Finish Goods" and "Stok Raw Material", in the group "Gudang". Each screen shows the stock of all Warehouses. | user, 2026-12-01 (after Ready) | UI | planned |
+| BR21 | The filter row of Daftar and Ringkasan keeps the search box and the "Filter" button visible at every width. A month range picker has a fixed width; it never fills the row. The row follows the item list filter row. | user, 2026-12-01 (screenshot); `item-filter-row.tsx:12-31`; L388 | UI | planned |
 
 ## Acceptance criteria
 
@@ -138,8 +141,10 @@ Draft. Each row names its rule.
 | AC20 | BR16 | Given an item with no movement at `grm-prd`, when its Kartu Stok opens, then it shows Saldo awal 0 and the empty text of the design | Kartu Stok | UI test |
 | AC21 | BR17 | Given 30 movements in the range, when the Kartu Stok opens, then page 1 shows Saldo awal and the 25 oldest movements, and page 2 shows Saldo awal and the last 5. A range of 13 months answers 422 | Kartu Stok | route test |
 | AC22 | BR18 | Given a user whose Warehouse scope holds only `gfg-sby`, when the Kartu Stok is asked for `grm-prd`, then the API answers 404, and the Warehouse choice lists only `gfg-sby` | Kartu Stok | route test |
+| AC23 | BR20 | Given a user with `warehouse:item-stock:fg:read`, when the sidebar group "Gudang" opens, then it shows "Stok Finish Goods", and the page `/warehouse/item-stock/fg` has the title "Stok Finish Goods". The RM screen shows "Stok Raw Material" | sidebar, `/warehouse/item-stock/{fg,rm}` | UI test |
+| AC24 | BR21 | Given a window of 1280 px and of 390 px, when the Daftar and the Ringkasan open, then the search box shows its placeholder at full input width, the "Filter" button is visible, and no control runs past the card edge | `/warehouse/item-stock/{fg,rm}` | browser check (screenshot) |
 
-QA scope: report needed: black box AC1–AC22, white box BR1–BR19. BR11 (S7c) and BR19 (ADR) have no example in this change: the DESIGN review checks them in the ADR and the parent README.
+QA scope: report needed: black box AC1–AC24, white box BR1–BR21. BR11 (S7c) and BR19 (ADR) have no example in this change: the DESIGN review checks them in the ADR and the parent README.
 
 ## Abuse cases
 
@@ -158,7 +163,7 @@ QA scope: report needed: black box AC1–AC22, white box BR1–BR19. BR11 (S7c) 
 | C1 | Problem and outcome | Clear | user request 2026-12-01; round 1 |
 | C2 | Actors, permissions, scope | Clear | no new key; item stock keys and BR24 stay |
 | C3 | Scope and non-goals | Clear | round 1 Q1, Q3; round 2 Q8 |
-| C4 | Rules and examples | Clear | BR1–BR19 with AC1–AC22; round 3 |
+| C4 | Rules and examples | Clear | BR1–BR21 with AC1–AC24; round 3; after-Ready changes |
 | C5 | Data, lifecycle, delete strategy | Clear | BR1, BR8; item stock BR19, BR48 stay |
 | C6 | States and transitions | N/A | no document state changes in this change |
 | C7 | UX flow and list mode | Clear | round 2 Q7; round 3 (Kartu Stok paged); Daftar and Ringkasan stay paged (item stock BR33) |
@@ -167,7 +172,7 @@ QA scope: report needed: black box AC1–AC22, white box BR1–BR19. BR11 (S7c) 
 | C10 | Non-functional, privacy, compliance | Clear | ranges at most 12 months (AB5); PSAK 202 needs no quantity per period; ISA 501 count evidence in S7c (BR11) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings → Affected |
 | C12 | Terminology | Clear | "Kartu Stok", "Saldo Awal", "Masuk", "Keluar", "Saldo Akhir" (user, round 3); "on hand" and "reserved" reach no screen in this change (BR10) |
-| C13 | Completion signal | Clear | AC1–AC22 |
+| C13 | Completion signal | Clear | AC1–AC24 |
 
 ## Clarifications
 
@@ -186,6 +191,13 @@ QA scope: report needed: black box AC1–AC22, white box BR1–BR19. BR11 (S7c) 
 - Q9 Kartu Stok: → A: in this job (user).
 - Q10 Period lock: → A: not now; the ADR states the rule for a later back-dated flow (user).
 - Q11 Kartu Stok list mode: → A: paged (user).
+
+### Session 2026-12-01, after Ready
+
+- The user showed the S7a Daftar on staging: the month picker filled the filter row, the search shrank to its icon, and "Filter" was off screen. The user asked to fix it in this job → BR21, AC24, lesson L388. Cause: `MonthPicker` has `w-full` (`month-picker.tsx:50`), and `stock-daftar.tsx:92` and `stock-ringkasan.tsx:91` set no width.
+- Q12 Menu labels: → A: "Stok Finish Goods" and "Stok Raw Material", the stock of all Warehouses (user) → BR20.
+- Q13 Old menus "Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM": → A: deprecated and removed later, not in this job (user).
+
 - ASSUMPTION A2: Ringkasan covers all conditions and all Warehouses of the screen, with the search only, as today → no Lokasi or Kondisi filter is added.
 - ASSUMPTION A3: the Kartu Stok shows one Warehouse and one condition at a time; it opens with the first Warehouse of the item that has a balance and the condition GOOD.
 - ASSUMPTION A4: the Kartu Stok date range defaults to the current month and is at most 12 months, like Ringkasan; it has no CSV or Print PDF in this change.
@@ -193,7 +205,7 @@ QA scope: report needed: black box AC1–AC22, white box BR1–BR19. BR11 (S7c) 
 
 ## Ready
 
-Ready: 2026-12-01, user (Mikael, SA) — the Definition of Ready holds (`feature-discovery` step 7). The user accepted ASSUMPTION A1–A4.
+Ready: 2026-12-01, user (Mikael, SA) — the Definition of Ready holds (`feature-discovery` step 7). The user accepted ASSUMPTION A1–A4. After Ready the user added BR20 and BR21 (Session 2026-12-01, after Ready).
 
 Next: SA. The change has screens, so SA writes the `ui.md` requirements (Screen flow, Elements) in `feature-design` step 6 part A before the SA hand-off to ARC.
 
