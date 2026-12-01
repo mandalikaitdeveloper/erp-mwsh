@@ -233,7 +233,6 @@ it("preserves or clears the conversion ID on edit", () => {
   expect(toFgBuilderUpdateRequest({ ...createForm, unit_conversion_id: null }, 3, true).unit_conversion_id).toBeNull();
 });
 
-
 it("loads a saved conversion ID and defaults an absent conversion to null", () => {
   expect(toFgBuilderFormValues(itemRow({ unit_conversion: { id: 8, name: "Absorb 0.6MM" } })).unit_conversion_id).toBe(8);
   expect(toFgBuilderFormValues(itemRow()).unit_conversion_id).toBeNull();

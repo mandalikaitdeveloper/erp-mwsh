@@ -15,7 +15,7 @@ import { errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormUnitConversion, useUnitConversionDetail } from "../use.unit-conversion";
-import { unitConversionFormSchema, toCreateUnitConversion, toUpdateUnitConversion, type UnitConversionFormValues } from "../unit-conversion-form.schema";
+import { createUnitConversionFormSchema, updateUnitConversionFormSchema, toCreateUnitConversion, toUpdateUnitConversion, type UnitConversionFormValues } from "../unit-conversion-form.schema";
 import { clearInvalidParents, UnitConversionLevelRows, UnitSelect } from "./unit-conversion-level-rows";
 import { UnitConversionCheck } from "./unit-conversion-check";
 
@@ -29,7 +29,7 @@ export function UnitConversionSheet({ open, id, onOpenChange }: { open: boolean;
     const units = lookup.units?.items ?? [];
     const { create, update } = useFormUnitConversion();
     const setError = useSetAtom(errorAtom);
-    const form = useForm<UnitConversionFormValues>({ resolver: zodResolver(unitConversionFormSchema), defaultValues: empty });
+    const form = useForm<UnitConversionFormValues>({ resolver: zodResolver(id === null ? createUnitConversionFormSchema : updateUnitConversionFormSchema), defaultValues: empty });
     useEffect(() => {
         if (!open) return;
         if (id === null) form.reset(empty);

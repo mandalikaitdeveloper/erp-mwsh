@@ -53,12 +53,10 @@ it("keeps the row and shows the server message when deletion is rejected", async
     expect(screen.getByText("Absorb")).toBeTruthy();
 });
 
-
-it("hides create and delete actions and offers Lihat without write permissions", () => {
+it("hides the empty-state create action without create permission", () => {
     state.permissions = false;
-    const first = renderList();
+    renderList();
     expect(screen.queryByRole("button", { name: "Tambah Konversi" })).toBeNull();
-    void first;
 });
 
 it("shows Lihat and hides Hapus without write permissions", () => {
@@ -69,10 +67,9 @@ it("shows Lihat and hides Hapus without write permissions", () => {
     expect(screen.queryByRole("button", { name: "Hapus" })).toBeNull();
 });
 
-it("offers an outline empty action and retries failed lists", () => {
-    const view = renderList();
-    expect(screen.getByRole("button", { name: "Tambah Konversi" }).className).toContain("border-border");
-    void view;
+it("offers an outline action in the empty state", () => {
+    renderList();
+    expect(screen.getByRole("button", { name: "Tambah Konversi" }).getAttribute("data-variant")).toBe("outline");
 });
 
 it("retries a list error", () => {
@@ -80,4 +77,10 @@ it("retries a list error", () => {
     renderList();
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
     expect(state.refetch).toHaveBeenCalled();
+});
+
+it("shows Ubah when the user holds update permission", () => {
+    state.items = [{ id: 1, name: "Absorb", base_unit: { id: 2, name: "KG" }, unit_count: 2, item_count: 0, updated_at: new Date() }];
+    renderList();
+    expect(screen.getByRole("button", { name: "Ubah" })).toBeTruthy();
 });

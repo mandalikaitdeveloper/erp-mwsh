@@ -61,7 +61,6 @@ it("sends the selected conversion in an FG builder request", async () => {
   await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ unit: "PCS", unit_conversion_id: 5 })));
 });
 
-
 it("keeps a conversion when reset changes its unit and id together", async () => {
   state.list.mockResolvedValue({ items: [], total: 0, page: 1, take: 100 });
   state.detail.mockResolvedValue({ id: 3, name: "Absorb", base_unit: { id: 2, name: "PCS" }, units: [] });

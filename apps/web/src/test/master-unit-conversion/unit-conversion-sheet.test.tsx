@@ -38,7 +38,6 @@ it("shows a saved conversion read-only and keeps Cek hitung", () => {
     expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
 });
 
-
 it("protects parent rows and warns before discarding changes", () => {
     state.editable = true;
     render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
@@ -65,7 +64,6 @@ it("validates Cek hitung before requesting a conversion", () => {
     expect(screen.queryByText("Hasil: 0,001437 KG")).toBeNull();
 });
 
-
 it("maps server field errors to the conversion form", async () => {
     state.editable = true;
     const { ApiClientError } = await import("@/lib/api");
@@ -86,7 +84,6 @@ it("maps a duplicate name conflict to the name field", async () => {
     state.editable = false;
 });
 
-
 it("shows a calculation server error at its field", async () => {
     const { ApiClientError } = await import("@/lib/api");
     state.convertError = new ApiClientError(422, "Invalid", { details: [{ path: "from_unit_id", message: "Satuan tidak ada di konversi ini" }] });
@@ -94,7 +91,6 @@ it("shows a calculation server error at its field", async () => {
     expect(screen.getByText("Satuan tidak ada di konversi ini")).toBeTruthy();
     state.convertError = null;
 });
-
 
 it("creates a conversion from the panel", async () => {
     state.editable = true;
@@ -114,7 +110,6 @@ it("creates a conversion from the panel", async () => {
     await waitFor(() => expect(state.create).toHaveBeenCalledWith({ name: "Absorb", base_unit_id: 1, levels: [{ parent_unit_id: 1, parent_quantity: 1, child_unit_id: 2, child_quantity: 1 }, { parent_unit_id: 1, parent_quantity: 1, child_unit_id: 3, child_quantity: 1 }] }));
     state.editable = false;
 });
-
 
 it("offers the base unit as source and target for the stored conversion", async () => {
     render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
@@ -181,7 +176,6 @@ it("hides a previous calculation when its quantity changes", () => {
     expect(screen.queryByText("Hasil: 0,001437 KG")).toBeNull();
 });
 
-
 it("rejects duplicate children and a child equal to the base", () => {
     const row = { parent_unit_id: 1, parent_quantity: 1, child_unit_id: 2, child_quantity: 1 };
     const duplicate = createUnitConversionFormSchema.safeParse({ name: "X", base_unit_id: 1, levels: [row, row] });
@@ -223,13 +217,12 @@ it("removes a leaf and limits the form to 19 levels", () => {
     expect(screen.getByRole("button", { name: "Tambah tingkat" }).hasAttribute("disabled")).toBe(true);
 });
 
-it("shows loading and retries a failed detail", () => {
+it("retries a failed detail", () => {
     state.detailError = true;
     render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
     expect(state.refetch).toHaveBeenCalled();
 });
-
 
 it("clears a later parent when its earlier child changes", async () => {
     state.editable = true;
@@ -265,9 +258,25 @@ it("hides a previous calculation when source or target changes", async () => {
     expect(screen.queryByText("Hasil: 0,001437 KG")).toBeNull();
 });
 
-
 it("announces unit lookup loading", () => {
     state.lookupLoading = true;
     render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
     expect(screen.getByText("Memuat satuan...")).toBeTruthy();
+});
+
+it("shows field errors when an edit form is invalid", async () => {
+    state.editable = true;
+    render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    fireEvent.change(screen.getByLabelText("Nama"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText("Nama konversi wajib diisi")).toBeTruthy();
+    expect(state.update).not.toHaveBeenCalled();
+});
+
+it("clears a child when it becomes the base unit", async () => {
+    state.editable = true;
+    render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Satuan dasar" }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "PCS" }));
+    expect(screen.getByRole("combobox", { name: "Satuan anak 2" }).textContent).toContain("Pilih satuan");
 });

@@ -34,7 +34,9 @@ export function UnitList() {
     }, [navigate]);
     const conversionSearch = useDebouncedUrlInput(url.conversion_search ?? "", commitConversionSearch);
     const tab = url.tab ?? "unit";
-    const openConversion = (id?: number) => void navigate({ search: (prev) => ({ ...prev, tab: "conversion", panel: id ? "edit" : "create", id }) });
+    const openConversion = useCallback((id?: number) => {
+        void navigate({ search: (prev) => ({ ...prev, tab: "conversion", panel: id ? "edit" : "create", id }) });
+    }, [navigate]);
 
     const { data, meta, isLoading, isFetching } = useInventoryUnitQuery(table.queryParams);
     const { deleteUnit } = useActionInventoryUnit();

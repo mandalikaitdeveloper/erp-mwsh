@@ -8,7 +8,7 @@ import type { UnitConversionFormValues } from "../unit-conversion-form.schema";
 
 export type UnitOption = { id: number; name: string };
 export function UnitSelect({ value, onChange, units, disabled, label }: { value: number; onChange: (value: number) => void; units: UnitOption[]; disabled: boolean; label: string }) {
-    return <Select value={value > 0 ? String(value) : undefined} onValueChange={(v) => onChange(Number(v))} disabled={disabled}>
+    return <Select value={value > 0 ? String(value) : ""} onValueChange={(v) => onChange(Number(v))} disabled={disabled}>
         <SelectTrigger aria-label={label} className="w-full"><SelectValue placeholder="Pilih satuan" /></SelectTrigger>
         <SelectContent>{units.map((unit) => <SelectItem key={unit.id} value={String(unit.id)}>{unit.name}</SelectItem>)}</SelectContent>
     </Select>;
@@ -20,7 +20,11 @@ export function clearInvalidParents(form: UseFormReturn<UnitConversionFormValues
         if (row.parent_unit_id && !allowed.has(row.parent_unit_id)) {
             form.setValue(`levels.${index}.parent_unit_id`, 0, { shouldDirty: true });
         }
-        if (row.child_unit_id) allowed.add(row.child_unit_id);
+        if (row.child_unit_id === base) {
+            form.setValue(`levels.${index}.child_unit_id`, 0, { shouldDirty: true });
+        } else if (row.child_unit_id) {
+            allowed.add(row.child_unit_id);
+        }
     });
 }
 export function UnitConversionLevelRows({ form, units, readOnly }: { form: UseFormReturn<UnitConversionFormValues>; units: UnitOption[]; readOnly: boolean }) {

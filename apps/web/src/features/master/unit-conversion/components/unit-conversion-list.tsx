@@ -42,7 +42,7 @@ export function UnitConversionList({ search, onSearch, onOpen }: { search: strin
                 <div className="flex flex-col items-center gap-2 p-8">
                     <p>{search ? "Konversi tidak ditemukan." : "Belum ada konversi satuan."}</p>
                     {!search && <Can perm={PERMISSIONS.master.unitCreate}>
-                        <Button variant="outline" onClick={() => onOpen()}>Tambah Konversi</Button>
+                        <Button variant="outline" data-variant="outline" onClick={() => onOpen()}>Tambah Konversi</Button>
                     </Can>}
                 </div>
             ) : (

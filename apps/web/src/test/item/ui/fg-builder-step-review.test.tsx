@@ -89,7 +89,6 @@ describe("Tinjau supplier rows (R2-1)", () => {
   });
 });
 
-
 it("passes the selected conversion ID to Tinjau", () => {
   render(<FgBuilderStepReview values={{ ...reviewValues([]), unit_conversion_id: 8 }} supplierKeys={[]} onEdit={vi.fn()} />);
   expect(conversionSpy).toHaveBeenLastCalledWith(8);

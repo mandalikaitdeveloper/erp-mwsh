@@ -42,7 +42,6 @@ it("invalidates conversion queries after writes", async () => {
     expect(vi.mocked(service.deleteUnitConversion).mock.calls).toEqual([[7]]);
 });
 
-
 it("invalidates item conversion list and detail after each master write", async () => {
     const client = new QueryClient();
     const itemListKey = itemUnitConversionQueries.list(1).queryKey;
