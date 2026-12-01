@@ -6,6 +6,8 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import type { ApiClientError } from "@/lib/api";
+import type { RefreshSession } from "@/features/auth/auth.refresh-lock";
+import { useRmIssuanceDisabled } from "@/features/auth/use.rm-issuance-disabled";
 import { notificationAtom } from "@/shared/store";
 import type {
   QueryItemIssuanceDTO,
@@ -80,18 +82,25 @@ function useInvalidateItemIssuance() {
 export function useFormItemIssuance(type: ItemIssuanceType) {
   const setNotif = useSetAtom(notificationAtom);
   const invalidate = useInvalidateItemIssuance();
+  const disabled = useRmIssuanceDisabled();
 
   const save = useMutation<
     ResponseSaveItemIssuanceFgDTO | ResponseSaveItemIssuanceRmDTO,
     ApiClientError,
-    RequestSaveItemIssuanceFgDTO | RequestSaveItemIssuanceRmDTO
+    RequestSaveItemIssuanceFgDTO | RequestSaveItemIssuanceRmDTO,
+    RefreshSession | undefined
   >({
     mutationKey: [ITEM_ISSUANCE_KEY, type, "save"],
     mutationFn: (body) => issuanceService.save(type, body),
+    // BR3: an RM save while FG Forecast is active answers 409. FG is not affected, so only RM reads the session.
+    onMutate: () => (type === "rm" ? disabled.begin() : undefined),
     onSuccess: (data) => {
       // ui.md: "Issuance GOR-30 Oktober 2026 disimpan".
       setNotif({ title: "Simpan Issuance", message: `Issuance ${data.sku} ${formatSignOffPeriod(data.month, data.year)} disimpan` });
       invalidate();
+    },
+    onError: (error, _body, requestedBy) => {
+      if (type === "rm") disabled.fromError(error, requestedBy);
     },
   });
 
@@ -102,16 +111,22 @@ export function useFormItemIssuance(type: ItemIssuanceType) {
 export function useActionItemIssuance(type: ItemIssuanceType) {
   const setNotif = useSetAtom(notificationAtom);
   const invalidate = useInvalidateItemIssuance();
+  const disabled = useRmIssuanceDisabled();
 
-  const lock = useMutation<ResponseItemIssuanceLockDTO, ApiClientError, RequestItemIssuanceLockDTO>({
+  const lock = useMutation<ResponseItemIssuanceLockDTO, ApiClientError, RequestItemIssuanceLockDTO, RefreshSession | undefined>({
     mutationKey: [ITEM_ISSUANCE_KEY, type, "lock"],
     mutationFn: (body) => issuanceService.lock(type, body),
+    // BR3: an RM lock or unlock while FG Forecast is active answers 409. FG is not affected.
+    onMutate: () => (type === "rm" ? disabled.begin() : undefined),
     onSuccess: (data, body) => {
       // Result text of the lock side panel (ui.md): the count with the action, or a note for no row.
       setNotif(data.affected > 0
         ? { title: body.action === "lock" ? "Kunci Issuance" : "Buka Kunci Issuance", message: `${data.affected} data ${body.action === "lock" ? "dikunci" : "dibuka"}` }
         : { title: "Tidak Ada Perubahan", message: "Tidak ada data issuance untuk pilihan ini." });
       invalidate();
+    },
+    onError: (error, _body, requestedBy) => {
+      if (type === "rm") disabled.fromError(error, requestedBy);
     },
   });
 

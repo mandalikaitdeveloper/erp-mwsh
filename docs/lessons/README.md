@@ -407,5 +407,10 @@ Historical menu search review replies and ledger rows retain their original iden
 | L377 | 2026-12-01 | tooling | Without Python Playwright, load from a folder outside the repo a Node Playwright package matched to the cached Chromium build. | playwright, python, browser_session, NODE_PATH, bun cache, chromium, browser QA | active |
 | L378 | 2026-12-01 | tooling | Before a full parallel API suite, confirm that the test Redis answers on 6380 and a Redis on 6379. | redis, 6380, 6379, docker, container, test slot, isolation test, PING, lsof | active |
 | L379 | 2026-12-01 | process | Mark a QA row PASS only when a saved assertion checks each Expected clause. | QA, black box, PASS, assertion, evidence, harness, QA final review | active |
+| L380 | 2026-11-30 | process | Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound. | timeout, limit, copy, neighbor, transaction, design | active |
+| L381 | 2026-11-30 | process | Plan one held-lock race test for each write path that takes a mode gate, not one per feature. | race, held-lock, FOR | active |
+| L382 | 2026-11-30 | frontend | When a flag hides a form field, submit its loaded value, not the current form value. | hidden | active |
+| L383 | 2026-11-30 | backend | Inside a long transaction that holds a shared lock, write Redis progress at most once per ten batches. | redis, transaction, progress, status, lock, worker, import | active |
+| L384 | 2026-11-30 | review | Name the last code commit a QA report tested; the report commit is always a later commit. | qa | active |
 | L385 | 2026-12-01 | tooling | Before routing CI jobs to a runner, compare their peak memory with its RAM; cap the runner memory. | self-hosted runner, CI, memory, OOM, turbo, concurrency, heap, swap, MemoryMax, VPS | active |
 | L386 | 2026-12-01 | tooling | In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target. | zsh, word splitting, loop, cd, worktree, git merge, main checkout, shell | active |

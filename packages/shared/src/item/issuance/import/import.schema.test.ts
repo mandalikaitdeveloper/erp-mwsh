@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  checkItemIssuanceImportHeaders, ITEM_ISSUANCE_IMPORT_HEADERS, ItemIssuanceImportFgRowSchema, ItemIssuanceImportFgQtySchema,
+  checkItemIssuanceImportHeaders, ITEM_ISSUANCE_IMPORT_FAILED_CODE, ITEM_ISSUANCE_IMPORT_HEADERS, ItemIssuanceImportFgRowSchema, ItemIssuanceImportFgQtySchema,
   ItemIssuanceImportRmQtySchema, ItemIssuanceImportRmRowSchema, ItemIssuanceImportSkuSchema,
   RequestExecuteItemIssuanceImportSchema, RequestPreviewItemIssuanceImportSchema, ResponseEnqueueItemIssuanceImportSchema,
   QueryItemIssuanceImportTemplateSchema, ResponseItemIssuanceImportPreviewSchema, ResponseItemIssuanceImportStatusSchema, ParamItemIssuanceImportSchema,
@@ -141,6 +141,26 @@ describe("execute, enqueue, param, and status", () => {
     expect(ResponseItemIssuanceImportStatusSchema.safeParse({ ...status, state: "waiting" }).success).toBe(false);
     const many = Array.from({ length: 101 }, () => status.warnings[0]);
     expect(ResponseItemIssuanceImportStatusSchema.safeParse({ ...status, warnings: many }).success).toBe(false);
+  });
+  test("the failed code list is RM_ISSUANCE_DISABLED only (BR3)", () => {
+    expect(ITEM_ISSUANCE_IMPORT_FAILED_CODE).toEqual(["RM_ISSUANCE_DISABLED"]);
+  });
+  test("failed_code accepts RM_ISSUANCE_DISABLED and null (BR3)", () => {
+    const failed = { ...status, state: "failed", failed_reason: "Import dibatalkan: RM Issuance nonaktif karena FG Forecast aktif." };
+    expect(ResponseItemIssuanceImportStatusSchema.parse({ ...failed, failed_code: "RM_ISSUANCE_DISABLED" }).failed_code).toBe("RM_ISSUANCE_DISABLED");
+    expect(ResponseItemIssuanceImportStatusSchema.parse({ ...failed, failed_code: null }).failed_code).toBeNull();
+  });
+  test("a status stored before the release has no failed_code and reads it as null", () => {
+    expect("failed_code" in status).toBe(false);
+    expect(ResponseItemIssuanceImportStatusSchema.parse(status).failed_code).toBeNull();
+  });
+  test("failed_code refuses any other string, a wrong case, and a non-string", () => {
+    for (const value of ["OTHER", "rm_issuance_disabled", "", 1, false]) {
+      expect(ResponseItemIssuanceImportStatusSchema.safeParse({ ...status, failed_code: value }).success).toBe(false);
+    }
+  });
+  test("the status stays strict: an unknown key is refused", () => {
+    expect(ResponseItemIssuanceImportStatusSchema.safeParse({ ...status, failed_codes: null }).success).toBe(false);
   });
 });
 

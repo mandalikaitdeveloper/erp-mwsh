@@ -517,6 +517,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/item/issuance/rm",
             icon: Recycle,
             perm: PERMISSIONS.item.rmIssuanceRead,
+            requiresRmIssuance: true,
           },
           {
             title: "Finished Good (Lama)",

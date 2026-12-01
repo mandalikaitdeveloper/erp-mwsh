@@ -2,8 +2,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnchorHTMLAttributes } from "react";
+import { getDefaultStore } from "jotai";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { PERMISSIONS } from "@/shared/permissions";
+import { seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
 
 const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[] }));
 vi.mock("@/features/purchase/po/use.po", () => ({
@@ -25,7 +27,12 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 afterEach(cleanup);
-beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = []; });
+beforeEach(() => {
+    state.location = { pathname: "/", search: {} };
+    state.permissions = [];
+    // The menu reads `account.features.rm_issuance_enabled` from the default jotai store (BR4); it starts false.
+    seedRmIssuance(getDefaultStore(), false);
+});
 
 describe("AC18 sidebar item menus (BR13)", () => {
     it("shows Finish Goods and hides Raw Material for a user with item:fg:read only", () => {
@@ -53,11 +60,30 @@ describe("AC18 sidebar item menus (BR13)", () => {
         expect(screen.queryByRole("link", { name: "Raw Material" })).toBeNull();
     });
 
-    it("N7: shows both Raw Material links, scoped by href, for a user with both RM keys", () => {
+    it("N7: shows both Raw Material links, scoped by href, for a user with both RM keys while the flag is true", () => {
+        seedRmIssuance(getDefaultStore(), true);
         state.permissions = [PERMISSIONS.item.rmRead, PERMISSIONS.item.rmIssuanceRead];
         state.location = { pathname: "/item/issuance/rm", search: {} };
         render(<SidebarNav />);
         const hrefs = screen.getAllByRole("link", { name: "Raw Material" }).map((link) => link.getAttribute("href"));
         expect(hrefs.sort()).toEqual(["/item/issuance/rm", "/item/rm"]);
+    });
+
+    it("AC11: with FG Forecast active the Issuance group has no Raw Material item and keeps Finish Goods", () => {
+        state.permissions = [PERMISSIONS.item.fgIssuanceRead, PERMISSIONS.item.rmIssuanceRead, PERMISSIONS.item.rmRead];
+        state.location = { pathname: "/item/issuance/fg", search: {} };
+        render(<SidebarNav />);
+        const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+        expect(hrefs).toContain("/item/issuance/fg");
+        expect(hrefs).not.toContain("/item/issuance/rm");
+        // The item master menu "Raw Material" (`/item/rm`) is a different menu and stays (item:rm:read).
+        expect(hrefs).toContain("/item/rm");
+    });
+
+    it("AC11: a user with item:rm-issuance:read only sees no Issuance group while the flag is false", () => {
+        state.permissions = [PERMISSIONS.item.rmIssuanceRead];
+        render(<SidebarNav />);
+        expect(screen.queryByRole("link", { name: "Raw Material" })).toBeNull();
+        expect(screen.queryByText("Issuance")).toBeNull();
     });
 });

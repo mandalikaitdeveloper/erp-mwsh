@@ -6,7 +6,10 @@ import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ResponseIssuanceChannelSchema } from "@erp/shared/inventory/issuance/channel/channel.schema";
 import { ApiClientError } from "@/lib/api";
-import { notificationAtom } from "@/shared/store";
+import * as authService from "@/features/auth/auth.service";
+import { applyMeAnswerAtom, clearSessionAtom, rmIssuanceEnabledAtom, setSessionAtom, startMeRequestAtom } from "@/features/auth/auth.store";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { makeIssuanceUser, seedRmIssuance } from "../../inventory/issuance/rm/rm-issuance-flag";
 import {
     useActionItemIssuance,
     useActionItemIssuanceReport,
@@ -151,6 +154,116 @@ describe("useActionItemIssuance", () => {
 
         await act(async () => { await result.current.lock.mutateAsync(body); });
         expect(store.get(notificationAtom).message).toBe("Tidak ada data issuance untuk pilihan ini.");
+    });
+});
+
+describe("409 RM_ISSUANCE_DISABLED on save, lock, and unlock (BR3, AC7, N6)", () => {
+    const saveBody = { item_id: ITEM_ID, year: 2026, month: 10, channels: [{ channel_code: "SHP", qty: 5 }] };
+    const lockBody = { item_id: ITEM_ID, year: 2026, month: 10, action: "lock" as const };
+    const disabled = () => new ApiClientError(409, "RM Issuance nonaktif karena FG Forecast aktif", { success: false, code: "RM_ISSUANCE_DISABLED" });
+
+    // A signed-in user whose /api/auth/me answer carries the flag (BR5); /me answers false after the rejection.
+    function signedIn<T>(useHook: () => T) {
+        const harness = setup(useHook);
+        seedRmIssuance(harness.store, true);
+        const me = vi.spyOn(authService, "me").mockResolvedValue({ account: makeIssuanceUser(false) } as never);
+        return { ...harness, me };
+    }
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("RM save: shows the toast, sets the flag false, and refetches /api/auth/me", async () => {
+        vi.mocked(issuanceService.save).mockRejectedValueOnce(disabled());
+        const { result, store, me, invalidate } = signedIn(() => useFormItemIssuance("rm"));
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+        await act(async () => { await expect(result.current.save.mutateAsync(saveBody)).rejects.toBeInstanceOf(ApiClientError); });
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+        expect(store.get(errorAtom).message).toBe("RM Issuance nonaktif karena FG Forecast aktif");
+        await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+        expect(me).toHaveBeenCalledWith("TOKEN-OF-issuance-user");
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["item.issuance"], type: "all" });
+    });
+
+    it("RM lock and unlock: the same reaction for both actions", async () => {
+        for (const action of ["lock", "unlock"] as const) {
+            vi.mocked(issuanceService.lock).mockRejectedValueOnce(disabled());
+            const { result, store, me } = signedIn(() => useActionItemIssuance("rm"));
+
+            await act(async () => { await expect(result.current.lock.mutateAsync({ ...lockBody, action })).rejects.toBeInstanceOf(ApiClientError); });
+
+            expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+            expect(store.get(errorAtom).message).toBe("RM Issuance nonaktif karena FG Forecast aktif");
+            await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+            me.mockClear(); // the spy is shared by the next round
+        }
+    });
+
+    it("a failed /api/auth/me refetch keeps the flag false", async () => {
+        vi.mocked(issuanceService.save).mockRejectedValueOnce(disabled());
+        const { result, store, me } = signedIn(() => useFormItemIssuance("rm"));
+        me.mockRejectedValue(new ApiClientError(500, "boom"));
+
+        await act(async () => { await expect(result.current.save.mutateAsync(saveBody)).rejects.toBeInstanceOf(ApiClientError); });
+
+        await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(false);
+    });
+
+    it("N6: a 409 of session A that arrives after session B is live leaves B's flag alone and sends no refetch", async () => {
+        let rejectSave: (error: unknown) => void = () => undefined;
+        vi.mocked(issuanceService.save).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSave = reject; }));
+        const { result, store, me } = signedIn(() => useFormItemIssuance("rm"));
+
+        let pending: Promise<unknown> = Promise.resolve();
+        act(() => { pending = result.current.save.mutateAsync(saveBody).catch((error: unknown) => error); }); // session A starts the write
+        await waitFor(() => expect(vi.mocked(issuanceService.save)).toHaveBeenCalledTimes(1));
+        act(() => {
+            store.set(clearSessionAtom);
+            store.set(setSessionAtom, { user: makeIssuanceUser(true), tokens: { accessToken: "TOKEN-OF-b", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 } });
+            store.set(applyMeAnswerAtom, { ticket: store.set(startMeRequestAtom), account: makeIssuanceUser(true), replaceUser: true });
+        });
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+
+        await act(async () => { rejectSave(disabled()); await pending; }); // the 409 of A arrives now
+
+        expect(store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(store.get(errorAtom).message).toBe("");
+        expect(me).not.toHaveBeenCalled();
+    });
+
+    it("FG save and lock with the same 409 code leave the flag alone: BR3 covers RM only", async () => {
+        vi.mocked(issuanceService.save).mockRejectedValueOnce(disabled());
+        vi.mocked(issuanceService.lock).mockRejectedValueOnce(disabled());
+        const form = signedIn(() => useFormItemIssuance("fg"));
+        const action = signedIn(() => useActionItemIssuance("fg"));
+
+        await act(async () => { await expect(form.result.current.save.mutateAsync(saveBody)).rejects.toBeInstanceOf(ApiClientError); });
+        await act(async () => { await expect(action.result.current.lock.mutateAsync(lockBody)).rejects.toBeInstanceOf(ApiClientError); });
+
+        expect(form.store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(action.store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(form.store.get(errorAtom).message).toBe("");
+        expect(form.me).not.toHaveBeenCalled();
+    });
+
+    it("another RM 409 (a locked row) and a 500 leave the flag alone and do not refetch", async () => {
+        vi.mocked(issuanceService.save).mockRejectedValueOnce(new ApiClientError(409, "Terkunci", { code: "ISSUANCE_LOCKED" }));
+        vi.mocked(issuanceService.lock).mockRejectedValueOnce(new ApiClientError(500, "Server gagal mengunci"));
+        const form = signedIn(() => useFormItemIssuance("rm"));
+        const action = signedIn(() => useActionItemIssuance("rm"));
+
+        await act(async () => { await expect(form.result.current.save.mutateAsync(saveBody)).rejects.toBeInstanceOf(ApiClientError); });
+        await act(async () => { await expect(action.result.current.lock.mutateAsync(lockBody)).rejects.toBeInstanceOf(ApiClientError); });
+
+        expect(form.store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(action.store.get(rmIssuanceEnabledAtom)).toBe(true);
+        expect(form.store.get(errorAtom).message).toBe("");
+        expect(form.me).not.toHaveBeenCalled();
+        expect(action.me).not.toHaveBeenCalled();
     });
 });
 

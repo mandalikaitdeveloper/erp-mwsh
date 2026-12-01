@@ -25,7 +25,7 @@ import {
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { useFormRMIssuance, useActiveChannels, useRMIssuanceRekap } from "../../use.issuance";
 import { RmIssuancePicker } from "./rm-issuance-picker";
-import { isRmIssuanceDisabledError } from "../../issuance-mode";
+import { isRmIssuanceDisabledError } from "@/features/auth/rm-issuance-mode";
 
 interface Props {
     open: boolean;

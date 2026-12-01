@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { checkItemIssuanceImportHeaders, type ResponseItemIssuanceImportPreviewDTO } from "@erp/shared/item/issuance/import/import.schema";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { usePageTitle } from "@/components/providers/page-title";
+import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disabled";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useItemIssuanceActiveChannels } from "../../use.issuance";
@@ -32,9 +34,30 @@ const CHANNEL_REQUIRED: FileMessage = {
 
 /**
  * The import wizard of one issuance type (ui.md → Import page, BR8): period and file, preview, execute, progress.
- * The file mode comes from its header row: a `SKU,QTY` file sends the chosen channel, a channel-column file sends none.
+ * While FG Forecast is active, the RM page is the info page and no hook runs (BR4, AC12). An RM import that was already started
+ * keeps its read-only progress panel, and its final result stays until the user leaves the page (as the RM Issuance import).
  */
 export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
+  const rmEnabled = useRmIssuanceEnabled();
+  // The id of the started job lives here, so the panel outlives the flag turning false.
+  const [submittedId, setSubmittedId] = useState("");
+  const readOnly = type === "rm" && !rmEnabled;
+  if (readOnly && submittedId === "") return <RMIssuanceDisabled title={`Import ${ISSUANCE_TITLE.rm}`} />;
+  return <IssuanceImportScreen type={type} readOnly={readOnly} submittedId={submittedId} onSubmitted={setSubmittedId} />;
+}
+
+interface IssuanceImportScreenProps {
+  type: ItemIssuanceType;
+  /** The RM mode is off and a job was started: only the progress panel shows. */
+  readOnly: boolean;
+  submittedId: string;
+  onSubmitted: (importId: string) => void;
+}
+
+/**
+ * The file mode comes from its header row: a `SKU,QTY` file sends the chosen channel, a channel-column file sends none.
+ */
+function IssuanceImportScreen({ type, readOnly, submittedId, onSubmitted: setSubmittedId }: IssuanceImportScreenProps) {
   usePageTitle(`Import ${ISSUANCE_TITLE[type]}`);
 
   const { preview, execute } = useActionItemIssuanceImport(type);
@@ -50,8 +73,7 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
   const { importId: urlImportId, setImportId } = useIssuanceImportSearch(type);
   const reloaded = useItemIssuanceImportPreview(type, uploaded ? "" : urlImportId);
   const previewData = uploaded ?? reloaded.data ?? null;
-  // The import id of the job that was started. The status poll stays idle until it is set.
-  const [submittedId, setSubmittedId] = useState("");
+  // The status poll stays idle until the import id of a started job is set.
   const status = useItemIssuanceImportStatus(type, submittedId);
 
   const channelOptions = channels.options.map((option) => ({ code: String(option.value), name: option.label }));
@@ -109,29 +131,33 @@ export function IssuanceImportPage({ type }: { type: ItemIssuanceType }) {
             : <Link to="/item/issuance/rm" search={ISSUANCE_LIST_SEARCH}>Kembali</Link>}
         </Button>
       </header>
-      <ImportUploadSection
-        type={type}
-        period={period}
-        onPeriodChange={setPeriod}
-        channel={channel}
-        onChannelChange={setChannel}
-        channels={channelOptions}
-        pending={busy}
-        onFile={(file) => void onFile(file)}
-      />
-      {fileMessage && (
-        <Alert variant="destructive">
-          <AlertTitle>{fileMessage.title}</AlertTitle>
-          <AlertDescription>{fileMessage.message}</AlertDescription>
-        </Alert>
-      )}
-      {!busy && !uploaded && reloaded.isError && (
-        <ImportLoadFailedAlert title="Pratinjau tidak dapat dimuat" onRetry={() => void reloaded.refetch()} />
-      )}
-      {!busy && previewData && (
+      {!readOnly && (
         <>
-          <ImportPreviewSection key={previewData.import_id} preview={previewData} />
-          <ImportExecuteSection type={type} canExecute={canExecute} pending={execute.isPending} onExecute={() => void onExecute()} />
+          <ImportUploadSection
+            type={type}
+            period={period}
+            onPeriodChange={setPeriod}
+            channel={channel}
+            onChannelChange={setChannel}
+            channels={channelOptions}
+            pending={busy}
+            onFile={(file) => void onFile(file)}
+          />
+          {fileMessage && (
+            <Alert variant="destructive">
+              <AlertTitle>{fileMessage.title}</AlertTitle>
+              <AlertDescription>{fileMessage.message}</AlertDescription>
+            </Alert>
+          )}
+          {!busy && !uploaded && reloaded.isError && (
+            <ImportLoadFailedAlert title="Pratinjau tidak dapat dimuat" onRetry={() => void reloaded.refetch()} />
+          )}
+          {!busy && previewData && (
+            <>
+              <ImportPreviewSection key={previewData.import_id} preview={previewData} />
+              <ImportExecuteSection type={type} canExecute={canExecute} pending={execute.isPending} onExecute={() => void onExecute()} />
+            </>
+          )}
         </>
       )}
       {submittedId && status.data && <ImportProgressSection type={type} status={status.data} />}

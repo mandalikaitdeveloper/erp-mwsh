@@ -1,5 +1,7 @@
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { usePageTitle } from "@/components/providers/page-title";
+import { RMIssuanceDisabled } from "@/features/auth/components/rm-issuance-disabled";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { useActionItemIssuanceReport, useItemIssuanceList } from "../use.issuance";
 import type { ItemIssuanceType } from "../issuance.service";
 import { IssuancePeriodColumns, periodsOf } from "./issuance-columns";
@@ -10,8 +12,16 @@ import { IssuanceListScreen } from "./issuance-list-screen";
 import { periodReportRequest } from "./issuance-report";
 import { CatatPanel } from "../catat/catat-panel";
 
-/** Tab "Per Periode" (BR10, BR20): the quantity per month over a period range, paged. */
+/**
+ * Tab "Per Periode" (BR10, BR20): the quantity per month over a period range, paged. While FG Forecast is active, the RM page is
+ * the info page and no query runs (BR4, AC12); the FG page does not depend on the mode.
+ */
 export function IssuanceListPage({ type }: { type: ItemIssuanceType }) {
+  const rmEnabled = useRmIssuanceEnabled();
+  return type === "rm" && !rmEnabled ? <RMIssuanceDisabled title={ISSUANCE_TITLE.rm} /> : <IssuanceListContent type={type} />;
+}
+
+function IssuanceListContent({ type }: { type: ItemIssuanceType }) {
   usePageTitle(ISSUANCE_TITLE[type]);
   const state = useIssuanceListState(type);
   const list = useItemIssuanceList(type, state.query);

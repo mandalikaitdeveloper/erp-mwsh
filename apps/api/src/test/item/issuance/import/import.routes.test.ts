@@ -13,7 +13,9 @@ import { itemIssuanceImportQueue } from "../../../../modules/application/item/is
 import { processItemIssuanceImportJob } from "../../../../modules/application/item/issuance/import/queue/issuance-import.worker.js";
 import { rekapItemIssuance, saveItemIssuance } from "../../../../modules/application/item/issuance/issuance.service.js";
 import { createItem } from "../../../../modules/application/item/shared/item.shared.js";
+import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "../../../forecast/rm/forecast-setting.snapshot.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { setFgForecastActive } from "../issuance-mode.fixture.js";
 
 // T9: item issuance import routes and worker (BR3, BR4, BR6, BR8, BR9, BR11, BR17, BR19; AC11-AC17, AC26; AB3, AB5; D09; S06).
 
@@ -59,7 +61,11 @@ async function cleanup(): Promise<void> {
     for (const job of await itemIssuanceImportQueue.getJobs(["waiting", "active", "completed", "failed", "delayed"])) await job.remove();
 }
 
+// RM writes need FG Forecast inactive (BR3). The settings row is a singleton: save it, restore it after (L361).
+let settingBefore: ForecastSettingSnapshot | undefined;
 beforeAll(async () => {
+    settingBefore = await snapshotForecastSetting();
+    await setFgForecastActive(false);
     for (const type of ["FG", "RM"] as const) {
         const key = LOWER[type];
         tokens[`${key}Import`] = await mint([`item:${key}-issuance:import`], ACTOR);
@@ -79,7 +85,10 @@ beforeEach(async () => {
     });
 });
 // The queue connection stays open: the other test files of this folder share the queue module.
-afterAll(cleanup);
+afterAll(async () => {
+    await cleanup();
+    if (settingBefore !== undefined) await restoreForecastSetting(settingBefore);
+});
 
 const upload = (type: Type, content: string | Uint8Array<ArrayBuffer>, token: string | null, fields: Record<string, string> = { year: "2026", month: "10" }) => {
     const form = new FormData();
@@ -223,19 +232,34 @@ describe("item issuance import: preview", () => {
         expect(preview).toMatchObject({ mode: "single", channel_code: "SHOPEE", total: 5, write: 1, invalid: 4 });
     });
 
-    test("BR3: a Trash FG, an RM with Others off, and an FG in any live status are classified", async () => {
+    test("BR3: a Trash item and an FG in any live status are classified; an RM item with Others off is valid", async () => {
         const trashed = await seedFg(`${PREFIX}TRASH`);
         await prisma.item.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
         const discontinued = await seedFg(`${PREFIX}DISC`);
         await prisma.item.update({ where: { id: discontinued.id }, data: { status: "DISCONTINUE" } });
+        const rmTrashed = await seedRm(`${PREFIX}RMTRASH`, false);
+        await prisma.item.update({ where: { id: rmTrashed.id }, data: { deleted_at: new Date() } });
         await seedRm(`${PREFIX}NOOTH`, false);
         await seedRm(`${PREFIX}OTH`, true);
 
         const fg = await previewOf("FG", `SKU,QTY\n${PREFIX}TRASH,1\n${PREFIX}DISC,1`, singleFields("SHOPEE"));
-        const rm = await previewOf("RM", `SKU,QTY\n${PREFIX}NOOTH,1\n${PREFIX}OTH,1`, singleFields("SHOPEE"));
+        const rm = await previewOf("RM", `SKU,QTY\n${PREFIX}RMTRASH,1\n${PREFIX}NOOTH,1\n${PREFIX}OTH,1`, singleFields("SHOPEE"));
 
         expect(fg.rows.map((row) => row.result)).toEqual(["error", "write"]);
-        expect(rm.rows.map((row) => row.result)).toEqual(["error", "write"]);
+        expect(rm.rows.map((row) => row.result)).toEqual(["error", "write", "write"]);
+        expect(rm.rows[0]!.errors.join(" ")).toContain("Trash");
+    });
+
+    test("AC5 a CSV row of an RM item with Others off is valid in the preview and the worker writes 50 on ALL for 2026-09", async () => {
+        const rm = await seedRm(`${PREFIX}PKG-BOX-50`, false);
+
+        const { preview, status } = await runImport("RM", `SKU,QTY\n${PREFIX}PKG-BOX-50,50`, { year: "2026", month: "9", channel_code: "ALL" });
+
+        expect(preview).toMatchObject({ total: 1, write: 1, invalid: 0 });
+        expect(preview.rows[0]).toMatchObject({ result: "write", errors: [] });
+        expect(status).toMatchObject({ state: "completed" });
+        const stored = await prisma.itemIssuance.findFirstOrThrow({ where: { item_id: rm.id, year: 2026, month: 9, channel: { code: "ALL" } } });
+        expect(Number(stored.qty)).toBe(50);
     });
 
     test("an invalid quantity is a row error: FG 1.5 and RM 1.255; an empty cell is no entry", async () => {

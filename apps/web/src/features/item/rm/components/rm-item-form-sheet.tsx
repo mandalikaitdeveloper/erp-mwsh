@@ -11,6 +11,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useRmIssuanceEnabled } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useSingleFlight } from "@/hooks/use-single-flight";
@@ -64,6 +65,8 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
   const [askUncertainClose, setAskUncertainClose] = useState(false);
   const checkData = useCheckItemData("rm");
   const canReadItems = usePermissions().has(PERMISSIONS.item.rmRead);
+  // BR5: the Others checkbox shows only while RM Issuance is on. While it is hidden, the save sends the loaded value (see `send`).
+  const showOthers = useRmIssuanceEnabled();
 
   const form = useForm<RmItemFormValues>({
     resolver: zodResolver(RmItemFormSchema),
@@ -115,7 +118,9 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
 
   // F-1: a second submit before the next render sends nothing (the mutation pending state updates too late).
   // A resend sends the same payload and version: the server decides whether the first send saved (DS-M07).
-  const send = useSingleFlight(async (input: RmItemFormValues, resend: boolean) => {
+  const send = useSingleFlight(async (formValues: RmItemFormValues, resend: boolean) => {
+    // BR5: while the checkbox is hidden, the save sends the loaded Others, not a value the user changed before the flag turned false.
+    const input = showOthers ? formValues : { ...formValues, is_others: loadedItem?.is_others ?? false };
     setFormMessage(null);
     try {
       if (loadedItem) {
@@ -220,7 +225,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                 <SelectForm name="status" control={form.control} label="Status" options={[...ITEM_STATUS_OPTIONS]} />
                 <TextareaForm name="description" control={form.control} label="Deskripsi" />
                 <InputForm name="min_stock" control={form.control} label="Min Stock" inputMode="decimal" />
-                <CheckboxForm name="is_others" control={form.control} label="Others" />
+                {showOthers && <CheckboxForm name="is_others" control={form.control} label="Others" />}
                 <ItemSupplierSection canEditSuppliers={canEditSuppliers} loadedSuppliers={loadedItem?.suppliers} />
               </fieldset>
               {formMessage && <p role="alert" className="text-sm text-destructive">{formMessage}</p>}

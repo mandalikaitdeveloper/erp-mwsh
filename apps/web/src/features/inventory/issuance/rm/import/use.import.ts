@@ -4,9 +4,9 @@ import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import type { RefreshSession } from "@/features/auth/auth.refresh-lock";
+import { RM_ISSUANCE_DISABLED_CODE } from "@/features/auth/rm-issuance-mode";
+import { useRmIssuanceDisabled } from "@/features/auth/use.rm-issuance-disabled";
 import { RM_ISSUANCE_QUERY_ROOT } from "../issuance.queries";
-import { RM_ISSUANCE_DISABLED_CODE } from "../issuance-mode";
-import { useRmIssuanceDisabled } from "../use.issuance";
 import * as importService from "./import.service";
 import { rmImportQueries } from "./import.queries";
 import type {

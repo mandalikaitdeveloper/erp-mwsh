@@ -6,6 +6,7 @@ import { assertReportSize } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import { escapeCell } from "../../shared/item-report.shared.js";
 import type { ItemTypeValue } from "../../shared/item.shared.js";
+import { assertRmIssuanceEnabledPlain } from "../internal/rm-issuance-mode.shared.js";
 import { assertIssuancePeriodClosed } from "../issuance-period.shared.js";
 import {
     createIssuanceImportStatus,
@@ -104,6 +105,8 @@ export const preview = async (
     fields: ItemIssuanceImportPreviewFields,
     ownerEmail: string,
 ): Promise<ResponseItemIssuanceImportPreviewDTO> => {
+    // BR3: an RM preview in active mode answers 409 before any other check. The worker decides again under the lock.
+    if (type === "RM") await assertRmIssuanceEnabledPlain(prisma);
     if (buffer.length > ITEM_ISSUANCE_IMPORT_MAX_BYTES) throw new PayloadTooLargeError("File import melebihi 10 MiB");
     assertIssuancePeriodClosed(fields.year, fields.month);
     const { cells, sourceRows } = parseCsv(buffer);
@@ -170,10 +173,10 @@ export const preview = async (
     const skus = [...rowsOfSku.keys()];
     const items = skus.length === 0 ? [] : await prisma.item.findMany({
         where: { sku: { in: skus } },
-        select: { id: true, sku: true, type: true, deleted_at: true, is_others: true },
+        select: { id: true, sku: true, type: true, deleted_at: true },
     });
     const itemBySku = new Map(items.map((item) => [item.sku, item]));
-    const eligibleIds = items.filter((item) => item.type === type && item.deleted_at === null && (type === "FG" || item.is_others)).map((item) => item.id);
+    const eligibleIds = items.filter((item) => item.type === type && item.deleted_at === null).map((item) => item.id);
     const records = eligibleIds.length === 0 ? [] : await prisma.itemIssuance.findMany({
         where: { year: fields.year, month: fields.month, item_id: { in: eligibleIds } },
         select: { item_id: true, channel_id: true, qty: true, locked_at: true },
@@ -189,7 +192,6 @@ export const preview = async (
             if (!item) errors.push(`SKU '${entry.skuText}' tidak ditemukan`);
             else if (item.type !== type) errors.push(`SKU '${entry.skuText}' adalah item ${item.type}`);
             else if (item.deleted_at !== null) errors.push(`SKU '${entry.skuText}' ada di Trash`);
-            else if (type === "RM" && !item.is_others) errors.push(`SKU '${entry.skuText}' bukan Others; Raw Material harus berstatus Others`);
         }
         const base = { source_row: entry.source_row, sku: entry.skuText, channel_code: entry.channel.code, qty: entry.qty };
         if (errors.length > 0 || !item || entry.qty === null) return { ...base, item_id: null, result: "error", errors };
@@ -255,6 +257,8 @@ const enqueued = (importId: string): ResponseEnqueueItemIssuanceImportDTO => ({ 
 // AB5: the first execute creates the status with `SET NX` and queues the job. A repeat, while the job runs
 // or after it ended, finds the status and answers with the same job. `jobId` = `import_id` is the second guard (J03).
 export const execute = async (type: ItemTypeValue, importId: string, actorEmail: string): Promise<ResponseEnqueueItemIssuanceImportDTO> => {
+    // BR3: an RM execute in active mode answers 409 before the status, the preview, and the queue are touched.
+    if (type === "RM") await assertRmIssuanceEnabledPlain(prisma);
     const payload = { import_id: importId, type, actorEmail };
     const stored = await readIssuanceImportStatus(importId, actorEmail);
     if (stored) {
@@ -302,14 +306,14 @@ export const getStatus = async (type: ItemTypeValue, importId: string, requester
     return stored.status;
 };
 
-// BR13, S18: the template lists one row per eligible item of the type (issuance BR3), sorted by SKU, with empty
+// BR13, S18: the template lists one row per live item of the type (BR1), sorted by SKU, with empty
 // quantity cells. The count runs first: more than REPORT_MAX_ROWS answers 400 before any row is read (S18).
 // A read: no activity log (A04). Cells pass through the issuance CSV escape (AB4); the BOM is the escape (L187).
 export const buildImportTemplate = async (
     type: ItemTypeValue,
     mode: QueryItemIssuanceImportTemplateDTO["mode"],
 ): Promise<Buffer> => {
-    const where = { type, deleted_at: null, ...(type === "RM" && { is_others: true }) };
+    const where = { type, deleted_at: null };
     assertReportSize(await prisma.item.count({ where }));
     const [items, channels] = await Promise.all([
         prisma.item.findMany({ where, select: { sku: true }, orderBy: { sku: "asc" }, take: REPORT_MAX_ROWS }),

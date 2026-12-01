@@ -5,7 +5,7 @@ import {
     RM_ISSUANCE_DISABLED_CODE,
     RM_ISSUANCE_DISABLED_TOAST,
     RM_IMPORT_CANCELLED_MESSAGE,
-} from "@/features/inventory/issuance/rm/issuance-mode";
+} from "@/features/auth/rm-issuance-mode";
 
 const disabled = () => new ApiClientError(409, RM_ISSUANCE_DISABLED_TOAST, { success: false, code: RM_ISSUANCE_DISABLED_CODE });
 
