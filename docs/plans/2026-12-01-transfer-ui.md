@@ -39,11 +39,13 @@ Clarify the existing warehouse transfer flow on desktop and mobile. Follow the p
 
 - Job: bugfix; tier: Standard, frontend-only. Team mode: solo; positions SA, ARC, FE and QA: this session; BE: n/a.
 - Transport: inline; doc author: this session; Orca is used for independent review.
+- Main executor: this session; Parallel executors: FE = this session, BE = none.
+- Positions: SA=this session; ARC=this session; BE=n/a; FE=this session; QA=this session.
 - FE executor: this session, selected by user.
 - Doc reviewer and code reviewer: Claude Sonnet, effort medium.
 - Review cap: until approved, user choice.
 - Finish: push, draft PR, CI check. GitHub tracking: no.
-- Execution mode: PENDING; Base commit: PENDING; Environment per track: PENDING.
+- Execution mode: 1 (full execution), approved by user; Base commit: 8099370bf; Environment per track: current checkout, frontend Vitest only, no database or Redis required.
 - QA report: required for changed screens and forms.
 - Contract lock: not applicable; no backend or shared contract change.
 - Browser verification requires separate approval under `frontend-testing`.
