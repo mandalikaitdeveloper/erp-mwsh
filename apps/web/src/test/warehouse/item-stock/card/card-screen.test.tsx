@@ -389,23 +389,33 @@ describe("Kartu Stok: the Warehouse and the condition (AC22, BR18)", () => {
         expect(screen.getByTestId("card-summary").textContent).toBe(SUMMARY(3, 2, 0, 5));
     });
 
-    it("offers GOOD and REJECT, opens with GOOD, and writes REJECT with page 1", async () => {
+    it("offers GOOD, REJECT, and HOLD, opens with GOOD, and writes REJECT with page 1", async () => {
         const onSearch = vi.fn();
         render(<Harness initial={{ page: 2 }} onSearch={onSearch} />);
 
         expect(screen.getByRole("combobox", { name: "Kondisi" }).textContent).toContain("GOOD");
         fireEvent.keyDown(screen.getByRole("combobox", { name: "Kondisi" }), { key: "ArrowDown" });
-        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "REJECT"]);
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "REJECT", "HOLD"]);
         fireEvent.click(screen.getByRole("option", { name: "REJECT" }));
 
         expect(lastSearch(onSearch)).toMatchObject({ stock_condition: "REJECT", page: 1 });
     });
 
-    it("offers HOLD when the URL holds it", () => {
+    it("offers HOLD although the URL does not hold it, and writes HOLD with page 1", () => {
+        const onSearch = vi.fn();
+        render(<Harness initial={{ page: 2 }} onSearch={onSearch} />);
+
+        fireEvent.keyDown(screen.getByRole("combobox", { name: "Kondisi" }), { key: "ArrowDown" });
+        fireEvent.click(screen.getByRole("option", { name: "HOLD" }));
+
+        expect(lastSearch(onSearch)).toMatchObject({ stock_condition: "HOLD", page: 1 });
+    });
+
+    it("offers the same three conditions when the URL holds HOLD", () => {
         render(<Harness initial={{ stock_condition: "HOLD" }} />);
 
         fireEvent.keyDown(screen.getByRole("combobox", { name: "Kondisi" }), { key: "ArrowDown" });
-        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "HOLD", "REJECT"]);
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "REJECT", "HOLD"]);
     });
 
     it("keeps the filter controls in one labelled group", () => {

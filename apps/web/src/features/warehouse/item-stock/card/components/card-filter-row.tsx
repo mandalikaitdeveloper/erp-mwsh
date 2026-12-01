@@ -2,20 +2,16 @@ import type { ReactNode } from "react";
 import { MonthRangePicker } from "@/components/ui/form/month-range-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
-import { StockConditionEnumSchema } from "@erp/shared/enums";
+import { FGStockCondition, StockCondition, StockConditionEnumSchema } from "@erp/shared/enums";
 import type { ResponseItemStockCardDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { useMonthRangeDraft } from "../../stock/use.month-range";
 import type { ItemStockCardSearch } from "../card-state";
 
 type Location = ResponseItemStockCardDTO["locations"][number];
-type Condition = ItemStockCardSearch["stock_condition"];
 
-// HOLD is a stock condition, but the card offers it only when the URL already holds it (ui.md → Kartu Stok filter row).
-const BASE_CONDITIONS: readonly Condition[] = ["GOOD", "REJECT"];
-
-function conditionOptionsOf(current: Condition): readonly Condition[] {
-    return current === "HOLD" ? ["GOOD", "HOLD", "REJECT"] : BASE_CONDITIONS;
-}
+// Every stock condition is offered, for FG and RM items. The FG conditions come first (GOOD, REJECT), then the rest (HOLD).
+// A condition with no movement shows the empty state of the card.
+const CONDITION_OPTIONS = [...FGStockCondition, ...StockCondition.filter((condition) => !FGStockCondition.some((fg) => fg === condition))];
 
 function FilterField({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -70,7 +66,7 @@ export function CardFilterRow({ search, locations, location, loading = false, on
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        {conditionOptionsOf(search.stock_condition).map((condition) => (
+                        {CONDITION_OPTIONS.map((condition) => (
                             <SelectItem key={condition} value={condition}>{condition}</SelectItem>
                         ))}
                     </SelectContent>
