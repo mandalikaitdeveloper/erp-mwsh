@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
 }));
 
 // The guard reads the router blocker. These tests keep it idle.
+vi.mock("@/features/item/components/item-unit-conversion-field", async () => (await import("../fixtures")).itemUnitConversionFieldStub);
 vi.mock("@tanstack/react-router", () => ({
   useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
   useNavigate: () => vi.fn(),

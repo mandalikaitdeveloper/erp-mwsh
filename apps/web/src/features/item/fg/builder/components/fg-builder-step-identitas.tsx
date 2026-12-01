@@ -4,6 +4,7 @@ import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combo
 import { InputForm } from "@/components/ui/form/input";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useItemCategories } from "@/features/item/category/use-item-categories";
+import { ItemUnitConversionField } from "@/features/item/components/item-unit-conversion-field";
 import type { FgBuilderFormValues } from "../builder.schema";
 
 interface FgBuilderStepIdentitasProps {
@@ -55,6 +56,7 @@ export function FgBuilderStepIdentitas({ control, savedSku }: FgBuilderStepIdent
         onSearchChange={setUnitSearch}
         required
       />
+      <ItemUnitConversionField />
     </section>
   );
 }

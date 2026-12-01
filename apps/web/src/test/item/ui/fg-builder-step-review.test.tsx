@@ -6,6 +6,7 @@ import { FgBuilderStepReview } from "@/features/item/fg/builder/components/fg-bu
 import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
 import { formatUnitPrice } from "@/lib/utils";
 
+vi.mock("@/features/item/components/item-unit-conversion-field", async () => (await import("../fixtures")).itemUnitConversionFieldStub);
 vi.mock("@/features/item/use-item-supplier-options", () => ({
   useItemSupplierOptions: () => [],
 }));

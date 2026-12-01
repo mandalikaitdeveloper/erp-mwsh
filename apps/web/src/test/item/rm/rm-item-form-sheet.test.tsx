@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
 }));
 
 // The guard reads the router blocker. These tests keep it idle; the close question is tested with changed data.
+vi.mock("@/features/item/components/item-unit-conversion-field", async () => (await import("../fixtures")).itemUnitConversionFieldStub);
 vi.mock("@tanstack/react-router", () => ({
   useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
   useNavigate: () => vi.fn(),
@@ -155,6 +156,7 @@ describe("RM create side panel", () => {
       "Nama*",
       "Kategori *",
       "Satuan *",
+      "Konversi",
       "Status",
       "Deskripsi",
       "Min Stock",
@@ -192,6 +194,7 @@ describe("RM create side panel", () => {
       name: "Alkohol 96",
       category: "Botol",
       unit: "Botol",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       min_stock: null,
@@ -218,6 +221,7 @@ describe("RM create side panel", () => {
       name: "Alkohol 96",
       category: "Parfum",
       unit: "ROLL",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       min_stock: null,
@@ -366,6 +370,7 @@ describe("RM edit side panel", () => {
         name: "Alkohol 70",
         category: "Parfum",
         unit: "Botol",
+        unit_conversion_id: null,
         status: "ACTIVE",
         description: "",
         min_stock: 12.5,

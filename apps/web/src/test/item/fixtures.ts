@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { vi } from "vitest";
 import { ResponseItemSchema, type ResponseItemDTO } from "@erp/shared/item/item.schema";
 import { ResponseItemSupplierSchema, type ResponseItemSupplierDTO } from "@erp/shared/item/item-supplier.schema";
@@ -78,3 +79,9 @@ export const READABLE_SUPPLIERS = [
   { slug: "pt-kaca-jaya", name: "PT Kaca Jaya", currency: "IDR", country: "Indonesia" },
   { slug: "aroma-prima", name: "Aroma Prima", currency: "IDR", country: "Indonesia" },
 ] as const;
+
+// The conversion field has its own UI tests; older item tests isolate the new queries.
+export const itemUnitConversionFieldStub = {
+  ItemUnitConversionField: () => createElement("label", null, "Konversi"),
+  ItemUnitConversionSummary: () => createElement("span", null, "Tanpa konversi"),
+};

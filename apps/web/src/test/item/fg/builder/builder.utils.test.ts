@@ -41,11 +41,14 @@ const purchaseBody = {
 
 describe("toFgBuilderRequest (create)", () => {
   it("converts the form strings to the create body with a numeric size (AC1)", () => {
+    expect(toFgBuilderRequest({ ...createForm, unit_conversion_id: 8 }, true).unit_conversion_id).toBe(8);
+    expect(toFgBuilderRequest(createForm, true).unit_conversion_id).toBeNull();
     expect(toFgBuilderRequest(createForm, true)).toEqual({
       sku: "GOR-30",
       name: "GORGEOUS TUBEROSE 30ML",
       category: "Parfum",
       unit: "PCS",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: 30,
@@ -64,6 +67,7 @@ describe("toFgBuilderRequest (create)", () => {
       name: "GORGEOUS TUBEROSE 30ML",
       category: "Parfum",
       unit: "PCS",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: 30,
@@ -84,6 +88,7 @@ describe("toFgBuilderUpdateRequest (edit)", () => {
       name: "GORGEOUS TUBEROSE 30ML",
       category: "Parfum",
       unit: "PCS",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: 30,
@@ -101,6 +106,7 @@ describe("toFgBuilderFormValues", () => {
       name: "",
       category: "",
       unit: "",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: "",
@@ -117,6 +123,7 @@ describe("toFgBuilderFormValues", () => {
       name: "GORGEOUS TUBEROSE 30ML",
       category: "Parfum",
       unit: "PCS",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: "30",
@@ -171,6 +178,7 @@ describe("toFgBuilderUpdateRequest purchase data (BR6, BR8)", () => {
       name: "GORGEOUS TUBEROSE 30ML",
       category: "Parfum",
       unit: "PCS",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: 30,
@@ -187,6 +195,7 @@ describe("toFgBuilderUpdateRequest purchase data (BR6, BR8)", () => {
       name: "GORGEOUS TUBEROSE 30ML",
       category: "Parfum",
       unit: "PCS",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: 30,
@@ -216,4 +225,9 @@ describe("stepForError", () => {
   ])("routes a %s error to step %s", (path, step) => {
     expect(stepForError(path)).toBe(step);
   });
+});
+
+it("preserves or clears the conversion ID on edit", () => {
+  expect(toFgBuilderUpdateRequest({ ...createForm, unit_conversion_id: 8 }, 3, true).unit_conversion_id).toBe(8);
+  expect(toFgBuilderUpdateRequest({ ...createForm, unit_conversion_id: null }, 3, true).unit_conversion_id).toBeNull();
 });
