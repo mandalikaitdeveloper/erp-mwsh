@@ -1,0 +1,46 @@
+import { useState } from "react";
+import { ApiClientError } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { QueryConvertUnitSchema, type QueryConvertUnitDTO, type ResponseUnitConversionDTO } from "@erp/shared/master/unit-conversion/unit-conversion.schema";
+import { useUnitConversionConvert } from "../use.unit-conversion";
+import { UnitSelect } from "./unit-conversion-level-rows";
+
+export function UnitConversionCheck({ detail, dirty }: { detail: ResponseUnitConversionDTO; dirty: boolean }) {
+    const [quantity, setQuantity] = useState("1");
+    const [from, setFrom] = useState(detail.units[0]?.unit.id ?? 0);
+    const [to, setTo] = useState(detail.units[0]?.unit.id ?? 0);
+    const [errors, setErrors] = useState<Partial<Record<"quantity" | "from_unit_id" | "to_unit_id", string>>>({});
+    const [query, setQuery] = useState<QueryConvertUnitDTO | null>(null);
+    const result = useUnitConversionConvert(detail.id, query);
+    const units = detail.units.map(({ unit }) => unit);
+    const body = result.error instanceof ApiClientError ? result.error.body as { details?: Array<{ path: string | Array<string | number>; message: string }> } | undefined : undefined;
+    const serverError = (key: string) => body?.details?.find((issue) => (Array.isArray(issue.path) ? issue.path.join(".") : issue.path) === key)?.message;
+    return <section className="space-y-3"><h3 className="font-semibold">Cek hitung</h3>
+        {dirty && <p className="text-sm text-muted-foreground">Simpan dulu untuk cek hitung dengan data baru</p>}
+        <label className="block text-sm" htmlFor="conversion-quantity">Jumlah</label><Input id="conversion-quantity" type="number" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        {(errors.quantity || serverError("quantity")) && <p role="alert">{errors.quantity || serverError("quantity")}</p>}
+        <span className="text-sm">Dari</span><UnitSelect label="Dari" value={from} onChange={setFrom} units={units} disabled={false} />
+        {(errors.from_unit_id || serverError("from_unit_id")) && <p role="alert">{errors.from_unit_id || serverError("from_unit_id")}</p>}
+        <span className="text-sm">Ke</span><UnitSelect label="Ke" value={to} onChange={setTo} units={units} disabled={false} />
+        {(errors.to_unit_id || serverError("to_unit_id")) && <p role="alert">{errors.to_unit_id || serverError("to_unit_id")}</p>}
+        <Button type="button" variant="outline" onClick={() => {
+            const parsed = QueryConvertUnitSchema.safeParse({ quantity, from_unit_id: from, to_unit_id: to });
+            if (!parsed.success) {
+                const next: typeof errors = {};
+                for (const issue of parsed.error.issues) {
+                    const key = issue.path[0];
+                    if (key === "quantity" || key === "from_unit_id" || key === "to_unit_id") next[key] = issue.message;
+                }
+                setErrors(next);
+                setQuery(null);
+                return;
+            }
+            setErrors({});
+            setQuery(parsed.data);
+        }}>Cek hitung</Button>
+        {result.isFetching && <p>Memuat hasil...</p>}
+        {result.isError && !body?.details?.length && <p role="alert">{result.error.message}</p>}
+        {query && result.data && <p>Hasil: {Number(result.data.value).toLocaleString("id-ID", { maximumFractionDigits: 6 })} {result.data.to_unit.name}</p>}
+    </section>;
+}

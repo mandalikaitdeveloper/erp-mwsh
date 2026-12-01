@@ -18,6 +18,7 @@ import { UnitFormDialog } from "./unit-form-dialog";
 import type { ResponseUnitDTO } from "@erp/shared/master/unit/unit.schema";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UnitConversionSheet } from "@/features/master/unit-conversion/components/unit-conversion-sheet";
 import { UnitConversionList } from "@/features/master/unit-conversion/components/unit-conversion-list";
 import { z } from "zod";
 
@@ -27,7 +28,7 @@ export function UnitList() {
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
     const navigate = useNavigate({ from: "/master/unit/" });
-    const url = z.object({ tab: z.enum(["unit", "conversion"]).catch("unit"), search: z.string().optional() }).parse(useSearch({ strict: false }));
+    const url = z.object({ tab: z.enum(["unit", "conversion"]).catch("unit"), search: z.string().optional(), panel: z.enum(["create", "edit"]).optional(), id: z.number().optional() }).parse(useSearch({ strict: false }));
     const tab = url.tab ?? "unit";
     const openConversion = (id?: number) => void navigate({ search: (prev) => ({ ...prev, tab: "conversion", panel: id ? "edit" : "create", id }) });
 
@@ -119,6 +120,7 @@ export function UnitList() {
             <TabsContent value="conversion"><UnitConversionList search={url.search ?? ""} onSearch={(value) => void navigate({ search: (prev) => ({ ...prev, search: value || undefined }) })} onOpen={openConversion} /></TabsContent>
             </Tabs>
 
+            <UnitConversionSheet open={tab === "conversion" && !!url.panel} id={url.panel === "edit" ? url.id ?? null : null} onOpenChange={(open) => { if (!open) void navigate({ search: (prev) => ({ ...prev, panel: undefined, id: undefined }) }); }} />
             <UnitFormDialog
                 id={editId}
                 open={formOpen}
