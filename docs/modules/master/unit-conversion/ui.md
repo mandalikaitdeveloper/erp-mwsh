@@ -64,7 +64,7 @@ Table @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | `name`, base unit `name`, `unit_count`, `item_count`, `updated_at` | list → `GET /api/app/master/unit-conversion?search&cursor` | `master:unit:read` (route) | AC18 |
+| Table row | `name`, base unit `name`, `unit_count`, `item_count`, `updated_at` | list → `GET /api/app/master/unit-conversion?search&page&take` (infinite: `nextListPage`) | `master:unit:read` (route) | AC18 |
 | Search | – | filter → `search` param | `master:unit:read` | AC18 |
 | Tambah Konversi | – | → side panel `panel=create` | `master:unit:create` | AC1 |
 | Ubah / Lihat (row menu) | – | → side panel `panel=edit&id=<id>` | `master:unit:read` (Lihat), `master:unit:update` (Ubah) | AC12 |

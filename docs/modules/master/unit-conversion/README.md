@@ -1,7 +1,9 @@
 # Master unit conversion
 
 Status: ready (discovery done 2026-12-01)
-Owner modules: to be set by `feature-design` (expected: backend `apps/api/src/modules/application/master/`, contract `packages/shared/src/master/`, frontend `apps/web/src/features/master/`, and the item forms in `apps/web/src/features/item/`)
+Owner modules: backend `apps/api/src/modules/application/master/unit-conversion/` (new), `master/unit/` (delete check), `item/` (field and checks), the fraction helper in `apps/api/src/lib/`; contract `packages/shared/src/master/unit-conversion/` (new), `packages/shared/src/item/item.schema.ts`; frontend `apps/web/src/features/master/unit-conversion/` (new), `apps/web/src/features/master/unit/`, `apps/web/src/features/item/`
+Base path: `/api/app/master/unit-conversion`
+Files: [ui](ui.md) · [api](api.md) · [data](data.md) · [flow](flow.md)
 Plans: none yet
 
 ## Purpose
@@ -154,7 +156,7 @@ Example conversion "Absorb 0.6MM", base KG: `5000 KG = 150 PACK`, `1 PACK = 100 
 | AC10 | BR7 | Given FG item KTP-GOR with unit Pcs and a conversion with base Pcs. When the editor selects it. Then the item is saved. | item form | route test |
 | AC11 | BR8 | Given an item without a conversion. Then its form, detail, list, import, and export behave as before this change. | item screens | existing tests stay green |
 | AC12 | BR9 | Given KA-0.6MM uses "Absorb 0.6MM". When the editor changes `5000 KG = 150 PACK` to `5000 KG = 140 PACK`. Then the save succeeds, the next read of the item side panel shows `1 LEMBAR = 0,357143 KG`, and the activity log holds 150 and 140. | conversion form | service + route test |
-| AC13 | BR10 | Given LEMBAR has the child PCS KTP. When the editor removes the LEMBAR level only. Then 409 and nothing changes. When PCS KTP is removed first, then LEMBAR. Then both saves succeed. | conversion form | route test |
+| AC13 | BR10 | Given LEMBAR has the child PCS KTP. When a save removes the LEMBAR level only (its child row stays). Then 422 on the orphan row and nothing changes. When PCS KTP is removed first, then LEMBAR. Then both saves succeed. | conversion form | route test |
 | AC14 | BR11 | Given KA-0.6MM uses "Absorb 0.6MM". When the editor changes its base unit to PCS. Then 409 and nothing changes. | conversion form | route test |
 | AC15 | BR12 | Given KA-0.6MM uses "Absorb 0.6MM". When the editor deletes it. Then 409 "Konversi masih digunakan oleh item". After KA-0.6MM clears its conversion, the delete succeeds. | conversion list | route test |
 | AC16 | BR13 | Given an item with unit ROLL. When the editor deletes ROLL. Then 409, not 500. Given a conversion with a level PACK and no item uses PACK. When the editor deletes PACK. Then 409. | unit screen | route test |
@@ -170,7 +172,7 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 |---|---|---|---|---|---|---|
 | AB1 | Write without permission | An active account without `master:unit:create`, `update`, or `delete` writes a conversion | 403; nothing changes | S01 | route test | planned |
 | AB2 | Double create | The same create is sent twice in parallel | One 201; the other 409 | D13 | parallel route test | planned |
-| AB3 | Delete while assign | A delete of a conversion and an item save that selects it run in parallel | Either the delete gets 409, or the item save gets 404 or 422; no item points to a deleted conversion | BR12, D14 | parallel service test | planned |
+| AB3 | Delete while assign | A delete of a conversion and an item save that selects it run in parallel | Either the delete gets 409, or the item save gets 422; no item points to a deleted conversion (composite FK) | BR12, D14 | parallel service test | planned |
 | AB4 | Cross-scope read | Not applicable: a conversion belongs to no warehouse, outlet, or client scope | — | S09 | N/A | planned |
 | AB5 | Extreme numbers | Zero, negative, or out-of-bound numbers, or too many units | 422 | BR18 | shared schema test | planned |
 | AB6 | Cycle or duplicate | A level that repeats a unit or makes a cycle | 422 | BR3 | shared schema test | planned |
@@ -178,7 +180,17 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 
 ## SOP decisions
 
-`feature-design` fills this section.
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Hard delete of a conversion, blocked while an item uses it; levels cascade | Configuration; no posted record reads it in this change; the activity log keeps the values |
+| D12 | `version` on `unit_conversions`; `PUT` is one conditional update | Two editors on one conversion |
+| D13 | Unique `lower(name)`, unique `(conversion_id, child_unit_id)`, CHECK on quantities and parent ≠ child, composite FK item → (conversion, base unit) | Every row-level invariant in the database; the tree shape needs the body and stays a service check |
+| D14 | No explicit lock: the composite FK with `RESTRICT` decides the delete-vs-assign and base-change races; P2003 maps to 409 or 422 | One constraint check is atomic in Postgres |
+| D07, S12 | Exact `bigint` fractions in `apps/api/src/lib/`; the wire value is a decimal string | A conversion is a quantity; float arithmetic is forbidden |
+| S01 | `GET /` is a global lookup read (user Q14), on `GLOBAL_LOOKUP_READ_ROUTES`; `GET /:id` takes `master:unit:read` or an item write key (A6) | The item form needs the picker and the unit lines |
+| S10 | The server computes every value; a computed field in a body → 422 | AB7 |
+| H06 | Additive only | No item consumer breaks |
+| FD04 | Tab Konversi infinite scroll, page size 20 | User Q13 |
 
 ## Coverage
 
@@ -251,7 +263,10 @@ QA scope: report needed: black box AC1–AC19, white box BR1–BR18 (team mode).
 - ASSUMPTION A5: a level unit comes from the master unit list only. The level row cannot create
   a unit; the editor adds it in the tab "Satuan" first.
 - ASSUMPTION A6: the item editor (`item:fg:write` or `item:rm:write`) may read one conversion,
-  so that the item side panel can show the unit lines. Q14 alone gives the picker list only.
+  so that the item side panel can show the unit lines. Q14 alone gives the picker list only. The
+  global list also returns `unit_count` and `item_count` (no personal or business data).
+- Design consequence (ARC, 2026-12-01): AC13 answers 422, not 409. The edit sends the whole tree,
+  so a removed parent with a kept child is an invalid body (`api.md`).
 
 ## Ready
 
