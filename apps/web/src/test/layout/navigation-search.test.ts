@@ -56,8 +56,18 @@ describe("local navigation matching", () => {
         expect(searchNavigation(catalog(), query).map(entry => entry.item.url)).toEqual(["/suppliers", "/suppliers/fragrance"]);
     });
 
-    it.each(["raw material", "bahan baku"])("finds RM stock with %s", query => {
-        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(["Stok RM", "Summary Stok RM"]);
+    it.each([
+        // "Stok Raw Material" (Data master › Gudang, item stock) has no "bahan baku" keyword, so only the English words reach it.
+        ["raw material", ["Stok Raw Material", "Stok RM", "Summary Stok RM"]],
+        ["bahan baku", ["Stok RM", "Summary Stok RM"]],
+    ])("finds RM stock with %s", (query, titles) => {
+        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(titles);
+    });
+
+    it("finds the item stock menu entries under Data master › Gudang", () => {
+        const results = searchNavigation(catalog(), "stok raw material");
+        expect(results.find(entry => entry.item.url === "/warehouse/item-stock/rm")?.context).toBe("Data master › Gudang");
+        expect(searchNavigation(catalog(), "stok finish goods").map(entry => entry.item.url)).toContain("/warehouse/item-stock/fg");
     });
 
     it.each(["finished goods", "barang jadi"])("finds FG stock with %s", query => {
