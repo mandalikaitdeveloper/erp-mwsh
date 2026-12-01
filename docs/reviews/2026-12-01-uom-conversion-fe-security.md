@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web, `1b53ef7c9..e4f3c6356`; related backend routes and tests at merged HEAD.
 Findings: F1–F3 fixed; F4 rejected by the orchestrator; F5–F6 fixed. No new security finding.
 Remediation: F1–F3 and F5–F6 were fixed in `ed7cc45a8`; F4 remains an accepted lookup limit.
-Re-review: `bun run --cwd apps/web test:ui src/test/master-unit-conversion src/test/item` exit 0 (28 files, 442 tests); `git fetch origin main staging` exit 0; security scan to follow after commit.
+Re-review: `bun run --cwd apps/web test:ui src/test/master-unit-conversion src/test/item` exit 0 (28 files, 442 tests); `git fetch origin main staging` exit 0; `bun run check:security -- --base 1b53ef7c9 --head HEAD` exit 0: `security-quality: PASS (109 changed files, 2 security scope(s))`.
 
 ## Findings and dispositions
 
