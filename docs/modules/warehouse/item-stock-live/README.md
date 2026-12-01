@@ -177,7 +177,7 @@ QA scope: report needed: black box AC1–AC25, white box BR1–BR21. BR11 (S7c) 
 | C1 | Problem and outcome | Clear | user request 2026-12-01; round 1 |
 | C2 | Actors, permissions, scope | Clear | no new key; item stock keys and BR24 stay |
 | C3 | Scope and non-goals | Clear | round 1 Q1, Q3; round 2 Q8 |
-| C4 | Rules and examples | Clear | BR1–BR21 with AC1–AC24; round 3; after-Ready changes |
+| C4 | Rules and examples | Clear | BR1–BR21 with AC1–AC25; round 3; after-Ready changes; DESIGN review r1 (AC25) |
 | C5 | Data, lifecycle, delete strategy | Clear | BR1, BR8; item stock BR19, BR48 stay |
 | C6 | States and transitions | N/A | no document state changes in this change |
 | C7 | UX flow and list mode | Clear | round 2 Q7; round 3 (Kartu Stok paged); Daftar and Ringkasan stay paged (item stock BR33) |
