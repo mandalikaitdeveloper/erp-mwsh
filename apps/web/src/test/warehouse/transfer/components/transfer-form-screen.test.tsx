@@ -121,7 +121,7 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: /Informasi Transfer/ }));
     fireEvent.click(screen.getByRole("combobox", { name: "Gudang asal" }));
     fireEvent.click(await screen.findByRole("option", { name: "Gudang C" }));
-    expect(await screen.findByRole("dialog", { name: "Ubah pilihan dan keluarkan barang?" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Ubah pilihan dan hapus barang?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("dialog").querySelector("button")!);
     expect(screen.getByRole("combobox", { name: "Gudang asal" }).textContent).toContain("Gudang A");
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
