@@ -39,12 +39,13 @@ export type RequestUnitConversionParamDTO = z.infer<typeof RequestUnitConversion
 
 // One level: `parent_quantity` of the parent unit = `child_quantity` of the child unit (BR2).
 // The server computes every factor and value (S10): the strict objects refuse a computed field (AB7).
-const RequestUnitConversionLevelSchema = z.object({
+export const RequestUnitConversionLevelSchema = z.object({
   parent_unit_id: unitId,
   parent_quantity: levelQuantity,
   child_unit_id: unitId,
   child_quantity: levelQuantity,
 }).strict();
+export type RequestUnitConversionLevelDTO = z.input<typeof RequestUnitConversionLevelSchema>;
 
 const conversionFields = {
   name: z.string().trim().min(1, "Nama konversi wajib diisi").max(100, "Nama konversi tidak boleh lebih dari 100 karakter"),
@@ -52,11 +53,15 @@ const conversionFields = {
   levels: z.array(RequestUnitConversionLevelSchema).max(UNIT_CONVERSION_MAX_LEVELS, "Konversi maksimal berisi 20 satuan"),
 };
 
-type ConversionBody = { base_unit_id: number; levels: Array<{ parent_unit_id: number; child_unit_id: number }> };
+// The smallest shape the refinement reads: any extended form schema that keeps these fields fits it.
+export type UnitConversionLevelsBody = {
+  base_unit_id: number;
+  levels: ReadonlyArray<{ parent_unit_id: number; child_unit_id: number }>;
+};
 
 // BR3: a unit appears at most once, the base unit included, and a level never links a unit to itself.
 // The tree check "the parent is the base unit or an earlier child" belongs to the service.
-const checkLevelUnits = (body: ConversionBody, context: z.RefinementCtx): void => {
+export const refineUnitConversionLevels = (body: UnitConversionLevelsBody, context: z.RefinementCtx): void => {
   const seen = new Set<number>([body.base_unit_id]);
   body.levels.forEach((row, index) => {
     const path = ["levels", index, "child_unit_id"];
@@ -71,14 +76,22 @@ const checkLevelUnits = (body: ConversionBody, context: z.RefinementCtx): void =
   });
 };
 
-export const RequestCreateUnitConversionSchema = z.object(conversionFields).strict().superRefine(checkLevelUnits);
-export type RequestCreateUnitConversionDTO = z.input<typeof RequestCreateUnitConversionSchema>;
+// The base objects carry no refinement: Zod 4 refuses `.extend()` on a refined schema, and the web form
+// extends these (FF02, L212). The server validates with the refined schemas below.
+export const RequestUnitConversionBaseSchema = z.object(conversionFields).strict();
+export type RequestUnitConversionBaseDTO = z.input<typeof RequestUnitConversionBaseSchema>;
 
 // D12: the edit carries the version it read.
-export const RequestUpdateUnitConversionSchema = z.object({
+export const RequestUpdateUnitConversionBaseSchema = z.object({
   ...conversionFields,
   version: z.number().int().min(1),
-}).strict().superRefine(checkLevelUnits);
+}).strict();
+export type RequestUpdateUnitConversionBaseDTO = z.input<typeof RequestUpdateUnitConversionBaseSchema>;
+
+export const RequestCreateUnitConversionSchema = RequestUnitConversionBaseSchema.superRefine(refineUnitConversionLevels);
+export type RequestCreateUnitConversionDTO = z.input<typeof RequestCreateUnitConversionSchema>;
+
+export const RequestUpdateUnitConversionSchema = RequestUpdateUnitConversionBaseSchema.superRefine(refineUnitConversionLevels);
 export type RequestUpdateUnitConversionDTO = z.input<typeof RequestUpdateUnitConversionSchema>;
 
 // "Cek hitung" (BR5, BR6, BR15).
