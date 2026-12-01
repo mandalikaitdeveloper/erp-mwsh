@@ -8,6 +8,7 @@ import {
     ItemStockRouteSearchSchema,
     applyStockSearchPatch,
     countStockFilters,
+    rangeLimitMessageOf,
     stockFilterResetPatch,
     toDaftarQuery,
     toRingkasanQuery,
@@ -200,5 +201,19 @@ describe("requirePermission on the item stock routes (FQ04)", () => {
         const store = createStore();
         store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.warehouse.itemStockFgRead] }));
         expect(() => requirePermission(store, PERMISSIONS.warehouse.itemStockFgRead)).not.toThrow();
+    });
+});
+
+describe("rangeLimitMessageOf (Ringkasan picker, DS-M02)", () => {
+    it("gives the limit text for a range of 13 months", () => {
+        expect(rangeLimitMessageOf("2026-01", "2027-01")).toBe("Rentang bulan maksimal 12 bulan.");
+    });
+
+    it("gives no text for a range of exactly 12 months", () => {
+        expect(rangeLimitMessageOf("2026-01", "2026-12")).toBeUndefined();
+    });
+
+    it("gives no text when the end is before the start, which the screen handles as before", () => {
+        expect(rangeLimitMessageOf("2026-11", "2026-10")).toBeUndefined();
     });
 });

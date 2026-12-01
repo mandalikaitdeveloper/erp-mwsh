@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -13,13 +13,17 @@ import { getStockRingkasanColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockRingkasanReportButtons } from "./stock-report-buttons";
 import { currentPeriodMonth, periodMonthRange } from "@erp/shared/lib/period-month";
-import { sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
+import { rangeLimitMessageOf, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
+import { heldPeriodsOf } from "../stock-report";
 
 interface StockRingkasanProps {
     type: ItemStockType;
     search: ItemStockSearch;
     onSearchChange: (patch: Partial<ItemStockSearch>) => void;
 }
+
+type RangeField = "from" | "to";
+type RangePatch = Partial<Pick<ItemStockSearch, "period_month" | "period_month_to">>;
 
 function monthValueOf(period: string) {
     const [year, month] = period.split("-").map(Number);
@@ -42,6 +46,7 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
 
     const rows = summary.data?.items ?? [];
     const total = summary.data?.total ?? 0;
+    const heldPeriods = heldPeriodsOf(rows);
     const months = periodMonthRange(query.period_month ?? currentPeriodMonth(), query.period_month_to ?? currentPeriodMonth());
     const sort = { sortBy: search.sortBy, sortOrder: search.sortOrder };
     const columns = getStockRingkasanColumns({
@@ -55,6 +60,30 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
     });
     const title = type === "fg" ? "Item FG" : "Item RM";
     const thisMonth = monthValueOf(currentPeriodMonth());
+    // A pick that makes the range longer than the maximum is refused at its field. The URL keeps the last valid range (DS-M02).
+    const [rangeError, setRangeError] = useState<{ field: RangeField; message: string }>();
+    const pickRange = (field: RangeField, patch: RangePatch) => {
+        const from = patch.period_month ?? query.period_month ?? currentPeriodMonth();
+        const to = patch.period_month_to ?? search.period_month_to ?? from;
+        const message = rangeLimitMessageOf(from, to);
+        setRangeError(message ? { field, message } : undefined);
+        if (!message) onSearchChange({ ...patch, page: 1 });
+    };
+    const toolbar = (columnSettings?: ReactNode) => (
+        <ListReportToolbar
+            entityLabel={title}
+            title={title}
+            total={total}
+            selectedCount={0}
+            columnSettings={columnSettings}
+            reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} heldPeriods={heldPeriods} />}
+            showTableTools
+            reloadLabel="Muat Ulang Daftar"
+            onClearSelection={() => undefined}
+            isFetching={summary.isFetching}
+            onRefresh={() => void summary.refetch()}
+        />
+    );
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-3">
@@ -75,16 +104,18 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
                         <MonthPicker
                             value={monthValueOf(query.period_month ?? currentPeriodMonth())}
                             max={thisMonth}
-                            onChange={(value) => onSearchChange({ period_month: periodOf(value), page: 1 })}
+                            onChange={(value) => pickRange("from", { period_month: periodOf(value) })}
                         />
+                        {rangeError?.field === "from" && <p role="alert" className="text-xs text-destructive">{rangeError.message}</p>}
                     </div>
                     <div className="flex flex-col gap-1">
                         <span className="text-xs font-semibold text-muted-foreground">Sampai</span>
                         <MonthPicker
                             value={monthValueOf(query.period_month_to ?? currentPeriodMonth())}
                             max={thisMonth}
-                            onChange={(value) => onSearchChange({ period_month_to: periodOf(value), page: 1 })}
+                            onChange={(value) => pickRange("to", { period_month_to: periodOf(value) })}
                         />
+                        {rangeError?.field === "to" && <p role="alert" className="text-xs text-destructive">{rangeError.message}</p>}
                     </div>
                 </div>
             </div>
@@ -94,24 +125,10 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
             )}
             {summary.isLoading ? (
                 <TableSkeleton />
-            ) : (
+            ) : rows.length > 0 ? (
                 <DataTable
                     tableId={`item-stock-${type}-ringkasan`}
-                    renderToolbar={(columnSettings) => (
-                        <ListReportToolbar
-                            entityLabel={title}
-                            title={title}
-                            total={total}
-                            selectedCount={0}
-                            columnSettings={columnSettings}
-                            reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
-                            showTableTools
-                            reloadLabel="Muat Ulang Daftar"
-                            onClearSelection={() => undefined}
-                            isFetching={summary.isFetching}
-                            onRefresh={() => void summary.refetch()}
-                        />
-                    )}
+                    renderToolbar={toolbar}
                     columns={columns}
                     data={rows}
                     page={search.page}
@@ -123,9 +140,12 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
                     onVisibleColumnIdsChange={setVisibleColumnIds}
                     getRowId={(row: ResponseItemStockSummaryItemDTO) => row.item_id}
                 />
-            )}
-            {!summary.isLoading && !summary.isError && rows.length === 0 && (
-                <StockEmptyState type={type} kind={search.search ? "filtered" : "none"} />
+            ) : (
+                // Without rows the table is not rendered: its own empty row would repeat the empty state (DS-G06).
+                <>
+                    {toolbar()}
+                    {!summary.isError && <StockEmptyState type={type} kind={search.search ? "filtered" : "none"} />}
+                </>
             )}
         </div>
     );

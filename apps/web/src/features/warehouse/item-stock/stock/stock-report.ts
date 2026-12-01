@@ -3,6 +3,7 @@ import {
     ITEM_STOCK_SUMMARY_REPORT_FIELDS,
     type RequestItemStockReportDTO,
     type RequestItemStockSummaryReportDTO,
+    type ResponseItemStockSummaryItemDTO,
 } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { ApiClientError } from "@/lib/api";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
@@ -24,12 +25,23 @@ export function daftarReportColumns(visibleColumnIds: readonly string[]): string
     });
 }
 
-/** The report columns of Ringkasan: each visible month column gives its five fields, in the cell order. */
-export function summaryReportColumns(visibleColumnIds: readonly string[]): string[] {
+/** The months where a loaded row shows Hold: the cell shows the Hold line only when its month holds some (ui.md, Ringkasan). */
+export function heldPeriodsOf(rows: readonly ResponseItemStockSummaryItemDTO[]): string[] {
+    const periods = rows.flatMap((row) => row.months.filter((month) => month.hold_qty > 0).map((month) => month.period_month));
+    return [...new Set(periods)];
+}
+
+/**
+ * The report columns of Ringkasan: each visible month column gives its fields, in the cell order. The Hold field
+ * follows the screen: it is sent only for a month in `heldPeriods` (BR36, AC55).
+ */
+export function summaryReportColumns(visibleColumnIds: readonly string[], heldPeriods: readonly string[]): string[] {
     return visibleColumnIds.flatMap((id) => {
         if (id.startsWith(MONTH_COLUMN_PREFIX)) {
             const period = id.slice(MONTH_COLUMN_PREFIX.length);
-            return ITEM_STOCK_SUMMARY_REPORT_FIELDS.map((field) => `period_${period}_${field}`);
+            return ITEM_STOCK_SUMMARY_REPORT_FIELDS
+                .filter((field) => field !== "hold" || heldPeriods.includes(period))
+                .map((field) => `period_${period}_${field}`);
         }
         return SUMMARY_COLUMN_KEYS.includes(id) ? [id] : [];
     });
@@ -63,10 +75,14 @@ export function daftarReportBody(search: ItemStockSearch, visibleColumnIds: read
 }
 
 /** The body of a Ringkasan report: the range and the search of the URL and the visible month columns. */
-export function summaryReportBody(search: ItemStockSearch, visibleColumnIds: readonly string[]): RequestItemStockSummaryReportDTO {
+export function summaryReportBody(
+    search: ItemStockSearch,
+    visibleColumnIds: readonly string[],
+    heldPeriods: readonly string[],
+): RequestItemStockSummaryReportDTO {
     const { search: text, period_month, period_month_to, sortBy, sortOrder } = toRingkasanQuery(search);
     return {
         query: { search: text, period_month, period_month_to, sortBy, sortOrder },
-        columns: summaryReportColumns(visibleColumnIds),
+        columns: summaryReportColumns(visibleColumnIds, heldPeriods),
     };
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -60,6 +60,21 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
         onAdjust: adjust,
     });
     const title = type === "fg" ? "Item FG" : "Item RM";
+    const toolbar = (columnSettings?: ReactNode) => (
+        <ListReportToolbar
+            entityLabel={title}
+            title={title}
+            total={total}
+            selectedCount={0}
+            columnSettings={columnSettings}
+            reports={<StockDaftarReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
+            showTableTools
+            reloadLabel="Muat Ulang Daftar"
+            onClearSelection={() => undefined}
+            isFetching={list.isFetching}
+            onRefresh={() => void list.refetch()}
+        />
+    );
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-3">
@@ -87,24 +102,10 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
             )}
             {list.isLoading ? (
                 <TableSkeleton />
-            ) : (
+            ) : rows.length > 0 ? (
                 <DataTable
                     tableId={`item-stock-${type}-daftar`}
-                    renderToolbar={(columnSettings) => (
-                        <ListReportToolbar
-                            entityLabel={title}
-                            title={title}
-                            total={total}
-                            selectedCount={0}
-                            columnSettings={columnSettings}
-                            reports={<StockDaftarReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
-                            showTableTools
-                            reloadLabel="Muat Ulang Daftar"
-                            onClearSelection={() => undefined}
-                            isFetching={list.isFetching}
-                            onRefresh={() => void list.refetch()}
-                        />
-                    )}
+                    renderToolbar={toolbar}
                     columns={columns}
                     data={rows}
                     page={search.page}
@@ -116,9 +117,12 @@ export function StockDaftar({ type, search, onSearchChange, onAdjust }: StockDaf
                     onVisibleColumnIdsChange={setVisibleColumnIds}
                     getRowId={(row: ResponseItemStockItemDTO) => row.item_id}
                 />
-            )}
-            {!list.isLoading && !list.isError && rows.length === 0 && (
-                <StockEmptyState type={type} kind={hasFilters ? "filtered" : "none"} />
+            ) : (
+                // Without rows the table is not rendered: its own empty row would repeat the empty state (DS-G06).
+                <>
+                    {toolbar()}
+                    {!list.isError && <StockEmptyState type={type} kind={hasFilters ? "filtered" : "none"} />}
+                </>
             )}
         </div>
     );

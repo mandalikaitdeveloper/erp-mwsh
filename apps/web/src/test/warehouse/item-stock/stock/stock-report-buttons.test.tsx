@@ -125,9 +125,14 @@ function renderDaftar(search: Record<string, unknown>, visibleColumnIds: string[
     ));
 }
 
-function renderRingkasan(search: Record<string, unknown>, visibleColumnIds: string[]) {
+function renderRingkasan(search: Record<string, unknown>, visibleColumnIds: string[], heldPeriods: string[] = []) {
     return render(withProviders(
-        <StockRingkasanReportButtons type="fg" search={ItemStockRouteSearchSchema.parse(search)} visibleColumnIds={visibleColumnIds} />,
+        <StockRingkasanReportButtons
+            type="fg"
+            search={ItemStockRouteSearchSchema.parse(search)}
+            visibleColumnIds={visibleColumnIds}
+            heldPeriods={heldPeriods}
+        />,
     ));
 }
 
@@ -233,7 +238,23 @@ describe("Ringkasan report buttons", () => {
             query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
             columns: [
                 "sku", "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_hold", "period_2026-10_reject",
+                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
+                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_reject",
+            ],
+        });
+    });
+
+    it("sends the Hold column only for the month where a row holds some (BR36, AC55)", async () => {
+        renderRingkasan(ringkasanSearch, ringkasanColumns, ["2026-11"]);
+
+        fireEvent.click(screen.getByRole("button", { name: /^CSV/ }));
+
+        await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
+        expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
+            query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            columns: [
+                "sku", "name",
+                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
                 "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
             ],
         });
@@ -296,6 +317,42 @@ describe("tab screens mount the report buttons", () => {
         expect(screen.getByRole("button", { name: /^Print PDF/ })).toBeDefined();
     });
 
+    it("sends the Hold column only for the month where the loaded rows hold some (AC55)", async () => {
+        const item: ResponseItemStockSummaryItemDTO = {
+            item_id: "id-GOR-30",
+            sku: "GOR-30",
+            name: "Nama GOR-30",
+            months: [
+                { period_month: "2026-10", total_qty: 12, available_qty: 12, good_qty: 12, hold_qty: 0, reject_qty: 0 },
+                { period_month: "2026-11", total_qty: 12, available_qty: 9, good_qty: 9, hold_qty: 3, reject_qty: 0 },
+            ],
+        };
+        hooks.useItemStockSummary.mockReturnValue({
+            ...queryAnswer(),
+            data: { items: [item], total: 1, page: 1, take: 25, period_month: "2026-10", period_month_to: "2026-11" },
+        });
+
+        render(withProviders(
+            <StockRingkasan
+                type="fg"
+                search={ItemStockRouteSearchSchema.parse({ tab: "ringkasan", period_month: "2026-10", period_month_to: "2026-11" })}
+                onSearchChange={vi.fn()}
+            />,
+        ));
+
+        fireEvent.click(await screen.findByRole("button", { name: /^CSV/ }));
+
+        await waitFor(() => expect(service.summaryReportCsv).toHaveBeenCalledTimes(1));
+        expect(service.summaryReportCsv).toHaveBeenCalledWith("fg", {
+            query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
+            columns: [
+                "sku", "name",
+                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
+                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
+            ],
+        });
+    });
+
     it("puts CSV in the Ringkasan toolbar and sends the range and the month columns (AC55)", async () => {
         const item: ResponseItemStockSummaryItemDTO = {
             item_id: "id-GOR-30",
@@ -326,8 +383,8 @@ describe("tab screens mount the report buttons", () => {
             query: { period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
             columns: [
                 "sku", "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_hold", "period_2026-10_reject",
-                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
+                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
+                "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_reject",
             ],
         });
     });

@@ -8,6 +8,7 @@ import { ItemStockRouteSearchSchema } from "@/features/warehouse/item-stock/stoc
 import {
     REPORT_RATE_LIMIT_MESSAGE,
     daftarReportBody,
+    heldPeriodsOf,
     summaryReportBody,
     withReportRateLimitText,
 } from "@/features/warehouse/item-stock/stock/stock-report";
@@ -83,7 +84,7 @@ describe("summaryReportBody", () => {
             sortOrder: "asc",
         });
 
-        const body = summaryReportBody(search, ["month-2026-11", "sku", "name", "month-2026-10"]);
+        const body = summaryReportBody(search, ["month-2026-11", "sku", "name", "month-2026-10"], ["2026-11"]);
 
         expect(body).toEqual({
             query: { search: "GOR", period_month: "2026-10", period_month_to: "2026-11", sortBy: "sku", sortOrder: "asc" },
@@ -91,7 +92,7 @@ describe("summaryReportBody", () => {
                 "period_2026-11_total", "period_2026-11_available", "period_2026-11_good", "period_2026-11_hold", "period_2026-11_reject",
                 "sku",
                 "name",
-                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_hold", "period_2026-10_reject",
+                "period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject",
             ],
         });
         expect(RequestItemStockSummaryReportSchema.parse(body)).toEqual(body);
@@ -100,9 +101,34 @@ describe("summaryReportBody", () => {
     it("keeps the Ringkasan sort to SKU or name, as the screen does", () => {
         const search = ItemStockRouteSearchSchema.parse({ tab: "ringkasan", period_month: "2026-11", sortBy: "total_qty" });
 
-        const body = summaryReportBody(search, ["sku"]);
+        const body = summaryReportBody(search, ["sku"], []);
 
         expect(body.query?.sortBy).toBe("sku");
+    });
+
+    it("leaves out the Hold column of every month when no loaded row holds some (AC55)", () => {
+        const search = ItemStockRouteSearchSchema.parse({ tab: "ringkasan", period_month: "2026-10", period_month_to: "2026-10" });
+
+        const body = summaryReportBody(search, ["month-2026-10"], []);
+
+        expect(body.columns).toEqual(["period_2026-10_total", "period_2026-10_available", "period_2026-10_good", "period_2026-10_reject"]);
+    });
+});
+
+describe("heldPeriodsOf", () => {
+    const month = (period_month: string, hold_qty: number) => ({ period_month, total_qty: 1, available_qty: 1, good_qty: 1, hold_qty, reject_qty: 0 });
+
+    it("gives each month where a row holds some, once", () => {
+        const rows = [
+            { item_id: "a", sku: "A", name: "A", months: [month("2026-10", 0), month("2026-11", 2)] },
+            { item_id: "b", sku: "B", name: "B", months: [month("2026-11", 1), month("2026-12", 0)] },
+        ];
+
+        expect(heldPeriodsOf(rows)).toEqual(["2026-11"]);
+    });
+
+    it("gives nothing when no row holds", () => {
+        expect(heldPeriodsOf([{ item_id: "a", sku: "A", name: "A", months: [month("2026-10", 0)] }])).toEqual([]);
     });
 });
 
