@@ -740,7 +740,7 @@ UI scope and user choices: clear. Existing business rules, permissions, lifecycl
 
 Ready: 2026-12-01, user. The UI revision keeps existing permissions and stock posting rules. The subsequent stock-validation revision is in discovery.
 
-### Stock validation revision — discovery in progress
+### Stock validation revision — Ready 2026-12-01, user
 
 The user reports that a transfer draft can be saved with a quantity above the source balance. The supplied screenshot shows 2,221,231 against available stock 30. The frontend must validate the selected item's Good or Reject balance. The backend must reject insufficient stock on save and check again on send. Stock is not reserved between these checks. The user selected Claude Haiku as backend executor.
 
@@ -756,3 +756,14 @@ Codebase finding: draft `create` and `edit` resolve items without comparing thei
 | SV4 | Preserve idempotent replay and enforce existing authorization and warehouse scope. | Replaying a successful save returns its stored result without making a second document. |
 
 User decisions: check at save and send without reservation. Backend executor: Claude Haiku, high effort, USD 10 maximum.
+
+#### Stock validation details and abuse cases
+
+- On create and every edit, validate the complete resulting draft, including unchanged lines. A note-only edit can fail if stock has fallen.
+- On submit, prepare, request send, and approve send, keep existing rules. On send, the existing ledger checks `prepared_qty` for each item and condition atomically.
+- A successful idempotent replay returns its stored result without rechecking stock. A changed payload with the same key follows the existing conflict rule.
+- Multiple drafts may each use the same balance. Saving a draft does not reserve it. Concurrent stock movements can make the draft stale.
+- Compare current-month source balances by item and condition with Decimal precision. A missing balance is zero. Scope checks precede balance reads.
+- Examples: RM 10.00 against 10.00 succeeds; 10.01 fails. Good 30 and Reject 3 allow Good 30 plus Reject 3, but reject Reject 4.
+- Abuse: 2,221,231 against 30 fails without a document. Out-of-scope source exposes no balance. Same-key concurrent creates yield one document. A save concurrent with send does not deadlock; a later send still cannot create a negative balance.
+- Error contract for a new save: HTTP 422, `VALIDATION_ERROR`, with existing `details` entries `{path: ["items", index, "qty"], message: ...}`. The message identifies the condition and available amount. An edit with unchanged lines may report a form-level error if no line path is present in the request. Existing send error remains `STOCK_INSUFFICIENT`.
