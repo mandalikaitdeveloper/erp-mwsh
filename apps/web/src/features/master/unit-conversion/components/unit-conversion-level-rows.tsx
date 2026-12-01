@@ -9,7 +9,7 @@ import type { UnitConversionFormValues } from "../unit-conversion-form.schema";
 export type UnitOption = { id: number; name: string };
 type UnitSelectProps = { value: number; onChange: (value: number) => void; units: UnitOption[]; disabled: boolean; label: string; id?: string; "aria-invalid"?: boolean | "true" | "false"; "aria-describedby"?: string };
 export function UnitSelect({ value, onChange, units, disabled, label, id, "aria-invalid": invalid, "aria-describedby": describedBy }: UnitSelectProps) {
-    return <Select value={value > 0 ? String(value) : ""} onValueChange={(v) => onChange(Number(v))} disabled={disabled}>
+    return <Select value={value > 0 ? String(value) : ""} onValueChange={(v) => { if (v !== "") onChange(Number(v)); }} disabled={disabled}>
         <SelectTrigger id={id} aria-invalid={invalid} aria-describedby={describedBy} aria-label={label} className="w-full"><SelectValue placeholder="Pilih satuan" /></SelectTrigger>
         <SelectContent>{units.map((unit) => <SelectItem key={unit.id} value={String(unit.id)}>{unit.name}</SelectItem>)}</SelectContent>
     </Select>;

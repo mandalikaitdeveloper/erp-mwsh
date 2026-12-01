@@ -14,7 +14,7 @@ const navigation = vi.hoisted(() => ({ options: null as null | { shouldBlockFn: 
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), useBlocker: (options: typeof navigation.options) => { navigation.options = options; return { status: navigation.blocked ? "blocked" : "idle", proceed: navigation.proceed, reset: navigation.reset }; } }));
 const secondDetail = { ...detail, id: 2, name: "Second", version: 2 };
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => state.editable }) }));
-vi.mock("@/features/master/unit/use.unit", () => ({ useInventoryUnit: () => ({ units: { items: [{ id: 1, name: "KG" }, { id: 2, name: "PACK" }, { id: 3, name: "PCS" }, { id: 4, name: "LEMBAR" }] }, isLoading: state.lookupLoading, isError: state.lookupError, refetch: state.lookupRefetch }) }));
+vi.mock("@/features/master/unit/use.unit", () => ({ useInventoryUnit: () => ({ units: state.lookupLoading ? undefined : { items: [{ id: 1, name: "KG" }, { id: 2, name: "PACK" }, { id: 3, name: "PCS" }, { id: 4, name: "LEMBAR" }] }, isLoading: state.lookupLoading, isError: state.lookupError, refetch: state.lookupRefetch }) }));
 vi.mock("@/features/master/unit-conversion/use.unit-conversion", () => ({
     useUnitConversionDetail: (id: number | null) => ({ data: id === 2 ? secondDetail : detail, isLoading: state.detailLoading, isError: state.detailError, refetch: state.refetch }),
     useUnitConversionConvert: (_id: number, params: unknown) => (state.params(params), { data: state.convertError ? undefined : { value: state.value, to_unit: { name: "KG" } }, isError: !!state.convertError, isFetching: state.fetching, error: state.convertError, refetch: state.convertRefetch }),
@@ -22,6 +22,25 @@ vi.mock("@/features/master/unit-conversion/use.unit-conversion", () => ({
 }));
 
 afterEach(() => { vi.clearAllMocks(); state.editable = false; state.value = "0.001437"; state.convertError = null; state.detailError = false; state.detailLoading = false; state.lookupError = false; state.lookupLoading = false; state.fetching = false; navigation.blocked = false; navigation.options = null; });
+
+it("preserves the base and first parent when the unit lookup resolves after detail", async () => {
+    state.editable = true;
+    state.lookupLoading = true;
+    state.update.mockResolvedValueOnce({});
+    const store = createStore();
+    const client = new QueryClient();
+    const tree = () => <Provider store={store}><QueryClientProvider client={client}><UnitConversionSheet open id={1} onOpenChange={vi.fn()} /></QueryClientProvider></Provider>;
+    const view = render(tree());
+    const nativeBase = document.querySelector("select");
+    expect(nativeBase).not.toBeNull();
+    fireEvent.change(nativeBase!, { target: { value: "" } });
+    state.lookupLoading = false;
+    view.rerender(tree());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Satuan dasar" }).textContent).toContain("KG"));
+    expect(screen.getByRole("combobox", { name: "Satuan induk 1" }).textContent).toContain("KG");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(state.update).toHaveBeenCalledWith({ id: 1, body: { name: "Absorb", base_unit_id: 1, version: 1, levels: [{ parent_unit_id: 1, parent_quantity: 5000, child_unit_id: 2, child_quantity: 150 }, { parent_unit_id: 2, parent_quantity: 1, child_unit_id: 3, child_quantity: 100 }] } }));
+});
 
 it("validates quantity limits and converts a branch", () => {
     const values = { name: "Absorb", base_unit_id: 1, levels: [{ parent_unit_id: 1, parent_quantity: 5000, child_unit_id: 2, child_quantity: 150 }, { parent_unit_id: 1, parent_quantity: 1, child_unit_id: 3, child_quantity: 1 }] };
