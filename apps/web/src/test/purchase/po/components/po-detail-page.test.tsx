@@ -112,6 +112,23 @@ test("a confirmed first-send rejection is named correctly after access fails", a
     expect(await screen.findByText("Penyimpanan PO ditolak. Buka form untuk melihat alasannya.")).toBeDefined();
 });
 
+test("a restored amend sheet closes when its in-flight attempt commits", async () => {
+    let finishAmend: ((value: typeof po) => void) | undefined;
+    amend.mockImplementationOnce(() => new Promise((resolve) => { finishAmend = resolve; }));
+    const { client } = renderPage();
+    await openAndAmend();
+    await waitFor(() => expect(amend).toHaveBeenCalledTimes(1));
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    expect(await screen.findByText("Status penyimpanan PO belum pasti.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Akses" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+    expect(await screen.findByRole("button", { name: "Memproses..." })).toHaveProperty("disabled", true);
+    await act(async () => { finishAmend?.({ ...po, version: po.version + 1 }); });
+    await waitFor(() => expect(screen.queryByLabelText("Catatan perubahan")).toBeNull());
+    expect(amend).toHaveBeenCalledTimes(1);
+});
+
 test("an earlier allowed access check does not mark a later denial as checked", async () => {
     amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
     const { client } = renderPage();

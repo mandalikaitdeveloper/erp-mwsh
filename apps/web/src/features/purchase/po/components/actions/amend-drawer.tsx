@@ -58,6 +58,13 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
     const notify = useSetAtom(notificationAtom);
     const [closeConfirm, setCloseConfirm] = useState(false);
     const heldOnMount = useRef(amend.attempt);
+    const mountKey = useRef(amend.attempt?.key ?? null);
+    useEffect(() => {
+        if (mountKey.current !== null && slot.committedKey === mountKey.current) {
+            mountKey.current = null;
+            onOpenChange(false);
+        }
+    }, [slot.committedKey, onOpenChange]);
     const savedOnMount = heldOnMount.current && "formSnapshot" in heldOnMount.current.payload
         ? heldOnMount.current.payload.formSnapshot as SavedForm : undefined;
     const restoredKey = useRef<string | null>(heldOnMount.current?.key ?? null);
