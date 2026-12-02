@@ -161,7 +161,7 @@ No path is in two rows. The FE track changes no file of `apps/web/src/components
 - Review cap: until APPROVED (user); loop silent until APPROVED or a real stop
 - Finish: push + draft PR + CI check
 - GitHub tracking: ya
-- Execution mode: PENDING (start bundle)
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-02)
 - QA report: `docs/qa/2026-12-02-item-stock-opening-import.md`. QA scope line of the README (copied, `docs/modules/warehouse/item-stock/README.md:423`): "black box AC1–AC89 (removed numbers are not reused); white box BR1–BR48 (removed numbers are not reused). AC75 is a QA black box case only, like AC41 and AC54. AC41 is a QA black box case only: `rateLimiter` skips every request under `NODE_ENV=test` (L190)." For this branch the S7d rows apply: black box AC64–AC76 and AC84–AC89 (AC77 superseded), white box BR41–BR47.
 - Base commit, Contract SHA, Fork SHA, Environment per track (test slots): PENDING (O3, O4, O5)
 
@@ -169,7 +169,7 @@ No path is in two rows. The FE track changes no file of `apps/web/src/components
 
 - Milestone: #58
 - Phase issues: SA #655 (closed), ARC #656, BE #657, FE #658, QA #659
-- Issues (tracks): PENDING (created after approval)
+- Issues (tracks): contract #662, be #663, fe #660, docs #661 (#662 and #663 carry no `track:` label: GitHub answered 500 on create with `track:contract` and `track:be`, twice each; created without them)
 - Branch cleanup: ask after merge (repo auto-delete off)
 
 ## Ledger
@@ -189,3 +189,4 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 | self-review ARC | – | claude:sonnet high (Orca worker) | `dfa9bb991` | `feature-plan` checklist; `bun run check:workflow` exit 0; `bun scripts/check-plan-gate.ts` exit 0; `render-board.ts --plan` exit 0 with no warning (output in `.design-board/`, ignored) | PASS | Every task has `Owner`, `REQUIRED SKILL`, `Rules`, and `Verification`; the 29 rows have 9 columns and no pipe character (L159); rows are grouped SA, ARC, BE and FE, ARC records, QA, and each group ends with a `self-review` and a `hand-off` row; `## Per position` lists every position; every `fe` task depends on T6 through T16; BR41–BR47, AC64–AC76, AC84–AC89, and AB16–AB19 map to tasks in the Coverage map (AC77 superseded; AC75 QA black box only, L190); each clause of AC70, AC71, AC88, and AC89 has its own case; the named tests of `flow.md` appear in T8, T11, T13; no path is in two ownership rows (L228); §6.3 files (`csv.ts`, `queue.ts`, `worker.ts`, `routeTree.gen.ts`) each have one owner; the contract lock adds files only (L212) and runs the turbo typecheck (L247); no migration, no permission key (stated); each BE task fits one launch (L215); the fe tasks quote the Checklist and name their references (N6, L390); the last `fe` task checks `ui.md` rows and parity (L230, L135); every endpoint of `api.md` has a consumer in T16; `Execution mode` is `PENDING`. Open points for the orchestrator are in the worker report |
 | launch | ARC plan | claude:sonnet high (Orca worker) | `dfa9bb991` → `626fed4f2` | dispatch `ctx_aab086a57aea`, spec `/tmp/item-stock-s7d/specs/arc-plan.md` | 0 | 29 tasks; `check:workflow` 0, `check:plan-gate` 0, `render-board --plan` 0. Orchestrator accepted the open points: T24 adds the `IMPORT_*` subsection; the QA scope of this branch is the S7d rows |
 | review-PLAN | r1 | codex:gpt-6-luna high (Orca worker) | `626fed4f2` | dispatch `ctx_fbc23c9f4ce9`, detached review worktree, `git status` clean before and after | APPROVED, 0 high, 0 medium | `docs/reviews/2026-12-02-item-stock-opening-import-plan-r1.md` |
+| approval | start bundle | user | `09a9fc9e7` | AskUserQuestion: "ya, setujui"; Execution mode "1 = Full execution" | 0 | Module docs (DESIGN r3 APPROVED) and plan (PLAN r1 APPROVED) approved together; PRD row `planned`, `Next: ARC`; track issues #660–#663 |

@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md`. Requirements: [README.md](README.md). Feature code: `apps/web/src/features/warehouse/item-stock/` (S7a, implemented). Routes: `apps/web/src/app/(application)/warehouse/item-stock/` (S7a, implemented). QA report (black box per AC): `docs/qa/2026-11-30-item-stock-s7a.md`, planned (T30).
 
-Status of every item: S7a items are implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d items stay planned (plan: TBD, `feature-plan`). A row is marked S7a, S7b, or S7d (README → Slices). S7c (transfer, opname, carry) keeps its own screens and adds none here. The texts in this file for S7a are the texts of the code (checked on 2026-12-01).
+Status of every item: S7a items are implemented (plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7d items are planned in [the S7d plan](../../../plans/2026-12-02-item-stock-opening-import.md); S7b items stay planned (plan: TBD, `feature-plan`). A row is marked S7a, S7b, or S7d (README → Slices). S7c (transfer, opname, carry) keeps its own screens and adds none here. The texts in this file for S7a are the texts of the code (checked on 2026-12-01).
 
 Changed on 2026-12-02 for S7d on the live model (SA, `feature-design` step 6 part A; branch `feature/item-stock-opening-import`): the import page (steps, Elements, Forms, States, Messages) and its entry point "Lainnya" on both tabs. Each changed row says "changed for S7d on the live model (2026-12-02)". The live screens (menu names "Stok Finish Goods" and "Stok Raw Material", no month picker, Kartu Stok) are in [item stock live ui.md](../item-stock-live/ui.md); this file keeps the S7a text for the other screens. The wizard words follow the live screens: the page title and the link back use the live menu names.
 
