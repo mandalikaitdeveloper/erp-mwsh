@@ -5,7 +5,7 @@ import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
 import type { AmendTermRow } from "../../po-amend-calc";
 import { resolveChargePair, type ChargeMasterLookup } from "../../po-charge-preview";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
-import { buildPurchaseOrderNumber, parsePurchaseOrderNumber, purchaseOrderNumberPreview, type PurchaseOrderNumberSeriesDTO } from "@erp/shared/purchase/po/po-number-series";
+import { buildPurchaseOrderNumber, parsePurchaseOrderNumber, purchaseOrderNumberPreview, PurchaseOrderNumberSequenceSchema, type PurchaseOrderNumberSeriesDTO } from "@erp/shared/purchase/po/po-number-series";
 
 // Hotfix 2026-11-04: `qty` is the new ordered quantity as typed; `minQty` is the server floor.
 export type AmendLine = {
@@ -57,7 +57,7 @@ export function poNumberChange(state: Pick<AmendState, "poDate" | "storedPoDate"
     if (!series) return null;
     const prefix = purchaseOrderNumberPreview(series, state.poDate);
     if (state.numberMode === "MANUAL") {
-        if (!/^(?!000$)\d{3}$/.test(state.sequence)) return { from: state.poNumber, to: `${prefix}${state.sequence}`, automatic: false };
+        if (!PurchaseOrderNumberSequenceSchema.safeParse(state.sequence).success) return { from: state.poNumber, to: `${prefix}${state.sequence}`, automatic: false };
         const to = buildPurchaseOrderNumber(series, state.poDate, Number(state.sequence));
         return to === state.poNumber ? null : { from: state.poNumber, to, automatic: false };
     }

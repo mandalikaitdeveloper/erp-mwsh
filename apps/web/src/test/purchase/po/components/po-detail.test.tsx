@@ -243,7 +243,7 @@ describe("PurchaseOrderDetail", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        expect(notificationMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO berhasil disimpan." }));
+        expect(notificationMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO disimpan." }));
         await waitFor(() => expect(report).toHaveBeenCalledWith(false));
     });
 

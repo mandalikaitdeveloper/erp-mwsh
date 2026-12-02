@@ -19,6 +19,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { SupplierCurrency } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
+import { PurchaseOrderNumberSequenceSchema } from "@erp/shared/purchase/po/po-number-series";
 import { formatCurrencyAmount } from "@/lib/utils";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useActionPurchaseOrder } from "../../use.po";
@@ -144,7 +145,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Catatan amend wajib diisi" });
         // A manual sequence must be three digits from 001 to 999.
-        if (state.numberMode === "MANUAL" && !/^(?!000$)\d{3}$/.test(state.sequence)) return setFieldErrors({ "po_number_change.sequence": "Isi 3 digit urutan (001–999)" });
+        if (state.numberMode === "MANUAL" && !PurchaseOrderNumberSequenceSchema.safeParse(state.sequence).success) return setFieldErrors({ "po_number_change.sequence": "Isi 3 digit urutan (001–999)" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
         if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
@@ -169,14 +170,14 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         Object.defineProperty(command, "formSnapshot", { value: { source, state, reason }, enumerable: false });
         try {
             const result = await amend.submit(command);
-            if (result.sent) { notify({ title: "Purchase Order", message: "PO berhasil disimpan." }); onOpenChange(false); }
+            if (result.sent) { notify({ title: "Purchase Order", message: "PO disimpan." }); onOpenChange(false); }
         } catch { /* The outcome and rejection stay in the slot. */ }
     };
 
     const resend = async () => {
         try {
             const result = await amend.resend();
-            if (result.sent) { notify({ title: "Purchase Order", message: "PO berhasil disimpan." }); onOpenChange(false); }
+            if (result.sent) { notify({ title: "Purchase Order", message: "PO disimpan." }); onOpenChange(false); }
         } catch { /* The outcome and rejection stay in the slot. */ }
     };
     const requestClose = (next: boolean) => {

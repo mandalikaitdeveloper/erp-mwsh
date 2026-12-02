@@ -282,7 +282,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(input.value).toBe("123");
     });
 
-    // AC13 (BR6, ui.md Field error, client): fewer than six digits is a field error, and no request is sent.
+    // BR13: a sequence outside 001–999 is a field error, and no request is sent.
     test.each(["", "1", "000"])("manual sequence %j shows a field error and sends nothing", async (digits) => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
@@ -299,7 +299,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(amendMock).not.toHaveBeenCalled();
     });
 
-    test("a taken manual number shows Nomor PO sudah dipakai on the number field, not a stale notice (AC22)", async () => {
+    test("a taken manual number shows Nomor PO sudah dipakai on the number field, not a stale notice (AC66)", async () => {
         const message = "Nomor PO sudah dipakai";
         amendMock.mockRejectedValue(new ApiClientError(409, message, { code: "PURCHASE_ORDER_NUMBER_TAKEN", details: [{ path: ["po_number_change", "sequence"], message }] }));
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
@@ -316,7 +316,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(await within(field!).findByText(message)).toBeDefined();
     });
 
-    // Q3 (live QA): the summary shows the prefix until six digits are typed, not the partial number.
+    // The summary previews the prefix and the digits typed so far.
     test("the summary previews the typed partial sequence", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
