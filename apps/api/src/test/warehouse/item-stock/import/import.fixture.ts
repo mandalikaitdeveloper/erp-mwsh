@@ -42,11 +42,12 @@ export async function seedBulkFgItems(prefix: string, tag: string, count: number
     await prisma.$executeRaw`ANALYZE items`;
 }
 
-// Fill the database up to `total` live FG items: the template, then bulk rows. A parallel worker database (ADR 0011) can hold
-// live FG items of other test files, so the count of those items comes off the bulk rows A test never assumes an empty table.
-export async function fillLiveFgItems(prefix: string, tag: string, total: number): Promise<void> {
-    const others = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
-    await seedBulkFgItems(prefix, tag, total - others - 1);
+// Add only enough fixture rows to reach the requested live FG total, including the template item.
+export async function fillLiveFgItems(prefix: string, tag: string, targetLiveCount: number): Promise<void> {
+    const existingCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
+    const fixtureCount = targetLiveCount - existingCount;
+    if (fixtureCount < 1) throw new Error("Cannot seed the requested FG total from the existing live rows");
+    await seedBulkFgItems(prefix, tag, fixtureCount - 1);
 }
 
 // Stock of one item in one Warehouse through the ledger: GOOD 10 (an adjust), an IN 5 then an OUT 5 (a live row 0

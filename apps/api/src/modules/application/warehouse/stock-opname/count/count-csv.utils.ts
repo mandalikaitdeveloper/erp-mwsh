@@ -5,9 +5,9 @@ import { ValidationError } from "../../../../../lib/errors.js";
 
 // Count CSV of a stock opname (api.md → Count CSV): the template and the upload parser.
 
-// item_id is the stock_opname_items id. The first four columns are the old template, still accepted without item_id.
-export const COUNT_CSV_HEADERS = ["code", "name", "entity_type", "counted_qty", "item_id"] as const;
-const COUNT_CSV_LEGACY_COLUMNS = 4;
+export const COUNT_CSV_HEADERS = ["sku", "counted_qty"] as const;
+const COUNT_CSV_LEGACY_HEADERS = ["code", "name", "entity_type", "counted_qty"] as const;
+const COUNT_CSV_LEGACY_HEADERS_WITH_ID = [...COUNT_CSV_LEGACY_HEADERS, "item_id"] as const;
 export const COUNT_CSV_MAX_BYTES = 1024 * 1024;
 export const COUNT_CSV_MAX_LINES = 2000;
 const BOM = String.fromCharCode(0xfeff);
@@ -19,20 +19,34 @@ const csvCell = (value: string): string => {
     return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
-// The parser strips one apostrophe that the template put before a formula prefix.
+// New SKU cells escape formula prefixes and leading apostrophes; legacy cells keep their old escape rule.
+const escapeSku = (value: string): string => (/^['=+\-@\t\r]/.test(value) ? `'${value}` : value);
+const stripSkuEscape = (value: string): string => (/^''/.test(value) || /^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);
+
+// Legacy cells strip one apostrophe that the old template put before a formula prefix.
 const stripFormulaEscape = (value: string): string => (/^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);
 
-export type CountTemplateRow = { item_id: string; code: string; name: string; entity_type: "FG" | "RM" };
+export type CountTemplateRow = { sku: string };
 
 export function buildCountTemplate(rows: CountTemplateRow[]): Buffer {
     const lines = [
         COUNT_CSV_HEADERS.join(","),
-        ...rows.map((row) => [csvCell(row.code), csvCell(row.name), row.entity_type, "", csvCell(row.item_id)].join(",")),
+        ...rows.map((row) => {
+            return [csvCell(escapeSku(row.sku)), ""].join(",");
+        }),
     ];
     return Buffer.from(`${BOM}${lines.join("\r\n")}\r\n`, "utf8");
 }
 
-export type ParsedCountRow = { line: number; code: string; entity_type: string; counted_qty: string; item_id: string };
+export type ParsedCountRow = {
+    line: number;
+    format: "sku" | "legacy";
+    sku: string;
+    code: string;
+    entity_type: string;
+    counted_qty: string;
+    item_id: string;
+};
 
 const badFile = (message: string) => new ValidationError(message, [{ path: ["file"], message }]);
 
@@ -46,18 +60,36 @@ export function parseCountCsv(buffer: Buffer): ParsedCountRow[] {
     }
     const [header, ...rows] = lines;
     if (!header) throw badFile("File CSV kosong");
-    const names = header.cells.map((cell) => cell.replace(BOM, "").trim().toLowerCase());
-    const headerFits = (names.length === COUNT_CSV_LEGACY_COLUMNS || names.length === COUNT_CSV_HEADERS.length)
+    const names = header.cells.map((cell, index) => {
+        const withoutLiteralBom = index === 0 ? cell.replace(/^\u00ef\u00bb\u00bf/, "") : cell;
+        return withoutLiteralBom.replace(BOM, "").trim().toLowerCase();
+    });
+    const isSkuFormat = names.length === COUNT_CSV_HEADERS.length
         && names.every((name, index) => name === COUNT_CSV_HEADERS[index]);
-    if (!headerFits) throw badFile(`Header harus ${COUNT_CSV_HEADERS.join(", ")}`);
+    const isLegacyFormat = names.length === COUNT_CSV_LEGACY_HEADERS.length
+        && names.every((name, index) => name === COUNT_CSV_LEGACY_HEADERS[index]);
+    const isLegacyFormatWithId = names.length === COUNT_CSV_LEGACY_HEADERS_WITH_ID.length
+        && names.every((name, index) => name === COUNT_CSV_LEGACY_HEADERS_WITH_ID[index]);
+    if (!isSkuFormat && !isLegacyFormat && !isLegacyFormatWithId) {
+        throw badFile(`Header harus ${COUNT_CSV_HEADERS.join(", ")} atau format Stock Opname lama`);
+    }
     if (rows.length > COUNT_CSV_MAX_LINES) throw badFile(`Maksimal ${COUNT_CSV_MAX_LINES} baris`);
-    return rows.map(({ cells, line }) => ({
-        line,
-        code: stripFormulaEscape((cells[0] ?? "").trim()),
-        entity_type: (cells[2] ?? "").trim().toUpperCase(),
-        counted_qty: (cells[3] ?? "").trim(),
-        item_id: stripFormulaEscape((cells[4] ?? "").trim()),
-    }));
+    return rows.map(({ cells, line }) => {
+        if (isSkuFormat) {
+            const sku = stripSkuEscape((cells[0] ?? "").trim());
+            return { line, format: "sku", sku, code: sku, entity_type: "", counted_qty: (cells[1] ?? "").trim(), item_id: "" };
+        }
+        const code = stripFormulaEscape((cells[0] ?? "").trim());
+        return {
+            line,
+            format: "legacy",
+            sku: code,
+            code,
+            entity_type: (cells[2] ?? "").trim().toUpperCase(),
+            counted_qty: (cells[3] ?? "").trim(),
+            item_id: stripFormulaEscape((cells[4] ?? "").trim()),
+        };
+    });
 }
 
 /** Validates one counted cell by its entity type (BR12). Returns the number or the reason it is refused. */

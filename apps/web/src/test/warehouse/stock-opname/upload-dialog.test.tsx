@@ -29,9 +29,11 @@ afterEach(() => {
 });
 
 describe("StockOpnameUploadDialog", () => {
-    it("shows CSV rules before file selection", () => {
+    it("shows CSV rules and Excel SKU text instructions before file selection", () => {
         render(<StockOpnameUploadDialog slug="so-1" open onOpenChange={vi.fn()} onApplied={vi.fn()} />);
         expect(getComputedStyle(screen.getByText("Aturan file CSV")).visibility).toBe("visible");
+        expect(screen.getByText(/Dapatkan Data.*Jangan deteksi tipe data/i)).toBeDefined();
+        expect(screen.getByText(/preview tidak dapat mendeteksi perubahan itu/i)).toBeDefined();
     });
 
     it("previews CSV valid and rejected rows, then applies valid rows with Terapkan (AC15, AC16)", async () => {

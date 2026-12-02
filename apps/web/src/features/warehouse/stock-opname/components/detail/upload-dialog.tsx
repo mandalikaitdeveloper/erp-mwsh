@@ -113,6 +113,14 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied }:
                 </DialogHeader>
 
                 <div className="flex flex-col gap-4">
+                    <Alert variant="warning">
+                        <AlertTitle>Impor SKU lewat Excel</AlertTitle>
+                        <AlertDescription className="text-xs">
+                            <p>Di Excel, pilih Data &gt; Dapatkan Data &gt; Dari File &gt; Dari Teks/CSV. Pilih Jangan deteksi tipe data sebelum memuat agar SKU dan nol awal tetap terjaga.</p>
+                            <p>Jangan membuka CSV dengan klik dua kali.</p>
+                            <p>Jika nol awal hilang dan hasilnya cocok dengan SKU lain di opname ini, preview tidak dapat mendeteksi perubahan itu.</p>
+                        </AlertDescription>
+                    </Alert>
                     <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/50 p-3">
                         <CsvRulesAlert />
                         <input
