@@ -711,7 +711,8 @@ export async function lockPurchaseOrderNumberSequence(tx: Prisma.TransactionClie
 
 /**
  * BR10, BR14: true when another PO holds `sequenceValue` in `seriesKey` (a current or a retired number), or
- * when `poNumber` is already a registry text (for this PO: one of its retired numbers). One query; call it
+ * when `poNumber` is already a registry text other than the current number of this PO (for this PO: one of
+ * its retired numbers; CODE be r1 BB-1: the own current number is kept, not held). One query; call it
  * after `lockPurchaseOrderNumberSequence`, so it sees every number that a writer of the series committed.
  */
 export async function isPurchaseOrderNumberHeld(
@@ -723,7 +724,7 @@ export async function isPurchaseOrderNumberHeld(
             SELECT 1
             FROM "purchase_order_numbers" registry
             WHERE (registry.series_key = ${held.seriesKey} AND registry.series_value = ${held.sequenceValue} AND registry.po_id <> ${held.poId})
-               OR registry.po_number = ${held.poNumber}
+               OR (registry.po_number = ${held.poNumber} AND registry.current_po_id IS DISTINCT FROM ${held.poId})
         ) AS held
     `);
     return row?.held ?? false;
