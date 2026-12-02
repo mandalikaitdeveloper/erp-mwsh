@@ -156,6 +156,11 @@ it("fixes the card grid to one card-wide track and scrolls the wide table inside
       })}
     />,
   );
-  expect(container.querySelector("section")?.className).toContain("grid-cols-1");
-  expect(container.querySelector("table")?.closest("div.overflow-auto")).not.toBeNull();
+  const card = container.querySelector("section");
+  const table = container.querySelector("table");
+  const scrollBox = table?.closest("div.overflow-auto");
+  expect(card?.classList.contains("grid")).toBe(true);
+  expect(card?.classList.contains("grid-cols-1")).toBe(true);
+  expect(scrollBox).toBeInstanceOf(HTMLDivElement);
+  expect(card?.contains(scrollBox as HTMLDivElement)).toBe(true);
 });

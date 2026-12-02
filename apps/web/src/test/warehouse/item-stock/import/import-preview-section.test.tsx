@@ -108,8 +108,10 @@ it("virtualizes a 10000 row preview", () => {
 it("fixes the card grid to one card-wide track and scrolls the wide table inside its own box", () => {
   const { container } = render(<ImportPreviewSection preview={data} pending={false} onExecute={vi.fn()} />);
   const card = container.querySelector("section");
-  expect(card?.className).toContain("grid-cols-1");
   const table = container.querySelector("table");
-  expect(table?.closest("div.overflow-auto")).not.toBeNull();
-  expect(card?.contains(table)).toBe(true);
+  const scrollBox = table?.closest("div.overflow-auto");
+  expect(card?.classList.contains("grid")).toBe(true);
+  expect(card?.classList.contains("grid-cols-1")).toBe(true);
+  expect(scrollBox).toBeInstanceOf(HTMLDivElement);
+  expect(card?.contains(scrollBox as HTMLDivElement)).toBe(true);
 });
