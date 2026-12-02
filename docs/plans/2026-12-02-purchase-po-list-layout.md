@@ -29,7 +29,14 @@ Modules: [purchase](../modules/purchase/README.md)
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | route, logic | `po-list-tabs.ts`, `app/(application)/purchase/po/index.tsx`, `app/(application)/purchase/candidates/*/index.tsx`, `po-wizard-page.tsx` + tests `po-list-tabs.test.ts`, `po-list-search.test.ts`, `routes.test.ts` | `frontend-route` | `bun run --cwd apps/web test:logic -- src/test/purchase/po` (new cases fail first) | – |
 | T2 | fe | FE | components | `components/index.tsx`, `components/po-list-header.tsx`, `candidates/components/candidates-list.tsx` + `po-list-page.test.tsx` | `frontend-ui` | `bun run --cwd apps/web test:ui -- src/test/purchase/po` (new cases fail first) | T1 |
+| T4 | fe | FE | components, docs | `components/po-filters.tsx`, `components/index.tsx` (document tab container), `components/po-filter-dialog.tsx` (only when the period filter is duplicated), `candidates/components/candidates-list.tsx` (filter row classes only), `docs/DESIGN.md` (stale PO wireframe), `docs/modules/purchase/flow-simplify/ui.md` (wireframe) + tests `po-filters.test.tsx`, `po-list-page.test.tsx` | `frontend-design`, `frontend-ui` | `bun run --cwd apps/web test:ui -- src/test/purchase/po`; `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web check:conventions`; screenshots at 745 px and 1440 px | T2 |
 | T3 | docs | SA | module docs | `docs/modules/purchase/flow-simplify/ui.md`, `docs/modules/purchase/flow-simplify/README.md` (AC29, AC30) | `module-documentation` | Read the delta against the code | T2 |
+
+## Amendment 2026-12-02 (T4)
+
+- Trigger: user review of the live Draf tab (screenshot): the filter row is not a Fiori filter bar. Observed at a 745 px pane: search, "Pilih bulan", and a full-width "Filter" button stack in a bordered box inside the card, with a repeated scope label "DRAF".
+- Approved by the user's instruction 2026-12-02 ("coba suruh codex:gpt-terra yang mengerjakan"). Executor for T4: codex:gpt-6.1-terra (newest "terra" model in the Codex model cache). Spec: `/tmp/po-list-layout/t4-spec.md`.
+- T4 code review: claude:opus-5.5 (this session; another model family than the T4 builder). Slices A–C keep their codex review.
 
 ## Execution Context
 
