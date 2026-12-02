@@ -249,6 +249,21 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
     });
 
+    test("a document-locked term rejection unlocks an uncertain amend", async () => {
+        amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+            .mockRejectedValueOnce(new ApiClientError(400, "Termin memiliki dokumen", { code: "PAYMENT_TERM_HAS_DOCUMENTS" }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Termin memiliki dokumen")).toBeDefined();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+        expect(screen.getByLabelText("Catatan perubahan").closest("fieldset")?.disabled).toBe(false);
+        expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", false);
+    });
+
     test("a remounted sheet restores the pending form and blocks resend after access is denied", async () => {
         amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
             .mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
