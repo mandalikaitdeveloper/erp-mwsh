@@ -186,25 +186,29 @@ export async function reverse(slug: string, body: RequestItemStockRejectReverseD
     if (replay) return { document: replay, replayed: true };
 
     // Read-only pre-check, no lock: advice only, so a refused request uses no number (flow.md → Document number).
-    const target = await prisma.itemStockConditionDocument.findFirst({
-        where: { slug, item_type: "FG" },
-        include: {
-            reversed_by: { select: { id: true } },
-            warehouse: { select: { deleted_at: true } },
-            item: { select: { deleted_at: true } },
-        },
-    });
-    if (!target) throw documentNotFound();
-    assertReversible(target, body.expected_version);
-    if (target.warehouse.deleted_at) throw locationInvalid();
-    if (target.item.deleted_at) throw itemNotFound();
-    await assertItemStockCovers(prisma, [{
-        item_id: target.item_id,
-        item_type: "FG",
-        warehouse_id: target.warehouse_id,
-        stock_condition: "REJECT",
-        delta: target.qty.negated(),
-    }]);
+    // One RepeatableRead snapshot for its reads: a commit between them cannot split the answer (L389, README AB21).
+    await prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        const target = await tx.itemStockConditionDocument.findFirst({
+            where: { slug, item_type: "FG" },
+            include: {
+                reversed_by: { select: { id: true } },
+                warehouse: { select: { deleted_at: true } },
+                item: { select: { deleted_at: true } },
+            },
+        });
+        if (!target) throw documentNotFound();
+        assertReversible(target, body.expected_version);
+        if (target.warehouse.deleted_at) throw locationInvalid();
+        if (target.item.deleted_at) throw itemNotFound();
+        await assertItemStockCovers(tx, [{
+            item_id: target.item_id,
+            item_type: "FG",
+            warehouse_id: target.warehouse_id,
+            stock_condition: "REJECT",
+            delta: target.qty.negated(),
+        }]);
+    }, ITEM_STOCK_READ_TX);
     // Allocated outside the posting transaction (SOP 36): the Jakarta month key, as in the reject create.
     const documentNumber = await nextStockDocumentNumber("IRR", prisma, jakartaMonthKey(now));
     const postingDay = jakartaToday(now);
