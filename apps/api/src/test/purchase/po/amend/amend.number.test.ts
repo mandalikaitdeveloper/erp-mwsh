@@ -563,6 +563,46 @@ describe("amendPurchaseOrder — a timestamp on the stored UTC day is the same d
         expect([dayOf(data.expected_delivery_date), data.po_number]).toEqual(["2026-12-20", "POL20261203001"]);
     });
 
+    // CODE be r2 R2B-1: `0100-01-01T00:00:00+01:00` passes the wire check of its local day, but its UTC day is 0099-12-31.
+    // `Date.UTC` read that day as 1999-12-31 (the RED of this fix); the shared wire date cannot hold the year 99, so the
+    // amend refuses the day on its field and changes nothing.
+    const unchanged = async (poId: string) => ({
+        po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { po_number: true, po_date: true, expected_delivery_date: true, version: true } }),
+        registry: await registryOf(poId),
+        amended: await prisma.purchaseOrderChange.count({ where: { po_id: poId, type: "AMENDED" } }),
+    });
+
+    test("R2B-1: a delivery date timestamp whose UTC day is in the year 99 is 422 on expected_delivery_date and changes nothing", async () => {
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const before = await unchanged(po.id);
+
+        const error = await amendError(po.slug, { expected_version: po.version, reason: "Jadwal kirim", expected_delivery_date: "0100-01-01T00:00:00+01:00" });
+
+        expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", message: "Tanggal tidak valid" });
+        expect(error?.details).toEqual([{ path: ["expected_delivery_date"], message: "Tanggal tidak valid" }]);
+        expect(await unchanged(po.id)).toEqual(before);
+        expect(before.amended).toBe(0);
+    });
+
+    test("R2B-1, BR9: a PO date timestamp whose UTC day is in the year 99 is 422 on po_date; no number, no retired number", async () => {
+        await setLastValue("POL", "20261203", 1);
+        const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const before = await unchanged(po.id);
+        try {
+            const error = await amendError(po.slug, { expected_version: po.version, reason: "Salah tanggal", po_date: "0100-01-01T00:00:00+01:00" });
+
+            expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", message: "Tanggal tidak valid" });
+            expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal tidak valid" }]);
+            expect(await unchanged(po.id)).toEqual(before);
+            expect(before.registry).toEqual([{ po_number: "POL20261203001", current: true }]);
+            expect(await lastValueOf("POL", "20261203")).toBe(1);
+            expect(await prisma.purchaseOrderNumberSequence.count({ where: { prefix: "POL", period_key: { in: ["00991231", "19991231"] } } })).toBe(0);
+        } finally {
+            // The suite cleanup removes the 202x periods only.
+            await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: { in: ["00991231", "19991231"] } } });
+        }
+    });
+
     test("BC-1: a delivery date timestamp on the stored UTC day is no change", async () => {
         const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { expected_delivery_date: isoDate("2026-12-20") } });

@@ -1,5 +1,6 @@
 import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
+import { zDate } from "@erp/shared/lib/boundary";
 import { buildPurchaseOrderNumber, isConformingPurchaseOrderNumber, parsePurchaseOrderNumber, type RequestPurchaseOrderNumberChangeDTO } from "@erp/shared/purchase/po/po-number-series";
 import { prisma } from "../../../../../config/prisma.js";
 import { auditIdentityOf, logActivityForTransaction } from "../../../../../lib/activity-logger.js";
@@ -26,9 +27,25 @@ const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exemp
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
 // CODE be r1 BC-1: `zDate` accepts a timestamp, and `@db.Date` stores its UTC day. A request date is read as that
 // day, so a timestamp on the stored day is the same date; the number and the series period come from the day.
-const utcDay = (value: Date): Date => new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+// CODE be r2 R2B-1: a copy with the UTC time cleared keeps the years 0 to 99, which `Date.UTC` maps to 1900 to 1999.
+const utcDay = (value: Date): Date => {
+    const day = new Date(value.getTime());
+    day.setUTCHours(0, 0, 0, 0);
+    return day;
+};
 const sameDay = (left: Date | null, right: Date | null): boolean =>
     (left === null ? null : utcDay(left).getTime()) === (right === null ? null : utcDay(right).getTime());
+// CODE be r2 R2B-1: a timestamp can pass the wire check of its local calendar day while its UTC day cannot be read
+// back by the shared wire date (`zDate`, for example the year 99). The change row and the replay would then fail to
+// parse, so the amend refuses such a day on its field before any write.
+const DATE_NOT_HOLDABLE_MESSAGE = "Tanggal tidak valid";
+const requestDay = (field: "po_date" | "expected_delivery_date", value: Date | string): Date => {
+    const day = utcDay(new Date(value));
+    if (!zDate.safeParse(day.toISOString().slice(0, 10)).success) {
+        throw new ValidationError(DATE_NOT_HOLDABLE_MESSAGE, [{ path: [field], message: DATE_NOT_HOLDABLE_MESSAGE }]);
+    }
+    return day;
+};
 // N4 (L212, L246): until T16 removes the root field from the request schema, the service refuses it.
 const ROOT_PO_NUMBER_MESSAGE = "Nomor PO dibuat oleh sistem; gunakan po_number_change";
 const numberChangeError = (message: string): ValidationError => new ValidationError(message, [{ path: ["po_number_change"], message }]);
@@ -125,7 +142,7 @@ export const amendPurchaseOrder = async (
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         // flow.md step 5 (BR15, BR2, BR3): the change block, AUTOMATIC without a date change, and the date rule.
-        const requestedPoDate = body.po_date === undefined ? null : utcDay(new Date(body.po_date));
+        const requestedPoDate = body.po_date === undefined ? null : requestDay("po_date", body.po_date);
         const poDateChanged = requestedPoDate !== null && !sameDay(po.po_date, requestedPoDate);
         const nextPoDate = poDateChanged && requestedPoDate !== null ? requestedPoDate : po.po_date;
         if (poDateChanged || numberChange !== undefined) {
@@ -339,7 +356,7 @@ export const amendPurchaseOrder = async (
             && (resolvedTerms.length !== existingTerms.length || resolvedTerms.some((term) => !isUnchangedTerm(term)));
 
         const nextEta = body.expected_delivery_date === undefined ? po.expected_delivery_date
-            : body.expected_delivery_date === null ? null : utcDay(new Date(body.expected_delivery_date));
+            : body.expected_delivery_date === null ? null : requestDay("expected_delivery_date", body.expected_delivery_date);
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
         // flow.md step 7 (D14, AB10): the number step takes the sequence row, the last row lock of the amend.
