@@ -1,5 +1,10 @@
+import { UnrecoverableError, Worker, type Job } from "bullmq";
 import prisma from "../../../../../../config/prisma.js";
+import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
+import { AppError } from "../../../../../../lib/errors.js";
+import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
+import { ITEM_STOCK_IMPORT_FAILED_TEXT } from "../import-messages.shared.js";
 import {
     buildItemStockImportRequestHash,
     chunkItemStockImportRows,
@@ -7,10 +12,16 @@ import {
     type ItemStockImportChunkContext,
     type ItemStockImportChunkRow,
 } from "../import-chunk.shared.js";
-import { ITEM_STOCK_IMPORT_PREVIEW_PREFIX, ITEM_STOCK_IMPORT_TTL_SECONDS, readItemStockImportPreview } from "../import-preview.shared.js";
+import {
+    buildItemStockImportFingerprint,
+    ITEM_STOCK_IMPORT_PREVIEW_PREFIX,
+    ITEM_STOCK_IMPORT_TTL_SECONDS,
+    readItemStockImportPreview,
+} from "../import-preview.shared.js";
 import {
     deleteItemStockImportKeyIfValue,
     itemStockImportLockKey,
+    readItemStockImportStatus,
     renewItemStockImportLock,
     takeItemStockImportLock,
     writeItemStockImportStatus,
@@ -18,16 +29,35 @@ import {
 import {
     ItemStockImportJobPayloadSchema,
     type ItemStockImportCachedEntryDTO,
+    type ItemStockImportJobPayloadDTO,
     type ItemStockImportPreviewCacheDTO,
     type ItemStockImportStatusCacheDTO,
 } from "../import.schema.js";
 
 // The worker of the item stock import "Saldo Awal" (docs/modules/warehouse/item-stock/flow.md → Import (S7d) → Steps →
-// Worker attempt, Chunk). T10 holds the processor and the chunk loop. The retry and failure mapping, the `failed`
-// handler, and the Worker object follow in T11. The processor repeats every check of the preview under its locks (AB17).
+// Worker attempt, Chunk, Failure). The processor repeats every check of the preview under its locks (AB17). A defect
+// ends the job with `UnrecoverableError`; a transient state throws a plain error, so BullMQ retries it (J05). The
+// `failed` handler writes the final `FAILED` status and frees the lock.
 
 type ImportJob = { data: unknown };
 type StatusRow = ItemStockImportStatusCacheDTO["rows"][number];
+
+// Messages of the `UnrecoverableError` of this worker. The `failed` handler reads the preview one to choose its text.
+const PAYLOAD_INVALID = "ITEM_STOCK_IMPORT_PAYLOAD_INVALID";
+const PREVIEW_MISSING = "ITEM_STOCK_IMPORT_PREVIEW_MISSING";
+const PREVIEW_CHANGED = "ITEM_STOCK_IMPORT_PREVIEW_CHANGED";
+// Defects, not transient states: another request hash under one key, and a quantity the ledger refuses (flow.md → Failure).
+const UNRECOVERABLE_CODES: ReadonlySet<string> = new Set(["IDEMPOTENCY_CONFLICT", "STOCK_QTY_INVALID", "STOCK_QTY_OUT_OF_RANGE"]);
+
+/**
+ * Maps the error of an attempt. A defect becomes `UnrecoverableError` with its code. A database timeout,
+ * `STOCK_POSTING_CONFLICT`, a lock of another import, and any other error stay as they are, so BullMQ retries them.
+ */
+export const toItemStockImportFailure = (error: unknown): unknown => {
+    if (error instanceof UnrecoverableError) return error;
+    if (error instanceof AppError && UNRECOVERABLE_CODES.has(error.code)) return new UnrecoverableError(error.code);
+    return error;
+};
 
 // One transaction per chunk of 500 rows, with explicit waits (D03).
 const CHUNK_TRANSACTION = { maxWait: 10_000, timeout: 60_000 } as const;
@@ -59,15 +89,40 @@ const validRowsOf = (cache: ItemStockImportPreviewCacheDTO): ItemStockImportChun
             ? [{ row_number: entry.row_number, sku: entry.sku, item_id: entry.item_id, qty: entry.qty }]
             : []);
 
+// The counts and the rows of the attempt that threw, so the `failed` handler can keep them in the final status. The
+// processor sets them on the error it throws; BullMQ hands the same error object to the `failed` event.
+type AttemptRecord = { counts: Counts; rows: StatusRow[] };
+const ATTEMPT_OF_ERROR = new WeakMap<object, AttemptRecord>();
+
 /**
- * One attempt of an import job. It parses the payload first (J06), reads the stored preview with the owner email, takes
- * or confirms the Redis lock, resets the counts to the baseline, and runs the chunks of 500 valid rows (BR44, BR45).
- * Each chunk is one transaction. After its commit the status is written and the lock renewed, outside the transaction.
+ * One attempt of an import job. It parses the payload first (J06), reads the stored preview with the owner email, checks
+ * its fingerprint, takes or confirms the Redis lock, resets the counts to the baseline, and runs the chunks of 500 valid
+ * rows (BR44, BR45). Each chunk is one transaction. After its commit the status is written and the lock renewed,
+ * outside the transaction.
  */
 export const processItemStockImportJob = async (job: ImportJob): Promise<{ posted: number; skipped: number; failed: number }> => {
-    const payload = ItemStockImportJobPayloadSchema.parse(job.data);
+    const attempt: { record: AttemptRecord | null } = { record: null };
+    try {
+        return await runItemStockImportAttempt(job, attempt);
+    } catch (error) {
+        const failure = toItemStockImportFailure(error);
+        if (attempt.record && typeof failure === "object" && failure !== null) ATTEMPT_OF_ERROR.set(failure, attempt.record);
+        throw failure;
+    }
+};
+
+const runItemStockImportAttempt = async (
+    job: ImportJob,
+    attempt: { record: AttemptRecord | null },
+): Promise<{ posted: number; skipped: number; failed: number }> => {
+    const parsed = ItemStockImportJobPayloadSchema.safeParse(job.data);
+    if (!parsed.success) throw new UnrecoverableError(PAYLOAD_INVALID);
+    const payload = parsed.data;
     const cache = await readItemStockImportPreview(payload.import_id, payload.actor_email);
-    if (!cache || cache.type !== payload.type) throw new Error("Preview of the item stock import not found");
+    if (!cache || cache.type !== payload.type) throw new UnrecoverableError(PREVIEW_MISSING);
+    // The fingerprint binds the content of the preview to the request hash of every row (S7d-2). A preview that changed
+    // after the fingerprint is a defect: nothing posts.
+    if (buildItemStockImportFingerprint(cache.entries) !== cache.fingerprint) throw new UnrecoverableError(PREVIEW_CHANGED);
 
     // A lock of another import is a retryable error: the backoff gives that import time to end (BR45).
     const lockKey = itemStockImportLockKey(payload.type, cache.warehouse.id);
@@ -77,6 +132,7 @@ export const processItemStockImportJob = async (job: ImportJob): Promise<{ poste
     await ImportCacheService.extendTTL(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, payload.import_id, ITEM_STOCK_IMPORT_TTL_SECONDS);
 
     const { counts, rows: reasons } = baselineOf(cache.entries);
+    attempt.record = { counts, rows: reasons };
     const total = cache.entries.length;
     const running = (): ItemStockImportStatusCacheDTO => ({
         type: payload.type, state: "RUNNING", total, ...counts, failed_reason: null, rows: [],
@@ -111,4 +167,77 @@ export const processItemStockImportJob = async (job: ImportJob): Promise<{ poste
     });
     await deleteItemStockImportKeyIfValue(lockKey, payload.import_id);
     return { posted: counts.posted, skipped: counts.skipped, failed: counts.failed };
+};
+
+// The handler parses `data` again (J06), so it takes it as unknown. A real `Job` fits this shape.
+type FailedJob = { data: unknown } & Pick<Job, "attemptsMade" | "opts">;
+
+// An unrecoverable error is final at the attempt it happens in. Any other error is final after the last attempt.
+const isFinalFailure = (job: FailedJob, error: Error): boolean =>
+    error instanceof UnrecoverableError || error.name === "UnrecoverableError" || job.attemptsMade >= (job.opts.attempts ?? 1);
+
+const failedReasonOf = (error: Error): string =>
+    error.message === PREVIEW_MISSING ? ITEM_STOCK_IMPORT_FAILED_TEXT.PREVIEW_EXPIRED : ITEM_STOCK_IMPORT_FAILED_TEXT.GENERIC;
+
+/**
+ * The `failed` handler (flow.md → Failure). After the final attempt it writes `FAILED` with the fixed `failed_reason`
+ * (E04, never the raw error), keeps the counts and the rows of the last attempt, and frees the lock by compare-and-delete
+ * (L364). The chunks that committed stay posted. An attempt that will retry writes nothing and keeps its lock: the
+ * lock TTL of 15 minutes frees it if no worker comes back.
+ */
+export const recordItemStockImportFailure = async (job: FailedJob, error: Error): Promise<void> => {
+    if (!isFinalFailure(job, error)) return;
+    const parsed = ItemStockImportJobPayloadSchema.safeParse(job.data);
+    if (!parsed.success) {
+        logger.error("Item stock import: failed job has an invalid payload", { cause: error.message });
+        return;
+    }
+    const payload = parsed.data;
+    try {
+        const stored = await readItemStockImportStatus(payload.import_id, payload.actor_email);
+        if (stored) {
+            const attempt = ATTEMPT_OF_ERROR.get(error);
+            const counts = attempt?.counts ?? stored;
+            await writeItemStockImportStatus(payload.import_id, payload.actor_email, {
+                type: stored.type,
+                state: "FAILED",
+                total: stored.total,
+                processed: counts.processed,
+                posted: counts.posted,
+                skipped: counts.skipped,
+                failed: counts.failed,
+                failed_reason: failedReasonOf(error),
+                rows: [...(attempt?.rows ?? [])].sort((left, right) => left.row_number - right.row_number),
+            });
+        }
+    } catch (writeError) {
+        logger.error("Item stock import: failed to record the final failure", {
+            error: writeError instanceof Error ? writeError.message : String(writeError),
+            cause: error.message,
+        });
+    }
+    try {
+        // The lock key needs the Warehouse, and only the stored preview names it. A preview that is gone leaves the lock to its TTL.
+        const cache = await readItemStockImportPreview(payload.import_id, payload.actor_email);
+        if (cache) await deleteItemStockImportKeyIfValue(itemStockImportLockKey(payload.type, cache.warehouse.id), payload.import_id);
+    } catch (lockError) {
+        logger.error("Item stock import: failed to free the lock", {
+            error: lockError instanceof Error ? lockError.message : String(lockError),
+            cause: error.message,
+        });
+    }
+};
+
+/** The worker of the queue. One job at a time (`concurrency` 1); the lock duration of 60 s covers one chunk (D03, flow.md → Queue). */
+export const createItemStockImportWorker = (): Worker<ItemStockImportJobPayloadDTO, { posted: number; skipped: number; failed: number }> => {
+    const worker = new Worker<ItemStockImportJobPayloadDTO, { posted: number; skipped: number; failed: number }>(
+        QUEUES.ITEM_STOCK_IMPORT,
+        (job) => processItemStockImportJob(job),
+        { connection: bullConnection, concurrency: 1, lockDuration: 60_000 },
+    );
+    // `attachWorkerLogging` in src/worker.ts logs the `error` and `failed` events; this listener writes the final status.
+    worker.on("failed", async (job, error) => {
+        if (job) await recordItemStockImportFailure(job, error);
+    });
+    return worker;
 };

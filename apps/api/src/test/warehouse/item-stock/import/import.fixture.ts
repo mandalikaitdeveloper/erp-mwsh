@@ -1,6 +1,8 @@
+import { spyOn } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { redisClient } from "../../../../config/redis.js";
 import prisma from "../../../../config/prisma.js";
+import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { newItem, newWarehouse, postStock } from "../stock.fixture.js";
 
 // Fixtures of the item stock import tests (docs/modules/warehouse/item-stock/flow.md → Import (S7d)). Each test
@@ -82,6 +84,19 @@ export async function writeStoredStatus(importId: string, owner: string, data: u
 export async function readStoredStatus(importId: string): Promise<{ owner: string; data: Record<string, unknown> } | null> {
     const raw = await redisClient.get(IMPORT_STATUS_KEY(importId));
     return raw === null ? null : (JSON.parse(raw) as { owner: string; data: Record<string, unknown> });
+}
+
+// A hook on the status writes of the worker. The worker writes the status once before the first chunk (write 1) and
+// once after each chunk commit (write 2 is after chunk 1). The hook runs before write `nth` and may throw: that is a
+// transient error after a committed chunk, the retry case of AC70 and AC89. Call `restore` in a `finally`.
+export function hookStatusWrites(hook: (nth: number) => Promise<void>): { restore: () => void } {
+    const original = ImportCacheService.save.bind(ImportCacheService);
+    let writes = 0;
+    const spy = spyOn(ImportCacheService, "save").mockImplementation(async (prefix, id, data, owner, ttl) => {
+        if (prefix === "item-stock-import:status") await hook(++writes);
+        return original(prefix, id, data, owner, ttl);
+    });
+    return { restore: () => spy.mockRestore() };
 }
 
 // Every key name in a value, at any depth. A preview must hold no month and no date key (BR44, A21).

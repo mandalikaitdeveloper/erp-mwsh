@@ -39,5 +39,12 @@ export const ITEM_STOCK_IMPORT_ERROR_TEXT = {
     IN_PROGRESS: "Import untuk gudang ini sedang berjalan. Coba lagi nanti.",
 } as const;
 
+// The fixed `failed_reason` of a job that failed for good (E04). The status never holds the raw error. A test pins each
+// text to ui.md → Messages.
+export const ITEM_STOCK_IMPORT_FAILED_TEXT = {
+    GENERIC: "Import gagal diproses. Baris yang sudah diposting tetap tersimpan. Hubungi admin jika masalah berlanjut.",
+    PREVIEW_EXPIRED: "Pratinjau tidak ditemukan atau sudah kedaluwarsa.",
+} as const;
+
 // The sentence that names the first offending column of the header (AC71). It is added after the header text.
 export const itemStockImportUnknownColumnText = (column: string): string => ` Kolom tidak dikenal: ${column}.`;
