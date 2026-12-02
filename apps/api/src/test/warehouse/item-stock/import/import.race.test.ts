@@ -9,7 +9,7 @@ import { getItemStockImportQueue } from "../../../../modules/application/warehou
 import { processItemStockImportJob } from "../../../../modules/application/warehouse/item-stock/import/queue/item-stock-import.worker.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { cleanupItemStock } from "../stock.fixture.js";
-import { clearImportRedis, IMPORT_OWNER, seedItems, seedWarehouse } from "./import.fixture.js";
+import { clearImportRedis, IMPORT_OWNER, OTHER_OWNER, seedItems, seedWarehouse } from "./import.fixture.js";
 
 // Item stock import races (T13; AB17, AC69, AC70 part 1, AC86 race; BR43, BR45; S11, T07).
 // AB17 runs parallel executes through the route. AC69 and AC86 are held-lock races: a test transaction holds a row
@@ -27,22 +27,22 @@ let token = "";
 let warehouseId = "";
 let itemIds: Record<string, string> = {};
 
-const auth = (): Record<string, string> => ({ Authorization: `Bearer ${token}` });
+const auth = (as = token): Record<string, string> => ({ Authorization: `Bearer ${as}` });
 const dataOf = async (res: Response) => ((await res.json()) as { data: Record<string, unknown> }).data;
 const jobOf = (importId: string) => ({ data: { import_id: importId, type: "FG", actor_email: IMPORT_OWNER } });
 
-async function previewOf(lines = FILE) {
+async function previewOf(lines = FILE, as = token) {
     const form = new FormData();
     form.append("location_slug", WAREHOUSE);
     form.append("file", new File([lines.join("\n")], "saldo.csv", { type: "text/csv" }));
-    const res = await app.request(`${BASE}/fg/import/preview`, { method: "POST", headers: auth(), body: form });
+    const res = await app.request(`${BASE}/fg/import/preview`, { method: "POST", headers: auth(as), body: form });
     expect(res.status).toBe(200);
     return ResponseItemStockImportPreviewSchema.parse(await dataOf(res));
 }
-const execute = (importId: string) =>
+const execute = (importId: string, as = token) =>
     app.request(`${BASE}/fg/import/execute`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...auth() },
+        headers: { "Content-Type": "application/json", ...auth(as) },
         body: JSON.stringify({ import_id: importId }),
     });
 const adjustIn = (itemId: string, qty: number) =>
@@ -127,10 +127,18 @@ describe("AB17 double and parallel executes (S11, BR45)", () => {
     });
 
     test("two parallel executes of two import ids for one Warehouse and type: one 202, one 409 IMPORT_IN_PROGRESS", async () => {
+        // One account keeps one live preview per item type (T14 F2), so the second import belongs to another account.
+        const otherToken = await encryptAccess({
+            sub: TEST_STAFF_ID,
+            role: "staff",
+            email: OTHER_OWNER,
+            perms: ["warehouse:item-stock:fg:read", "warehouse:item-stock:fg:write"],
+            is_system: false,
+        });
         const first = await previewOf();
-        const second = await previewOf();
+        const second = await previewOf(FILE, otherToken);
 
-        const results = await Promise.all([execute(first.import_id), execute(second.import_id)]);
+        const results = await Promise.all([execute(first.import_id), execute(second.import_id, otherToken)]);
 
         expect(results.map((res) => res.status).sort()).toEqual([202, 409]);
         const refused = results.find((res) => res.status === 409)!;

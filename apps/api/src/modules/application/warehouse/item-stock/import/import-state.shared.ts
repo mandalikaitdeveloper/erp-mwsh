@@ -89,5 +89,9 @@ export const createItemStockImportStatus = async (
     return result === "OK" ? { created: true, written } : { created: false };
 };
 
+/** True while a status key exists for the import, in any state (QUEUED, RUNNING, DONE, FAILED). */
+export const hasItemStockImportStatus = async (importId: string): Promise<boolean> =>
+    (await redisClient.exists(statusKey(importId))) === 1;
+
 export const deleteItemStockImportStatusIfWritten = (importId: string, written: string): Promise<boolean> =>
     deleteItemStockImportKeyIfValue(statusKey(importId), written);

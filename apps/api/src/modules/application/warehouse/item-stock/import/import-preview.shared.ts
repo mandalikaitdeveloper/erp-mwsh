@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { redisClient } from "../../../../../config/redis.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import { ItemStockImportPreviewCacheSchema, type ItemStockImportPreviewCacheDTO } from "./import.schema.js";
@@ -47,12 +48,34 @@ export const findItemIdsWithStock = async (client: RawReader, warehouseId: strin
     return new Set(rows.map((row) => row.item_id));
 };
 
-export const saveItemStockImportPreview =(cache: ItemStockImportPreviewCacheDTO, ownerEmail: string): Promise<void> =>
-    ImportCacheService.save(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, cache.import_id, cache, ownerEmail, ITEM_STOCK_IMPORT_TTL_SECONDS);
+// The pointer to the latest preview of one owner and item type, next to the preview with the same TTL (S22).
+export const ITEM_STOCK_IMPORT_LATEST_PREFIX = "item-stock-import:latest";
+export const itemStockImportLatestKey = (type: "FG" | "RM", ownerEmail: string): string =>
+    `${ITEM_STOCK_IMPORT_LATEST_PREFIX}:${type}:${ownerEmail}`;
 
-// A value that fails its schema reads as a missing preview, never as an unchecked cast. Another owner reads null (S05).
+/**
+ * Stores the preview and moves the pointer of its owner and type to it. It returns the import id of the preview that the
+ * pointer held before, or null. The caller decides whether that older preview may go (S22: one live preview per owner and type).
+ */
+export const saveItemStockImportPreview = async (cache: ItemStockImportPreviewCacheDTO, ownerEmail: string): Promise<string | null> => {
+    await ImportCacheService.save(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, cache.import_id, cache, ownerEmail, ITEM_STOCK_IMPORT_TTL_SECONDS);
+    // One atomic command: `SET ... GET` swaps the pointer and returns the old value.
+    const previous = await redisClient.set(itemStockImportLatestKey(cache.type, ownerEmail), cache.import_id, "EX", ITEM_STOCK_IMPORT_TTL_SECONDS, "GET");
+    return previous !== null && previous !== cache.import_id ? previous : null;
+};
+
+export const removeItemStockImportPreview = (importId: string): Promise<void> =>
+    ImportCacheService.remove(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, importId);
+
+// A value that is not JSON, or fails its schema, reads as a missing preview, never as an unchecked cast (E05).
+// Another owner reads null (S05).
 export const readItemStockImportPreview = async (importId: string, ownerEmail: string): Promise<ItemStockImportPreviewCacheDTO | null> => {
-    const raw = await ImportCacheService.get<unknown>(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, importId, ownerEmail);
+    let raw: unknown;
+    try {
+        raw = await ImportCacheService.get<unknown>(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, importId, ownerEmail);
+    } catch {
+        return null;
+    }
     if (raw === null) return null;
     const parsed = ItemStockImportPreviewCacheSchema.safeParse(raw);
     return parsed.success ? parsed.data : null;

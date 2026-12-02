@@ -382,10 +382,12 @@ describe("execute and status (AC65, AC70, AC74)", () => {
 
     test("409 IMPORT_IN_PROGRESS when another import of the Warehouse and type holds the lock", async () => {
         const first = (await dataOf(await upload("fg", csv(["SKU,QTY", `${P}GOR-30,12`]), await token()))) as { import_id: string };
-        const second = (await dataOf(await upload("fg", csv(["SKU,QTY", `${P}KTB-OTB,8`]), await token()))) as { import_id: string };
+        // One account keeps one live preview per item type (T14 F2), so the second import belongs to another account.
+        const otherToken = await tokenFor(["warehouse:item-stock:fg:write"], OTHER_OWNER);
+        const second = (await dataOf(await upload("fg", csv(["SKU,QTY", `${P}KTB-OTB,8`]), otherToken))) as { import_id: string };
         expect((await execute("fg", { import_id: first.import_id }, await token())).status).toBe(202);
 
-        const res = await execute("fg", { import_id: second.import_id }, await token());
+        const res = await execute("fg", { import_id: second.import_id }, otherToken);
 
         expect(res.status).toBe(409);
         expect((await errorOf(res)).code).toBe("IMPORT_IN_PROGRESS");

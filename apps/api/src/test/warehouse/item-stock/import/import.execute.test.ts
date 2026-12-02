@@ -128,11 +128,12 @@ describe("execute (AC70 part 1, BR44, BR45)", () => {
     });
 
     test("AC73: a second import of the same Warehouse and type answers 409 while the first one holds the lock", async () => {
+        // One account keeps one live preview per item type (T14 F2), so the second import belongs to another account.
         const first = await previewFg();
-        const second = await previewFg();
+        const second = await previewFg(undefined, OTHER_OWNER);
         await execute("FG", first.import_id, IMPORT_OWNER);
 
-        await expect(execute("FG", second.import_id, IMPORT_OWNER)).rejects.toMatchObject(IN_PROGRESS);
+        await expect(execute("FG", second.import_id, OTHER_OWNER)).rejects.toMatchObject(IN_PROGRESS);
 
         expect(await jobIds()).toEqual([first.import_id]);
     });

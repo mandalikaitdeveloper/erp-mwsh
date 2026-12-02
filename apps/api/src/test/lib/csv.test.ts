@@ -1,7 +1,41 @@
 import { describe, expect, test } from "bun:test";
-import { DetectCsvDelimiter, ParseCSV } from "../../lib/csv.js";
+import { CsvRecordLimitError, DetectCsvDelimiter, ParseCSV } from "../../lib/csv.js";
 
 const COMMA_OR_SEMICOLON = [",", ";"] as const;
+
+// S22: the `maxRecords` option stops the parse one record above the cap, so a file inside the byte limit never builds
+// millions of row arrays (item stock import F1).
+describe("ParseCSV maxRecords option", () => {
+    test("accepts a file with exactly maxRecords records", () => {
+        const rows = ParseCSV(Buffer.from("SKU,QTY\nA,1\nB,2\n"), undefined, { maxRecords: 3 });
+
+        expect(rows).toEqual([["SKU", "QTY"], ["A", "1"], ["B", "2"]]);
+    });
+
+    test("throws CsvRecordLimitError for one record above maxRecords", () => {
+        expect(() => ParseCSV(Buffer.from("SKU,QTY\nA,1\nB,2\nC,3\n"), undefined, { maxRecords: 3 })).toThrow(CsvRecordLimitError);
+    });
+
+    test("stops reading at the record above the cap and does not visit the rest of the file", () => {
+        const file = Buffer.from(`SKU,QTY\n${",\n".repeat(100_000)}`);
+        let visited = 0;
+
+        expect(() => ParseCSV(file, () => { visited += 1; }, { maxRecords: 10 })).toThrow(CsvRecordLimitError);
+        expect(visited).toBeLessThanOrEqual(11);
+    });
+
+    test("does not count blank and whitespace-only lines", () => {
+        const rows = ParseCSV(Buffer.from("SKU,QTY\n\n\nA,1\n   \n\nB,2\n"), undefined, { maxRecords: 3 });
+
+        expect(rows).toHaveLength(3);
+    });
+
+    test("keeps the old behavior when the option is absent", () => {
+        const rows = ParseCSV(Buffer.from(`SKU,QTY\n${"A,1\n".repeat(1_000)}`));
+
+        expect(rows).toHaveLength(1_001);
+    });
+});
 
 function utf16leWithBom(text: string): Buffer {
     return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);

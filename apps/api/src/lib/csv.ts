@@ -7,7 +7,21 @@ const DEFAULT_CSV_DELIMITER = ",";
 export type ParseCsvOptions = {
     /** One character that splits the cells. The default is a comma. */
     delimiter?: string;
+    /**
+     * The most records the parse may return, header included. Blank lines are not records. The parser stops at the
+     * record above the cap and throws `CsvRecordLimitError`, so it never builds the rest of the file (S22).
+     * Without this option the parse has no record cap.
+     */
+    maxRecords?: number;
 };
+
+/** The file holds more records than `maxRecords`. */
+export class CsvRecordLimitError extends Error {
+    constructor(readonly maxRecords: number) {
+        super(`CSV has more than ${maxRecords} records`);
+        this.name = "CsvRecordLimitError";
+    }
+}
 
 function csvEncoding(buffer: Buffer): "utf16le" | "utf8" {
     return buffer[0] === 0xff && buffer[1] === 0xfe ? "utf16le" : "utf8";
@@ -22,8 +36,11 @@ export function ParseCSV(
     let previousOffset = 0;
     let previousEmptyLines = 0;
     const encoding = csvEncoding(buffer);
-    return parse(buffer, {
+    const { maxRecords } = options;
+    const rows: string[][] = parse(buffer, {
         delimiter: options.delimiter ?? DEFAULT_CSV_DELIMITER,
+        // `to` stops the parser after that many records: one record above the cap is enough to know the file is too long.
+        ...(maxRecords === undefined ? {} : { to: maxRecords + 1 }),
         skip_empty_lines: true,
         trim: true,
         bom: true,
@@ -40,6 +57,8 @@ export function ParseCSV(
             return cells;
         },
     });
+    if (maxRecords !== undefined && rows.length > maxRecords) throw new CsvRecordLimitError(maxRecords);
+    return rows;
 }
 
 /**

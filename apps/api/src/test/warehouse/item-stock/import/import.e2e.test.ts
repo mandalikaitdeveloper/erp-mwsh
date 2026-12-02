@@ -17,7 +17,7 @@ import { getItemStockImportQueue } from "../../../../modules/application/warehou
 import { createItemStockImportWorker } from "../../../../modules/application/warehouse/item-stock/import/queue/item-stock-import.worker.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { cleanupItemStock, monthKey, query } from "../stock.fixture.js";
-import { clearImportRedis, IMPORT_OWNER, seedItems, seedWarehouse } from "./import.fixture.js";
+import { clearImportRedis, IMPORT_OWNER, OTHER_OWNER, seedItems, seedWarehouse } from "./import.fixture.js";
 
 // Item stock import end to end (T13; N5, N9): the route, the queue, a real worker, the status route, and the reads.
 // AC65 (preview, execute, status, Daftar), AC84 (Kartu Stok and Ringkasan, no back-dating), AB16 and AC70 part 3
@@ -51,6 +51,23 @@ const execute = (type: "fg" | "rm", importId: string) =>
         headers: { "Content-Type": "application/json", ...auth() },
         body: JSON.stringify({ import_id: importId }),
     });
+
+// Runs the calls of `run` as another account with the same keys (the helpers above read the module `token`).
+async function asOtherOwner<T>(run: () => Promise<T>): Promise<T> {
+    const saved = token;
+    token = await encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        email: OTHER_OWNER,
+        perms: ["warehouse:item-stock:fg:read", "warehouse:item-stock:fg:write", "warehouse:item-stock:rm:read", "warehouse:item-stock:rm:write"],
+        is_system: false,
+    });
+    try {
+        return await run();
+    } finally {
+        token = saved;
+    }
+}
 
 async function previewOf(type: "fg" | "rm", lines: string[]) {
     const res = await upload(type, lines);
@@ -204,14 +221,17 @@ describe("AB16 and AC70 part 3 the same file again after a success (BR43)", () =
     });
 
     test("a second preview taken before the first execute is skipped by the worker row by row, and no balance changes", async () => {
+        // One account keeps one live preview per item type (T14 F2), so the second preview belongs to another account.
         const first = await previewOf("fg", FILE);
-        const second = await previewOf("fg", FILE);
+        const second = await asOtherOwner(() => previewOf("fg", FILE));
         expect(second.counts.valid).toBe(2);
         await execute("fg", first.import_id);
         expect((await statusWhenFinal("fg", first.import_id)).state).toBe("DONE");
 
-        expect((await execute("fg", second.import_id)).status).toBe(202);
-        const status = await statusWhenFinal("fg", second.import_id);
+        const status = await asOtherOwner(async () => {
+            expect((await execute("fg", second.import_id)).status).toBe(202);
+            return statusWhenFinal("fg", second.import_id);
+        });
 
         expect(status).toMatchObject({ state: "DONE", posted: 0, skipped: 3, failed: 0 });
         expect(status.rows.map((row) => [row.sku, row.result, row.message])).toEqual([

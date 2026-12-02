@@ -89,11 +89,14 @@ describe("the fingerprint of a stored preview", () => {
     afterAll(() => cleanupItemStock(P));
 
     test("equals the fingerprint rebuilt from the stored entries, and the file row order does not change it", async () => {
-        const first = await preview("FG", csvFile(["SKU,QTY", `${P}A,5`, `${P}B,6`, `${P}C,`]), { location_slug: `${P}gfg-sby` }, IMPORT_OWNER);
-        const second = await preview("FG", csvFile(["SKU,QTY", `${P}B,6`, `${P}C,`, `${P}A,5`]), { location_slug: `${P}gfg-sby` }, IMPORT_OWNER);
-        const third = await preview("FG", csvFile(["SKU,QTY", `${P}A,5`, `${P}B,7`]), { location_slug: `${P}gfg-sby` }, IMPORT_OWNER);
-
-        const [a, b, c] = await Promise.all([first, second, third].map((result) => readStoredPreview(result.import_id)));
+        // Each preview is read before the next one: a new preview removes the older one of the same owner and type (T14 F2).
+        const storedAfter = async (lines: string[]) => {
+            const result = await preview("FG", csvFile(lines), { location_slug: `${P}gfg-sby` }, IMPORT_OWNER);
+            return readStoredPreview(result.import_id);
+        };
+        const a = await storedAfter(["SKU,QTY", `${P}A,5`, `${P}B,6`, `${P}C,`]);
+        const b = await storedAfter(["SKU,QTY", `${P}B,6`, `${P}C,`, `${P}A,5`]);
+        const c = await storedAfter(["SKU,QTY", `${P}A,5`, `${P}B,7`]);
         const rebuilt = buildItemStockImportFingerprint(a!.data.entries as ItemStockImportFingerprintEntry[]);
 
         expect(a!.data.fingerprint).toBe(rebuilt);

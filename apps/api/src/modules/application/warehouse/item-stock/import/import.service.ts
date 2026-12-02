@@ -1,8 +1,9 @@
 import type { ItemType } from "@prisma/client";
 import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../../../../config/prisma.js";
-import { DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
+import { CsvRecordLimitError, DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
+import { logger } from "../../../../../lib/logger.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import {
@@ -17,12 +18,14 @@ import {
     ITEM_STOCK_IMPORT_PREVIEW_PREFIX,
     ITEM_STOCK_IMPORT_TTL_SECONDS,
     readItemStockImportPreview,
+    removeItemStockImportPreview,
     saveItemStockImportPreview,
 } from "./import-preview.shared.js";
 import {
     createItemStockImportStatus,
     deleteItemStockImportKeyIfValue,
     deleteItemStockImportStatusIfWritten,
+    hasItemStockImportStatus,
     itemStockImportLockKey,
     readItemStockImportStatus,
     takeItemStockImportLock,
@@ -54,7 +57,6 @@ const DELIMITERS = [",", ";"] as const;
 // S22: a SKU cell or a header cell can be as long as the file. A message and a response show its first 100 characters.
 const SHOWN_MAX = 100;
 const shown = (value: string): string => (value.length > SHOWN_MAX ? value.slice(0, SHOWN_MAX) : value);
-const BOM_PATTERN = /^﻿/;
 
 const previewNotFound = () => new NotFoundError(ITEM_STOCK_IMPORT_ERROR_TEXT.PREVIEW_NOT_FOUND, "IMPORT_NOT_FOUND");
 const tooLarge = () => new PayloadTooLargeError(ITEM_STOCK_IMPORT_ERROR_TEXT.PAYLOAD_TOO_LARGE);
@@ -81,18 +83,28 @@ export const buildImportTemplate = async (type: ItemType): Promise<Buffer> => {
 const parseCsv = (buffer: Buffer, delimiter: string): { cells: string[][]; sourceRows: number[] } => {
     const sourceRows: number[] = [];
     try {
-        const cells = ParseCSV(buffer, (_cells, sourceRow) => sourceRows.push(sourceRow), { delimiter });
+        // S22: the parse stops at the record above the header and the row cap, so a file inside the byte limit never builds
+        // millions of row arrays. Blank lines are not records.
+        const cells = ParseCSV(buffer, (_cells, sourceRow) => sourceRows.push(sourceRow), { delimiter, maxRecords: 1 + ITEM_STOCK_IMPORT_MAX_ROWS });
         return { cells, sourceRows };
-    } catch {
+    } catch (error) {
+        if (error instanceof CsvRecordLimitError) throw tooLarge();
         throw new BadRequestError(ITEM_STOCK_IMPORT_ERROR_TEXT.FILE_INVALID, "IMPORT_FILE_INVALID");
     }
+};
+
+// A file of spaces, tabs, and line breaks (and a UTF-8 BOM) only. It reads the bytes and makes no copy of the file.
+const WHITESPACE_BYTES: ReadonlySet<number> = new Set([0x09, 0x0a, 0x0d, 0x20, 0xef, 0xbb, 0xbf]);
+const isBlankFile = (buffer: Buffer): boolean => {
+    for (const byte of buffer) if (!WHITESPACE_BYTES.has(byte)) return false;
+    return true;
 };
 
 type RawRow = { rowNumber: number; skuCell: string; qtyCell: string };
 
 // The file checks of the preview (api.md → Request rules → Import preview, steps 4 to 7). The delimiter comes from the header line.
 const readRows = (buffer: Buffer): RawRow[] => {
-    if (buffer.toString("utf8").replace(BOM_PATTERN, "").trim() === "") {
+    if (isBlankFile(buffer)) {
         throw new BadRequestError(ITEM_STOCK_IMPORT_ERROR_TEXT.FILE_EMPTY, "IMPORT_FILE_EMPTY");
     }
     const delimiter = DetectCsvDelimiter(buffer, DELIMITERS);
@@ -119,6 +131,9 @@ const readRows = (buffer: Buffer): RawRow[] => {
         rows.push({ rowNumber: sourceRows[index + 1]!, skuCell: (row[skuIndex] ?? "").trim(), qtyCell: (row[qtyIndex] ?? "").trim() });
     });
     if (rows.length > ITEM_STOCK_IMPORT_MAX_ROWS) throw tooLarge();
+    // The response contract holds a row number of at most 10,001 (the header line plus the row cap). A data row on a
+    // later line, behind many blank lines, is a file that is too large: it must not reach the response schema (E04).
+    if (rows.length > 0 && rows[rows.length - 1]!.rowNumber > ITEM_STOCK_IMPORT_MAX_ROWS + 1) throw tooLarge();
     return rows;
 };
 
@@ -216,7 +231,17 @@ export const preview = async (
         entries: checked,
         fingerprint: buildItemStockImportFingerprint(checked),
     };
-    await saveItemStockImportPreview(cache, ownerEmail);
+    const previous = await saveItemStockImportPreview(cache, ownerEmail);
+    // S22: one live preview per owner and item type. The older preview goes unless its import already has a status
+    // (QUEUED, RUNNING, DONE, FAILED): the result of an executed import stays until its TTL. The removal is cleanup, so a
+    // Redis error here never fails the new preview.
+    if (previous !== null) {
+        try {
+            if (!(await hasItemStockImportStatus(previous))) await removeItemStockImportPreview(previous);
+        } catch (error) {
+            logger.warn("Item stock import: could not remove the older preview", { error: error instanceof Error ? error.message : String(error) });
+        }
+    }
     return toResponse(cache);
 };
 
