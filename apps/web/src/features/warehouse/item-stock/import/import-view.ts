@@ -29,6 +29,7 @@ export function importResultMessage(status: ResponseItemStockImportStatusDTO): s
  */
 export function importUploadErrorMessage(error: unknown): string {
   if (!(error instanceof ApiClientError) || error.status >= 500) return UPLOAD_FAILED_MESSAGE;
+  if (error.status === 413) return "Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris.";
   if (apiErrorCode(error) === "IMPORT_FILE_INVALID") return FILE_INVALID_MESSAGE;
   return error.message;
 }

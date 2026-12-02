@@ -34,6 +34,7 @@ export function ImportUploadSection({
   });
   // No live STANDARD Warehouse: the select says so and the file picker stays closed (ui.md → States).
   const noLocation = !locationsLoading && locations.length === 0;
+  const location = form.watch("location_slug");
 
   // The file picker opens only after the Warehouse field passes its check.
   const openFilePicker = async () => {
@@ -59,7 +60,8 @@ export function ImportUploadSection({
         <Button type="button" variant="outline" onClick={onTemplate} disabled={pending || templatePending}>
           {templatePending ? "Mengunduh..." : "Unduh Template"}
         </Button>
-        <Button type="button" variant="outline" onClick={() => void openFilePicker()} disabled={pending || noLocation}>
+        <Button type="button" variant="outline" onClick={() => void openFilePicker()}
+          disabled={pending || noLocation || !location}>
           Pilih File
         </Button>
         <input

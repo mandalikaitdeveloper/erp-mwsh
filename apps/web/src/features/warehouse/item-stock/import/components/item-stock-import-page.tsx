@@ -6,7 +6,8 @@ import { ArrowLeft } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApiClientError } from "@/lib/api";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { validateItemStockSearch } from "../../stock/stock-state";
 import { useItemStockLocations } from "../../stock/use.stock";
@@ -92,6 +93,8 @@ export function ItemStockImportPage({ type }: Props) {
         setMessage("Pratinjau tidak ditemukan. Unggah file lagi.");
       } else if (error instanceof ApiClientError && error.status === 409) {
         setMessage("Import untuk gudang ini sedang berjalan. Coba lagi nanti.");
+      } else if (error instanceof ApiClientError && apiErrorCode(error) === "IMPORT_NO_VALID_ROWS") {
+        setMessage("Tidak ada baris yang valid untuk diimpor.");
       } else {
         setMessage("Import gagal dijalankan. Coba lagi.");
       }
@@ -105,7 +108,9 @@ export function ItemStockImportPage({ type }: Props) {
         {!statusQuery.failed && <BackLink type={type} />}
       </header>
       <ImportSteps current={statusQuery.done || statusQuery.failed ? 4 : executeState ? 3 : importId ? 2 : 1} />
-      {executeState && statusQuery.isLoading && <p>Memuat status impor...</p>}
+      {executeState && statusQuery.isLoading && (
+        <div role="status" aria-label="Memuat status impor"><Skeleton className="h-24 w-full" /></div>
+      )}
       {executeState && statusQuery.isError && (
         statusQuery.error instanceof ApiClientError && statusQuery.error.status === 429 ? (
           <Alert variant="destructive"><AlertDescription>{IMPORT_RATE_LIMIT_MESSAGE}</AlertDescription>
@@ -145,7 +150,9 @@ export function ItemStockImportPage({ type }: Props) {
         onTemplate={() => template.mutate()}
         onFile={(file, location) => void upload(file, location)}
       />}
-      {importId && !executeState && previewQuery.isLoading && <p>Memuat pratinjau...</p>}
+      {importId && !executeState && previewQuery.isLoading && (
+        <div role="status" aria-label="Memuat pratinjau"><Skeleton className="h-24 w-full" /></div>
+      )}
       {importId && !executeState && previewQuery.isError && (
         previewQuery.error instanceof ApiClientError && previewQuery.error.status === 404 ? (
           <Alert variant="destructive"><AlertDescription>Pratinjau tidak ditemukan. Unggah file lagi.</AlertDescription></Alert>

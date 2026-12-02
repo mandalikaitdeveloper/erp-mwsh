@@ -64,6 +64,13 @@ it("shows all four wizard steps", () => {
   }
 });
 
+it("shows a step skeleton while the preview reloads", () => {
+  searchId.value = NEW_IMPORT_ID;
+  previewQuery.mockReturnValue({ isLoading: true, isError: false });
+  render(<ItemStockImportPage type="fg" />);
+  expect(screen.getByLabelText("Memuat pratinjau").querySelector('[data-slot="skeleton"]')).toBeTruthy();
+});
+
 it.each([
   ["fg", "/warehouse/item-stock/fg"],
   ["rm", "/warehouse/item-stock/rm"],
@@ -71,6 +78,19 @@ it.each([
   render(<ItemStockImportPage type={type} />);
   const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
   expect(link.getAttribute("href")?.startsWith(path)).toBe(true);
+});
+
+it("shows the server no-valid-rows refusal on execute", async () => {
+  searchId.value = NEW_IMPORT_ID;
+  previewQuery.mockReturnValue({ data: {
+    import_id: NEW_IMPORT_ID, location: { slug: "gudang", name: "Gudang" },
+    counts: COUNTS, rows: [{ row_number: 2, sku: "A", qty: 1, result: "VALID", message: null }],
+  } });
+  execute.mockRejectedValueOnce(new ApiClientError(400, "Tidak ada baris yang valid untuk diimpor.",
+    { code: "IMPORT_NO_VALID_ROWS" }));
+  render(<ItemStockImportPage type="fg" />);
+  fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
+  expect(await screen.findByText("Tidak ada baris yang valid untuk diimpor.")).toBeTruthy();
 });
 
 async function startImport(type: "fg" | "rm") {
@@ -148,7 +168,7 @@ it.each([
     'File CSV tidak valid. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5". '
       + "Atau simpan file dengan pemisah titik koma.",
   ],
-  [new ApiClientError(413, "File terlalu besar"), "File terlalu besar"],
+  [new ApiClientError(413, "File terlalu besar"), "Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris."],
   [new ApiClientError(500, "Internal server error"), UPLOAD_FAILED],
   [new Error("network down"), UPLOAD_FAILED],
 ])("shows the upload error in an alert", async (error, message) => {

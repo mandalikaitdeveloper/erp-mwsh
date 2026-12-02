@@ -63,6 +63,11 @@ it("does not say that no Warehouse exists while the list loads", () => {
   expect(screen.queryByText("Belum ada gudang untuk stok")).toBeNull();
 });
 
+it("keeps file selection disabled until a Warehouse is selected", () => {
+  renderSection();
+  expect((screen.getByRole("button", { name: "Pilih File" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 it("blocks the template button and shows the wait text while the template downloads", () => {
   renderSection({ templatePending: true });
   const button = screen.getByRole("button", { name: "Mengunduh..." }) as HTMLButtonElement;

@@ -34,4 +34,5 @@ test('shows AC89 completed counts in one sentence and all server row reasons', (
   expect(screen.getByText('Saldo awal selesai. 500 diposting, 1 dilewati, 4 gagal.')).toBeTruthy();
   expect(screen.getByText('Item ada di Sampah.')).toBeTruthy();
   expect(screen.getByText('Gudang tidak dapat dipakai.')).toBeTruthy();
+  expect(screen.getByText('Baris yang gagal tampil di bawah dengan keterangannya.')).toBeTruthy();
 });

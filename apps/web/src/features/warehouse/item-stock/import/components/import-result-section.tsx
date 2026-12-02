@@ -17,6 +17,9 @@ export function ImportResultSection({ status, backLink }: { status: ResponseItem
       )}
       {status.state !== "FAILED" && <p>{importResultMessage(status)}</p>}
       <p>Alasan pergerakan: Impor saldo awal</p>
+      {status.state === "DONE" && status.failed > 0 && (
+        <p>Baris yang gagal tampil di bawah dengan keterangannya.</p>
+      )}
       {status.rows.map((row) => (
         <div key={row.row_number} className="text-sm">
           <span>Baris {row.row_number} · {row.sku} · {row.result}</span>
