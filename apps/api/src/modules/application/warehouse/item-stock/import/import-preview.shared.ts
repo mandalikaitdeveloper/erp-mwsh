@@ -1,0 +1,43 @@
+import { Prisma } from "@prisma/client";
+import { hashRequest } from "../../../../../lib/idempotency.js";
+import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
+import { ItemStockImportPreviewCacheSchema, type ItemStockImportPreviewCacheDTO } from "./import.schema.js";
+
+// The stored preview of the item stock import (docs/modules/warehouse/item-stock/data.md → Import state). The preview
+// stays in Redis for one hour with its owner. It holds no month and no date (BR44, A21).
+export const ITEM_STOCK_IMPORT_PREVIEW_PREFIX = "item-stock-import:preview";
+export const ITEM_STOCK_IMPORT_TTL_SECONDS = 3_600;
+
+export type ItemStockImportFingerprintEntry = {
+    item_id: string | null;
+    qty: number | null;
+    result: "VALID" | "SKIPPED" | "ERROR";
+};
+
+// A plain code-point comparison, never a database collation (flow.md → Request hash).
+const byCodePoint = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
+
+/**
+ * The content fingerprint of a preview: the SHA-256 hex of the JSON array of the tuples `[item_id, qty text]` of
+ * every VALID row, sorted by item id. The qty text is `qty.toFixed(2)` for both item types. A tuple is a JSON array,
+ * never a text with a delimiter, so no value can imitate another (L267). The worker rebuilds it at each attempt.
+ */
+export const buildItemStockImportFingerprint = (entries: readonly ItemStockImportFingerprintEntry[]): string => {
+    const tuples = entries
+        .filter((entry): entry is { item_id: string; qty: number; result: "VALID" } =>
+            entry.result === "VALID" && entry.item_id !== null && entry.qty !== null)
+        .map((entry): [string, string] => [entry.item_id, new Prisma.Decimal(entry.qty).toFixed(2)])
+        .sort((left, right) => byCodePoint(left[0], right[0]));
+    return hashRequest(tuples);
+};
+
+export const saveItemStockImportPreview = (cache: ItemStockImportPreviewCacheDTO, ownerEmail: string): Promise<void> =>
+    ImportCacheService.save(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, cache.import_id, cache, ownerEmail, ITEM_STOCK_IMPORT_TTL_SECONDS);
+
+// A value that fails its schema reads as a missing preview, never as an unchecked cast. Another owner reads null (S05).
+export const readItemStockImportPreview = async (importId: string, ownerEmail: string): Promise<ItemStockImportPreviewCacheDTO | null> => {
+    const raw = await ImportCacheService.get<unknown>(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, importId, ownerEmail);
+    if (raw === null) return null;
+    const parsed = ItemStockImportPreviewCacheSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+};
