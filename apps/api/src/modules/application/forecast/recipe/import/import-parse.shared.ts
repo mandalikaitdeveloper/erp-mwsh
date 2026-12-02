@@ -1,5 +1,5 @@
 import { parse } from "csv-parse/sync";
-import { DecodeCsv, DetectCsvDelimiter } from "../../../../../lib/csv.js";
+import { DecodeCsv, DetectCsvDelimiter, TrackCsvSourceRows } from "../../../../../lib/csv.js";
 import { BadRequestError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { FG_RECIPE_IMPORT_REQUIRED_HEADERS } from "@erp/shared/forecast/recipe/import/import.schema";
 
@@ -19,27 +19,20 @@ export type ParsedRecipeCsv = {
 type PhysicalRecipeRecord = { cells: string[]; row_number: number };
 
 /**
- * Parse the UTF-8 bytes of the decoded text. Each record gets the physical line where it starts.
- * Same pattern as ParseCSV (lib/csv.ts): count line breaks in the consumed slice of each record.
+ * Parse the UTF-8 bytes of the decoded text. Each record gets the physical line where it starts
+ * (TrackCsvSourceRows, lib/csv.ts).
  */
 const parsePhysicalRecipeRecords = (text: string): PhysicalRecipeRecord[] => {
   const utf8 = Buffer.from(text, "utf8");
   const records: PhysicalRecipeRecord[] = [];
-  let nextLine = 1;
-  let previousOffset = 0;
-  let previousEmptyLines = 0;
+  const rowNumberOf = TrackCsvSourceRows(utf8);
   parse(utf8, {
     delimiter: DetectCsvDelimiter(text),
     trim: false,
     skip_empty_lines: true,
     max_record_size: 102_400,
     on_record: (cells: string[], info) => {
-      const row_number = nextLine + info.empty_lines - previousEmptyLines;
-      const consumed = utf8.subarray(previousOffset, info.bytes).toString("utf8");
-      nextLine += consumed.match(/\r\n|\r|\n/g)?.length ?? 0;
-      previousOffset = info.bytes;
-      previousEmptyLines = info.empty_lines;
-      records.push({ cells, row_number });
+      records.push({ cells, row_number: rowNumberOf(info) });
       return cells;
     },
   });

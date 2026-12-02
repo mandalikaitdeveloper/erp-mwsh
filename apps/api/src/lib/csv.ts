@@ -46,12 +46,30 @@ export function DetectCsvDelimiter(text: string): CsvDelimiter {
     return semicolons > commas ? ";" : ",";
 }
 
-export function ParseCSV(buffer: Buffer, onRecord?: (cells: string[], sourceRow: number) => void): string[][] {
-    const text = DecodeCsv(buffer);
-    const utf8 = Buffer.from(text, "utf8");
+/**
+ * Track the physical source line of each record that csv-parse emits for `utf8`.
+ * Call the returned function once per record, in order, with the parser `info`.
+ * It returns the 1-based line where the record starts. The parser line counters double-count
+ * quoted CRLF, so the line breaks are counted in the consumed UTF-8 slice instead.
+ */
+export function TrackCsvSourceRows(utf8: Buffer): (info: { bytes: number; empty_lines: number }) => number {
     let nextSourceRow = 1;
     let previousOffset = 0;
     let previousEmptyLines = 0;
+    return (info) => {
+        const sourceRow = nextSourceRow + info.empty_lines - previousEmptyLines;
+        const source = utf8.subarray(previousOffset, info.bytes).toString("utf8");
+        nextSourceRow += source.match(/\r\n|\r|\n/g)?.length ?? 0;
+        previousOffset = info.bytes;
+        previousEmptyLines = info.empty_lines;
+        return sourceRow;
+    };
+}
+
+export function ParseCSV(buffer: Buffer, onRecord?: (cells: string[], sourceRow: number) => void): string[][] {
+    const text = DecodeCsv(buffer);
+    const utf8 = Buffer.from(text, "utf8");
+    const sourceRowOf = TrackCsvSourceRows(utf8);
     try {
         return parse(utf8, {
             delimiter: DetectCsvDelimiter(text),
@@ -60,13 +78,7 @@ export function ParseCSV(buffer: Buffer, onRecord?: (cells: string[], sourceRow:
             max_record_size: MAX_CSV_RECORD_BYTES,
             on_record: (cells: string[], info) => {
                 if (!onRecord) return cells;
-                const sourceRow = nextSourceRow + info.empty_lines - previousEmptyLines;
-                // Parser line counters double-count quoted CRLF; use physical breaks in the UTF-8 buffer.
-                const source = utf8.subarray(previousOffset, info.bytes).toString("utf8");
-                nextSourceRow += source.match(/\r\n|\r|\n/g)?.length ?? 0;
-                previousOffset = info.bytes;
-                previousEmptyLines = info.empty_lines;
-                onRecord(cells, sourceRow);
+                onRecord(cells, sourceRowOf(info));
                 return cells;
             },
         });

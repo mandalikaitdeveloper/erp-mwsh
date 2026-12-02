@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { parse } from "csv-parse/sync";
 import { BadRequestError } from "../../lib/errors.js";
-import { DecodeCsv, DetectCsvDelimiter, ParseCSV } from "../../lib/csv.js";
+import { DecodeCsv, DetectCsvDelimiter, ParseCSV, TrackCsvSourceRows } from "../../lib/csv.js";
 
 function captureError(run: () => unknown): unknown {
     try {
@@ -111,6 +112,23 @@ describe("ParseCSV", () => {
 
         expect(error).toBeInstanceOf(BadRequestError);
         expect(error).toMatchObject({ statusCode: 400, code: "INVALID_CSV_FORMAT" });
+    });
+});
+
+describe("TrackCsvSourceRows", () => {
+    test("returns the physical start line of each record across blank lines, CRLF, and a quoted multiline record", () => {
+        const buffer = Buffer.from('SKU,ONLINE\r\n\r\nFG-A,5\r\n\r\n"FG\nB",6\r\nFG-C,7');
+        const sourceRowOf = TrackCsvSourceRows(buffer);
+        const sourceRows: number[] = [];
+        parse(buffer, {
+            skip_empty_lines: true,
+            on_record: (cells: string[], info) => {
+                sourceRows.push(sourceRowOf(info));
+                return cells;
+            },
+        });
+
+        expect(sourceRows).toEqual([1, 3, 5, 7]);
     });
 });
 
