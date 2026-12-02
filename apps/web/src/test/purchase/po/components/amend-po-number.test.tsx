@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -212,6 +212,27 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         await waitFor(() => expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull());
         fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
         expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeDefined();
+    });
+
+    test("a hidden first-send rejection restores the original reason and its field error", async () => {
+        let reject: ((error: Error) => void) | undefined;
+        amendMock.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+        const original = numberedPo();
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            const [shown, setShown] = useState(true);
+            return <><button type="button" onClick={() => setShown(!shown)}>Toggle test sheet</button>{shown && <AmendDrawer open onOpenChange={setShown} po={slot.attempt ? { ...original, version: 4 } : original} slot={slot} />}</>;
+        }
+        render(<Harness />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Alasan asli" } });
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByText("Toggle test sheet"));
+        await act(async () => { reject?.(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["reason"], message: "Alasan ditolak" }] })); });
+        fireEvent.click(screen.getByText("Toggle test sheet"));
+        expect(await screen.findByText("Alasan ditolak")).toBeDefined();
+        expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe("Alasan asli");
     });
 
     test("puts the section first in the sheet, before Detail perubahan", () => {

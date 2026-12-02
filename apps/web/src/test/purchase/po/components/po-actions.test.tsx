@@ -397,6 +397,18 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru", expected_delivery_date: "2026-09-21", idempotency_key: expect.any(String) }), expect.any(Function)));
     });
 
+    test("a stale amend cannot be sent again before the conflict is reloaded", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "110" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(amendMock).toHaveBeenCalledTimes(1);
+    });
+
     test("amend ignores a reload completion after unmount", async () => {
         const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         const latest = deferred<ResponsePurchaseOrderDTO>();

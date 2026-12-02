@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
@@ -24,12 +24,12 @@ const masterRateFor = (rates: ResponseExchangeRateDTO | undefined, currency: Sup
 const NO_MASTERS: ChargeMasterLookup = new Map();
 
 // `masters` are the active charge categories: they let the preview follow the master pair of a discount (po-discount BR8).
-export function useAmendDrawerState({ open, po, rates, locked = false, masters = NO_MASTERS }: { open: boolean; po: ResponsePurchaseOrderDTO; rates: ResponseExchangeRateDTO | undefined; locked?: boolean; masters?: ChargeMasterLookup }) {
-    const [source, setSource] = useState(po);
+export function useAmendDrawerState({ open, po, rates, locked = false, masters = NO_MASTERS, saved }: { open: boolean; po: ResponsePurchaseOrderDTO; rates: ResponseExchangeRateDTO | undefined; locked?: boolean; masters?: ChargeMasterLookup; saved?: { source: ResponsePurchaseOrderDTO; state: AmendState; termsTouched: boolean } }) {
+    const [source, setSource] = useState(saved?.source ?? po);
     const initial = useMemo(() => amendStateFromDetail(source), [source]);
-    const [state, setState] = useState<AmendState>(initial);
+    const [state, setState] = useState<AmendState>(saved?.state ?? initial);
     // After a currency switch, terms follow the original shares until the user edits a term themselves.
-    const [termsTouched, setTermsTouched] = useState(false);
+    const [termsTouched, setTermsTouched] = useState(saved?.termsTouched ?? false);
 
     // Reset when the drawer opens or the PO data changes; TanStack Query structural sharing keeps `po`
     // referentially stable across refetches that return identical data, so in-progress edits survive them.
@@ -98,14 +98,14 @@ export function useAmendDrawerState({ open, po, rates, locked = false, masters =
         setState(amendStateFromDetail(fresh));
         setTermsTouched(false);
     };
-    const restore = (original: ResponsePurchaseOrderDTO, saved: AmendState) => {
+    const restore = useCallback((original: ResponsePurchaseOrderDTO, savedState: AmendState, touched = false) => {
         setSource(original);
-        setState(saved);
-        setTermsTouched(true);
-    };
+        setState(savedState);
+        setTermsTouched(touched);
+    }, []);
 
     return {
-        source, initial, state, patch, changeCurrency, updateTerms, reset, restore,
+        source, initial, state, patch, changeCurrency, updateTerms, reset, restore, termsTouched,
         currencyChanged, rate, rateChanged, rateUnavailable, masterRate: masterRateFor(rates, state.currency), before, after, chargeRows,
         // A currency switch always changes the IDR total, even when the numeric total happens to match.
         // The server compares both totals; IDR rounds per part, so it can move while the PO-currency total does not.

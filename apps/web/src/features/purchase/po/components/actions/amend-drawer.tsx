@@ -47,7 +47,7 @@ import { reconcileChargeFlags } from "../../po-flags";
 const CURRENCIES: readonly SupplierCurrencyDTO[] = SupplierCurrency;
 const CURRENCY_OPTIONS = CURRENCIES.map((value) => ({ value, label: value }));
 
-type SavedForm = { source: ResponsePurchaseOrderDTO; state: AmendState; reason: string };
+type SavedForm = { source: ResponsePurchaseOrderDTO; state: AmendState; reason: string; termsTouched: boolean };
 
 export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefreshResult }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; slot?: PurchaseOrderCommandSlot; onRefreshResult?: (fresh: boolean) => void }) {
     const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
@@ -56,25 +56,29 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const notify = useSetAtom(notificationAtom);
     const [closeConfirm, setCloseConfirm] = useState(false);
-    const restoredKey = useRef<string | null>(null);
+    const heldOnMount = useRef(amend.attempt);
+    const savedOnMount = heldOnMount.current && "formSnapshot" in heldOnMount.current.payload
+        ? heldOnMount.current.payload.formSnapshot as SavedForm : undefined;
+    const restoredKey = useRef<string | null>(heldOnMount.current?.key ?? null);
+    const ownSendKey = useRef<string | null>(null);
     const uncertain = amend.status === "uncertain" || amend.resending;
-    const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const { rates, isLoading: ratesLoading } = useExchangeRates();
     // Active masters feed the preview of a discount (po-discount BR8); the picker below adds the PO's own categories.
     const { bySlug: masters, isLoading: mastersLoading, error: mastersError } = useChargeCategorySelector();
     const {
-        source, initial, state, patch, changeCurrency, updateTerms, reset, restore, currencyChanged, rateChanged, rateUnavailable, masterRate,
+        source, initial, state, patch, changeCurrency, updateTerms, reset, restore, termsTouched, currencyChanged, rateChanged, rateUnavailable, masterRate,
         before, after, chargeRows, supplierPayableChanged, termSummary, pricesMissing, qtyErrors, categoriesMissing, hasPaid, newTermDueDate, syncHint,
-    } = useAmendDrawerState({ open, po, rates, masters, locked: amend.attempt !== null });
+    } = useAmendDrawerState({ open, po, rates, masters, locked: amend.attempt !== null, saved: savedOnMount });
+    const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: source.version, refreshAfterConflict });
     const knownCategories = useMemo(() => (source.charges ?? []).map((charge) => ({ slug: charge.category.slug, name: charge.category.name, treatment: charge.treatment, billed_by: charge.billed_by })), [source.charges]);
     const picker = useChargeCategorySelector({ extraOptions: knownCategories });
-    const form = useForm<AmendFormValues>({ defaultValues: { ...initial, reason: "" } });
+    const form = useForm<AmendFormValues>({ defaultValues: { ...(savedOnMount?.state ?? initial), reason: savedOnMount?.reason ?? "" } });
     const [formError, setFormError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     // 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL from the server: shown on the charge section (po-discount BR3, ui.md).
     const [chargeError, setChargeError] = useState<string | null>(null);
     useEffect(() => {
-        if (open && !amend.attempt) {
+        if (open && !amend.attempt && !restoredKey.current) {
             form.reset({ ...amendStateFromDetail(source), reason: "" });
             setFormError(null);
             setFieldErrors({});
@@ -104,10 +108,10 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
 
     useEffect(() => {
         const attempt = amend.attempt;
-        if (!attempt || attempt.key === restoredKey.current || !("formSnapshot" in attempt.payload)) return;
+        if (!attempt || attempt.key === restoredKey.current || attempt.key === ownSendKey.current || !("formSnapshot" in attempt.payload)) return;
         const saved = attempt.payload.formSnapshot as SavedForm;
         restoredKey.current = attempt.key;
-        restore(saved.source, saved.state);
+        restore(saved.source, saved.state, saved.termsTouched);
         form.reset({ ...saved.state, reason: saved.reason });
     }, [amend.attempt, form, restore]);
 
@@ -135,10 +139,10 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         if (!rejection || rejection.attempt.payload.kind !== "amend") return;
         handleFailure(rejection.error, rejection.attempt.payload);
         amend.acknowledge(rejection.key);
-    });
+    }, [rejection?.key]);
 
     const submit = async ({ reason }: AmendFormValues) => {
-        if (amend.isSaving || uncertain || isReloading) return;
+        if (amend.isSaving || uncertain || isReloading || isStale) return;
         setFormError(null);
         setFieldErrors({});
         setChargeError(null);
@@ -167,9 +171,11 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         }
         const command = { kind: "amend" as const, body };
         // The slot keeps this view state in memory. The key fingerprint must cover only the wire body.
-        Object.defineProperty(command, "formSnapshot", { value: { source, state, reason }, enumerable: false });
+        Object.defineProperty(command, "formSnapshot", { value: { source, state, reason, termsTouched }, enumerable: false });
         try {
-            const result = await amend.submit(command);
+            const pending = amend.submit(command);
+            ownSendKey.current = slot.get()?.key ?? null;
+            const result = await pending;
             if (result.sent) { notify({ title: "Purchase Order", message: "PO disimpan." }); onOpenChange(false); }
         } catch { /* The outcome and rejection stay in the slot. */ }
     };
@@ -205,7 +211,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                 <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">
                     {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={uncertainDescription} actionLabel="Periksa Data" onAction={() => { void amend.checkData(); }} disabled={amend.isSaving} />}
                     <fieldset disabled={uncertain || amend.isSaving} className="flex min-w-0 flex-col gap-5 border-0 p-0">
-                    {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
+                    {isStale && !uncertain && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
                     <AmendPoNumber control={form.control} block={source.number_change_block} rule={source.po_date_rule ? hintForRule(source.po_date_rule) : undefined}
                         state={state} fieldErrors={fieldErrors}
                         onPoDate={(poDate) => patch({ poDate })} onMode={(numberMode) => patch({ numberMode })} onSequence={(sequence) => patch({ sequence })} />
@@ -254,7 +260,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                 <SheetFooter className="mt-0 shrink-0 flex-col-reverse border-t border-border bg-card sm:flex-row sm:justify-end md:px-6">
                     <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => requestClose(false)} disabled={amend.isSaving}>{uncertain ? "Tutup" : "Batal"}</Button>
                     {uncertain ? amend.canResend && <Button type="button" variant="success" disabled={amend.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> :
-                        <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isSaving || isReloading}>
+                        <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isSaving || isReloading || isStale}>
                             {amend.isSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isSaving ? "Memproses..." : "Simpan Perubahan"}
                         </Button>}
                 </SheetFooter>
