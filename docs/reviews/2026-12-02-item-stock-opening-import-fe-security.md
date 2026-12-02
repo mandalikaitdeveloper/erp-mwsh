@@ -30,4 +30,9 @@ The search schema validates `import_id` as a UUID. The URL contains no personal 
 - API9 Inventory: n/a: no backend route inventory change in this worktree.
 - API10 Third-party APIs: n/a: no third-party API added.
 
+### ADR 0024 delta
+
+The CSV rules contain static React text. They add no HTML injection or request.
+The XLSX refusal uses the existing 4xx server-message path. Server upload checks await merge.
+
 Status: PASS

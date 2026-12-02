@@ -7,6 +7,7 @@ import {
 } from "@erp/shared/warehouse/item-stock/import/import.schema";
 import type { ResponseItemStockLocationsDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { Button } from "@/components/ui/button";
+import { CsvRulesAlert } from "@/components/import/csv-rules-alert";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 
@@ -49,6 +50,7 @@ export function ImportUploadSection({
 
   return (
     <Form methods={form} className="grid gap-3">
+      <CsvRulesAlert />
       <div className="flex flex-wrap items-end gap-3">
         {/* A fixed width: the select sits in a flex row with two buttons (L388). */}
         <div className="w-56">
@@ -89,9 +91,8 @@ export function ImportUploadSection({
         />
       </div>
       <div className="text-sm text-muted-foreground">
-        <p>Kolom QTY: jumlah tanpa pemisah ribuan. Desimal boleh pakai titik atau koma.</p>
         <p>RM maksimal 2 angka di belakang pemisah. FG bilangan bulat. Contoh: 12, 2,5, 2.5</p>
-        <p>Pemisah kolom: koma atau titik koma. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5".</p>
+        <p>Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5".</p>
       </div>
       {pending && <p className="text-sm text-muted-foreground">Memproses file...</p>}
     </Form>

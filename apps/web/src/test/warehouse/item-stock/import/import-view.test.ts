@@ -30,6 +30,8 @@ it("keeps the server text of a refused upload and hides a server fault", () => {
   const message = (error: unknown) => importUploadErrorMessage(error);
   const fixed = "File gagal diunggah. Coba lagi.";
   expect(message(new ApiClientError(400, "Header harus SKU dan QTY."))).toBe("Header harus SKU dan QTY.");
+  const xlsx = "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.";
+  expect(message(new ApiClientError(400, xlsx, { code: "XLSX_NOT_SUPPORTED" }))).toBe(xlsx);
   expect(message(new ApiClientError(413, "Berkas terlalu besar.")))
     .toBe("Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris.");
   expect(message(new ApiClientError(502, "Bad Gateway"))).toBe(fixed);
