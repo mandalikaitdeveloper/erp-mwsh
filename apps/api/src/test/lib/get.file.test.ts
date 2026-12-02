@@ -100,4 +100,18 @@ describe("GetUploadedFile CSV MIME and xlsx gate", () => {
       message: "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.",
     });
   });
+
+  test("refuses a legacy .xls renamed to stock.csv with XLSX_NOT_SUPPORTED (T11 F-02)", async () => {
+    const OLE2_HEADER = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x00, 0x00, 0x00]);
+    const res = await detailedApp().request("/", {
+      method: "POST",
+      ...uploadPart("stock.csv", "text/csv", OLE2_HEADER),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      name: "BadRequestError",
+      code: "XLSX_NOT_SUPPORTED",
+      message: "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.",
+    });
+  });
 });
