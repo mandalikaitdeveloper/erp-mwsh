@@ -4,6 +4,9 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiOutcomeUnknownError, ApiClientError } from "@/lib/api";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const approveMock = vi.fn();
@@ -73,6 +76,34 @@ describe("ApproveDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+    test("an uncertain approval hides and disables its preview", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(<QueryClientProvider client={client}><ApproveDialog open onOpenChange={vi.fn()} po={pending} /></QueryClientProvider>);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.queryByText("Kurs yang akan dikunci")).toBeNull();
+        const calls = previewMock.mock.calls.length;
+        await client.invalidateQueries({ queryKey: purchasePoKeys.approvalPreview(pending.slug) });
+        expect(previewMock).toHaveBeenCalledTimes(calls);
+    });
+    test("a restored approve dialog closes when its own attempt commits", async () => {
+        const close = vi.fn();
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            if (!slot.get() && !slot.committedKey) {
+                slot.claim({ key: "key", payload: { kind: "approve", body: { expected_version: 2 } }, identity: purchaseOrderCommandIdentity("", pending.slug), target: { slug: pending.slug, kind: "approve" }, postReplayCodes: [] });
+                slot.markUncertain("key", new ApiOutcomeUnknownError("network", new TypeError("offline")));
+            }
+            return <><button type="button" onClick={() => slot.release("key", true)}>Commit attempt</button><ApproveDialog open onOpenChange={close} po={pending} slot={slot} /></>;
+        }
+        render(<Harness />, { wrapper });
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByText("Commit attempt"));
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
     });
     test("a confirmed approval reports success even when the detail refresh fails", async () => {
         previewMock.mockResolvedValue(preview);
