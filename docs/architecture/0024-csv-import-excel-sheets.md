@@ -1,0 +1,143 @@
+# 0024 CSV import from Excel and Google Sheets
+
+Status: Proposed (2026-12-02, branch `bugfix/csv-excel-sheets-compat`; plan
+`docs/plans/2026-12-02-csv-excel-sheets-compat.md`).
+Module docs: none for the parser (platform change). Delta in
+`docs/modules/warehouse/stock-opname/api.md` → Count CSV. Requirements: the plan → `## Discovery`
+(BR1–BR9, AC1–AC17, AB1–AB4).
+ADR number: 0021–0023 exist on `origin/staging`; this ADR takes 0024 to avoid a clash at merge.
+
+## Context
+
+- Eight CSV imports read uploads through `GetUploadedFile` (`apps/api/src/lib/get.file.ts:15`).
+  Seven parse with `ParseCSV` (`apps/api/src/lib/csv.ts:6`); FG recipe has its own csv-parse call
+  (`apps/api/src/modules/application/forecast/recipe/import/import-parse.shared.ts:26`).
+- `ParseCSV` knows only the comma delimiter and UTF-8 or UTF-16LE. Excel with the Indonesian
+  regional setting writes `;`, and its plain "CSV (Comma delimited)" option writes Windows-1252.
+- The MIME allowlist (`get.file.ts:6`) misses `application/vnd.ms-excel`, which Windows browsers
+  send for `.csv` when Excel is installed.
+- `sanitizeNumber` (`packages/shared/src/lib/sanitize-number.ts:5`) deletes every comma, so `1,5`
+  becomes 15. Invalid text in an optional numeric column becomes `undefined`, and the schema
+  default (0) hides the error.
+- Zod 4 `z.preprocess` gets a context: `ctx.addIssue(...)` plus `return z.NEVER` gives exactly one
+  issue, also for an optional inner schema (probe 2026-12-02).
+
+## Decision
+
+### 1. Decode before parse (`src/lib/csv.ts`)
+
+One internal step turns the upload into UTF-8 text before csv-parse sees it (BR2):
+
+| Bytes | Read as |
+|---|---|
+| `FF FE` at the start | UTF-16LE |
+| Valid UTF-8 (`TextDecoder("utf-8", { fatal: true })`), with or without BOM | UTF-8 |
+| Anything else | Windows-1252 (`TextDecoder("windows-1252")`) |
+
+The BOM is removed. csv-parse gets the UTF-8 re-encoded buffer, so the source-row counting of
+`ParseCSV` works on one encoding. The 100 KiB record limit applies after decoding (AB4).
+
+### 2. Detect the delimiter from the header line (BR1, AB1)
+
+On the first non-empty line of the decoded text, count `,` and `;` outside double quotes. `;`
+wins only when its count is greater; otherwise `,`. The whole file uses that one delimiter, so a
+comma in a `;` file stays text (AC3). Tab-separated files stay out of scope.
+
+### 3. Malformed CSV is 400 (BR7)
+
+`ParseCSV` catches the csv-parse error and throws
+`BadRequestError("Format CSV tidak valid", "INVALID_CSV_FORMAT")`. Callers that already catch and
+throw their own message (FG and RM issuance, stock opname count) keep their message and status.
+
+### 4. Export the decode and the delimiter for FG recipe
+
+`src/lib/csv.ts` exports one helper that returns the decoded UTF-8 buffer and the delimiter. The
+FG recipe parser passes both to its own csv-parse call and keeps `trim: false` and its error
+messages. One decoder, one detection rule, two callers.
+
+### 5. Upload gate (`src/lib/get.file.ts`)
+
+- Add `application/vnd.ms-excel` to `ALLOWED_CSV_MIME` (BR3). Other types keep the current 400
+  (AC7).
+- After the size check, refuse a file that starts with the ZIP signature `50 4B 03 04` with
+  `BadRequestError("File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.", "XLSX_NOT_SUPPORTED")`
+  (BR9). Every CSV import passes this gate, so one check covers all eight (AC17).
+
+### 6. One number rule in `@erp/shared` (BR4, BR5, BR8)
+
+A new pure function in `packages/shared/src/lib/` reads one cell:
+
+1. Trim the cell. Empty → no value.
+2. Accept `^[+-]?(\d+|\d*[.,]\d+)$` only: one optional sign, digits, at most one separator,
+   no space inside. Anything else → `invalid`.
+3. Ambiguous when the integer part has 1–3 digits, does not start with `0`, and exactly 3 digits
+   follow the separator (`1,500`, `10.000`, `-999,999`) → `ambiguous`. `0,125` and `1000,500`
+   are not ambiguous.
+4. Otherwise replace `,` with `.` and return the finite number.
+
+`sanitizeNumber` keeps its name and its callers (FG, RM, FG issuance, RM issuance import
+schemas). It becomes `(value, ctx)`: on `invalid` or `ambiguous` it adds one issue with the
+message below and returns `z.NEVER`. So an optional column no longer hides bad text behind its
+default. `isAmbiguousNumberText` (`packages/shared/src/lib/ambiguous-number.ts`) has no production
+caller and a different rule; it stays untouched (Coding guidelines 6: mention, do not delete).
+
+| Result | Row message (Indonesian UI text) |
+|---|---|
+| `invalid` | `Angka '<cell>' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).` |
+| `ambiguous` | `Angka '<cell>' ambigu. Tulis <integer reading> atau <decimal reading>.` (for `10.000`: `Tulis 10000 atau 10.`) |
+
+FG recipe QUANTITY (`packages/shared/src/forecast/recipe/import/import.schema.ts:42`) and the
+stock opname `counted_qty` (`count-csv.utils.ts:64`) use the same function. Each keeps its own
+range and decimal limits (6 decimals for recipe; BR12 of stock opname).
+
+Consequence: text such as `abc` in an optional numeric column was silently 0. It is now a row
+error. English thousands (`10,000`, `1,250.50`) were accepted; they are now refused (BR5, BR8).
+CSV exports write plain numbers (`10000`, `1.5`), so an export → import round trip still passes.
+
+### 7. CSV rules note on every import screen (BR6)
+
+One shared component, `CsvRulesAlert`, renders a shadcn `Alert` (info, DS-M01: page-level
+information). It is placed in the upload area of each import screen, above the file control,
+visible before a file is chosen (AC15). Text (approved 2026-12-02, Q3):
+
+```text
+Aturan file CSV
+• Pemisah kolom: koma (,) atau titik koma (;).
+• Desimal: koma atau titik, contoh 1,5 = 1.5.
+• Tanpa pemisah ribuan: tulis 10000.
+• 1,500 atau 10.000 ditolak karena ambigu. Tulis 1500 atau 1,5.
+• Simpan dari Excel atau Google Sheets sebagai CSV, bukan .xlsx.
+```
+
+| Screen | Route | Upload area |
+|---|---|---|
+| Supplier import | `/suppliers/import` | `features/suppliers/import/components/index.tsx` |
+| Fragrance supplier import | `/suppliers/fragrance/import` | `features/suppliers/fragrance/import/components/index.tsx` |
+| FG import | `/inventory/fg/import` | `features/inventory/fg/import/components/sections/upload-section.tsx` |
+| RM import | `/inventory/rm/import` | `features/inventory/rm/import/components/index.tsx` |
+| FG issuance import | `/inventory/issuance/fg/import` | `features/inventory/issuance/fg/import/components/upload-panel.tsx` |
+| RM issuance import | `/inventory/issuance/rm/import` | `features/inventory/issuance/rm/import/components/upload-panel.tsx` |
+| Stock opname count upload | dialog on the opname detail | `features/warehouse/stock-opname/components/detail/upload-dialog.tsx` |
+| FG recipe import | `/forecast/recipe/import` | `features/forecast/recipe/import/components/sections/upload-section.tsx` |
+
+Elements: the Alert shows static text only. It has no action, no endpoint, and no permission
+key; each screen keeps its current guard. No screen flow changes.
+
+## Alternatives rejected
+
+| Option | Reason |
+|---|---|
+| csv-parse with `delimiter: [",", ";"]` | Splits on both characters in one file; an unquoted `;` in a Google Sheets address cell would split a column |
+| Number rule per importer | Eight copies of one rule; the copies drift (DRY, `AGENTS.md` Coding guidelines 3) |
+| Read `.xlsx` with ExcelJS | Out of scope (non-goal); a new upload format needs its own design |
+| Accept any MIME and check only the extension | Wider than needed; one more allowed type fixes the observed case |
+
+## Consequences
+
+- One parser and one number rule serve all eight imports; a new import gets them for free.
+- `@erp/shared` changes behavior, not shape: no DTO field changes, so no frontend type change.
+- Users who typed English thousands separators must change their files; the screen note and the
+  row message say how.
+- `packages/shared/src/inventory/fg/issuance/import/import.schema.ts` is not imported by any
+  module (the only hit is the route string `/inventory/fg/issuance/import` in a sidebar test). It follows the new `sanitizeNumber` automatically; its removal
+  is out of scope.
