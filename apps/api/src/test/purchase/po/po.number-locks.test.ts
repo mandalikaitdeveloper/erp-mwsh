@@ -6,6 +6,7 @@ import { env } from "../../../config/env.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { approvePurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { lockPurchaseOrderNumberSequence } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -314,4 +315,31 @@ describe("AB12, AB13: a direct SQL insert of a registry row during an amend (D14
         const rows = await prisma.purchaseOrderNumber.findMany({ where: { series_key: "POL:20261201", series_value: 1 }, orderBy: { po_number: "asc" }, select: { po_number: true, current_po_id: true } });
         expect(rows.map((row) => [row.po_number, row.current_po_id !== null])).toEqual([["POL20261201001", true], ["POL20261201001-A", false]]);
     }, 20_000);
+});
+
+// CODE be r1 BB-2 (D14): a missing row after FOR UPDATE holds no lock, so the lock function must not read it as 0.
+describe("BB-2: the sequence lock refuses a row that disappears while it waits (D14)", () => {
+    test("a sequence row deleted during the lock wait gives 409, not last_value 0", async () => {
+        await prisma.purchaseOrderNumberSequence.create({ data: { prefix: "POL", period_key: "20261205", last_value: 7 } });
+        const observer = new Client({ connectionString: process.env.DATABASE_URL });
+        const holder = new Client({ connectionString: process.env.DATABASE_URL });
+        await Promise.all([observer.connect(), holder.connect()]);
+        let locking: Promise<Settled<number>> | null = null;
+        let queued = false;
+        try {
+            await holder.query("BEGIN");
+            await holder.query(lockSequence("POL", "20261205"));
+            locking = settle(prisma.$transaction((tx) => lockPurchaseOrderNumberSequence(tx, "POL:20261205")));
+            queued = await waitUntil(async () => (await rowWaiters(observer, "purchase_order_number_sequences")) >= 1);
+            await holder.query(`DELETE FROM purchase_order_number_sequences WHERE prefix = 'POL' AND period_key = '20261205'`);
+        } finally {
+            await holder.query("COMMIT").catch(() => undefined);
+            await Promise.all([holder.end(), observer.end()].map((closing) => closing.catch(() => undefined)));
+        }
+        const outcome = await locking;
+
+        expect(queued).toBe(true);
+        expect(outcome?.ok).toBe(false);
+        expect(outcome?.ok === false ? outcome.error : null).toMatchObject({ statusCode: 409 });
+    });
 });

@@ -705,8 +705,9 @@ export async function lockPurchaseOrderNumberSequence(tx: Prisma.TransactionClie
         WHERE prefix = ${prefix} AND period_key = ${periodKey}
         FOR UPDATE
     `);
-    // The insert above makes the row exist; a caller that moves last_value updates it (P2025 if it is gone).
-    return locked?.last_value ?? 0;
+    // CODE be r1 BB-2 (D14): a row that a direct delete removed during the wait holds no lock; never read it as 0.
+    if (locked === undefined) throw new ConflictError("Urutan nomor PO berubah saat dikunci. Coba simpan lagi.");
+    return locked.last_value;
 }
 
 /**
