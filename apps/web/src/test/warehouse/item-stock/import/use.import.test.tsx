@@ -36,6 +36,15 @@ it("shows the import rate-limit message for template download", async () => {
   await act(async () => { await result.current.template.mutateAsync().catch(() => undefined); });
   expect(store.get(errorAtom).message).toBe("Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi.");
 });
+it.each([
+  [new ApiClientError(400, "bad", { code: "IMPORT_TEMPLATE_TOO_LARGE" }), "Template tidak bisa dibuat: item aktif lebih dari 10.000."],
+  [new ApiClientError(400, "bad", { code: "OTHER" }), "Template gagal diunduh. Coba lagi."],
+])("shows the correct template error", async (error, message) => {
+  vi.mocked(service.template).mockRejectedValue(error);
+  const { result, store } = setup(() => useActionItemStockImport("fg"));
+  await act(async () => { await result.current.template.mutateAsync().catch(() => undefined); });
+  expect(store.get(errorAtom).message).toBe(message);
+});
 it("reloads preview by id and downloads the template", async () => {
   vi.mocked(service.getPreview).mockResolvedValue(preview);
   const read = setup(() => useItemStockImportPreview("rm", id));
