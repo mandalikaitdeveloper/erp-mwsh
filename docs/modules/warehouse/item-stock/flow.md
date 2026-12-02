@@ -279,13 +279,13 @@ The function trims the cell. An empty cell never reaches it (A16). The first mat
 
 | Order | Check on the raw text | Cause | Text (`ui.md` → Messages) |
 |---|---|---|---|
-| 1 | the first character is `+` or `-` | `SIGN` | "Qty tidak boleh pakai tanda plus atau minus." |
-| 2 | a character other than a digit `0-9`, a dot, or a comma (a letter, an exponent, a space inside, a formula start); or a separator that is not between two digits (`.5`, `5.`) | `NOT_NUMBER` | "Qty bukan angka. Pakai angka saja, contoh 12 atau 2,5." |
-| 3 | two or more separators (`1.000,5`, `1,000.5`, `1.000.000`) | `MULTI_SEPARATOR` | "Qty punya lebih dari satu pemisah. Jangan pakai pemisah ribuan." |
-| 4 | FG with any separator (`2,5`, `1.000`, `5.0`) | `FG_WHOLE` | "Qty FG harus bilangan bulat, tanpa titik atau koma." |
-| 5 | RM with more than 2 digits after the separator (`2,505`, `1.000`, `1,000`) | `RM_SCALE` | "Qty RM paling banyak 2 angka di belakang pemisah." |
-| 6 | the value is 0 (`0`, `0,00`) | `ZERO` | "Qty harus lebih dari 0." |
-| 7 | the value is above `ITEM_STOCK_QTY_MAX` (1,000,000,000, `stock.schema.ts:24`, the limit of adjust) | `TOO_LARGE` | "Qty terlalu besar." |
+| 1 | the first character is `+` or `-` | `SIGN` | "Jumlah tidak boleh pakai tanda plus atau minus." |
+| 2 | a character other than a digit `0-9`, a dot, or a comma (a letter, an exponent, a space inside, a formula start); or a separator that is not between two digits (`.5`, `5.`) | `NOT_NUMBER` | "Jumlah bukan angka. Pakai angka saja, contoh 12 atau 2,5." |
+| 3 | two or more separators (`1.000,5`, `1,000.5`, `1.000.000`) | `MULTI_SEPARATOR` | "Jumlah punya lebih dari satu pemisah. Jangan pakai pemisah ribuan." |
+| 4 | FG with any separator (`2,5`, `1.000`, `5.0`) | `FG_WHOLE` | "Jumlah FG harus bilangan bulat, tanpa titik atau koma." |
+| 5 | RM with more than 2 digits after the separator (`2,505`, `1.000`, `1,000`) | `RM_SCALE` | "Jumlah RM paling banyak 2 angka di belakang pemisah." |
+| 6 | the value is 0 (`0`, `0,00`) | `ZERO` | "Jumlah harus lebih dari 0." |
+| 7 | the value is above `ITEM_STOCK_QTY_MAX` (1,000,000,000, `stock.schema.ts:24`, the limit of adjust) | `TOO_LARGE` | "Jumlah terlalu besar." |
 
 The grammar of a valid text is `^[0-9]+([.,][0-9]+)?$`. The result `qty` is a number: `Number(text.replace(",", "."))`. It is exact, because the value is at most 1,000,000,000 with at most 2 decimals (D07 holds for the wire and the ledger input: the adjust passes a number the same way). The check runs on the raw text before the number conversion, so "1.000" and "1,000" never read as 1 or 1000 (AC88). The cause list is part of the wire contract: the server maps each cause to its text in one constant, and a test pins the table above.
 

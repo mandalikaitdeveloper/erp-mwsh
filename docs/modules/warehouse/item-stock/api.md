@@ -218,7 +218,7 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
 | 409 | `IMPORT_IN_PROGRESS` | "Import untuk gudang ini sedang berjalan. Coba lagi nanti." | Forms, step 2 |
 | 429 | `RATE_LIMITED` | the limiter text is English; the web maps it to "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." (AC75) | "Import rate limit", "Template rate limit" |
 
-The row texts (`SKU tidak dikenal.`, `Qty bukan angka. …`, `Item sudah punya stok di gudang ini. Pakai Adjust.`,
+The row texts (`SKU tidak dikenal.`, `Jumlah bukan angka. Pakai angka saja, contoh 12 atau 2,5.`, `Item sudah punya stok di gudang ini. Pakai Adjust.`,
 `Item ada di Sampah.`, `Gudang tidak dapat dipakai.`, and the others) are the texts of `ui.md` → Messages. The server writes
 them as constants in the import service, and the cause of a QTY error is one code of the shared QTY function
 (`flow.md` → Import → QTY text). The `failed_reason` of a failed job is "Import gagal diproses. Baris yang sudah diposting tetap
@@ -230,9 +230,9 @@ Wording rule (design review r1, SA open point 2). The CSV header is `QTY` and st
 (`ITEM_STOCK_IMPORT_HEADERS`, `QTY` in the template, the header check, and the messages that name the column). The words that a
 user reads on screen follow `ux-writing.md:16` ("Never \"Qty\" or \"Jml\"") and `docs/DESIGN.md` DS-W02 (labels in title case,
 messages in sentence case) and DS-W03 (say what happened and what to do): the word for the amount is "Jumlah". The import row texts
-of `ui.md` that start with "Qty" (and the column "Qty" of the preview table) are therefore an `SA` text change to "Jumlah". The server
-constants of the import service follow `ui.md` after that change, so the two files stay equal. The S7a texts "as built" (the
-Adjust field "Qty") are outside S7d and stay.
+of `ui.md` start with "Jumlah" (and the preview table column is "Jumlah"), as `SA` changed them (commit 5fea5ed43). The server
+constants of the import service equal the `ui.md` texts word for word, and the flow table of the QTY causes quotes the same texts.
+The S7a texts "as built" (the Adjust field "Qty") are outside S7d and stay.
 
 - **Tab.** The service answers 404 for a Warehouse outside the scope and for a trashed or system Warehouse (BR24, BR40),
   like the old tab. `include_zero` lists every live item (as the old tab) and is off by default.
