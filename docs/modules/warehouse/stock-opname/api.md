@@ -95,6 +95,18 @@ The types live in `@erp/shared`.
 
 ## Count CSV
 
+### SKU template (planned)
+
+See the [SKU CSV plan](../../../plans/2026-12-02-stock-opname-sku-csv.md).
+
+| Operation | Planned behavior |
+|---|---|
+| Download | Write `sku,counted_qty` with a blank count. Use the FG code or RM barcode. Omit RM items without a barcode. |
+| Preview | Resolve the SKU against the items in the requested Stock Opname. Validate the quantity using the matched item type. |
+| Compatibility | Accept the existing four-column and five-column headers. Accept a genuine BOM or one literal BOM prefix on the first header cell. |
+| Invalid SKU | Reject missing, unknown, or ambiguous SKUs for rows with a count. Return the other valid rows. |
+| Save | Use the existing count request with the item ID and type returned by preview. |
+
 | Item | Rule |
 |---|---|
 | Template columns | `code`, `name`, `entity_type`, `counted_qty` (empty), `item_id`; one row per item, ordered by type and code. An RM without a barcode has an empty `code` |
