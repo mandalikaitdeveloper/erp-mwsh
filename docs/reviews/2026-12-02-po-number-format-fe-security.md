@@ -3,18 +3,19 @@
 Skill: frontend-security-review
 Scope: apps/web
 Findings:
-1. **Verification blocked, resolved in `01c27a6c1`**: the full PO UI suite reported eleven failures from outdated outcome expectations and an undefined exchange-rate fixture. The FE gate also found three outdated service call expectations.
+1. **Resolved — FQ07, FQ08, FS12:** `apps/web/src/test/purchase/po/components/po-actions.test.tsx:167`, `:231`, and `:412`; `apps/web/src/test/purchase/po/components/amend-drawer.flags.test.tsx:74`; and `apps/web/src/test/purchase/po/components/submit-dialog.integration.test.tsx:107` used outdated outcome expectations or an undefined exchange-rate fixture. The FE gate also found outdated service call expectations. Commit `01c27a6c1` corrected those fixtures and expectations.
+2. **Resolved — FQ07, FQ08, FS12:** `apps/web/src/features/purchase/po/components/po-detail-page.tsx:57` unmounted an active editor during a detail refresh. `apps/web/src/features/purchase/po/po-amend-payload.ts:34` depended on an optional request key. The round-one code review also identified stale editor, restore, policy, and coverage gaps. The FE round-one commits correct those paths and add real page tests at `apps/web/src/test/purchase/po/components/po-detail-page.test.tsx:211` and `:255`.
 
-Remediation: Updated the affected tests to use server-shaped errors, the identity guard, the amend key, and confirmed-close and resend behavior. Supplied a valid exchange-rate fixture. Added a regression test that checks the saved body when the version changes during an uncertain attempt. Preserved the existing recovery and unmount assertions.
+Remediation: Updated tests to use server-shaped errors and a valid exchange-rate fixture. Kept the key and payload across uncertain resends. Preserved the editor during a healthy refresh and scoped recovery to the PO and attempt. The amend body validates independently of the eventual key requirement. Restored forms retain their snapshot and reset after a stale-version reload. Policy and approval queries stop during uncertainty. The dialogs display readable resend errors and pre-send failures. Tests cover real page hand-offs, failed and paused refreshes, permission denial, the number guards, and endpoint order.
 
-Re-review: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exited 0, with 4,241 logic tests passed and two unrelated convention warnings. `bun run --cwd apps/web test:ui src/test/purchase/po` exited 0, with 707 tests passed. `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` exited 0, with no hits. `bun run check:parity` exited 0, with no errors or warnings. The backend track and post-merge replay-order audit remain pending.
+Re-review: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exited 0, with 4,255 logic tests passed and two unrelated convention warnings. `bun run --cwd apps/web test:ui src/test/purchase/po` exited 0, with 742 tests passed. `bun run --cwd apps/web test:ui src/test/purchase/tracking` exited 0, with 273 tests passed. `bun run --cwd apps/web test:logic src/test/purchase/tracking` exited 0, with 323 tests passed. `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` exited 0, with no hits. `bun run check:parity` exited 0, with no errors or warnings. `rg -n -e "features/purchase/tracking" apps/web/src/features/purchase/po` exited 1, with no matches as expected. The backend track and post-merge replay-order audit remain pending.
 Status: PASS
 
 ## Security review
 
 No additional frontend security finding was identified in the reviewed diff. The verification failure above is resolved.
 
-Entry points: PO detail → amend, approve, or submit dialog → `usePurchaseOrderCommand` → PO service → the corresponding planned backend route. The route permission keys match the existing amend, order, and approve route declarations. Confirm the built service order and category checks after the BE merge.
+Entry points: `GET /api/app/purchase/po/:slug` reads the PO and `number_series` with the category `read` key. `PATCH /api/app/purchase/po/:slug/amend` uses the category `amend` key. `POST /api/app/purchase/po/:slug/approve` uses the category `approve` key. `POST /api/app/purchase/po/:slug/submit` uses the category `order` key and requires `publish` when approval is off. The dialogs call `useActionPurchaseOrderCommand` and the PO service. Confirm built route guards, service order, and category checks after the BE merge.
 
 - The page retains one identity-bound attempt and removes PO data on read denial during that attempt.
 - The command slot claims before send. A resend uses the saved key and body. The allowed post-replay codes match the plan's N9 lists.
