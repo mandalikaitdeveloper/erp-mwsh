@@ -100,5 +100,5 @@ export function isPoNumberTakenError(error: { message: string; body?: unknown })
     if (error.message === PO_NUMBER_TAKEN) return true;
     if (typeof body !== "object" || body === null || !("details" in body) || !Array.isArray(body.details)) return false;
     return body.details.some((detail: unknown) => typeof detail === "object" && detail !== null && "path" in detail
-        && Array.isArray(detail.path) && detail.path[0] === "po_number");
+        && Array.isArray(detail.path) && detail.path.length === 2 && detail.path[0] === "po_number_change" && detail.path[1] === "sequence");
 }
