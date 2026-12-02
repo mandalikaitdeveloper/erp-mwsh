@@ -196,6 +196,42 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
     });
 
+    test("a fragrance PO without a prefix keeps other amend fields editable", async () => {
+        heldPermissions.add("purchase:po:fragrance:amend");
+        render(<PurchaseOrderDetail po={{ ...po, category: "FRAGRANCE", status: "ORDERED", number_change_block: null, number_series: null }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah PO" }));
+        expect(await screen.findByText("Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem.")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Nomor PO" })).toBeNull();
+        expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
+    });
+
+    test("the pencil requires the amend key of the PO category", () => {
+        heldPermissions.delete("purchase:po:local:amend");
+        heldPermissions.add("purchase:po:import:amend");
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+    });
+
+    test.each(["HAS_RECEIPT", "HAS_QC_INCOMING"] as const)("the %s block hides the pencil even for an ordered PO", (block) => {
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: block, number_series: { prefix: "POL", format: "GENERAL" } }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah PO" })).toBeDefined();
+    });
+
+    test("an approve attempt hides the amend actions", () => {
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            return <><button type="button" onClick={() => slot.claim({ key: "key", payload: { kind: "approve", body: { expected_version: 3 } }, identity: purchaseOrderCommandIdentity("", po.slug), target: { slug: po.slug, kind: "approve" }, postReplayCodes: [] })}>Start approve</button><PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} slot={slot} /></>;
+        }
+        render(<Harness />, { wrapper });
+        expect(screen.getByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeDefined();
+        fireEvent.click(screen.getByText("Start approve"));
+        expect(screen.queryByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
+    });
+
     test("the pencil opens the amend sheet with focus on Tanggal PO", async () => {
         render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ubah tanggal dan nomor PO" }));

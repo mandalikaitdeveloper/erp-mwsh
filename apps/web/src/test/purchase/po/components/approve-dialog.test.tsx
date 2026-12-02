@@ -84,6 +84,15 @@ describe("ApproveDialog", () => {
         expect(await screen.findByText("Urutan habis")).toBeDefined();
         expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
     });
+    test("a missing fragrance prefix displays the message without a stale reload", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockRejectedValueOnce(new ApiClientError(409, "Prefix belum diatur", { code: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET" }));
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        expect(await screen.findByText("Prefix belum diatur")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
+    });
     test("a stale version cannot be approved again until it is reloaded", async () => {
         previewMock.mockResolvedValue(preview);
         approveMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));

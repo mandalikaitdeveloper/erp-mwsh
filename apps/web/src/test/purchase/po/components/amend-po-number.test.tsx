@@ -103,6 +103,21 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
     });
 
+    test("a missing fragrance prefix shows its note and leaves the reason editable", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ category: "FRAGRANCE", number_series: null })} />, { wrapper });
+        expect(screen.getByText("Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem.")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Nomor PO" })).toBeNull();
+        expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
+    });
+
+    test("a conforming number does not offer Format baru", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ po_number: "POL20261103007" })} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        expect(screen.queryByRole("option", { name: "Format baru" })).toBeNull();
+        expect(screen.getByRole("option", { name: "Urutan manual" })).toBeDefined();
+    });
+
     test("Format baru resets to Otomatis when the date changes (AC62)", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
         fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));

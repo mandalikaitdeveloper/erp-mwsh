@@ -178,6 +178,13 @@ describe("SubmitDialog idempotency key lifecycle", () => {
 });
 
 describe("SubmitDialog server gate (BR5)", () => {
+    test.each(["PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"])("%s shows its server message without a stale reload", async (code) => {
+        submitMock.mockRejectedValueOnce(new ApiClientError(409, "Nomor tidak tersedia", { code }));
+        renderDialog();
+        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        expect(await screen.findByText("Nomor tidak tersedia")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
+    });
     test("a 422 PO_INCOMPLETE replaces the checklist with the server's missing list", async () => {
         submitMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: ["charges"] } }));
         renderDialog();
