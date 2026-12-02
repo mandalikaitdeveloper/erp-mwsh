@@ -6,7 +6,7 @@ import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderSubmitDTO } fr
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command-attempt-slot";
-import { trackingAuthScopeFromStore, useTrackingAuthScope } from "@/features/purchase/tracking/tracking-scope";
+import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
 import { purchasePoKeys } from "./po.queries";
@@ -38,9 +38,9 @@ export function usePurchaseOrderCommand(options: {
     onRefreshResult?: (fresh: boolean) => void;
 }) {
     const store = useStore();
-    useTrackingAuthScope();
+    useAuthScope();
     const queryClient = useQueryClient();
-    const readIdentity = useCallback(() => purchaseOrderCommandIdentity(trackingAuthScopeFromStore(store), options.slug), [store, options.slug]);
+    const readIdentity = useCallback(() => purchaseOrderCommandIdentity(authScopeFromStore(store), options.slug), [store, options.slug]);
     const ownsAttempt = useCallback((attempt: PurchaseOrderCommandAttempt) => attempt.target.slug === options.slug && attempt.target.kind === options.kind, [options.slug, options.kind]);
     const markOtherReadsStale = useCallback(() => {
         for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {

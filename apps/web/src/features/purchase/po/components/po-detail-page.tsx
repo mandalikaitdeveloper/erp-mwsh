@@ -6,7 +6,7 @@ import { PurchaseOrderCapabilityGuard } from "../po-capability-guard";
 import { usePurchaseOrderCapability } from "../po-capability-guard";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
-import { useTrackingAuthScope } from "@/features/purchase/tracking/tracking-scope";
+import { useAuthScope } from "@/features/auth/auth-scope";
 import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "../use.po-command";
 import { useEffect, useState } from "react";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -19,7 +19,7 @@ export function PurchaseOrderDetailPage() {
     const { slug } = useParams({ from: "/(application)/purchase/po/$slug/" });
     const { data, isLoading, isFetching, isError, refetch } = usePurchaseOrderDetail(slug);
     const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-    const scope = useTrackingAuthScope();
+    const scope = useAuthScope();
     const queryClient = useQueryClient();
     const { has } = usePermissions();
     const [editor, setEditor] = useState<PurchaseOrderCommand["kind"] | null>(null);
