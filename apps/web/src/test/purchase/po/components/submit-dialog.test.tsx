@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PermissionKey } from "@/shared/permissions";
 
 const held = vi.hoisted(() => ({ keys: new Set<string>() }));
@@ -57,7 +58,8 @@ const settings = (patch: Partial<HookSettings> = {}): HookSettings =>
     ({ poApprovalEnabled: false, revision: "persisted:3", isReady: true, isLoading: false, isError: false, isFetching: false, refetch: () => undefined, ...patch });
 
 function renderDialog(po = draft()) {
-    return render(<SubmitDialog open onOpenChange={vi.fn()} po={po} />);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(<QueryClientProvider client={client}><SubmitDialog open onOpenChange={vi.fn()} po={po} /></QueryClientProvider>);
 }
 
 beforeEach(() => {
