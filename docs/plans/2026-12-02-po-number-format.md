@@ -279,3 +279,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | accept | CODE fe r2 | orchestrator | `edfa6c247` | commit-msg (8 ok); ownership diff; transcript scan (L166); rerun PO test:ui and test:logic | 0 | 748 and 709 pass |
 | launch | review-CODE fe r3 | claude:claude-opus-5-5 (fallback, new session; dispatch `ctx_72f4417d7300`) | `edfa6c247` | delta `8847c3f03..edfa6c247` (13 files) | – | running |
 | review-CODE fe | r3 | claude:claude-opus-5-5 (fallback, dispatch `ctx_72f4417d7300`) | `edfa6c247` | delta `8847c3f03..edfa6c247` | REVISE | 1 medium (R3F-1 restored amend sheet stays open after the earlier mount commits), 1 low; both accepted; round 2 findings fixed; `docs/reviews/2026-12-02-po-number-format-code-fe-r3.md` |
+| fix | CODE fe r3 | codex:gpt-6.1-terra (xhigh) (Orca dispatch `ctx_faeb30500984`) | `edfa6c247` → `f5cfade32` | R3F-1 RED and GREEN; R3F-2 mutation; web gate; PO test:ui; verify-greps; check:parity | 0 (RED runs 1) | 3 commits; gate 4256 pass; PO UI 749 |
+| accept | CODE fe r3 | orchestrator | `f5cfade32` | commit-msg (3 ok); ownership diff; transcript scan (L166); rerun PO test:ui | 0 | 749 pass |
+| launch | review-CODE fe r4 | claude:claude-opus-5-5 (fallback, new session; dispatch `ctx_2c60e6f3f269`) | `f5cfade32` | delta `edfa6c247..f5cfade32` (5 files) | – | running |
