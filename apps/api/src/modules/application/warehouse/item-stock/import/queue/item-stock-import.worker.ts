@@ -181,8 +181,9 @@ const failedReasonOf = (error: Error): string =>
 
 /**
  * The `failed` handler (flow.md → Failure). After the final attempt it writes `FAILED` with the fixed `failed_reason`
- * (E04, never the raw error), keeps the counts and the rows of the last attempt, and frees the lock by compare-and-delete
- * (L364). The chunks that committed stay posted. An attempt that will retry writes nothing and keeps its lock: the
+ * (E04, never the raw error), keeps the skipped and failed counts and the rows of the last attempt, sets `posted` to the
+ * count of the movements of the import, and frees the lock by compare-and-delete (L364). The chunks that committed stay
+ * posted. An attempt that will retry writes nothing and keeps its lock: the
  * lock TTL of 15 minutes frees it if no worker comes back.
  */
 export const recordItemStockImportFailure = async (job: FailedJob, error: Error): Promise<void> => {
@@ -198,12 +199,15 @@ export const recordItemStockImportFailure = async (job: FailedJob, error: Error)
         if (stored) {
             const attempt = ATTEMPT_OF_ERROR.get(error);
             const counts = attempt?.counts ?? stored;
+            // The movements of the import are the truth of `posted`: a chunk that an earlier attempt committed stays posted,
+            // also when the last attempt failed before it counted that chunk (CODE review be r1, S5-F1). One indexed count.
+            const posted = await prisma.itemStockMovement.count({ where: { posting_group_id: payload.import_id } });
             await writeItemStockImportStatus(payload.import_id, payload.actor_email, {
                 type: stored.type,
                 state: "FAILED",
                 total: stored.total,
-                processed: counts.processed,
-                posted: counts.posted,
+                processed: counts.processed - counts.posted + posted,
+                posted,
                 skipped: counts.skipped,
                 failed: counts.failed,
                 failed_reason: failedReasonOf(error),

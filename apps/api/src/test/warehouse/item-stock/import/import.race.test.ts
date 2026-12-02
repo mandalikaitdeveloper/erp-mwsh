@@ -3,13 +3,14 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { ResponseItemStockImportPreviewSchema } from "@erp/shared/warehouse/item-stock/import/import.schema";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { redisClient } from "../../../../config/redis.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getStatus } from "../../../../modules/application/warehouse/item-stock/import/import.service.js";
 import { getItemStockImportQueue } from "../../../../modules/application/warehouse/item-stock/import/queue/item-stock-import.queue.js";
 import { processItemStockImportJob } from "../../../../modules/application/warehouse/item-stock/import/queue/item-stock-import.worker.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { cleanupItemStock } from "../stock.fixture.js";
-import { clearImportRedis, IMPORT_OWNER, OTHER_OWNER, seedItems, seedWarehouse } from "./import.fixture.js";
+import { clearImportRedis, IMPORT_LOCK_KEY, IMPORT_OWNER, OTHER_OWNER, seedItems, seedWarehouse } from "./import.fixture.js";
 
 // Item stock import races (T13; AB17, AC69, AC70 part 1, AC86 race; BR43, BR45; S11, T07).
 // AB17 runs parallel executes through the route. AC69 and AC86 are held-lock races: a test transaction holds a row
@@ -29,7 +30,7 @@ let itemIds: Record<string, string> = {};
 
 const auth = (as = token): Record<string, string> => ({ Authorization: `Bearer ${as}` });
 const dataOf = async (res: Response) => ((await res.json()) as { data: Record<string, unknown> }).data;
-const jobOf = (importId: string) => ({ data: { import_id: importId, type: "FG", actor_email: IMPORT_OWNER } });
+const jobOf = (importId: string, owner = IMPORT_OWNER) => ({ data: { import_id: importId, type: "FG", actor_email: owner } });
 
 async function previewOf(lines = FILE, as = token) {
     const form = new FormData();
@@ -58,11 +59,12 @@ const goodQty = async (itemId: string): Promise<string> => {
 };
 const importMovements = (importId: string) => prisma.itemStockMovement.count({ where: { posting_group_id: importId } });
 
-// Sessions of this database that wait for a lock (L153).
-async function lockWaiters(): Promise<number> {
+// Sessions that wait for a lock held by the test transaction with the backend pid `holderPid` (L153). A session that
+// waits for any other lock of the database never counts (CODE review be r1, S6-F1).
+async function lockWaitersOf(holderPid: number): Promise<number> {
     const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
         SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND ${holderPid}::int = ANY(pg_blocking_pids(pid))`;
     return row?.waiting ?? 0;
 }
 
@@ -75,20 +77,21 @@ async function waitUntil(done: () => Promise<boolean>): Promise<void> {
 }
 
 // Holds `SELECT ... FOR UPDATE` on the Warehouse row in a test transaction. `whileHeld` runs inside it, so its change
-// commits together with the release. The caller releases after the chunk waits.
-async function holdWarehouseLock(whileHeld: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<void>): Promise<{ release: () => Promise<void> }> {
+// commits together with the release. The caller releases after the chunk waits. `pid` is the backend pid of the holder.
+async function holdWarehouseLock(whileHeld: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<void>): Promise<{ pid: number; release: () => Promise<void> }> {
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
-    let taken!: () => void;
-    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    let taken!: (pid: number) => void;
+    const lockTaken = new Promise<number>((resolve) => { taken = resolve; });
     const holder = prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${warehouseId} FOR UPDATE`;
+        const [session] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid()::int AS pid`;
         await whileHeld(tx);
-        taken();
+        taken(session!.pid);
         await released;
     }, { timeout: 20_000 });
-    await lockTaken;
-    return { release: async () => { release(); await holder; } };
+    const pid = await lockTaken;
+    return { pid, release: async () => { release(); await holder; } };
 }
 
 beforeEach(async () => {
@@ -165,6 +168,56 @@ describe("AC69 an adjust posts after the preview and before the execute (BR43 un
     });
 });
 
+describe("the Redis lock expires while an import runs (BR43 under lock, BR45; CODE review be r1, S4-F1)", () => {
+    // The lock is the one-at-a-time rule, not the guard of correctness (flow.md → Lock). Import A holds its chunk at the
+    // Warehouse lock, its Redis lock key goes away (a TTL expiry), and import B of another account takes the key and runs
+    // over the same item. Both chunks then post under the database locks: one posts, the other skips the item by BR43.
+    test("two imports of one Warehouse and type run over the same item: one posts it, the other skips it, and the balance does not double", async () => {
+        const otherToken = await encryptAccess({
+            sub: TEST_STAFF_ID,
+            role: "staff",
+            email: OTHER_OWNER,
+            perms: ["warehouse:item-stock:fg:read", "warehouse:item-stock:fg:write"],
+            is_system: false,
+        });
+        const lockKey = IMPORT_LOCK_KEY("FG", warehouseId);
+        const first = await previewOf(["SKU,QTY", `${P}GOR-30,12`]);
+        const second = await previewOf(["SKU,QTY", `${P}GOR-30,7`], otherToken);
+        expect((await execute(first.import_id)).status).toBe(202);
+        expect(await redisClient.get(lockKey)).toBe(first.import_id);
+        const held = await holdWarehouseLock(async () => {});
+
+        const runFirst = processItemStockImportJob(jobOf(first.import_id));
+        await waitUntil(async () => (await lockWaitersOf(held.pid)) === 1);
+        // The TTL runs out while import A waits: import B takes the key and starts.
+        await redisClient.del(lockKey);
+        expect((await execute(second.import_id, otherToken)).status).toBe(202);
+        expect(await redisClient.get(lockKey)).toBe(second.import_id);
+        const runSecond = processItemStockImportJob(jobOf(second.import_id, OTHER_OWNER));
+        await waitUntil(async () => (await lockWaitersOf(held.pid)) === 2);
+        await held.release();
+        await Promise.all([runFirst, runSecond]);
+
+        const results = [
+            { id: first.import_id, owner: IMPORT_OWNER, qty: "12", status: await getStatus("FG", first.import_id, IMPORT_OWNER) },
+            { id: second.import_id, owner: OTHER_OWNER, qty: "7", status: await getStatus("FG", second.import_id, OTHER_OWNER) },
+        ];
+        const winners = results.filter((result) => result.status.posted === 1);
+        const losers = results.filter((result) => result.status.posted === 0);
+        expect(winners).toHaveLength(1);
+        expect(losers).toHaveLength(1);
+        expect(winners[0]!.status).toMatchObject({ state: "DONE", total: 1, posted: 1, skipped: 0, failed: 0, rows: [] });
+        expect(losers[0]!.status).toMatchObject({ state: "DONE", total: 1, posted: 0, skipped: 1, failed: 0 });
+        expect(losers[0]!.status.rows).toEqual([{ row_number: 2, sku: `${P}GOR-30`, result: "SKIPPED", message: HAS_STOCK_TEXT }]);
+        // One movement in all, and the balance holds the quantity of the winner only (not 19).
+        expect(await prisma.itemStockMovement.count({ where: { warehouse_id: warehouseId } })).toBe(1);
+        expect(await importMovements(winners[0]!.id)).toBe(1);
+        expect(await importMovements(losers[0]!.id)).toBe(0);
+        expect(await goodQty(itemIds["GOR-30"]!)).toBe(winners[0]!.qty);
+        expect(await redisClient.get(lockKey)).toBeNull();
+    }, 60_000);
+});
+
 describe("AC86 a Warehouse goes to Trash while the chunk waits (BR42, BR45, BR44)", () => {
     test("the chunk waits for the held FOR UPDATE, then fails its rows with the Warehouse text and posts nothing", async () => {
         const preview = await previewOf();
@@ -175,7 +228,8 @@ describe("AC86 a Warehouse goes to Trash while the chunk waits (BR42, BR45, BR44
 
         let settled = false;
         const attempt = processItemStockImportJob(jobOf(preview.import_id)).finally(() => { settled = true; });
-        await waitUntil(async () => (await lockWaiters()) >= 1);
+        // Exactly one waiter: the chunk of this import, blocked by the held row.
+        await waitUntil(async () => (await lockWaitersOf(held.pid)) === 1);
         expect(settled).toBe(false);
         await held.release();
         await attempt;
