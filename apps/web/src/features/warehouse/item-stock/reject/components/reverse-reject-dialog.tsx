@@ -5,6 +5,8 @@ import { RequestItemStockRejectReverseSchema } from "@erp/shared/warehouse/item-
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { useSetAtom } from "jotai";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { useActionReverseReject } from "../use.reject";
@@ -18,28 +20,36 @@ const messages: Record<string, string> = {
     STOCK_ITEM_NOT_FOUND: "Item pada dokumen ini ada di Sampah. Pulihkan item lebih dulu, lalu balik dokumen.",
 };
 type Outcome = ReturnType<typeof useActionReverseReject>;
-export function ReverseRejectDialog({ documentNumber, version, outcome, onClose, onCheck }: {
-    documentNumber: string; version: number; outcome: Outcome; onClose: () => void; onCheck: () => Promise<void>;
+export function ReverseRejectDialog({ documentNumber, version, outcome, onClose, onCheck, checking = false, checkError = false }: {
+    documentNumber: string; version: number; outcome: Outcome; onClose: () => void; onCheck: () => Promise<void>; checking?: boolean; checkError?: boolean;
 }) {
+    const setErrorToast = useSetAtom(errorAtom);
+    const setNotification = useSetAtom(notificationAtom);
     const form = useForm<{ reason: string }>({ resolver: zodResolver(schema), defaultValues: { reason: outcome.attempt?.payload.reason ?? "" } });
     const [message, setMessage] = useState<string | null>(null);
     const [confirmClose, setConfirmClose] = useState(false);
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const rejection = outcome.firstSendFailure ?? outcome.postReplayRejection;
     useEffect(() => {
+        if (outcome.error instanceof ApiClientError && outcome.error.status === 429) {
+            setErrorToast({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
+        }
+    }, [outcome.error, setErrorToast]);
+    useEffect(() => {
         if (!rejection) return;
         const error = rejection.error;
         const code = apiErrorCode(error);
+        if (error.status === 429) { outcome.acknowledge(rejection.key); return; }
         if (code && messages[code]) setMessage(messages[code]);
         else if (code === "STOCK_INSUFFICIENT") setMessage(error.message);
-        else if (!handleApiFormError(error, form.setError)) setMessage(error instanceof ApiClientError ? error.message : "Pembalikan gagal. Coba lagi.");
+        else if (!handleApiFormError(error, (path, issue) => { if (path === "reason") form.setError(path, issue); else setMessage(issue.message ?? "Pembalikan gagal. Coba lagi."); }, { mapPath: (path) => (Array.isArray(path) ? path.join(".") : path) === "reason" ? "reason" : null, onUnmappedIssue: setMessage })) setMessage(error instanceof ApiClientError ? error.message : "Pembalikan gagal. Coba lagi.");
         outcome.acknowledge(rejection.key);
     }, [rejection?.key]);
     const close = () => { if (uncertain) setConfirmClose(true); else onClose(); };
     const confirm = async () => {
         if (uncertain) {
             const result = await outcome.resend();
-            if (result.sent) onClose();
+            if (result.sent) { setNotification({ title: "Berhasil", message: "Dokumen reject dibalik" }); onClose(); }
             else throw new Error("Not sent");
             return;
         }
@@ -48,15 +58,17 @@ export function ReverseRejectDialog({ documentNumber, version, outcome, onClose,
             valid = true;
             setMessage(null);
             const result = await outcome.submit({ reason, expected_version: version });
-            if (result.sent) onClose();
+            if (result.sent) { setNotification({ title: "Berhasil", message: "Dokumen reject dibalik" }); onClose(); }
+            else throw new Error("Not sent");
         })();
         if (!valid) throw new Error("Invalid form");
     };
     return <>
-        <ConfirmDialog open onOpenChange={(open) => { if (!open) close(); }} title={`Balik dokumen ${documentNumber}?`}
+        <ConfirmDialog open onOpenChange={(open) => { if (!open && !outcome.isSaving && !checking) close(); }} title={`Balik dokumen ${documentNumber}?`}
             description="Dokumen pembalik akan dicatat pada waktu ini." confirmLabel={uncertain ? "Kirim Ulang" : "Balik Dokumen"}
             cancelLabel="Batal" isPending={outcome.isSaving} confirmDisabled={uncertain && !outcome.canResend} onConfirm={confirm}>
-            {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." actionLabel="Periksa Data" onAction={() => void onCheck()} />}
+            {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." actionLabel="Periksa Data" disabled={checking || outcome.isSaving} onAction={() => void onCheck()} />}
+            {checkError && <Alert variant="destructive"><AlertDescription>Data terbaru gagal dimuat. Coba lagi.</AlertDescription></Alert>}
             {message && <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>}
             <ReverseRejectForm form={form} readOnly={uncertain || outcome.isSaving} />
         </ConfirmDialog>

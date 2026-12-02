@@ -24,14 +24,22 @@ it("shows facts, balances, related document, and no attachment actions", () => {
     } } });
     render(<RejectDetailScreen slug="reject-1" />);
     for (const text of ["IRJ-202612-00001", "Tanggal Kejadian", "2026-12-01", "Waktu Posting", "Jumlah Reject", "Dibuat Oleh", "GOOD 10 ke 6", "REJECT 0 ke 4", "Tidak ada lampiran."]) expect(screen.getByText(text)).toBeTruthy();
+    const posting = screen.getByText("Waktu Posting").nextElementSibling;
+    expect(posting?.textContent).not.toBe("2026-12-01");
+    expect(posting?.textContent).toContain("2026");
     expect(screen.getByRole("link", { name: "IRR-202612-00001" }).getAttribute("href")).toContain("reverse-1");
     expect(screen.queryByRole("button", { name: /unggah|hapus/i })).toBeNull();
 });
 
-it("shows the load failure", () => {
-    hooks.useRejectDetail.mockReturnValue({ isLoading: false, isError: true });
+it("shows the load failure with navigation and retry", () => {
+    const refetch = vi.fn();
+    hooks.useRejectDetail.mockReturnValue({ isLoading: false, isError: true, refetch });
     render(<RejectDetailScreen slug="reject-1" />);
     expect(screen.getByText("Dokumen reject gagal dimuat. Coba lagi.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Dokumen Reject" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Kembali ke Riwayat Reject" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+    expect(refetch).toHaveBeenCalledOnce();
 });
 
 it("opens a download tab for an attachment", () => {
@@ -49,4 +57,22 @@ it("opens a download tab for an attachment", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
     expect(hooks.downloadRejectAttachment).toHaveBeenCalledWith("reject-1", "file-1", tab);
     vi.restoreAllMocks();
+});
+
+
+it("shows blocked popup and failed download errors", async () => {
+    const { Provider, createStore } = await import("jotai");
+    const { errorAtom } = await import("@/shared/store");
+    const { waitFor } = await import("@testing-library/react");
+    const { RejectAttachmentList } = await import("@/features/warehouse/item-stock/reject/components/reject-attachment-list");
+    const store = createStore();
+    const popup = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<Provider store={store}><RejectAttachmentList slug="reject-1" attachments={[{ slug: "file-1", title: "Bukti", original_name: "bukti.pdf", size_bytes: 100, mime_type: "application/pdf" }]} /></Provider>);
+    fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+    expect(store.get(errorAtom).message).toBe("Jendela unduhan diblokir. Izinkan pop-up, lalu coba lagi.");
+    popup.mockReturnValue({} as Window);
+    hooks.downloadRejectAttachment.mockRejectedValueOnce(new Error("failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+    await waitFor(() => expect(store.get(errorAtom).message).toBe("Lampiran gagal diunduh. Coba lagi."));
+    popup.mockRestore();
 });
