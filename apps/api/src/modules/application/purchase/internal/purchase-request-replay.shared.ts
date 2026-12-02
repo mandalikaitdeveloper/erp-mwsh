@@ -1,10 +1,14 @@
 import type { Prisma } from "@prisma/client";
 import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
-import type { RequestUser } from "../../../../../types/index.js";
-import { correctionAnchorKey, type RequestPurchaseOrderCorrectionDTO } from "./approval.schema.js";
+import { correctionAnchorKey, type RequestPurchaseOrderCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
+import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
+import { assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
+import type { RequestUser } from "../../../../types/index.js";
 
-export type DecisionAction = "submit" | "approve" | "request_correction";
+// po-number-format (flow.md → Jobs and cross-module calls): the replay of the PO commands. Approve, submit,
+// and request correction moved here from the approval feature, so the amend uses it without importing the
+// approval feature (A02). One table holds every command; the scope names the command.
+export type DecisionAction = "submit" | "approve" | "request_correction" | "amend";
 export type DecisionRequestKey = { scope: string; key: string; hash: string };
 export type DecisionResult = { data: ResponsePurchaseOrderDTO; replayed: boolean };
 
@@ -46,6 +50,27 @@ export const correctionRequestKey = (poId: string, actor: RequestUser, body: Req
             .sort((a, b) => (a.anchor < b.anchor ? -1 : a.anchor > b.anchor ? 1 : 0)),
     }),
 });
+
+/** A value with the keys of every object in sorted order, so the hash does not depend on the key order of a body. */
+const canonical = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value !== "object" || value === null) return value;
+    return Object.fromEntries(Object.entries(value)
+        .filter(([, field]) => field !== undefined)
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+        .map(([key, field]) => [key, canonical(field)]));
+};
+
+/**
+ * BR17 (api.md → Request): the change action key. The scope is the PO, the action `amend`, and the actor
+ * (82 characters with UUID ids, data.md). The hash covers every other field of the body. Null without a key:
+ * the key stays optional in the contract until T16 (L212, L246).
+ */
+export const amendRequestKey = (poId: string, actor: RequestUser, body: RequestPurchaseOrderAmendDTO): DecisionRequestKey | null => {
+    const { idempotency_key: key, ...request } = body;
+    return key === undefined ? null : { scope: `po:${poId}:amend:${actor.id}`, key, hash: hashRequest(canonical(request)) };
+};
 
 /**
  * Call after the PO row lock and the category permission check. Returns the stored first response,

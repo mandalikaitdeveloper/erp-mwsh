@@ -78,7 +78,7 @@ async function orderedPo(flags: { no_additional_charges?: boolean; vat_exempt?: 
     return { slug: ordered.slug, version: ordered.version };
 }
 const amend = (slug: string, version: number, extra: Record<string, unknown>, by: RequestUser = system) =>
-    amendPurchaseOrder(slug, { expected_version: version, reason: "Ubah biaya", ...extra } as never, by, ACTOR);
+    amendPurchaseOrder(slug, { expected_version: version, reason: "Ubah biaya", idempotency_key: crypto.randomUUID(), ...extra } as never, by, ACTOR);
 
 describe("AC14 / AC26: draft create", () => {
     test("omitted flags store false", async () => {
@@ -298,13 +298,13 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
         test("401 without a token", async () => {
             const po = await orderedPo({ no_additional_charges: true });
 
-            expect((await send(null, "PATCH", `/${po.slug}/amend`, { expected_version: po.version, reason: "x", vat_exempt: true })).status).toBe(401);
+            expect((await send(null, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "x", vat_exempt: true })).status).toBe(401);
         });
 
         test("AC8 / AB5: 403 with order but not amend", async () => {
             const po = await orderedPo({ no_additional_charges: true });
 
-            const res = await send(orderOnlyToken, "PATCH", `/${po.slug}/amend`, { expected_version: po.version, reason: "x", vat_exempt: true });
+            const res = await send(orderOnlyToken, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "x", vat_exempt: true });
 
             expect(res.status).toBe(403);
             expect((await flagsOf(po.slug)).vat_exempt).toBe(false);
@@ -313,7 +313,7 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
         test("200 with the amend key", async () => {
             const po = await orderedPo({ no_additional_charges: true });
 
-            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { expected_version: po.version, reason: "Non-PPN", vat_exempt: true });
+            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "Non-PPN", vat_exempt: true });
 
             expect(res.status).toBe(200);
         });
@@ -323,7 +323,7 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
             await prisma.purchaseOrder.update({ where: { slug: po.slug }, data: { status: "PARTIALLY_RECEIVED" } });
             const item = (await detail(po.slug, system)).items?.[0];
 
-            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { expected_version: po.version, reason: "Harga", items: [{ item_slug: item?.slug, unit_price: 1200 }], payment_terms: [] });
+            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "Harga", items: [{ item_slug: item?.slug, unit_price: 1200 }], payment_terms: [] });
 
             expect(res.status).toBe(200);
         });
@@ -331,7 +331,7 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
         test("422 PO_CHARGE_CHOICE_CONFLICT", async () => {
             const po = await orderedPo({ no_additional_charges: true });
 
-            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { expected_version: po.version, reason: "x", charges: [freight] });
+            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "x", charges: [freight] });
 
             expect(res.status).toBe(422);
             expect(await codeOf(res)).toBe("PO_CHARGE_CHOICE_CONFLICT");
@@ -340,20 +340,20 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
         test("409 STALE_PURCHASE_ORDER_VERSION", async () => {
             const po = await orderedPo({ no_additional_charges: true });
 
-            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { expected_version: po.version + 5, reason: "x", vat_exempt: true });
+            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version + 5, reason: "x", vat_exempt: true });
 
             expect(res.status).toBe(409);
             expect(await codeOf(res)).toBe("STALE_PURCHASE_ORDER_VERSION");
         });
 
         test("404 NOT_FOUND for an unknown slug", async () => {
-            expect((await send(amendToken, "PATCH", `/missing-${RUN}/amend`, { expected_version: 1, reason: "x", vat_exempt: true })).status).toBe(404);
+            expect((await send(amendToken, "PATCH", `/missing-${RUN}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: 1, reason: "x", vat_exempt: true })).status).toBe(404);
         });
 
         test("400 AMEND_CURRENCY_REQUIRES_ALL_PRICES for a currency change without prices", async () => {
             const po = await orderedPo({ no_additional_charges: true });
 
-            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { expected_version: po.version, reason: "x", currency: "USD", exchange_rate: 16000 });
+            const res = await send(amendToken, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "x", currency: "USD", exchange_rate: 16000 });
 
             expect(res.status).toBe(400);
             expect(await codeOf(res)).toBe("AMEND_CURRENCY_REQUIRES_ALL_PRICES");
@@ -362,7 +362,7 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
         test("422 VALIDATION_ERROR for a wrong status", async () => {
             const draft = await create();
 
-            const res = await send(amendToken, "PATCH", `/${draft.slug}/amend`, { expected_version: 1, reason: "x", vat_exempt: true });
+            const res = await send(amendToken, "PATCH", `/${draft.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: 1, reason: "x", vat_exempt: true });
 
             expect(res.status).toBe(422);
             expect(await codeOf(res)).toBe("VALIDATION_ERROR");
@@ -371,7 +371,7 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
         test("400 VALIDATION_ERROR on a schema error", async () => {
             const po = await orderedPo({ no_additional_charges: true });
 
-            expect((await send(amendToken, "PATCH", `/${po.slug}/amend`, { expected_version: po.version, reason: "x" })).status).toBe(400);
+            expect((await send(amendToken, "PATCH", `/${po.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "x" })).status).toBe(400);
         });
     });
 

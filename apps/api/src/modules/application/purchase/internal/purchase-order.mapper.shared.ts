@@ -12,6 +12,7 @@ import { toTermDocumentDTO, type TermDocumentRow } from "../po/term-document/ter
 import { type SupplierCoverageSummary } from "./purchase.coverage.shared.js";
 import { type PurchaseOrderCurrency, type PurchaseOrderSupplierCategory, derivePurchaseOrderCategory, MS_PER_DAY, chargeBreakdownFromRows, chargeDiscountFromRows, isRateLocked, type LockedPurchaseOrderRow, type NumberChangeBlock, toNumber, toMoneyNumber, toUnitPriceNumber, toDate } from "./purchase-order.shared.js";
 import type { PurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
+import type { PurchaseOrderNumberSeriesDTO } from "@erp/shared/purchase/po/po-number-series";
 type PurchaseOrderChangeType = (typeof PurchaseOrderChangeType)[number];
 type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -112,6 +113,8 @@ export type PurchaseOrderDetailPayload = {
     po_date_rule: PurchaseOrderDateRule;
     // BR11: the replaced numbers of this PO, oldest first.
     retired_po_numbers: string[];
+    // po-number-format BR2, BR7, BR8: the number series of the PO; null for FRAGRANCE without a prefix.
+    number_series: PurchaseOrderNumberSeriesDTO | null;
     timeline: ResponsePurchaseOrderDTO["timeline"];
     timeline_legacy_skipped?: boolean;
     charges: Array<{
@@ -346,6 +349,7 @@ export function mapPurchaseOrderDetail(
         number_change_block: payload.number_change_block,
         po_date_rule: payload.po_date_rule,
         retired_po_numbers: payload.retired_po_numbers,
+        number_series: payload.number_series,
         no_additional_charges: payload.po.no_additional_charges,
         vat_exempt: payload.po.vat_exempt,
         published_without_approval: publishedWithoutApproval(payload.approvals),

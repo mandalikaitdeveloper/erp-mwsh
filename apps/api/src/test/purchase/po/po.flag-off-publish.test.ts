@@ -284,7 +284,7 @@ describe("AC16: submit idempotency (BR13)", () => {
         setFlag(false);
         const key = crypto.randomUUID();
         const first = await submit(slug, 1, key);
-        await amendPurchaseOrder(slug, { expected_version: first.data.version, reason: "Jadwal kirim", expected_delivery_date: "2027-01-15" }, system, CREATOR);
+        await amendPurchaseOrder(slug, { expected_version: first.data.version, reason: "Jadwal kirim", expected_delivery_date: "2027-01-15", idempotency_key: crypto.randomUUID() }, system, CREATOR);
 
         const replay = await submit(slug, 1, key);
 

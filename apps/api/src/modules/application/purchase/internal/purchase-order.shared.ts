@@ -11,7 +11,6 @@ import type { RequestUser } from "../../../../types/index.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
 import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
 import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
-import { PURCHASE_DOCUMENT_SEQUENCE_MAX, formatPurchaseDocumentNumber, type PurchaseDocumentType } from "./purchase-document-number.shared.js";
 import { randomUUID } from "node:crypto";
 
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
@@ -686,108 +685,50 @@ export async function lockPurchaseOrderItems(
     `);
 }
 
-export type { PurchaseDocumentType };
-
 /**
- * D13: create the sequence rows of `periodKeys` if they are missing, then lock them in `period_key`
- * order. Two writers that touch the same pair of months therefore queue in one order and never cycle.
+ * po-number-format D13, D14 (data.md → Locks): create the sequence row of `seriesKey` when it is missing,
+ * then lock it, the pattern of the allocation in `purchase-order-number.shared.ts`. A manual value and a
+ * fragrance date move take this lock without moving `last_value` (BR5), so they queue with every automatic
+ * number of the series. It is the last row lock of a number write.
  */
-export async function lockPurchaseDocumentSequences(
-    tx: Prisma.TransactionClient,
-    documentType: PurchaseDocumentType,
-    periodKeys: readonly string[],
-): Promise<Map<string, number>> {
-    const keys = [...new Set(periodKeys)].sort();
-    if (keys.length === 0) return new Map();
+export async function lockPurchaseOrderNumberSequence(tx: Prisma.TransactionClient, seriesKey: string): Promise<void> {
+    const [prefix = "", periodKey = ""] = seriesKey.split(":");
     await tx.$executeRaw(Prisma.sql`
-        INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
-        VALUES ${Prisma.join(keys.map((key) => Prisma.sql`(${documentType}::"PurchaseDocumentType", ${key}, 1, NOW() AT TIME ZONE 'UTC')`))}
-        ON CONFLICT (document_type, period_key) DO NOTHING
+        INSERT INTO "purchase_order_number_sequences" (prefix, period_key, last_value, updated_at)
+        VALUES (${prefix}, ${periodKey}, 0, NOW() AT TIME ZONE 'UTC')
+        ON CONFLICT (prefix, period_key) DO NOTHING
     `);
-    const rows = await tx.$queryRaw<Array<{ period_key: string; next_value: number }>>(Prisma.sql`
-        SELECT period_key, next_value
-        FROM "purchase_document_sequences"
-        WHERE document_type = ${documentType}::"PurchaseDocumentType"
-          AND period_key IN (${Prisma.join(keys)})
-        ORDER BY period_key
+    await tx.$queryRaw(Prisma.sql`
+        SELECT last_value
+        FROM "purchase_order_number_sequences"
+        WHERE prefix = ${prefix} AND period_key = ${periodKey}
         FOR UPDATE
     `);
-    return new Map(rows.map((row) => [row.period_key, row.next_value]));
-}
-
-/** Takes the next value of an already locked sequence row (D13). */
-async function incrementLockedSequence(
-    tx: Prisma.TransactionClient,
-    documentType: PurchaseDocumentType,
-    periodKey: string,
-    nextValue: number,
-): Promise<number> {
-    if (nextValue > PURCHASE_DOCUMENT_SEQUENCE_MAX) {
-        throw new ConflictError(
-            `Nomor dokumen bulan ini sudah melebihi batas (${PURCHASE_DOCUMENT_SEQUENCE_MAX})`,
-        );
-    }
-    const updated = await tx.$executeRaw(Prisma.sql`
-        UPDATE "purchase_document_sequences"
-        SET next_value = ${nextValue + 1}, updated_at = NOW() AT TIME ZONE 'UTC'
-        WHERE document_type = ${documentType}::"PurchaseDocumentType"
-          AND period_key = ${periodKey}
-          AND next_value = ${nextValue}
-    `);
-    if (updated !== 1) {
-        throw new ConflictError(
-            "Terjadi konflik saat mengalokasikan nomor dokumen",
-        );
-    }
-    return nextValue;
-}
-
-export async function lockPurchaseDocumentSequence(
-    tx: Prisma.TransactionClient,
-    documentType: PurchaseDocumentType,
-    periodKey: string,
-): Promise<number> {
-    const locked = await lockPurchaseDocumentSequences(tx, documentType, [periodKey]);
-    const next = locked.get(periodKey);
-    if (next === undefined) {
-        throw new ValidationError("Gagal mengalokasikan nomor dokumen");
-    }
-    return incrementLockedSequence(tx, documentType, periodKey, next);
 }
 
 /**
- * BR10: a manual number must never be issued again, so the sequence starts strictly above it.
- * The caller locks the row first (`lockPurchaseDocumentSequences`); the upsert keeps a direct call safe.
+ * BR10, BR14: true when another PO holds `sequenceValue` in `seriesKey` (a current or a retired number), or
+ * when `poNumber` is already a registry text (for this PO: one of its retired numbers). One query; call it
+ * after `lockPurchaseOrderNumberSequence`, so it sees every number that a writer of the series committed.
  */
-export async function raisePurchaseDocumentSequence(
+export async function isPurchaseOrderNumberHeld(
     tx: Prisma.TransactionClient,
-    documentType: PurchaseDocumentType,
-    periodKey: string,
-    floor: number,
-): Promise<void> {
-    await tx.$executeRaw(Prisma.sql`
-        INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
-        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, ${floor}, NOW() AT TIME ZONE 'UTC')
-        ON CONFLICT (document_type, period_key) DO UPDATE
-        SET next_value = GREATEST("purchase_document_sequences".next_value, EXCLUDED.next_value),
-            updated_at = NOW() AT TIME ZONE 'UTC'
+    held: { seriesKey: string; sequenceValue: number; poNumber: string; poId: string },
+): Promise<boolean> {
+    const [row] = await tx.$queryRaw<Array<{ held: boolean }>>(Prisma.sql`
+        SELECT EXISTS (
+            SELECT 1
+            FROM "purchase_order_numbers" registry
+            WHERE (registry.series_key = ${held.seriesKey} AND registry.series_value = ${held.sequenceValue} AND registry.po_id <> ${held.poId})
+               OR registry.po_number = ${held.poNumber}
+        ) AS held
     `);
+    return row?.held ?? false;
 }
 
-/** Takes the number of an already locked sequence row (BR8, D13). */
-export async function takePurchaseDocumentNumber(
-    tx: Prisma.TransactionClient,
-    documentType: PurchaseDocumentType,
-    periodKey: string,
-    nextValue: number,
-): Promise<string> {
-    const sequence = await incrementLockedSequence(tx, documentType, periodKey, nextValue);
-    return formatPurchaseDocumentNumber(documentType, periodKey, sequence);
-}
-
-/** BR8, BR10, D13: the fixed 409 of a PO number that another PO already holds or held. */
-export const numberTakenError = (): ConflictError =>
-    new ConflictError("Nomor PO sudah dipakai", "PURCHASE_ORDER_NUMBER_TAKEN", [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }]);
+/** BR14 (api.md → Error cases): the 409 of a manual sequence value, at the sequence field. */
+export const manualNumberTakenError = (): ConflictError =>
+    new ConflictError("Nomor PO sudah dipakai", PURCHASE_ORDER_ERROR_CODE.PURCHASE_ORDER_NUMBER_TAKEN, [{ path: ["po_number_change", "sequence"], message: "Nomor PO sudah dipakai" }]);
 
 type DriverCause = { originalCode: unknown; originalMessage: unknown };
 const asDriverCause = (value: unknown): DriverCause | null => {
