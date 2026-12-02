@@ -322,3 +322,5 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | review-DESIGN | r1 | codex:gpt-6-luna high | 493f501f4 | Orca dispatch ctx_7b5467165564 | REVISE, 2 medium | docs/reviews/2026-12-02-csv-compat-design-r1.md |
 | review-DESIGN | r2 | codex:gpt-6-luna high | d0cf3a9fc | Orca dispatch ctx_abfe5cc72502 | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-design-r2.md |
 | self-review ARC | – | claude:claude-opus-5-5 | 1c0b4c2bd → plan commit | feature-plan checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC17 and BR1–BR9 map to T4, T7–T10, T13–T14; no shared path between tracks; no §6.3 file touched; executors copied from the roster; Execution mode PENDING |
+| review-PLAN | r1 | codex:gpt-6-luna high | e018425d5 | Orca dispatch ctx_3f363dfb85a5 | REVISE, 2 medium 1 low (F1 rejected) | docs/reviews/2026-12-02-csv-compat-plan-r1.md |
+| review-PLAN | r2 | codex:gpt-6-luna high | 83a107752 | Orca dispatch ctx_ffc91c7c3542 | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-plan-r2.md |
