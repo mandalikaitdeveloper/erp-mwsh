@@ -27,6 +27,13 @@ vi.mock("@/features/purchase/po/use.po", () => ({
     },
     useDecisionIdempotencyKey: () => ({ keyFor: (payload: string) => hookState.keyFor(payload), reset: () => undefined }),
 }));
+vi.mock("@/features/purchase/po/use.po-command", () => ({
+    usePurchaseOrderCommand: () => ({
+        status: "idle", resending: false, isSaving: false, canResend: false, error: null, reloadError: null,
+        postReplayRejection: null, firstSendFailure: null, acknowledge: () => true, discard: () => true, checkData: vi.fn(), resend: vi.fn(),
+        submit: (command: unknown) => { hookState.mutate(command); return Promise.resolve({ sent: false }); },
+    }),
+}));
 vi.mock("@/features/auth/use.permissions", () => {
     const has = (key: PermissionKey) => held.keys.has(key);
     return { usePermissions: () => ({ has, hasAny: (keys: PermissionKey[]) => keys.some(has), hasAll: (keys: PermissionKey[]) => keys.every(has) }) };
@@ -122,7 +129,7 @@ describe("SubmitDialog flag and publish gating (AC22)", () => {
         renderDialog();
         fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
         expect(mutate).toHaveBeenCalledTimes(1);
-        expect(mutate.mock.calls[0]?.[0]).toEqual({ slug: "po-new", body: { expected_version: 1, idempotency_key: "key:po-new:1:persisted:3", expected_policy_revision: "persisted:3" } });
+        expect(mutate.mock.calls[0]?.[0]).toEqual({ kind: "submit", body: { expected_version: 1, expected_policy_revision: "persisted:3" } });
     });
 });
 

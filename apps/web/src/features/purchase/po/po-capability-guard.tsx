@@ -116,6 +116,12 @@ export function requireManualDraftCategory(
 }
 
 /** Fail closed during auth bootstrap and never mount protected lookup children before permission checks pass. */
+export function usePurchaseOrderCapability(category: PurchaseOrderCategoryDTO, capability: PurchaseCapability): PurchaseOrderCapabilityResolution {
+    const user = useAtomValue(currentUserAtom);
+    const isSuperAdmin = useAtomValue(isSuperAdminAtom);
+    return resolvePurchaseOrderCapability(category, capability, user ? { permissions: user.permissions ?? [], isSuperAdmin } : null);
+}
+
 export function PurchaseOrderCapabilityGuard({
     category,
     capability,
@@ -125,12 +131,7 @@ export function PurchaseOrderCapabilityGuard({
     capability: PurchaseCapability;
     children: ReactNode;
 }) {
-    const user = useAtomValue(currentUserAtom);
-    const isSuperAdmin = useAtomValue(isSuperAdminAtom);
-    const result = resolvePurchaseOrderCapability(category, capability, user ? {
-        permissions: user.permissions ?? [],
-        isSuperAdmin,
-    } : null);
+    const result = usePurchaseOrderCapability(category, capability);
 
     if (result.status === "pending") return <PurchaseOrderRoutePending />;
     if (result.status === "denied") {

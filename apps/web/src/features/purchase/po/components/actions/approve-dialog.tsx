@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useActionPurchaseOrder, useDecisionIdempotencyKey, usePurchaseOrderApprovalPreview } from "../../use.po";
+import { useActionPurchaseOrder, usePurchaseOrderApprovalPreview } from "../../use.po";
+import { usePurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getPreviousOutcomes } from "../../po-corrections";
 import { PoCorrectionOutcomes } from "../po-correction-outcomes";
 import { PoConflictNotice } from "../form/po-conflict-notice";
@@ -18,14 +24,21 @@ export function ApproveDialog({
     open,
     onOpenChange,
     po,
+    slot: suppliedSlot,
+    onRefreshResult,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     po: ResponsePurchaseOrderDTO;
+    slot?: PurchaseOrderCommandSlot;
+    onRefreshResult?: (fresh: boolean) => void;
 }) {
-    const { approve, refreshAfterConflict } = useActionPurchaseOrder();
+    const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+    const approve = usePurchaseOrderCommand({ slug: po.slug, kind: "approve", slot: suppliedSlot ?? localSlot, onRefreshResult });
+    const { refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [closeConfirm, setCloseConfirm] = useState(false);
     const notify = useSetAtom(notificationAtom);
     const preview = usePurchaseOrderApprovalPreview(po.slug, currentVersion, open);
     // Approve only what is on screen: a settled preview computed for the version being confirmed.
@@ -47,30 +60,39 @@ export function ApproveDialog({
         if (open) setErrorMessage(null);
     }, [open, po.slug, po.version]);
 
-    const decisionKey = useDecisionIdempotencyKey(open);
-
-    const submit = () => {
-        approve.mutate(
-            { slug: po.slug, body: { expected_version: currentVersion, idempotency_key: decisionKey.keyFor(`${po.slug}:${currentVersion}`) } },
-            {
-                onSuccess: (data) => {
-                    decisionKey.reset();
-                    onOpenChange(false);
-                    notify({
-                        title: "PO Disetujui",
-                        message: `Nomor PO ${data.po_number} berhasil diterbitkan.`,
-                    });
-                },
-                onError: (error) => {
-                    setErrorMessage(error.message);
-                    if (error.status === 409) markStale();
-                },
-            },
-        );
+    const uncertain = approve.status === "uncertain" || approve.resending;
+    const rejection = approve.postReplayRejection ?? approve.firstSendFailure;
+    useEffect(() => {
+        if (!rejection) return;
+        setErrorMessage(rejection.error.message);
+        if (apiErrorCode(rejection.error) === "STALE_PURCHASE_ORDER_VERSION") markStale();
+        approve.acknowledge(rejection.key);
+    });
+    const finish = (data: ResponsePurchaseOrderDTO) => {
+        onOpenChange(false);
+        notify({ title: "PO Disetujui", message: `Nomor PO ${data.po_number} berhasil diterbitkan.` });
     };
+    const submit = async () => {
+        setErrorMessage(null);
+        try { const result = await approve.submit({ kind: "approve", body: { expected_version: currentVersion } }); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
+    };
+    const resend = async () => {
+        try { const result = await approve.resend(); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
+    };
+    const requestClose = (next: boolean) => {
+        if (next) return onOpenChange(true);
+        if (approve.isSaving) return;
+        if (uncertain) return setCloseConfirm(true);
+        approve.discard();
+        onOpenChange(false);
+    };
+    const description = approve.reloadError instanceof Error ? approve.reloadError.message
+        : approve.error instanceof ApiOutcomeUnknownError && approve.error.reason === "identity" ? "Sesi berubah. Muat ulang halaman."
+        : approve.error instanceof ApiClientError && [401, 403, 404].includes(approve.error.status) ? approve.error.message
+        : "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <><Dialog open={open} onOpenChange={requestClose}>
             <DialogContent className="max-w-md">
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-success/10 p-2.5">
@@ -85,6 +107,7 @@ export function ApproveDialog({
                         </DialogDescription>
                     </div>
                 </DialogHeader>
+                {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={description} actionLabel="Periksa Data" onAction={() => void approve.checkData()} disabled={approve.isSaving} />}
                 {(isStale || serverVersionAhead) && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
                 
                 <div className="rounded-md border border-border p-3 text-sm">
@@ -145,16 +168,17 @@ export function ApproveDialog({
                 </div>
                 <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />
 
-                {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
+                {errorMessage && <Alert variant="destructive"><AlertDescription>{errorMessage}</AlertDescription></Alert>}
                 <div className="flex items-center justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-                        Batal
+                    <Button variant="outline" size="sm" disabled={approve.isSaving} onClick={() => requestClose(false)}>
+                        {uncertain ? "Tutup" : "Batal"}
                     </Button>
-                    <Button size="sm" variant="default" disabled={approve.isPending || isReloading || !canApprove} onClick={submit}>
-                        {approve.isPending ? "Memproses..." : "Setujui"}
-                    </Button>
+                    {uncertain ? approve.canResend && <Button size="sm" disabled={approve.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> :
+                        <Button size="sm" variant="default" disabled={approve.isSaving || isReloading || isStale || !canApprove} onClick={() => void submit()}>
+                            {approve.isSaving ? "Memproses..." : "Setujui"}
+                        </Button>}
                 </div>
             </DialogContent>
-        </Dialog>
+        </Dialog><ConfirmDialog open={closeConfirm} onOpenChange={setCloseConfirm} title="Tutup tanpa memastikan status?" description="Status penyimpanan belum pasti." confirmLabel="Tutup" onConfirm={() => { if (approve.discard()) onOpenChange(false); }} /></>
     );
 }

@@ -6,7 +6,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { useActionPurchaseOrder, useDecisionIdempotencyKey, usePurchaseApprovalPolicy } from "../../use.po";
+import { useActionPurchaseOrder, usePurchaseApprovalPolicy } from "../../use.po";
+import { usePurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { useSetAtom } from "jotai";
+import { notificationAtom } from "@/shared/store";
 import { isApprovalPolicyConflict } from "../../po-approval-policy";
 import { poPermission } from "../../po-permissions";
 import { buildSubmitChecklist, incompleteKeyMessage, parseIncompleteKeys } from "../../po-incomplete";
@@ -18,14 +25,19 @@ import { useConflictReload } from "./use-conflict-reload";
  * `completeness_missing` of the PO detail and is UX only: the server gate decides at submit (BR5), and a 422
  * `PO_INCOMPLETE` replaces the checklist with the keys it returned.
  */
-export function SubmitDialog({ open, onOpenChange, po }: {
+export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRefreshResult }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     po: ResponsePurchaseOrderDTO;
+    slot?: PurchaseOrderCommandSlot;
+    onRefreshResult?: (fresh: boolean) => void;
 }) {
-    const { submit: submitPurchaseOrder, refreshAfterConflict } = useActionPurchaseOrder();
+    const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+    const submitPurchaseOrder = usePurchaseOrderCommand({ slug: po.slug, kind: "submit", slot: suppliedSlot ?? localSlot, onRefreshResult });
+    const { refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
-    const decisionKey = useDecisionIdempotencyKey(open);
+    const notify = useSetAtom(notificationAtom);
+    const [closeConfirm, setCloseConfirm] = useState(false);
     const { has } = usePermissions();
     const canPublish = has(poPermission(po.category, "publish"));
     // Submit or publish depends on the saved policy. The buyer confirms one policy revision: the one on screen when the dialog
@@ -57,7 +69,9 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     }, [open, confirmed, current, policyQuery.isFetching, policyQuery.isError, rejectedRevision]);
 
     const policyReady = confirmed !== null;
-    const publishing = confirmed !== null && !confirmed.enabled;
+    const heldPayload = submitPurchaseOrder.attempt?.payload;
+    const heldPolicy = heldPayload?.kind === "submit" && "policyEnabled" in heldPayload && typeof heldPayload.policyEnabled === "boolean" ? heldPayload.policyEnabled : undefined;
+    const publishing = heldPolicy !== undefined ? !heldPolicy : confirmed !== null && !confirmed.enabled;
     const missing = serverMissing ?? po.completeness_missing ?? [];
     const checklist = buildSubmitChecklist(missing);
     const complete = missing.length === 0;
@@ -72,42 +86,52 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     const policyErrored = policyQuery.isError && current !== undefined;
     const policyReloadFailed = (waitingForNewRevision && !policyQuery.isFetching) || policyErrored;
 
-    const submit = () => {
+    const uncertain = submitPurchaseOrder.status === "uncertain" || submitPurchaseOrder.resending;
+    const rejection = submitPurchaseOrder.postReplayRejection ?? submitPurchaseOrder.firstSendFailure;
+    useEffect(() => {
+        if (!rejection) return;
+        const error = rejection.error;
+        const keys = parseIncompleteKeys(error);
+        if (keys !== null) {
+            void refreshAfterConflict(po.slug).catch(() => undefined);
+            setServerMissing(keys);
+            setErrorMessage(keys.length > 0 ? null : error.message);
+        } else if (isApprovalPolicyConflict(error)) {
+            const payload = rejection.attempt.payload;
+            if (payload.kind === "submit") setRejectedRevision(payload.body.expected_policy_revision ?? null);
+            setConfirmed(null);
+            setModeChanged(true);
+            void policyQuery.refetch();
+        } else if (apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") markStale();
+        else setErrorMessage(error.message);
+        submitPurchaseOrder.acknowledge(rejection.key);
+    });
+    const finish = () => { onOpenChange(false); notify({ title: "Purchase Order", message: "PO berhasil disimpan." }); };
+    const submit = async () => {
         if (confirmed === null) return;
-        submitPurchaseOrder.mutate(
-            {
-                slug: po.slug,
-                body: {
-                    expected_version: currentVersion,
-                    idempotency_key: decisionKey.keyFor(`${po.slug}:${currentVersion}:${confirmed.revision}`),
-                    expected_policy_revision: confirmed.revision,
-                },
-            },
-            {
-                onSuccess: () => {
-                    decisionKey.reset();
-                    onOpenChange(false);
-                },
-                onError: (error) => {
-                    const keys = parseIncompleteKeys(error);
-                    if (keys !== null) {
-                        // Refetch the detail so the editor opens with the server's `completeness_missing`, not a stale list (s1-F3).
-                        void refreshAfterConflict(po.slug).catch(() => undefined);
-                        setServerMissing(keys);
-                        setErrorMessage(keys.length > 0 ? null : error.message);
-                    } else if (isApprovalPolicyConflict(error)) {
-                        setRejectedRevision(confirmed.revision);
-                        setConfirmed(null);
-                        setModeChanged(true);
-                    } else if (error.status === 409) markStale();
-                    else setErrorMessage(error.message);
-                },
-            },
-        );
+        setErrorMessage(null);
+        const command = { kind: "submit" as const, body: { expected_version: currentVersion, expected_policy_revision: confirmed.revision } };
+        // The slot keeps the displayed mode without changing the wire-body key fingerprint.
+        Object.defineProperty(command, "policyEnabled", { value: confirmed.enabled, enumerable: false });
+        try { const result = await submitPurchaseOrder.submit(command); if (result.sent) finish(); } catch { /* The slot holds the outcome. */ }
     };
+    const resend = async () => {
+        try { const result = await submitPurchaseOrder.resend(); if (result.sent) finish(); } catch { /* The slot holds the outcome. */ }
+    };
+    const requestClose = (next: boolean) => {
+        if (next) return onOpenChange(true);
+        if (submitPurchaseOrder.isSaving) return;
+        if (uncertain) return setCloseConfirm(true);
+        submitPurchaseOrder.discard();
+        onOpenChange(false);
+    };
+    const description = submitPurchaseOrder.reloadError instanceof Error ? submitPurchaseOrder.reloadError.message
+        : submitPurchaseOrder.error instanceof ApiOutcomeUnknownError && submitPurchaseOrder.error.reason === "identity" ? "Sesi berubah. Muat ulang halaman."
+        : submitPurchaseOrder.error instanceof ApiClientError && [401, 403, 404].includes(submitPurchaseOrder.error.status) ? submitPurchaseOrder.error.message
+        : "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <><Dialog open={open} onOpenChange={requestClose}>
             <DialogContent className="max-w-md">
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5">
@@ -124,6 +148,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         </DialogDescription>
                     </div>
                 </DialogHeader>
+                {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={description} actionLabel="Periksa Data" onAction={() => void submitPurchaseOrder.checkData()} disabled={submitPurchaseOrder.isSaving} />}
                 {modeChanged && confirmed !== null && (
                     <Alert role="status" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
@@ -159,7 +184,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         <AlertDescription className="text-xs">Anda tidak punya akses menerbitkan PO</AlertDescription>
                     </Alert>
                 )}
-                {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
+                {errorMessage && <Alert variant="destructive"><AlertDescription>{errorMessage}</AlertDescription></Alert>}
                 {policyReloadFailed && (
                     <Alert variant="destructive" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
@@ -173,19 +198,20 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     </Alert>
                 )}
                 <div className="flex items-center justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-                        Batal
+                    <Button variant="outline" size="sm" disabled={submitPurchaseOrder.isSaving} onClick={() => requestClose(false)}>
+                        {uncertain ? "Tutup" : "Batal"}
                     </Button>
-                    {(policyLoadFailed || policyReloadFailed) && (
+                    {uncertain && submitPurchaseOrder.canResend && <Button size="sm" disabled={submitPurchaseOrder.isSaving} onClick={() => void resend()}>Kirim Ulang</Button>}
+                    {!uncertain && (policyLoadFailed || policyReloadFailed) && (
                         <Button size="sm" disabled={policyQuery.isFetching} onClick={() => void policyQuery.refetch()}>{policyQuery.isFetching ? "Memuat ulang..." : "Coba lagi"}</Button>
                     )}
-                    {!blockedByPublishKey && !policyLoadFailed && !policyReloadFailed && (
-                        <Button size="sm" disabled={!policyReady || submitPurchaseOrder.isPending || isReloading || !complete} onClick={submit}>
-                            {!policyReady ? "Memuat pengaturan..." : submitPurchaseOrder.isPending ? "Memproses..." : actionLabel}
+                    {!uncertain && !blockedByPublishKey && !policyLoadFailed && !policyReloadFailed && (
+                        <Button size="sm" disabled={!policyReady || submitPurchaseOrder.isSaving || isReloading || isStale || !complete} onClick={() => void submit()}>
+                            {!policyReady ? "Memuat pengaturan..." : submitPurchaseOrder.isSaving ? "Memproses..." : actionLabel}
                         </Button>
                     )}
                 </div>
             </DialogContent>
-        </Dialog>
+        </Dialog><ConfirmDialog open={closeConfirm} onOpenChange={setCloseConfirm} title="Tutup tanpa memastikan status?" description="Status penyimpanan belum pasti." confirmLabel="Tutup" onConfirm={() => { if (submitPurchaseOrder.discard()) onOpenChange(false); }} /></>
     );
 }

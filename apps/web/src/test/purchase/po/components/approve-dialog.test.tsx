@@ -3,12 +3,14 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { ApiOutcomeUnknownError, ApiClientError } from "@/lib/api";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const approveMock = vi.fn();
 const previewMock = vi.fn();
 const detailMock = vi.fn();
 const getRatesMock = vi.fn();
+const notifyMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     approvePurchaseOrder: (...args: unknown[]) => approveMock(...args),
@@ -20,7 +22,7 @@ vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
 }));
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
-    return { ...actual, useSetAtom: () => vi.fn() };
+    return { ...actual, useSetAtom: () => notifyMock };
 });
 
 import { ApproveDialog } from "@/features/purchase/po/components/actions/approve-dialog";
@@ -43,7 +45,54 @@ describe("ApproveDialog", () => {
         approveMock.mockReset();
         previewMock.mockReset();
         getRatesMock.mockReset();
+        notifyMock.mockReset();
         getRatesMock.mockResolvedValue(masterRates);
+    });
+
+    test("a lost approval answer keeps the dialog open and resends its key", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockResolvedValueOnce({ ...pending, status: "ORDERED", po_number: "POL20261201001" });
+        const close = vi.fn();
+        render(<ApproveDialog open onOpenChange={close} po={pending} />, { wrapper });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(2));
+        expect(approveMock.mock.calls[0]?.[1]).toEqual(approveMock.mock.calls[1]?.[1]);
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    });
+    test("a confirmed approval reports success even when the detail refresh fails", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockResolvedValueOnce({ ...pending, status: "ORDERED", po_number: "POL20261201001" });
+        const close = vi.fn();
+        const refresh = vi.fn();
+        render(<ApproveDialog open onOpenChange={close} po={pending} onRefreshResult={refresh} />, { wrapper });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+        expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ title: "PO Disetujui" }));
+        await waitFor(() => expect(refresh).toHaveBeenCalledWith(false));
+    });
+
+    test("number exhaustion displays its message without a stale-version reload", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockRejectedValueOnce(new ApiClientError(409, "Urutan habis", { code: "PURCHASE_ORDER_NUMBER_EXHAUSTED" }));
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        expect(await screen.findByText("Urutan habis")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
+    });
+    test("a stale version cannot be approved again until it is reloaded", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        const button = await screen.findByRole("button", { name: "Setujui" });
+        await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(button);
+        expect(await screen.findByRole("button", { name: "Muat Ulang Data" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(true);
     });
 
     test("shows the negotiated rate to lock next to the master rate and sends no snapshot id", async () => {
@@ -58,7 +107,7 @@ describe("ApproveDialog", () => {
         expect(screen.getByText("Selisih vs master:").nextElementSibling?.textContent?.replace(/\u00a0/g, " ")).toBe("-Rp7.350");
         await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
         fireEvent.click(submit);
-        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2, idempotency_key: expect.stringMatching(UUID) }));
+        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2, idempotency_key: expect.stringMatching(UUID) }, expect.any(Function)));
     });
 
     test("a failed master query (503) is only a notice; approve stays available (Codex r1 B-F4)", async () => {
@@ -116,17 +165,18 @@ describe("ApproveDialog", () => {
             render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
             await approveClick();
             await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(1));
-            await approveClick();
+            fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
             await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(2));
             expect(keyOf(1)).toBe(keyOf(0));
         });
 
         test("a version change sends a new key", async () => {
             previewMock.mockResolvedValue(preview);
-            approveMock.mockRejectedValue(new Error("network"));
+            approveMock.mockRejectedValue(new ApiClientError(422, "Ditolak", { code: "VALIDATION_ERROR" }));
             const view = render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
             await approveClick();
             await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(1));
+            await screen.findByText("Ditolak");
             previewMock.mockResolvedValue({ ...preview, version: 3 });
             view.rerender(<ApproveDialog open onOpenChange={() => {}} po={{ ...pending, version: 3 }} />);
             await approveClick();
@@ -147,10 +197,12 @@ describe("ApproveDialog", () => {
 
         test("closing and reopening the dialog sends a new key", async () => {
             previewMock.mockResolvedValue(preview);
-            approveMock.mockRejectedValue(new Error("network"));
+            approveMock.mockRejectedValue(new ApiClientError(422, "Ditolak", { code: "VALIDATION_ERROR" }));
             const view = render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
             await approveClick();
             await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(1));
+            await screen.findByText("Ditolak");
+            fireEvent.click(screen.getByRole("button", { name: "Batal" }));
             view.rerender(<ApproveDialog open={false} onOpenChange={() => {}} po={pending} />);
             view.rerender(<ApproveDialog open onOpenChange={() => {}} po={pending} />);
             await approveClick();
@@ -173,7 +225,7 @@ describe("ApproveDialog", () => {
         await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
         expect(screen.queryByText(/Pratinjau dibuat untuk versi PO lain/)).toBeNull();
         fireEvent.click(submit);
-        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 5, idempotency_key: expect.stringMatching(UUID) }));
+        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 5, idempotency_key: expect.stringMatching(UUID) }, expect.any(Function)));
     });
 });
 
