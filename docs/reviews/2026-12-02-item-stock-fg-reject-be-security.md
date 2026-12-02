@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (warehouse/item-stock/reject with its tests, item-stock.route.ts, lib/item-stock-ledger.ts; diff fab9ca600..HEAD; packages/shared unchanged)
 Findings: F1 medium (an identical create or reverse that commits during its pre-check answers a pre-check error, S11, D12); F2 low (the same at the 30-file attachment cap, S11); F3 low (search text `%` and `_` match every row, D05); F4 low (SKU and Warehouse slug reach the create log line unstripped, S26, L139); I1 to I4 info. No high finding.
 Remediation: F1 to F4 fixed in commit 640bbe5e8 with a failing test first (reject.replay-race.test.ts, reject.search-escape.test.ts, reject.log-text.test.ts). F1: the create and reverse pre-checks start with the replay lookup inside their read snapshot. F2: the upload repeats the replay lookup before the cap pre-check. F3: rejectListWhere escapes the search text with escapeLike. F4: the create log strips control characters from the SKU and the Warehouse slug. I1 to I4: no action, reasons below.
-Re-review: see "Commands and exit codes" below; the scan ran on the commit of the fix and of this file.
+Re-review: `bun run check:security -- --base fab9ca600 --head HEAD` on commit 544e7fdf1 printed `security-quality: PASS (32 changed files, 1 security scope(s))`. Before the evidence file existed the same command printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. The test runs are in "Commands and exit codes".
 Status: PASS
 
 Reviewer: BE position (team mode), session of 2026-12-02. Review of the BE track diff, base db529f707 (fork fab9ca600). Probes and tests ran in the test slot flamboyan_s7b_be_test, Redis 6380 index 8.
@@ -125,6 +125,6 @@ Run from the worktree root. Test slot `flamboyan_s7b_be_test`, Redis 6380 index 
 3. `bun run --cwd apps/api test:serial src/test/warehouse/item-stock/reject/` after the fix: exit 0 (130 pass, 0 fail, 20 files).
 4. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`: exit 0 (`tsc --noEmit`, no error).
 5. `git diff --stat fab9ca600..HEAD -- apps/api/src/modules/application/inventory apps/api/src/lib/stock-ledger.ts`: empty (BR30 holds).
-6. `bun run check:security -- --base fab9ca600 --head HEAD`: see the result line below.
+6. `bun run check:security -- --base fab9ca600 --head HEAD`: exit 0, `security-quality: PASS (32 changed files, 1 security scope(s))`, on commit 544e7fdf1. Before the evidence file: exit 1 (`0 finding(s), 1 evidence error(s)`).
 
-Commits: `640bbe5e8` (fix, with the three test files), then the commit of this file (`docs(reviews): item stock fg reject be security (S7b T14)`).
+Commits: `640bbe5e8` (fix, with the three test files), then `544e7fdf1` (`docs(reviews): item stock fg reject be security (S7b T14)`, this file).
