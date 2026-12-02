@@ -25,7 +25,7 @@ and no new permission key.
 
 | Field | Type | Rule |
 |---|---|---|
-| `po_number` | removed | The request schema is strict (`packages/shared/src/purchase/po/amend/amend.schema.ts:65`), so a request with this key gets 400 (AC29, AB7). The server alone builds a number (S10) |
+| `po_number` | removed | The request schema is strict (`packages/shared/src/purchase/po/amend/amend.schema.ts:68`), so a request with this key gets 400 (AC29, AB7). The server alone builds a number (S10) |
 | `idempotency_key` | UUID, required | BR17. Scope: the PO, the action `amend`, and the actor. The hash covers every other field of the body |
 | `po_number_change` | optional; one of two strict objects, told apart by `mode` | Counts as a change for "Minimal satu perubahan wajib diisi" |
 | `po_number_change` = `{ mode: "AUTOMATIC" }` | no other field | BR12. Valid only without a PO date change (AC41). 422 when the stored number is a conforming number (AC26) |
@@ -71,8 +71,8 @@ activity log (BR17; the pattern of `approval.controller.ts:16-29`).
 | `number_series` | `{ prefix, format } \| null` | The number prefix of this PO and its format name (`GENERAL` or `FRAGRANCE`). Null when the PO category is `FRAGRANCE` and the deployment has no fragrance prefix (BR8). The web app builds the previews of `ui.md` from it. UX only; the server builds the saved number |
 
 The field stays optional (`nullable` and `optional`) for good. The same response schema parses
-the list rows (`purchase/internal/purchase-order.mapper.shared.ts:424-427`) and the stored replay
-snapshots of approve and submit (`po/approval/decision-request.shared.ts:54-62`). The list rows
+the list rows (`purchase/internal/purchase-order.mapper.shared.ts:428-431`) and the stored replay
+snapshots of approve and submit (`purchase/internal/purchase-request-replay.shared.ts:79-88`). The list rows
 never carry the field. Snapshots stored before the release do not carry it and must still parse
 (H06, DESIGN r2 F1, AC69). Snapshots stored after the release carry it, because they are built
 from the detail (`finishDecision`, `approval.service.ts:113-117`). The detail always fills it. The

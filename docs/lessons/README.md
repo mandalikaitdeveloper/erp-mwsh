@@ -374,3 +374,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L363 | 2026-12-02 | backend | Read a zDate request value as its UTC day; check that day with zDate before any write. | zDate, db.Date, UTC, timestamp, sameDay, date-compare, amend, po_date | active |
 | L364 | 2026-12-02 | backend | Spawn every env.ts child test with --no-env-file; give it safe values for unrelated required variables. | env, no-env-file, Bun.spawn, child, env.test, default, envalid | active |
 | L365 | 2026-12-02 | tooling | Before the full API suite, check that a Redis answers on 6379; the AC5 isolation test connects there. | redis, 6379, isolation, AC5, full-suite, docker, test-parallel, parallel-redis-isolation | active |
+| L366 | 2026-12-02 | process | Match a code list against every code the audit names, its notes included, not only its main list. | N8, resend, code-list, audit, match, orchestrator, ADR-0015, uncertain | active |
