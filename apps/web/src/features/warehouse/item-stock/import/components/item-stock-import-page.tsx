@@ -1,25 +1,61 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
+import { ArrowLeft } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
+import { validateItemStockSearch } from "../../stock/stock-state";
 import { useItemStockLocations } from "../../stock/use.stock";
+import { IMPORT_RATE_LIMIT_MESSAGE, importUploadErrorMessage } from "../import-view";
 import { useActionItemStockImport } from "../use.import";
 import { ImportLoadFailedAlert } from "./import-load-failed-alert";
 import { ImportSteps } from "./import-steps";
 import { ImportUploadSection } from "./import-upload-section";
 
-export function ItemStockImportPage({ type, setImportId }: {
-  type: "fg" | "rm";
+type ItemStockType = "fg" | "rm";
+
+interface Props {
+  type: ItemStockType;
+  /** Writes the import id of the new preview to the URL (T18), so a reload reads the preview again. */
   setImportId?: (id: string | undefined) => void;
-}) {
+}
+
+// The list route types its search by the validated output, so the typed link names the defaults of an empty URL.
+const LIST_SEARCH = validateItemStockSearch({});
+
+/** The link back to the Daftar tab of the type. It is a page action, so it sits in the header at the right (DS-B02). */
+function BackLink({ type }: { type: ItemStockType }) {
+  return (
+    <Button asChild variant="outline" size="sm" className="self-start sm:self-auto">
+      {type === "fg" ? (
+        <Link to="/warehouse/item-stock/fg" search={LIST_SEARCH}>
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Kembali ke Daftar
+        </Link>
+      ) : (
+        <Link to="/warehouse/item-stock/rm" search={LIST_SEARCH}>
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Kembali ke Daftar
+        </Link>
+      )}
+    </Button>
+  );
+}
+
+/** The import wizard of one item type (ui.md → Import page, DS-F05). This part holds the header and step 1. */
+export function ItemStockImportPage({ type, setImportId }: Props) {
   const title = `Import Saldo Awal ${type.toUpperCase()}`;
   usePageTitle(title);
+
   const locations = useItemStockLocations(type);
   const { preview, template } = useActionItemStockImport(type);
   const setError = useSetAtom(errorAtom);
+  // The Alert of a refused upload. Row errors never go here: they show in the preview table.
   const [message, setMessage] = useState<string | null>(null);
+
   const upload = async (file: File, location: string) => {
     setMessage(null);
     try {
@@ -27,20 +63,36 @@ export function ItemStockImportPage({ type, setImportId }: {
       setImportId?.(result.import_id);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 429) {
-        setError({ message: "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." });
-      } else if (error instanceof ApiClientError) {
-        setMessage(apiErrorCode(error) === "IMPORT_FILE_INVALID"
-          ? 'File CSV tidak valid. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5". Atau simpan file dengan pemisah titik koma.'
-          : error.message);
-      } else setMessage("File gagal diunggah. Coba lagi.");
+        setError({ message: IMPORT_RATE_LIMIT_MESSAGE });
+      } else {
+        setMessage(importUploadErrorMessage(error));
+      }
     }
   };
-  return <section className="flex w-full flex-col gap-5">
-    <h1 className="text-2xl font-bold">{title}</h1>
-    <ImportSteps />
-    {locations.isError && <ImportLoadFailedAlert message="Daftar gudang gagal dimuat." onRetry={() => void locations.refetch()} />}
-    {message && <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>}
-    <ImportUploadSection locations={locations.data?.locations ?? []} pending={preview.isPending} locationsLoading={locations.isLoading}
-      onTemplate={() => template.mutate()} onFile={(file, location) => void upload(file, location)} />
-  </section>;
+
+  return (
+    <section className="flex w-full flex-col gap-5">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+        <BackLink type={type} />
+      </header>
+      <ImportSteps />
+      {locations.isError && (
+        <ImportLoadFailedAlert title="Daftar gudang tidak dapat dimuat" onRetry={() => void locations.refetch()} />
+      )}
+      {message && (
+        <Alert variant="destructive">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      )}
+      <ImportUploadSection
+        locations={locations.data?.locations ?? []}
+        pending={preview.isPending}
+        locationsLoading={locations.isLoading}
+        templatePending={template.isPending}
+        onTemplate={() => template.mutate()}
+        onFile={(file, location) => void upload(file, location)}
+      />
+    </section>
+  );
 }

@@ -1,7 +1,10 @@
 import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { RequestPreviewItemStockImportSchema, type RequestPreviewItemStockImportDTO } from "@erp/shared/warehouse/item-stock/import/import.schema";
+import {
+  RequestPreviewItemStockImportSchema,
+  type RequestPreviewItemStockImportDTO,
+} from "@erp/shared/warehouse/item-stock/import/import.schema";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
@@ -10,40 +13,75 @@ interface Props {
   locations: { slug: string; name: string }[];
   pending: boolean;
   locationsLoading?: boolean;
+  templatePending?: boolean;
   onFile: (file: File, location: string) => void;
   onTemplate: () => void;
 }
 
-export function ImportUploadSection({ locations, pending, locationsLoading, onFile, onTemplate }: Props) {
+/** Step 1 of the import page: pick the Warehouse, download the template, upload a CSV file (AC64, AC73). */
+export function ImportUploadSection({
+  locations,
+  pending,
+  locationsLoading,
+  templatePending,
+  onFile,
+  onTemplate,
+}: Props) {
   const input = useRef<HTMLInputElement>(null);
   const form = useForm<RequestPreviewItemStockImportDTO>({
     resolver: zodResolver(RequestPreviewItemStockImportSchema),
     defaultValues: { location_slug: "" },
   });
-  return <Form methods={form} className="grid gap-3">
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="w-56">
-        <SelectForm name="location_slug" label="Gudang" required placeholder="Pilih Gudang"
-          options={locations.map(({ slug, name }) => ({ value: slug, label: name }))}
-          error={form.formState.errors.location_slug} isLoading={locationsLoading} disabled={pending} />
+  // No live STANDARD Warehouse: the select says so and the file picker stays closed (ui.md → States).
+  const noLocation = !locationsLoading && locations.length === 0;
+
+  // The file picker opens only after the Warehouse field passes its check.
+  const openFilePicker = async () => {
+    if (await form.trigger("location_slug")) input.current?.click();
+  };
+
+  return (
+    <Form methods={form} className="grid gap-3">
+      <div className="flex flex-wrap items-end gap-3">
+        {/* A fixed width: the select sits in a flex row with two buttons (L388). */}
+        <div className="w-56">
+          <SelectForm
+            name="location_slug"
+            label="Gudang"
+            required
+            placeholder={noLocation ? "Belum ada gudang untuk stok" : "Pilih Gudang"}
+            options={locations.map(({ slug, name }) => ({ value: slug, label: name }))}
+            error={form.formState.errors.location_slug}
+            isLoading={locationsLoading}
+            disabled={pending || noLocation}
+          />
+        </div>
+        <Button type="button" variant="outline" onClick={onTemplate} disabled={pending || templatePending}>
+          {templatePending ? "Mengunduh..." : "Unduh Template"}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => void openFilePicker()} disabled={pending || noLocation}>
+          Pilih File
+        </Button>
+        <input
+          ref={input}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          aria-label="File CSV"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            // Clear the value, so that the same file can be picked again after an upload.
+            event.target.value = "";
+            if (file) onFile(file, form.getValues("location_slug"));
+          }}
+        />
       </div>
-      <Button type="button" variant="outline" onClick={onTemplate} disabled={pending}>Unduh Template</Button>
-      <Button type="button" variant="outline" disabled={pending}
-        onClick={() => void form.trigger("location_slug").then((valid) => { if (valid) input.current?.click(); })}>
-        Pilih File
-      </Button>
-      <input ref={input} type="file" accept=".csv,text/csv" className="hidden" aria-label="File CSV"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) onFile(file, form.getValues("location_slug"));
-        }} />
-    </div>
-    <div className="text-sm text-muted-foreground">
-      <p>Kolom QTY: jumlah tanpa pemisah ribuan. Desimal boleh pakai titik atau koma.</p>
-      <p>RM maksimal 2 angka di belakang pemisah. FG bilangan bulat. Contoh: 12, 2,5, 2.5</p>
-      <p>Pemisah kolom: koma atau titik koma. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5".</p>
-    </div>
-    {pending && <p>Memproses file...</p>}
-  </Form>;
+      <div className="text-sm text-muted-foreground">
+        <p>Kolom QTY: jumlah tanpa pemisah ribuan. Desimal boleh pakai titik atau koma.</p>
+        <p>RM maksimal 2 angka di belakang pemisah. FG bilangan bulat. Contoh: 12, 2,5, 2.5</p>
+        <p>Pemisah kolom: koma atau titik koma. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5".</p>
+      </div>
+      {pending && <p className="text-sm text-muted-foreground">Memproses file...</p>}
+    </Form>
+  );
 }
