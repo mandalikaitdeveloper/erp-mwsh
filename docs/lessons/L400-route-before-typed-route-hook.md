@@ -1,4 +1,4 @@
-# L395 — Create the route before its typed hook
+# L400 — Create the route before its typed hook
 
 Date: 2026-12-02 · Area: process · Source: execution · Status: active
 Keywords: plan, order, route, useSearch, routeTree, typed, hook, TS2322

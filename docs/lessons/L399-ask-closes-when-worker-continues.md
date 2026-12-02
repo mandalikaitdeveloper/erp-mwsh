@@ -1,4 +1,4 @@
-# L394 — An Orca ask closes if the worker keeps working
+# L399 — An Orca ask closes if the worker keeps working
 
 Date: 2026-12-02 · Area: process · Source: execution · Status: active
 Keywords: ask, orca, dispatch_inactive, worker, worker_done, spec, reply
