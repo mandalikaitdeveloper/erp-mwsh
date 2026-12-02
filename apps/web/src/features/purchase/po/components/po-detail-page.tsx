@@ -38,7 +38,7 @@ export function PurchaseOrderDetailPage() {
     const currentIdentity = useRef(identity);
     currentIdentity.current = identity;
     const previousSlug = useRef(slug);
-    const retrying = useRef(false);
+    const retrying = useRef(new Set<string>());
     const savedRefreshFailed = savedRefreshIdentity === identity;
     const current = attempt !== null && attempt.identity === purchaseOrderCommandIdentity(scope, slug) && attempt.target.slug === slug ? attempt : null;
     useEffect(() => { setAccessChecked(null); }, [current?.key]);
@@ -64,13 +64,13 @@ export function PurchaseOrderDetailPage() {
             && resolvePurchaseOrderCapability(response.data.category, "read", auth).status === "denied") setAccessChecked(checkedKey);
     };
     const retrySaved = async () => {
-        if (retrying.current) return;
-        retrying.current = true;
+        if (retrying.current.has(identity)) return;
+        retrying.current.add(identity);
         try {
             if (await refetchQueryTargetsFresh(queryClient, [purchasePoKeys.detail(slug)])) {
                 setSavedRefreshIdentity((previous) => previous === identity ? null : previous);
             }
-        } finally { retrying.current = false; }
+        } finally { retrying.current.delete(identity); }
     };
 
     if (current && (isLoading || isError || !data || capability.status !== "allowed")) {

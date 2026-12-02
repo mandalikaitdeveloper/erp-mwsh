@@ -1,78 +1,241 @@
 /** @vitest-environment jsdom */
-import { describe, expect, test, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider, createStore } from "jotai";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { createStore, Provider } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import type { PurchaseOrderCommandSlot } from "@/features/purchase/po/use.po-command";
-import { purchaseOrderCommandIdentity } from "@/features/purchase/po/use.po-command";
-import { useTrackingAuthScope } from "@/features/purchase/tracking/tracking-scope";
-import { buildPurchaseOrder } from "../fixtures";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-
-const po = { ...buildPurchaseOrder({ status: "ORDERED" }), category: "LOCAL" as const };
-let result: { data: ResponsePurchaseOrderDTO | undefined; isLoading: boolean; isError: boolean; isFetching: boolean; error: unknown; refetch: ReturnType<typeof vi.fn> };
-vi.mock("@tanstack/react-router", () => ({ useParams: () => ({ slug: "po-new" }) }));
-vi.mock("@/features/purchase/po/use.po", () => ({ usePurchaseOrderDetail: () => result }));
-vi.mock("@/lib/query-refresh", () => ({ refetchQueryTargetsFresh: vi.fn().mockResolvedValue(true) }));
-vi.mock("@/features/purchase/po/components/po-detail", () => ({
-    PurchaseOrderDetail: ({ slot, editor, onRefreshResult }: { slot: PurchaseOrderCommandSlot; editor: string | null; onRefreshResult: (fresh: boolean) => void }) => {
-        const identity = purchaseOrderCommandIdentity(useTrackingAuthScope(), "po-new");
-        return <><button type="button" onClick={() => slot.claim({ key: "key", payload: { kind: "amend", body: { expected_version: 1, reason: "x", po_date: "2026-12-01" } }, identity, target: { slug: "po-new", kind: "amend" }, postReplayCodes: [] })}>Start attempt</button><button type="button" onClick={() => onRefreshResult(false)}>Refresh failed</button>{editor && <span>Editor {editor}</span>}</>;
-    },
-}));
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { PurchaseOrderDetailPage } from "@/features/purchase/po/components/po-detail-page";
-let client: QueryClient;
-const page = (store: ReturnType<typeof createStore>) => <Provider store={store}><QueryClientProvider client={client}><PurchaseOrderDetailPage /></QueryClientProvider></Provider>;
+import { buildPurchaseOrder } from "../fixtures";
 
-describe("PO detail attempt recovery", () => {
-    beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); result = { data: po, isLoading: false, isError: false, isFetching: false, error: null, refetch: vi.fn().mockResolvedValue({ isError: true }) }; });
-    test("a 403 refetch keeps the page mounted without displaying PO data", () => {
-        const store = createStore();
-        store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: ["purchase:po:local:read"], profile: { first_name: "A", last_name: null, photo: null } });
-        const view = render(page(store));
-        fireEvent.click(screen.getByText("Start attempt"));
-        result = { ...result, isError: true, error: new Error("403") };
-        view.rerender(page(store));
-        expect(screen.getByText("Status penyimpanan PO belum pasti.")).toBeDefined();
-        fireEvent.click(screen.getByRole("button", { name: "Periksa Akses" }));
-        expect(result.refetch).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText("Start attempt")).toBeNull();
+const detail = vi.fn();
+const amend = vi.fn();
+const approve = vi.fn();
+const submit = vi.fn();
+vi.mock("@/features/purchase/po/po.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/purchase/po/po.service")>()),
+    detail: (...args: unknown[]) => detail(...args),
+    amendPurchaseOrder: (...args: unknown[]) => amend(...args),
+    approvePurchaseOrder: (...args: unknown[]) => approve(...args),
+    submitPurchaseOrder: (...args: unknown[]) => submit(...args),
+    getPurchaseSettings: async () => ({ po_approval_enabled: false }),
+    getApprovalPolicy: async () => ({ po_approval_enabled: false, revision: "inherited:disabled" }),
+    getPurchaseOrderApprovalPreview: async () => ({ version: 1, currency: "IDR", exchange_rate: 1, total_amount: 50, total_amount_idr: 50, supplier_payable_amount: 50, supplier_payable_amount_idr: 50, third_party_amount: 0, third_party_amount_idr: 0, stale: false, fetched_at: null }),
+}));
+vi.mock("@/lib/api", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/api")>()),
+    apiFetch: vi.fn(async (path: string) => path === "/master/exchange-rates"
+        ? { id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: {}, fetched_at: "2026-11-25T00:00:00Z", stale: false }
+        : { items: [], total: 0, page: 1, take: 100, query: {} }),
+}));
+
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+globalThis.ResizeObserver = ResizeObserverMock;
+
+const po = { ...buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "rm-a", qty: 10, price: 5 }] }), category: "LOCAL" as const };
+
+beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); });
+afterEach(() => onlineManager.setOnline(true));
+
+function renderPage() {
+    const root = createRootRoute({ component: Outlet });
+    const application = createRoute({ getParentRoute: () => root, id: "(application)", component: Outlet });
+    const purchase = createRoute({ getParentRoute: () => application, path: "/purchase/po/$slug/", component: PurchaseOrderDetailPage });
+    const router = createRouter({ routeTree: root.addChildren([application.addChildren([purchase])]), history: createMemoryHistory({ initialEntries: [`/purchase/po/${po.slug}/`] }) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const store = createStore();
+    store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: ["purchase:po:local:read", "purchase:po:local:amend", "purchase:po:local:approve", "purchase:po:local:order", "purchase:po:local:publish"], profile: { first_name: "A", last_name: null, photo: null } });
+    const view = render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
+    return { ...view, client, store, router };
+}
+
+async function openAndAmend() {
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    fireEvent.change(await screen.findByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
+    fireEvent.change(screen.getByLabelText(/^Harga baru /), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+}
+
+test("checking data keeps the uncertain amend sheet open during a detail refresh", async () => {
+    amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    fireEvent.change(await screen.findByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
+    fireEvent.change(screen.getByLabelText(/^Harga baru /), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    let resolveDetail: ((value: typeof po) => void) | undefined;
+    detail.mockImplementationOnce(() => new Promise((resolve) => { resolveDetail = resolve; }));
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    resolveDetail?.(po);
+    await waitFor(() => expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined());
+});
+
+test("a confirmed first-send rejection is named correctly after access fails", async () => {
+    let rejectAmend: ((error: Error) => void) | undefined;
+    amend.mockImplementationOnce(() => new Promise((_, reject) => { rejectAmend = reject; }));
+    const { client } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    fireEvent.change(await screen.findByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
+    fireEvent.change(screen.getByLabelText(/^Harga baru /), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+    await waitFor(() => expect(amend).toHaveBeenCalledTimes(1));
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    expect(await screen.findByText("Status penyimpanan PO belum pasti.")).toBeDefined();
+    await act(async () => { rejectAmend?.(new ApiClientError(422, "Ditolak", { code: "VALIDATION_ERROR" })); });
+    expect(await screen.findByText("Penyimpanan PO ditolak. Buka form untuk melihat alasannya.")).toBeDefined();
+});
+
+test("an earlier allowed access check does not mark a later denial as checked", async () => {
+    amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    const { client } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    fireEvent.change(await screen.findByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
+    fireEvent.change(screen.getByLabelText(/^Harga baru /), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Periksa Akses" }));
+    expect(await screen.findByRole("button", { name: "Buka Form" })).toBeDefined();
+    detail.mockResolvedValueOnce({ ...po, category: "FRAGRANCE" });
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeDefined();
+    expect(screen.queryByText("Akses Anda berubah. Muat ulang halaman untuk melihat PO ini.")).toBeNull();
+});
+
+test("a late save of another PO cannot close the current PO editor", async () => {
+    let finishOld: ((value: typeof po) => void) | undefined;
+    amend.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));
+    const nextPo = { ...po, slug: "po-other" };
+    detail.mockImplementation(async (slug: string) => slug === "po-other" ? nextPo : po);
+    const { router } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    fireEvent.change(await screen.findByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
+    fireEvent.change(screen.getByLabelText(/^Harga baru /), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+    await waitFor(() => expect(amend).toHaveBeenCalledTimes(1));
+    act(() => { router.history.push("/purchase/po/po-other/"); });
+    await waitFor(() => expect(detail).toHaveBeenCalledWith("po-other"));
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    expect(await screen.findByLabelText("Catatan perubahan")).toBeDefined();
+    await act(async () => { finishOld?.(po); });
+    expect(screen.getByLabelText("Catatan perubahan")).toBeDefined();
+});
+
+test("a 403 refetch keeps an uncertain attempt without PO data and allows access retry", async () => {
+    amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    const { client } = renderPage();
+    await openAndAmend();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    expect(await screen.findByText("Status penyimpanan PO belum pasti.")).toBeDefined();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    const calls = detail.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Akses" }));
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(calls + 1));
+});
+
+test("a client capability denial keeps the attempt and reports changed access after retry", async () => {
+    amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    const { client } = renderPage();
+    await openAndAmend();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockResolvedValue({ ...po, category: "FRAGRANCE" });
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    expect(await screen.findByText("Status penyimpanan PO belum pasti.")).toBeDefined();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Akses" }));
+    expect(await screen.findByText("Akses Anda berubah. Muat ulang halaman untuk melihat PO ini.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Muat Ulang Halaman" })).toBeDefined();
+});
+
+test("an uncertain amend can reopen after the PO becomes received", async () => {
+    amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    const { client } = renderPage();
+    await openAndAmend();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    detail.mockResolvedValue({ ...po, status: "RECEIVED" });
+    fireEvent.click(await screen.findByRole("button", { name: "Periksa Akses" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    expect(screen.getByLabelText("Catatan perubahan").closest("fieldset")?.disabled).toBe(true);
+});
+
+test.each(["failed", "paused"] as const)("a saved amend reports a %s refresh without an error toast", async (mode) => {
+    amend.mockImplementationOnce(async () => {
+        if (mode === "paused") onlineManager.setOnline(false);
+        else detail.mockRejectedValueOnce(new Error("Detail unavailable"));
+        return { ...po, version: po.version + 1 };
     });
-    test("client capability denial preserves the attempt and offers a reload after access is checked", async () => {
-        const store = createStore();
-        store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: ["purchase:po:local:read"], profile: { first_name: "A", last_name: null, photo: null } });
-        const view = render(page(store));
-        fireEvent.click(screen.getByText("Start attempt"));
-        const denied = { ...po, category: "FRAGRANCE" as const };
-        result = { ...result, data: denied, refetch: vi.fn().mockResolvedValue({ data: denied, isError: false }) };
-        view.rerender(page(store));
-        expect(screen.getByText("Status penyimpanan PO belum pasti.")).toBeDefined();
-        expect(screen.queryByText("Start attempt")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Periksa Akses" }));
-        expect(await screen.findByText("Akses Anda berubah. Muat ulang halaman untuk melihat PO ini.")).toBeDefined();
-        expect(screen.getByRole("button", { name: "Muat Ulang Halaman" })).toBeDefined();
+    const { client, store } = renderPage();
+    const notify = vi.fn();
+    const errors = vi.fn();
+    const stopNotify = store.sub(notificationAtom, notify);
+    const stopErrors = store.sub(errorAtom, errors);
+    await openAndAmend();
+    await waitFor(() => expect(store.get(notificationAtom).message).toBe("PO disimpan."));
+    expect(await screen.findByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeDefined();
+    expect(screen.queryByLabelText("Catatan perubahan")).toBeNull();
+    expect(screen.getByRole("button", { name: "Muat Ulang" })).toBeDefined();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(errors).not.toHaveBeenCalled();
+    expect(store.get(errorAtom).message).toBe("");
+    if (mode === "failed") expect(detail).toHaveBeenCalledTimes(2);
+    else await client.cancelQueries({ queryKey: purchasePoKeys.detail(po.slug) });
+    onlineManager.setOnline(true);
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+    await waitFor(() => expect(screen.queryByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeNull());
+    stopNotify();
+    stopErrors();
+});
+
+test("a saved-refresh warning does not return after leaving and revisiting the PO", async () => {
+    amend.mockImplementationOnce(async () => {
+        detail.mockRejectedValueOnce(new Error("Detail unavailable"));
+        return po;
     });
-    test("the form can reopen after the detail changes to RECEIVED", () => {
-        const store = createStore();
-        store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: ["purchase:po:local:read", "purchase:po:local:amend"], profile: { first_name: "A", last_name: null, photo: null } });
-        const view = render(page(store));
-        fireEvent.click(screen.getByText("Start attempt"));
-        result = { ...result, data: { ...po, status: "RECEIVED" } };
-        view.rerender(page(store));
-        fireEvent.click(screen.getByRole("button", { name: "Buka Form" }));
-        expect(screen.getByText("Editor amend")).toBeDefined();
+    const { router } = renderPage();
+    await openAndAmend();
+    expect(await screen.findByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeDefined();
+    detail.mockImplementation(async (slug: string) => ({ ...po, slug }));
+    act(() => { router.history.push("/purchase/po/po-other/"); });
+    await waitFor(() => expect(detail).toHaveBeenCalledWith("po-other"));
+    act(() => { router.history.push(`/purchase/po/${po.slug}/`); });
+    await screen.findByRole("button", { name: "Ubah PO" });
+    expect(screen.queryByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeNull();
+});
+
+test.each(["approve", "submit"] as const)("the real page replays an uncertain %s with the same key", async (kind) => {
+    const initial = kind === "approve"
+        ? { ...po, status: "PENDING_APPROVAL" as const, viewer_can_decide: true }
+        : { ...po, status: "DRAFT" as const, completeness_missing: [] };
+    const published = { ...po, status: "ORDERED" as const, po_number: "POL20261201001" };
+    detail.mockResolvedValue(initial);
+    const command = kind === "approve" ? approve : submit;
+    command.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockImplementationOnce(async () => {
+        detail.mockResolvedValue(published);
+        return published;
     });
-    test("a saved PO with a failed refresh offers a retry", async () => {
-        const store = createStore();
-        store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: ["purchase:po:local:read"], profile: { first_name: "A", last_name: null, photo: null } });
-        result.refetch.mockResolvedValue({ data: po, isError: false });
-        const view = render(page(store));
-        fireEvent.click(screen.getByText("Refresh failed"));
-        result = { ...result, isError: true };
-        view.rerender(page(store));
-        expect(screen.getByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeDefined();
-        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
-        await waitFor(() => expect(screen.queryByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeNull());
-    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: kind === "approve" ? "Setujui PO" : "Terbitkan PO" }));
+    const confirm = await screen.findByRole("button", { name: kind === "approve" ? "Setujui" : "Terbitkan PO" });
+    await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
+    fireEvent.click(confirm);
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
+    expect(command.mock.calls[0]?.[1]).toEqual(command.mock.calls[1]?.[1]);
+    expect(await screen.findByRole("heading", { name: "POL20261201001" })).toBeDefined();
 });

@@ -183,6 +183,7 @@ describe("PurchaseOrderDetail", () => {
         navigateMock.mockReset();
         printMock.mockReset();
         amendMock.mockReset();
+        detailMock.mockReset();
         notificationMock.mockReset();
         incomingListMock.mockReset();
         incomingListMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {} });
@@ -266,13 +267,17 @@ describe("PurchaseOrderDetail", () => {
     });
     test("a confirmed amend closes and reports a failed detail refresh", async () => {
         amendMock.mockResolvedValue({ ...po, status: "ORDERED" });
+        detailMock.mockRejectedValue(new Error("Detail unavailable"));
         const report = vi.fn();
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        qc.setQueryDefaults(["purchase-po", "detail", po.slug], { queryFn: () => detailMock(po.slug) });
+        qc.setQueryData(["purchase-po", "detail", po.slug], po);
         function Harness() {
             const [editor, setEditor] = useState<PurchaseOrderCommand["kind"] | null>("amend");
             const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
             return <PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} slot={slot} editor={editor} onEditorChange={setEditor} onRefreshResult={report} />;
         }
-        render(<Harness />, { wrapper });
+        render(<QueryClientProvider client={qc}><Harness /></QueryClientProvider>);
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah harga" } });
         const price = screen.getByLabelText("Harga baru RM-A RM A");
         fireEvent.change(price, { target: { value: "110" } });
@@ -281,6 +286,7 @@ describe("PurchaseOrderDetail", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(notificationMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO disimpan." }));
         await waitFor(() => expect(report).toHaveBeenCalledWith(false));
+        expect(detailMock).toHaveBeenCalledWith(po.slug);
     });
 
     test("renders header, line balances, and typed timeline", () => {
