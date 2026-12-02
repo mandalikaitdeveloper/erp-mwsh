@@ -169,4 +169,29 @@ describe("recipe import preview", () => {
 
     expect(parseRecipeCsv(file).rows[0]?.values.DESCRIPTION).toBe("Crème");
   });
+
+  test("reports the physical line of a row after a blank line (BR review r1 S1-F1)", () => {
+    const file = Buffer.from("FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\nFG-A,Recipe,001,1,FALSE\n", "utf8");
+    const withBlank = Buffer.from("FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\n\nFG-A,Recipe,001,1,FALSE\n", "utf8");
+
+    expect(parseRecipeCsv(file).rows.map((row) => row.row_number)).toEqual([2]);
+    expect(parseRecipeCsv(withBlank).rows.map((row) => row.row_number)).toEqual([3]);
+  });
+
+  test("reports the physical line of a row after a blank CRLF line (BR review r1 S1-F1)", () => {
+    const withBlank = Buffer.from("FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\r\n\r\nFG-A,Recipe,001,1,FALSE\r\n", "utf8");
+
+    expect(parseRecipeCsv(withBlank).rows.map((row) => row.row_number)).toEqual([3]);
+  });
+
+  test("counts the line breaks inside a quoted cell when it reports the next row (BR review r1 S1-F1)", () => {
+    const file = Buffer.from(
+      'FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\nFG-A,"Line one\nLine two",001,1,FALSE\nFG-A,Recipe,002,1,FALSE\n',
+      "utf8",
+    );
+
+    const rows = parseRecipeCsv(file).rows;
+    expect(rows.map((row) => row.row_number)).toEqual([2, 4]);
+    expect(rows[0]?.values.DESCRIPTION).toBe("Line one\nLine two");
+  });
 });
