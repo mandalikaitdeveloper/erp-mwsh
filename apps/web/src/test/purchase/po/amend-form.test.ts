@@ -110,6 +110,9 @@ describe("manual PO number snapshot", () => {
 });
 
 describe("amendFieldPath for the PO date and number", () => {
+    it("maps the expected delivery date to the field of the sheet", () => {
+        expect(amendFieldPath(["expected_delivery_date"])).toBe("expected_delivery_date");
+    });
     it("maps po_date and number choice to the fields of the sheet", () => {
         expect(amendFieldPath(["po_date"])).toBe("po_date");
         expect(amendFieldPath(["po_number_change", "sequence"])).toBe("po_number_change.sequence");

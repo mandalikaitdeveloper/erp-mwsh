@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -445,6 +445,21 @@ describe("PO lifecycle dialogs", () => {
 
         expect(consoleError).not.toHaveBeenCalled();
         consoleError.mockRestore();
+    });
+
+    test("amend 422 shows the expected delivery date error at its field", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+            details: [{ path: ["expected_delivery_date"], message: "Tanggal tidak valid" }],
+        }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "110" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+
+        const field = screen.getByText("Perkiraan Pengiriman", { selector: "label" }).parentElement;
+        expect(field).not.toBeNull();
+        expect(await within(field!).findByText("Tanggal tidak valid")).toBeDefined();
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     test("amend 422 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {
