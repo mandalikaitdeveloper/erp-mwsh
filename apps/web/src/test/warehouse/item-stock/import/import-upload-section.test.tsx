@@ -23,8 +23,10 @@ function renderSection(overrides: Partial<Parameters<typeof ImportUploadSection>
     onTemplate: vi.fn(),
     ...overrides,
   };
-  render(<ImportUploadSection {...props} />);
-  return { ...props, onFile };
+  const view = render(<ImportUploadSection {...props} />);
+  const rerender = (next: Partial<Parameters<typeof ImportUploadSection>[0]>) =>
+    view.rerender(<ImportUploadSection {...props} {...next} />);
+  return { ...props, onFile, rerender };
 }
 
 it("shows the format help and the template action", () => {
@@ -108,8 +110,19 @@ it("does not call onFile when the picker closes without a file", () => {
   expect(onFile).not.toHaveBeenCalled();
 });
 
-it("shows the wait text and blocks every control while the file is processed", () => {
-  renderSection({ pending: true });
+it("shows the wait text and blocks every control while the file is processed", async () => {
+  const { rerender } = renderSection();
+  // A Warehouse is picked first, so only `pending` can disable the controls.
+  fireEvent.click(screen.getByRole("combobox"));
+  fireEvent.click(await screen.findByText("Gudang A"));
+  const pick = screen.getByRole("button", { name: "Pilih File" }) as HTMLButtonElement;
+  await waitFor(() => expect(pick.disabled).toBe(false));
+  expect((screen.getByRole("combobox") as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole("button", { name: "Unduh Template" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByText("Memproses file...")).toBeNull();
+
+  rerender({ pending: true });
+
   expect(screen.getByText("Memproses file...")).toBeTruthy();
   expect((screen.getByRole("combobox") as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Unduh Template" }) as HTMLButtonElement).disabled).toBe(true);
