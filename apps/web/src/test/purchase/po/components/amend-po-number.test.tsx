@@ -2,7 +2,9 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
@@ -93,7 +95,26 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
     });
     afterEach(() => {
         cleanup();
+        onlineManager.setOnline(true);
         vi.useRealTimers();
+    });
+
+    test("a pre-send identity change shows a failure without sending an amend", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const store = createStore();
+        const user = { id: "a", email: "a@test.local", status: "ACTIVE" as const, role: "STAFF" as const, permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+        store.set(currentUserAtom, user);
+        render(<Provider store={store}><QueryClientProvider client={client}><AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} /></QueryClientProvider></Provider>);
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        pickDay("2026-10-31");
+        onlineManager.setOnline(false);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+        act(() => store.set(currentUserAtom, { ...user, id: "b" }));
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("error"));
+        expect(await screen.findByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(amendMock).not.toHaveBeenCalled();
     });
 
     test("a missing number series shows the reload note while other fields stay editable", () => {

@@ -12,7 +12,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { notificationAtom } from "@/shared/store";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import { poOutcomeDescription } from "../../po-command-outcome";
+import { poFailureMessage, poOutcomeDescription } from "../../po-command-outcome";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -196,6 +196,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         onOpenChange(false);
     };
     const uncertainDescription = poOutcomeDescription(amend.reloadError, amend.error);
+    const failureMessage = amend.status === "failure" ? poFailureMessage(amend.error) : null;
 
     return <><Sheet open={open} onOpenChange={requestClose}>
         <SheetContent className="flex h-dvh w-full flex-col gap-0 overflow-hidden border-border bg-background p-0 shadow-elevated sm:max-w-3xl">
@@ -259,8 +260,8 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                         onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}
                         onAdd={() => updateTerms((terms) => [...terms, { amount: 0, due_date: newTermDueDate(), locked: false }])}
                         onRemove={(index) => updateTerms((terms) => terms.filter((_, i) => i !== index))} />
-                    {formError && <Alert variant="destructive" className="rounded-md border-destructive/25 bg-destructive/10">
-                        <TriangleAlert aria-hidden="true" /><AlertDescription className="text-xs text-destructive">{formError}</AlertDescription>
+                    {!uncertain && (formError || failureMessage) && <Alert variant="destructive" className="rounded-md border-destructive/25 bg-destructive/10">
+                        <TriangleAlert aria-hidden="true" /><AlertDescription className="text-xs text-destructive">{formError ?? failureMessage}</AlertDescription>
                     </Alert>}
                     </fieldset>
                 </div>

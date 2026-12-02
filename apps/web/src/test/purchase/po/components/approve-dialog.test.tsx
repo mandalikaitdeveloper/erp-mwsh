@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ReactNode } from "react";
 import { ApiOutcomeUnknownError, ApiClientError } from "@/lib/api";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -44,12 +46,31 @@ const preview = {
 };
 
 describe("ApproveDialog", () => {
+    afterEach(() => onlineManager.setOnline(true));
     beforeEach(() => {
         approveMock.mockReset();
         previewMock.mockReset();
         getRatesMock.mockReset();
         notifyMock.mockReset();
         getRatesMock.mockResolvedValue(masterRates);
+    });
+
+    test("a pre-send identity change shows a failure without sending an approval", async () => {
+        previewMock.mockResolvedValue(preview);
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const store = createStore();
+        const user = { id: "a", email: "a@test.local", status: "ACTIVE" as const, role: "STAFF" as const, permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+        store.set(currentUserAtom, user);
+        render(<Provider store={store}><QueryClientProvider client={client}><ApproveDialog open onOpenChange={vi.fn()} po={pending} /></QueryClientProvider></Provider>);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+        onlineManager.setOnline(false);
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+        act(() => store.set(currentUserAtom, { ...user, id: "b" }));
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("error"));
+        expect(await screen.findByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(approveMock).not.toHaveBeenCalled();
     });
 
     test("a lost approval answer keeps the dialog open and resends its key", async () => {
