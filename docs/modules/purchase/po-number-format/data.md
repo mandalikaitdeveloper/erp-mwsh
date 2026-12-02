@@ -42,6 +42,8 @@ its prefix, so two prefixes never share a series.
 | `purchase_order_numbers.series_key`, `series_value` (new, nullable) | The series key and the sequence value of the number, from the grammar above. Named CHECK: both null or both set | BR5, BR10, BR14 | planned |
 | Functions `purchase_po_number_series_key(text)` and `purchase_po_number_series_value(text)` | New `IMMUTABLE` SQL functions of the grammar, used by the trigger, the backfill, and the guard lookup | BR3, BR4, BR5 | planned |
 | Trigger `purchase_order_numbers_series_guard` | `BEFORE INSERT OR UPDATE` on `purchase_order_numbers`. It always sets `series_key` and `series_value` from `po_number`; a value that a writer sends is ignored. An update that changes `po_number` or `po_id` is refused: the identity of a registry row is fixed (the application only retires rows). On an insert with a series, it first locks the owner PO row with `FOR KEY SHARE` (the lock that the FK check takes anyway), then takes `pg_advisory_xact_lock(<new namespace>, hashtext(series key and value))`, then raises `unique_violation` (23505) with the message `Nomor PO sudah dipakai: <number>` when a row of another `po_id` has the same `series_key` and `series_value`. A suffix number is checked like any other | BR5, BR14, D13, D14 | planned |
+| Function `purchase_order_numbers_equivalent_check()` (existing, from `20261126111219_po_number_six_digits`) | Redefined with `CREATE OR REPLACE`: its first statement locks the owner PO row `FOR KEY SHARE`, before its advisory lock. The rest stays. Its trigger fires before the series guard (name order), so without this its advisory lock would come before the owner lock (DESIGN r3 F1) | D14 | planned |
+| Trigger `purchase_order_numbers_delete_guard` | `BEFORE DELETE` on `purchase_order_numbers`. It refuses the delete while the owner PO row still exists. A cascade from a deleted PO passes, because the owner row is already gone when the cascade runs | BR14, BR16, D13 | planned |
 | Index on `purchase_order_numbers (series_key, series_value)` | B-tree, not unique. It serves the guard lookup and the free-value search | BR5 | planned |
 | Backfill | In the same migration, before the trigger exists: set `series_key` and `series_value` of every registry row from the two functions. It writes only the new columns | BR15, AC36 | planned |
 | `purchase_order_decision_requests` | No schema change. The change action stores its replay here with the scope `po:<po id>:amend:<actor id>` (82 characters with UUID ids; the column holds 100) | BR17 | planned |
@@ -57,7 +59,7 @@ have 14 and 15 characters.
 | Invariant | Where it holds | Reason |
 |---|---|---|
 | An automatic value is from 1 to 999 | Service, and the CHECK on `last_value` | BR5, BR6; the CHECK stops a direct SQL write (D13) |
-| Every value from 1 to `last_value` of a series is held | The automatic search takes the lowest free value above `last_value`; the guard refuses a change of a registry identity; a registry row lives as long as its PO | So BR6 can search only above `last_value`. Boundary: a direct SQL delete of a numbered PO deletes its registry rows (`ON DELETE CASCADE`, [po-number-edit](../po-number-edit/data.md) D11, user decision O6). Its texts and values are then free: the automatic search does not reuse a value below `last_value`, but a manual value may take one. The application deletes only drafts, which have no number |
+| Every value from 1 to `last_value` of a series is held | The automatic search takes the lowest free value above `last_value`; the guards refuse an identity change and a direct delete of a registry row; a registry row lives as long as its PO | So BR6 can search only above `last_value`. Boundary: a direct SQL delete of a numbered PO deletes its registry rows (`ON DELETE CASCADE`, [po-number-edit](../po-number-edit/data.md) D11, user decision O6). Its texts and values are then free: the automatic search does not reuse a value below `last_value`, but a manual value may take one. The application deletes only drafts, which have no number |
 | One PO per sequence value of a series, for every number written after the release | Service check under the lock of the sequence row (D14), and the guard trigger with its advisory lock (D13, L321) | Not a unique index: one PO may hold one value in two numbers (BR10), and legacy pairs share one value (`POL20260930005-A`, `-B`). The backfill is not checked, so a legacy pair stays |
 | A legacy number with a letter suffix holds its base value | The grammar gives it the key and value of its base number | BR5, AC38 |
 | A number text is single-use | Existing primary key of `purchase_order_numbers` | po-number-edit BR11; also stops a manual number that rebuilds a retired number of the same PO (BR14) |
@@ -69,19 +71,20 @@ have 14 and 15 characters.
 
 Rule (D14, L061): the sequence row of the target series is the last row lock of a number write.
 After it come only the locks inside the registry insert: the owner PO row `FOR KEY SHARE` (the
-transaction already holds that row `FOR UPDATE`) and the advisory lock of the guard. A write takes
-one sequence row only.
+transaction already holds that row `FOR UPDATE`), then the advisory lock of
+`purchase_order_numbers_equivalent_check`, then the advisory lock of the series guard. Both
+registry triggers take the owner row first. A write takes one sequence row only.
 
 | Path | Locks, in order |
 |---|---|
 | Submit | Shared policy lock (`approval.service.ts:129`); PO and supplier `FOR UPDATE OF po, supplier` (`purchase-order.shared.ts:611-620`); PO lines; RM rows in id order (`po.service.ts:1196-1201`); allocated work order rows (`lockWorkOrders`); the sequence row; registry locks |
 | Approve | PO and supplier; PO lines; RM rows in id order; allocated work order rows; the sequence row; registry locks (`approval.service.ts:277-297`) |
-| Change action | PO and supplier; PO lines (`amend.service.ts:46`); when the PO date of a PO with WO lines moves: RM rows of the new month in id order (`po.service.ts:1333-1349`); when a line quantity changes: allocated work order rows (`amend.service.ts:183`); when a price syncs to the master: `supplier_materials` rows (`amend.service.ts:211-218`); the sequence row; registry locks |
-| Direct SQL insert of a registry row | Owner PO row `FOR KEY SHARE` (in the guard, before the advisory lock); advisory lock |
+| Change action | PO and supplier; PO lines (`amend.service.ts:46`); when the PO date moves to another month and the PO source is not `MANUAL`: RM rows of the new month in id order (`amend.service.ts:70-75`, `po.service.ts:1333-1349`); when a line quantity changes: allocated work order rows (`amend.service.ts:183`); when a price syncs to the master: `supplier_materials` rows (`amend.service.ts:211-218`); the sequence row; registry locks |
+| Direct SQL insert of a registry row | Owner PO row `FOR KEY SHARE` (first statement of both registry triggers); the advisory lock of each trigger |
 
 So an amend and an approval that share a work order cannot wait on each other in a cycle (AB10).
-A direct SQL insert for a PO that an amend holds waits on the PO row before it takes the advisory
-lock, so it cannot hold the advisory lock that the amend needs (AB12).
+A direct SQL insert for a PO that an amend holds waits on the PO row before it takes any advisory
+lock, so it cannot hold an advisory lock that the amend needs (AB12).
 
 A missing sequence row is created with `INSERT ... ON CONFLICT DO NOTHING`, then read with
 `SELECT ... FOR UPDATE`: the pattern of `lockPurchaseDocumentSequences`
@@ -119,6 +122,11 @@ the same: a PO, a scope string, and the PO detail response.
   guard; the plan lists the files to check.
 - Tests that expect `PO-YYYYMM-NNNNNN` from approve, submit, or amend, and amend tests without an
   `idempotency_key`, change with this design (the plan lists them).
+- Direct deletes of registry rows (L290): `apps/api/src/test/setup.ts:67` deletes them before the
+  POs; it must delete the POs and let the cascade remove the rows. `po.approval.test.ts:270`
+  deletes one row of a live PO in `finally`; the test must delete that PO instead.
+  `purchase-order-numbers.migration.test.ts:114` deletes rows at an earlier migration step; the plan
+  checks that the delete guard does not exist yet at that step.
 - CHECK constraints (L261): `purchase_document_sequences_next_value_check` stays; this change
   does not touch its table.
 - Readers by id (`qc`, `forecast/rm`, tracking, print) follow a new number with no change.

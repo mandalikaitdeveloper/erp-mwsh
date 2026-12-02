@@ -46,12 +46,21 @@ checks it ([data.md](data.md)).
 
 ## Approve and submit with the PO approval off
 
-The existing steps stay, in their order: lock the PO and its supplier, check the keys, look up
-the replay, check the status and the version, check the creator and submitter rule (approve),
-write the approval and the `SUBMITTED` change row (submit), lock the lines, run the publish checks
-(they lock the RM rows and the work order rows). Then the allocation above, then the PO update to
-`ORDERED` with the number. A 409 rolls back every write of the transaction: the status, the
-version, the approval rows, the change rows, the registry, and the sequence row (AC12, AC51).
+The existing steps stay, in the order of the service. Only the number step is new.
+
+| Step | Approve (`approval.service.ts:276-297`) | Submit (`approval.service.ts:127-226`) |
+|---|---|---|
+| 1 | Lock the PO and its supplier; check the `approve` key | Take the shared policy lock; lock the PO and its supplier; check the `order` key |
+| 2 | Look up the replay | Look up the replay |
+| 3 | Check the status (`PENDING_APPROVAL`) and the version; check the creator and submitter rule | Check the policy revision, the status (`DRAFT`), and the version; with the PO approval off, check the `publish` key |
+| 4 | Lock the lines; run the publish checks (RM rows, then work order rows) | Lock the lines; run the publish checks; check the PO date rule |
+| 5 | Mark the approval `APPROVED` | Update the PO to `PENDING_APPROVAL` (version + 1); write the approval row and the `SUBMITTED` change row |
+| 6 | The allocation above; update the PO to `ORDERED` with the number (version + 1); write the `APPROVED` change row | With the PO approval off: the allocation above; update the PO to `ORDERED` with the number (version + 1); write the `APPROVED` change row |
+| 7 | Store the replay; the controller writes one activity log, none on a replay | Same |
+
+So approve moves the version by 1 and submit with the PO approval off by 2. A 409 in step 6 rolls
+back every write of the transaction: the status, the version, the approval rows, the change rows,
+the registry, and the sequence row (AC12, AC51).
 
 ## Change action (amend with `po_date` or `po_number_change`)
 
@@ -117,29 +126,51 @@ supplier is already loaded.
 ## Lost answer in the PO detail (BR17, DS-M07, FS12)
 
 `PurchaseOrderDetailPage` (`apps/web/src/features/purchase/po/components/po-detail-page.tsx`)
-owns one command attempt slot per PO, above its loading and error switch (ADR 0015 §8). Three
-commands use it: the amend of the "Ubah PO" sheet, approve, and submit. An attempt names its
-command.
+owns one command attempt slot per PO, above its loading, error, and read-access branches (ADR
+0015 §8). Three commands use it: the amend of the "Ubah PO" sheet, approve, and submit. An
+attempt names its command.
 
 - The hook claims the slot with the key and the payload before the send. The service call opts
   in to the lost-answer error of `apiFetch` and reads the identity at the send (ADR 0015 §6).
 - A lost answer keeps the sheet or the dialog open and read-only, with the uncertain state.
   "Kirim Ulang" sends the same key and body.
-- While the slot is taken, the other two commands are hidden on the page.
-- When a refetch hides the sheet or the dialog (for example the PO left `ORDERED`), the page
-  shows a warning `Alert` with "Buka Form". It opens the command in the state of the slot.
+- While the slot is taken, the write actions of the other two commands are hidden.
 - The slot ends with a confirmed outcome, a confirmed close ("Tutup" in "Tutup tanpa memastikan
   status?"), a navigation away, a reload, or an identity change.
 
+Recovery when the form is not on screen (the pattern of `tracking-detail.tsx:100-104`, `:227-231`):
+
+| Branch of `PurchaseOrderDetailPage` | What the page shows while the slot holds an attempt |
+|---|---|
+| PO loaded, form closed or hidden by a refetch | Warning notice "Status penyimpanan PO belum pasti." with "Buka Form"; it opens the command in the state of the slot (AC65) |
+| Load error, or the read guard denies the PO | The same notice without PO data, with "Periksa Akses": it refetches the detail (AC72) |
+| A first send that the server rejected and no form has shown yet | Notice "Penyimpanan PO ditolak. Buka form untuk melihat alasannya." with "Buka Form" |
+
+A resend is blocked after an identity change, or after a 401, 403, or 404 answer to a resend
+(ADR 0015 §5). Then the form hides "Kirim Ulang" and shows the blocked reason of the outcome layer,
+as the tracking sheet does.
+
 A resend answer ends the uncertain state only for a code that the server raises after its replay
-lookup (ADR 0015 §7):
+lookup and that nothing before it raises (ADR 0015 §7):
 
 | Command | Codes that end it | Codes that keep it uncertain |
 |---|---|---|
-| Amend | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, and the existing amend codes (`AMEND_*`, `DISCOUNT_*`) | 401, 403, 404, 429, `VALIDATION_ERROR`, `IDEMPOTENCY_CONFLICT` |
-| Approve, submit | `STALE_PURCHASE_ORDER_VERSION`, the invalid-status code, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, the creator and submitter refusal | 401, 403 before the replay, 404, 429, `VALIDATION_ERROR`, `IDEMPOTENCY_CONFLICT` |
+| Amend | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_PAYMENT_TERMS_REQUIRED`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_TOTAL_BELOW_PAID`, `PURCHASE_EXCHANGE_RATE_CHANGED`, `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL` | `UNAUTHORIZED` (401), `FORBIDDEN`, `NOT_FOUND`, 429, `VALIDATION_ERROR`, `IDEMPOTENCY_CONFLICT` |
+| Approve | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend. The creator and submitter refusal is `FORBIDDEN`, the code of the permission refusal before the replay, so it keeps the state uncertain |
+| Submit | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_APPROVAL_POLICY_REVISION` (the existing policy confirmation flow then runs), `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend; the missing `publish` key is `FORBIDDEN` |
 
-The plan checks each listed code against the service order before the build.
+Before the build, the plan checks each code of the first column against the service: raised after
+the replay lookup, and by nothing before it.
+
+Tests per write hook (FQ08), for each of the three hooks (amend, approve, submit):
+
+1. A server rejection: the form unlocks; no uncertain state.
+2. A commit whose answer is lost, then "Kirim Ulang" with the same key and payload: the replayed
+   answer and one confirmed success.
+3. A rejected resend (429, generic 422) that keeps the uncertain state.
+4. An identity change before a resend, also for a send that waited offline: no request goes out.
+5. A confirmed success whose refresh fails or stays paused: the success toast and the warning
+   notice "PO tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" (AC68).
 
 ## Removed with this change
 

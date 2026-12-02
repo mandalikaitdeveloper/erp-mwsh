@@ -9,8 +9,8 @@ and no new permission key.
 
 | Method | Path | Change | Permission (unchanged) | Consumer | Rules | Status |
 |---|---|---|---|---|---|---|
-| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key; the creator and the submitter cannot approve (`approval.service.ts:284-292`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
-| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key, and `publish` when the PO approval is off (`approval.service.ts:131`, `:147`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
+| `POST` | `/:slug/approve` | The issued `po_number` has the format of the PO category. New 409 cases: no fragrance prefix, sequence exhausted | Category `approve` key; the PO is `PENDING_APPROVAL` (`approval.service.ts:282`); the creator and the submitter cannot approve (`:284-292`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
+| `POST` | `/:slug/submit` | With the PO approval off, it issues the number in the same way | Category `order` key, and `publish` when the PO approval is off (`approval.service.ts:131`, `:147`); the PO is `DRAFT` (`:138`) | `ui.md` → approve and submit controls | BR1–BR6, BR8 | planned |
 | `PATCH` | `/:slug/amend` | The request field `po_number` is removed. New optional field `po_number_change`, new required field `idempotency_key`. A date change gives the number of BR9 or BR10 | `purchase:po:<category>:amend` | `ui.md` → sheet "Ubah PO" | BR9–BR15, BR17 | planned |
 | `GET` | `/:slug` | The response adds `number_series` | Category `read` key | `ui.md` → header and sheet | BR2, BR7, BR8 | planned |
 
@@ -67,9 +67,11 @@ activity log (BR17; the pattern of `approval.controller.ts:16-29`).
 
 The field stays optional (`nullable` and `optional`) for good. The same response schema parses
 the list rows (`purchase/internal/purchase-order.mapper.shared.ts:424-427`) and the stored replay
-snapshots of approve and submit (`po/approval/decision-request.shared.ts:54-62`). Neither carries
-the field, and a snapshot from before the release must still parse (H06, DESIGN r2 F1). The detail
-always fills it. The app response schema is not strict, so the field is additive.
+snapshots of approve and submit (`po/approval/decision-request.shared.ts:54-62`). The list rows
+never carry the field. Snapshots stored before the release do not carry it and must still parse
+(H06, DESIGN r2 F1, AC69). Snapshots stored after the release carry it, because they are built
+from the detail (`finishDecision`, `approval.service.ts:113-117`). The detail always fills it. The
+app response schema is not strict, so the field is additive.
 The fields `number_change_block`, `po_date_rule`, and `retired_po_numbers` already exist
 ([po-number-edit/api.md](../po-number-edit/api.md)).
 

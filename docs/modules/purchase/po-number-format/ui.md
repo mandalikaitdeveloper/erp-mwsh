@@ -2,7 +2,7 @@
 
 Status: planned (plan pending)
 
-Requirements: [README.md](README.md) (BR1–BR17, AC1–AC67). Floorplans follow `docs/DESIGN.md` →
+Requirements: [README.md](README.md) (BR1–BR17, AC1–AC72). Floorplans follow `docs/DESIGN.md` →
 Screen Patterns and `frontend-design`. No new screen and no new dialog. The change touches the PO
 detail header, the section "Tanggal & Nomor PO" of the "Ubah PO" sheet, and the approve and
 submit dialogs. All three write surfaces adopt the uncertain outcome of a lost answer.
@@ -55,10 +55,12 @@ The rules of the slot and the codes that end an uncertain resend are in
 [flow.md](flow.md#lost-answer-in-the-po-detail-br17-ds-m07-fs12).
 
 - While the slot is taken, the write actions of the other two commands are hidden.
-- When a refetch hides the open sheet or dialog, the header shows a warning `Alert`
-  "Status penyimpanan belum pasti" with "Buka Form", which opens the command in the slot state
-  (AC65).
+- When the form is not on screen, the page shows a warning notice in every branch: with "Buka
+  Form" when the PO is loaded (AC65), and without PO data with "Periksa Akses" when the load fails
+  or the read guard denies the PO (AC72). The table of branches is in `flow.md`.
 - "Tutup" in "Tutup tanpa memastikan status?" is a confirmed close: it ends the attempt.
+- After an identity change, or a 401, 403, or 404 answer to a resend, "Kirim Ulang" is hidden and
+  the form shows the blocked reason of the outcome layer.
 
 ## Elements
 
@@ -76,7 +78,7 @@ Nomor lama: PO-202611-000124
 | Pencil icon button, at the right of the PO title | `aria-label` and tooltip "Ubah tanggal dan nomor PO". Display rule below | Opens the sheet "Ubah PO" with the section "Tanggal & Nomor PO" in view and the focus on "Tanggal PO" | `GET /api/app/purchase/po/:slug` (`category`, `status`, `number_change_block`, `number_series`) | `purchase:po:<category>:amend` | AC23, AC52, AC55, AC63 |
 | PO title (existing) | The current `po_number` in any stored form | — | `GET /api/app/purchase/po/:slug` | `read` | AC37 |
 | "Nomor lama" (existing) | `retired_po_numbers`, oldest first | — | `GET /api/app/purchase/po/:slug` | `read` | AC17, AC23 |
-| Warning `Alert` "Buka Form" | Shown while an attempt is uncertain and its form is hidden | Opens the command in the slot state | — (slot state) | the key of the command | AC65 |
+| Warning notice "Status penyimpanan PO belum pasti." | Shown while an attempt is uncertain and its form is hidden. "Buka Form" when the PO is loaded; "Periksa Akses" without PO data when the load fails or the read is denied | Opens the command in the slot state, or refetches the detail | `GET /api/app/purchase/po/:slug` | the key of the command; `read` | AC65, AC72 |
 
 Pencil display rule: the viewer holds the amend key of the PO `category`, `status` is `ORDERED`,
 `number_change_block` is null, `number_series` is present and not null, and no attempt of another
@@ -162,9 +164,9 @@ Tutup @muted | Kirim Ulang @primary
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
 | Warning `Alert` | Title "Status penyimpanan belum pasti"; body "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." | "Periksa Data" refetches the detail | `GET /api/app/purchase/po/:slug` | `read` | AC46, AC59 |
-| Kirim Ulang (primary) | The same `idempotency_key` and body | Resend | the command endpoint | the key of the command | AC44, AC46, AC59, AC60 |
+| Kirim Ulang (primary) | The same `idempotency_key` and body. Hidden after an identity change or a 401, 403, or 404 answer to a resend | Resend | the command endpoint | the key of the command | AC44, AC46, AC59, AC60 |
 | Close | Asks "Tutup tanpa memastikan status?" with "Tutup" and "Batal" | Close | — | — | AC46 |
-| Saved, refresh failed | Success toast; the form closes; the detail shows the warning `Alert` "PO tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" | "Muat Ulang" | `GET /api/app/purchase/po/:slug` | `read` | AC46 |
+| Saved, refresh failed | Success toast; the form closes; the detail shows the warning `Alert` "PO tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" | "Muat Ulang" | `GET /api/app/purchase/po/:slug` | `read` | AC68 |
 
 ## UI text
 
@@ -185,8 +187,8 @@ Tutup @muted | Kirim Ulang @primary
 
 ## Permission matrix
 
-Every role in the rows below also holds the `read` key of the PO category. The status in each
-column header is a precondition of the action.
+Every role in the rows below, except the last row, also holds the `read` key of the PO category.
+The status in each column header is a precondition of the action.
 
 | Role \ action | See the PO number and "Nomor lama" | See the pencil; change the date and number (`ORDERED`, no block) | Approve (`PENDING_APPROVAL`) | Submit with the PO approval off (`DRAFT`) |
 |---|---|---|---|---|
@@ -200,6 +202,14 @@ column header is a precondition of the action.
 
 The `<Can>` check and the hidden pencil are UX only. The server checks the keys, the status, the
 creator and submitter rule, and the change block again (BR15, AB5, AC47, AC48).
+
+### PO list — column "Nomor PO" (no code change)
+
+The list screen does not change. The new numbers appear in its existing column and sort.
+
+| Element | Data shown or sent | Action | Endpoint | Permission | AC |
+|---|---|---|---|---|---|
+| Column "Nomor PO" (`po-list-table.tsx`) | `po_number` in any stored form | Sort by PO number (`sort_by=po_number`): the text order of `po_number_sort` (ASSUMPTION A4) | `GET /api/app/purchase/po` | category `read` | AC71 |
 
 ## List loading mode
 
