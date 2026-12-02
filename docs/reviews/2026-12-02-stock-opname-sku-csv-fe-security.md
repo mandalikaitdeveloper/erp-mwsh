@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/warehouse/stock-opname
 Findings: none
 Remediation: not needed
-Re-review: `bun run --cwd apps/web test:ui -- src/test/warehouse/stock-opname/upload-dialog.test.tsx` passed (5 tests); Turbo API+web typecheck passed. The final committed-diff scan is pending.
+Re-review: Upload-dialog UI tests passed (5 tests) and API+web typecheck passed. `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` passed at `d4e0c057c`: `security-quality: PASS (13 changed files, 2 security scope(s))`; rerun after this evidence update.
 Status: PASS
 
 ## Frontend Security Review — Stock Opname SKU CSV
