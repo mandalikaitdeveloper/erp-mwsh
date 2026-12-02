@@ -2,13 +2,28 @@ import { parse } from "csv-parse/sync";
 import ExcelJS from "exceljs";
 
 const MAX_CSV_RECORD_BYTES = 100 * 1024;
+const DEFAULT_CSV_DELIMITER = ",";
 
-export function ParseCSV(buffer: Buffer, onRecord?: (cells: string[], sourceRow: number) => void): string[][] {
+export type ParseCsvOptions = {
+    /** One character that splits the cells. The default is a comma. */
+    delimiter?: string;
+};
+
+function csvEncoding(buffer: Buffer): "utf16le" | "utf8" {
+    return buffer[0] === 0xff && buffer[1] === 0xfe ? "utf16le" : "utf8";
+}
+
+export function ParseCSV(
+    buffer: Buffer,
+    onRecord?: (cells: string[], sourceRow: number) => void,
+    options: ParseCsvOptions = {},
+): string[][] {
     let nextSourceRow = 1;
     let previousOffset = 0;
     let previousEmptyLines = 0;
-    const encoding = buffer[0] === 0xff && buffer[1] === 0xfe ? "utf16le" : "utf8";
+    const encoding = csvEncoding(buffer);
     return parse(buffer, {
+        delimiter: options.delimiter ?? DEFAULT_CSV_DELIMITER,
         skip_empty_lines: true,
         trim: true,
         bom: true,
@@ -25,6 +40,35 @@ export function ParseCSV(buffer: Buffer, onRecord?: (cells: string[], sourceRow:
             return cells;
         },
     });
+}
+
+/**
+ * Read the delimiter of a CSV file from its header line.
+ *
+ * The header is the first line that is not blank. The function strips the BOM, reads UTF-16 LE
+ * with a BOM, and ignores delimiters inside double quotes. It returns the delimiter when exactly
+ * one of the `allowed` single characters appears in the header, and null for none or for a mix.
+ */
+export function DetectCsvDelimiter(buffer: Buffer, allowed: readonly string[]): string | null {
+    const text = buffer.toString(csvEncoding(buffer)).replace(/^﻿/, "");
+    const found = new Set<string>();
+    let inQuotes = false;
+    let headerHasContent = false;
+
+    for (const char of text) {
+        if (char === '"') {
+            inQuotes = !inQuotes;
+            headerHasContent = true;
+        } else if (!inQuotes && (char === "\n" || char === "\r")) {
+            if (headerHasContent) break;
+            found.clear();
+        } else {
+            if (!inQuotes && allowed.includes(char)) found.add(char);
+            if (inQuotes || char.trim() !== "") headerHasContent = true;
+        }
+    }
+
+    return found.size === 1 ? [...found][0]! : null;
 }
 
 /**
