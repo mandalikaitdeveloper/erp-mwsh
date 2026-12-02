@@ -8,7 +8,7 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 ## Environment
 
 - API: `http://localhost:3000`, started from this branch (`apps/api/src/server.ts`). Web: `http://localhost:3001` (`vite dev`), same branch.
-- Database: `flamboyan_csvcompat_qa`, a disposable copy (`pg_dump`) of the local development database `flamboyan`, made on 2026-12-02. Never the development or the production database. Redis: the development index of `apps/api/.env`.
+- Database: `flamboyan_csvcompat_qa`, a disposable copy (`pg_dump`) of the local development database `flamboyan`, made on 2026-12-02. Never the development or the production database. Redis: index 1 on port 6379 (from `apps/api/.env`). Only the preview cache of each upload was written there; no case clicked Execute, so no import job ran and no table row changed.
 - Account: `qa-csv@local.test` (role of the system position Developer), created in the copy only for this run. The password stays in a local file outside the repo; it does not appear here.
 - Tools: the Orca browser (Orca 1.4.285) in the user's right pane, driven by an Orca worker `claude:haiku` (dispatches `ctx_127ed82d22e0`, `ctx_d31f88ee5b2e`), screenshots checked by the orchestrator `claude:claude-opus-5-5`; preview only, no Execute click.
 - Sample files: written by a script with the exact bytes of the two tools (the user did not supply real files): Excel with the Indonesian regional setting = `;` separator, Windows-1252, CRLF, the displayed value (`1,5`, `10.000`); Google Sheets = `,` separator, UTF-8 without BOM, CRLF. First bytes (hex):
@@ -16,7 +16,7 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
   - `excel-supplier.csv`: `4e414d450d0a4b6f706920436166e920d10d0a` (`é` = `e9`, `Ñ` = `d1`, Windows-1252)
   - `sheets-rm.csv`: `424152434f44452c4d4154455249414c204e414d452c...` (`BARCODE,MATERIAL NAME,...`)
   - `excel-saved-as-xlsx.csv`: `504b0304...` (ZIP header of an `.xlsx`)
-- Evidence files (local, not in the repo): `/tmp/csv-compat/qa-evidence/` (screenshots and the worker report).
+- Evidence (local, gitignored, `docs/qa/README.md` rule, L208): `.design-board/qa/csv-excel-sheets-compat/` holds the screenshots, the worker report `REPORT.md`, the two worker specs (`live-qa-spec.md`, `live-qa2-spec.md`), and the sample files.
 - Data note: in this database the RM issuance import is disabled ("RM Issuance nonaktif karena FG Forecast aktif", issuance mode, `r1-rm-issuance-disabled.png`). The live numeric cases ran on the RM master import, which uses the same `sanitizeNumber` rule. The RM issuance numeric cases run as HTTP route tests (rows BB-A*).
 
 ## Black box

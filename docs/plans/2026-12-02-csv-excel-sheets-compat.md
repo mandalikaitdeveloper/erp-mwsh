@@ -367,3 +367,4 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | qa | T19 | claude:haiku (Orca browser) + claude:claude-opus-5-5 | 26eb6284c | live preview QA on flamboyan_csvcompat_qa (copy), Orca dispatches ctx_127ed82d22e0, ctx_d31f88ee5b2e | PASS | 7 live rows PASS (screenshots checked; BB-L6 rerun by the orchestrator); 13 automated rows from the baseline |
 | qa | T20 | claude:claude-opus-5-5 | 26eb6284c | white box per BR1–BR9 | PASS | 12 WB rows |
 | self-review QA | T21 | claude:claude-opus-5-5 | 26eb6284c | docs/qa/README.md checklist | pass | every AC has a BB row, every BR a WB row, every finding a status |
+| review-QA | r1 | codex:gpt-6-luna medium | 738c2b5e0 | Orca ctx_1b1624bf13f4 | REVISE, 1 medium (evidence path) | docs/reviews/2026-12-02-csv-compat-qa-r1.md |
