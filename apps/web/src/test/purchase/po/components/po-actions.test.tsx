@@ -286,6 +286,24 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect((screen.getByLabelText("Harga baru RM-A RM A") as HTMLInputElement).value).toBe("100"));
     });
 
+    test("a rejected currency amend keeps untouched term shares while prices change", async () => {
+        getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16000 }, fetched_at: new Date("2026-11-25T00:00:00Z"), stale: false });
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Periksa perubahan", { code: "VALIDATION_ERROR" }));
+        const withTerms = { ...po, payment_terms: [1, 2].map((index) => ({ slug: `term-${index}`, percent_of_total: 50, due_date: new Date("2026-12-01"), amount: 500, amount_idr: 500, status: "UNPAID" as const, paid_at: null })) };
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={withTerms} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
+        fireEvent.click(await screen.findByRole("option", { name: "USD" }));
+        fireEvent.change(screen.getByLabelText("Kurs kesepakatan"), { target: { value: "16000" } });
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "0.5" } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ganti mata uang" } });
+        await waitFor(() => expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("2.5"));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Periksa perubahan")).toBeDefined();
+        fireEvent.change(screen.getByLabelText("Harga baru RM-A RM A"), { target: { value: "0.6" } });
+        await waitFor(() => expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("3"));
+        expect((screen.getByLabelText("Nominal termin 2") as HTMLInputElement).value).toBe("$3,00");
+    });
+
     test("a USD PO amends only its negotiated rate and resends terms rebalanced in IDR", async () => {
         getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16245, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false });
         amendMock.mockResolvedValue({ slug: "po-a" });
