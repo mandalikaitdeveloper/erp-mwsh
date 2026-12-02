@@ -14,7 +14,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { getItemStockImportQueue } from "../../../../modules/application/warehouse/item-stock/import/queue/item-stock-import.queue.js";
 import { ensureSystemWarehouse, IN_TRANSIT_SLUG } from "../../../fixtures/system-warehouse.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
-import { cleanupItemStock, newWarehouse } from "../stock.fixture.js";
+import { cleanupItemStock, newItem, newWarehouse } from "../stock.fixture.js";
 import { clearImportRedis, IMPORT_OWNER, newImportId, OTHER_OWNER, seedBulkFgItems, seedItems, seedWarehouse } from "./import.fixture.js";
 
 // Item stock import routes (api.md → Import endpoints; AC71, AC72, AC73, AC74, AC87, AB18, AB19; BR45, BR46, BR47).
@@ -22,6 +22,7 @@ import { clearImportRedis, IMPORT_OWNER, newImportId, OTHER_OWNER, seedBulkFgIte
 // the 429 cases (AC75) are QA black-box cases, not tests here. The service tests own the row rules.
 
 const P = "irt-";
+const OUTSIDE = "outside-irt-";
 const BASE = "/api/app/warehouse/item-stock";
 const WAREHOUSE = `${P}gfg-sby`;
 const LOG_TEXT = "item stock import";
@@ -64,6 +65,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     await cleanupItemStock(P);
+    await cleanupItemStock(OUTSIDE);
     await clearImportRedis();
     await getItemStockImportQueue().obliterate({ force: true });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [IMPORT_OWNER, OTHER_OWNER] } } });
@@ -74,6 +76,7 @@ beforeEach(async () => {
 
 afterAll(async () => {
     await cleanupItemStock(P);
+    await cleanupItemStock(OUTSIDE);
     await clearImportRedis();
     await getItemStockImportQueue().obliterate({ force: true });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [IMPORT_OWNER, OTHER_OWNER] } } });
@@ -128,10 +131,13 @@ describe("template (AC64, AC87)", () => {
     });
 
     test("AC87: 10,001 live items answer 400 IMPORT_TEMPLATE_TOO_LARGE and send no file", async () => {
-        await seedBulkFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
+        await newItem("FG", `${OUTSIDE}existing-big`, "Existing live FG outside import fixture");
+        await seedBulkFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
+        const liveFgCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
 
         const res = await getRoute("fg", "/template", await tokenFor(["warehouse:item-stock:fg:write"]));
 
+        expect(liveFgCount).toBe(ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
         expect(res.status).toBe(400);
         expect(res.headers.get("Content-Type")).not.toContain("text/csv");
         expect((await errorOf(res)).code).toBe("IMPORT_TEMPLATE_TOO_LARGE");
@@ -139,10 +145,14 @@ describe("template (AC64, AC87)", () => {
 
     test("AC87: 10,000 live items give a file of 10,000 rows", async () => {
         await cleanupItemStock(P);
-        await seedBulkFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS - 1);
+        await cleanupItemStock(OUTSIDE);
+        await newItem("FG", `${OUTSIDE}existing-ok`, "Existing live FG outside import fixture");
+        await seedBulkFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
+        const liveFgCount = await prisma.item.count({ where: { type: "FG", deleted_at: null } });
 
         const res = await getRoute("fg", "/template", await tokenFor(["warehouse:item-stock:fg:write"]));
 
+        expect(liveFgCount).toBe(ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
         expect(res.status).toBe(200);
         const lines = (await res.text()).replace("﻿", "").split("\r\n").filter((line) => line !== "" && line !== "SKU,QTY");
         expect(lines).toHaveLength(ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);

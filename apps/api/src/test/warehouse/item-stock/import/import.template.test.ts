@@ -9,6 +9,7 @@ import { seedBulkFgItems, seedItems } from "./import.fixture.js";
 // by SKU, with an empty QTY. More than 10,000 live items answer IMPORT_TEMPLATE_TOO_LARGE before any row is read.
 
 const P = "ist-";
+const OUTSIDE = "outside-ist-";
 const BOM = "﻿";
 
 const linesOf = (file: Buffer): string[] => file.toString("utf8").replace(BOM, "").split("\r\n");
@@ -63,26 +64,36 @@ describe("buildImportTemplate (AC64)", () => {
 });
 
 describe("buildImportTemplate: cap (AC87, S18)", () => {
-    beforeEach(() => cleanupItemStock(P));
-    afterAll(() => cleanupItemStock(P));
+    beforeEach(async () => {
+        await cleanupItemStock(P);
+        await cleanupItemStock(OUTSIDE);
+    });
+    afterAll(async () => {
+        await cleanupItemStock(P);
+        await cleanupItemStock(OUTSIDE);
+    });
 
     test("10,000 live items give a file of 10,000 rows", async () => {
-        await seedBulkFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS - 1);
+        await newItem("FG", `${OUTSIDE}existing-ok`, "Existing live FG outside import fixture");
+        await seedBulkFgItems(P, "ok", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
 
         const file = await buildImportTemplate("FG");
 
         const lines = linesOf(file);
+        expect(await prisma.item.count({ where: { type: "FG", deleted_at: null } })).toBe(ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
         expect(lines[0]).toBe("SKU,QTY");
         expect(lines.filter((line) => line !== "" && line !== "SKU,QTY")).toHaveLength(ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
     }, 60_000);
 
     test("10,001 live items answer IMPORT_TEMPLATE_TOO_LARGE and make no file", async () => {
-        await seedBulkFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS);
+        await newItem("FG", `${OUTSIDE}existing-big`, "Existing live FG outside import fixture");
+        await seedBulkFgItems(P, "big", ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
 
         await expect(buildImportTemplate("FG")).rejects.toMatchObject({
             statusCode: 400,
             code: "IMPORT_TEMPLATE_TOO_LARGE",
             message: "Template tidak bisa dibuat: item aktif lebih dari 10.000.",
         });
+        expect(await prisma.item.count({ where: { type: "FG", deleted_at: null } })).toBe(ITEM_STOCK_IMPORT_TEMPLATE_MAX_ROWS + 1);
     }, 60_000);
 });
