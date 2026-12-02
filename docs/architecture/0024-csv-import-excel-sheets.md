@@ -141,7 +141,8 @@ key; each screen keeps its current guard. No screen flow changes.
 
 ### 8. Merge with S7d (`feature/item-stock-opening-import`, base `staging`)
 
-S7d (merge `f14f71edd`, not on `main`) changes the same parser. Facts from its session, 2026-12-02:
+This section is a downstream integration note, not a task of this plan. S7d (merge `f14f71edd`,
+not on `main`) changes the same parser. Facts from its session, 2026-12-02:
 
 - `ParseCSV(buffer, onRecord?, options?)` with `ParseCsvOptions { delimiter?, maxRecords? }`,
   `CsvRecordLimitError`, and `DetectCsvDelimiter(buffer, allowed)` in `apps/api/src/lib/csv.ts`.
@@ -150,9 +151,15 @@ S7d (merge `f14f71edd`, not on `main`) changes the same parser. Facts from its s
   `packages/shared/src/warehouse/item-stock/import/import-qty.ts`: the same separator rule, plus a
   scale per item type (FG whole numbers, RM at most 2 decimals).
 - The S7d import page shows its own format help text.
+- Later on 2026-12-02 the user chose that S7d builds the shared primitives of this ADR now, at the
+  names and paths of §1–§7, and wires them only into the S7d import. The eight imports of this
+  ADR stay for this branch. Both branches then add `csv-number.ts` and `csv-rules-alert.tsx`.
 
 This branch does not add `maxRecords` or `DetectCsvDelimiter`: `main` has no caller (Coding
-guidelines 5). The second merge resolves `csv.ts` with these rules:
+guidelines 5). Before its first contract, `be`, or `fe` commit, this branch copies the content of
+each shared file that S7d already committed (same text, so the second merge has no add/add
+conflict). Owner of the merge: the branch that merges second into `staging`, or the back-merge of
+`main` into `staging`, whichever comes later; its CODE review checks these rules:
 
 1. Keep `ParseCsvOptions`, `maxRecords`, and `CsvRecordLimitError` from S7d.
 2. Decode first (§1) for every call, also when `options.delimiter` is set.

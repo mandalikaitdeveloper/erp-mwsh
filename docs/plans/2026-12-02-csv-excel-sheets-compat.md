@@ -67,7 +67,10 @@ T4 is the contract lock: one commit with the shared number rule and its schema t
 change (change brief).
 
 Notes:
-- N1 (T4): `parseCsvNumber` follows ADR 0024 §6 steps 1–4 exactly. Test cases, each a separate
+- N1 (T4): consumers import `@erp/shared/lib/csv-number` through the `./*` export of
+  `packages/shared/package.json:8`, as `@erp/shared/lib/period-month` does; no root re-export.
+  When S7d (ADR 0024 §8) has committed `csv-number.ts`, T4 starts from that exact text.
+  `parseCsvNumber` follows ADR 0024 §6 steps 1–4 exactly. Test cases, each a separate
   `test`: `1,5`→1.5, `1.5`→1.5, ` 2,5 `→2.5, `10000`→10000, `1000,500`→1000.5, `0,125`→0.125,
   `-0,5`→-0.5, `.5` and `,5`→0.5, empty→`undefined`; invalid: `1.500,25`, `10,000.5`,
   `1.000.000`, `1 000`, `abc`, `1e2`, `0x10`, `1,`; ambiguous: `1,500`, `10.000`, `-999,999`,
