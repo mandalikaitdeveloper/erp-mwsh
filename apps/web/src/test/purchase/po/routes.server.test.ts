@@ -27,17 +27,20 @@ describe("purchase PO server-safe redirect helper", () => {
     });
 
     it.each([
-        [FragranceCandidatesRoute, "FRAGRANCE"],
-        [ImportCandidatesRoute, "IMPORT"],
-        [LocalCandidatesRoute, "LOCAL"],
-    ])("redirects legacy candidate route %# to the Kebutuhan WO tab of /purchase/po with category %s (AC2, bugfix 2026-12-02)", (route, category) => {
+        ["FRAGRANCE", FragranceCandidatesRoute],
+        ["IMPORT", ImportCandidatesRoute],
+        ["LOCAL", LocalCandidatesRoute],
+    ] as const)("redirects the legacy %s candidate route to its Kebutuhan WO tab, without status or scope (AC2, bugfix 2026-12-02)", (category, route) => {
         try {
-            route.options.beforeLoad?.({ search: { search: "wo-1", status: "DRAFT" } } as never);
+            route.options.beforeLoad?.({ search: { search: "wo-1", status: "DRAFT", scope: "all" } } as never);
             expect.fail("Expected redirect");
         } catch (error) {
             expect(isRedirect(error)).toBe(true);
             expect(error).toMatchObject({ options: { to: "/purchase/po", search: { search: "wo-1", category } } });
-            expect((error as { options: { search: Record<string, unknown> } }).options.search.status).toBeUndefined();
+            // A kept status or scope would open another tab (purchaseOrderListTab reads scope first).
+            const search = (error as { options: { search: Record<string, unknown> } }).options.search;
+            expect(search.status).toBeUndefined();
+            expect(search.scope).toBeUndefined();
         }
     });
 });

@@ -7,7 +7,7 @@ Modules: [purchase](../modules/purchase/README.md)
 
 - Goal: the main PO list stacks one "Kebutuhan dari WO" card per category on "Semua kategori", and the "Draf & WO" tab shows two month pickers.
 - Expected result: the list always shows one category. Each tab shows one list with one period. The tabs follow the purchase flow.
-- Non-goals: no API, `@erp/shared`, or permission change. No tab counts. No change to the candidate table, the wizard, or the detail page.
+- Non-goals: no API, `@erp/shared`, or permission change. No tab counts. No change to the candidate table, the detail page, or the wizard steps; only the wizard exit target changes.
 
 ## Design
 
