@@ -13,9 +13,9 @@ import {
 
 /** Opens the tracking detail when the PO state and current session allow access. */
 export function PoTrackingLink({ po }: { po: ResponsePurchaseOrderDTO }) {
-    const { perms, isSuperAdmin } = usePermissions();
+    const { has, hasAny } = usePermissions();
 
-    const canReadTracking = isSuperAdmin || (perms.includes(PERMISSIONS.purchase.trackingRead) && PURCHASE_ORDER_READ_PERMISSIONS.some((key) => perms.includes(key)));
+    const canReadTracking = has(PERMISSIONS.purchase.trackingRead) && hasAny(PURCHASE_ORDER_READ_PERMISSIONS);
     if (!PURCHASE_TRACKING_STATUS.some((status) => status === po.status) || !canReadTracking) return null;
 
     const tab = PURCHASE_TRACKING_ACTIVE_STATUS.some((status) => status === po.status) ? "active" : "history";
