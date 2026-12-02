@@ -7,9 +7,9 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { ITEM_STOCK_SUMMARY_SORT_KEYS, type ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
-import { ImportEntryLink } from "../../import/components/import-entry-link";
 import { useItemStockSummary } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
+import { ImportEntryLink } from "./import-entry-link";
 import { getStockRingkasanColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterRow } from "./stock-filter-dialog";
@@ -60,7 +60,8 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
             selectedCount={0}
             columnSettings={columnSettings}
             reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
-            // The import entry needs the write key of the type. The button "Lainnya" shows at every width with it (AC85).
+            // The import entry needs the write key of the type.
+            // The button "Lainnya" shows at every width with it (AC85).
             manageData={has(itemStockWriteKeyOf(type)) && <ImportEntryLink type={type} />}
             showTableTools
             reloadLabel="Muat Ulang Daftar"

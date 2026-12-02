@@ -35,3 +35,13 @@ it("keeps the server text of a refused upload and hides a server fault", () => {
   expect(message(new ApiClientError(502, "Bad Gateway"))).toBe(fixed);
   expect(message(new Error("offline"))).toBe(fixed);
 });
+
+it("maps IMPORT_FILE_INVALID to the fixed CSV text and keeps the empty-file text of the server", () => {
+  const invalid = new ApiClientError(400, "Format CSV tidak valid", { code: "IMPORT_FILE_INVALID" });
+  expect(importUploadErrorMessage(invalid)).toBe(
+    'File CSV tidak valid. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5". '
+      + "Atau simpan file dengan pemisah titik koma.",
+  );
+  const empty = new ApiClientError(400, "File kosong atau hanya berisi header", { code: "IMPORT_FILE_EMPTY" });
+  expect(importUploadErrorMessage(empty)).toBe("File kosong atau hanya berisi header");
+});

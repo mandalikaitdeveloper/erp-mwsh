@@ -54,7 +54,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
   }),
 }));
 
-const { itemStockFgRead, itemStockFgWrite, itemStockRmRead, itemStockRmWrite } = PERMISSIONS.warehouse;
+const { itemStockFgRead, itemStockFgWrite, itemStockRmRead, itemStockRmWrite, stockRead } = PERMISSIONS.warehouse;
 const ITEM_ID = "6f9619ff-8b86-4d11-b42d-00c04fc964ff";
 const GUDANG = { slug: "gfg-sby", name: "Gudang Surabaya" };
 
@@ -196,12 +196,21 @@ it("shows no import item on FG for a user with only the write key of RM", () => 
 
 describe("the entry is only on Daftar and Ringkasan (AC85)", () => {
   beforeEach(() => {
-    auth.granted = new Set([itemStockFgRead, itemStockFgWrite, "warehouse:stock:read"]);
+    auth.granted = new Set([itemStockFgRead, itemStockFgWrite, stockRead]);
   });
 
+  /** Opens every "Lainnya" menu. It fails when the screen shows none, so the checks below never pass vacuously. */
+  function openEveryLainnya(): HTMLElement[] {
+    const buttons = screen.getAllByRole("button", { name: "Lainnya" });
+    for (const button of buttons) fireEvent.click(button);
+    return screen.getAllByRole("dialog", { name: "Aksi Lainnya" });
+  }
+
   it("is not on the Kartu Stok page", () => {
-    render(<KartuStokScreen type="fg" itemId={ITEM_ID} search={validateItemStockCardSearch({})} onSearchChange={vi.fn()} />);
-    for (const menu of screen.queryAllByRole("button", { name: "Lainnya" })) fireEvent.click(menu);
+    const search = validateItemStockCardSearch({});
+    render(<KartuStokScreen type="fg" itemId={ITEM_ID} search={search} onSearchChange={vi.fn()} />);
+    const menus = openEveryLainnya();
+    expect(menus.length).toBeGreaterThan(0);
     expect(screen.queryByText("Import Saldo Awal")).toBeNull();
     expect(screen.queryByText("Kelola Data")).toBeNull();
   });
@@ -209,7 +218,8 @@ describe("the entry is only on Daftar and Ringkasan (AC85)", () => {
   it("is not on the tab Stok of Detail Gudang", () => {
     const query = { include_zero: false, page: 1, take: 25, sortBy: "sku", sortOrder: "asc" } as const;
     render(<WarehouseItemStockTabSection slug="gudang-fg" query={query} navigate={vi.fn()} />);
-    for (const menu of screen.queryAllByRole("button", { name: "Lainnya" })) fireEvent.click(menu);
+    const menus = openEveryLainnya();
+    expect(menus.length).toBeGreaterThan(0);
     expect(screen.queryByText("Import Saldo Awal")).toBeNull();
     expect(screen.queryByText("Kelola Data")).toBeNull();
   });

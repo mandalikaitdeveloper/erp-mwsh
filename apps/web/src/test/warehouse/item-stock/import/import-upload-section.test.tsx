@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ImportUploadSection } from "@/features/warehouse/item-stock/import/components/import-upload-section";
 
 afterEach(cleanup);
@@ -15,15 +15,16 @@ const GUDANG_A = { slug: "a", name: "Gudang A" };
 const GUDANG_B = { slug: "b", name: "Gudang B" };
 
 function renderSection(overrides: Partial<Parameters<typeof ImportUploadSection>[0]> = {}) {
+  const onFile = vi.fn<(file: File, location: string) => void>();
   const props = {
     locations: [GUDANG_A],
     pending: false,
-    onFile: vi.fn(),
+    onFile,
     onTemplate: vi.fn(),
     ...overrides,
   };
   render(<ImportUploadSection {...props} />);
-  return props;
+  return { ...props, onFile };
 }
 
 it("shows the format help and the template action", () => {
@@ -65,6 +66,53 @@ it("does not say that no Warehouse exists while the list loads", () => {
 
 it("keeps file selection disabled until a Warehouse is selected", () => {
   renderSection();
+  expect((screen.getByRole("button", { name: "Pilih File" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("does not say that no Warehouse exists when the Warehouse lookup failed", () => {
+  renderSection({ locations: [], locationsError: true });
+  expect(screen.queryByText("Belum ada gudang untuk stok")).toBeNull();
+  const field = screen.getByRole("combobox") as HTMLButtonElement;
+  expect(field.textContent).toContain("Pilih Gudang");
+  expect(field.disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Pilih File" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("opens the file picker after a Warehouse is picked and passes the file with its Warehouse", async () => {
+  const { onFile } = renderSection({ locations: [GUDANG_A, GUDANG_B] });
+  const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  try {
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(await screen.findByText("Gudang B"));
+    const pick = screen.getByRole("button", { name: "Pilih File" }) as HTMLButtonElement;
+    await waitFor(() => expect(pick.disabled).toBe(false));
+    fireEvent.click(pick);
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+
+    const input = screen.getByLabelText("File CSV") as HTMLInputElement;
+    const file = new File(["SKU,QTY"], "stock.csv");
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(onFile.mock.calls).toEqual([[file, "b"]]);
+    expect(input.value).toBe("");
+
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(onFile.mock.calls).toEqual([[file, "b"], [file, "b"]]);
+  } finally {
+    click.mockRestore();
+  }
+});
+
+it("does not call onFile when the picker closes without a file", () => {
+  const { onFile } = renderSection();
+  fireEvent.change(screen.getByLabelText("File CSV"), { target: { files: [] } });
+  expect(onFile).not.toHaveBeenCalled();
+});
+
+it("shows the wait text and blocks every control while the file is processed", () => {
+  renderSection({ pending: true });
+  expect(screen.getByText("Memproses file...")).toBeTruthy();
+  expect((screen.getByRole("combobox") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Unduh Template" }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Pilih File" }) as HTMLButtonElement).disabled).toBe(true);
 });
 

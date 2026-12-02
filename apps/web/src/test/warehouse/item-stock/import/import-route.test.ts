@@ -85,7 +85,14 @@ function storeOf(permissions: PermissionKey[]) {
   return store;
 }
 
-describe.each(ROUTES)("%s import route guard (AC72, AC85, FQ04)", (_label, route, _url, writeKey, readKey, otherWrite) => {
+describe.each(ROUTES)("%s import route guard (AC72, AC85, FQ04)", (
+  _label,
+  route,
+  _url,
+  writeKey,
+  readKey,
+  otherWrite,
+) => {
   it("does not throw while no user is loaded, so the bootstrap race does not redirect", () => {
     expect(() => runBeforeLoad(route, createStore())).not.toThrow();
   });
@@ -112,8 +119,8 @@ describe.each(ROUTES)("%s import route validateSearch (AC76)", (_label, route) =
     expect(validateSearchOf(route, { import_id: IMPORT_ID })).toEqual({ import_id: IMPORT_ID });
   });
 
-  it.each(["abc", "", 7, null])("drops an import_id of %j", (value) => {
-    expect(validateSearchOf(route, { import_id: value }).import_id).toBeUndefined();
+  it.each(["abc", "", 7, null])("drops an import_id of %j but keeps the key", (value) => {
+    expect(validateSearchOf(route, { import_id: value })).toStrictEqual({ import_id: undefined });
   });
 
   it("drops a key that the route does not know", () => {
@@ -144,6 +151,14 @@ describe.each(ROUTES)("%s import route in the route tree", (_label, route, url, 
 
     expect(leaf?.routeId).toBe(route.id);
     expect(leaf?.search).toEqual({ import_id: IMPORT_ID });
+  });
+
+  it("overrides an invalid import_id of the URL in the search of the page (the parent search would leak)", async () => {
+    const leaf = await loadAt(`${url}?import_id=abc`, [readKey, writeKey]);
+
+    expect(leaf?.routeId).toBe(route.id);
+    expect(leaf?.search).toHaveProperty("import_id", undefined);
+    expect((leaf?.search as Record<string, unknown>).import_id).toBeUndefined();
   });
 
   it("sends a user with only the read key away from the import page", async () => {

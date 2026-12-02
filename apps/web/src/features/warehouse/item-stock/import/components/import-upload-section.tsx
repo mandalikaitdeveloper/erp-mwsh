@@ -5,14 +5,17 @@ import {
   RequestPreviewItemStockImportSchema,
   type RequestPreviewItemStockImportDTO,
 } from "@erp/shared/warehouse/item-stock/import/import.schema";
+import type { ResponseItemStockLocationsDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 
 interface Props {
-  locations: { slug: string; name: string }[];
+  locations: ResponseItemStockLocationsDTO["locations"];
   pending: boolean;
   locationsLoading?: boolean;
+  /** The Warehouse lookup failed. The page shows its own alert, so this section says nothing about it. */
+  locationsError?: boolean;
   templatePending?: boolean;
   onFile: (file: File, location: string) => void;
   onTemplate: () => void;
@@ -23,6 +26,7 @@ export function ImportUploadSection({
   locations,
   pending,
   locationsLoading,
+  locationsError,
   templatePending,
   onFile,
   onTemplate,
@@ -33,7 +37,9 @@ export function ImportUploadSection({
     defaultValues: { location_slug: "" },
   });
   // No live STANDARD Warehouse: the select says so and the file picker stays closed (ui.md → States).
-  const noLocation = !locationsLoading && locations.length === 0;
+  // A failed lookup is not "no Warehouse": the select stays closed and the page alert names the failure.
+  const noLocation = !locationsLoading && !locationsError && locations.length === 0;
+  const locationClosed = noLocation || Boolean(locationsError);
   const location = form.watch("location_slug");
 
   // The file picker opens only after the Warehouse field passes its check.
@@ -54,14 +60,18 @@ export function ImportUploadSection({
             options={locations.map(({ slug, name }) => ({ value: slug, label: name }))}
             error={form.formState.errors.location_slug}
             isLoading={locationsLoading}
-            disabled={pending || noLocation}
+            disabled={pending || locationClosed}
           />
         </div>
         <Button type="button" variant="outline" onClick={onTemplate} disabled={pending || templatePending}>
           {templatePending ? "Mengunduh..." : "Unduh Template"}
         </Button>
-        <Button type="button" variant="outline" onClick={() => void openFilePicker()}
-          disabled={pending || noLocation || !location}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void openFilePicker()}
+          disabled={pending || locationClosed || !location}
+        >
           Pilih File
         </Button>
         <input

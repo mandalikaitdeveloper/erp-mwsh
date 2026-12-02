@@ -6,7 +6,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { ITEM_STOCK_SORT_KEYS, type ResponseItemStockItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { useItemStockList, useItemStockLocations, useItemStockTableState } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
-import { ImportEntryLink } from "../../import/components/import-entry-link";
+import { ImportEntryLink } from "./import-entry-link";
 import { getStockDaftarColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterDialog, StockFilterRow } from "./stock-filter-dialog";
