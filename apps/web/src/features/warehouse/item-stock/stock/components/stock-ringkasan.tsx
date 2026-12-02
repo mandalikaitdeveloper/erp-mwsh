@@ -3,16 +3,18 @@ import { MonthRangePicker } from "@/components/ui/form/month-range-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { ListReportToolbar } from "@/components/ui/table/list-report-toolbar";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { ITEM_STOCK_SUMMARY_SORT_KEYS, type ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
 import { useItemStockSummary } from "../use.stock";
 import type { ItemStockType } from "../stock.service";
+import { ImportEntryLink } from "./import-entry-link";
 import { getStockRingkasanColumns } from "./stock-columns";
 import { StockEmptyState, StockLoadError } from "./stock-empty-state";
 import { StockFilterRow } from "./stock-filter-dialog";
 import { StockRingkasanReportButtons } from "./stock-report-buttons";
-import { sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
+import { itemStockWriteKeyOf, sortPatchOf, toRingkasanQuery, type ItemStockSearch } from "../stock-state";
 import { useMonthRangeDraft } from "../use.month-range";
 
 interface StockRingkasanProps {
@@ -26,6 +28,7 @@ interface StockRingkasanProps {
  * The range is one picker of fixed width; it defaults to the current month (BR21, L388).
  */
 export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanProps) {
+    const { has } = usePermissions();
     const query = toRingkasanQuery(search);
     const summary = useItemStockSummary(type, query);
     // The visible column ids in table order: the report body follows them (BR36). Undefined until the table reports them.
@@ -57,6 +60,9 @@ export function StockRingkasan({ type, search, onSearchChange }: StockRingkasanP
             selectedCount={0}
             columnSettings={columnSettings}
             reports={<StockRingkasanReportButtons type={type} search={search} visibleColumnIds={visibleColumnIds} />}
+            // The import entry needs the write key of the type.
+            // The button "Lainnya" shows at every width with it (AC85).
+            manageData={has(itemStockWriteKeyOf(type)) && <ImportEntryLink type={type} />}
             showTableTools
             reloadLabel="Muat Ulang Daftar"
             onClearSelection={() => undefined}
