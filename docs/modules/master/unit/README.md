@@ -51,6 +51,7 @@ Out of scope:
 | BR1 | Any active account reads the unit list. The list returns `id`, `slug`, and `name` only. | route (no `requirePerm`), `ResponseUnitSchema` | implemented |
 | BR2 | Reading one unit and every write keep their permission key. | route `requirePerm` | implemented |
 | BR3 | The list search text has at most 100 characters. | `QueryUnitSchema` | implemented |
+| BR4 | A unit that an item, a finish good, a raw material, or a unit conversion (base or level) uses cannot be deleted: 409 `UNIT_IN_USE`, also when a parallel write wins (FK error P2003 or P2039). | `unit.service.ts` (`remove`, `bulkRemove`) | implemented ([unit conversion BR13](../unit-conversion/README.md)) |
 
 ## Acceptance criteria
 

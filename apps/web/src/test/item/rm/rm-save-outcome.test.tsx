@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   blockOptions: undefined as undefined | { shouldBlockFn: () => boolean },
 }));
 
+vi.mock("@/features/item/components/item-unit-conversion-field", async () => (await import("../fixtures")).itemUnitConversionFieldStub);
 vi.mock("@tanstack/react-router", () => ({
   useBlocker: (options: { shouldBlockFn: () => boolean }) => {
     state.blockOptions = options;

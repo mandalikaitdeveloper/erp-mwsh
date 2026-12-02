@@ -250,6 +250,14 @@ Note from S3a (user, 2026-11-30): a bought FG item ("Rencanakan Pembelian" on) n
 
 Note from item stock (2026-12-02): item stock exists as a live balance with a ledger (S7a and live balance, S7 above). The RM Recommendation of this slice reads the live balance through `readItemStockBalances` (`apps/api/src/lib/item-stock-ledger.ts`), not a month row. No month key exists (ADR 0023).
 
+Note from the unit conversion discovery (user, 2026-12-01; [unit conversion README](../master/unit-conversion/README.md)). These decisions apply when S3b runs:
+
+- A recipe line holds a quantity and a unit of the component's unit conversion. The KT recipe line is `1 PCS KTx` of KA; the units convert it to KG. No hidden decimal such as `0.003910`.
+- The anchor group is removed. KT items and KA items group in the Kertas Tester tab by a field on the item category ("Grup forecast").
+- No tester-specific safety: the group `safety_percentage` (anchor BR14) is dropped. A KT item uses the standard item safety (it may be 0). Its safety converts to KA through the recipe units.
+- The recommendation rounds up to the purchase unit of the item's conversion, as a general rule. This replaces anchor BR19. Open: where the purchase unit of an item is stored (KA is bought in KG).
+- Data check before entry: anchor group "Kertas Absorb 0.6MM" stores `140 pack = 5000 KG`; the user stated `5000 KG = 150 pack`.
+
 The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
 
 - [ ] `forecast/rm` and its 11 tables (section 4.1) move from `rm_id` to `item_id`.

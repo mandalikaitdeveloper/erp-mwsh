@@ -435,6 +435,10 @@ model Unit {
   rawMaterials RawMaterial[]
   items        Item[]
 
+  unit_conversions         UnitConversion[]
+  parent_conversion_levels UnitConversionLevel[] @relation("UnitConversionLevelParent")
+  child_conversion_levels  UnitConversionLevel[] @relation("UnitConversionLevelChild")
+
   @@index([name])
   // Created by raw SQL in 20260914100000_add_unit_name_indexes; declared so migrate dev keeps it.
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")
@@ -3844,9 +3848,15 @@ model Item {
   updated_at    DateTime   @updatedAt
   deleted_at    DateTime?
 
+  // Optional unit conversion (docs/modules/master/unit-conversion/data.md). A null value skips the composite FK below.
+  unit_conversion_id Int?
+
   category ItemCategory    @relation(fields: [category_id], references: [id], onDelete: Restrict)
   unit     Unit            @relation(fields: [unit_id], references: [id], onDelete: Restrict)
   size     FinishGoodSize? @relation(fields: [size_id], references: [id], onDelete: Restrict)
+
+  // Composite FK (unit_conversion_id, unit_id) -> unit_conversions (id, base_unit_id): the item unit equals the base unit (BR7, BR11, BR12, BR14).
+  unit_conversion UnitConversion? @relation(fields: [unit_conversion_id, unit_id], references: [id, base_unit_id], onDelete: Restrict, onUpdate: Restrict)
 
   issuances            ItemIssuance[]
   suppliers            ItemSupplier[]
@@ -3865,6 +3875,7 @@ model Item {
   @@index([category_id])
   @@index([unit_id])
   @@index([size_id])
+  @@index([unit_conversion_id])
   @@map("items")
 }
 
@@ -3876,6 +3887,52 @@ model ItemCategory {
 
   @@index([name])
   @@map("item_categories")
+}
+
+// Master unit conversion (docs/modules/master/unit-conversion/data.md).
+// The unique index on lower(name) (BR1) is hand-written SQL in the migration; schema.prisma cannot express it (D13).
+// @@unique([id, base_unit_id]) is the target of the composite FK from items (BR7, BR11, BR12).
+model UnitConversion {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(100)
+  base_unit_id Int
+  version      Int      @default(1)
+  updated_by   String?  @db.VarChar(100)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  base_unit Unit                  @relation(fields: [base_unit_id], references: [id], onDelete: Restrict)
+  levels    UnitConversionLevel[]
+  items     Item[]
+
+  @@unique([id, base_unit_id])
+  @@index([base_unit_id])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "unit_conversions_name_trgm_idx")
+  @@map("unit_conversions")
+}
+
+// One level: parent_quantity of the parent unit = child_quantity of the child unit (BR2).
+// CHECKs are hand-written SQL in the migration (D13): parent_quantity and child_quantity > 0 and <= 1000000000 (BR18),
+// and parent_unit_id <> child_unit_id (BR3).
+model UnitConversionLevel {
+  id              Int      @id @default(autoincrement())
+  conversion_id   Int
+  parent_unit_id  Int
+  child_unit_id   Int
+  parent_quantity Decimal  @db.Decimal(16, 6)
+  child_quantity  Decimal  @db.Decimal(16, 6)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  conversion  UnitConversion @relation(fields: [conversion_id], references: [id], onDelete: Cascade)
+  parent_unit Unit           @relation("UnitConversionLevelParent", fields: [parent_unit_id], references: [id], onDelete: Restrict)
+  child_unit  Unit           @relation("UnitConversionLevelChild", fields: [child_unit_id], references: [id], onDelete: Restrict)
+
+  @@unique([conversion_id, child_unit_id])
+  @@index([conversion_id, id])
+  @@index([parent_unit_id])
+  @@index([child_unit_id])
+  @@map("unit_conversion_levels")
 }
 
 // Retention copy of an items row (D11). No unique on sku (BR2) and no FK.

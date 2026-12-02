@@ -12,7 +12,7 @@ export type FgBuilderStep = (typeof FG_BUILDER_STEPS)[number];
 // The fields that the step button (Lanjut on Identitas and Detail, Tinjau on Pembelian) validates before it leaves a step.
 // The summary step (Tinjau) has none; Tambah or Simpan validates every field on submit.
 export const FG_BUILDER_STEP_FIELDS: Record<FgBuilderStep, FieldPath<FgBuilderFormValues>[]> = {
-  identitas: ["sku", "name", "category", "unit"],
+  identitas: ["sku", "name", "category", "unit", "unit_conversion_id"],
   detail: ["size", "gender", "is_others", "status", "description"],
   pembelian: ["plan_purchase", "suppliers"],
   tinjau: [],
@@ -26,6 +26,7 @@ export function toFgBuilderRequest(values: FgBuilderFormValues, canEditSuppliers
     name: values.name,
     category: values.category,
     unit: values.unit,
+    unit_conversion_id: values.unit_conversion_id ?? null,
     status: values.status,
     description: values.description,
     size: Number(values.size),
@@ -53,6 +54,7 @@ export function toFgBuilderFormValues(item: ResponseItemDTO | null): Partial<FgB
       name: "",
       category: "",
       unit: "",
+      unit_conversion_id: null,
       status: "ACTIVE",
       description: "",
       size: "",
@@ -67,6 +69,7 @@ export function toFgBuilderFormValues(item: ResponseItemDTO | null): Partial<FgB
     name: item.name,
     category: item.category.name,
     unit: item.unit,
+    unit_conversion_id: item.unit_conversion?.id ?? null,
     status: item.status,
     description: item.description ?? "",
     size: item.size === null ? "" : String(item.size),
@@ -84,6 +87,7 @@ const STEP_BY_FIELD = new Map<string, FgBuilderStep>([
   ["name", "identitas"],
   ["category", "identitas"],
   ["unit", "identitas"],
+  ["unit_conversion_id", "identitas"],
   ["size", "detail"],
   ["gender", "detail"],
   ["is_others", "detail"],

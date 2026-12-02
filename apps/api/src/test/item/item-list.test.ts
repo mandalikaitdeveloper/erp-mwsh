@@ -230,7 +230,7 @@ describe("D09 list query count", () => {
         expect(large.calls).toBe(small.calls);
         expect(small.calls).toBeGreaterThan(0);
         // One statement for the rows, one for the count, one per relation of the include
-        // (category, unit, size, suppliers, supplier): fixed, never one per row.
-        expect(small.calls).toBeLessThanOrEqual(7);
+        // (category, unit, size, unit conversion, suppliers, supplier): fixed, never one per row.
+        expect(small.calls).toBeLessThanOrEqual(8);
     });
 });

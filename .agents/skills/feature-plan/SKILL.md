@@ -148,6 +148,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    code commit. Split a task that needs two skills
    from different tracks.
 2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
+   When the lock refines a request schema, also export its unrefined base for the FF02 form (L397).
    Check each contract-lock path against flow §6.2; never copy contract rows from an earlier plan (L338).
    When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
@@ -189,6 +190,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    review is the exception: it is the `QA` group of tasks (rule 0). The `orchestrator` calls this point the track's "security
    checkpoint".
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
+   Copy each ui.md list loading mode value, staleTime included, into the api-client task Verification (L396).
 8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
 9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
 10. Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319).
@@ -196,7 +198,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 
 ## Ownership rules
 
-Before extending a shared constant object, find exact-object assertions and list each affected test file (L148).
+Before extending a shared constant object or a request converter, find exact-object assertions and list each affected test file (L148).
 Before adding a named DB constraint, find exact-list assertions of constraint names and list each test file (L148).
 Before adding a golden fixture set, list `golden-fixtures.arch.test.ts` and its exact folder list in the task files (L148).
 

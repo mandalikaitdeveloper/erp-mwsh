@@ -43,6 +43,8 @@ const itemUnitName = z.string().trim().min(1, "Unit wajib diisi").max(100);
 const itemStatus = z.enum(ITEM_STATUS);
 const itemDescription = z.string().trim().max(2000).nullable().optional();
 const itemVersion = z.number().int().min(1);
+// Unit conversion (unit-conversion BR7, N3): create default null; edit omitted keeps the stored value, null clears it.
+const itemUnitConversionId = z.number().int().positive().nullable().optional();
 
 // Fields every item holds (BR5, BR6, N8). The type comes from the path, never from the body (BR1).
 // The SKU is not here: it is a create field only (BR20).
@@ -53,6 +55,7 @@ const commonFields = {
   status: itemStatus.default("ACTIVE"),
   is_others: z.boolean().default(false),
   description: itemDescription,
+  unit_conversion_id: itemUnitConversionId,
 };
 
 // BR6: an FG item holds a size and a gender; an RM item holds a min stock.
@@ -116,6 +119,8 @@ export const ResponseItemSchema = z.object({
   gender: z.enum(GENDER).nullable(),
   min_stock: z.number().nullable(),
   is_others: z.boolean(),
+  // Unit conversion (BR16): optional so the lock stays additive (L212, H06); the service fills it (T10).
+  unit_conversion: z.object({ id: z.number().int(), name: z.string() }).nullable().optional(),
   // Purchase data (S2). Optional so the API compiles before the service fills them (N3, L212).
   // A reader treats an absent plan_purchase as false, suppliers as [], can_edit_suppliers as true.
   plan_purchase: z.boolean().optional(),

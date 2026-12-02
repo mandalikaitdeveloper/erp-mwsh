@@ -143,6 +143,10 @@ export async function resetDatabase(): Promise<void> {
   await prisma.productionRecipeImportGroup.deleteMany();
   // Item module (L144): items restrict their category, unit, and size, so they go before those parents.
   await prisma.item.deleteMany();
+  // Items hold the composite FK (unit_conversion_id, unit_id) to unit_conversions (L290), and conversions restrict
+  // their units: levels, then conversions, after items and before the units delete below.
+  await prisma.unitConversionLevel.deleteMany();
+  await prisma.unitConversion.deleteMany();
   await prisma.itemArchive.deleteMany();
   await prisma.itemCategory.deleteMany();
   await prisma.finishGood.deleteMany();

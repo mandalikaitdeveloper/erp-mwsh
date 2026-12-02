@@ -140,8 +140,8 @@ Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero rec
 | AC26 | BR20 | Given a pending PO outside the user's category scope, when they apply the pending filter, then that PO stays absent. | Pesanan Pembelian | QA black box |
 | AC27 | BR21 | Given the saved warehouse becomes invalid, when publish fails, then the detail names the warehouse issue. Opening the wizard highlights its field and retains the saved values. | Detail PO / wizard | QA black box |
 | AC28 | BR22 | Given approval is enabled, when an authorized user disables it with a reason, then history records the actor, reason, and transition from enabled to disabled. | Pengaturan System | QA black box |
-| AC29 | BR15 | Given eligible WOs and draft POs, when Purchasing opens the main list, then “Draf & WO” shows two sections: Kebutuhan dari WO and Draf PO. | Pesanan Pembelian | QA black box |
-| AC30 | BR15 | Given WOs and drafts in multiple categories, when a buyer selects Lokal, then both sections show only authorized Lokal rows. | Pesanan Pembelian | QA black box |
+| AC29 | BR15 | Given eligible WOs and draft POs, when Purchasing opens the main list, then the “Kebutuhan WO” tab shows the Kebutuhan dari WO card, and the “Draf” tab shows Draf PO. User decision 2026-12-02 replaces the two sections in one tab. | Pesanan Pembelian | QA black box |
+| AC30 | BR15 | Given WOs and drafts in multiple categories, when a buyer opens the list without a category, then it shows the first readable category only. When the buyer selects Lokal, both tabs show only authorized Lokal rows. | Pesanan Pembelian | QA black box |
 | AC31 | BR19 | Given a buyer saw “Terbitkan,” when they confirm it after approval is enabled, then the PO stays in draft until they confirm the refreshed “Ajukan” action. | Detail PO | QA black box |
 | AC32 | BR19 | Given a buyer lacks publish permission, when their “Ajukan” action becomes stale after approval is disabled, then they see why publication is unavailable and the draft stays unchanged. | Detail PO | QA black box |
 | AC33 | BR16 | Given two managers loaded the same revision, when one changes the mode and the other saves against that revision, then the second write conflicts and reloads the saved mode. | Pengaturan System | QA black box |
@@ -213,7 +213,7 @@ QA scope: cover the 29 Purchase examples and 17 Purchase rules. Use deferred QC 
 - Q15: Draft structure → A wizard with a read-only summary.
 - Q16: PO list loading → Infinite loading.
 - Q17: Ready WO loading → Page-based loading. Superseded 2026-11-20: the ready WO section is removed.
-- Mockup follow-up → Show WO candidates (Kebutuhan dari WO) and draft POs together on the default “Draf & WO” tab. User decision 2026-11-20: no separate “WO Siap Dibeli” section; see [plan](../../../plans/2026-11-20-purchase-wo-ready-duplicate.md).
+- Mockup follow-up → Show WO candidates (Kebutuhan dari WO) and draft POs together on the default “Draf & WO” tab. User decision 2026-11-20: no separate “WO Siap Dibeli” section; see [plan](../../../plans/2026-11-20-purchase-wo-ready-duplicate.md). Superseded 2026-12-02: “Kebutuhan WO” and “Draf” are separate tabs, and the list shows one category at a time; see [plan](../../../plans/2026-12-02-purchase-po-list-layout.md).
 - Design review follow-up → Require a reason for each mode change. Store it in the approval policy history.
 - Document reviewer, code reviewer, review cap, finish preference, tracking, and implementation executors remain open.
 

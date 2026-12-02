@@ -453,3 +453,60 @@ describe("production recipe additions (BR26, BR36)", () => {
     expect(QueryTrashFgItemSchema.safeParse({ delete_recipe: "true", version: "1", extra: "x" }).success).toBe(false);
   });
 });
+
+describe("item unit conversion (unit-conversion BR7, BR14, BR16; N3)", () => {
+  const unitConversionResponse = {
+    id: "11111111-1111-4111-8111-111111111111", sku: "RM-001", type: "RM", name: "N",
+    category: { id: 1, slug: "aroma", name: "Aroma" }, unit: "Gram", status: "ACTIVE", description: null,
+    size: null, gender: null, min_stock: 1, is_others: false, version: 1, updated_by: null,
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(), deleted_at: null,
+  };
+
+  test("the four request schemas accept a positive integer, null, or no unit_conversion_id", () => {
+    const cases = [
+      { schema: RequestCreateFgItemSchema, body: fg },
+      { schema: RequestCreateRmItemSchema, body: rm },
+      { schema: RequestUpdateFgItemSchema, body: { ...fgBody, version: 1 } },
+      { schema: RequestUpdateRmItemSchema, body: { ...rmBody, version: 1 } },
+    ];
+    for (const { schema, body } of cases) {
+      expect(schema.safeParse({ ...body, unit_conversion_id: 7 }).success).toBe(true);
+      expect(schema.safeParse({ ...body, unit_conversion_id: null }).success).toBe(true);
+      expect(schema.safeParse(body).success).toBe(true);
+    }
+  });
+
+  test("N3: an omitted unit_conversion_id stays absent, null stays null (edit keeps or clears)", () => {
+    expect("unit_conversion_id" in RequestUpdateRmItemSchema.parse({ ...rmBody, version: 1 })).toBe(false);
+    expect("unit_conversion_id" in RequestCreateRmItemSchema.parse(rm)).toBe(false);
+    expect(RequestUpdateRmItemSchema.parse({ ...rmBody, version: 1, unit_conversion_id: null }).unit_conversion_id).toBeNull();
+    expect(RequestUpdateFgItemSchema.parse({ ...fgBody, version: 1, unit_conversion_id: 3 }).unit_conversion_id).toBe(3);
+  });
+
+  test("a zero, negative, fractional, or string unit_conversion_id is refused on the four schemas", () => {
+    const bodies = [
+      [RequestCreateFgItemSchema, fg], [RequestCreateRmItemSchema, rm],
+      [RequestUpdateFgItemSchema, { ...fgBody, version: 1 }], [RequestUpdateRmItemSchema, { ...rmBody, version: 1 }],
+    ] as const;
+    for (const [schema, body] of bodies) {
+      for (const unit_conversion_id of [0, -1, 1.5, "3"]) {
+        const result = schema.safeParse({ ...body, unit_conversion_id });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues[0]?.path).toEqual(["unit_conversion_id"]);
+      }
+    }
+  });
+
+  test("the FG body schemas keep the plan purchase refinement with the new field", () => {
+    expect(RequestCreateFgItemBodySchema.safeParse({ ...fg, unit_conversion_id: 2 }).success).toBe(true);
+    expect(RequestUpdateFgItemBodySchema.safeParse({ ...fgBody, version: 1, unit_conversion_id: null }).success).toBe(true);
+  });
+
+  test("the response carries an optional unit_conversion (id, name) or null", () => {
+    expect(ResponseItemSchema.parse(unitConversionResponse).unit_conversion).toBeUndefined();
+    expect(ResponseItemSchema.parse({ ...unitConversionResponse, unit_conversion: null }).unit_conversion).toBeNull();
+    expect(ResponseItemSchema.parse({ ...unitConversionResponse, unit_conversion: { id: 4, name: "Kertas" } }).unit_conversion)
+      .toEqual({ id: 4, name: "Kertas" });
+    expect(ResponseItemSchema.safeParse({ ...unitConversionResponse, unit_conversion: { id: 4 } }).success).toBe(false);
+  });
+});
