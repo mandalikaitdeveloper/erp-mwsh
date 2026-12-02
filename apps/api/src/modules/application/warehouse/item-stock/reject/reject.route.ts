@@ -24,7 +24,7 @@ import {
 } from "./reject.controller.js";
 
 // FG reject routes (api.md → Endpoints, rows for /fg/reject). Mounted in item-stock.route.ts before the stock routes,
-// so GET /fg/reject/:slug never meets GET /fg/:itemId/card (N8, L-route order).
+// so GET /fg/reject/:slug never meets GET /fg/:itemId/card (reject.routes.test.ts pins it).
 // S15 (api.md → Rate limits; NODE_ENV=test skips them, L190): reads 60 per minute, reject and reverse 30 per minute,
 // the upload 10 per minute with its own namespace.
 const route = new Hono();
