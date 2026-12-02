@@ -2,6 +2,8 @@
 
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a is implemented (the ledger, adjust, the reads, the reports, the tab, and the guards). The S7b and S7d flows (reject, reverse, attachments, import) stay planned. S7c is out (Notes for S7c).
 
+Changed on 2026-12-02 for S7d by ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) (ARC, user decision of the same day): the sequence "Import "Saldo Awal" (S7d)" (the upload gate and the decode), "Import (S7d)" → Delimiter and QTY text, and the new section "CSV rules of ADR 0024". Only the S7d import uses the rules in this branch.
+
 Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the sequence "Import "Saldo Awal" (S7d)", the section "Import (S7d)" (posting time, no month, the retry order, the lock, the queue, the delimiter, the QTY text, the request hash), the import rows of "Lock order" and "Checks before a side effect", the job row, and the L-rule results of the import. The ledger, the month text of the other flows, and the old-code changes keep the S7a text; [item stock live flow.md](../item-stock-live/flow.md) is the current design for the ledger and its lock order, and the import runs on it.
 
 Item stock has its own ledger code and tables (BR21). This file holds the status lifecycle, the item ledger
@@ -180,7 +182,7 @@ sequenceDiagram
     participant D as Postgres
     U->>W: pick Gudang, upload the CSV
     W->>A: POST /{T}/import/preview (multipart)
-    A->>A: write key, rate limit, body limit, Warehouse check, delimiter, parse, header, row cap
+    A->>A: write key, rate limit, body limit, upload gate (MIME, size, ZIP signature), Warehouse check, decode, delimiter, parse, header, row cap
     A->>D: one query for the SKUs, one query for BR43 (balances and movements by item id)
     A->>R: save the preview (owner, 1 h), no month
     A-->>W: 200 preview with the row results
@@ -205,15 +207,17 @@ Changed for S7d on the live model (2026-12-02). The import runs on the live ledg
 
 Contract: `packages/shared/src/warehouse/item-stock/import/` (the folder does not exist yet). Backend:
 `apps/api/src/modules/application/warehouse/item-stock/import/import.{schema,service,controller,route}.ts` and
-`queue/item-stock-import.{queue,worker}.ts`, mounted by `item-stock.route.ts`. One lib change:
-`apps/api/src/lib/csv.ts` (Delimiter below).
+`queue/item-stock-import.{queue,worker}.ts`, mounted by `item-stock.route.ts`. Lib changes (changed for S7d: ADR 0024 rules (2026-12-02)):
+`apps/api/src/lib/csv.ts` (Delimiter below) and `apps/api/src/lib/get.file.ts` (the opt-in `excelCompat`; CSV rules of ADR 0024 below).
+Shared change: `packages/shared/src/lib/csv-number.ts` (new).
 
 ### Contract in `@erp/shared`
 
 | File | Holds |
 |---|---|
 | `import/import.schema.ts` | `ITEM_STOCK_IMPORT_MAX_BYTES` (5 MiB), `ITEM_STOCK_IMPORT_MAX_ROWS` (10,000), `ITEM_STOCK_IMPORT_HEADERS` (`SKU`, `QTY`), the state list (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), the row result lists, the header check `checkItemStockImportHeaders`, and the request, response, and param schemas with their DTOs. No `z.coerce` (H02, R009) |
-| `import/import-qty.ts` | `parseItemStockImportQty(itemType, text)`, the one QTY function (QTY text below), with its cause list and its tests |
+| `import/import-qty.ts` | `parseItemStockImportQty(itemType, text)`, the one QTY function (QTY text below), with its cause list and its tests. Changed for S7d: ADR 0024 rules (2026-12-02): it delegates the separator rule to `parseCsvNumber` (CSV rules of ADR 0024 below); its causes, its texts, and its wire shape stay |
+| `lib/csv-number.ts` | `parseCsvNumber(text)`, the pure separator rule of ADR 0024 §6, with its tests (`lib/csv-number.test.ts`). New for S7d: ADR 0024 rules (2026-12-02). The file is the one that the ADR branch creates: both branches write the same function and the same tests |
 
 Backend only: `QUEUES.ITEM_STOCK_IMPORT`, the job payload schema (`import_id`, `type`, `actor_email`; J04), the Redis key prefixes, `ITEM_STOCK_IMPORT_KEY_NAMESPACE` (a fixed UUID literal, pinned by a test), and the chunk size `ITEM_STOCK_IMPORT_CHUNK_SIZE` (500).
 
@@ -274,7 +278,16 @@ The key of a row (`UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + ite
 | A. An optional `options.delimiter` argument on `ParseCSV`, and one new function `DetectCsvDelimiter(buffer, allowed)` beside it in `apps/api/src/lib/csv.ts` | one optional argument with the default comma, and one function | a change in a shared lib file. The nine callers pass at most two arguments, so their behavior stays. The plan adds tests in `src/test/lib/csv.test.ts` for both | yes |
 | B. The import service reads the first line and passes the delimiter | `ParseCSV` needs the same `delimiter` argument anyway, because a parser cannot change its delimiter another way. The service then repeats the BOM and UTF-16 rule that `csv.ts:10` owns | two places know the encoding rule | yes |
 
-Decision: A. `ParseCSV` already owns the encoding and BOM handling, so the reading of the first line belongs beside it. `src/lib/` takes the allowed delimiters as an argument and imports no module (A08). `DetectCsvDelimiter` reads the first non-blank physical line, strips the BOM, counts each allowed delimiter outside double quotes, and returns the delimiter when exactly one allowed delimiter appears. It returns null for no delimiter (`SKU|QTY`) and for two (`SKU,QTY;NOTE`). The import service passes `[",", ";"]`, treats null as 400 `IMPORT_HEADER_INVALID`, parses with the delimiter, and checks the header names with the shared function. The template stays comma-delimited (BR46). Quoted cells work in both delimiters.
+Decision: A. `ParseCSV` already owns the BOM handling, so the reading of the header record belongs beside it. `src/lib/` imports no module (A08). The template stays comma-delimited (BR46). Quoted cells work in both delimiters.
+
+Changed for S7d: ADR 0024 rules (2026-12-02): the rule of `DetectCsvDelimiter` is the rule of ADR 0024 §2, and its input is the decoded text of §1. The first design (exactly one allowed delimiter, `null` for none or two, an `allowed` argument) is replaced. Reason: the user chose the ADR rules for S7d, and the ADR rule needs no `null` and no `allowed` list (the S7d service is the only caller).
+
+- Signature: `DetectCsvDelimiter(text: string): "," | ";"`. The text is the result of `DecodeCsv`.
+- The header is the first CSV record, not the first physical line. Skip blank lines (only spaces, CR, or LF) first. Scan from there: a `"` toggles the quoted state, and `""` inside quotes is one literal quote. The record ends at the first CR or LF outside quotes, so a quoted header cell with a line break stays in the header record.
+- Count `,` and `;` outside quotes in that record. `;` wins only when its count is greater. Otherwise the answer is `,`. Tab-separated files stay out of scope.
+- A header with no delimiter (`SKU|QTY`) and a tie (`SKU,QTY;NOTE`) give `,`. The record then has the cells `SKU|QTY`, or `SKU` and `QTY;NOTE`. The exact header check (`checkItemStockImportHeaders`) refuses both with 400 `IMPORT_HEADER_INVALID`, the same answer as before (AC71). The import service no longer maps a `null` to that code, and the `DELIMITERS` constant of the service goes away.
+- The service parses with the answer: `ParseCSV(Buffer.from(text, "utf8"), onRecord, { delimiter, maxRecords })`.
+- Tests (`src/test/lib/csv.test.ts`): a comma header, a semicolon header, a BOM, a UTF-16 LE file, a Windows-1252 header, blank first lines, delimiters inside quotes, a quoted header cell with a line break, a tie, no delimiter, and `;` with more hits than `,`. The old cases that expected `null` now expect `,` (AC93).
 
 ### QTY text (A23, BR42, S7d-14)
 
@@ -293,6 +306,43 @@ The function trims the cell. An empty cell never reaches it (A16). The first mat
 | 7 | the value is above `ITEM_STOCK_QTY_MAX` (1,000,000,000, `stock.schema.ts:24`, the limit of adjust) | `TOO_LARGE` | "Jumlah terlalu besar." |
 
 The grammar of a valid text is `^[0-9]+([.,][0-9]+)?$`. The result `qty` is a number: `Number(text.replace(",", "."))`. It is exact, because the value is at most 1,000,000,000 with at most 2 decimals (D07 holds for the wire and the ledger input: the adjust passes a number the same way). The check runs on the raw text before the number conversion, so "1.000" and "1,000" never read as 1 or 1000 (AC88). The cause list is part of the wire contract: the server maps each cause to its text in one constant, and a test pins the table above.
+
+Changed for S7d: ADR 0024 rules (2026-12-02): the table above is still the output of the function. The separator checks of rows 2 and 3 and the "ambiguous" readings of rows 4 and 5 now come from `parseCsvNumber`. "CSV rules of ADR 0024" below gives the mapping.
+
+### CSV rules of ADR 0024
+
+Added by ARC on 2026-12-02 (user decision, README A25). ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) is `Proposed` on the branch `bugfix/csv-excel-sheets-compat`. This branch builds the shared primitives at the places the ADR names and wires them into the S7d import only. `api.md` → Behavior rules → CSV rules of ADR 0024 (S7d only) holds the upload gate, the decode, and the codes. This section holds the number rule and the mapping.
+
+**`parseCsvNumber(text)`** (`packages/shared/src/lib/csv-number.ts`, pure, ADR 0024 §6). Signature: `parseCsvNumber(text: string) → { ok: true, value: number | undefined } | { ok: false, reason: "invalid" | "ambiguous" }`. The steps:
+
+1. Trim the cell. An empty cell returns `{ ok: true, value: undefined }`.
+2. Accept only `^[+-]?(\d+|\d*[.,]\d+)$`: one optional sign, digits, at most one separator, no space inside. Anything else returns `{ ok: false, reason: "invalid" }`. The signs `+` and `-` are allowed by this function.
+3. The cell is ambiguous when the integer part has 1 to 3 digits, does not start with `0`, and exactly 3 digits follow the one separator (`1,500`, `10.000`, `-999,999`). It returns `{ ok: false, reason: "ambiguous" }`. `0,125` and `1000,500` are not ambiguous.
+4. Otherwise replace `,` with `.` and return `Number(...)` as `value`. The function checks no range: a digit string of more than about 300 digits gives `Infinity`, and the importer owns its range check (S7d: `TOO_LARGE`, which the existing case `"9".repeat(400)` pins). ARC reads the word "finite" of ADR 0024 §6 step 4 as "a JS number, not text". If the ADR branch decides that `Infinity` must be `invalid`, S7d must then map `invalid` of a cell of only digits to `TOO_LARGE`; the two branches must agree before the second merge (open point for the orchestrator).
+
+The generic row messages of the ADR (for imports that have no text of their own) are `Angka '<cell>' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).` and `Angka '<cell>' ambigu. Tulis <integer reading> atau <decimal reading>.` (for `10.000`: `Tulis 10000 atau 10.`). S7d does not use them: it keeps its own texts (below).
+
+**How `parseItemStockImportQty(itemType, text)` uses it.** The function keeps the cause list and the texts of QTY text above. The first match wins:
+
+| Order | Check | Result |
+|---|---|---|
+| 1 | The trimmed cell starts with `+` or `-` (before `parseCsvNumber`, because the function allows a sign) | `SIGN` |
+| 2 | `parseCsvNumber` returns `invalid` (a letter, an exponent, a space inside, a formula start, two or more separators, a separator at the end such as `5.`) | `MULTI_SEPARATOR` when the cell matches `^[0-9]+([.,][0-9]+){2,}$` (this picks the text only; it is no second rule), otherwise `NOT_NUMBER` |
+| 3 | `parseCsvNumber` returns `ok` with no value (an empty text; an empty cell never reaches this function, A16) | `NOT_NUMBER` |
+| 4 | The cell starts with a separator (`.5`, `,5`): `parseCsvNumber` accepts it, S7d does not (BR42, the existing cases of `import-qty.test.ts`) | `NOT_NUMBER` |
+| 5 | `parseCsvNumber` returns `ambiguous` | FG: `FG_WHOLE`. RM: `RM_SCALE` |
+| 6 | `ok`, FG, and the cell has a separator | `FG_WHOLE` |
+| 7 | `ok`, RM, and more than 2 digits follow the separator (the check reads the raw text) | `RM_SCALE` |
+| 8 | The value is 0 | `ZERO` |
+| 9 | The value is above `ITEM_STOCK_QTY_MAX` | `TOO_LARGE` |
+
+**Decision: which cause wins for an ambiguous cell.** The S7d scale or whole-number cause wins; the ADR text "ambigu" is not used on this screen. For RM `1,500` and `1,000`, the result is `RM_SCALE`, "Jumlah RM paling banyak 2 angka di belakang pemisah." For FG `1.000` and `1,500`, the result is `FG_WHOLE`, "Jumlah FG harus bilangan bulat, tanpa titik atau koma." Reason: an ambiguous cell always has exactly 3 digits after the separator, so RM would refuse it by scale and FG by the whole-number rule in any reading. The S7d text then says the real limit of the screen, and the user does not get two reasons. Cost: none. The cause list is part of the wire contract and stays unchanged, the texts of `ui.md` → Messages stay, and AC67 and AC88 keep their results. The ADR text "ambigu" and the rules Alert still tell the user about `1,500` and `10.000` before the upload.
+
+**Differences between `parseCsvNumber` and S7d, and who wins.** (1) A sign: the function allows it, S7d refuses it first (`SIGN`). (2) A leading separator (`.5`, `,5`): the function reads 0.5, S7d refuses it (`NOT_NUMBER`), because BR42 and the existing tests say "a digit before the separator". (3) A cell such as `0,125`: not ambiguous, so it passes the function and fails the RM scale rule (`RM_SCALE`). (4) A FG cell with `5.0` or `5,00`: the function reads 5, S7d refuses the separator (`FG_WHOLE`). The S7d rule is stricter in each case, as the user chose ("Primitif bersama, dipakai S7d saja"), so no existing S7d result changes.
+
+**Tests (T30).** `packages/shared/src/lib/csv-number.test.ts` covers the cases of AC95 and the ADR table (`1,5`, `1.5`, ` 2,5 `, `10000`, `1000,500`, `0,125`, empty, `1.500,25`, `1 000`, `abc`, `1,500`, `10.000`, `-999,999`, `+5`, a huge digit string). `import-qty.test.ts` keeps every existing case green and adds the delegation cases of AC95.
+
+**Merge with the ADR branch (§8).** Both branches create `csv-number.ts`, `csv-number.test.ts`, `csv-rules-alert.tsx`, and its test with the same content, so the second merge sees the same files. The ADR branch then rewires the other eight imports, folds the decode into `ParseCSV`, and may drop the S7d call to `DecodeCsv`. ADR 0024 §8 rule 2 (decode for every call) is applied to the S7d call only in this branch.
 
 ### S7c
 
@@ -341,6 +391,8 @@ add no carry job and no repeatable job (L238).
 | `apps/web/src/components/layout/sidebar.config.ts` (`:681-683`) | two entries in the group "Gudang" with the keys `…:fg:read` and `…:rm:read`; add `item-stock` to the active-menu exclusion of "Daftar Gudang" | BR33 |
 | `apps/api/src/test/setup.ts` (`:137`, `:151`) | delete item stock rows before `items` and `warehouses` (attachments, movements with a document, reversals, documents, movements, balances) | L290 |
 | a new migration | tables, CHECKs, foreign keys, the two enum values, the six keys granted to roles | `data.md` |
+| `apps/api/src/lib/csv.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | add `DecodeCsv`; change `DetectCsvDelimiter` to `(text)` returning a comma or a semicolon. `ParseCSV` does not change, so its other callers do not change | BR46, A25 |
+| `apps/api/src/lib/get.file.ts` (T31, ADR 0024; changed for S7d: ADR 0024 rules (2026-12-02)) | a third argument `options: { excelCompat?: boolean }` with the default `false`: the MIME type `application/vnd.ms-excel` and the ZIP signature check (`XLSX_NOT_SUPPORTED`) apply only when it is `true`. The S7d import controller passes `true`; every other caller passes nothing and does not change | BR46, A25 |
 
 The grant migration reads `roles.permissions` (a text array) and appends each new key to every role that holds the
 matching old key, with `array_append … WHERE 'inventory:fg-stock:read' = ANY(permissions) AND NOT '<new>' = ANY(permissions)`,

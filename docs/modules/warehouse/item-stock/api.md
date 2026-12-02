@@ -2,6 +2,8 @@
 
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d planned. S7c is out.
 
+Changed on 2026-12-02 for S7d by ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) (ARC, user decision of the same day): the import preview decodes the file, detects the delimiter from the first CSV record, accepts the MIME type `application/vnd.ms-excel`, and refuses an `.xlsx` file renamed to `.csv` (`XLSX_NOT_SUPPORTED`). Only the S7d import uses these rules in this branch. See "Behavior rules → CSV rules of ADR 0024 (S7d only)"; each changed row says "changed for S7d: ADR 0024 rules (2026-12-02)".
+
 Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the import endpoints, their request rules, the response shapes, the behavior rules, the error codes, and the rate limits. Each changed row says "changed for S7d on the live model (2026-12-02)". The Daftar, Ringkasan, tab, and adjust rows keep the S7a text here; [item stock live api.md](../item-stock-live/api.md) is the current design for them.
 
 After the contract lock, the source of truth is `@erp/shared`
@@ -93,14 +95,19 @@ and its tests do not change (AC23). The old route has no web consumer after S7a;
   failure answers:
   1. The body limit of the route: 5 MiB plus 64 KiB of multipart overhead, set before the body is read (S06; 413,
      `PayloadTooLargeError`).
-  2. `GetUploadedFile(c, 413)`: a multipart body with a `file` and a CSV MIME type. Anything else, such as `.xlsx`, answers 400
-     (AC71). The service checks the file against 5 MiB again before it parses (413).
+  2. `GetUploadedFile(c, 413, { excelCompat: true })`: a multipart body with a `file` and a CSV MIME type. The MIME list also
+     holds `application/vnd.ms-excel`, and a file that starts with the ZIP signature `50 4B 03 04` (an `.xlsx` file renamed
+     to `.csv`) answers 400 `XLSX_NOT_SUPPORTED`. Any other type answers 400 (AC71, AC91, AC92). Changed for S7d: ADR 0024
+     rules (2026-12-02); see "CSV rules of ADR 0024 (S7d only)" below. The service checks the file against 5 MiB again before
+     it parses (413).
   3. The Warehouse by `location_slug`: no row answers 404 `STOCK_LOCATION_NOT_FOUND`. A Warehouse in Trash, the QC
      Warehouse, or the "Dalam Perjalanan" Warehouse answers 400 `STOCK_LOCATION_INVALID`, the check of adjust
      (`stock.service.ts:425`: `deleted_at` or `stock_role` other than `STANDARD`; BR45, AC73).
-  4. The column delimiter from the header line: a comma or a semicolon, never a mix (`DetectCsvDelimiter`, `flow.md` → Import →
-     Delimiter). Anything else answers 400 `IMPORT_HEADER_INVALID` (BR46, A24, AC71).
-  5. The parse with that delimiter. A record whose cell count differs from the header refuses the whole file: 400
+  4. The decode of the bytes to UTF-8 text (`DecodeCsv`), then the column delimiter from the first CSV record of that text
+     (`DetectCsvDelimiter`, `flow.md` → Import → Delimiter): a comma, or a semicolon when it has more hits than the comma.
+     The step has no error of its own: a header with no delimiter, or with a tie, fails the exact header check of step 6
+     with 400 `IMPORT_HEADER_INVALID` (BR46, A24, AC71, AC93). Changed for S7d: ADR 0024 rules (2026-12-02).
+  5. The parse of the decoded text with that delimiter. A record whose cell count differs from the header refuses the whole file: 400
      `IMPORT_FILE_INVALID` "Format CSV tidak valid" (an unquoted comma decimal in a comma file, or a comma row in a semicolon
      file; AC71, AC88). A file with a header and no data row answers 400 `IMPORT_FILE_EMPTY` (a separate code, so the web tells the two cases apart).
   6. The header after a trim and in upper case (A19): exactly the columns `SKU` and `QTY`, each once, in any order. Another or
@@ -208,9 +215,10 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
 |---|---|---|---|
 | 413 | `PAYLOAD_TOO_LARGE` | "Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris." (the body limit, the file size, and the row cap) | "Import file over 5 MiB or 10,000 rows" |
 | 400 | `IMPORT_HEADER_INVALID` | "Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada." and, when a column is named, " Kolom tidak dikenal: NOTE." (AC71) | "Import header with another delimiter or a wrong column" (the sentence with the column name is new) |
-| 400 | `IMPORT_FILE_INVALID` | "Format CSV tidak valid" (the parser refuses the file). The web picks the long text of `ui.md` by this code | "Import file with the wrong format" |
+| 400 | `IMPORT_FILE_INVALID` | "Format CSV tidak valid" (the parser refuses the file, a record above 100 KiB after the decode included). The web picks the long text of `ui.md` by this code. Changed for S7d: ADR 0024 rules (2026-12-02): this is the S7d code for ADR 0024 §3; `INVALID_CSV_FORMAT` is not used on this path | "Import file with the wrong format" |
+| 400 | `XLSX_NOT_SUPPORTED` | "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV." (the file starts with the ZIP signature; ADR 0024 §5). The web shows the server message as it is. New for S7d: ADR 0024 rules (2026-12-02) | "Import file is an `.xlsx` file renamed to `.csv`" |
 | 400 | `IMPORT_FILE_EMPTY` | "File kosong atau hanya berisi header". The web shows the server message as it is | "Import file empty or with a header and no data row" |
-| 400 | `BAD_REQUEST` | "Format file tidak valid. Hanya .csv yang diterima" and "File CSV wajib dilampirkan" (the text of `GetUploadedFile`, unchanged) | none (a user cannot pick another type in the file picker) |
+| 400 | `BAD_REQUEST` | "Format file tidak valid. Hanya .csv yang diterima" and "File CSV wajib dilampirkan" (the text of `GetUploadedFile`, unchanged; the type `application/vnd.ms-excel` is now accepted on this route, AC92) | none (a user cannot pick another type in the file picker) |
 | 400 | `STOCK_LOCATION_INVALID` | "Gudang tidak dapat dipakai untuk stok item" (the text of adjust) | none: the select never offers such a Warehouse |
 | 400 | `IMPORT_NO_VALID_ROWS` | "Tidak ada baris yang valid untuk diimpor." | "Preview with no valid row" (States) |
 | 400 | `IMPORT_TEMPLATE_TOO_LARGE` | "Template tidak bisa dibuat: item aktif lebih dari 10.000." | "Template above 10,000 live items" |
@@ -249,6 +257,27 @@ The S7a texts "as built" (the Adjust field "Qty") are outside S7d and stay.
   - The locations lookup keeps no limit (S7a, unchanged).
   A 429 on the status poll says nothing about the job: the job runs in the worker and the next poll after the window shows it.
 
+### CSV rules of ADR 0024 (S7d only)
+
+Added by ARC on 2026-12-02 (user decision, README A25). ADR [0024](../../../architecture/0024-csv-import-excel-sheets.md) is `Proposed` on the branch `bugfix/csv-excel-sheets-compat`. This branch builds the shared primitives at the places the ADR names and wires them into the S7d import only. The other eight CSV imports keep their behavior until that branch moves them. The preview route runs these steps, in this order, inside the checks of "Request rules → Import preview":
+
+| Step | Rule | Code of the refusal | ADR |
+|---|---|---|---|
+| Upload gate | `GetUploadedFile(c, 413, { excelCompat: true })` accepts the MIME type `application/vnd.ms-excel` too. After the size check, a file that starts with the bytes `50 4B 03 04` is refused | 400 `XLSX_NOT_SUPPORTED`, "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV." | §5 |
+| Decode | `DecodeCsv(buffer)` returns UTF-8 text with no BOM: `FF FE` at the start reads as UTF-16 LE; valid UTF-8 (`TextDecoder("utf-8", { fatal: true })`, with or without BOM) reads as UTF-8; any other bytes read as Windows-1252 (`TextDecoder("windows-1252")`). The decode never throws | none | §1 |
+| Delimiter | `DetectCsvDelimiter(text)` reads the first CSV record (blank lines first are skipped; a quote toggles the quoted state and `""` inside quotes is one literal quote; the record ends at the first CR or LF outside quotes) and counts `,` and `;` outside quotes. `;` wins only with more hits than `,`; otherwise `,`. It returns `,` or `;` and never fails | none (a bad header fails the header check) | §2 |
+| Parse | `ParseCSV(Buffer.from(text, "utf8"), onRecord, { delimiter, maxRecords })`: the parser gets the re-encoded UTF-8 buffer. `max_record_size` of 100 KiB applies to that buffer, so a record of 40,000 `€` (40,000 bytes in Windows-1252, 120,000 in UTF-8) is refused | 400 `IMPORT_FILE_INVALID`, "Format CSV tidak valid" (the S7d code; the service catches the parser error as before) | §3, §8 rule 2 |
+| Number | `parseItemStockImportQty` delegates the separator rule to `parseCsvNumber` (`flow.md` → Import (S7d) → CSV rules of ADR 0024) | a row error, never a request error | §6, §8 rule 5 |
+
+Decisions:
+
+- **Mechanism of the upload gate: an options argument of `GetUploadedFile`, not a check in the import service.** The MIME check runs inside `GetUploadedFile`, before the service sees the file, so the service cannot accept `application/vnd.ms-excel` alone. One options argument (`excelCompat`, default `false`) covers the MIME type and the ZIP signature together. With the default, the function behaves byte for byte as today, so the eight other imports and every other caller do not change (`get.file.test.ts` keeps its cases and adds the opt-in cases). The ADR branch removes the option and makes both rules the default.
+- **Order of the gate.** The MIME check comes first, then the size check, then the ZIP check (ADR 0024 §5). A real `.xlsx` file that the browser sends with its own type (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) is refused by the MIME check with the generic 400 "Format file tidak valid. Hanya .csv yang diterima"; the ZIP check catches the renamed file, which is the case of the ADR (AC17, AC91).
+- **`INVALID_CSV_FORMAT` is not added.** ADR 0024 §3 changes `ParseCSV` to throw it for every caller, which would change the other imports. The S7d service already catches the parser error and answers 400 `IMPORT_FILE_INVALID` with the same message "Format CSV tidak valid". The S7d code name stays stable (the shared contract holds it in the import error codes, `flow.md` → Contract in `@erp/shared`). After the ADR branch merges, the S7d catch still runs first, so the S7d answer does not change.
+- **ADR 0024 §8 rule 2 (decode for every call) is applied to the S7d call only in this branch.** `ParseCSV` itself does not change here: it keeps its UTF-8 and BOM-based UTF-16 reading, so the other callers do not change. The S7d service decodes first and gives `ParseCSV` the UTF-8 buffer. Rules 1, 3, 4, and 5 of §8 hold: `ParseCsvOptions`, `maxRecords`, and `CsvRecordLimitError` stay; `options.delimiter` set means "use it" (S7d sets it from the detection); `DetectCsvDelimiter` reads the decoded text; `parseItemStockImportQty` keeps its scale check. Rule 6 is `ui.md`.
+- **Names for the merge.** `DecodeCsv`, `DetectCsvDelimiter(text)`, and the option `excelCompat` are the names of this branch. The ADR branch may fold `DecodeCsv` into `ParseCSV` and drop the S7d call to it; the exported names stay valid for FG recipe (ADR 0024 §4).
+- **Security.** The 5 MiB limit counts the uploaded bytes (checked before the decode, 413). A Windows-1252 file grows at most three times when it is re-encoded, so the transient memory of one preview is bounded by 15 MiB plus the parse. The record limit and `maxRecords` apply after the decode (S22). The decode never throws on hostile bytes, and the exact header check refuses a file that is not a SKU and QTY file (AB18).
+
 ## Error cases
 
 | Status | `code` | When | Status |
@@ -263,6 +292,7 @@ The S7a texts "as built" (the Adjust field "Qty") are outside S7d and stay.
 | 400 | `STOCK_DOCUMENT_STATE_INVALID` | a reversal document is reversed again | planned |
 | 400 | `IMPORT_FILE_INVALID` | the parser refuses the file (a record with a cell count that differs from the header, AC71, AC88). Changed for S7d on the live model (2026-12-02): the header case moved to `IMPORT_HEADER_INVALID`, the empty case moved to `IMPORT_FILE_EMPTY` (design review r1), and a non-CSV file answers the default 400 of `GetUploadedFile` | planned |
 | 400 | `IMPORT_FILE_EMPTY` | the file has a header and no data row. New for S7d on the live model (2026-12-02), split from `IMPORT_FILE_INVALID` so that the web maps each case by its code | planned |
+| 400 | `XLSX_NOT_SUPPORTED` | the uploaded file starts with the ZIP signature `50 4B 03 04` (an `.xlsx` file renamed to `.csv`). New for S7d: ADR 0024 rules (2026-12-02); raised by `GetUploadedFile` when the S7d route sets `excelCompat` (AC91). It is a code of `src/lib/`, not of the import service, and the other CSV imports do not raise it in this branch | planned |
 | 400 | `IMPORT_HEADER_INVALID` | the header is not `SKU` and `QTY` with one comma or semicolon delimiter: another delimiter, both delimiters, an extra, empty, repeated, or missing column. The message names the first offending column (AC71). New for S7d on the live model (2026-12-02) | planned |
 | 400 | `IMPORT_NO_VALID_ROWS` | the execute of a preview with `counts.valid` 0. New for S7d on the live model (2026-12-02) | planned |
 | 400 | `IMPORT_TEMPLATE_TOO_LARGE` | the template of a type with more than 10,000 live items (A20, AC87). New for S7d on the live model (2026-12-02) | planned |
@@ -286,7 +316,7 @@ The S7a texts "as built" (the Adjust field "Qty") are outside S7d and stay.
 
 The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 there). New codes in this module:
 `IMPORT_FILE_EMPTY`, `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_IN_PROGRESS`, `IMPORT_NO_VALID_ROWS`, `IMPORT_NOT_FOUND`,
-`IMPORT_TEMPLATE_TOO_LARGE`, `ITEM_HAS_STOCK`, `WAREHOUSE_HAS_ITEM_STOCK`,
+`IMPORT_TEMPLATE_TOO_LARGE`, `ITEM_HAS_STOCK`, `WAREHOUSE_HAS_ITEM_STOCK`, `XLSX_NOT_SUPPORTED` (a code of `src/lib/get.file.ts`, ADR 0024),
 `STOCK_PERIOD_INVALID`, `STOCK_QTY_INVALID`, and `STOCK_LOCATION_INVALID`. The plan adds each to
 `apps/api/docs/ERROR_HANDLING.md`. The other codes exist in the old stock or the item module.
 
@@ -297,3 +327,4 @@ The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 ther
 | 2026-11-30 | New module contract `@erp/shared/warehouse/item-stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/item-stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
 | 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
 | 2026-12-02 | S7d on the live model: the import contract of the 2026-11-30 design loses `period_month` from the preview response and the stored preview, and the status gains `failed_reason`. The import has no code yet (`packages/shared/src/warehouse/item-stock/` holds `stock` and `tab` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/import/` (`import.schema.ts`, `import-qty.ts`). Five new error codes (`IMPORT_FILE_EMPTY` added by design review r1), three new rate-limit namespaces. No new key. The preview request has no month or date field | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) |
+| 2026-12-02 | S7d takes the CSV rules of ADR 0024 (user decision, README A25). `@erp/shared` gains the pure function `parseCsvNumber` in `packages/shared/src/lib/csv-number.ts` (a new file) and `parseItemStockImportQty` calls it. No DTO, no schema field, no cause, and no Indonesian text of the import changes, so the wire shape is the same. The server gains one code, `XLSX_NOT_SUPPORTED`, and the option `excelCompat` of `GetUploadedFile`; `IMPORT_FILE_INVALID` stays the code of a malformed file. No new key | no | [`docs/plans/2026-12-02-item-stock-opening-import.md`](../../../plans/2026-12-02-item-stock-opening-import.md) (T30–T33) |
