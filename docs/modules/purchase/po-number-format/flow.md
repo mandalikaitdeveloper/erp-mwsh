@@ -157,9 +157,10 @@ The client permissions come from the start of the session: a refetch of `/me` re
 `features` (`apps/web/src/features/auth/auth.store.ts:96-107`). So when "Periksa Akses" gets the
 detail from the server but the client check still denies it, the notice says "Akses Anda berubah.
 Muat ulang halaman untuk melihat PO ini." with "Muat Ulang Halaman". A reload ends the attempt
-(ADR 0015 §8). The reloaded detail shows whether the change was saved, and a new send of an old
-version gets 409 stale, so nothing is saved twice. A permission refresh inside the session is an
-auth change outside this design.
+(ADR 0015 §8). The reloaded detail shows the current PO data, not the result of one attempt. A new
+send with an old version cannot repeat a write that succeeded: the status check or the version
+check rejects it first (`approval.service.ts:131-140`). A permission refresh inside the session is
+an auth change outside this design.
 
 A resend is blocked after an identity change, or after a 401, 403, or 404 answer to a resend
 (ADR 0015 §5). Then the form hides "Kirim Ulang" and shows the blocked reason of the outcome layer,

@@ -1,0 +1,181 @@
+# Plan: PO number format per PO category
+
+Date: 2026-12-02 · Branch: `feature/po-number-format` (flow §2.0) · Tier: Full
+Modules: [purchase/po-number-format](../modules/purchase/po-number-format/README.md)
+
+## Change brief
+
+A PO that becomes `ORDERED` gets a number in the format of its PO category: `POI` or `POL` with
+the PO date as `YYYYMMDD` and a daily 3-digit sequence, or the fragrance prefix of the deployment
+with `DDMMYYYY-NNN` and a yearly sequence (README BR1–BR8). The existing amend number change
+gives and accepts the new formats: an automatic number on a date change, "Format baru" for an old
+number, and a manual 3-digit sequence value (BR9–BR15). Stored numbers stay readable and are not
+migrated (BR15, BR16). The change action gets an idempotency key and a replay (BR17), and the
+"Ubah PO" sheet and the approve and submit dialogs adopt the uncertain outcome of a lost answer
+(user Q22, Q24). Design: [ui.md](../modules/purchase/po-number-format/ui.md),
+[api.md](../modules/purchase/po-number-format/api.md),
+[data.md](../modules/purchase/po-number-format/data.md),
+[flow.md](../modules/purchase/po-number-format/flow.md); DESIGN review r1–r6
+(`docs/reviews/2026-12-01-po-number-format-design-r6.md`, `APPROVED` on `f86b5ff45`). Non-goals: a
+migration of stored numbers, a `PRO` prefix, a letter suffix, the Purchase receipt number, a
+permission refresh inside the session.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → BE (post-merge contract) → ARC (records) → QA. Solo mode:
+one developer holds every position; the orchestrator session runs the self-review and hand-off rows.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready stop passed (2026-12-01); SA self-review copied to the ledger | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T19–T20 | Start bundle approved; contract SHA with the `packages/shared` gate and both type checks; records: module docs, PRD row, Postman, `docs/DESIGN.md` Known Deviations | BE, FE; after T19: QA |
+| BE | Mikael | T7–T10, T16–T18 | `be` tasks in the ledger, affected tests and API type check green, security evidence, merged; T16 after both merges | ARC for records |
+| FE | Mikael | T11–T15 | `fe` tasks in the ledger, logic and UI tests and web type check green, security evidence, merged | BE (T16) |
+| QA | Mikael | T21–T24 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/po-number-format/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-12-01; DESIGN review `APPROVED` on `f86b5ff45` (done before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting BR has a negative AC, every `ui.md` element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off in README `## Ready` (solo: next ARC, same holder) | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_po_number_format/migration.sql`, new `apps/api/src/test/migration/po-number-format.migration.test.ts`, `apps/api/src/test/migration/purchase-order-numbers.migration.test.ts`, `apps/api/src/test/setup.ts`, new `packages/shared/src/purchase/po/po-number-series.ts` and `po-number-series.test.ts`, `packages/shared/src/purchase/po/amend/amend.schema.ts`, `amend.schema.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `po.schema.test.ts`, `po.discount.schema.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D11, D13, D14, H06, A03, L148, L212, L247, L290 | One contract-lock commit (L111), two phases (`orchestrator` O4, N2). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` (the new migration test fails first: no table, no series columns, no guards; it covers AC36, the SQL side of AC54, AB4, AB11, the CHECKs, the backfill of a legacy pair, and the owner lock before each advisory lock). Then `bun test packages/shared/src/purchase/po` (AC54 parser cases, the `sequence` cases of AC29, and the strict mode objects of AC30 fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. Red after T4 until its owner task: see N1 | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every BR and AC maps to a Verification, one owner per path | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; next BE and FE | T4, T5 |
+| T7 | be | BE | service | new `apps/api/src/modules/application/purchase/internal/purchase-order-number.shared.ts`, `apps/api/src/modules/application/purchase/po/approval/approval.service.ts`, `apps/api/src/modules/application/purchase/internal/purchase-document-number.shared.ts`, `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/api/scripts/reset-purchase-v15.ts`, new `apps/api/src/test/purchase/po/po.number-format.test.ts`, `apps/api/src/test/config/env.test.ts`, `apps/api/src/test/purchase/po/po.decision.routes.test.ts`, `po.flag-off-publish.test.ts`, `po.approval.test.ts`, `po.publish-races.test.ts`, `po.date-rule.test.ts`, `po.service.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | A02, A03, D09, D12, D13, D14, S10, S11, BR1–BR8, BR16 | `bun run --cwd apps/api test src/test/purchase/po/po.number-format.test.ts src/test/purchase/po/po.decision.routes.test.ts src/test/purchase/po/po.flag-off-publish.test.ts src/test/purchase/po/po.approval.test.ts src/test/purchase/po/po.publish-races.test.ts src/test/purchase/po/po.date-rule.test.ts src/test/purchase/po/po.service.test.ts src/test/config/env.test.ts src/test/forecast/rm/rm-forecast.work-order.service.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts src/test/qc/incoming/incoming.receive.test.ts` (AC1–AC16, AC38, AC47, AC48, AC49, AC51, AC57, AC58, AC69 for both commands, AC70, AC71 order, AC74, AB1, AB2 fail first; the `PO-YYYYMM` expectations move to the new formats; see N3); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `amend.utils.ts`, `amend.controller.ts`, `apps/api/src/modules/application/purchase/po/approval/decision-request.shared.ts` (moved to new `apps/api/src/modules/application/purchase/internal/purchase-request-replay.shared.ts`), `apps/api/src/modules/application/purchase/po/approval/approval.service.ts` (import only), `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts` (detail `number_series`), tests `apps/api/src/test/purchase/po/amend/amend.number.test.ts`, `amend.number.routes.test.ts`, `amend.service.test.ts`, new `apps/api/src/test/purchase/po/amend/amend.replay.routes.test.ts`, new `apps/api/src/test/purchase/po/po.number-locks.test.ts`, `apps/api/src/test/purchase/po/po.detail-number.test.ts`, `apps/api/src/test/integration/purchase-order.routes.test.ts`, and the amend callers of N6 | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | A02, S02, S05, S10, S11, D09, D12, D13, D14, H06, BR9–BR15, BR17 | `bun run --cwd apps/api test src/test/purchase/po/amend/ src/test/purchase/po/po.number-locks.test.ts src/test/purchase/po/po.detail-number.test.ts src/test/integration/purchase-order.routes.test.ts src/test/purchase/po/po.decision.routes.test.ts src/test/purchase/po/po.flag-off-publish.test.ts` plus the N6 files (AC17–AC35, AC37, AC39–AC45, AC50, AC53, AC64, AC67, AB3, AB5–AB10, AB12, AB13 fail first; see N4); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`; `bun run --cwd apps/api build` | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | Affected tests of T7–T8 and the API type check green; security evidence file `docs/reviews/2026-12-02-po-number-format-be-security.md`; ledger row `self-review BE` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/po-number-format-be` settled; CODE track review loop `APPROVED`; merged into the plan branch | T9 |
+| T11 | fe | FE | api-client | `apps/web/src/features/purchase/po/po.service.ts`, `apps/web/src/features/purchase/po/use.po.ts`, new `apps/web/src/features/purchase/po/use.po-command.ts`, new `apps/web/src/test/purchase/po/use.po-command.test.tsx`, `apps/web/src/test/purchase/po/use.po.test.tsx`, `use.po-decision-key.test.tsx`, `use.po-amend-number-taken.test.tsx`, `po.service.test.ts` | `frontend-api-client`, `frontend-testing` | FA02, FS10, FS12, FQ08, BR17 | `bun run --cwd apps/web test:logic src/test/purchase/po/use.po-command.test.tsx src/test/purchase/po/use.po.test.tsx src/test/purchase/po/use.po-decision-key.test.tsx src/test/purchase/po/use.po-amend-number-taken.test.tsx src/test/purchase/po/po.service.test.ts` (FQ08 paths 1–4 for the amend, approve, and submit hooks, one slot per PO, and the key reuse of a resend fail first; see N5); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | T6 |
+| T12 | fe | FE | form | `apps/web/src/features/purchase/po/components/actions/amend-po-number.tsx`, `amend-form.ts`, `amend-drawer.tsx`, `amend-summary.tsx`, `apps/web/src/features/purchase/po/po-amend-payload.ts`, `apps/web/src/features/purchase/po/components/actions/use-amend-drawer-state.ts`, tests `apps/web/src/test/purchase/po/components/amend-po-number.test.tsx`, `amend-summary.test.tsx`, `po-actions.test.tsx`, `apps/web/src/test/purchase/po/amend-form.test.ts`, `po-amend-payload.test.ts`, `use-amend-drawer-state.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF, FS12, DS-O02, DS-M01, DS-M07, BR9–BR14 | `bun run --cwd apps/web test:logic src/test/purchase/po/amend-form.test.ts src/test/purchase/po/po-amend-payload.test.ts src/test/purchase/po/use-amend-drawer-state.test.ts` (AC40 preview, AC62 reset, the `po_number_change` and `idempotency_key` payload, the error mapping by code fail first); `bun run --cwd apps/web test:ui src/test/purchase/po/components/amend-po-number.test.tsx src/test/purchase/po/components/amend-summary.test.tsx src/test/purchase/po/components/po-actions.test.tsx` (AC23, AC27, AC46, AC56, AC63 section, AC66 fail first); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | T11 |
+| T13 | fe | FE | ui | `apps/web/src/features/purchase/po/components/po-detail-header.tsx`, `po-detail-page.tsx`, `po-detail.tsx`, `po-detail-actions.tsx`, `apps/web/src/features/purchase/po/po-capability-guard.tsx`, `apps/web/src/features/purchase/po/components/actions/approve-dialog.tsx`, `submit-dialog.tsx`, tests `apps/web/src/test/purchase/po/components/po-detail.test.tsx`, `po-detail-cta.test.tsx`, `approve-dialog.test.tsx`, `submit-dialog.test.tsx`, `submit-dialog.policy.test.tsx`, new `po-detail-page.test.tsx`, `apps/web/src/test/purchase/po/po-list-tabs.test.ts` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU, FS12, DS-B05, DS-O03, DS-M07, BR8, BR15, BR17 | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail.test.tsx src/test/purchase/po/components/po-detail-cta.test.tsx src/test/purchase/po/components/approve-dialog.test.tsx src/test/purchase/po/components/submit-dialog.test.tsx src/test/purchase/po/components/submit-dialog.policy.test.tsx src/test/purchase/po/components/po-detail-page.test.tsx` (AC52, AC55, AC59, AC60, AC61, AC63 pencil, AC65, AC68, AC72, AC73 fail first); `bun run --cwd apps/web test:logic src/test/purchase/po/po-list-tabs.test.ts` (AC71 URL mapping); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck`; `bun run check:parity`; each `ui.md` Elements row and permission matrix line checked against the components (L230) | T12 |
+| T14 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests of T11–T13 and the web type check green; security evidence file `docs/reviews/2026-12-02-po-number-format-fe-security.md`; ledger row `self-review FE` | T13 |
+| T15 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/po-number-format-fe` settled; CODE track review loop `APPROVED`; merged into the plan branch | T14 |
+| T16 | be | BE | shared contract | `packages/shared/src/purchase/po/amend/amend.schema.ts`, `amend.schema.test.ts`, `packages/shared/src/purchase/po/po-date-rule.ts`, `po-date-rule.test.ts`, `apps/api/src/test/purchase/po/amend/amend.number.routes.test.ts` | `backend-endpoint`, `backend-testing` | H06, S11, L121, L246 | On the plan branch after T10 and T15 (L246, N6): `bun test packages/shared/src/purchase/po` (the root `po_number` and the missing `idempotency_key` cases fail first); `bun run --cwd packages/shared gate`; `bun run --cwd apps/api test src/test/purchase/po/amend/` (AC29 root field 400, a missing key 400); `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`; `bun run --cwd apps/web test:logic src/test/purchase/po/` | T10, T15 |
+| T17 | be | BE | self-review | – | `backend-security-review` | – | T16 diff added to the be security evidence file; ledger row `self-review BE (post-merge)` | T16 |
+| T18 | be | BE | hand-off | – | none (hand-off) | – | T16 commit on the plan branch; next ARC for records | T17 |
+| T19 | docs | ARC | docs | `docs/modules/purchase/po-number-format/`, `docs/modules/purchase/po-number-edit/README.md`, `docs/modules/purchase/po-number-six-digits/README.md`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/DESIGN.md` (Known Deviations row of DS-M07), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; items `implemented`; replaced rules of the two older docs marked; PRD row `qa` with `Next: QA`; the DS-M07 deviation row no longer lists the PO amend sheet and the PO approve and submit dialogs; the amend Postman body has `po_number_change` and `idempotency_key`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T18 |
+| T20 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T19 |
+| T21 | qa | QA | black box | `docs/qa/2026-12-02-po-number-format.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC74 with negative and boundary cases; every row PASS | T20 |
+| T22 | qa | QA | white box | `docs/qa/2026-12-02-po-number-format.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR17 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T20 |
+| T23 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T21, T22 |
+| T24 | qa | QA | hand-off | `docs/qa/2026-12-02-po-number-format.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop | T23 |
+
+T4 is the contract lock: one task and one commit for the migration and the shared schemas (L111).
+It is additive for `apps/api` (L212): the request keeps `po_number`, `po_number_change` and
+`idempotency_key` are optional, and `number_series` is an optional response field. T16 removes
+`po_number`, makes `idempotency_key` required, and removes the old manual number schema after both
+tracks merge (L246).
+
+Notes (only decisions a skill template cannot show):
+
+- N1 (red after T4): `apps/api/src/test/purchase/po/po.approval.test.ts:270` deletes the registry
+  row of a live PO in `finally`; the delete guard of T4 refuses it until T7 deletes that PO instead.
+  `apps/api/src/test/setup.ts:66-67` deletes registry rows before the POs; T4 removes that line,
+  because the cascade of `purchaseOrder.deleteMany()` (`:68`) removes them. Tests that expect
+  `PO-YYYYMM-NNNNNN` from approve and submit stay green after T4: the generator changes in T7.
+- N2 (migration, `orchestrator` O4): phase A, the contract worker edits `schema.prisma` only: model
+  `PurchaseOrderNumberSequence` (`prefix` `VarChar(3)`, `period_key` `VarChar(8)`, `last_value`
+  `Int`, `updated_at`; `@@id([prefix, period_key])`; `@@map("purchase_order_number_sequences")`),
+  and on `PurchaseOrderNumber` the fields `series_key String? @db.VarChar(12)`, `series_value Int?`,
+  `@@index([series_key, series_value])`. It stops with `Outcome: checkpoint`. The orchestrator
+  writes the migration file with `bunx prisma migrate diff --from-config-datasource --to-schema
+  prisma/schema.prisma --script` against the contract dev database (L085). Phase B, the worker
+  appends the hand-written SQL in the order of `data.md` → Migration: the CHECKs, the two series
+  functions, the column CHECK, the backfill `UPDATE`, `CREATE OR REPLACE` of
+  `purchase_order_numbers_equivalent_check()` with `PERFORM 1 FROM "purchase_orders" WHERE id =
+  NEW.po_id FOR KEY SHARE` as its first statement, then the series guard and the delete guard with
+  their functions. The advisory lock namespace of the series guard is `7302003` (`7302001` and
+  `7302002` are taken: `auth.access-revocation.test.ts:315`,
+  `migrations/20261126111219_po_number_six_digits/migration.sql:53`). No `DROP` of any other object.
+- N3 (T7): `approval.service.ts:71-76` builds the number with `formatPurchaseDocumentNumber("PO",
+  ...)` and `lockPurchaseDocumentSequence(tx, "PO", periodKey)`. T7 replaces it with the allocation of
+  `purchase-order-number.shared.ts` (`flow.md` → Allocation). The free-value search is one query:
+  the lowest value of `generate_series(last_value + 1, 999)` with no registry row of that
+  `series_key` and value. The two new 409 codes come from `PURCHASE_ORDER_ERROR_CODE` (T4). The
+  `PO` formatter leaves `purchase-document-number.shared.ts`; the `RCV` formatter stays.
+- N4 (T8): `amend.service.ts:47-112` runs the number section before the line quantity locks
+  (`:183`). T8 moves the number step after every other lock (`flow.md` step 7), looks up the
+  replay right after the permission check, writes the activity log with
+  `logActivityForTransaction`, and keeps `logActivity` in the controller as the fallback
+  (`receipt.controller.ts:25` pattern). `decision-request.shared.ts` moves to
+  `purchase/internal/purchase-request-replay.shared.ts` with an `amend` action; the import at
+  `approval.service.ts:4` moves with it. T8 removes the PO helpers that lose their last caller
+  (`flow.md` → Removed). Held-lock tests AB3, AB10, AB12, AB13 follow `backend-testing` (held-lock race).
+- N5 (T11–T13): the slot owner is `PurchaseOrderDetailPage` (`po-detail-page.tsx:7-27`), the
+  pattern of `tracking-detail.tsx:100-104`, `:171`, `:227-231`. The capability guard reads without
+  the throw only while an attempt exists (`po-capability-guard.tsx:135-139`). The approve and submit
+  dialogs map 409 by code (`approve-dialog.tsx:64-67`, `submit-dialog.tsx:91-103`). FQ08 path 5 and
+  path 6 are UI tests of T13 (AC68, AC73).
+- N6 (L121): T16 makes `idempotency_key` required. T8 adds a key to every API amend call first:
+  `apps/api/src/test/inventory/rm/supplier-currency.races.test.ts`,
+  `apps/api/src/test/purchase/po/po-discount.fixture.ts`, `po.charge-choices.test.ts`,
+  `po.detail-extras.test.ts`, `po.discount.routes.test.ts`, `po.flag-off-publish.test.ts`,
+  `po.routes.test.ts`, `po.service.test.ts`, `apps/api/src/test/qc/incoming/incoming.coverage.test.ts`,
+  `apps/api/src/test/integration/purchase-order.routes.test.ts`, and the `amend/` tests. T12 sends
+  the key from the web (`po-amend-payload.ts`, `po.service.ts`, `use.po.ts`) and updates
+  `po-actions.test.tsx` and `po.service.test.ts`. The shared schema users are
+  `amend.route.ts`, `po.discount.routes.test.ts`, `po-amend-payload.ts`, `amend.schema.test.ts`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `claude:opus` (Main executor) | `feature/po-number-format` (this worktree) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/po-number-format.migration.test.ts`, `apps/api/src/test/migration/purchase-order-numbers.migration.test.ts`, `apps/api/src/test/setup.ts`, `packages/shared/src/purchase/po/` | `apps/web/`, `apps/api/src/modules/`, other tests |
+| be | `claude:opus` (Main executor, solo) | `feature/po-number-format-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/api/scripts/reset-purchase-v15.ts`, `apps/api/src/test/purchase/`, `apps/api/src/test/config/env.test.ts`, `apps/api/src/test/integration/purchase-order.routes.test.ts`, `apps/api/src/test/inventory/rm/supplier-currency.races.test.ts`, `apps/api/src/test/qc/incoming/incoming.coverage.test.ts`, the run-only regression files of T7, its security evidence file | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | `codex:gpt-6.1-terra`, effort `xhigh` | `feature/po-number-format-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/`, its security evidence file | `apps/api/`, `packages/`, `apps/web/src/hooks/`, `apps/web/src/components/` |
+| be (post-merge, T16) | `claude:opus` | `feature/po-number-format`, after T10 and T15 | `packages/shared/src/purchase/po/amend/`, `packages/shared/src/purchase/po/po-date-rule.ts`, `po-date-rule.test.ts`, `apps/api/src/test/purchase/po/amend/` | `apps/web/src/features/` |
+| docs | orchestrator (`claude:claude-opus-5-5`) | `feature/po-number-format`, after T18 | `docs/modules/purchase/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/DESIGN.md` (the Known Deviations row only), Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session for the QA holder | `feature/po-number-format`, after the records commit | `docs/qa/2026-12-02-po-number-format.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No permission key, route, or `routeTree.gen.ts` change. `packages/shared/src/purchase/po/` belongs
+to the contract track until the contract SHA, then to `be`; T16 is the only `be` write there, on
+the plan branch after both merges (the `fe` track has settled). `approval.service.ts` is written by
+T7 and T8 in one track, in order.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (Orca 1.4.283; this session is an Orca terminal)
+- Orchestrator: `claude:claude-opus-5-5` (this session; the roster of 2026-12-01 named `claude:claude-fable-5-2`, and the user switched the session model with `/model` after DESIGN r1; same family)
+- Doc author: `claude:claude-opus-5-5` (this session; discovery and design r0 by `claude:claude-fable-5-2`)
+- Doc reviewer: `codex:gpt-6.2-sol`, effort `high`
+- Main executor (contract; solo: also `be`): `claude:opus` (user, 2026-12-01)
+- Parallel executors: `be = claude:opus (Main executor, solo); fe = codex:gpt-6.1-terra, effort xhigh` (user, 2026-12-01)
+- Code reviewer: `agy:gemini-4-neon-xhigh`; fallback code reviewer: none (user, 2026-12-01)
+- Review cap: 5 per stage
+- Finish: push + draft PR + CI check
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `docs/qa/2026-12-02-po-number-format.md` (README QA scope: black box AC1–AC74, white box BR1–BR17)
+- Smoke tests (O3): `codex:gpt-6.1-terra` and `agy:gemini-4-neon-xhigh` have no passing row on `orca` in `orchestrator/references/transports.md`; probe both before T4
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## Discovery
+
+The discovery, the codebase findings, and the clarifications are in the module README
+([README.md](../modules/purchase/po-number-format/README.md) → Codebase findings, Clarifications).
+DESIGN reviews: `docs/reviews/2026-12-01-po-number-format-design-r1.md` to `-r6.md`.
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-fable-5-2, claude:claude-opus-5-5 | `9c95a70c8` | discovery checklist (`feature-discovery` step 7) | pass | README `## Ready`: every BR has an AC, rejecting BRs have negative ACs, `ui.md` elements name their sources |
+| review-DESIGN | r1 | codex:gpt-6.2-sol (high) | `966c4edf0` | Orca worker, `.agents/prompt-review.md` stage DESIGN | REVISE, 2 high, 13 medium | `docs/reviews/2026-12-01-po-number-format-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6.2-sol (high) | `9acbefce5` | delta round | REVISE, 2 high, 11 medium | `docs/reviews/2026-12-01-po-number-format-design-r2.md` |
+| review-DESIGN | r3 | codex:gpt-6.2-sol (high) | `4d8f9fc39` | delta round | REVISE, 1 high, 7 medium | `docs/reviews/2026-12-01-po-number-format-design-r3.md` |
+| review-DESIGN | r4 | codex:gpt-6.2-sol (high) | `c0aea5d81` | delta round | REVISE, 0 high, 8 medium | `docs/reviews/2026-12-01-po-number-format-design-r4.md` |
+| review-DESIGN | r5 | codex:gpt-6.2-sol (high) | `7d102abe7` | delta round (cap) | REVISE, 0 high, 3 medium | `docs/reviews/2026-12-01-po-number-format-design-r5.md` |
+| review-DESIGN | r6 | codex:gpt-6.2-sol (high) | `f86b5ff45` | fix-only round | APPROVED, 1 low (fixed with this plan) | `docs/reviews/2026-12-01-po-number-format-design-r6.md` |
+| self-review ARC | T5 | claude:claude-opus-5-5 | `0fbd99e2e` → plan commit | `feature-plan` checklist; script check of every README AC, BR, and AB against the task Verification and Rules cells; column count of every task row | pass | 24 task rows; AC1–AC74, BR1–BR17, AB1–AB13 each map to a task; one owner per path; L111, L121, L148, L212, L230, L246, L247, L290, L319 applied |
