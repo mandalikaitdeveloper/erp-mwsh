@@ -94,7 +94,7 @@ The web client uploads the file and uses the current preview DTO. No web change 
 - Main executor: codex:gpt-6-luna
 - Parallel executors: none
 - Doc reviewer: claude:sonnet, effort low
-- Code reviewer: agy:gemini-4-neon-high, effort high
+- Code reviewer: claude:sonnet, effort low (user approved after two AGY timeouts)
 - Review cap: 2
 - Team mode: solo
 - Positions: SA=solo; ARC=solo; BE=solo; FE=n/a; QA=solo
@@ -129,3 +129,7 @@ The web client uploads the file and uses the current preview DTO. No web change 
 | Build | T1 | codex:gpt-6-luna | 8163fcaeec67297d48400bbe7b1497a657523f6b → 2a37876f2 | CSV parser RED/GREEN; focused test and API typecheck | 0 | 10 parser tests pass; literal `ï»¿` normalized only in first header cell. |
 | Build | T2 | codex:gpt-6-luna | 2a37876f2 → b8a65e7da | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`; `bun run --cwd apps/api test src/test/warehouse/stock-opname` | 0 | Typecheck passed; 186 tests / 591 expectations passed; security scan first pass recorded in evidence. |
 | Gate | security | codex:gpt-6-luna | b8a65e7da → e41f62495 | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `security-quality: PASS (9 changed files, 1 security scope(s))`; evidence: [BE security](../reviews/2026-12-02-stock-opname-sku-csv-be-security.md). CODE review remains pending with AGY Neon High. |
+| QA | T3 | Codex | cc52e337f | Backend verify | 0 | 8,810 API tests, 2,205 shared tests, 74 architecture tests, and parity passed. API contract unchanged. |
+| Review | CODE r1 | Claude Sonnet Low | cc52e337f | Read-only CODE review | 0 | [Changes requested](../reviews/2026-12-02-stock-opname-sku-code-r1.md). Two medium and five low findings. |
+| Build | Review fixes | codex:gpt-6-luna | d4e0c057c → 521e950b1 | Scoped API and web verification, security evidence | 0 | 187 API and 5 UI tests passed. Typechecks passed. Security passed for two scopes. |
+| Review | CODE r2 | Claude Sonnet Low | 521e950b1 | Read-only delta review | 0 | [Approved](../reviews/2026-12-02-stock-opname-sku-code-r2.md). No open high or medium finding. |
