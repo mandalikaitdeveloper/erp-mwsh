@@ -1,4 +1,4 @@
-# L364 — An env child test reloads the deleted variable from .env
+# L375 — An env child test reloads the deleted variable from .env
 
 Date: 2026-12-02 · Area: backend · Source: review · Status: active
 Keywords: env, no-env-file, Bun.spawn, child, env.test, default, envalid

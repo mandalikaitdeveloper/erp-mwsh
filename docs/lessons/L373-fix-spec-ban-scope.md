@@ -1,4 +1,4 @@
-# L362 — A folder-wide ban check in a fix spec rewrites base code
+# L373 — A folder-wide ban check in a fix spec rewrites base code
 
 Date: 2026-12-02 · Area: process · Source: review · Status: active
 Keywords: fix-dispatch, worker-spec, rg, ban, import, scope-creep, base, orchestrator

@@ -1,4 +1,4 @@
-# L361 — Required response field breaks stored snapshots
+# L372 — Required response field breaks stored snapshots
 
 Date: 2026-12-01 · Area: backend · Source: review · Status: active
 Keywords: response, schema, required, snapshot, replay, idempotency, H06, parse

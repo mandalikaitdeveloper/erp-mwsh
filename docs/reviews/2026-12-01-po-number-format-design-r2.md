@@ -170,4 +170,4 @@ Round 1 F11: the reviewer's check "rejection fails" holds for the cases the r1 d
 (identity change, cascade). Those cases are now closed or named (R2-F3).
 
 Candidate lessons: R2-F1 (a required response field breaks stored response snapshots that the
-same schema parses) is new. Lesson L361 is written in this commit.
+same schema parses) is new. Lesson L372 is written in this commit.

@@ -78,11 +78,25 @@ describe("purchase PO route guards", () => {
         openLinesQueryMock.mockReset();
     });
 
-    it("index route opens Semua kategori without a redirect when the URL has no category", () => {
+    it("index route without a category redirects to the first readable category, keeping the other keys (bugfix 2026-12-02)", () => {
+        const user = makeUser({ permissions: [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead] });
+        try {
+            PurchaseOrderListRoute.options.beforeLoad?.({ ...routeContext(user), search: { status: "DRAFT" } } as never);
+            expect.fail("Expected a redirect");
+        } catch (error) {
+            expect(isRedirect(error)).toBe(true);
+            expect((error as { options: { to: string; search: unknown } }).options).toMatchObject({
+                to: "/purchase/po",
+                search: { status: "DRAFT", category: "IMPORT" },
+            });
+        }
+    });
+
+    it("index route with a readable category does not redirect", () => {
         expect(() =>
             PurchaseOrderListRoute.options.beforeLoad?.({
                 ...routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })),
-                search: {},
+                search: { category: "LOCAL" },
             } as never),
         ).not.toThrow();
     });
@@ -206,6 +220,26 @@ describe("purchase PO route guards", () => {
                 },
             });
         }
+    });
+
+    function runListLoader(search: Record<string, unknown>, infiniteQuery: ReturnType<typeof vi.fn>): unknown {
+        const loader = PurchaseOrderListRoute.options.loader;
+        if (typeof loader !== "function") throw new Error("Expected the PO list loader function");
+        const { context } = routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] }));
+        return loader({ context: { ...context, queryClient: { infiniteQuery } }, deps: { search } } as never);
+    }
+
+    it("index loader prefetches no PO feed on the Kebutuhan WO tab", () => {
+        const infiniteQuery = vi.fn();
+        expect(runListLoader({ category: "LOCAL" }, infiniteQuery)).toBeUndefined();
+        expect(infiniteQuery).not.toHaveBeenCalled();
+    });
+
+    it("index loader prefetches the draft feed on the Draf tab", () => {
+        const infiniteQuery = vi.fn();
+        runListLoader({ category: "LOCAL", status: "DRAFT" }, infiniteQuery);
+        expect(infiniteQuery).toHaveBeenCalledTimes(1);
+        expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ status: "DRAFT", category: "LOCAL" })]));
     });
 
     it("keeps the legacy draft index route redirecting to /purchase/po with status DRAFT (AC2)", () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -38,7 +38,11 @@ vi.mock("@/features/warehouse/warehouse.service", () => ({
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-    return { ...actual, Link: ({ children }: { children: ReactNode }) => <a>{children}</a> };
+    return {
+        ...actual,
+        Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+        useNavigate: () => vi.fn(),
+    };
 });
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -149,7 +153,20 @@ function routeContext(user: AuthUser) {
 }
 
 describe("Purchase PO detail — action visibility by permission", () => {
-    beforeEach(() => heldPermissions.clear());
+    let warnSpy: MockInstance<typeof console.warn>;
+    beforeEach(() => {
+        heldPermissions.clear();
+        warnSpy = vi.spyOn(console, "warn");
+    });
+    // `PurchaseOrderDetail` calls `useNavigate`; without the mock above, TanStack Router warns on
+    // every render because the test has no `<RouterProvider>`.
+    afterEach(() => {
+        try {
+            expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("useRouter must be used inside"));
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
 
     test("a DRAFT PO with no permissions shows no draft-editor or lifecycle actions", () => {
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });

@@ -13,16 +13,16 @@ describe("purchase list tabs", () => {
     test("preserves number sorting from the all-scope URL", () => {
         expect(purchaseOrderFeedQuery({ scope: "all", sort_by: "po_number", sort_order: "asc" })).toEqual({ scope: "all", sort_by: "po_number", sort_order: "asc" });
     });
-    test("lists the six tabs in design order", () => {
+    test("lists the seven tabs in purchase flow order (bugfix 2026-12-02)", () => {
         expect(PO_LIST_TABS.map((tab) => tab.label)).toEqual([
-            "Draf & WO", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua",
+            "Kebutuhan WO", "Draf", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua",
         ]);
     });
 
-    test("opens Draf & WO by default and for legacy draft links", () => {
-        expect(purchaseOrderListTab({})).toBe("draft-wo");
-        expect(purchaseOrderListTab({ status: "DRAFT" })).toBe("draft-wo");
-        expect(purchaseOrderListTab({ scope: "draft" })).toBe("draft-wo");
+    test("opens Kebutuhan WO by default, and Draf for draft links", () => {
+        expect(purchaseOrderListTab({})).toBe("wo");
+        expect(purchaseOrderListTab({ status: "DRAFT" })).toBe("draft");
+        expect(purchaseOrderListTab({ scope: "draft" })).toBe("draft");
     });
 
     test.each([
@@ -39,7 +39,8 @@ describe("purchase list tabs", () => {
     });
 
     test("maps each tab to its document query (api.md status mapping)", () => {
-        expect(purchaseOrderTabQuery("draft-wo")).toEqual({ status: "DRAFT" });
+        expect(purchaseOrderTabQuery("wo")).toEqual({});
+        expect(purchaseOrderTabQuery("draft")).toEqual({ status: "DRAFT" });
         expect(purchaseOrderTabQuery("pending")).toEqual({ status: "PENDING_APPROVAL" });
         expect(purchaseOrderTabQuery("open")).toEqual({ scope: "open" });
         expect(purchaseOrderTabQuery("received")).toEqual({ status: "RECEIVED" });
@@ -50,6 +51,7 @@ describe("purchase list tabs", () => {
     test("a tab patch clears the other scope and status", () => {
         expect(purchaseOrderTabPatch("open")).toEqual({ status: undefined, scope: "open" });
         expect(purchaseOrderTabPatch("pending")).toEqual({ status: "PENDING_APPROVAL", scope: undefined });
+        expect(purchaseOrderTabPatch("wo")).toEqual({ status: undefined, scope: undefined });
     });
 
     test("the per-item query of Terbuka keeps one of its two statuses", () => {
@@ -58,7 +60,7 @@ describe("purchase list tabs", () => {
     });
 });
 
-describe("workOrderPeriod: one period for both WO lists of Draf & WO", () => {
+describe("workOrderPeriod: the period of the Kebutuhan WO tab", () => {
     test("uses wo_month and wo_year from the URL", () => {
         expect(workOrderPeriod({ wo_month: 10, wo_year: 2026 }, new Date("2026-11-20T03:00:00Z"))).toEqual({ month: 10, year: 2026 });
     });

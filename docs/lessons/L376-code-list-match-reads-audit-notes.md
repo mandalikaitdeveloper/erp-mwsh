@@ -1,4 +1,4 @@
-# L366 — A code list match skipped the audit's own notes
+# L376 — A code list match skipped the audit's own notes
 
 Date: 2026-12-02 · Area: process · Source: review · Status: active
 Keywords: N8, resend, code-list, audit, match, orchestrator, ADR-0015, uncertain

@@ -1,6 +1,8 @@
-# L365 — The full API suite needs a Redis on 6379
+# L377 — The full API suite needs a Redis on 6379
 
-Date: 2026-12-02 · Area: tooling · Source: verify · Status: active
+Retired: 2026-12-02. Duplicate of L367 (same rule, added on main the day before); merged at the main merge of po-number-format.
+
+Date: 2026-12-02 · Area: tooling · Source: verify · Status: retired
 Keywords: redis, 6379, isolation, AC5, full-suite, docker, test-parallel, parallel-redis-isolation
 
 ## Symptom

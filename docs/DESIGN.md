@@ -463,9 +463,9 @@ Pesanan Pembelian (PO)                             [+ Buat PO]
 Kelola pesanan dan pantau penerimaan barang.
 
 Kategori   [ Fragrance | Impor | Lokal ]
-Draf      Dipesan      Sebagian Diterima      Diterima      Dibatalkan
+Kebutuhan WO | Draf | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan | Semua
 ────
-Search and filters
+[ Cari PO / bahan baku ] [ Periode PO ] [ Filter (2) ] [ Reset ] [ Per PO | Per Item ]
 List content
 ```
 
