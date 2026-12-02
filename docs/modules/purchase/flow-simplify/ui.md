@@ -34,7 +34,7 @@ Pesanan Pembelian | Buat PO @primary
 Kategori: Fragrance | Impor | Lokal (only with two or more readable categories)
 Kebutuhan WO | Draf | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan | Semua
 Tab Kebutuhan WO: Kebutuhan dari WO (kategori aktif) · Periode WO · Cetak / PDF @table
-Tab Draf: Cari Draf · Periode PO · Filter @table
+Document tabs: [Cari PO / bahan baku] [Periode PO] [Filter] [Reset] [Per PO | Per Item] @table
 ```
 
 | Element | Data and action | Endpoint | Permission | AC |

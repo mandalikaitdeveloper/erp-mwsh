@@ -108,6 +108,40 @@ describe("Kebutuhan WO and Draf are separate tabs (bugfix 2026-12-02)", () => {
         expect(feedMock).not.toHaveBeenCalled();
     });
 
+    test.each([
+        { status: "DRAFT" }, { status: "PENDING_APPROVAL" }, { scope: "open" },
+        { status: "RECEIVED" }, { status: "CANCELLED" }, { scope: "all" },
+    ] as const)("document tabs have no repeated scope label: %o", (search) => {
+        renderList(search);
+        const input = screen.getByRole("textbox", { name: /cari (draf po|pesanan pembelian)/i });
+        const bar = input.closest("[data-filter-bar]");
+        expect(bar).not.toBeNull();
+        expect(bar?.textContent).not.toMatch(/DRAF|Status:/);
+    });
+
+    test("lifecycle view controls are in the filter bar", () => {
+        renderList({ scope: "open" });
+        const bar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
+        expect(bar?.contains(screen.getByRole("group", { name: /tampilan daftar/i }))).toBe(true);
+    });
+
+    test("filter controls share compact and touch heights with a primary active view", () => {
+        renderList({ scope: "open" });
+        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
+        const bar = screen.getByLabelText("Cari Pesanan Pembelian (PO)").closest("[data-filter-bar]");
+        expect(bar).not.toBeNull();
+        for (const element of bar!.querySelectorAll("[class]")) {
+            expect((element.getAttribute("class") ?? "").split(/\s+/)).not.toContain("min-h-11");
+        }
+        const active = screen.getByRole("button", { name: "Per Item" });
+        expect(active.getAttribute("aria-pressed")).toBe("true");
+        expect(active.className.split(/\s+/)).toContain("bg-primary");
+        const group = screen.getByRole("group", { name: /tampilan daftar/i });
+        expect(group.className).toContain("pointer-coarse:h-11");
+        const radio = screen.getByRole("radio", { name: "Dipesan" }).closest("label");
+        expect(radio?.className).toContain("pointer-coarse:h-11");
+    });
+
     test("the Draf tab shows the draft list only, without a WO card", () => {
         renderList({ status: "DRAFT" });
         expect(screen.getByRole("tab", { name: "Draf" }).getAttribute("aria-selected")).toBe("true");

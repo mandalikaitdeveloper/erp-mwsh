@@ -156,8 +156,9 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                     />
                 )
             ) : (
-                <Card className="rounded-md border-border shadow-none">
-                    <CardHeader className="space-y-4 p-4 md:p-6">
+                <Card className="gap-0 rounded-md border-border py-0 shadow-none">
+                    <CardHeader className="border-b border-border bg-muted/50 p-4">
+                        <PurchaseOrderFilters table={table}>
                         {lineStatus !== null && (
                             <div className="flex flex-wrap items-center gap-3">
                                 <PurchaseOrderViewModeToggle
@@ -175,9 +176,9 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                                 )}
                             </div>
                         )}
-                        <PurchaseOrderFilters table={table} scopeLabel={tabLabel} />
+                        </PurchaseOrderFilters>
                     </CardHeader>
-                    <CardContent className="border-t border-border p-6">
+                    <CardContent className="p-6">
                         {itemView && lineStatus !== null ? (
                             <PurchaseOrderInfiniteLineList status={lineStatus} query={feedQuery} />
                         ) : (
