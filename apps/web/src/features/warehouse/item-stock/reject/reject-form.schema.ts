@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { format } from "date-fns";
+import { rejectDateBounds } from "@erp/shared/warehouse/item-stock/reject/reject-date";
 import { RequestItemStockRejectSchema, type RequestItemStockRejectDTO } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
 
 export const RejectFormSchema = RequestItemStockRejectSchema.omit({ qty: true, idempotency_key: true }).extend({
@@ -18,4 +20,10 @@ export function toRejectCommand(values: RejectFormValues): Omit<RequestItemStock
         reason: values.reason,
         notes: values.notes,
     };
+}
+
+export function isRejectDateDisabled(date: Date, today: string): boolean {
+    const bounds = rejectDateBounds(today);
+    const value = format(date, "yyyy-MM-dd");
+    return value < bounds.min || value > bounds.max;
 }

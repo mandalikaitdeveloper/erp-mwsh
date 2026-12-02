@@ -273,6 +273,29 @@ describe("Reject save with attachment", () => {
     });
 });
 
+describe("Reject after a lost answer", () => {
+    it("keeps the uncertain notice above the tabs after closing", async () => {
+        vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
+        api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
+        rejectService.create.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("fetch failed")));
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
+        fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+        fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
+        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        const notice = await screen.findByText(`Reject ${GOR_30} belum dipastikan. Periksa Riwayat Reject untuk memastikan.`);
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(notice.compareDocumentPosition(screen.getByRole("tablist")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+});
+
 describe("Daftar: one column per Warehouse and the total (AC1, AC8)", () => {
     it("shows a column per Warehouse with its balance, and the total of both", () => {
         api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }, { slug: CBB.slug, good: 4 }])];

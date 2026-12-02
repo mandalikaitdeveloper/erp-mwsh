@@ -6,7 +6,8 @@ import { ResponseItemStockRejectSchema } from "@erp/shared/warehouse/item-stock/
 import { RejectPanel } from "@/features/warehouse/item-stock/reject/components/reject-panel";
 
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), useBlocker: () => ({ status: "idle" }) }));
-vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({ useItemStockLocations: () => ({ data: { locations: [{ slug: "wh-1", name: "Gudang Satu" }] }, isLoading: false, isError: false }) }));
+const lookup = vi.hoisted(() => ({ locations: [] as Array<{ slug: string; name: string }> }));
+vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({ useItemStockLocations: () => ({ data: { locations: lookup.locations }, isLoading: false, isError: false }) }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
 const row = { item_id: "item-1", sku: "SKU-1", name: "Item", balances: [], good_qty: 1, reject_qty: 0, hold_qty: 0, total_qty: 1 };
@@ -14,6 +15,7 @@ const outcome = { status: "idle" as const, isSaving: false, resending: false, at
 
 beforeEach(() => {
     vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
+    lookup.locations = [{ slug: "wh-1", name: "Gudang Satu" }, { slug: "wh-2", name: "Gudang Dua" }];
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     Element.prototype.scrollIntoView = () => undefined;
 });
@@ -26,13 +28,17 @@ describe("RejectPanel", () => {
         expect(screen.getByText("SKU-1 — Item")).toBeTruthy();
         expect(screen.getByText("Tanggal pada dokumen. Stok berubah saat Simpan.")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+        const fields = screen.getByRole("dialog").querySelector("form > div");
+        expect(Array.from(fields?.children ?? []).map((field) => field.querySelector("label, span")?.textContent?.replace("*", "").trim())).toEqual([
+            "Item", "Lokasi", "Tanggal Kejadian", "Jumlah Reject", "Alasan", "Catatan", "Lampiran",
+        ]);
         expect(document.activeElement).toBe(screen.getByLabelText(/Jumlah Reject/));
     });
     it.each([
-        ["STOCK_DATE_INVALID", "Tanggal tidak valid"],
-        ["STOCK_INSUFFICIENT", "Saldo tidak cukup"],
-        ["STOCK_LOCATION_INVALID", "Lokasi tidak valid"],
-    ])("shows the server rejection %s", async (code, message) => {
+        ["STOCK_DATE_INVALID", "Tanggal tidak valid", "Tanggal Kejadian"],
+        ["STOCK_INSUFFICIENT", "Saldo tidak cukup", "Jumlah Reject"],
+        ["STOCK_LOCATION_INVALID", "Lokasi tidak valid", "Lokasi"],
+    ])("shows the server rejection %s", async (code, message, field) => {
         const error = new ApiClientError(400, message, { code });
         const attempt = {
             key: "key", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" },
@@ -41,7 +47,27 @@ describe("RejectPanel", () => {
         };
         const rejected = { ...outcome, firstSendFailure: { key: "key", error, attempt } };
         render(<RejectPanel row={row} outcome={rejected} onClose={vi.fn()} onSaved={vi.fn()} />);
-        expect(await screen.findByText(message)).toBeTruthy();
+        const label = screen.getByText(field, { exact: false, selector: "label" });
+        const container = label.parentElement;
+        expect(container).not.toBeNull();
+        expect(await within(container!).findByText(message)).toBeTruthy();
+    });
+    it("shows today and disables tomorrow in the date picker", async () => {
+        render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal Kejadian" }));
+        expect((await screen.findByRole("status")).textContent).toBe("Desember 2026");
+        expect(screen.getByRole("button", { name: "Kamis, 3 Desember 2026" }).hasAttribute("disabled")).toBe(true);
+    });
+    it("lists exactly the lookup Warehouses", async () => {
+        render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+        fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+        const options = await screen.findAllByRole("option");
+        expect(options.map((option) => option.textContent?.trim())).toEqual(["Gudang Satu", "Gudang Dua"]);
+    });
+    it("shows the empty lookup state", () => {
+        lookup.locations = [];
+        render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.getByText("Belum ada gudang untuk stok")).toBeTruthy();
     });
     it("submits a valid command and opens the saved document", async () => {
         const saved = vi.fn();
