@@ -45,7 +45,7 @@ describe("cause SIGN (order 1)", () => {
 });
 
 describe("cause NOT_NUMBER (order 2)", () => {
-  test.each(["abc", "1e3", "2 5", "=1+1", "@5", "5a", "0x10", "", "   ", ".5", "5.", ",5", "5,", "1..5", "1٣", "１２"])(
+  test.each(["abc", "1e3", "2 5", "=1+1", "@5", "5a", "0x10", "", "   ", "5.", "5,", "1..5", "1٣", "１２"])(
     "%p",
     (text) => {
       expect(parseItemStockImportQty("FG", text)).toEqual(bad("NOT_NUMBER"));
@@ -90,6 +90,40 @@ describe("cause TOO_LARGE (order 7)", () => {
   });
   test("a huge digit string does not overflow into a valid value", () => {
     expect(parseItemStockImportQty("FG", "9".repeat(400))).toEqual(bad("TOO_LARGE"));
+  });
+});
+
+describe("delegation to parseCsvNumber (ADR 0024 §6, BR4, BR8)", () => {
+  test.each([".5", ",5"])("RM %s is 0.5 (a cell that starts with the separator)", (text) => {
+    expect(parseItemStockImportQty("RM", text)).toEqual(ok(0.5));
+  });
+  test.each([".5", ",5"])("FG %s is FG_WHOLE", (text) => {
+    expect(parseItemStockImportQty("FG", text)).toEqual(bad("FG_WHOLE"));
+  });
+  test("a sign stays SIGN", () => {
+    expect(parseItemStockImportQty("RM", "+5")).toEqual(bad("SIGN"));
+    expect(parseItemStockImportQty("FG", "+5")).toEqual(bad("SIGN"));
+  });
+  test("a trailing separator stays NOT_NUMBER", () => {
+    expect(parseItemStockImportQty("FG", "5.")).toEqual(bad("NOT_NUMBER"));
+    expect(parseItemStockImportQty("RM", "5.")).toEqual(bad("NOT_NUMBER"));
+  });
+  test("an ambiguous cell keeps the cause of its type", () => {
+    expect(parseItemStockImportQty("FG", "1.000")).toEqual(bad("FG_WHOLE"));
+    expect(parseItemStockImportQty("FG", "1,500")).toEqual(bad("FG_WHOLE"));
+    expect(parseItemStockImportQty("RM", "1,000")).toEqual(bad("RM_SCALE"));
+    expect(parseItemStockImportQty("RM", "1000,500")).toEqual(bad("RM_SCALE"));
+    expect(parseItemStockImportQty("RM", "0,125")).toEqual(bad("RM_SCALE"));
+    // parseCsvNumber reads "00,500" as 0.5; the raw-text scale rule of S7d wins (3 digits after the separator).
+    expect(parseItemStockImportQty("RM", "00,500")).toEqual(bad("RM_SCALE"));
+  });
+  test("a 400-digit cell is TOO_LARGE on both types, never NOT_NUMBER", () => {
+    expect(parseItemStockImportQty("FG", "9".repeat(400))).toEqual(bad("TOO_LARGE"));
+    expect(parseItemStockImportQty("RM", "9".repeat(400))).toEqual(bad("TOO_LARGE"));
+    expect(parseItemStockImportQty("RM", `${"9".repeat(400)},5`)).toEqual(bad("TOO_LARGE"));
+  });
+  test("leading zeros do not count as digits of the range check", () => {
+    expect(parseItemStockImportQty("FG", `${"0".repeat(400)}7`)).toEqual(ok(7));
   });
 });
 

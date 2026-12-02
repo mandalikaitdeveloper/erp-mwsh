@@ -1,4 +1,5 @@
 import type { ITEM_TYPE } from "../../../enums.js";
+import { parseCsvNumber } from "../../../lib/csv-number.js";
 import { ITEM_STOCK_QTY_MAX } from "../stock/stock.schema.js";
 
 type ItemType = (typeof ITEM_TYPE)[number];
@@ -32,8 +33,9 @@ const fail = (cause: ItemStockImportQtyCause): ItemStockImportQtyResult => ({ ok
 export function parseItemStockImportQty(itemType: ItemType, text: string): ItemStockImportQtyResult {
   const cell = text.trim();
   if (cell.startsWith("+") || cell.startsWith("-")) return fail("SIGN");
-  // A letter, an exponent, a space inside, a formula start, or a separator that is not between two digits.
-  if (!/^[0-9.,]+$/.test(cell) || /(?:^|[^0-9])[.,]|[.,](?:[^0-9]|$)/.test(cell)) return fail("NOT_NUMBER");
+  // A letter, an exponent, a space inside, a formula start, or a separator that is not followed by a digit.
+  // A separator at the start of the cell is valid (".5" is 0.5, ADR 0024 §6).
+  if (!/^[0-9.,]+$/.test(cell) || /[^0-9][.,]|[.,](?:[^0-9]|$)/.test(cell)) return fail("NOT_NUMBER");
   const parts = cell.split(/[.,]/);
   if (parts.length > 2) return fail("MULTI_SEPARATOR");
   const decimals = parts[1];
@@ -41,9 +43,22 @@ export function parseItemStockImportQty(itemType: ItemType, text: string): ItemS
     if (itemType === "FG") return fail("FG_WHOLE");
     if (decimals.length > RM_MAX_DECIMALS) return fail("RM_SCALE");
   }
-  // At most 2 decimals and a bounded value below: the number is exact (D07). A huge digit string gives Infinity.
-  const qty = Number(cell.replace(",", "."));
-  if (qty === 0) return fail("ZERO");
-  if (qty > ITEM_STOCK_QTY_MAX) return fail("TOO_LARGE");
-  return { ok: true, qty };
+  // Range check on the raw integer digits (digit count, then digit text). It runs before `parseCsvNumber`:
+  // a huge digit string gives Infinity there, and the function answers `invalid` for a non-finite value.
+  if (integerDigitsAboveMax(parts[0] ?? "")) return fail("TOO_LARGE");
+  // At most 2 decimals and a bounded value: the number is exact (D07).
+  const parsed = parseCsvNumber(cell);
+  if (!parsed.ok || parsed.value === undefined) return fail("NOT_NUMBER");
+  if (parsed.value === 0) return fail("ZERO");
+  if (parsed.value > ITEM_STOCK_QTY_MAX) return fail("TOO_LARGE");
+  return { ok: true, qty: parsed.value };
+}
+
+const QTY_MAX_DIGITS = String(ITEM_STOCK_QTY_MAX);
+
+/** True when the integer digits, without leading zeros, are above ITEM_STOCK_QTY_MAX. No number conversion. */
+function integerDigitsAboveMax(integerDigits: string): boolean {
+  const digits = integerDigits.replace(/^0+/, "");
+  if (digits.length !== QTY_MAX_DIGITS.length) return digits.length > QTY_MAX_DIGITS.length;
+  return digits > QTY_MAX_DIGITS;
 }
