@@ -1,6 +1,6 @@
 # PO number format per PO category — API
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2026-12-02-po-number-format.md))
 
 Base path: `/api/app/purchase/po`. Contract: `packages/shared/src/purchase/po/`. No new endpoint
 and no new permission key.

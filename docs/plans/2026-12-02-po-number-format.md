@@ -143,14 +143,16 @@ Notes (only decisions a skill template cannot show):
 - N9 (planned order before the build, P3-F1): each code of the lists in `flow.md` → Lost answer,
   mapped to the planned service order. Before the replay lookup only the route and the PO lock
   raise: 400 `VALIDATION_ERROR` (route schema, also the interim root `po_number` of N4), 401, 429,
-  403 `FORBIDDEN` (`requireAnyPerm` and the category key), 404 `NOT_FOUND` (`lockPurchaseOrder`).
-  So these keep the uncertain state. After the lookup:
+  403 `FORBIDDEN` (`requireAnyPerm` and the category key), 403 `ACT_AS_BLOCKED` (`forbidActAs` on
+  approve and submit, `approval.route.ts:19-21`), 404 `NOT_FOUND` (`lockPurchaseOrder`). At the
+  lookup: 409 `IDEMPOTENCY_CONFLICT` (`decision-request.shared.ts:61`). So these keep the uncertain
+  state. After the lookup:
 
   | Command | Planned order after the replay lookup (source) | Codes |
   |---|---|---|
-  | Amend | status and version (`flow.md` step 3), change block and date rules (step 5), quantities, rates, charges, terms (step 6), number step (step 7) | `STALE_PURCHASE_ORDER_VERSION`; `VALIDATION_ERROR` (generic, keeps the state uncertain); `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_PAYMENT_TERMS_REQUIRED`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_TOTAL_BELOW_PAID`, `PURCHASE_EXCHANGE_RATE_CHANGED`, `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`; `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` |
-  | Approve | status, version, pending approval, creator and submitter rule, lines, publish checks, approval decision, date rule, totals, allocation (`approval.service.ts:282-297`, `:55-91`) | `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_ORDER_VERSION`, `FORBIDDEN` (creator and submitter: same code as before the lookup, so it keeps the state uncertain), `PO_INCOMPLETE`, `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` |
-  | Submit | policy revision, status, version, `publish` key, lines, publish checks, date rule, totals, writes, allocation (`approval.service.ts:133-226`) | `STALE_PURCHASE_APPROVAL_POLICY_REVISION`, `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_ORDER_VERSION`, `FORBIDDEN` (the `publish` key: keeps the state uncertain), `PO_INCOMPLETE`, `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` |
+  | Amend | status and version (`flow.md` step 3), change block and date rules (step 5), quantities, rates, charges, terms (step 6), number step (step 7), PO update with the registry guards (step 8, the second source of `PURCHASE_ORDER_NUMBER_TAKEN`) | `STALE_PURCHASE_ORDER_VERSION`; `VALIDATION_ERROR` (generic, keeps the state uncertain); `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_PAYMENT_TERMS_REQUIRED`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_TOTAL_BELOW_PAID`, `PURCHASE_EXCHANGE_RATE_CHANGED`, `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`; `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` |
+  | Approve | status, version, pending approval, creator and submitter rule, lines, publish checks, approval decision, totals, date rule, allocation and PO update (`approval.service.ts:282-297`, `:55-91`: totals at `:58`, date rule at `:70`) | `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_ORDER_VERSION`, `FORBIDDEN` (creator and submitter: same code as before the lookup, so it keeps the state uncertain), `PO_INCOMPLETE`, `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` |
+  | Submit | policy revision, status, version, `publish` key, lines, publish checks, date rule, totals, writes; with the PO approval off, the publish step: totals, the second date check, allocation and PO update (`approval.service.ts:133-226`, `:55-91`) | `STALE_PURCHASE_APPROVAL_POLICY_REVISION`, `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_ORDER_VERSION`, `FORBIDDEN` (the `publish` key: keeps the state uncertain), `PO_INCOMPLETE`, `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` |
 
   No code of the "ends it" lists of `flow.md` is raised before the lookup in this order.
 - N6 (L121): T16 makes `idempotency_key` required. T8 adds a key to every API amend call first:
@@ -181,7 +183,7 @@ T7 and T8 in one track, in order.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-12-02 start bundle on the plan approved at `a4cae55fe` plus the N9 low fixes)
 - Transport: `orca` (Orca 1.4.283; this session is an Orca terminal)
 - Orchestrator: `claude:claude-opus-5-5` (this session; the roster of 2026-12-01 named `claude:claude-fable-5-2`, and the user switched the session model with `/model` after DESIGN r1; same family)
 - Doc author: `claude:claude-opus-5-5` (this session; discovery and design r0 by `claude:claude-fable-5-2`)
@@ -199,7 +201,7 @@ T7 and T8 in one track, in order.
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): test Redis = Docker container `pnf-test-redis` on `127.0.0.1:6380` (redis:7-alpine, `--save ''`, `--appendonly no`; the parallel API runner needs port 6380, `apps/api/src/test/test-environment.ts:17`; `mandalika-redis` on 56379 belongs to another app and is not used). Postgres `127.0.0.1:5432`. contract = `flamboyan_pnf_contract` / `flamboyan_pnf_contract_test`, worktree `feature/po-number-format` (this one). be = `flamboyan_pnf_be` / `flamboyan_pnf_be_test`, worktree `feature/po-number-format-be` (O5). `.env` REDIS_DB 15, `.env.test` REDIS_DB 14 per worktree; only one API test runner at a time (T4 before T7). fe = Vitest only. No API or Vite dev server
 
 ## Discovery
 
@@ -227,3 +229,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r3 | codex:gpt-6.2-sol (high) | `c22f27400` | delta round | REVISE, 0 high, 2 medium, 2 low | `docs/reviews/2026-12-02-po-number-format-plan-r3.md` |
 | smoke (O3) | – | codex:gpt-6.1-terra (xhigh), Orca worker | `c22f27400` (throwaway branch `probe/pnf-codex-smoke`, removed) | `transports.md` §4 worker probe; `docker ps` in place of `redis-cli` (no host Redis CLI) | pass | file create and delete, `bun --version` 1.4.5, `git status`, `pg_isready` 5432, two commits, `worker_done`; Orca message `msg_6613517fc6cf` |
 | smoke (O3) | – | agy:gemini-4-neon-xhigh, Orca reviewer (`--agent antigravity`) | `c22f27400` (detached probe worktree, removed) | read-only reviewer probe | pass | verdict line in `worker_done`, `git status` empty after; Orca message `msg_1d66dd7fc040` |
+| review-PLAN | r4 | codex:gpt-6.2-sol (high) | `a4cae55fe` | delta round | APPROVED, 2 low (fixed in N9 in the approval commit) | `docs/reviews/2026-12-02-po-number-format-plan-r4.md` |
+| start bundle | – | user | `a4cae55fe` + N9 low fixes | AskUserQuestion, 2026-12-02 | approved; Execution mode 1 | "Setuju, mode 1": design and plan approved as one set; environment: `pnf-test-redis` on 6380 and the four track databases created |

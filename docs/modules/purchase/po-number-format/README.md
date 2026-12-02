@@ -1,9 +1,9 @@
 # PO number format per PO category
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2026-12-02-po-number-format.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po` (no new endpoint)
-Plans: none yet
+Plans: [2026-12-02-po-number-format](../../../plans/2026-12-02-po-number-format.md)
 
 Other files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md).
 

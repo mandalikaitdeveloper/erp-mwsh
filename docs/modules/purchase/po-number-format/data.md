@@ -1,6 +1,6 @@
 # PO number format per PO category — Data
 
-Status: planned (plan pending)
+Status: planned ([plan](../../../plans/2026-12-02-po-number-format.md))
 
 One new model for the sequences of the new formats. Two derived columns on the number registry,
 with one guard trigger. No stored `po_number` changes (BR15). `schema.prisma` and the migration
