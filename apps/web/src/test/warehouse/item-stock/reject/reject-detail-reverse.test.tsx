@@ -72,3 +72,22 @@ it("disables Periksa Data during refetch and shows a refetch failure", async () 
     expect(await screen.findByText("Data terbaru gagal dimuat. Coba lagi.")).toBeTruthy();
     expect((check as HTMLButtonElement).disabled).toBe(false);
 });
+
+it.each(["close", "resend"])("clears the check error after %s", async (action) => {
+    const { fireEvent, within, waitFor } = await import("@testing-library/react");
+    const document = { slug: "reject-1", document_number: "IRJ-1", status: "POSTED", operation: "RECLASSIFY", version: 1, item: { sku: "FG-1", name: "Item" }, location: { name: "Gudang" }, occurred_on: "2026-12-01", posted_at: new Date(), qty: 4, created_by: "Operator", reason: "Rusak", notes: null, balances: { good: { before: 10, after: 6 }, reject: { before: 0, after: 4 } }, reversal_of: null, reversed_by: null, attachments: [] };
+    const refetch = vi.fn().mockResolvedValue({ isError: true });
+    mocks.useRejectDetail.mockReturnValue({ data: { document }, refetch });
+    mocks.useActionReverseReject.mockReturnValue({ status: "uncertain", isSaving: false, resending: false, canResend: true, resend: vi.fn().mockResolvedValue({ sent: true }), attempt: { payload: { reason: "Rusak", expected_version: 1 } }, firstSendFailure: null, postReplayRejection: null });
+    mocks.has.mockReturnValue(true);
+    render(<RejectDetailScreen slug="reject-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+    await screen.findByText("Data terbaru gagal dimuat. Coba lagi.");
+    if (action === "close") {
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    } else fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(screen.queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull());
+});

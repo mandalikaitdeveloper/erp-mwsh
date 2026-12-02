@@ -150,10 +150,29 @@ describe("RejectPanel", () => {
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(close).toHaveBeenCalledOnce();
     });
-    it("shows the resend error in the uncertain notice", () => {
-        const error = new ApiClientError(429, "Tunggu sebentar");
+    it.each([500, 502])("shows the uncertain message for %s", (status) => {
+        const error = new ApiClientError(status, "Server error");
         render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, error }} onClose={vi.fn()} onSaved={vi.fn()} />);
-        expect(screen.getByText("Tunggu sebentar")).toBeTruthy();
+        expect(screen.getByText(/Server belum memberi jawaban yang dapat dibaca/)).toBeTruthy();
+    });
+    it("shows the rate limit toast on resend without English text", async () => {
+        const { Provider, createStore } = await import("jotai");
+        const { errorAtom } = await import("@/shared/store");
+        const store = createStore();
+        const error = new ApiClientError(429, "Too many requests");
+        render(<Provider store={store}><RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, error }} onClose={vi.fn()} onSaved={vi.fn()} /></Provider>);
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi."));
+        expect(screen.queryByText("Too many requests")).toBeNull();
+    });
+    it("shows a resend idempotency conflict message", () => {
+        const error = new ApiClientError(409, "Kunci sudah digunakan", { code: "IDEMPOTENCY_CONFLICT" });
+        render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, error }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.getByText("Kunci sudah digunakan")).toBeTruthy();
+    });
+    it("does not show the first row file on another row", () => {
+        const attempt = { key: "key", payload: { item_id: "other", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "uncertain" as const, replay: true, result: { kind: "uncertain" as const, error: new Error("lost") } };
+        render(<RejectPanel row={row} file={new File(["pdf"], "first.pdf")} outcome={{ ...outcome, status: "uncertain", attempt }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.queryByText("first.pdf")).toBeNull();
     });
     it("hides Simpan without permission and disables a loading location", () => {
         lookup.allowed = false;

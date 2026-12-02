@@ -4,10 +4,15 @@ import { expect, it, vi } from "vitest";
 import type { useActionReverseReject } from "@/features/warehouse/item-stock/reject/use.reject";
 import { ReverseRejectDialog } from "@/features/warehouse/item-stock/reject/components/reverse-reject-dialog";
 
+function mockOutcome(value: object): ReturnType<typeof useActionReverseReject> {
+    // reason: these component tests provide only the outcome fields they exercise.
+    return value as unknown as ReturnType<typeof useActionReverseReject>;
+}
+
 it("requires a reason before sending the document version", async () => {
     const submit = vi.fn().mockResolvedValue({ sent: true });
     const outcome = { status: "idle", isSaving: false, resending: false, canResend: false, submit, resend: vi.fn(), error: null, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
-    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} />);
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
     expect(await screen.findByText(/alasan/i, { selector: "p" })).toBeTruthy();
     expect(submit).not.toHaveBeenCalled();
@@ -20,7 +25,7 @@ it("keeps an uncertain attempt read-only and asks before closing", async () => {
     const resend = vi.fn().mockResolvedValue({ sent: true });
     const onClose = vi.fn();
     const outcome = { status: "uncertain", isSaving: false, resending: false, canResend: true, resend, submit: vi.fn(), attempt: { payload: { reason: "Rusak", expected_version: 3 } }, firstSendFailure: null, postReplayRejection: null };
-    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={onClose} onCheck={vi.fn()} />);
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={onClose} onCheck={vi.fn()} />);
     expect(screen.getByLabelText(/Alasan/).hasAttribute("readonly")).toBe(true);
     expect(screen.getByText(/Server belum memberi jawaban/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Periksa Data" })).toBeTruthy();
@@ -39,7 +44,7 @@ it.each([
     const { ApiClientError } = await import("@/lib/api");
     const error = new ApiClientError(status, "Saldo REJECT tidak cukup.", { code });
     const outcome = { status: "failure", isSaving: false, resending: false, canResend: false, submit: vi.fn(), resend: vi.fn(), attempt: null, firstSendFailure: { key: "key", error }, postReplayRejection: null, acknowledge: vi.fn() };
-    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} />);
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} />);
     expect(await screen.findByText(expected)).toBeTruthy();
 });
 
@@ -71,7 +76,7 @@ it("resends the original body, key, and expected version after a lost answer", a
 it("keeps the dialog open when a send is blocked", async () => {
     const onClose = vi.fn();
     const outcome = { status: "idle", isSaving: false, resending: false, canResend: false, submit: vi.fn().mockResolvedValue({ sent: false }), resend: vi.fn(), error: null, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
-    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={onClose} onCheck={vi.fn()} />);
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={onClose} onCheck={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
     fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
     await waitFor(() => expect(outcome.submit).toHaveBeenCalledOnce());
@@ -86,10 +91,10 @@ it("shows the rate limit toast and a resend rejection", async () => {
     const store = createStore();
     const error = new ApiClientError(429, "Too many requests");
     const outcome = { status: "uncertain", isSaving: false, resending: false, canResend: true, submit: vi.fn(), resend: vi.fn(), error, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
-    const view = render(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
+    const view = render(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
     await waitFor(() => expect(store.get(errorAtom).message).toBe("Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi."));
     const rejection = new ApiClientError(409, "stale", { code: "STALE_VERSION" });
-    view.rerender(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={{ ...outcome, error: rejection, postReplayRejection: { key: "retry", error: rejection } } as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
+    view.rerender(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome({ ...outcome, error: rejection, postReplayRejection: { key: "retry", error: rejection } })} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
     expect(await screen.findByText("Dokumen berubah. Muat ulang.")).toBeTruthy();
 });
 
@@ -99,7 +104,7 @@ it("shows a success toast after reversal", async () => {
     const { notificationAtom } = await import("@/shared/store");
     const store = createStore();
     const outcome = { status: "idle", isSaving: false, resending: false, canResend: false, submit: vi.fn().mockResolvedValue({ sent: true }), resend: vi.fn(), error: null, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
-    render(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
+    render(<Provider store={store}><ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} /></Provider>);
     fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
     fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
     await waitFor(() => expect(store.get(notificationAtom).message).toBe("Dokumen reject dibalik"));
@@ -109,7 +114,7 @@ it("shows an unmapped validation detail in an alert", async () => {
     const { ApiClientError } = await import("@/lib/api");
     const error = new ApiClientError(422, "Validasi gagal", { details: [{ path: ["expected_version"], message: "Versi tidak valid." }] });
     const outcome = { status: "failure", isSaving: false, resending: false, canResend: false, submit: vi.fn(), resend: vi.fn(), error, attempt: null, firstSendFailure: { key: "validation", error }, postReplayRejection: null, acknowledge: vi.fn() };
-    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} />);
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={vi.fn()} onCheck={vi.fn()} />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Versi tidak valid.");
     expect(screen.getByLabelText(/Alasan/).getAttribute("aria-invalid")).not.toBe("true");
@@ -118,7 +123,7 @@ it("shows an unmapped validation detail in an alert", async () => {
 it("does not close on Escape while a send is running", async () => {
     const onClose = vi.fn();
     const outcome = { status: "saving", isSaving: true, resending: false, canResend: false, submit: vi.fn(), resend: vi.fn(), error: null, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
-    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={onClose} onCheck={vi.fn()} />);
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={mockOutcome(outcome)} onClose={onClose} onCheck={vi.fn()} />);
     const dialog = screen.getByRole("dialog");
     fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.getByRole("dialog")).toBe(dialog));

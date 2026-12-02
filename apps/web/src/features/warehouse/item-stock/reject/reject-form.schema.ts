@@ -6,8 +6,16 @@ import { RequestItemStockRejectSchema, type RequestItemStockRejectDTO } from "@e
 export const RejectFormSchema = RequestItemStockRejectSchema.omit({ qty: true, idempotency_key: true }).extend({
     location_slug: z.string().trim().min(1, "Pilih lokasi.").max(255),
     qty: z.string().trim().superRefine((value, ctx) => {
-        if (!/^\d+$/.test(value)) {
-            ctx.addIssue({ code: "custom", message: "Qty harus berupa angka" });
+        if (!/^\d+(?:[.,]\d+)?$/.test(value)) {
+            ctx.addIssue({ code: "custom", message: "Jumlah harus berupa angka" });
+            return;
+        }
+        if (/[.,]/.test(value)) {
+            ctx.addIssue({ code: "custom", message: "Jumlah harus bilangan bulat" });
+            return;
+        }
+        if (Number(value) === 0) {
+            ctx.addIssue({ code: "custom", message: "Jumlah harus lebih dari 0" });
             return;
         }
         const result = RequestItemStockRejectSchema.shape.qty.safeParse(Number(value));

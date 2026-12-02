@@ -6,22 +6,19 @@ interface RejectFileFieldProps {
     value: File | null;
     onChange: (file: File | null) => void;
     disabled?: boolean;
-    onInvalidChange?: (invalid: boolean) => void;
 }
 
-export function RejectFileField({ value, onChange, disabled = false, onInvalidChange = () => undefined }: RejectFileFieldProps) {
+export function RejectFileField({ value, onChange, disabled = false }: RejectFileFieldProps) {
     const input = useRef<HTMLInputElement>(null);
     const [error, setError] = useState<string | null>(null);
     const choose = (file: File | undefined) => {
         if (!file) return;
         const validationError = validateRejectFile(file);
         if (validationError) {
-            onInvalidChange(true);
             onChange(null);
             setError(validationError);
             return;
         }
-        onInvalidChange(false);
         setError(null);
         onChange(file);
     };

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/ui/table/data";
@@ -25,7 +25,7 @@ export function RejectHistoryScreen() {
             <Link to="/warehouse/item-stock/fg" search={validateItemStockSearch({})} className="text-sm text-primary">Kembali ke Stok Finish Goods</Link>
             <h1 className="text-2xl font-bold">Riwayat Reject</h1>
             <Input aria-label="Cari dokumen reject" placeholder="Cari nomor dokumen, SKU, atau nama" value={input.value} onChange={(event) => input.setValue(event.target.value)} />
-            {list.isError && <Alert variant="destructive"><AlertTitle>Riwayat reject gagal dimuat. Coba lagi.</AlertTitle><Button variant="outline" onClick={() => void list.refetch()}>Coba Lagi</Button></Alert>}
+            {list.isError && <Alert variant="destructive"><AlertTitle>Riwayat reject gagal dimuat. Coba lagi.</AlertTitle><AlertDescription><Button type="button" size="sm" variant="outline" onClick={() => void list.refetch()}>Coba Lagi</Button></AlertDescription></Alert>}
             {list.isLoading ? <TableSkeleton /> : rows.length ? (
                 <DataTable tableId="item-stock-reject-history" columns={rejectHistoryColumns} data={rows} renderToolbar={toolbar}
                     page={search.page} pageSize={search.take} total={list.data?.total ?? 0}

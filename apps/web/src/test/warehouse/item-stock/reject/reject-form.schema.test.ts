@@ -12,9 +12,14 @@ describe("reject form", () => {
         const result = RejectFormSchema.safeParse({ ...values, location_slug: "" });
         expect(result.success ? null : result.error.issues[0].message).toBe("Pilih lokasi.");
     });
-    it("rejects fractional or invalid quantities", () => {
-        expect(RejectFormSchema.safeParse({ ...values, qty: "1.5" }).success).toBe(false);
-        expect(RejectFormSchema.safeParse({ ...values, qty: "0" }).success).toBe(false);
+    it.each([
+        ["abc", "Jumlah harus berupa angka"],
+        ["1.5", "Jumlah harus bilangan bulat"],
+        ["0", "Jumlah harus lebih dari 0"],
+        ["1000000001", "Too big: expected number to be <=1000000000"],
+    ])("reports the quantity error for %s", (qty, message) => {
+        const result = RejectFormSchema.safeParse({ ...values, qty });
+        expect(result.success ? null : result.error.issues[0].message).toBe(message);
     });
 });
 

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueryItemStockDTO, ResponseItemStockItemDTO, ResponseItemStockSummaryItemDTO } from "@erp/shared/warehouse/item-stock/stock/stock.schema";
@@ -260,6 +260,33 @@ describe("Reject save with attachment", () => {
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Adjust Stok" }));
         await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Qty/)));
+    });
+
+    it("does not navigate or update notifications after unmount during upload", async () => {
+        vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
+        api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
+        rejectService.create.mockResolvedValue(ResponseItemStockRejectSchema.parse({ document: {
+            slug: "reject-1", document_number: "IRJ-202612-00001", status: "POSTED", operation: "RECLASSIFY", version: 1,
+            item: { id: "item-1", sku: "SKU", name: "Item" }, location: SBY, occurred_on: "2026-12-02", posted_at: "2026-12-02T05:00:00Z", qty: 2, reason: "Rusak", notes: null, created_by: "Operator", balances: { good: { before: 10, after: 8 }, reject: { before: 0, after: 2 } }, reversal_of: null, reversed_by: null, attachments: [],
+        }, replayed: false }));
+        let finish: () => void = () => undefined;
+        rejectService.upload.mockImplementation(() => new Promise((resolve) => { finish = () => resolve({}); }));
+        const view = render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
+        fireEvent.click(await screen.findByRole("combobox", { name: /Lokasi/ }));
+        fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
+        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
+        fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [new File(["pdf"], "file.pdf", { type: "application/pdf" })] } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(rejectService.upload).toHaveBeenCalledOnce());
+        view.unmount();
+        await act(async () => finish());
+        expect(rejectService.navigate).not.toHaveBeenCalled();
+        expect(getDefaultStore().get(notificationAtom).message).toBe("");
+        expect(getDefaultStore().get(errorAtom).message).toBe("");
     });
 
     it.each(["file", "no file", "failure", "429"])("saves with %s and opens the document with one toast", async (scenario) => {

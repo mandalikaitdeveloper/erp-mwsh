@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { RejectHistoryScreen } from "@/features/warehouse/item-stock/reject/components/reject-history-screen";
 
@@ -37,4 +37,13 @@ it("shows the document columns and links to the document", () => {
     for (const heading of ["No. Dokumen", "Item", "Lokasi", "Jumlah", "Status", "Tanggal Kejadian"]) expect(screen.getByText(heading)).toBeTruthy();
     expect(screen.getByRole("link", { name: "IRJ-202612-00001" }).getAttribute("href")).toContain("reject-1");
     expect(screen.getByText("Dibalik")).toBeTruthy();
+});
+
+it("refetches Riwayat Reject on Coba Lagi", () => {
+    const refetch = vi.fn();
+    hooks.useRejectSearch.mockReturnValue({ search: { page: 1, take: 25 }, patch: vi.fn(), input: { value: "", setValue: vi.fn() } });
+    hooks.useRejectList.mockReturnValue({ isLoading: false, isError: true, isFetching: false, refetch });
+    render(<RejectHistoryScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+    expect(refetch).toHaveBeenCalledOnce();
 });

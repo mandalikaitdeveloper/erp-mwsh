@@ -3,10 +3,18 @@ import { ResponseItemStockRejectSchema, ResponseItemStockRejectListSchema, type 
 import { ResponseItemStockRejectAttachmentUploadSchema, ResponseItemStockRejectAttachmentDownloadSchema, type ResponseItemStockRejectAttachmentUploadDTO, type ResponseItemStockRejectAttachmentDownloadDTO } from "@erp/shared/warehouse/item-stock/reject/reject-attachment.schema";
 const BASE = "/warehouse/item-stock/fg/reject";
 const path = (slug: string) => `${BASE}/${encodeURIComponent(slug)}`;
-export const list = async (query: QueryItemStockRejectDTO): Promise<ResponseItemStockRejectListDTO> => ResponseItemStockRejectListSchema.parse(await apiFetch<unknown>(BASE, { searchParams: query }));
-export const detail = async (slug: string): Promise<ResponseItemStockRejectDTO> => ResponseItemStockRejectSchema.parse(await apiFetch<unknown>(path(slug)));
-export const create = async (body: RequestItemStockRejectDTO, isCurrent?: () => boolean): Promise<ResponseItemStockRejectDTO> => ResponseItemStockRejectSchema.parse(await apiFetch<unknown>(BASE, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) }));
-export const reverse = async (slug: string, body: RequestItemStockRejectReverseDTO, isCurrent?: () => boolean): Promise<ResponseItemStockRejectDTO> => ResponseItemStockRejectSchema.parse(await apiFetch<unknown>(`${path(slug)}/reverse`, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) }));
+export const list = async (query: QueryItemStockRejectDTO): Promise<ResponseItemStockRejectListDTO> => {
+    return ResponseItemStockRejectListSchema.parse(await apiFetch<unknown>(BASE, { searchParams: query }));
+};
+export const detail = async (slug: string): Promise<ResponseItemStockRejectDTO> => {
+    return ResponseItemStockRejectSchema.parse(await apiFetch<unknown>(path(slug)));
+};
+export const create = async (body: RequestItemStockRejectDTO, isCurrent?: () => boolean): Promise<ResponseItemStockRejectDTO> => {
+    return ResponseItemStockRejectSchema.parse(await apiFetch<unknown>(BASE, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) }));
+};
+export const reverse = async (slug: string, body: RequestItemStockRejectReverseDTO, isCurrent?: () => boolean): Promise<ResponseItemStockRejectDTO> => {
+    return ResponseItemStockRejectSchema.parse(await apiFetch<unknown>(`${path(slug)}/reverse`, { method: "POST", json: body, throwOnUnknownOutcome: true, ...(isCurrent ? { isCurrent } : {}) }));
+};
 export const upload = async (slug: string, data: { file: File; title: string; idempotency_key: string }, isCurrent?: () => boolean): Promise<ResponseItemStockRejectAttachmentUploadDTO> => {
     const formData = new FormData();
     formData.append("file", data.file);
@@ -21,4 +29,6 @@ export const upload = async (slug: string, data: { file: File; title: string; id
         throw error;
     }
 };
-export const download = async (slug: string, attachmentSlug: string): Promise<ResponseItemStockRejectAttachmentDownloadDTO> => ResponseItemStockRejectAttachmentDownloadSchema.parse(await apiFetch<unknown>(`${path(slug)}/attachments/${encodeURIComponent(attachmentSlug)}/download`));
+export const download = async (slug: string, attachmentSlug: string): Promise<ResponseItemStockRejectAttachmentDownloadDTO> => {
+    return ResponseItemStockRejectAttachmentDownloadSchema.parse(await apiFetch<unknown>(`${path(slug)}/attachments/${encodeURIComponent(attachmentSlug)}/download`));
+};

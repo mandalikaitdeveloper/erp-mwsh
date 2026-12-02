@@ -28,6 +28,6 @@ const IDENTITY_MESSAGE = "Sesi berubah. Muat ulang halaman.";
 export function adjustOutcomeDescription(reloadError: unknown, error: unknown): string {
     if (reloadError instanceof Error) return reloadError.message;
     if (error instanceof ApiOutcomeUnknownError && error.reason === "identity") return IDENTITY_MESSAGE;
-    if (error instanceof ApiClientError && classifyMutationOutcome(error) === "failure") return error.message;
+    if (error instanceof ApiClientError && error.status !== 429 && classifyMutationOutcome(error) === "failure") return error.message;
     return UNCERTAIN_MESSAGE;
 }

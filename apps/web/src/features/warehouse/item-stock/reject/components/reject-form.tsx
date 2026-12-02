@@ -16,9 +16,8 @@ interface Props {
     locationsEmpty: boolean;
     today: string;
     onFileChange: (file: File | null) => void;
-    onInvalidFile: (invalid: boolean) => void;
 }
-export function RejectForm({ form, row, locations, disabled, locationsLoading, locationsEmpty, today, onFileChange, onInvalidFile }: Props) {
+export function RejectForm({ form, row, locations, disabled, locationsLoading, locationsEmpty, today, onFileChange }: Props) {
     const { errors } = useFormState({ control: form.control });
     return <>
         <div className="grid gap-1.5"><span className="text-[10px] font-extrabold uppercase text-muted-foreground">Item</span><p>{row.sku} — {row.name}</p></div>
@@ -29,6 +28,6 @@ export function RejectForm({ form, row, locations, disabled, locationsLoading, l
         <InputForm name="qty" label="Jumlah Reject" required inputMode="numeric" autoFocus disabled={disabled} />
         <InputForm name="reason" label="Alasan" required maxLength={500} disabled={disabled} />
         <TextareaForm name="notes" label="Catatan" maxLength={2000} disabled={disabled} error={errors.notes} />
-        <Controller name="file" control={form.control} render={({ field }) => <RejectFileField value={field.value} onInvalidChange={onInvalidFile} onChange={(file) => { field.onChange(file); onFileChange(file); }} disabled={disabled} />} />
+        <Controller name="file" control={form.control} render={({ field }) => <RejectFileField value={field.value} onChange={(file) => { field.onChange(file); onFileChange(file); }} disabled={disabled} />} />
     </>;
 }

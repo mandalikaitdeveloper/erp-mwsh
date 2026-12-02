@@ -53,12 +53,17 @@ export function RejectPanel({ row, outcome, onClose, onSaved, file = null, onFil
     const guard = usePanelGuard({ dirty: form.formState.isDirty || uncertain, onClose });
     const rejection = outcome.firstSendFailure ?? outcome.postReplayRejection;
     useEffect(() => {
+        if (!other && outcome.error instanceof ApiClientError && outcome.error.status === 429) {
+            setError({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
+        }
+    }, [other, outcome.error, setError]);
+    useEffect(() => {
         if (other || !rejection) return;
         const error = rejection.error;
         const code = apiErrorCode(error);
         const field = code === "STOCK_DATE_INVALID" ? "occurred_on" : code === "STOCK_INSUFFICIENT" ? "qty" : code === "STOCK_LOCATION_INVALID" ? "location_slug" : null;
         if (error instanceof ApiClientError && error.status === 429) {
-            setError({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
+            if (error !== outcome.error) setError({ message: "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi." });
         } else if (field && error instanceof ApiClientError) form.setError(field, { type: "server", message: error.message });
         else if (!handleApiFormError(error, form.setError, {
             mapPath: (path) => {
@@ -121,7 +126,7 @@ export function RejectPanel({ row, outcome, onClose, onSaved, file = null, onFil
                             {uncertain && !other && (
                                 <MutationOutcomeNotice
                                     title="Status penyimpanan belum pasti"
-                                    description={outcome.error instanceof ApiClientError && outcome.error.message ? outcome.error.message : adjustOutcomeDescription(null, outcome.error)}
+                                    description={adjustOutcomeDescription(null, outcome.error)}
                                     actionLabel="Periksa Data"
                                     onAction={() => { window.open("/warehouse/item-stock/fg/reject", "_blank", "noopener,noreferrer"); }}
                                 />
@@ -152,7 +157,6 @@ export function RejectPanel({ row, outcome, onClose, onSaved, file = null, onFil
                                 row={row}
                                 today={today}
                                 onFileChange={onFileChange}
-                                onInvalidFile={() => undefined}
                                 locationsLoading={locations.isLoading}
                                 locationsEmpty={!locations.isLoading && !locations.isError && locations.data?.locations.length === 0}
                                 locations={locationOptions}

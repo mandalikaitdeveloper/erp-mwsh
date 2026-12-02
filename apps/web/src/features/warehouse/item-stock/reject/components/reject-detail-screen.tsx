@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -41,13 +41,13 @@ export function RejectDetailScreen({ slug }: { slug: string }) {
         } catch { setCheckError(true); } finally { setChecking(false); }
     };
     if (query.isLoading) return <TableSkeleton />;
-    if (query.isError || !document) return <div className="flex w-full flex-col gap-5"><Link to="/warehouse/item-stock/fg/reject" search={validateRejectSearch({})} className="text-sm text-primary">Kembali ke Riwayat Reject</Link><h1>Dokumen Reject</h1><Alert variant="destructive"><AlertTitle>Dokumen reject gagal dimuat. Coba lagi.</AlertTitle><Button variant="outline" onClick={() => void query.refetch()}>Coba Lagi</Button></Alert></div>;
+    if (query.isError || !document) return <div className="flex w-full flex-col gap-5"><Link to="/warehouse/item-stock/fg/reject" search={validateRejectSearch({})} className="text-sm text-primary">Kembali ke Riwayat Reject</Link><h1 className="text-2xl font-bold">Dokumen Reject</h1><Alert variant="destructive"><AlertTitle>Dokumen reject gagal dimuat. Coba lagi.</AlertTitle><AlertDescription><Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>Coba Lagi</Button></AlertDescription></Alert></div>;
     return <div className="flex w-full flex-col gap-5">
         <Link to="/warehouse/item-stock/fg/reject" search={validateRejectSearch({})} className="text-sm text-primary">Kembali ke Riwayat Reject</Link>
         <header className="flex items-center gap-3"><h1 className="text-2xl font-bold">{document.document_number}</h1><Badge variant="outline">{REJECT_STATUS_LABELS[document.status]}</Badge>{has(PERMISSIONS.warehouse.itemStockFgReverseReject) && document.status === "POSTED" && document.operation === "RECLASSIFY" && !document.reversal_of && !document.reversed_by && <Button className="ml-auto" variant="outline" onClick={() => setOpen(true)}>Balik Dokumen</Button>}</header>
         {!open && outcome.status === "uncertain" && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={`Pembalikan ${document.document_number} belum dipastikan. Muat ulang halaman untuk memastikan.`} actionLabel="Muat Ulang" disabled={checking} onAction={() => void check()} />}
-        {open && <ReverseRejectDialog documentNumber={document.document_number} version={document.version} outcome={outcome} onClose={() => setOpen(false)} onCheck={check} checking={checking} checkError={checkError} />}
-        {!open && checkError && <Alert variant="destructive"><AlertTitle>Data terbaru gagal dimuat. Coba lagi.</AlertTitle></Alert>}
+        {open && <ReverseRejectDialog documentNumber={document.document_number} version={document.version} outcome={outcome} onClose={() => { setCheckError(false); setOpen(false); }} onCheck={check} checking={checking} checkError={checkError} />}
+        {!open && outcome.status === "uncertain" && checkError && <Alert variant="destructive"><AlertTitle>Data terbaru gagal dimuat. Coba lagi.</AlertTitle></Alert>}
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div><dt>Item</dt><dd>{document.item.sku} — {document.item.name}</dd></div>
             <div><dt>Lokasi</dt><dd>{document.location.name}</dd></div>
