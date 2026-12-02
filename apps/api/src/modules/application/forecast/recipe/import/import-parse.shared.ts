@@ -1,5 +1,6 @@
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
+import { DecodeCsv, DetectCsvDelimiter } from "../../../../../lib/csv.js";
 import { BadRequestError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { FG_RECIPE_IMPORT_REQUIRED_HEADERS } from "@erp/shared/forecast/recipe/import/import.schema";
 
@@ -21,10 +22,11 @@ export const parseRecipeCsv = (buffer: Buffer): ParsedRecipeCsv => {
     throw new PayloadTooLargeError("Ukuran file maksimal 10 MiB");
   }
 
+  const text = DecodeCsv(buffer);
   let rawRecords: unknown;
   try {
-    rawRecords = parse(buffer, {
-      bom: true,
+    rawRecords = parse(text, {
+      delimiter: DetectCsvDelimiter(text),
       trim: false,
       skip_empty_lines: true,
       max_record_size: 102_400,
