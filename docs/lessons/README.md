@@ -429,3 +429,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L399 | 2026-12-02 | process | After an Orca ask, end your turn and do nothing else until the answer arrives. | ask, orca, dispatch_inactive, worker, worker_done, spec, reply | active |
 | L400 | 2026-12-02 | process | Order a plan task that writes a typed route hook after the task that creates that route. | plan, order, route, useSearch, routeTree, typed, hook, TS2322 | active |
 | L401 | 2026-12-02 | review | For a track with authors of two model families, pick one reviewer of a third family. | reviewer, family, mixed, author, track, gemini, agy, terra, sonnet | active |
+| L402 | 2026-12-02 | backend | Probe the runtime multipart File.type before an upload design trusts it; Bun sets it from the extension. | formData, File.type, mime, upload, bun, vnd.ms-excel, GetUploadedFile | active |
+| L403 | 2026-12-02 | review | Give an Orca CODE reviewer only ADR sections and rule rows by grep; whole skill files exhaust its context. | codex, orca, reviewer, context, BLOCKED, verdict, slice, reading-list | active |
+| L404 | 2026-12-02 | security | Put bodyLimit on every route that calls GetUploadedFile; formData buffers the whole body before its size check. | bodyLimit, GetUploadedFile, formData, multipart, S06, chunked, upload, import | active |
+| L405 | 2026-12-02 | backend | Number import rows by the parser source line, never by the index of the filtered records. | row_number, source-row, skip_empty_lines, csv-parse, import, TrackCsvSourceRows | active |

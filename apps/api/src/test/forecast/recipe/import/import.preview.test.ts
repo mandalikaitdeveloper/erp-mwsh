@@ -139,4 +139,59 @@ describe("recipe import preview", () => {
     const csv = Buffer.from(`${header}\n${Array.from({ length: 50_001 }, () => row).join("\n")}`, "utf8");
     expect(() => parseRecipeCsv(csv)).toThrow(PayloadTooLargeError);
   });
+
+  test("parses a semicolon recipe file to the same headers and rows as the comma file (N5)", () => {
+    const comma = Buffer.from('FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\r\nFG-A,Recipe,001,"0,125",FALSE', "utf8");
+    const semi = Buffer.from("FG CODE;DESCRIPTION;RM BARCODE;QUANTITY;USE SIZE CALC\r\nFG-A;Recipe;001;0,125;FALSE", "utf8");
+
+    expect(parseRecipeCsv(semi)).toEqual(parseRecipeCsv(comma));
+    expect(parseRecipeCsv(semi)).toEqual({
+      headers: ["FG CODE", "DESCRIPTION", "RM BARCODE", "QUANTITY", "USE SIZE CALC"],
+      rows: [{ row_number: 2, values: { "FG CODE": "FG-A", DESCRIPTION: "Recipe", "RM BARCODE": "001", QUANTITY: "0,125", "USE SIZE CALC": "FALSE" } }],
+    });
+  });
+
+  test("previews a semicolon recipe file with QUANTITY 0,125 as 0.125 (AC14)", async () => {
+    const fg = await createImportFG("SEMI-QTY");
+    await createImportRM("SEMI-QTY", "SEMI-QTY-1");
+    const file = Buffer.from(`FG CODE;DESCRIPTION;RM BARCODE;QUANTITY;USE SIZE CALC\r\n${fg.code};Recipe;SEMI-QTY-1;0,125;FALSE`, "utf8");
+
+    const result = await importService.preview(file, ACTOR);
+    trackImportId(result.import_id);
+
+    expect(result.valid_fg).toBe(1);
+    expect(result.groups.find((group) => group.fg_code === fg.code)?.items).toMatchObject([{ rm_barcode: "SEMI-QTY-1", quantity: 0.125 }]);
+  });
+
+  test("keeps a non-ASCII character of a Windows-1252 recipe file (BR2)", () => {
+    // Byte 0xE8 is "è" in Windows-1252 and not valid UTF-8, so the file is read as Windows-1252.
+    const file = Buffer.from("FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\r\nFG-A,Crème,001,1,FALSE", "latin1");
+
+    expect(parseRecipeCsv(file).rows[0]?.values.DESCRIPTION).toBe("Crème");
+  });
+
+  test("reports the physical line of a row after a blank line (BR review r1 S1-F1)", () => {
+    const file = Buffer.from("FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\nFG-A,Recipe,001,1,FALSE\n", "utf8");
+    const withBlank = Buffer.from("FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\n\nFG-A,Recipe,001,1,FALSE\n", "utf8");
+
+    expect(parseRecipeCsv(file).rows.map((row) => row.row_number)).toEqual([2]);
+    expect(parseRecipeCsv(withBlank).rows.map((row) => row.row_number)).toEqual([3]);
+  });
+
+  test("reports the physical line of a row after a blank CRLF line (BR review r1 S1-F1)", () => {
+    const withBlank = Buffer.from("FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\r\n\r\nFG-A,Recipe,001,1,FALSE\r\n", "utf8");
+
+    expect(parseRecipeCsv(withBlank).rows.map((row) => row.row_number)).toEqual([3]);
+  });
+
+  test("counts the line breaks inside a quoted cell when it reports the next row (BR review r1 S1-F1)", () => {
+    const file = Buffer.from(
+      'FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\nFG-A,"Line one\nLine two",001,1,FALSE\nFG-A,Recipe,002,1,FALSE\n',
+      "utf8",
+    );
+
+    const rows = parseRecipeCsv(file).rows;
+    expect(rows.map((row) => row.row_number)).toEqual([2, 4]);
+    expect(rows[0]?.values.DESCRIPTION).toBe("Line one\nLine two");
+  });
 });

@@ -60,6 +60,35 @@ describe("FG multi-channel import contract", () => {
     expect(FGIssuanceImportRowSchema.parse({ CODE: "FG-001", QTY: "2147483647" }).QTY).toBe(2_147_483_647);
   });
 
+  describe("QTY number cell", () => {
+    const messages = (qty: string): string[] => {
+      const result = FGIssuanceImportRowSchema.safeParse({ CODE: "FG-001", QTY: qty });
+      return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    };
+
+    test("reads an integer with spaces around it (BR4)", () => {
+      expect(FGIssuanceImportRowSchema.parse({ CODE: "FG-001", QTY: " 12 " }).QTY).toBe(12);
+    });
+
+    test("QTY 10000 stays 10000 (BR4)", () => {
+      expect(FGIssuanceImportRowSchema.parse({ CODE: "FG-001", QTY: "10000" }).QTY).toBe(10000);
+    });
+
+    test("QTY 1 000 is refused with a message that states BR4 (BR5)", () => {
+      expect(messages("1 000")).toEqual([
+        "Angka '1 000' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+      ]);
+    });
+
+    test("QTY 10.000 is ambiguous and names both readings (BR8)", () => {
+      expect(messages("10.000")).toEqual(["Angka '10.000' ambigu. Tulis 10000 atau 10."]);
+    });
+
+    test("QTY 1,5 stays refused because QTY is an integer", () => {
+      expect(messages("1,5")).toEqual(["QTY harus integer"]);
+    });
+  });
+
   test("multi results do not fabricate a single ALL channel", () => {
     const result = {
       import_id: preview.import_id, year: 2026, month: 10,

@@ -158,7 +158,7 @@ export type ItemImportFgRowDTO = z.input<typeof ItemImportFgRowSchema>;
 
 export const ItemImportRmRowSchema = z.object({
   ...commonColumns,
-  "MIN STOCK": z.preprocess((value) => sanitizeNumber(value) ?? null, z.number().min(0).nullable()),
+  "MIN STOCK": z.preprocess((value, ctx) => sanitizeNumber(value, ctx) ?? null, z.number().min(0).nullable()),
   ...purchaseColumns,
 }).strict().superRefine(purchaseCellsRule);
 export type ItemImportRmRowDTO = z.input<typeof ItemImportRmRowSchema>;
