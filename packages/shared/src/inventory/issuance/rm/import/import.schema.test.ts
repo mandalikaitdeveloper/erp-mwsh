@@ -29,9 +29,9 @@ describe("RM issuance import QTY cell", () => {
   });
 
   test("1.500,25 is refused with a message that states BR4 (AC12)", () => {
-    const result = messages("1.500,25");
-    expect(result).toHaveLength(1);
-    expect(result[0]).toContain("tanpa pemisah ribuan");
+    expect(messages("1.500,25")).toEqual([
+      "Angka '1.500,25' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+    ]);
   });
 
   test("an empty QTY is refused because the column is required", () => {
@@ -39,6 +39,8 @@ describe("RM issuance import QTY cell", () => {
   });
 
   test("abc is refused with one issue", () => {
-    expect(messages("abc")).toHaveLength(1);
+    expect(messages("abc")).toEqual([
+      "Angka 'abc' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+    ]);
   });
 });

@@ -19,9 +19,9 @@ describe("FG import row number cells", () => {
   });
 
   test("SIZE 1 000 is refused with a message that states BR4 (BR5)", () => {
-    const result = messages({ SIZE: "1 000" });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toContain("tanpa pemisah ribuan");
+    expect(messages({ SIZE: "1 000" })).toEqual([
+      "Angka '1 000' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+    ]);
   });
 
   test("SIZE 10.000 is ambiguous and names both readings (BR8)", () => {
@@ -34,7 +34,9 @@ describe("FG import row number cells", () => {
 
   test("an optional column refuses bad text and does not fall back to 0 (SAFETY abc)", () => {
     expect(FGImportRowSchema.safeParse({ ...base, SAFETY: "abc" }).success).toBe(false);
-    expect(messages({ SAFETY: "abc" })).toHaveLength(1);
+    expect(messages({ SAFETY: "abc" })).toEqual([
+      "Angka 'abc' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+    ]);
   });
 
   test("an empty optional column keeps its default", () => {

@@ -75,9 +75,9 @@ describe("FG multi-channel import contract", () => {
     });
 
     test("QTY 1 000 is refused with a message that states BR4 (BR5)", () => {
-      const result = messages("1 000");
-      expect(result).toHaveLength(1);
-      expect(result[0]).toContain("tanpa pemisah ribuan");
+      expect(messages("1 000")).toEqual([
+        "Angka '1 000' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+      ]);
     });
 
     test("QTY 10.000 is ambiguous and names both readings (BR8)", () => {

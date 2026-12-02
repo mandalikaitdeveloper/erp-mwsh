@@ -22,27 +22,26 @@ describe("RM import row number cells", () => {
   });
 
   test("PRICE 10.000 is ambiguous and names 10000 and 10 (AC11)", () => {
-    const result = messages({ PRICE: "10.000" });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toContain("10000");
-    expect(result[0]).toContain("atau 10.");
+    expect(messages({ PRICE: "10.000" })).toEqual(["Angka '10.000' ambigu. Tulis 10000 atau 10."]);
   });
 
   test("MOQ 1 000 is refused with a message that states BR4 (AC12b)", () => {
-    const result = messages({ MOQ: "1 000" });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toContain("tanpa pemisah ribuan");
+    expect(messages({ MOQ: "1 000" })).toEqual([
+      "Angka '1 000' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+    ]);
   });
 
   test("PRICE 1.500,25 is refused with a message that states BR4 (BR5)", () => {
-    const result = messages({ PRICE: "1.500,25" });
-    expect(result).toHaveLength(1);
-    expect(result[0]).toContain("tanpa pemisah ribuan");
+    expect(messages({ PRICE: "1.500,25" })).toEqual([
+      "Angka '1.500,25' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+    ]);
   });
 
   test("an optional column refuses bad text and does not fall back to 0 (MOQ abc)", () => {
     expect(RMImportRowSchema.safeParse({ ...base, MOQ: "abc" }).success).toBe(false);
-    expect(messages({ MOQ: "abc" })).toHaveLength(1);
+    expect(messages({ MOQ: "abc" })).toEqual([
+      "Angka 'abc' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+    ]);
   });
 
   test("an empty optional column keeps its default", () => {

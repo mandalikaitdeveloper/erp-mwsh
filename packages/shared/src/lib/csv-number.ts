@@ -23,7 +23,9 @@ export function parseCsvNumber(text: string): CsvNumberResult {
     return { ok: false, reason: "ambiguous" };
   }
   const value = Number(cell.replace(",", "."));
-  return Number.isFinite(value) ? { ok: true, value } : { ok: false, reason: "invalid" };
+  if (!Number.isFinite(value)) return { ok: false, reason: "invalid" };
+  // A negative zero is a plain zero.
+  return { ok: true, value: value === 0 ? 0 : value };
 }
 
 /** Indonesian row message for a refused cell. */

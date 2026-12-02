@@ -70,9 +70,16 @@ describe("recipe import contract", () => {
     });
 
     test("1.500,25 is refused with a message that states BR4 (BR5)", () => {
-      const result = messages("1.500,25");
-      expect(result).toHaveLength(1);
-      expect(result[0]).toContain("tanpa pemisah ribuan");
+      expect(messages("1.500,25")).toEqual([
+        "Angka '1.500,25' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).",
+      ]);
+    });
+
+    test("400 digits is refused because the value is not finite", () => {
+      const cell = "9".repeat(400);
+      expect(messages(cell)).toEqual([
+        `Angka '${cell}' tidak valid. Pakai koma atau titik untuk desimal, tanpa pemisah ribuan (contoh: 10000 atau 1,5).`,
+      ]);
     });
 
     test("an empty QUANTITY is refused", () => {

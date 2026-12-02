@@ -38,6 +38,26 @@ describe("parseCsvNumber accepted cells (BR4)", () => {
     expect(parseCsvNumber(",5")).toEqual({ ok: true, value: 0.5 });
   });
 
+  test("reads a plus sign", () => {
+    expect(parseCsvNumber("+5")).toEqual({ ok: true, value: 5 });
+  });
+
+  test("reads a negative zero as a plain zero", () => {
+    expect(parseCsvNumber("-0")).toEqual({ ok: true, value: 0 });
+  });
+
+  test("reads a zero-padded integer part with three decimals as a decimal", () => {
+    expect(parseCsvNumber("00,500")).toEqual({ ok: true, value: 0.5 });
+  });
+
+  test("reads a longer zero-padded integer part with three decimals as a decimal", () => {
+    expect(parseCsvNumber("0001,500")).toEqual({ ok: true, value: 1.5 });
+  });
+
+  test("removes a tab before the digits", () => {
+    expect(parseCsvNumber("\t5")).toEqual({ ok: true, value: 5 });
+  });
+
   test("returns no value for an empty cell", () => {
     expect(parseCsvNumber("")).toEqual({ ok: true, value: undefined });
   });
@@ -78,6 +98,18 @@ describe("parseCsvNumber invalid cells (BR5)", () => {
 
   test("refuses a separator without digits after it", () => {
     expect(parseCsvNumber("1,")).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  test("refuses a dot without digits after it", () => {
+    expect(parseCsvNumber("5.")).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  test("refuses a tab inside the number", () => {
+    expect(parseCsvNumber("1\t5")).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  test("refuses 400 digits because the value is not finite", () => {
+    expect(parseCsvNumber("9".repeat(400))).toEqual({ ok: false, reason: "invalid" });
   });
 });
 
