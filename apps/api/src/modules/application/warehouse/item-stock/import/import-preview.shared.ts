@@ -31,7 +31,23 @@ export const buildItemStockImportFingerprint = (entries: readonly ItemStockImpor
     return hashRequest(tuples);
 };
 
-export const saveItemStockImportPreview = (cache: ItemStockImportPreviewCacheDTO, ownerEmail: string): Promise<void> =>
+// Any client that runs a raw read: the module client (the preview) or a transaction client (the worker chunk).
+type RawReader = Pick<Prisma.TransactionClient, "$queryRaw">;
+
+/**
+ * BR43: the items with a balance row, or any movement, at this Warehouse in any condition have stock. One query (D09).
+ * The preview asks it without a lock. The worker asks it again under the Warehouse and item locks.
+ */
+export const findItemIdsWithStock = async (client: RawReader, warehouseId: string, itemIds: string[]): Promise<Set<string>> => {
+    if (itemIds.length === 0) return new Set();
+    const rows = await client.$queryRaw<Array<{ item_id: string }>>`
+        SELECT item_id FROM item_stock_balances WHERE warehouse_id = ${warehouseId} AND item_id = ANY(${itemIds}::text[])
+        UNION
+        SELECT item_id FROM item_stock_movements WHERE warehouse_id = ${warehouseId} AND item_id = ANY(${itemIds}::text[])`;
+    return new Set(rows.map((row) => row.item_id));
+};
+
+export const saveItemStockImportPreview =(cache: ItemStockImportPreviewCacheDTO, ownerEmail: string): Promise<void> =>
     ImportCacheService.save(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, cache.import_id, cache, ownerEmail, ITEM_STOCK_IMPORT_TTL_SECONDS);
 
 // A value that fails its schema reads as a missing preview, never as an unchecked cast. Another owner reads null (S05).

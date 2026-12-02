@@ -45,7 +45,23 @@ export const takeItemStockImportLock = async (key: string, importId: string): Pr
     return "HELD";
 };
 
+// Compare-and-expire: only the holder renews the lock. A lock that expired and went to another import stays theirs.
+const EXPIRE_IF_VALUE_SCRIPT = `
+  if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("expire", KEYS[1], ARGV[2])
+  end
+  return 0
+`;
+
+/** Renews the lock for another full TTL while it still holds `importId`. True when it renewed. */
+export const renewItemStockImportLock = async (key: string, importId: string): Promise<boolean> =>
+    (await redisClient.eval(EXPIRE_IF_VALUE_SCRIPT, 1, key, importId, String(ITEM_STOCK_IMPORT_LOCK_TTL_SECONDS))) === 1;
+
 const statusKey = (importId: string): string => `${ITEM_STOCK_IMPORT_STATUS_PREFIX}:${importId}`;
+
+/** Writes the status of a running import for its owner and sets its TTL again (data.md → Import state). The worker is the only caller. */
+export const writeItemStockImportStatus = (importId: string, ownerEmail: string, data: ItemStockImportStatusCacheDTO): Promise<void> =>
+    ImportCacheService.save(ITEM_STOCK_IMPORT_STATUS_PREFIX, importId, data, ownerEmail, ITEM_STOCK_IMPORT_TTL_SECONDS);
 
 // An envelope that is not JSON, or fails its schema, is a missing status (the issuance precedent). Another owner reads null (S05).
 export const readItemStockImportStatus = async (importId: string, ownerEmail: string): Promise<ItemStockImportStatusCacheDTO | null> => {

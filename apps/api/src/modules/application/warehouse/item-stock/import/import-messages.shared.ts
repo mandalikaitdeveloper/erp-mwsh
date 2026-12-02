@@ -22,6 +22,8 @@ export const ITEM_STOCK_IMPORT_ROW_TEXT = {
     ITEM_IN_TRASH: "Item ada di Sampah.",
     SKU_DUPLICATE: "SKU muncul lebih dari satu kali di berkas.",
     ITEM_HAS_STOCK: "Item sudah punya stok di gudang ini. Pakai Adjust.",
+    // The worker only: the Warehouse is in Trash or is not STANDARD when the chunk runs (AC86, AC89).
+    WAREHOUSE_UNUSABLE: "Gudang tidak dapat dipakai.",
 } as const;
 
 // The messages of the error answers. The web shows the server message as it is, or picks its own text by the code.

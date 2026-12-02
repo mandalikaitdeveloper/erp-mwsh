@@ -13,6 +13,7 @@ import {
 } from "./import-messages.shared.js";
 import {
     buildItemStockImportFingerprint,
+    findItemIdsWithStock,
     ITEM_STOCK_IMPORT_PREVIEW_PREFIX,
     ITEM_STOCK_IMPORT_TTL_SECONDS,
     readItemStockImportPreview,
@@ -121,16 +122,6 @@ const readRows = (buffer: Buffer): RawRow[] => {
     return rows;
 };
 
-// BR43: an item with a balance row, or any movement, at this Warehouse in any condition has stock. One query (D09).
-const itemIdsWithStock = async (warehouseId: string, itemIds: string[]): Promise<Set<string>> => {
-    if (itemIds.length === 0) return new Set();
-    const rows = await prisma.$queryRaw<Array<{ item_id: string }>>`
-        SELECT item_id FROM item_stock_balances WHERE warehouse_id = ${warehouseId} AND item_id = ANY(${itemIds}::text[])
-        UNION
-        SELECT item_id FROM item_stock_movements WHERE warehouse_id = ${warehouseId} AND item_id = ANY(${itemIds}::text[])`;
-    return new Set(rows.map((row) => row.item_id));
-};
-
 type ItemRow = { id: string; sku: string; type: ItemType; deleted_at: Date | null };
 
 // The row messages in the order of flow.md → Import → Steps. The SKU checks run for every row, so a row with an
@@ -211,7 +202,7 @@ export const preview = async (
     });
 
     // One query for the rows that are still valid. A hit is an error, never a skip (BR43).
-    const withStock = await itemIdsWithStock(warehouse.id, entries.flatMap((entry) => (entry.item_id === null ? [] : [entry.item_id])));
+    const withStock = await findItemIdsWithStock(prisma, warehouse.id, entries.flatMap((entry) => (entry.item_id === null ? [] : [entry.item_id])));
     const checked = entries.map((entry): ItemStockImportCachedEntryDTO =>
         entry.item_id !== null && withStock.has(entry.item_id)
             ? { ...entry, item_id: null, result: "ERROR", message: ITEM_STOCK_IMPORT_ROW_TEXT.ITEM_HAS_STOCK }
