@@ -33,12 +33,12 @@ describe("submit and approve send the idempotency key", () => {
     test("submit posts expected_version and idempotency_key", async () => {
         apiFetchMock.mockRejectedValueOnce(new Error("stop"));
         await poService.submitPurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY }).catch(() => undefined);
-        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/submit", { method: "POST", json: { expected_version: 2, idempotency_key: KEY } }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/submit", { method: "POST", json: { expected_version: 2, idempotency_key: KEY }, throwOnUnknownOutcome: true, isCurrent: undefined }]]);
     });
 
     test("approve posts expected_version and idempotency_key", async () => {
         apiFetchMock.mockRejectedValueOnce(new Error("stop"));
         await poService.approvePurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY }).catch(() => undefined);
-        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/approve", { method: "POST", json: { expected_version: 2, idempotency_key: KEY } }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/approve", { method: "POST", json: { expected_version: 2, idempotency_key: KEY }, throwOnUnknownOutcome: true, isCurrent: undefined }]]);
     });
 });

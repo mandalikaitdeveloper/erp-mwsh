@@ -5,6 +5,7 @@ import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
 import type { AmendTermRow } from "../../po-amend-calc";
 import { resolveChargePair, type ChargeMasterLookup } from "../../po-charge-preview";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
+import { buildPurchaseOrderNumber, parsePurchaseOrderNumber, purchaseOrderNumberPreview, PurchaseOrderNumberSequenceSchema, type PurchaseOrderNumberSeriesDTO } from "@erp/shared/purchase/po/po-number-series";
 
 // Hotfix 2026-11-04: `qty` is the new ordered quantity as typed; `minQty` is the server floor.
 export type AmendLine = {
@@ -13,11 +14,14 @@ export type AmendLine = {
 };
 export type AmendState = {
     expectedDeliveryDate: string;
-    // PO number edit (BR8–BR10): the PO date as YYYY-MM-DD, the stored number, and the typed six digits of the
-    // manual number (null while the "Isi nomor manual" toggle is off).
+    // The stored date and number support the number preview; the sequence stays text to preserve leading zeroes.
     poDate: string;
     poNumber: string;
-    manualDigits: string | null;
+    storedPoDate: string;
+    numberSeries: PurchaseOrderNumberSeriesDTO | null | undefined;
+    retiredPoNumbers: string[];
+    numberMode: "KEEP" | "AUTOMATIC" | "MANUAL";
+    sequence: string;
     currency: SupplierCurrencyDTO;
     // Negotiated rate as typed (IDR: "1"); defaults to the PO rate, or to master after a currency change.
     exchangeRate: string;
@@ -46,25 +50,25 @@ export function amendQtyError(text: string, minQty: number): string | null {
 
 const day = (value: Date | string | null | undefined): string => (value ? new Date(value).toISOString().slice(0, 10) : "");
 
-/** The fixed prefix `PO-YYYYMM-` of the picked PO date month (D5). */
-export const poNumberPrefix = (poDate: string): string => `PO-${poDate.slice(0, 4)}${poDate.slice(5, 7)}-`;
-
-/** The manual PO number: the prefix of the picked month plus the typed digits (BR10). */
-export const buildManualPoNumber = (poDate: string, digits: string): string => `${poNumberPrefix(poDate)}${digits}`;
-
-/** The PO number change the save makes: the manual number, or the automatic number of a new month (BR8, BR10). */
 export type PoNumberChange = { from: string; to: string; automatic: boolean } | null;
 
-export function poNumberChange(state: Pick<AmendState, "poDate" | "poNumber" | "manualDigits">): PoNumberChange {
-    if (state.manualDigits !== null) {
-        // Q3: the summary waits for six digits; a partial number is not the new number yet.
-        if (!/^\d{6}$/.test(state.manualDigits)) return { from: state.poNumber, to: `${poNumberPrefix(state.poDate)}…`, automatic: false };
-        const to = buildManualPoNumber(state.poDate, state.manualDigits);
+export function poNumberChange(state: Pick<AmendState, "poDate" | "storedPoDate" | "poNumber" | "numberMode" | "sequence" | "numberSeries" | "retiredPoNumbers">): PoNumberChange {
+    const series = state.numberSeries;
+    if (!series) return null;
+    const prefix = purchaseOrderNumberPreview(series, state.poDate);
+    if (state.numberMode === "MANUAL") {
+        if (!PurchaseOrderNumberSequenceSchema.safeParse(state.sequence).success) return { from: state.poNumber, to: `${prefix}${state.sequence}`, automatic: false };
+        const to = buildPurchaseOrderNumber(series, state.poDate, Number(state.sequence));
         return to === state.poNumber ? null : { from: state.poNumber, to, automatic: false };
     }
-    if (state.poNumber.startsWith(poNumberPrefix(state.poDate))) return null;
-    // The sequence number of the new month is known only after the save (BR8).
-    return { from: state.poNumber, to: `${poNumberPrefix(state.poDate)}…`, automatic: true };
+    if (state.numberMode === "KEEP" && state.poDate === state.storedPoDate) return null;
+    const parsed = parsePurchaseOrderNumber(state.poNumber);
+    if (state.numberMode === "KEEP" && series.format === "FRAGRANCE" && state.poDate.slice(0, 4) === state.storedPoDate.slice(0, 4)
+        && parsed?.prefix === series.prefix && parsed.format === "FRAGRANCE") {
+        const candidate = buildPurchaseOrderNumber(series, state.poDate, parsed.sequenceValue);
+        if (!state.retiredPoNumbers.includes(candidate)) return { from: state.poNumber, to: `${candidate} (urutan tetap bila belum dipakai PO lain)`, automatic: true };
+    }
+    return { from: state.poNumber, to: `${prefix}… (nomor baru otomatis saat disimpan)`, automatic: true };
 }
 
 export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
@@ -72,7 +76,11 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
         expectedDeliveryDate: day(po.expected_delivery_date),
         poDate: day(po.po_date),
         poNumber: po.po_number ?? "",
-        manualDigits: null,
+        storedPoDate: day(po.po_date),
+        numberSeries: po.number_series,
+        retiredPoNumbers: po.retired_po_numbers ?? [],
+        numberMode: "KEEP",
+        sequence: "",
         currency: po.currency,
         exchangeRate: String(po.exchange_rate),
         lines: (po.items ?? []).map((item) => ({
@@ -121,8 +129,8 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
     return {
         expectedDeliveryDate: state.expectedDeliveryDate,
         poDate: state.poDate,
-        poNumber: state.poNumber,
-        manualPoNumber: state.manualDigits === null ? null : buildManualPoNumber(state.poDate, state.manualDigits),
+        numberMode: state.numberMode,
+        sequence: state.sequence,
         currency: state.currency,
         exchangeRate: state.currency === "IDR" ? 1 : Number(state.exchangeRate),
         exchangeRateHistoryId,
@@ -139,7 +147,7 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
     return input.targetCurrency === "IDR" ? null : input.ratesId;
 }
 
-const RENDERED_FIELD = /^(reason|po_date|po_number|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
+const RENDERED_FIELD = /^(reason|po_date|po_number_change(?:\.sequence)?|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.

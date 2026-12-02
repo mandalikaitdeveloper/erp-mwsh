@@ -75,6 +75,20 @@ const usdPo: ResponsePurchaseOrderDTO = {
 };
 
 describe("PurchaseOrderListTable", () => {
+    test("keeps the endpoint order for PO numbers", () => {
+        const numbers = ["FOM03122026-027", "POI20261203001", "POL20261203001", "POL20261204001"];
+        const rows = numbers.map((po_number, index) => ({ ...idrPo, slug: `po-${index}`, po_number }));
+        const { container } = render(<PurchaseOrderListTable rows={rows} total={4} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+        const shown = [...container.querySelectorAll("tbody tr")].map((row) => numbers.find((number) => row.textContent?.includes(number)));
+        expect(shown).toEqual(numbers);
+    });
+    test("keeps a nonalphabetical endpoint order without client sorting", () => {
+        const numbers = ["POL20261204001", "FOM03122026-027", "POL20261203001", "POI20261203001"];
+        const rows = numbers.map((po_number, index) => ({ ...idrPo, slug: `po-${index}`, po_number }));
+        const { container } = render(<PurchaseOrderListTable rows={rows} total={4} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+        const shown = [...container.querySelectorAll("tbody tr")].map((row) => numbers.find((number) => row.textContent?.includes(number)));
+        expect(shown).toEqual(numbers);
+    });
     test("loads the selected PO items only when its item dialog is opened", async () => {
         vi.mocked(detail).mockResolvedValue({
             ...idrPo,

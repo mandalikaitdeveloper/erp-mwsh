@@ -1,0 +1,74 @@
+import { useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useStore } from "jotai";
+import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
+import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command-attempt-slot";
+import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { candidatesKeys } from "./candidates/candidates.queries";
+import { purchasePoKeys } from "./po.queries";
+import * as poService from "./po.service";
+
+export type PurchaseOrderCommand =
+    | { kind: "amend"; body: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> }
+    | { kind: "approve"; body: Omit<RequestPurchaseOrderApproveDTO, "idempotency_key"> }
+    | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> };
+export type PurchaseOrderCommandTarget = { slug: string; kind: PurchaseOrderCommand["kind"] };
+export type PurchaseOrderCommandAttempt = CommandSlotAttempt<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
+export type PurchaseOrderCommandSlot = CommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
+
+const NUMBER_CODES = ["PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"] as const;
+const PUBLISH_CODES = ["PURCHASE_ORDER_INVALID_STATUS", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", ...NUMBER_CODES] as const;
+export const PO_COMMAND_POST_REPLAY_CODES: Record<PurchaseOrderCommand["kind"], readonly string[]> = {
+    amend: ["STALE_PURCHASE_ORDER_VERSION", ...NUMBER_CODES, "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL"],
+    approve: ["STALE_PURCHASE_ORDER_VERSION", ...PUBLISH_CODES],
+    submit: ["STALE_PURCHASE_ORDER_VERSION", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", ...PUBLISH_CODES],
+};
+
+export const purchaseOrderCommandIdentity = (scope: string, slug: string): string => JSON.stringify([scope, slug]);
+
+/** The detail page owns the slot. Each dialog claims it before its request is queued. */
+export function useActionPurchaseOrderCommand(options: {
+    slug: string;
+    kind: PurchaseOrderCommand["kind"];
+    slot: PurchaseOrderCommandSlot;
+    onRefreshResult?: (fresh: boolean) => void;
+}) {
+    const store = useStore();
+    useAuthScope();
+    const queryClient = useQueryClient();
+    const readIdentity = useCallback(() => purchaseOrderCommandIdentity(authScopeFromStore(store), options.slug), [store, options.slug]);
+    const ownsAttempt = useCallback((attempt: PurchaseOrderCommandAttempt) => attempt.target.slug === options.slug && attempt.target.kind === options.kind, [options.slug, options.kind]);
+    const markOtherReadsStale = useCallback(() => {
+        for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {
+            void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
+        }
+        void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });
+    }, [queryClient]);
+    const outcome = useCommandOutcome<PurchaseOrderCommand, ResponsePurchaseOrderDTO, string, PurchaseOrderCommandTarget>({
+        execute: (command, key, isCurrent) => {
+            switch (command.kind) {
+                case "amend": return poService.amendPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
+                case "approve": return poService.approvePurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
+                case "submit": return poService.submitPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
+            }
+        },
+        readIdentity,
+        slot: options.slot,
+        target: { slug: options.slug, kind: options.kind },
+        ownsAttempt,
+        postReplayCodes: (command) => PO_COMMAND_POST_REPLAY_CODES[command.kind],
+        refreshQueryKeys: [purchasePoKeys.detail(options.slug)],
+        onCommit: markOtherReadsStale,
+        onRefreshResult: options.onRefreshResult,
+    });
+    return {
+        ...outcome,
+        submit: (command: PurchaseOrderCommand) => command.kind === options.kind
+            ? outcome.submit(command)
+            : Promise.resolve({ sent: false as const, reason: "blocked" as const }),
+    };
+}

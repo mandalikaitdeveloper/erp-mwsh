@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
+import { useState } from "react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import type { PurchaseOrderCommand, PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = ResizeObserverMock;
@@ -60,6 +65,7 @@ const numberedPo = (overrides: Partial<ResponsePurchaseOrderDTO> = {}): Response
     }],
     receipts: [], timeline: [],
     number_change_block: null,
+    number_series: { prefix: "POL", format: "GENERAL" },
     po_date_rule: { kind: "UP_TO_MONTH", month: 11, year: 2026 },
     retired_po_numbers: [],
     ...overrides,
@@ -89,7 +95,208 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
     });
     afterEach(() => {
         cleanup();
+        onlineManager.setOnline(true);
         vi.useRealTimers();
+    });
+
+    test("a pre-send identity change shows a failure without sending an amend", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const store = createStore();
+        const user = { id: "a", email: "a@test.local", status: "ACTIVE" as const, role: "STAFF" as const, permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
+        store.set(currentUserAtom, user);
+        render(<Provider store={store}><QueryClientProvider client={client}><AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} /></QueryClientProvider></Provider>);
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        pickDay("2026-10-31");
+        onlineManager.setOnline(false);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+        act(() => store.set(currentUserAtom, { ...user, id: "b" }));
+        onlineManager.setOnline(true);
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.status).toBe("error"));
+        expect(within(await screen.findByRole("alert")).getByText("Sesi berubah. Muat ulang halaman.")).toBeDefined();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+        expect(amendMock).not.toHaveBeenCalled();
+    });
+
+    test("a missing number series shows the reload note while other fields stay editable", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ number_series: undefined })} />, { wrapper });
+        expect(screen.getByText("Muat ulang halaman untuk mengubah tanggal dan nomor PO.")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
+        expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
+    });
+
+    test("a missing fragrance prefix shows its note and leaves the reason editable", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ category: "FRAGRANCE", number_series: null })} />, { wrapper });
+        expect(screen.getByText("Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem.")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Nomor PO" })).toBeNull();
+        expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
+    });
+
+    test("a conforming number does not offer Format baru", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ po_number: "POL20261103007" })} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        expect(screen.queryByRole("option", { name: "Format baru" })).toBeNull();
+        expect(screen.getByRole("option", { name: "Urutan manual" })).toBeDefined();
+    });
+
+    test("Format baru resets to Otomatis when the date changes (AC62)", () => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        pickDay("2026-10-31");
+        expect(screen.getByRole("combobox", { name: "Nomor PO" }).textContent).toContain("Otomatis");
+    });
+
+    test("Format baru sends the automatic choice and an idempotency key", async () => {
+        amendMock.mockResolvedValueOnce({ slug: "po-a" });
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
+        expect(amendMock.mock.calls[0]?.[1]).toEqual({ expected_version: 3, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" }, idempotency_key: expect.any(String) });
+    });
+
+    test("a confirmed rejection reuses the key when form-only edits leave the request unchanged", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Periksa data", { code: "VALIDATION_ERROR" })).mockResolvedValueOnce({ slug: "po-a" });
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        pickDay("2026-10-31");
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Periksa data")).toBeDefined();
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
+        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "123" } });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Otomatis" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(2));
+        expect(amendMock.mock.calls[0]?.[1]).toEqual(amendMock.mock.calls[1]?.[1]);
+    });
+
+    test.each(["PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_ORDER_NUMBER_TAKEN"])("%s without a field shows the server message in the sheet", async (code) => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(409, "Nomor tidak tersedia", { code }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        pickDay("2026-10-31");
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Nomor tidak tersedia")).toBeDefined();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    });
+
+    test("a taken automatic number with a root path stays visible in the sheet alert", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(409, "Nomor PO sudah dipakai", { code: "PURCHASE_ORDER_NUMBER_TAKEN", details: [{ path: ["po_number_change"], message: "Nomor PO sudah dipakai" }] }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Nomor PO sudah dipakai")).toBeDefined();
+    });
+
+    test("a number mode validation error marks the select invalid", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["po_number_change"], message: "Pilihan tidak valid" }] }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Pilihan tidak valid")).toBeDefined();
+        expect(screen.getByRole("combobox", { name: "Nomor PO" }).getAttribute("aria-invalid")).toBe("true");
+    });
+
+    test("a sequence validation path in automatic mode remains visible in the sheet alert", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["po_number_change", "sequence"], message: "Urutan tidak valid" }] }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Urutan tidak valid")).toBeDefined();
+    });
+
+    test("a lost answer keeps the sheet read-only and replays the same key and body", async () => {
+        amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockResolvedValueOnce({ slug: "po-a" });
+        const close = vi.fn();
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            return <AmendDrawer open onOpenChange={close} po={numberedPo({ number_series: { prefix: "POL", format: "GENERAL" } })} slot={slot} />;
+        }
+        render(<Harness />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.getByLabelText("Catatan perubahan").closest("fieldset")?.disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(2));
+        expect(amendMock.mock.calls[0]?.[1]).toEqual(amendMock.mock.calls[1]?.[1]);
+        await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    });
+
+    test("a readable rejected resend stays uncertain and displays its message", async () => {
+        amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+            .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS" }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
+    test("a remounted sheet restores the pending form and blocks resend after access is denied", async () => {
+        amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+            .mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            const [shown, setShown] = useState(true);
+            return <><button type="button" onClick={() => setShown(!shown)}>Toggle test sheet</button>{shown && <AmendDrawer open onOpenChange={setShown} po={numberedPo()} slot={slot} />}</>;
+        }
+        render(<Harness />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Ubah tanggal" } });
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByText("Toggle test sheet"));
+        fireEvent.click(screen.getByText("Toggle test sheet"));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe("Ubah tanggal");
+        expect(screen.getByText(/Nomor setelah disimpan: POL20261031…/)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeDefined();
+    });
+
+    test("a hidden first-send rejection restores the original reason and its field error", async () => {
+        let reject: ((error: Error) => void) | undefined;
+        amendMock.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+        const original = numberedPo();
+        const changed = { ...original, version: 4 };
+        function Harness() {
+            const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+            const [shown, setShown] = useState(true);
+            const [detail, setDetail] = useState(original);
+            return <><button type="button" onClick={() => { setDetail(changed); setShown(!shown); }}>Toggle test sheet</button>{shown && <AmendDrawer open onOpenChange={setShown} po={detail} slot={slot} />}</>;
+        }
+        render(<Harness />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Alasan asli" } });
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByText("Toggle test sheet"));
+        await act(async () => { reject?.(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["reason"], message: "Alasan ditolak" }] })); });
+        fireEvent.click(screen.getByText("Toggle test sheet"));
+        expect(await screen.findByText("Alasan ditolak")).toBeDefined();
+        expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe("Alasan asli");
+        expect(screen.getByRole("button", { name: "Tanggal PO" }).textContent).toContain("31 Oktober 2026");
+        expect(screen.getByText(/Versi 3/)).toBeDefined();
     });
 
     test("puts the section first in the sheet, before Detail perubahan", () => {
@@ -110,7 +317,7 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
 
         expect(screen.getByText(text)).toBeDefined();
         expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
-        expect(screen.queryByRole("checkbox", { name: "Isi nomor manual" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Nomor PO" })).toBeNull();
         expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
     });
 
@@ -119,89 +326,92 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
 
         pickDay("2026-10-31");
 
-        expect(screen.getByText("PO-202610-… (nomor baru otomatis saat disimpan)")).toBeDefined();
+        expect(screen.getByText(/Nomor setelah disimpan: POL20261031… \(nomor baru otomatis saat disimpan\)/)).toBeDefined();
     });
 
-    test("keeps the current number when the PO date stays in its month (AC19)", () => {
+    test("a changed day in the same month previews an automatic number", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-11-20");
 
         expect(within(poDateField()).queryByText(/nomor baru otomatis/)).toBeNull();
-        expect(screen.getByText("PO-202611-0007")).toBeDefined();
+        expect(screen.getByText(/Nomor setelah disimpan: POL20261120…/)).toBeDefined();
     });
 
-    test("the manual toggle shows the fixed prefix of the picked month and sends the typed number (AC20)", async () => {
+    test("manual mode sends the typed sequence with the new date", async () => {
         amendMock.mockResolvedValue({ slug: "po-a" });
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        // The prefix sits in the same control row as the six-digit input.
-        expect(screen.getByLabelText("Enam digit nomor PO").parentElement?.textContent).toContain("PO-202610-");
-        fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: "000050" } });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
+        expect(screen.getByLabelText("Tiga digit urutan nomor PO").parentElement?.textContent).toContain("POL20261031");
+        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "050" } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
-        expect(amendMock.mock.calls[0]![1]).toMatchObject({ po_date: "2026-10-31", po_number: "PO-202610-000050" });
+        expect(amendMock.mock.calls[0]![1]).toMatchObject({ po_date: "2026-10-31", po_number_change: { mode: "MANUAL", sequence: "050" }, idempotency_key: expect.any(String) });
     });
 
     // BR6 (ui.md Manual number input): the input keeps digits only and stops at six characters.
-    test("the manual number input keeps six digits, drops non-digits and stops at six characters", () => {
+    test("the manual number input keeps three digits and drops non-digits", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        const input = screen.getByLabelText("Enam digit nomor PO") as HTMLInputElement;
-        expect(input.maxLength).toBe(6);
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
+        const input = screen.getByLabelText("Tiga digit urutan nomor PO") as HTMLInputElement;
+        expect(input.maxLength).toBe(3);
         fireEvent.change(input, { target: { value: "12a34b5678" } });
-        expect(input.value).toBe("123456");
+        expect(input.value).toBe("123");
     });
 
-    // AC13 (BR6, ui.md Field error, client): fewer than six digits is a field error, and no request is sent.
-    test.each(["", "1", "1234"])("the manual toggle with %j digits shows Isi 6 digit nomor PO on the field and sends nothing", async (digits) => {
+    // BR13: a sequence outside 001–999 is a field error, and no request is sent.
+    test.each(["", "1", "000"])("manual sequence %j shows a field error and sends nothing", async (digits) => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        if (digits !== "") fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: digits } });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
+        if (digits !== "") fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: digits } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
-        const field = screen.getByLabelText("Enam digit nomor PO").parentElement;
-        expect(await within(field!).findByText("Isi 6 digit nomor PO")).toBeDefined();
+        const field = screen.getByLabelText("Tiga digit urutan nomor PO").parentElement;
+        expect(await within(field!).findByText("Isi 3 digit urutan (001–999)")).toBeDefined();
         expect(screen.queryByText("Periksa data amend")).toBeNull();
         expect(amendMock).not.toHaveBeenCalled();
     });
 
-    test("a taken manual number shows Nomor PO sudah dipakai on the number field, not a stale notice (AC22)", async () => {
+    test("a taken manual number shows Nomor PO sudah dipakai on the number field, not a stale notice (AC66)", async () => {
         const message = "Nomor PO sudah dipakai";
-        amendMock.mockRejectedValue(new ApiClientError(409, message, { details: [{ path: ["po_number"], message }] }));
+        amendMock.mockRejectedValue(new ApiClientError(409, message, { code: "PURCHASE_ORDER_NUMBER_TAKEN", details: [{ path: ["po_number_change", "sequence"], message }] }));
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: "000005" } });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
+        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "005" } });
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
-        const field = screen.getByLabelText("Enam digit nomor PO").parentElement;
+        const field = screen.getByLabelText("Tiga digit urutan nomor PO").parentElement;
         expect(await within(field!).findByText(message)).toBeDefined();
     });
 
-    // Q3 (live QA): the summary shows the prefix until six digits are typed, not the partial number.
-    test("the summary keeps the prefix while the manual number has four digits (Q3)", () => {
+    // The summary previews the prefix and the digits typed so far.
+    test("the summary previews the typed partial sequence", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
 
         pickDay("2026-10-31");
-        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
-        fireEvent.change(screen.getByLabelText("Enam digit nomor PO"), { target: { value: "1234" } });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Urutan manual" }));
+        fireEvent.change(screen.getByLabelText("Tiga digit urutan nomor PO"), { target: { value: "12" } });
 
         const summary = screen.getByLabelText("Ringkasan amend");
-        expect(summary.textContent).toContain("PO-202611-0007 → PO-202610-…");
-        expect(summary.textContent).not.toContain("PO-202610-1234");
+        expect(summary.textContent).toContain("PO-202611-0007 → POL2026103112");
     });
 
     test("the summary lists the PO date and the PO number as before and after values", () => {
@@ -213,6 +423,6 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(within(summary).getByText("Tanggal PO")).toBeDefined();
         expect(summary.textContent).toContain("03 Nov 2026 → 31 Okt 2026");
         expect(within(summary).getByText("Nomor PO")).toBeDefined();
-        expect(summary.textContent).toContain("PO-202611-0007 → PO-202610-… (otomatis)");
+        expect(summary.textContent).toContain("PO-202611-0007 → POL20261031… (nomor baru otomatis saat disimpan)");
     });
 });

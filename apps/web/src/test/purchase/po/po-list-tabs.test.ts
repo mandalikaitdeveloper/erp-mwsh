@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
     PO_LIST_TABS,
     purchaseOrderListTab,
+    purchaseOrderFeedQuery,
     purchaseOrderOpenStatus,
     purchaseOrderTabPatch,
     purchaseOrderTabQuery,
@@ -9,6 +10,9 @@ import {
 } from "@/features/purchase/po/po-list-tabs";
 
 describe("purchase list tabs", () => {
+    test("preserves number sorting from the all-scope URL", () => {
+        expect(purchaseOrderFeedQuery({ scope: "all", sort_by: "po_number", sort_order: "asc" })).toEqual({ scope: "all", sort_by: "po_number", sort_order: "asc" });
+    });
     test("lists the six tabs in design order", () => {
         expect(PO_LIST_TABS.map((tab) => tab.label)).toEqual([
             "Draf & WO", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua",

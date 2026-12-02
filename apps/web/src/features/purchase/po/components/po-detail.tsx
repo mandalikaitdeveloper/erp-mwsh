@@ -38,6 +38,10 @@ import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } fr
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderCommandTarget } from "../use.po-command";
+
+type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void };
 
 /** Starts the PO print in the click task; a print that cannot start shows its message inline (AC47). */
 function printDocument(po: ResponsePurchaseOrderDTO, setPrintError: (message: string | null) => void): void {
@@ -94,12 +98,16 @@ const WIZARD_STEP_OF_SECTION: Record<PurchaseOrderEditorSection, "supplier" | "m
   general: "supplier", items: "material", charges: "charges", terms: "charges",
 };
 
-function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
+function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & Required<Pick<CommandProps, "slot">> & CommandProps) {
   const navigate = useNavigate();
-  const [orderOpen, setOrderOpen] = useState(false);
-  const [approveOpen, setApproveOpen] = useState(false);
   const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
-  const [amendOpen, setAmendOpen] = useState(false);
+  const [localEditor, setLocalEditor] = useState<PurchaseOrderCommand["kind"] | null>(null);
+  const activeEditor = onEditorChange ? editor ?? null : localEditor;
+  const setEditor = onEditorChange ?? setLocalEditor;
+  const closeEditor = (kind: PurchaseOrderCommand["kind"]) => {
+    if (onEditorChange) onEditorChange(null, kind);
+    else setLocalEditor((current) => current === kind ? null : current);
+  };
   const [cancelOpen, setCancelOpen] = useState(false);
   const [unpayTarget, setUnpayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [payTarget, setPayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
@@ -158,6 +166,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         po={po}
         listRoute={listRoute}
         sections={sections}
+        onEditNumber={canAmend && po.status === "ORDERED" && po.number_change_block === null && po.number_series != null && (slot.attempt === null || slot.attempt.target.kind === "amend") ? () => setEditor("amend") : undefined}
         actions={
           <PurchaseOrderDetailActions
             po={po}
@@ -174,13 +183,14 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             showApprovalControls={showApprovalControls}
             onPrint={() => printDocument(po, setPrintError)}
             onOpenEditor={openEditorWithSection}
-            onOrder={() => setOrderOpen(true)}
-            onApprove={() => setApproveOpen(true)}
+            onOrder={() => setEditor("submit")}
+            onApprove={() => setEditor("approve")}
             onRequestCorrection={() => setRequestCorrectionOpen(true)}
-            onAmend={() => setAmendOpen(true)}
+            onAmend={() => setEditor("amend")}
             onCancel={() => setCancelOpen(true)}
             onDeleteDraft={deleteDraft}
             isDeletePending={remove.isPending}
+            attemptKind={slot.attempt?.target.kind ?? null}
           />
         }
       />
@@ -288,18 +298,19 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       </Card>
       </PoDetailSection>
 
-      <SubmitDialog open={orderOpen} onOpenChange={setOrderOpen} po={po} />
-      <ApproveDialog
-        open={approveOpen}
-        onOpenChange={setApproveOpen}
+      {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => open ? setEditor("submit") : closeEditor("submit")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
+      {activeEditor === "approve" && <ApproveDialog
+        open
+        onOpenChange={(open) => open ? setEditor("approve") : closeEditor("approve")}
         po={po}
-      />
+        slot={slot} onRefreshResult={onRefreshResult}
+      />}
       <RequestCorrectionDialog
         open={requestCorrectionOpen}
         onOpenChange={setRequestCorrectionOpen}
         po={po}
       />
-      <AmendDrawer open={amendOpen} onOpenChange={setAmendOpen} po={po} />
+      {activeEditor === "amend" && <AmendDrawer open onOpenChange={(open) => open ? setEditor("amend") : closeEditor("amend")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
       <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
       <PoTermDialogs
         po={po}
@@ -326,7 +337,9 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   );
 }
 
-export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
+export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
   usePageTitle("Pesanan Pembelian (PO)");
-  return po.status === "CANCELLED" ? <PurchaseOrderCancelledSummary po={po} /> : <PurchaseOrderActiveDetail po={po} />;
+  const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+  const slot = suppliedSlot ?? localSlot;
+  return po.status === "CANCELLED" && slot.attempt === null ? <PurchaseOrderCancelledSummary po={po} /> : <PurchaseOrderActiveDetail po={po} slot={slot} editor={editor} onEditorChange={onEditorChange} onRefreshResult={onRefreshResult} />;
 }
