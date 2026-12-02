@@ -51,6 +51,15 @@ Modules: [purchase](../modules/purchase/README.md)
 
 ## Record
 
+Bug: with read access to several categories, `/purchase/po` opened "Semua kategori". "Draf & WO" then stacked one "Kebutuhan dari WO" card per category, then "Draf PO" with a second month picker (screenshot 2026-12-02).
+Root cause: documented design, not a code slip — "Semua kategori" rendered one card per readable category (`apps/web/src/features/purchase/po/components/index.tsx:166` at `5ce609929`), and AC29 put two lists with two periods in one tab (`docs/modules/purchase/flow-simplify/ui.md:43`, `:53`). Evidence: the old tests "Semua kategori shows one card per readable category" and "Draf & WO shows two sections".
+Fix: the route redirects a URL without a category to the first readable category (`requirePurchaseOrderListCategory`); the page has no "Semua kategori"; "Draf & WO" became the tabs "Kebutuhan WO" and "Draf"; the loader skips the PO feed on Kebutuhan WO; legacy candidate links open Kebutuhan WO; the wizard exit opens Draf; the empty WO card says "periode ini" (7e0d81327, docs 8f6ff3d4a).
+Test: `routes.test.ts` "index route without a category redirects to the first readable category" and "index loader prefetches no PO feed on the Kebutuhan WO tab"; `po-list-tabs.test.ts` "lists the seven tabs"; `po-list-page.test.tsx` "an empty URL selects Kebutuhan WO", "without a category in the URL, the first readable category shows, never all of them" — 10 logic and 13 UI cases failed before the fix and pass after.
+Verification: `bun run --cwd apps/web test:ui -- src/test/purchase/po` → 53 files, 675 tests passed. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → conventions 0 error (1 pre-existing F005 warn in integration-client), arch 10 passed, typecheck clean, logic 464 files / 4208 tests passed. The full gate follows in `branch-finish` §2.
+Security: none — checked route guard order, redirect targets, no storage, no HTML rendering, no mutation change (`docs/reviews/2026-12-02-purchase-po-list-layout-fe-security.md`). `check:security` → security-quality: PASS (21 changed files, 1 security scope(s)).
+Review: PENDING
+Related risks: a reader of several categories switches category to see all pending POs of the list; `/purchase/po/approvals` stays cross-category.
+
 QA report: n/a — Bug tier, solo
 
 Lessons: PENDING
