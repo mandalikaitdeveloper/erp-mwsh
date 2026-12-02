@@ -175,7 +175,7 @@ Batal @muted | Simpan @primary
 | Bulan | the current month and the 6 months before it | pick; a past month shows a warning | write | AC16 |
 | Mode | IN, OUT | pick | write | AC5, AC6 |
 | Qty | FG whole number, RM two decimals | enter; Enter saves | write | AC3, AC5, AC6 |
-| Alasan | text, required (a single first entry may use "Saldo awal"; many entries use the import, README BR41) | enter | write | AC4 |
+| Alasan | text, required, free text (many first entries use the import, whose reason is "Impor saldo awal", README BR41, A22). Changed for S7d on the live model (2026-12-02): the hint no longer offers "Saldo awal" as a reason, because that term means the balance at the start of a range in Ringkasan and Kartu Stok | enter | write | AC4 |
 | "Simpan" | `item_id`, `location_slug`, `period_month`, `mode`, `qty`, `reason`, `idempotency_key` | save → `POST /api/app/warehouse/item-stock/{fg,rm}/adjust` | `…:fg:write`, `…:rm:write` | AC2, AC4, AC5, AC10, AC24 |
 | Close (Batal, Esc, outside, navigation) | – | "Buang perubahan?" when changed | write | AC16 |
 
@@ -371,7 +371,7 @@ Decided by the user: paged with the list window of ADR 0013 (README BR33, round 
 | Daftar | paged | 25 (the old stock list default) | – | none set in the feature: the query client default applies (`stock.queries.ts`) | 2026-11-30, user |
 | Ringkasan | paged | 25 | – | none set in the feature: the query client default applies | 2026-11-30, user |
 | Riwayat Reject | paged | 25 | – | TBD <!-- verify --> | follows the two stock tabs; `ARC` confirms |
-| Import preview (S7d) | as the item import page (`features/item/import`): up to 10,000 rows in one response | TBD <!-- verify --> | – | – | `ARC` confirms the paging of the preview table |
+| Import preview (S7d) | virtualized: one table with every row of the one preview response (at most 10,000), `DataTable` with `virtualize` (the item import preview does the same, `features/item/import/components/import-preview-section.tsx`), no pagination and no infinite fetch | – (no page size: one response) | – | – (the preview of one `import_id` does not change, so no refetch is needed; the reload reads it again from Redis) | 2026-12-02, user ("Virtualisasi", asked by the orchestrator). Changed for S7d on the live model (2026-12-02) |
 | Detail Gudang tab "Stok" | paged | as today | – | as today | existing |
 
 ## List state in the URL (FD04)

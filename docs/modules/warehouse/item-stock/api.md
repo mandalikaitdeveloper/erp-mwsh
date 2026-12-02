@@ -2,6 +2,8 @@
 
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7a implemented (QA pending; plan [S7a](../../../plans/2026-11-30-item-stock-s7a.md)). S7b and S7d planned. S7c is out.
 
+Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the import endpoints, their request rules, the response shapes, the behavior rules, the error codes, and the rate limits. Each changed row says "changed for S7d on the live model (2026-12-02)". The Daftar, Ringkasan, tab, and adjust rows keep the S7a text here; [item stock live api.md](../item-stock-live/api.md) is the current design for them.
+
 After the contract lock, the source of truth is `@erp/shared`
 (`packages/shared/src/warehouse/item-stock/`) and the route files in
 `apps/api/src/modules/application/warehouse/item-stock/`. This file lists endpoints, permissions, and error
@@ -37,11 +39,13 @@ Warehouse access scope (ADR 0008).
 | POST | `/fg/reject/:slug/reverse` | Reverse a document once (BR15) | `fg:reverse-reject` | 201 (first), 200 (replay) | 400, 401, 403, 404, 409, 422, 429 | planned (S7b) |
 | POST | `/fg/reject/:slug/attachments` | Add a file to a document (multipart: `file`, `title`, `idempotency_key`; one file, 50 MiB) | `fg:reject` | 201 | 400, 401, 403, 404, 413, 422 | planned (S7b) |
 | GET | `/fg/reject/:slug/attachments/:attachment_slug/download` | Download a file | `fg:read` and `fg:reject` | 200 | 401, 403, 404 | planned (S7b) |
-| GET | `/{T}/import/template` | CSV template: header `SKU,QTY`, one row per live item of the type (BR41) | `write` | 200 `text/csv` | 401, 403 | planned (S7d) |
-| POST | `/{T}/import/preview` | Upload a CSV and a Warehouse; classify every row; keep the result in Redis (BR42, BR43, BR46) | `write` | 200 | 400, 401, 403, 404, 413, 422, 429 | planned (S7d) |
-| GET | `/{T}/import/preview/:import_id` | Read the preview again after a reload (owner only) | `write` | 200 | 401, 403, 404 | planned (S7d) |
-| POST | `/{T}/import/execute` | Queue the posting job for a preview (BR44, BR45) | `write` | 202 | 400, 401, 403, 404, 409, 422, 429 | planned (S7d) |
-| GET | `/{T}/import/status/:import_id` | Progress and result (owner only) | `write` | 200 | 401, 403, 404 | planned (S7d) |
+| GET | `/{T}/import/template` | CSV template: header `SKU,QTY`, one row per live item of the type, comma-delimited, at most 10,000 rows (BR41, A20). Consumer: "Unduh Template" (`ui.md` → Import page) | `write` | 200 `text/csv` | 400 (`IMPORT_TEMPLATE_TOO_LARGE`), 401, 403, 429 | planned (S7d; changed for S7d on the live model (2026-12-02): cap, 429) |
+| POST | `/{T}/import/preview` | Upload a CSV and a Warehouse; classify every row; keep the result in Redis for one hour. The response has no month (BR42, BR43, BR46). Consumer: "Pilih File" | `write` | 200 | 400, 401, 403, 404, 413, 422, 429 | planned (S7d; changed for S7d on the live model (2026-12-02): no `period_month`) |
+| GET | `/{T}/import/preview/:import_id` | Read the preview again after a reload (owner only). Consumer: the preview table after a reload | `write` | 200 | 401, 403, 404, 422, 429 | planned (S7d; changed for S7d on the live model (2026-12-02): own rate limit) |
+| POST | `/{T}/import/execute` | Queue the posting job for a preview. The first execute and every repeat of one `import_id` answer 202 with `{ import_id, state }`, where `state` is the state of the job (L358; BR44, BR45). Consumer: "Jalankan Import" | `write` | 202 | 400, 401, 403, 404, 409, 422, 429 | planned (S7d; changed for S7d on the live model (2026-12-02)) |
+| GET | `/{T}/import/status/:import_id` | Progress and result (owner only). Consumer: the progress (step 3) and the result (step 4) | `write` | 200 | 401, 403, 404, 422, 429 | planned (S7d; changed for S7d on the live model (2026-12-02): own rate limit, `failed_reason`) |
+
+The five import routes need `warehouse:item-stock:fg:write` for `/fg/import/...` and `warehouse:item-stock:rm:write` for `/rm/import/...` (`packages/shared/src/rbac/permissions.ts:152`, `:156`, checked 2026-12-02). No new key and no `import` key exist (A15). The write key depends on the read key (`permission-dependencies.ts`, keys `…:fg:write` and `…:rm:write`), so a holder of the write key can call the `GET /{T}/locations` lookup that the first step needs. Each route has its own `requirePerm` (S01).
 
 ### Changed Warehouse endpoints (S7a, BR18, BR48)
 
@@ -83,13 +87,38 @@ and its tests do not change (AC23). The old route has no web consumer after S7a;
 - **Report body.** A strict body with `query` (the same fields as the list query without `page`, `take`, and the window)
   and optional `columns` (a unique list of the column keys of the screen). It has no `selected_ids` and no `scope`: a
   report always covers every row of the view. Unknown fields answer 422 (AB13). Body limit `REPORT_MAX_BODY_BYTES`.
-- **Import preview.** `multipart/form-data` with the fields `location_slug` and `file`. The body limit is 5 MiB plus the
-  multipart overhead, checked before parsing (413, `PayloadTooLargeError`). The header must be exactly `SKU,QTY` (upper
-  case, two columns, 400 with the extra column name otherwise). More than 10,000 data rows answer 413.
-- **Import execute.** `{ import_id }`. The body has no `idempotency_key`. The execute of one import is idempotent by its
-  `import_id` (a UUID that the preview made): the first execute creates the status with `SET NX` and adds the job with
-  `jobId = import_id`, and every repeat finds the status and returns it (S11, J03). The execute stores nothing in the movement
-  table. The per-row keys are separate (Behavior rules → Idempotency).
+- **Import preview** (changed for S7d on the live model (2026-12-02)). `multipart/form-data` with the fields `location_slug`
+  (1–255, trimmed) and `file`. The body has no month and no date field; an unknown field is ignored by the multipart
+  reader, and the movement time is the posting time of the worker (BR44, A21). The checks run in this order, and the first
+  failure answers:
+  1. The body limit of the route: 5 MiB plus 64 KiB of multipart overhead, set before the body is read (S06; 413,
+     `PayloadTooLargeError`).
+  2. `GetUploadedFile(c, 413)`: a multipart body with a `file` and a CSV MIME type. Anything else, such as `.xlsx`, answers 400
+     (AC71). The service checks the file against 5 MiB again before it parses (413).
+  3. The Warehouse by `location_slug`: no row answers 404 `STOCK_LOCATION_NOT_FOUND`. A Warehouse in Trash, the QC
+     Warehouse, or the "Dalam Perjalanan" Warehouse answers 400 `STOCK_LOCATION_INVALID`, the check of adjust
+     (`stock.service.ts:425`: `deleted_at` or `stock_role` other than `STANDARD`; BR45, AC73).
+  4. The column delimiter from the header line: a comma or a semicolon, never a mix (`DetectCsvDelimiter`, `flow.md` → Import →
+     Delimiter). Anything else answers 400 `IMPORT_HEADER_INVALID` (BR46, A24, AC71).
+  5. The parse with that delimiter. A record whose cell count differs from the header refuses the whole file: 400
+     `IMPORT_FILE_INVALID` "Format CSV tidak valid" (an unquoted comma decimal in a comma file, or a comma row in a semicolon
+     file; AC71, AC88). A file with a header and no data row answers 400 `IMPORT_FILE_INVALID`.
+  6. The header after a trim and in upper case (A19): exactly the columns `SKU` and `QTY`, each once, in any order. Another or
+     empty column name, a repeated name, or a missing name answers 400 `IMPORT_HEADER_INVALID` and names the first
+     offending column, cut at 100 characters (S22). The check is one function of `@erp/shared`
+     (`import.schema.ts`, `flow.md` → Import → Contract in `@erp/shared`).
+  7. More than 10,000 data rows (a blank row is not a data row) answers 413 (BR46, AC71).
+- **Import execute.** `{ import_id }` (a UUID, strict body). The body has no `idempotency_key`. The execute of one import is
+  idempotent by its `import_id`, a UUID that the preview made and that only its owner can read: the status is created with
+  `SET NX`, the job is added with `jobId = import_id`, and every repeat finds the status and answers 202 with its current
+  state (S11, J03). The execute stores nothing in the movement table. The row keys are separate (Behavior rules →
+  Idempotency). A preview with no valid row answers 400 `IMPORT_NO_VALID_ROWS`. The execute does not check the Warehouse or the
+  items again: the worker decides under the locks, so a Warehouse or an item that went to Trash after the preview shows as
+  failed rows in the result (L142, AC86).
+- **Import status and preview reload.** `:import_id` is a UUID (422 otherwise). The owner is the account email of the
+  preview. A foreign, expired, or other-type `import_id` answers 404 (S05, S09).
+- **Import template.** No query. The service counts the live items of the type first and answers 400
+  `IMPORT_TEMPLATE_TOO_LARGE` above 10,000 before it reads any row (S18, A20, AC87).
 
 ## Response shapes (names only)
 
@@ -104,8 +133,17 @@ The Zod fields live in `@erp/shared`. The names below are the Consumer rule data
 | Reject create, reverse, detail | `document` (`slug`, `document_number`, `status`, `operation`, `version`, `item` (`id`, `sku`, `name`), `location` (`slug`, `name`), `occurred_on`, `qty`, `reason`, `notes`, `created_by`, `created_at`, `balances` (`good` and `reject`, each with `before` and `after`), `reversal_of`, `reversed_by` (`document_number`, `slug`), `attachments[]` (`slug`, `title`, `original_name`, `size_bytes`)), `replayed` |
 | Riwayat Reject | a paged list of the same document without `balances` and `attachments` |
 | Locations | `locations[]` (`slug`, `name`) |
-| Import preview | `import_id`, `location` (`slug`, `name`), `period_month`, `counts` (`valid`, `skipped`, `error`), `rows[]` (`row_number`, `sku`, `qty`, `result` (`VALID`, `SKIPPED`, `ERROR`), `message`) |
-| Import status | `state` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), `total`, `processed`, `posted`, `skipped`, `failed`, `rows[]` (the rows that did not post, with `message`) |
+| Import preview (changed for S7d on the live model (2026-12-02): no `period_month`, S7d-3) | `import_id`, `location` (`slug`, `name`), `counts` (`valid`, `skipped`, `error`), `rows[]` (`row_number`, `sku`, `qty` (a number, or null when the cell is empty or not a number), `result` (`VALID`, `SKIPPED`, `ERROR`), `message` (the row error, the skip reason, or null for a skip with no reason)). `rows[]` holds every data row in file order, at most 10,000. The preview reload returns the same shape |
+| Import execute | `import_id`, `state` (`QUEUED` for the first execute; the current state for a repeat) |
+| Import status (changed for S7d on the live model (2026-12-02)) | `import_id`, `state` (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), `total` (every data row of the preview), `processed`, `posted`, `skipped`, `failed`, `failed_reason` (a fixed Indonesian text when `state` is `FAILED`, else null), `rows[]` (in `DONE` and `FAILED` only, empty before: the rows that carry a reason and did not post: `row_number`, `sku`, `result` (`SKIPPED`, `FAILED`), `message`) |
+| Import template | the file only (`text/csv`, a UTF-8 BOM, CRLF line ends): the header `SKU,QTY` and one line per live item of the type, `<sku>,`, sorted by SKU. The file name is the fixed text `template-saldo-awal-fg.csv` or `template-saldo-awal-rm.csv` |
+
+Import counts (BR46, changed for S7d on the live model (2026-12-02)). Every data row of the preview is in one counter, so
+`posted + skipped + failed = total` when the state is `DONE`: `posted` is a row with a movement of this import (the rows of an
+earlier attempt included, AC70); `skipped` is a row with an empty QTY, or a row refused by BR43 in the worker (AC69); `failed` is a
+preview error row, or a row that the worker could not post for a state reason (AC86). A preview error row is therefore
+counted as failed, so the sentence "Saldo awal selesai. 95 diposting, 0 dilewati, 5 gagal." never hides rows that did not load. A row with an empty QTY
+has no reason and is not in `rows[]`; every other row that did not post is.
 
 A reject document that was created by a reversal has `operation = REVERSAL`, no `balances` change of its own beyond
 the opposite direction, and `reversal_of` set. The tab and the lists never return the old `fg_id`, `rm_id`, or an old code.
@@ -118,7 +156,12 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
   the scope `ITEM_STOCK_ADJUST:<actor id>`. Reject and reverse store them on the condition document, with the scopes
   `ITEM_STOCK_REJECT:<actor id>` and `ITEM_STOCK_REVERSE:<actor id>`. Import stores them on each row movement: scope
   `ITEM_STOCK_IMPORT`, key `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)` (RFC 4122, SHA-1, written
-  as a canonical lower-case UUID into the `uuid` column), and the `request_hash` of `(item_id, qty)`. The execute of the
+  as a canonical lower-case UUID into the `uuid` column), and one `request_hash` for the whole import: the SHA-256
+  (`hashRequest`, `lib/idempotency.ts`) of the list `["item-stock-import", import_id, item_type, warehouse_id]`. Changed for
+  S7d on the live model (2026-12-02): the earlier design stored a hash of `(item_id, qty)` per row, but the ledger takes one
+  hash per call (`lib/item-stock-ledger.ts:30`, compared at `:228`, written at `:366`). `flow.md` → Import → Request hash
+  gives the reason for one hash per import, not per chunk. The import scope has no actor id, unlike adjust: the key is derived
+  from a server-made `import_id` that only its owner can read, so no client can pick or collide a key. The execute of the
   import as a whole has no stored key: it is idempotent by `import_id` (Import execute above). Attachment upload stores
   `(document_id, idempotency_key, request_hash)` on its row (Attachments below). The request hash of an adjust includes
   `item_type`, because FG and RM adjusts share one scope (`stock-write.shared.ts` `adjustRequestHash`). The replay lookup runs
@@ -145,14 +188,53 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
   "Data terlalu besar. Persempit filter; maksimal 50.000 baris." (`assertReportSize`). The CSV has a UTF-8 BOM, CRLF line
   ends, raw numbers, and formula-safe cells. The print response is `ResponseTableReportSchema`. The log line names the type, tab, format, and column count; it holds no
   SKU or quantity.
-- **Import (S7d).** `flow.md` → Import describes the steps. Preview and execute write the activity log (BR47).
-  The execute answers 409 `IMPORT_IN_PROGRESS` while the Redis lock of the Warehouse and type is held (BR45).
-  A foreign `import_id` answers 404 `IMPORT_NOT_FOUND` for the preview and the status (S09).
+- **Import (S7d, changed for S7d on the live model (2026-12-02)).** `flow.md` → Import describes the steps. Preview and execute
+  each write one activity log row (`logActivity`, `CREATE`) in the controller: the preview row names the type, the Warehouse slug,
+  and the three counts; the execute row names the type, the Warehouse slug, and the `import_id`. No row holds a SKU or a
+  quantity (SOP 21, S02, S03, AC74). The template, the preview reload, and the status write no row (reads, A04).
+  The execute answers 409 `IMPORT_IN_PROGRESS` while the Redis lock of the Warehouse and type is held by another `import_id` (BR45).
+  A foreign, expired, or other-type `import_id` answers 404 `IMPORT_NOT_FOUND` for the preview, the reload, the execute, and the
+  status (S05, S09). The reason of every movement is the fixed text "Impor saldo awal" (A22); no request field sets it.
+  The status shows a fixed Indonesian `failed_reason`, never the raw error (E04).
+- **Import messages (changed for S7d on the live model (2026-12-02)).** The `message` of an error or a row follows
+  `ui.md` → Messages. Codes below are the ones the web maps. The web shows the server `message`, except the 400 cases where
+  `ui.md` has its own longer text and the web picks it by `code`.
+
+| Status | `code` | `message` | `ui.md` → Messages row |
+|---|---|---|---|
+| 413 | `PAYLOAD_TOO_LARGE` | "Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris." (the body limit, the file size, and the row cap) | "Import file over 5 MiB or 10,000 rows" |
+| 400 | `IMPORT_HEADER_INVALID` | "Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada." and, when a column is named, " Kolom tidak dikenal: NOTE." (AC71) | "Import header with another delimiter or a wrong column" (the sentence with the column name is new) |
+| 400 | `IMPORT_FILE_INVALID` | "Format CSV tidak valid" (the parser refuses the file); "File kosong atau hanya berisi header"; the web picks the long text of `ui.md` by this code | "Import file with the wrong format" |
+| 400 | `BAD_REQUEST` | "Format file tidak valid. Hanya .csv yang diterima" and "File CSV wajib dilampirkan" (the text of `GetUploadedFile`, unchanged) | none (a user cannot pick another type in the file picker) |
+| 400 | `STOCK_LOCATION_INVALID` | "Gudang tidak dapat dipakai untuk stok item" (the text of adjust) | none: the select never offers such a Warehouse |
+| 400 | `IMPORT_NO_VALID_ROWS` | "Tidak ada baris yang valid untuk diimpor." | "Preview with no valid row" (States) |
+| 400 | `IMPORT_TEMPLATE_TOO_LARGE` | "Template tidak bisa dibuat: item aktif lebih dari 10.000." | "Template above 10,000 live items" |
+| 404 | `IMPORT_NOT_FOUND` | "Pratinjau tidak ditemukan. Unggah file lagi." for the preview, the reload, and the execute; "Status impor tidak ditemukan atau sudah kedaluwarsa." for the status | "Alert" of step 2 (Forms) |
+| 409 | `IMPORT_IN_PROGRESS` | "Import untuk gudang ini sedang berjalan. Coba lagi nanti." | Forms, step 2 |
+| 429 | `RATE_LIMITED` | the limiter text is English; the web maps it to "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi." (AC75) | "Import rate limit", "Template rate limit" |
+
+The row texts (`SKU tidak dikenal.`, `Qty bukan angka. …`, `Item sudah punya stok di gudang ini. Pakai Adjust.`,
+`Item ada di Sampah.`, `Gudang tidak dapat dipakai.`, and the others) are the texts of `ui.md` → Messages. The server writes
+them as constants in the import service, and the cause of a QTY error is one code of the shared QTY function
+(`flow.md` → Import → QTY text). The `failed_reason` of a failed job is "Import gagal diproses. Baris yang sudah diposting tetap
+tersimpan. Hubungi admin jika masalah berlanjut."; of a preview that expired during the job it is "Pratinjau tidak
+ditemukan atau sudah kedaluwarsa." Neither text is in `ui.md` → Messages yet (open point for `SA`, README → ARC design check).
+The empty-QTY skip has no text (`message` null).
+
 - **Tab.** The service answers 404 for a Warehouse outside the scope and for a trashed or system Warehouse (BR24, BR40),
   like the old tab. `include_zero` lists every live item (as the old tab) and is off by default.
 - **Rate limits (S15, per account; `NODE_ENV=test` skips them, L190).** Daftar, Ringkasan, and tab reads: 60 per minute.
   Reports: 30 per minute per account and per client IP (the issuance precedent). Adjust, reject, and reverse: 30 per
-  minute. Import preview and execute: 10 per minute. Over the limit the answer is 429.
+  minute. Over the limit the answer is 429. Import, changed for S7d on the live model (2026-12-02) (S7d-13, BR47, AC75):
+  - Template: 30 per minute per account and per client IP (`limitTableReports`, namespace `warehouse-item-stock-import-template`;
+    the issuance template precedent, `issuance/import/import.route.ts:25`).
+  - Preview and execute: 10 per minute per account, one shared budget (namespace `warehouse-item-stock-import`). A user who fixes
+    a file and uploads it again uses one request each time, so 10 is above any real use and below a flood of parses.
+  - Status and preview reload: 120 per minute per account (namespace `warehouse-item-stock-import-status`). The web polls the
+    status once per second, which is 60 per minute; the sliding window and a second open tab or a reload need the room, so the
+    limit is twice the poll. It is its own budget: the 60 of the list reads does not fit a one-second poll.
+  - The locations lookup keeps no limit (S7a, unchanged).
+  A 429 on the status poll says nothing about the job: the job runs in the worker and the next poll after the window shows it.
 
 ## Error cases
 
@@ -166,27 +248,31 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
 | 400 | `STOCK_LOCATION_INVALID` | the Warehouse is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash (BR14, BR15, BR45) | implemented (S7a, adjust), planned (S7b, S7d) |
 | 400 | `STOCK_LOCATIONS_TOO_MANY` | `GET /{T}/locations` finds more than 500 live STANDARD Warehouses (`ITEM_STOCK_LOCATIONS_MAX`, `stock.service.ts`). The lookup is bounded (S22, D10) | implemented (S7a) |
 | 400 | `STOCK_DOCUMENT_STATE_INVALID` | a reversal document is reversed again | planned |
-| 400 | `IMPORT_FILE_INVALID` | not CSV, wrong header, or an extra column (the message names it) | planned |
+| 400 | `IMPORT_FILE_INVALID` | the parser refuses the file (a record with a cell count that differs from the header, AC71, AC88), or the file has a header and no data row. Changed for S7d on the live model (2026-12-02): the header case moved to `IMPORT_HEADER_INVALID`, and a non-CSV file answers the default 400 of `GetUploadedFile` | planned |
+| 400 | `IMPORT_HEADER_INVALID` | the header is not `SKU` and `QTY` with one comma or semicolon delimiter: another delimiter, both delimiters, an extra, empty, repeated, or missing column. The message names the first offending column (AC71). New for S7d on the live model (2026-12-02) | planned |
+| 400 | `IMPORT_NO_VALID_ROWS` | the execute of a preview with `counts.valid` 0. New for S7d on the live model (2026-12-02) | planned |
+| 400 | `IMPORT_TEMPLATE_TOO_LARGE` | the template of a type with more than 10,000 live items (A20, AC87). New for S7d on the live model (2026-12-02) | planned |
 | 400 | the default code of `assertReportSize` | a report matches more than 50,000 rows (fixed message, BR36) | planned |
 | 404 | `STOCK_ITEM_NOT_FOUND` | the item is missing, is in Trash, or has the other type (AB15) | implemented (S7a) |
 | 404 | `STOCK_LOCATION_NOT_FOUND` | no live Warehouse has the slug | implemented (S7a) |
 | 404 | `STOCK_DOCUMENT_NOT_FOUND` | no document or attachment has the slug | planned |
-| 404 | `IMPORT_NOT_FOUND` | the preview or the status expired, or belongs to another user | planned |
+| 404 | `IMPORT_NOT_FOUND` | the preview or the status expired, belongs to another user, or has the other item type (S05, AC72) | planned |
 | 409 | `STOCK_DOCUMENT_REVERSED` | the document is already reversed | planned |
 | 409 | `STALE_VERSION` | `expected_version` differs from the document | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | the same key with another payload. The hash of an adjust includes the item type, so the same key for an FG item and an RM item is a conflict | implemented (S7a, adjust), planned (S7b, S7d) |
 | 409 | `STOCK_POSTING_CONFLICT` | a parallel posting changed the balance; the client may retry | implemented (S7a) |
 | 409 | `STOCK_WAREHOUSE_FROZEN` | S7c only (an item opname holds the Warehouse, BR8); no S7a, S7b, or S7d code raises it | planned (S7c) |
-| 409 | `IMPORT_IN_PROGRESS` | another execute holds the lock of this Warehouse and type (BR45) | planned |
+| 409 | `IMPORT_IN_PROGRESS` | another `import_id` holds the Redis lock of this Warehouse and type (BR45, AC73). A repeat of the same `import_id` is not a conflict: it answers 202 | planned |
 | 409 | `ITEM_HAS_STOCK` | a permanent delete of an item that has stock history (BR19). `item-trash.shared.ts` `deleteTrashedItem` reads the reasons under the Trash row lock and raises it from that read. The Restrict foreign key stays as the backstop and answers the generic 409 `CONFLICT` | implemented (S7a) |
 | 409 | `WAREHOUSE_HAS_ITEM_STOCK` | a delete of a Warehouse reaches the Restrict foreign key of item stock (the backstop of BR48); message "Gudang punya riwayat stok item". Clean Trash itself skips such a Warehouse and answers 200 | implemented (S7a) |
 | 400 | `WAREHOUSE_STOCK_ROLE_LOCKED` | the role change of a Warehouse that has item stock (BR18, existing code) | implemented (S7a) |
-| 413 | `PAYLOAD_TOO_LARGE` | an adjust body is above 16 KB (`ITEM_STOCK_ADJUST_MAX_BODY_BYTES`, `stock.route.ts`, S06), or a report body is above 16 MiB. Planned (S7b, S7d): the import body is above 5 MiB, the file has more than 10,000 rows, or an attachment is above 50 MiB (`DOCUMENT_FILE_TOO_LARGE`) | implemented (S7a, adjust and reports), planned (S7b, S7d) |
+| 413 | `PAYLOAD_TOO_LARGE` | an adjust body is above 16 KB (`ITEM_STOCK_ADJUST_MAX_BODY_BYTES`, `stock.route.ts`, S06), or a report body is above 16 MiB. Planned (S7b, S7d): the import body is above 5 MiB plus the multipart overhead, the file is above 5 MiB, the file has more than 10,000 data rows (S7d, BR46, AC71), or an attachment is above 50 MiB (`DOCUMENT_FILE_TOO_LARGE`, S7b) | implemented (S7a, adjust and reports), planned (S7b, S7d) |
 | 422 | `VALIDATION_ERROR` | an unknown field, a missing field, a bad UUID, a bad month, a qty above the limit, an FG qty that is not whole, or a qty with more than 2 decimals on an RM item, or `HOLD` in an adjust or reject body (AB8). The locked shared schema checks the qty with `int()` for FG, so a non-whole FG qty answers 422 at the route (`packages/shared/src/warehouse/item-stock/stock/stock.schema.ts:89`) | implemented (S7a) |
 | 429 | `RATE_LIMITED` | over the rate limit of the route | implemented (S7a) |
 
 The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 there). New codes in this module:
-`IMPORT_FILE_INVALID`, `IMPORT_IN_PROGRESS`, `IMPORT_NOT_FOUND`, `ITEM_HAS_STOCK`, `WAREHOUSE_HAS_ITEM_STOCK`,
+`IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_IN_PROGRESS`, `IMPORT_NO_VALID_ROWS`, `IMPORT_NOT_FOUND`,
+`IMPORT_TEMPLATE_TOO_LARGE`, `ITEM_HAS_STOCK`, `WAREHOUSE_HAS_ITEM_STOCK`,
 `STOCK_PERIOD_INVALID`, `STOCK_QTY_INVALID`, and `STOCK_LOCATION_INVALID`. The plan adds each to
 `apps/api/docs/ERROR_HANDLING.md`. The other codes exist in the old stock or the item module.
 
@@ -196,3 +282,4 @@ The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 ther
 |---|---|---|---|
 | 2026-11-30 | New module contract `@erp/shared/warehouse/item-stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/item-stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
 | 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
+| 2026-12-02 | S7d on the live model: the import contract of the 2026-11-30 design loses `period_month` from the preview response and the stored preview, and the status gains `failed_reason`. The import has no code yet (`packages/shared/src/warehouse/item-stock/` holds `stock` and `tab` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/import/` (`import.schema.ts`, `import-qty.ts`). Four new error codes, three new rate-limit namespaces. No new key. The preview request has no month or date field | no | TBD (`feature-plan`, S7d) |

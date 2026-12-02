@@ -2,6 +2,8 @@
 
 Status: designed (ARC, 2026-11-30) for S7a, S7b, and S7d. S7c is out. S7a is implemented: the migration `20261130215634_item_stock_s7a` creates `item_stock_balances` and `item_stock_movements`. The document and attachment tables, `condition_document_id`, and the enum values `IRJ` and `IRR` belong to S7b and stay planned.
 
+Changed on 2026-12-02 for S7d on the live model (ARC, branch `feature/item-stock-opening-import`): the section "Import state (S7d)" and the import notes in "Columns that are not obvious". S7d adds no table, no column, no index, no constraint, and no migration (the section "Import state" gives the check). The month columns and the month unique keys in this file are the S7a text; [item stock live data.md](../item-stock-live/data.md) is the current design for them.
+
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
 type. Global ERD: `apps/api/docs/DATABASE.md`.
@@ -102,7 +104,7 @@ Columns that are not obvious:
 - `ItemStockConditionDocument` has no `entity_type`, `entity_id`, `location_type`, or `location_id`: the item
   and the Warehouse are foreign keys. It has no `source_type` or `source_id`: S4 adds them when QC writes
   condition documents.
-- `ItemStockMovement.idempotency_key` of an import row is `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)`, a canonical lower-case UUID string in the `uuid` column, with `idempotency_scope = ITEM_STOCK_IMPORT`. The execute of an import as a whole has no stored key (`flow.md` → Import).
+- `ItemStockMovement.idempotency_key` of an import row is `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)`, a canonical lower-case UUID string in the `uuid` column, with `idempotency_scope = ITEM_STOCK_IMPORT`. Changed for S7d on the live model (2026-12-02): every row of one import stores the same `request_hash`, the SHA-256 hex (64 characters, the `VarChar(64)` column) of `["item-stock-import", import_id, item_type, warehouse_id]` (the section "Import state" gives the reason). The execute of an import as a whole has no stored key (`flow.md` → Import).
 - `ItemStockDocumentAttachment.idempotency_key` (`uuid`) and `request_hash` (`VarChar(64)`) come from the upload request; `request_hash` covers the title, the original file name, the MIME type, the size in bytes, and the SHA-256 of the content (`api.md` → Behavior rules).
 - `ItemStockDocumentAttachment` has no tombstone, delete, or purge columns: item stock has no attachment
   delete route (BR37). Its S3 key is `item-stock/reject/<document slug>/<attachment slug>.<ext>`.
@@ -208,12 +210,35 @@ constraints explicitly, because Prisma does not model CHECKs (L261: the grep res
 
 ### Import state (S7d)
 
-| Key | Value | TTL | Reason |
-|---|---|---|---|
-| `item-stock-import:preview:<import_id>` | the preview rows and the Warehouse, per owner (`ImportCacheService`) | 1 h | J04: bulk data stays in Redis |
-| `item-stock-import:status:<import_id>` | state, type, Warehouse, counts, row results (`SET NX` for the first execute) | 1 h | the item import precedent |
-| `item-stock-import:lock:<type>:<warehouse_id>` | the `import_id` that holds it | 15 min, renewed per chunk | BR45; released in `finally`, only by its owner |
+Changed for S7d on the live model (2026-12-02): no month in any key or value, the status holds `failed_reason` and the rows that carry a reason, and the request hash is decided. The preview and the status stay in Redis. The effect stays in Postgres.
 
-J10 note: the user needs the result right after the execute. The effect (every posted row) stays in
-Postgres as movement rows with `posting_group_id = import_id` and the reason "Saldo awal". The counts of
-skipped and failed rows live in the status for one hour, as in the item import (`docs/modules/item/README.md` BR10).
+| Key | Value (names only) | TTL | Reason |
+|---|---|---|---|
+| `item-stock-import:preview:<import_id>` | the `ImportCacheService` envelope `{ owner, data }`. `owner` is the account email. `data` holds the item type, `import_id`, the Warehouse (`id`, `slug`, `name`), and `entries[]` (`row_number`, `sku`, `qty`, `item_id`, `result`, `message`). It has no month and no date | 1 h from the preview; set again to 1 h at the execute and at the start of each worker attempt | J04: bulk data stays in Redis; BR46 |
+| `item-stock-import:status:<import_id>` | the same envelope. `data` holds the type, `state`, the counts, `failed_reason`, and `rows[]` (filled in `DONE` and `FAILED` only). `SET NX` creates it at the first execute | 1 h, set again by each write (after each chunk commit) | the item import precedent; J10 |
+| `item-stock-import:lock:<type>:<warehouse_id>` | the plain text `import_id` that holds it | 15 min, renewed by compare-and-expire after each chunk | BR45; freed by compare-and-delete, never by a plain `DEL` (L364) |
+
+An envelope read that fails its schema is a missing key (the issuance precedent `readIssuanceImportPreview`). The preview and the status of 10,000 rows hold at most about 3 MB each (S22); the status rows stay empty while the job runs, so the poll reads a small value. The preview reload and the status poll read through `ImportCacheService.get`, which returns null for another owner (S05).
+
+**Request hash (S7d-2).** The ledger takes one `request_hash` per call (`apps/api/src/lib/item-stock-ledger.ts:30`, compared at `:228`, written at `:366`), so a chunk of 500 rows cannot carry 500 hashes. Two options:
+
+| Option | Cost | Risk | Reversibility |
+|---|---|---|---|
+| One hash per import: SHA-256 (`hashRequest`) of `["item-stock-import", import_id, item_type, warehouse_id]` | none; the value is the same for every chunk and every retry | the hash does not cover the quantity of a row | change the ledger later, or recompute: no stored data depends on its content |
+| One hash per chunk, built from the preview rows of that chunk | the worker keeps a stable chunk list and hashes the preview rows, not the rows that remain after a skip or a fail | a retry that hashes only the remaining rows differs from the first attempt, and the replay raises `IDEMPOTENCY_CONFLICT` for a valid retry; one more rule for the worker to keep | same |
+
+Decision: one hash per import. The quantity does not need its own hash. The preview is immutable per `import_id`, and a new file is a new `import_id`. The key of a row already holds the `import_id` and the item. The hash adds the Warehouse and the type, the two other facts that a key could be replayed against. The API cannot send the same key with another Warehouse or type. A replay with another hash would be a defect, and it must fail loudly as `IDEMPOTENCY_CONFLICT` and post nothing. The unique key `(posting_group_id, item_id, warehouse_id, stock_condition)` is the second guard (Data rules 7). A per-row hash needs a ledger change (one hash per entry), which is outside this slice: the ledger is live code of item stock live.
+
+**No new table, no migration, no index.** The import reuses constraints that exist in `20261130215634_item_stock_s7a` and `20261201110538_item_stock_live`, checked in `schema.prisma` on 2026-12-02:
+
+| Need | Existing constraint or column |
+|---|---|
+| One movement per import row and per retry | `@@unique([idempotency_scope, idempotency_key])`; the CHECK `item_stock_movements_idempotency_check` (scope, key, and hash set together) |
+| One entry per item in one import | `@@unique([posting_group_id, item_id, warehouse_id, stock_condition])`; `posting_group_id = import_id` |
+| The key text, the hash, the reason, the actor | `idempotency_key @db.Uuid` (a UUIDv5 fits), `request_hash VarChar(64)` (a SHA-256 hex fits), `idempotency_scope VarChar(64)` ("ITEM_STOCK_IMPORT" fits), `reason VarChar(500)` ("Impor saldo awal" fits), `actor VarChar(100)` (the email) |
+| The BR43 query by item and Warehouse, in the preview and in each chunk | balances: the unique key `(item_id, warehouse_id, stock_condition)` and `@@index([warehouse_id])`. Movements: `@@index([item_id, warehouse_id, stock_condition, created_at, id])`. Both lead with `item_id` for `item_id = ANY(...)` |
+| The key lookup of a retry | the same unique key `(idempotency_scope, idempotency_key)` |
+
+Every invariant of the import has its database constraint in the table above (L223 and the Part B check: no new invariant, so no new CHECK). L137: the grep of `item_stock_movements` in `scripts/`, seeds, and fixtures finds no writer outside `lib/item-stock-ledger.ts` (parent `flow.md` → L-rule results); the import adds none.
+
+J10 note: the user needs the result right after the execute. The effect (every posted row) stays in Postgres as movement rows with `posting_group_id = import_id` and the reason "Impor saldo awal" (A22). The counts of skipped and failed rows, and the row reasons, live in the status for one hour, as in the item import (`docs/modules/item/README.md` BR10). After that hour the Kartu Stok still shows every posted row.
