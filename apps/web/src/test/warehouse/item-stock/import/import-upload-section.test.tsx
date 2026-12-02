@@ -32,11 +32,16 @@ function renderSection(overrides: Partial<Parameters<typeof ImportUploadSection>
 it("shows the format help and the template action", () => {
   const { onTemplate } = renderSection();
   const helpLines = [
-    "Kolom QTY: jumlah tanpa pemisah ribuan. Desimal boleh pakai titik atau koma.",
     "RM maksimal 2 angka di belakang pemisah. FG bilangan bulat. Contoh: 12, 2,5, 2.5",
-    'Pemisah kolom: koma atau titik koma. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5".',
+    'Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5".',
   ];
   for (const line of helpLines) expect(screen.getByText(line)).toBeTruthy();
+  expect(screen.queryByText(/Kolom QTY:/i)).toBeNull();
+  const rulesTitle = screen.getByText("Aturan file CSV");
+  const warehouseSelect = screen.getByRole("combobox");
+  expect(rulesTitle.compareDocumentPosition(warehouseSelect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(warehouseSelect.compareDocumentPosition(screen.getByText(helpLines[0])) &
+    Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByText("Unduh Template"));
   expect(onTemplate).toHaveBeenCalledOnce();
 });

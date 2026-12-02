@@ -108,6 +108,20 @@ it("shows all four wizard steps", () => {
   }
 });
 
+it.each(["fg", "rm"] as const)("shows CSV rules before choosing a file on the %s page", (type) => {
+  render(<ItemStockImportPage type={type} />);
+  const alert = screen.getByText("Aturan file CSV").closest('[role="alert"]');
+  expect(alert).not.toBeNull();
+  expect(within(alert as HTMLElement).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Pemisah kolom: koma (,) atau titik koma (;).",
+    "Desimal: koma atau titik, contoh 1,5 = 1.5.",
+    "Tanpa pemisah ribuan: tulis 10000.",
+    "1,500 atau 10.000 ditolak karena ambigu. Tulis 1500 atau 1,5.",
+    "Simpan dari Excel atau Google Sheets sebagai CSV, bukan .xlsx.",
+  ]);
+  expect(preview).not.toHaveBeenCalled();
+});
+
 it("shows a step skeleton while the preview reloads", () => {
   searchId.value = NEW_IMPORT_ID;
   previewQuery.mockReturnValue({ isLoading: true, isError: false });
@@ -224,6 +238,8 @@ it.each(["fg", "rm"] as const)("links to the %s Daftar tab inside the failed ale
 
 it.each([
   [new ApiClientError(400, "Header NOTE"), "Header NOTE"],
+  [new ApiClientError(400, "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV.",
+    { code: "XLSX_NOT_SUPPORTED" }), "File Excel (.xlsx) tidak didukung. Simpan sebagai CSV."],
   [
     new ApiClientError(400, "Format CSV tidak valid", { code: "IMPORT_FILE_INVALID" }),
     'File CSV tidak valid. Di file berkoma, tulis desimal koma pakai tanda kutip: "2,5". '
@@ -236,7 +252,7 @@ it.each([
   preview.mockRejectedValueOnce(error);
   render(<ItemStockImportPage type="fg" />);
   upload();
-  const alert = await screen.findByRole("alert");
+  const alert = (await screen.findByText(message)).closest('[role="alert"]')!;
   expect(alert.textContent).toContain(message);
   expect(alert.textContent).not.toContain("Internal server error");
 });
@@ -266,7 +282,7 @@ it("keeps the URL without an import id when the new file is refused", async () =
   preview.mockRejectedValueOnce(new ApiClientError(400, "Header NOTE"));
   render(<ItemStockImportPage type="fg" />);
   upload();
-  await screen.findByRole("alert");
+  expect((await screen.findByText("Header NOTE")).closest('[role="alert"]')).not.toBeNull();
   expect(setImportId.mock.calls).toEqual([[undefined]]);
 });
 
@@ -274,7 +290,7 @@ it("names the failed Warehouse lookup, keeps the picker closed, and retries the 
   const refetch = vi.fn();
   locations.mockReturnValue({ ...LOCATIONS_OK, data: undefined, isError: true, refetch });
   render(<ItemStockImportPage type="fg" />);
-  const alert = screen.getByRole("alert");
+  const alert = screen.getByText("Daftar gudang tidak dapat dimuat").closest('[role="alert"]')!;
   expect(alert.textContent).toContain("Daftar gudang tidak dapat dimuat");
   expect(screen.queryByText("Belum ada gudang untuk stok")).toBeNull();
   expect((screen.getByRole("button", { name: "Pilih File" }) as HTMLButtonElement).disabled).toBe(true);
