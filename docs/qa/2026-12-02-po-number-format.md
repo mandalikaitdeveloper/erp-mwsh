@@ -2,7 +2,7 @@
 
 Date: 2026-12-02 · Branch: `feature/po-number-format` · Plan: [2026-12-02-po-number-format](../plans/2026-12-02-po-number-format.md)
 Modules: [purchase/po-number-format](../modules/purchase/po-number-format/README.md)
-Head commit: `f13eec97b` (code head `fa5ccf168`; HTTP and browser runs at `31c4b25b9`, before the fe-only fixes of CODE branch r1, which change none of the captured screens or the API) · Team mode: solo · QA holder: Mikael (runs and white box by the orchestrator agent, `claude:claude-opus-5-5`)
+Head commit: `c8dc3bbc6` (code head `c8dc3bbc6`, after the merge of `origin/main`; HTTP and browser runs at `31c4b25b9`: the later fe fixes and main's one-category list change none of the captured detail screens or the API cases) · Team mode: solo · QA holder: Mikael (runs and white box by the orchestrator agent, `claude:claude-opus-5-5`)
 Result: PENDING (user black box sign-off; solo) · Sign-off: pending
 
 ## Environment
@@ -10,7 +10,7 @@ Result: PENDING (user black box sign-off; solo) · Sign-off: pending
 - API: `http://localhost:3000` (`bun src/server.ts`, `PURCHASE_FRAGRANCE_PO_PREFIX=FOM`) · Web: `http://localhost:3001` (`vite dev`) · Database: `flamboyan_pnf_contract` (the track development database, seeded with `prisma/seed.ts`; never the developer or production database)
 - Accounts per role: `staff-purchasing` (order, publish, amend, read of all categories) creates, submits, and changes POs; `kepala-purchasing` (approve, read) approves. Passwords stay in the seed file; no password or token is in this report or in the evidence.
 - Tools: HTTP harness `.design-board/qa/po-number-format/scenarios.ts` (result `evidence.json`); Chrome for Testing 1255 (cached, headless) driven over the DevTools Protocol by `cdp.ts`, screenshots in `.design-board/qa/po-number-format/shots/`; Vitest and `bun test` suites of the O7 baseline (plan ledger, row "baseline O7").
-- Automated suites: O7 baseline at `c845057c3` — API 8738 pass, `test:migration` 486 pass, shared 2166 pass, web logic 4256 pass, web UI 3251 pass; after the CODE branch r1 fixes (`fa5ccf168`) — web gate 4258 logic pass, PO UI 751 pass, PO logic 711 pass. `branch-finish` reruns the full gate on the final commit.
+- Automated suites: O7 baseline at `c845057c3` — API 8738 pass, `test:migration` 486 pass, shared 2166 pass, web logic 4256 pass, web UI 3251 pass; final verify after the main merge (`a572a5ef9`) — API 8828 pass, `test:migration` 486 pass, shared 2166 pass, web logic 4265 pass, web UI 3278 pass, build ok, security-quality PASS; after the CODE branch r3 test (`c8dc3bbc6`) — web gate 4266 logic pass.
 
 ## Black box
 
@@ -88,7 +88,7 @@ Each AC row names the automated test that proves it and, where run, the HTTP cas
 | BB68 | AC68 | main | Given "Simpan" in "Ubah PO" is confirmed and the refresh of the detail fails, then a success toast shows, the sheet closes, and the detail shows "PO tersimpan. … | a success toast shows, the sheet closes, and the detail shows "PO tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" | as expected | PASS | `web:purchase/po/components/po-detail.test.tsx:268` → "a confirmed amend closes and reports a failed detail refresh" |
 | BB69 | AC69 | main | Given an approve replay row and a submit replay row stored before the release, whose responses have no `number_series`, when each request is sent again with its… | each response is 200 with the stored body | as expected | PASS | `api:purchase/po/po.number-format.test.ts:475` → "route: approve and submit (AC15, AC47, AC48, AC51, AC57, AC58, AC69)"; `api:purchase/po/po.number-format.test.ts:582` → "AC69: approve and submit replays stored before the release (no number_series) return 200 w" |
 | BB70 | AC70 | main | Given the last automatic `POL` value of 2026-12-05 is `997`, the value `998` is free, and another PO holds the manual number `POL20261205999`, when the approver… | its number is `POL20261205998`; when the approver approves a second one, then the response is 409 `PURCHASE_ORDER_NUMBER_EXHAUSTED` | as expected | PASS | `api:purchase/po/po.number-format.test.ts:303` → "AC70, AB1: after 997 the free 998 is given; the next approval gets 409 EXHAUSTED" |
-| BB71 | AC71 | main | Given four POs with the numbers `POL20261204001`, `POL20261203001`, `POI20261203001`, and `FOM03122026-027`, and a viewer with the `read` key of all three PO ca… | the URL maps to `scope=all` with that sort, and the list order is `FOM03122026-027`, `POI20261203001`, `POL20261203001`, `POL20261204001` (t | as expected | PASS | `api:purchase/po/po.number-format.test.ts:433` → "AC71 (BR16): the list sorts the new numbers by their text" |
+| BB71 | AC71 | main | Given four POs with the numbers `POL20261204001`, `POL20261203001`, `POI20261203001`, and `FOM03122026-027`, and a viewer with the `read` key of all three PO ca… | the order is `FOM03122026-027`, `POI20261203001`, `POL20261203001`, `POL20261204001` (text order, ASSUMPTION A4). The screen `/purchase/po`  | as expected | PASS | `api:purchase/po/po.number-format.test.ts:433` → "AC71 (BR16): the list sorts the new numbers by their text"; web URL test `web:purchase/po/po-list-tabs.test.ts:16` → "preserves the category and number sorting from the all-scope URL" (one-category screen, CODE branch r3 WB3-1) |
 | BB72 | AC72 | main | Given an uncertain amend attempt and a refetch of the detail that answers 403, then the page shows "Status penyimpanan PO belum pasti." without PO data, with "P… | the page shows "Status penyimpanan PO belum pasti." without PO data, with "Periksa Akses"; "Periksa Akses" refetches the detail | as expected | PASS | `web:purchase/po/components/po-detail-page.test.tsx:209` → "a 403 refetch keeps an uncertain attempt without PO data and allows access retry" |
 | BB73 | AC73 | main | Given an uncertain amend attempt, when the client capability check of the detail denies the PO, then the page stays mounted and shows "Status penyimpanan PO bel… | the page stays mounted and shows "Status penyimpanan PO belum pasti." without PO data, with "Periksa Akses". When "Periksa Akses" gets the d | as expected | PASS | `web:purchase/po/components/po-detail-page.test.tsx:223` → "a client capability denial keeps the attempt and reports changed access after retry" |
 | BB74 | AC74 | main | Given `last_value` of `POL:20261205` is `997` and other POs hold the manual numbers `POL20261205998` and `POL20261205999`, when the approver approves a local PO… | the response is 409 `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `last_value` stays `997`, and the PO keeps its status and version and has no number | as expected | PASS | `api:purchase/po/po.number-format.test.ts:356` → "AC74: last 997 with manual 998 and 999 held is 409 EXHAUSTED; last_value stays 997" |
@@ -142,13 +142,13 @@ Changed functions and error paths: the per-track CODE reviews checked every serv
 
 `check:security` at the code head: PASS (135 changed files, 2 security scopes).
 
-CODE review (another model family): be track `codex:gpt-6.2-sol` (fallback), round 3, APPROVED (`docs/reviews/2026-12-02-po-number-format-code-be-r3.md`); fe track `claude:claude-opus-5-5` (fallback), round 4, APPROVED (`docs/reviews/2026-12-02-po-number-format-code-fe-r4.md`). Whole branch: `agy:gemini-4-neon-xhigh`, round 2, APPROVED (`docs/reviews/2026-12-02-po-number-format-code-branch-r2.md`; round 1 REVISE with 2 medium and 2 low, all fixed: `-code-branch-r1.md`).
+CODE review (another model family): be track `codex:gpt-6.2-sol` (fallback), round 3, APPROVED (`docs/reviews/2026-12-02-po-number-format-code-be-r3.md`); fe track `claude:claude-opus-5-5` (fallback), round 4, APPROVED (`docs/reviews/2026-12-02-po-number-format-code-fe-r4.md`). Whole branch: `agy:gemini-4-neon-xhigh`, round 4, APPROVED (`docs/reviews/2026-12-02-po-number-format-code-branch-r4.md`; r1 REVISE 2 medium 2 low, r2 APPROVED, r3 REVISE 1 medium after the main merge, all fixed: `-code-branch-r1.md` to `-r3.md`).
 
 ## Findings
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| – | – | – | No QA finding. The CODE branch r1 findings WB1-1 to WB1-4 were fixed before this report (`fa5ccf168`, `d2e734f7c`). | – | closed |
+| – | – | – | No QA finding. CODE branch findings WB1-1 to WB1-4 and WB3-1 were fixed before this report (`fa5ccf168`, `d2e734f7c`, `c8dc3bbc6`). | – | closed |
 
 ## Sign-off
 
