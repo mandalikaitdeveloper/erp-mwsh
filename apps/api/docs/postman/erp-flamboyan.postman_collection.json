@@ -3698,6 +3698,1155 @@
               }
             },
             {
+              "name": "Riwayat Reject Item Stock FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject?page=1&take=25&sortBy=created_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "reject"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "IRJ-202612",
+                      "description": "A part of the document number, or the SKU or name. At most 100 characters.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25",
+                      "description": "1 to 100."
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "created_at",
+                      "description": "created_at, occurred_on, or document_number."
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
+                },
+                "description": "Riwayat Reject (S7b): the FG reject documents, paged. Needs warehouse:item-stock:fg:read and warehouse:item-stock:fg:reject together. Answers 200 with the paged list. search matches a part of the document number, or the SKU or name. 422 for an unknown query key, take above 100, or search above 100 characters. Rate limited: 60 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "200 list",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject?page=1&take=25&sortBy=created_at&sortOrder=desc",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject"
+                      ],
+                      "query": [
+                        {
+                          "key": "search",
+                          "value": "IRJ-202612",
+                          "description": "A part of the document number, or the SKU or name. At most 100 characters.",
+                          "disabled": true
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25",
+                          "description": "1 to 100."
+                        },
+                        {
+                          "key": "sortBy",
+                          "value": "created_at",
+                          "description": "created_at, occurred_on, or document_number."
+                        },
+                        {
+                          "key": "sortOrder",
+                          "value": "desc"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"items\": [\n      {\n        \"slug\": \"irj-202612-00001\",\n        \"document_number\": \"IRJ-202612-00001\",\n        \"status\": \"POSTED\",\n        \"operation\": \"RECLASSIFY\",\n        \"version\": 1,\n        \"item\": {\n          \"id\": \"00000000-0000-4000-8000-000000000001\",\n          \"sku\": \"GOR-30\",\n          \"name\": \"Gorengan 30\"\n        },\n        \"location\": {\n          \"slug\": \"gudang-jakarta-pusat\",\n          \"name\": \"Gudang Jakarta Pusat\"\n        },\n        \"occurred_on\": \"2026-12-01\",\n        \"qty\": 4,\n        \"reason\": \"Kemasan rusak\",\n        \"notes\": null,\n        \"created_by\": \"Admin\"\n      }\n    ],\n    \"total\": 1,\n    \"page\": 1,\n    \"take\": 25\n  }\n}"
+                },
+                {
+                  "name": "422 take above 100",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject?take=101",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject"
+                      ],
+                      "query": [
+                        {
+                          "key": "take",
+                          "value": "101"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"too_big\",\n      \"message\": \"Jumlah per halaman maksimal 100\",\n      \"path\": [\n        \"take\"\n      ]\n    }\n  ]\n}"
+                }
+              ]
+            },
+            {
+              "name": "Reject Item Stock FG",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "if (body && body.data && body.data.document) {",
+                      "  pm.collectionVariables.set(\"item_stock_reject_slug\", body.data.document.slug);",
+                      "  pm.collectionVariables.set(\"item_stock_reject_version\", String(body.data.document.version));",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "reject"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"qty\": 4,\n  \"reason\": \"Kemasan rusak\",\n  \"notes\": \"Opsional\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                },
+                "description": "Reject (S7b): moves FG GOOD to REJECT at one live STANDARD Warehouse and writes one condition document with two movements. Needs warehouse:item-stock:fg:reject. The body is strict and at most 16 KB (413): no period_month, no stock condition, no location type (422). occurred_on is the document date: not after today, not older than the first day of the month six months back, in Asia/Jakarta (400 STOCK_DATE_INVALID). It does not change the posting time. 201 for the first send and 200 with replayed true for the same key and payload (409 IDEMPOTENCY_CONFLICT for another payload). 400 STOCK_INSUFFICIENT when GOOD is below qty. 400 STOCK_LOCATION_INVALID for the QC Warehouse, Dalam Perjalanan, or a trashed Warehouse. 404 for a missing or trashed item, or a missing Warehouse. Rate limited: 30 per minute (429), shared with Adjust. The Tests script sets item_stock_reject_slug and item_stock_reject_version."
+              },
+              "response": [
+                {
+                  "name": "201 created",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"occurred_on\": \"2026-12-01\",\n  \"qty\": 4,\n  \"reason\": \"Kemasan rusak\",\n  \"notes\": \"Opsional\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000101\"\n}"
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"document\": {\n      \"slug\": \"irj-202612-00001\",\n      \"document_number\": \"IRJ-202612-00001\",\n      \"status\": \"POSTED\",\n      \"operation\": \"RECLASSIFY\",\n      \"version\": 1,\n      \"item\": {\n        \"id\": \"00000000-0000-4000-8000-000000000001\",\n        \"sku\": \"GOR-30\",\n        \"name\": \"Gorengan 30\"\n      },\n      \"location\": {\n        \"slug\": \"gudang-jakarta-pusat\",\n        \"name\": \"Gudang Jakarta Pusat\"\n      },\n      \"occurred_on\": \"2026-12-01\",\n      \"qty\": 4,\n      \"reason\": \"Kemasan rusak\",\n      \"notes\": null,\n      \"created_by\": \"Admin\",\n      \"posted_at\": \"2026-12-02T03:15:00.000Z\",\n      \"balances\": {\n        \"good\": {\n          \"before\": 10,\n          \"after\": 6\n        },\n        \"reject\": {\n          \"before\": 0,\n          \"after\": 4\n        }\n      },\n      \"reversal_of\": null,\n      \"reversed_by\": null,\n      \"attachments\": []\n    },\n    \"replayed\": false\n  }\n}"
+                },
+                {
+                  "name": "400 STOCK_DATE_INVALID (date after today)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"occurred_on\": \"2099-01-01\",\n  \"qty\": 4,\n  \"reason\": \"Kemasan rusak\",\n  \"notes\": \"Opsional\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000101\"\n}"
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Tanggal tidak boleh melewati hari ini\",\n  \"code\": \"STOCK_DATE_INVALID\"\n}"
+                },
+                {
+                  "name": "400 STOCK_INSUFFICIENT (GOOD below qty)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"occurred_on\": \"2026-12-01\",\n  \"qty\": 999,\n  \"reason\": \"Kemasan rusak\",\n  \"notes\": \"Opsional\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000101\"\n}"
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Saldo GOOD di gudang ini 6. Jumlah 999 melebihi saldo itu.\",\n  \"code\": \"STOCK_INSUFFICIENT\"\n}"
+                },
+                {
+                  "name": "409 IDEMPOTENCY_CONFLICT (same key, other payload)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"occurred_on\": \"2026-12-01\",\n  \"qty\": 5,\n  \"reason\": \"Kemasan rusak\",\n  \"notes\": \"Opsional\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000101\"\n}"
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Kunci idempotensi sudah dipakai untuk permintaan lain\",\n  \"code\": \"IDEMPOTENCY_CONFLICT\"\n}"
+                },
+                {
+                  "name": "422 unknown field period_month",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"item_id\": \"00000000-0000-4000-8000-000000000001\",\n  \"location_slug\": \"gudang-jakarta-pusat\",\n  \"occurred_on\": \"2026-12-01\",\n  \"qty\": 4,\n  \"reason\": \"Kemasan rusak\",\n  \"notes\": \"Opsional\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000101\",\n  \"period_month\": \"2026-12\"\n}"
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"unrecognized_keys\",\n      \"message\": \"Unrecognized key: \\\"period_month\\\"\",\n      \"path\": [],\n      \"keys\": [\n        \"period_month\"\n      ]\n    }\n  ]\n}"
+                }
+              ]
+            },
+            {
+              "name": "Detail Reject Item Stock FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "reject",
+                    "{{item_stock_reject_slug}}"
+                  ]
+                },
+                "description": "One reject document (S7b): the document data, the document date (occurred_on) and the posting time (posted_at), the GOOD and REJECT balance change, the linked document, and the attachments. Needs warehouse:item-stock:fg:read and warehouse:item-stock:fg:reject together. Answers { document } (ResponseItemStockRejectSchema) with no replayed field. 404 STOCK_DOCUMENT_NOT_FOUND for a slug that has no document. Rate limited: 60 per minute (429)."
+              },
+              "response": [
+                {
+                  "name": "200 document",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"document\": {\n      \"slug\": \"irj-202612-00001\",\n      \"document_number\": \"IRJ-202612-00001\",\n      \"status\": \"POSTED\",\n      \"operation\": \"RECLASSIFY\",\n      \"version\": 1,\n      \"item\": {\n        \"id\": \"00000000-0000-4000-8000-000000000001\",\n        \"sku\": \"GOR-30\",\n        \"name\": \"Gorengan 30\"\n      },\n      \"location\": {\n        \"slug\": \"gudang-jakarta-pusat\",\n        \"name\": \"Gudang Jakarta Pusat\"\n      },\n      \"occurred_on\": \"2026-12-01\",\n      \"qty\": 4,\n      \"reason\": \"Kemasan rusak\",\n      \"notes\": null,\n      \"created_by\": \"Admin\",\n      \"posted_at\": \"2026-12-02T03:15:00.000Z\",\n      \"balances\": {\n        \"good\": {\n          \"before\": 10,\n          \"after\": 6\n        },\n        \"reject\": {\n          \"before\": 0,\n          \"after\": 4\n        }\n      },\n      \"reversal_of\": null,\n      \"reversed_by\": null,\n      \"attachments\": []\n    }\n  }\n}"
+                },
+                {
+                  "name": "404 STOCK_DOCUMENT_NOT_FOUND",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/unknown-document",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "unknown-document"
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Dokumen reject FG tidak ditemukan\",\n  \"code\": \"STOCK_DOCUMENT_NOT_FOUND\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Reverse Reject Item Stock FG",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "reject",
+                    "{{item_stock_reject_slug}}",
+                    "reverse"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Salah input\",\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                },
+                "description": "Balik Dokumen (S7b): reverses a POSTED reject document once with a new document (IRR number) that posts at its own posting time. Needs warehouse:item-stock:fg:reverse-reject only. The body is strict and at most 16 KB (413): expected_version, reason, idempotency_key. 201 for the first send, 200 with replayed true for the same key and payload. 409 STALE_VERSION when expected_version differs from the document. 409 STOCK_DOCUMENT_REVERSED when the document is already reversed. 400 STOCK_DOCUMENT_STATE_INVALID for a reversal document. 400 STOCK_INSUFFICIENT when the REJECT balance is below the qty. 400 STOCK_LOCATION_INVALID and 404 STOCK_ITEM_NOT_FOUND when the Warehouse or the item is in Trash. Rate limited: 30 per minute (429). Set item_stock_reject_slug from the reject answer."
+              },
+              "response": [
+                {
+                  "name": "201 reversed",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/reverse",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "reverse"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Salah input\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000102\"\n}"
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"document\": {\n      \"slug\": \"irr-202612-00001\",\n      \"document_number\": \"IRR-202612-00001\",\n      \"status\": \"POSTED\",\n      \"operation\": \"RECLASSIFY\",\n      \"version\": 1,\n      \"item\": {\n        \"id\": \"00000000-0000-4000-8000-000000000001\",\n        \"sku\": \"GOR-30\",\n        \"name\": \"Gorengan 30\"\n      },\n      \"location\": {\n        \"slug\": \"gudang-jakarta-pusat\",\n        \"name\": \"Gudang Jakarta Pusat\"\n      },\n      \"occurred_on\": \"2026-12-01\",\n      \"qty\": 4,\n      \"reason\": \"Kemasan rusak\",\n      \"notes\": null,\n      \"created_by\": \"Admin\",\n      \"posted_at\": \"2026-12-02T03:15:00.000Z\",\n      \"balances\": {\n        \"good\": {\n          \"before\": 10,\n          \"after\": 6\n        },\n        \"reject\": {\n          \"before\": 0,\n          \"after\": 4\n        }\n      },\n      \"reversal_of\": {\n        \"document_number\": \"IRJ-202612-00001\",\n        \"slug\": \"irj-202612-00001\"\n      },\n      \"reversed_by\": null,\n      \"attachments\": []\n    },\n    \"replayed\": false\n  }\n}"
+                },
+                {
+                  "name": "409 STALE_VERSION",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/reverse",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "reverse"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 99,\n  \"reason\": \"Salah input\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000102\"\n}"
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Versi dokumen sudah berubah, muat ulang data\",\n  \"code\": \"STALE_VERSION\"\n}"
+                },
+                {
+                  "name": "409 STOCK_DOCUMENT_REVERSED",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/reverse",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "reverse"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Salah input\",\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000102\"\n}"
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Dokumen reject sudah dibalik\",\n  \"code\": \"STOCK_DOCUMENT_REVERSED\"\n}"
+                },
+                {
+                  "name": "422 missing reason",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/reverse",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "reverse"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"00000000-0000-4000-8000-000000000102\"\n}"
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"invalid_type\",\n      \"message\": \"Invalid input: expected string, received undefined\",\n      \"path\": [\n        \"reason\"\n      ]\n    }\n  ]\n}"
+                }
+              ]
+            },
+            {
+              "name": "Upload Attachment Reject Item Stock FG",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "if (body && body.data && body.data.attachment) {",
+                      "  pm.collectionVariables.set(\"item_stock_reject_attachment_slug\", body.data.attachment.slug);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "reject",
+                    "{{item_stock_reject_slug}}",
+                    "attachments"
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "title",
+                      "value": "Bukti reject",
+                      "type": "text"
+                    },
+                    {
+                      "key": "idempotency_key",
+                      "value": "{{$guid}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": ""
+                    }
+                  ]
+                },
+                "description": "Adds one file to a reject document (S7b). multipart/form-data with file, title (1 to 120), and idempotency_key (UUID). Needs warehouse:item-stock:fg:reject. The file is a PDF, JPEG, PNG, or WebP up to 50 MiB, and the content must match the type (400 DOCUMENT_FILE_INVALID). The body limit is 50 MiB plus 1 MiB and applies before the body is read (413 DOCUMENT_FILE_TOO_LARGE). A document holds at most 30 files (400 DOCUMENT_LIMIT_REACHED). 201 for the first send and 200 with replayed true for the same key. 409 IDEMPOTENCY_CONFLICT for the same key with another title or file. 404 STOCK_DOCUMENT_NOT_FOUND. The upload has no expected_version and does not change the document version. Rate limited: 10 per minute (429). The request carries no file: pick one in Postman. Only the saved example 201 carries a small PDF (bukti-reject.pdf)."
+              },
+              "response": [
+                {
+                  "name": "201 uploaded (small PDF)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "attachments"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "title",
+                          "value": "Bukti reject",
+                          "type": "text"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "00000000-0000-4000-8000-000000000103",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": "bukti-reject.pdf"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"attachment\": {\n      \"slug\": \"bukti-reject-1\",\n      \"title\": \"Bukti reject\",\n      \"original_name\": \"bukti-reject.pdf\",\n      \"mime_type\": \"application/pdf\",\n      \"size_bytes\": 1024,\n      \"uploaded_by\": \"Admin\",\n      \"created_at\": \"2026-12-02T03:20:00.000Z\"\n    },\n    \"replayed\": false\n  }\n}"
+                },
+                {
+                  "name": "400 DOCUMENT_FILE_INVALID (not a PDF or image)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "attachments"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "title",
+                          "value": "Bukti reject",
+                          "type": "text"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "00000000-0000-4000-8000-000000000104",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": "renamed-executable.pdf"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"File harus PDF, JPEG, PNG, atau WebP dan isinya sesuai format\",\n  \"code\": \"DOCUMENT_FILE_INVALID\"\n}"
+                },
+                {
+                  "name": "400 DOCUMENT_LIMIT_REACHED (30 files)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "attachments"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "title",
+                          "value": "Bukti reject",
+                          "type": "text"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "00000000-0000-4000-8000-000000000105",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Maksimal 30 lampiran per dokumen\",\n  \"code\": \"DOCUMENT_LIMIT_REACHED\"\n}"
+                },
+                {
+                  "name": "413 DOCUMENT_FILE_TOO_LARGE (above 50 MiB)",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "attachments"
+                      ]
+                    },
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "title",
+                          "value": "Bukti reject",
+                          "type": "text"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "00000000-0000-4000-8000-000000000106",
+                          "type": "text"
+                        },
+                        {
+                          "key": "file",
+                          "type": "file",
+                          "src": ""
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Payload Too Large",
+                  "code": 413,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"PayloadTooLargeError\",\n  \"message\": \"Ukuran file maksimal 50 MB\",\n  \"code\": \"DOCUMENT_FILE_TOO_LARGE\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Download Attachment Reject Item Stock FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments/{{item_stock_reject_attachment_slug}}/download",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "item-stock",
+                    "fg",
+                    "reject",
+                    "{{item_stock_reject_slug}}",
+                    "attachments",
+                    "{{item_stock_reject_attachment_slug}}",
+                    "download"
+                  ]
+                },
+                "description": "A presigned download link for one file of a reject document (S7b). Needs warehouse:item-stock:fg:read and warehouse:item-stock:fg:reject together. Answers { url, expires_at }. 404 STOCK_DOCUMENT_NOT_FOUND for a slug that has no document, or a file that is not in that document. Rate limited: 60 per minute (429). Set item_stock_reject_attachment_slug from the upload answer."
+              },
+              "response": [
+                {
+                  "name": "200 link",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments/{{item_stock_reject_attachment_slug}}/download",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "attachments",
+                        "{{item_stock_reject_attachment_slug}}",
+                        "download"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"url\": \"https://storage.example.com/item-stock/reject/example.pdf?signature=example\",\n    \"expires_at\": \"2026-12-02T03:30:00.000Z\"\n  }\n}"
+                },
+                {
+                  "name": "404 STOCK_DOCUMENT_NOT_FOUND (file of another document)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/item-stock/fg/reject/{{item_stock_reject_slug}}/attachments/other-file/download",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "item-stock",
+                        "fg",
+                        "reject",
+                        "{{item_stock_reject_slug}}",
+                        "attachments",
+                        "other-file",
+                        "download"
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Lampiran tidak ditemukan\",\n  \"code\": \"STOCK_DOCUMENT_NOT_FOUND\"\n}"
+                }
+              ]
+            },
+            {
               "name": "Report CSV Item Stock FG (Daftar)",
               "request": {
                 "method": "POST",
