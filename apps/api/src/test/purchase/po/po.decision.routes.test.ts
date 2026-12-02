@@ -104,17 +104,19 @@ const post = (token: string | null, slug: string, action: "submit" | "approve", 
     });
 const keyed = (version: number) => ({ expected_version: version, idempotency_key: crypto.randomUUID() });
 const activityCount = (email: string) => prisma.loggingActivity.count({ where: { email } });
-/** Runs `call` with the monthly PO sequence of the draft's month past 999999, then restores it. */
+// po-number-format BR6: the 409 of a POL series with no free value from the last automatic value plus 1 to 999.
+const GENERAL_EXHAUSTED = "Urutan nomor PO untuk tanggal ini sudah habis (maksimal 999). Pilih Tanggal PO lain.";
+/** Runs `call` with the POL sequence of the draft's PO date at 999 (BR6), then restores it. */
 async function withExhaustedPoSequence(slug: string, call: () => Promise<void>): Promise<void> {
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { po_date: true } });
-    const where = { document_type_period_key: { document_type: "PO" as const, period_key: po.po_date.toISOString().slice(0, 7).replace("-", "") } };
-    const saved = await prisma.purchaseDocumentSequence.findUnique({ where });
-    await prisma.purchaseDocumentSequence.upsert({ where, create: { ...where.document_type_period_key, next_value: 1_000_000 }, update: { next_value: 1_000_000 } });
+    const where = { prefix_period_key: { prefix: "POL", period_key: po.po_date.toISOString().slice(0, 10).replaceAll("-", "") } };
+    const saved = await prisma.purchaseOrderNumberSequence.findUnique({ where });
+    await prisma.purchaseOrderNumberSequence.upsert({ where, create: { ...where.prefix_period_key, last_value: 999 }, update: { last_value: 999 } });
     try {
         await call();
     } finally {
-        if (saved) await prisma.purchaseDocumentSequence.update({ where, data: { next_value: saved.next_value } });
-        else await prisma.purchaseDocumentSequence.delete({ where });
+        if (saved) await prisma.purchaseOrderNumberSequence.update({ where, data: { last_value: saved.last_value } });
+        else await prisma.purchaseOrderNumberSequence.delete({ where });
     }
 }
 const pendingVersion = async (slug: string): Promise<number> => {
@@ -247,7 +249,7 @@ describe("POST /:slug/submit (AC20)", () => {
         expect(res.status).toBe(200);
     });
 
-    test("409 CONFLICT with the cap message when the monthly PO number passes 999999 (flag off)", async () => {
+    test("409 PURCHASE_ORDER_NUMBER_EXHAUSTED when the POL sequence of the PO date has no free value (flag off)", async () => {
         const slug = await draft();
         setFlag(false);
 
@@ -255,7 +257,9 @@ describe("POST /:slug/submit (AC20)", () => {
             const res = await post(publishToken, slug, "submit", keyed(1));
 
             expect(res.status).toBe(409);
-            expect(await res.json()).toMatchObject({ code: "CONFLICT", message: "Nomor dokumen bulan ini sudah melebihi batas (999999)" });
+            expect(await res.json()).toMatchObject({ code: "PURCHASE_ORDER_NUMBER_EXHAUSTED", message: GENERAL_EXHAUSTED });
+            expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { status: true, po_number: true } }))
+                .toEqual({ status: "DRAFT", po_number: null });
         });
     });
 
@@ -416,7 +420,7 @@ describe("POST /:slug/approve (AC20)", () => {
         expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
     });
 
-    test("409 CONFLICT with the cap message when the monthly PO number passes 999999", async () => {
+    test("409 PURCHASE_ORDER_NUMBER_EXHAUSTED when the POL sequence of the PO date has no free value", async () => {
         const slug = await draft();
         const version = await pendingVersion(slug);
 
@@ -424,7 +428,7 @@ describe("POST /:slug/approve (AC20)", () => {
             const res = await post(superToken, slug, "approve", keyed(version));
 
             expect(res.status).toBe(409);
-            expect(await res.json()).toMatchObject({ code: "CONFLICT", message: "Nomor dokumen bulan ini sudah melebihi batas (999999)" });
+            expect(await res.json()).toMatchObject({ code: "PURCHASE_ORDER_NUMBER_EXHAUSTED", message: GENERAL_EXHAUSTED });
             expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { status: true, po_number: true } }))
                 .toEqual({ status: "PENDING_APPROVAL", po_number: null });
         });

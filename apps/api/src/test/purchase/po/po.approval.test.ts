@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
-import { formatPurchaseDocumentNumber } from "../../../modules/application/purchase/internal/purchase-document-number.shared.js";
-import { purchasePeriodKey } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, requestCorrectionData as requestPurchaseOrderCorrection, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import type { QueryPurchaseOrderApprovalDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
@@ -208,7 +207,8 @@ describe("Purchase Order approval numbering", () => {
             orderBy: { created_at: "desc" },
         });
 
-        expect(approved.po_number).toMatch(/^PO-\d{6}-\d{4,}$/);
+        // BR1, BR3: a local PO gets POL, the PO date as YYYYMMDD, and a 3-digit value.
+        expect(approved.po_number).toMatch(new RegExp(`^POL${po.po_date.toISOString().slice(0, 10).replaceAll("-", "")}\\d{3}$`));
         expect(po.po_number).toBe(approved.po_number);
         expect(change.after).toMatchObject({ po_number: approved.po_number });
     });
@@ -226,53 +226,67 @@ describe("Purchase Order approval numbering", () => {
         expect(po.po_number).toBeNull();
     });
 
-    // O3 (D13): the registry and its trigger are the last guards of the approval number. A collision
-    // on inconsistent data is a conflict, not an unknown error, and the transaction writes nothing.
-    test("O3: a colliding automatic number maps to 409 PURCHASE_ORDER_NUMBER_TAKEN and writes nothing", async () => {
+    // N3 (D13, D14): inside the service the sequence row serializes the writers, so only a direct SQL
+    // writer that skips it can hit the series guard. The guard conflict of an automatic number is 409
+    // PURCHASE_ORDER_NUMBER_TAKEN without a field, the transaction writes nothing, and a retry takes
+    // the next value. The SQL writer holds `-A`, another text of the candidate value, so the older
+    // equivalence guard does not match it; the approve waits on the advisory lock of the series guard.
+    test("N3: a direct SQL writer of the same series value makes approve wait, then 409 without a field; a retry takes 002", async () => {
         const slug = await seedPendingPo("LOCAL");
-        const pending = await prisma.purchaseOrder.findUniqueOrThrow({
-            where: { slug },
-            select: { id: true, status: true, version: true, po_date: true },
-        });
-        // Another PO already holds the next number of the month in the registry.
+        const pending = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true, version: true, po_date: true } });
         const otherSlug = await seedPendingPo("LOCAL");
         const other = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: otherSlug }, select: { id: true } });
-        const periodKey = purchasePeriodKey(pending.po_date);
-        const collidingNumber = formatPurchaseDocumentNumber("PO", periodKey, 10);
-        const where = { document_type_period_key: { document_type: "PO" as const, period_key: periodKey } };
-        const savedSequence = await prisma.purchaseDocumentSequence.findUnique({ where });
-        await prisma.purchaseDocumentSequence.upsert({ where, create: { ...where.document_type_period_key, next_value: 10 }, update: { next_value: 10 } });
-        await prisma.purchaseOrderNumber.create({ data: {
-            po_number: collidingNumber, po_id: other.id, current_po_id: other.id,
-            assigned_at: new Date(), assigned_by: creatorEmail,
-        } });
+        const periodKey = pending.po_date.toISOString().slice(0, 10).replaceAll("-", "");
+        // The candidate is the first value of the day: no sequence row, and no registry row of the series.
+        await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: periodKey } });
+        expect(await prisma.purchaseOrderNumber.count({ where: { series_key: `POL:${periodKey}` } })).toBe(0);
+        const holder = new Client({ connectionString: process.env.DATABASE_URL });
+        await holder.connect();
+        let approving: Promise<{ statusCode?: number; code?: string; message?: string; details?: unknown } | null> | null = null;
+        let waited = false;
         try {
-            const error = await approvePurchaseOrder(
-                slug,
-                { expected_version: 2, expected_exchange_rate_history_id: null },
-                approveActor,
-                approverEmail,
-            ).then(() => null, (reason: unknown) => reason as { statusCode: number; code: string; message: string });
-
-            expect(error?.statusCode).toBe(409);
-            expect(error?.code).toBe("PURCHASE_ORDER_NUMBER_TAKEN");
-            expect(error?.message).toBe("Nomor PO sudah dipakai");
-            const stored = await prisma.purchaseOrder.findUniqueOrThrow({
-                where: { id: pending.id },
-                select: { status: true, version: true, po_number: true },
-            });
-            expect(stored).toEqual({ status: "PENDING_APPROVAL", version: pending.version, po_number: null });
-            const registry = await prisma.purchaseOrderNumber.findMany({ where: { po_number: collidingNumber }, select: { po_id: true } });
-            expect(registry.map((row) => row.po_id)).toEqual([other.id]);
-            expect(await prisma.purchaseDocumentSequence.findUniqueOrThrow({ where })).toMatchObject({ next_value: 10 });
-            expect(await prisma.purchaseOrderChange.count({ where: { po_id: pending.id, type: "APPROVED" } })).toBe(0);
+            await holder.query("BEGIN");
+            await holder.query(
+                `INSERT INTO purchase_order_numbers (po_number, po_id, current_po_id, assigned_at, assigned_by, retired_at, retired_by)
+                 VALUES ($1, $2, NULL, NOW(), $3, NOW(), $3)`,
+                [`POL${periodKey}001-A`, other.id, creatorEmail],
+            );
+            approving = approvePurchaseOrder(slug, { expected_version: pending.version, expected_exchange_rate_history_id: null }, approveActor, approverEmail)
+                .then(() => null, (reason: unknown) => reason as { statusCode?: number; code?: string; message?: string; details?: unknown });
+            for (let attempt = 0; attempt < 250 && !waited; attempt += 1) {
+                waited = (await seriesGuardWaiters(holder)) >= 1;
+                if (!waited) await Bun.sleep(20);
+            }
         } finally {
-            await prisma.purchaseOrderNumber.deleteMany({ where: { po_number: collidingNumber } });
-            if (savedSequence) await prisma.purchaseDocumentSequence.update({ where, data: { next_value: savedSequence.next_value } });
-            else await prisma.purchaseDocumentSequence.delete({ where });
+            await holder.query("COMMIT");
+            await holder.end();
         }
+        const error = await approving;
+
+        expect(waited).toBe(true);
+        expect(error).toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_NUMBER_TAKEN", message: "Nomor PO sudah dipakai" });
+        expect(error?.details).toBeUndefined();
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: pending.id }, select: { status: true, version: true, po_number: true } }))
+            .toEqual({ status: "PENDING_APPROVAL", version: pending.version, po_number: null });
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: pending.id, type: "APPROVED" } })).toBe(0);
+        expect(await prisma.purchaseOrderNumberSequence.findUnique({ where: { prefix_period_key: { prefix: "POL", period_key: periodKey } } })).toBeNull();
+        expect((await prisma.purchaseOrderNumber.findMany({ where: { series_key: `POL:${periodKey}` }, select: { po_id: true } })).map((row) => row.po_id))
+            .toEqual([other.id]);
+
+        const retried = await approvePurchaseOrder(slug, { expected_version: pending.version, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+
+        expect(retried.po_number).toBe(`POL${periodKey}002`);
     });
 });
+
+/** Backends of this database that wait on the advisory lock of the series guard (namespace 7302003, L153). */
+async function seriesGuardWaiters(holder: Client): Promise<number> {
+    const rows = await holder.query<{ n: number }>(
+        `SELECT COUNT(*)::int AS n FROM pg_locks lock
+         JOIN pg_database db ON db.oid = lock.database
+         WHERE db.datname = current_database() AND lock.locktype = 'advisory' AND NOT lock.granted AND lock.classid = 7302003`);
+    return rows.rows[0]?.n ?? 0;
+}
 
 describe("Purchase Order approval separation of duties", () => {
     test("rejects the submitter and creator, including mixed-case addresses", async () => {

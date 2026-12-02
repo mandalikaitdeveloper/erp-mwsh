@@ -59,3 +59,37 @@ describe("TRACKING_ARRIVAL_LOCK_WAIT_MS", () => {
         expect(process.env[NAME]).toBe("800");
     });
 });
+
+// po-number-format BR7, BR8, AC14: the fragrance number prefix of the deployment. Empty means no prefix.
+describe("PURCHASE_FRAGRANCE_PO_PREFIX", () => {
+    const NAME = "PURCHASE_FRAGRANCE_PO_PREFIX";
+
+    test("BR8: defaults to empty (no fragrance prefix) without an override", async () => {
+        const result = await importEnv(undefined, NAME);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("MS=\n");
+    });
+
+    test("BR8: an explicit empty value (the .env.example line) also means no fragrance prefix", async () => {
+        const result = await importEnv("", NAME);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("MS=\n");
+    });
+
+    test("BR7: reads 3 uppercase letters", async () => {
+        const result = await importEnv("FOM", NAME);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("MS=FOM");
+    });
+
+    test.each(["fom1", "FO", "POI", "POL", "fom", "FOMX"])("AC14: the API start fails with a configuration error for %s", async (value) => {
+        const result = await importEnv(value, NAME);
+
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr).toContain(NAME);
+        expect(result.stdout).not.toContain("MS=");
+    });
+});

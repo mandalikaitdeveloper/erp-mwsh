@@ -30,6 +30,8 @@ const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
 const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
 const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
 const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
+// po-number-format BR3: the sequence period of a POL or POI number is the PO date (YYYYMMDD).
+const FIXED_DAY = FIXED_NOW.toISOString().slice(0, 10).replaceAll("-", "");
 let workOrderId = 0;
 const hiddenJpy: Array<{ id: string; jpy_sell: unknown }> = [];
 
@@ -53,8 +55,8 @@ async function cleanup(): Promise<void> {
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
     await prisma.warehouse.deleteMany({ where: { slug: `fop-${RUN}` } });
-    // T7 (BR4): every test starts at the first number of its month, so an exact number is assertable.
-    await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "PO", period_key: { in: [`${BUSINESS_YEAR}${String(BUSINESS_MONTH).padStart(2, "0")}`, "202612"] } } });
+    // po-number-format BR3: every test starts at the first value of its day, so an exact number is assertable.
+    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: { in: ["POL", "POI"] }, period_key: { in: [FIXED_DAY, "20261204"] } } });
 }
 
 // CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
@@ -104,6 +106,11 @@ const changeTypes = async (slug: string): Promise<string[]> =>
         .sort((left, right) => versionOf(left) - versionOf(right))
         .map((row) => row.type);
 const decisionRows = (slug: string) => prisma.purchaseOrderDecisionRequest.findMany({ where: { po: { slug } } });
+// AC57, AC58: one effect gives exactly one registry row and moves the sequence of the day once.
+const numberEffects = async (slug: string) => ({
+    registry: await prisma.purchaseOrderNumber.count({ where: { po: { slug } } }),
+    lastValue: (await prisma.purchaseOrderNumberSequence.findUnique({ where: { prefix_period_key: { prefix: "POL", period_key: FIXED_DAY } } }))?.last_value ?? null,
+});
 
 describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
     test("a complete DRAFT becomes ORDERED with a PO number and an auto-published approval row", async () => {
@@ -114,7 +121,7 @@ describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
 
         expect(replayed).toBe(false);
         expect(data.status).toBe("ORDERED");
-        expect(data.po_number).toMatch(/^PO-\d{6}-\d{6}$/);
+        expect(data.po_number).toBe(`POL${FIXED_DAY}001`);
         expect(data.published_without_approval).toBe(true);
         const approval = await prisma.purchaseApproval.findFirstOrThrow({ where: { purchase_order: { slug } } });
         expect(approval).toMatchObject({ auto_published: true, decision: "APPROVED", decided_by: SUBMITTER, submitted_by: SUBMITTER });
@@ -133,7 +140,7 @@ describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
         expect(data.published_without_approval).toBe(false);
     });
 
-    test("AC19: the first flag-off submit of 202612 gives ORDERED with PO-202612-000001", async () => {
+    test("AC19 (po-number-format AC5): the first flag-off submit dated 2026-12-04 gives ORDERED with POL20261204001", async () => {
         const decemberWorkOrder = await prisma.rMWorkOrder.create({
             data: { rm_id: RM_ID, month: 12, year: 2026, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR },
         });
@@ -147,8 +154,8 @@ describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
         const { data } = await submit(slug, 1, crypto.randomUUID());
 
         expect(data.status).toBe("ORDERED");
-        expect(data.po_number).toBe("PO-202612-000001");
-        expect(data.po_number).toHaveLength(16);
+        expect(data.po_number).toBe("POL20261204001");
+        expect(data.po_number).toHaveLength(14);
     });
 });
 
@@ -267,7 +274,9 @@ describe("AC16: submit idempotency (BR13)", () => {
 
         expect(results.filter((result) => !result.replayed)).toHaveLength(1);
         expect(results[0]?.data.po_number).toBe(results[1]?.data.po_number ?? "");
+        expect(results[0]?.data.po_number).toBe(`POL${FIXED_DAY}001`);
         expect(await changeTypes(slug)).toEqual(["SUBMITTED", "APPROVED"]);
+        expect(await numberEffects(slug)).toEqual({ registry: 1, lastValue: 1 });
     });
 
     test("a replay after a later amend still returns the first response", async () => {
@@ -292,6 +301,7 @@ describe("AC16: submit idempotency (BR13)", () => {
 
         await expect(submit(slug, 1, key, actor(["purchase:po:local:order", "purchase:po:local:publish"]))).rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_INVALID_STATUS" });
         expect(await changeTypes(slug)).toEqual(["SUBMITTED", "APPROVED"]);
+        expect(await numberEffects(slug)).toEqual({ registry: 1, lastValue: 1 });
     });
 
     test("AB7: two parallel submits with different keys give one ORDERED and one 409 PURCHASE_ORDER_INVALID_STATUS", async () => {
@@ -341,7 +351,9 @@ describe("AC16: approve idempotency (BR13)", () => {
 
         expect(results.filter((result) => !result.replayed)).toHaveLength(1);
         expect(results[0]?.data.po_number).toBe(results[1]?.data.po_number ?? "");
+        expect(results[0]?.data.po_number).toBe(`POL${FIXED_DAY}001`);
         expect(await changeTypes(slug)).toEqual(["SUBMITTED", "APPROVED"]);
+        expect(await numberEffects(slug)).toEqual({ registry: 1, lastValue: 1 });
     });
 
     test("the same key from another actor fails on the status guard with no second effect", async () => {
@@ -351,6 +363,7 @@ describe("AC16: approve idempotency (BR13)", () => {
 
         await expect(approve(slug, version, key, { ...approver, id: crypto.randomUUID() })).rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_INVALID_STATUS" });
         expect(await changeTypes(slug)).toEqual(["SUBMITTED", "APPROVED"]);
+        expect(await numberEffects(slug)).toEqual({ registry: 1, lastValue: 1 });
     });
 });
 

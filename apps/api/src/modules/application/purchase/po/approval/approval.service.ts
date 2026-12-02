@@ -6,13 +6,12 @@ import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectio
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
-import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, isNumberTakenError, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, numberTakenError, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
-import { formatPurchaseDocumentNumber } from "../../internal/purchase-document-number.shared.js";
+import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, isNumberTakenError, lockPurchaseOrder, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
 import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
-import { purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
 import { assertPolicyRevision, readEffectiveApprovalPolicy, takeSharedPolicyLock } from "../../internal/purchase-approval-policy.shared.js";
 import { findMasterRate } from "../../internal/purchase-order.shared.js";
 
@@ -68,14 +67,11 @@ async function publishLockedPurchaseOrder(
     });
     // BR2, BR3 (T7): approve and the flag-off submit check the date rule before the number is allocated.
     assertPurchaseOrderDateAllowed(allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)), po.po_date);
-    const periodKey = purchasePeriodKey(po.po_date);
-    const poNumber = formatPurchaseDocumentNumber(
-        "PO",
-        periodKey,
-        await lockPurchaseDocumentSequence(tx, "PO", periodKey),
-    );
-    // O3 (D13): the registry primary key, the unique PO number, and the guard trigger are the last
-    // guards of the number. A collision on inconsistent data becomes the same fixed 409 as an amend.
+    // po-number-format BR1–BR6, BR8 (flow.md → Allocation): the number of the PO series on the PO date.
+    // The sequence row is the last row lock of the approve and the flag-off submit (D14).
+    const poNumber = await allocatePurchaseOrderNumber(tx, purchaseOrderNumberSeries(supplierFromLockedPo(po)), po.po_date);
+    // D13: the registry primary key, the unique PO number, and the guard triggers are the last guards of
+    // the number. Only a direct SQL writer that skips the sequence lock reaches them: 409 without a field.
     try {
         await tx.purchaseOrder.update({ where: { id: po.id }, data: {
             status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: fromVersion + 1, updated_by: actorEmail,
@@ -85,7 +81,7 @@ async function publishLockedPurchaseOrder(
             supplier_payable_amount: locked.totals.supplierPayableAmount, supplier_payable_amount_idr: locked.totals.supplierPayableAmountIdr,
         } });
     } catch (error) {
-        if (isNumberTakenError(error)) throw numberTakenError();
+        if (isNumberTakenError(error)) throw automaticNumberTakenError();
         throw error;
     }
     await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: fromVersion }, after: { status: "ORDERED", version: fromVersion + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
