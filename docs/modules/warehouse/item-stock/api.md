@@ -102,7 +102,7 @@ and its tests do not change (AC23). The old route has no web consumer after S7a;
      Delimiter). Anything else answers 400 `IMPORT_HEADER_INVALID` (BR46, A24, AC71).
   5. The parse with that delimiter. A record whose cell count differs from the header refuses the whole file: 400
      `IMPORT_FILE_INVALID` "Format CSV tidak valid" (an unquoted comma decimal in a comma file, or a comma row in a semicolon
-     file; AC71, AC88). A file with a header and no data row answers 400 `IMPORT_FILE_INVALID`.
+     file; AC71, AC88). A file with a header and no data row answers 400 `IMPORT_FILE_EMPTY` (a separate code, so the web tells the two cases apart).
   6. The header after a trim and in upper case (A19): exactly the columns `SKU` and `QTY`, each once, in any order. Another or
      empty column name, a repeated name, or a missing name answers 400 `IMPORT_HEADER_INVALID` and names the first
      offending column, cut at 100 characters (S22). The check is one function of `@erp/shared`
@@ -157,10 +157,14 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
   `ITEM_STOCK_REJECT:<actor id>` and `ITEM_STOCK_REVERSE:<actor id>`. Import stores them on each row movement: scope
   `ITEM_STOCK_IMPORT`, key `UUIDv5(ITEM_STOCK_IMPORT_KEY_NAMESPACE, import_id + ":" + item_id)` (RFC 4122, SHA-1, written
   as a canonical lower-case UUID into the `uuid` column), and one `request_hash` for the whole import: the SHA-256
-  (`hashRequest`, `lib/idempotency.ts`) of the list `["item-stock-import", import_id, item_type, warehouse_id]`. Changed for
-  S7d on the live model (2026-12-02): the earlier design stored a hash of `(item_id, qty)` per row, but the ledger takes one
-  hash per call (`lib/item-stock-ledger.ts:30`, compared at `:228`, written at `:366`). `flow.md` → Import → Request hash
-  gives the reason for one hash per import, not per chunk. The import scope has no actor id, unlike adjust: the key is derived
+  (`hashRequest`, `lib/idempotency.ts`) of the list `["item-stock-import", import_id, item_type, warehouse_id, fingerprint]`.
+  The `fingerprint` is the SHA-256 of the sorted JSON tuples `[item_id, qty text]` of every valid preview row. The preview
+  computes it and stores it with the preview, and the worker recomputes it at the start of each attempt (a difference fails
+  the job with no post). Changed for S7d on the live model (2026-12-02), and by design review r1 (F1): the earlier design
+  stored a hash of `(item_id, qty)` per row, but the ledger takes one hash per call and compares only that hash for a stored
+  key (`lib/item-stock-ledger.ts:30`, `:226-229`), so a hash without row content would replay a changed QTY as idempotent.
+  A stored row of an import counts as posted only when its `request_hash` equals the hash of this import; another hash is
+  `IDEMPOTENCY_CONFLICT`. `flow.md` → Import → Request hash gives the reason for one hash per import. The import scope has no actor id, unlike adjust: the key is derived
   from a server-made `import_id` that only its owner can read, so no client can pick or collide a key. The execute of the
   import as a whole has no stored key: it is idempotent by `import_id` (Import execute above). Attachment upload stores
   `(document_id, idempotency_key, request_hash)` on its row (Attachments below). The request hash of an adjust includes
@@ -204,7 +208,8 @@ the opposite direction, and `reversal_of` set. The tab and the lists never retur
 |---|---|---|---|
 | 413 | `PAYLOAD_TOO_LARGE` | "Berkas terlalu besar. Maksimal 5 MB dan 10.000 baris." (the body limit, the file size, and the row cap) | "Import file over 5 MiB or 10,000 rows" |
 | 400 | `IMPORT_HEADER_INVALID` | "Header harus SKU dan QTY, dipisah koma atau titik koma. Kolom lain tidak boleh ada." and, when a column is named, " Kolom tidak dikenal: NOTE." (AC71) | "Import header with another delimiter or a wrong column" (the sentence with the column name is new) |
-| 400 | `IMPORT_FILE_INVALID` | "Format CSV tidak valid" (the parser refuses the file); "File kosong atau hanya berisi header"; the web picks the long text of `ui.md` by this code | "Import file with the wrong format" |
+| 400 | `IMPORT_FILE_INVALID` | "Format CSV tidak valid" (the parser refuses the file). The web picks the long text of `ui.md` by this code | "Import file with the wrong format" |
+| 400 | `IMPORT_FILE_EMPTY` | "File kosong atau hanya berisi header". The web shows the server message as it is | "Import file empty or with a header and no data row" |
 | 400 | `BAD_REQUEST` | "Format file tidak valid. Hanya .csv yang diterima" and "File CSV wajib dilampirkan" (the text of `GetUploadedFile`, unchanged) | none (a user cannot pick another type in the file picker) |
 | 400 | `STOCK_LOCATION_INVALID` | "Gudang tidak dapat dipakai untuk stok item" (the text of adjust) | none: the select never offers such a Warehouse |
 | 400 | `IMPORT_NO_VALID_ROWS` | "Tidak ada baris yang valid untuk diimpor." | "Preview with no valid row" (States) |
@@ -218,8 +223,16 @@ The row texts (`SKU tidak dikenal.`, `Qty bukan angka. …`, `Item sudah punya s
 them as constants in the import service, and the cause of a QTY error is one code of the shared QTY function
 (`flow.md` → Import → QTY text). The `failed_reason` of a failed job is "Import gagal diproses. Baris yang sudah diposting tetap
 tersimpan. Hubungi admin jika masalah berlanjut."; of a preview that expired during the job it is "Pratinjau tidak
-ditemukan atau sudah kedaluwarsa." Neither text is in `ui.md` → Messages yet (open point for `SA`, README → ARC design check).
-The empty-QTY skip has no text (`message` null).
+ditemukan atau sudah kedaluwarsa." Both texts are in `ui.md` → Messages now. The empty-QTY skip sends `message` null, and the web
+shows its own fixed text (`ui.md` → Messages).
+
+Wording rule (design review r1, SA open point 2). The CSV header is `QTY` and stays `QTY`: it is the contract name of the column
+(`ITEM_STOCK_IMPORT_HEADERS`, `QTY` in the template, the header check, and the messages that name the column). The words that a
+user reads on screen follow `ux-writing.md:16` ("Never \"Qty\" or \"Jml\"") and `docs/DESIGN.md` DS-W02 (labels in title case,
+messages in sentence case) and DS-W03 (say what happened and what to do): the word for the amount is "Jumlah". The import row texts
+of `ui.md` that start with "Qty" (and the column "Qty" of the preview table) are therefore an `SA` text change to "Jumlah". The server
+constants of the import service follow `ui.md` after that change, so the two files stay equal. The S7a texts "as built" (the
+Adjust field "Qty") are outside S7d and stay.
 
 - **Tab.** The service answers 404 for a Warehouse outside the scope and for a trashed or system Warehouse (BR24, BR40),
   like the old tab. `include_zero` lists every live item (as the old tab) and is off by default.
@@ -248,7 +261,8 @@ The empty-QTY skip has no text (`message` null).
 | 400 | `STOCK_LOCATION_INVALID` | the Warehouse is the QC Warehouse, the system "Dalam Perjalanan" Warehouse, or in Trash (BR14, BR15, BR45) | implemented (S7a, adjust), planned (S7b, S7d) |
 | 400 | `STOCK_LOCATIONS_TOO_MANY` | `GET /{T}/locations` finds more than 500 live STANDARD Warehouses (`ITEM_STOCK_LOCATIONS_MAX`, `stock.service.ts`). The lookup is bounded (S22, D10) | implemented (S7a) |
 | 400 | `STOCK_DOCUMENT_STATE_INVALID` | a reversal document is reversed again | planned |
-| 400 | `IMPORT_FILE_INVALID` | the parser refuses the file (a record with a cell count that differs from the header, AC71, AC88), or the file has a header and no data row. Changed for S7d on the live model (2026-12-02): the header case moved to `IMPORT_HEADER_INVALID`, and a non-CSV file answers the default 400 of `GetUploadedFile` | planned |
+| 400 | `IMPORT_FILE_INVALID` | the parser refuses the file (a record with a cell count that differs from the header, AC71, AC88). Changed for S7d on the live model (2026-12-02): the header case moved to `IMPORT_HEADER_INVALID`, the empty case moved to `IMPORT_FILE_EMPTY` (design review r1), and a non-CSV file answers the default 400 of `GetUploadedFile` | planned |
+| 400 | `IMPORT_FILE_EMPTY` | the file has a header and no data row. New for S7d on the live model (2026-12-02), split from `IMPORT_FILE_INVALID` so that the web maps each case by its code | planned |
 | 400 | `IMPORT_HEADER_INVALID` | the header is not `SKU` and `QTY` with one comma or semicolon delimiter: another delimiter, both delimiters, an extra, empty, repeated, or missing column. The message names the first offending column (AC71). New for S7d on the live model (2026-12-02) | planned |
 | 400 | `IMPORT_NO_VALID_ROWS` | the execute of a preview with `counts.valid` 0. New for S7d on the live model (2026-12-02) | planned |
 | 400 | `IMPORT_TEMPLATE_TOO_LARGE` | the template of a type with more than 10,000 live items (A20, AC87). New for S7d on the live model (2026-12-02) | planned |
@@ -271,7 +285,7 @@ The empty-QTY skip has no text (`message` null).
 | 429 | `RATE_LIMITED` | over the rate limit of the route | implemented (S7a) |
 
 The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 there). New codes in this module:
-`IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_IN_PROGRESS`, `IMPORT_NO_VALID_ROWS`, `IMPORT_NOT_FOUND`,
+`IMPORT_FILE_EMPTY`, `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_IN_PROGRESS`, `IMPORT_NO_VALID_ROWS`, `IMPORT_NOT_FOUND`,
 `IMPORT_TEMPLATE_TOO_LARGE`, `ITEM_HAS_STOCK`, `WAREHOUSE_HAS_ITEM_STOCK`,
 `STOCK_PERIOD_INVALID`, `STOCK_QTY_INVALID`, and `STOCK_LOCATION_INVALID`. The plan adds each to
 `apps/api/docs/ERROR_HANDLING.md`. The other codes exist in the old stock or the item module.
@@ -282,4 +296,4 @@ The 400 versus 409 split follows the old stock (`STOCK_INSUFFICIENT` is 400 ther
 |---|---|---|---|
 | 2026-11-30 | New module contract `@erp/shared/warehouse/item-stock` (S7a, S7b, S7d). Six new permission keys. New route `GET /api/app/warehouse/:slug/item-stock`. `item-stock` reserved as a Warehouse slug. The old stock routes, schemas, and keys do not change | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
 | 2026-11-30 | `DELETE /api/app/warehouse/clean` answers `{ deleted, skipped }` (BR48). The field `skipped` is new; the response had no shared schema, and the web service reads `deleted` only, so the change is additive. The plan adds `ResponseCleanWarehouseSchema` and updates the web toast in the same change (H06) | no | [S7a](../../../plans/2026-11-30-item-stock-s7a.md) (implemented) |
-| 2026-12-02 | S7d on the live model: the import contract of the 2026-11-30 design loses `period_month` from the preview response and the stored preview, and the status gains `failed_reason`. The import has no code yet (`packages/shared/src/warehouse/item-stock/` holds `stock` and `tab` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/import/` (`import.schema.ts`, `import-qty.ts`). Four new error codes, three new rate-limit namespaces. No new key. The preview request has no month or date field | no | TBD (`feature-plan`, S7d) |
+| 2026-12-02 | S7d on the live model: the import contract of the 2026-11-30 design loses `period_month` from the preview response and the stored preview, and the status gains `failed_reason`. The import has no code yet (`packages/shared/src/warehouse/item-stock/` holds `stock` and `tab` only, checked 2026-12-02), so no client reads the earlier shape. The contract lock adds `packages/shared/src/warehouse/item-stock/import/` (`import.schema.ts`, `import-qty.ts`). Five new error codes (`IMPORT_FILE_EMPTY` added by design review r1), three new rate-limit namespaces. No new key. The preview request has no month or date field | no | TBD (`feature-plan`, S7d) |
