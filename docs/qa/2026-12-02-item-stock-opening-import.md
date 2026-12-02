@@ -3,7 +3,7 @@
 Date: 2026-12-02 · Branch: `feature/item-stock-opening-import` · Plan: [2026-12-02-item-stock-opening-import](../plans/2026-12-02-item-stock-opening-import.md)
 Modules: [item stock](../modules/warehouse/item-stock/README.md) (S7d rows); [item stock live balance](../modules/warehouse/item-stock-live/README.md) (context only)
 Head commit: `69e08be33` · Team mode: team · QA holder: Mikael
-Result: PASS · Sign-off: PENDING (user)
+Result: PASS · Sign-off: Mikael, 2026-12-02 (end stop)
 Gate: QA final review r2 pending
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
@@ -166,4 +166,4 @@ The web checks ran before the QA-F1 fix in the first baseline. QA ran them again
 - [x] No password, token, cookie, or reset link appears in the evidence. The credential files are referenced by path only.
 
 QA sign-off: Mikael (QA holder), 2026-12-02. QA final review: r1 REVISE (Q1, this text), recorded in `docs/reviews/2026-12-02-item-stock-opening-import-qa-final-r1.md`; r2 runs on the fix commit.
-Sign-off: PENDING (user). The user confirms at the end stop, before `branch-finish`.
+Sign-off: Mikael (QA), 2026-12-02. The user confirmed at the end stop ("Ya, sign-off + PR"), after QA final review r2 APPROVED (`docs/reviews/2026-12-02-item-stock-opening-import-qa-final-r2.md`).
