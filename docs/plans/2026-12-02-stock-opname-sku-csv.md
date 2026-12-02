@@ -83,7 +83,7 @@ The web client uploads the file and uses the current preview DTO. No web change 
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
-| T1 | be | BE | CSV | `count/count-csv.utils.ts`, `count-csv.test.ts` | `export-csv`, `import-pipeline`, `backend-testing` | S18, T03 | Run `bun test apps/api/src/test/warehouse/stock-opname/count-csv.test.ts` RED then GREEN. Test all headers with plain UTF-8, UTF-8 BOM, literal `ï»¿`, and UTF-16LE BOM. Cover new-format semicolon records, leading zeros, and formula and apostrophe round trips. | – |
+| T1 | be | BE | CSV | `count/count-csv.utils.ts`, `count-csv.test.ts` | `export-csv`, `import-pipeline`, `backend-testing` | S18, T03 | Run `bun run --cwd apps/api test src/test/warehouse/stock-opname/count-csv.test.ts` RED then GREEN. Test all headers with plain UTF-8, UTF-8 BOM, literal `ï»¿`, and UTF-16LE BOM. Cover new-format semicolon records, leading zeros, and formula and apostrophe round trips. | – |
 | T2 | be | BE | Service | `count/count.service.ts`, `count.service.test.ts`, `stock-opname.routes.test.ts` | `backend-endpoint`, `backend-testing`, `backend-security-review` | S05, S12, D09 | Verify FG and RM download and re-import (AC1–AC2), barcode omissions (AC3), legacy compatibility (AC4), and scope (AC5). Cover header-only export, trimmed collisions, blank counts, decimal comma, and last valid duplicate. Run `bun run --cwd apps/api test src/test/warehouse/stock-opname` with isolated Postgres and Redis and run the API typecheck. Record security evidence. | T1 |
 | T3 | qa | QA | Review and records | Stock Opname API docs and review evidence | `backend-code-review`, `backend-verify`, `module-documentation` | H06, S18 | Run CODE review and the backend final gate. Run the Bun check, API gate, API tests, strict parity, and committed-diff security scan. Mark the API delta implemented after verification. | T2 |
 
@@ -92,6 +92,7 @@ The web client uploads the file and uses the current preview DTO. No web change 
 - Transport: inline
 - Orchestrator: none
 - Main executor: codex:gpt-6-luna
+- Parallel executors: none
 - Doc reviewer: claude:sonnet, effort low
 - Code reviewer: agy:gemini-4-neon-high, effort high
 - Review cap: 2
@@ -99,8 +100,9 @@ The web client uploads the file and uses the current preview DTO. No web change 
 - Positions: SA=solo; ARC=solo; BE=solo; FE=n/a; QA=solo
 - GitHub tracking: no
 - Finish: stop before push
-- Execution mode: PENDING
-- Start bundle approved: PENDING
+- Execution mode: 1 (Full execution)
+- Start bundle approved: user, 2026-12-02
+- QA report: `docs/qa/2026-12-02-stock-opname-sku-csv.md`
 - Base commit: PENDING
 - Environment per track: PENDING
 
@@ -110,4 +112,5 @@ The web client uploads the file and uses the current preview DTO. No web change 
 |---|---|---|---|---|---|---|
 | Discovery | Ready | Codex | – | User approval | – | 2026-12-02 |
 | Review | DESIGN+PLAN | AGY Neon High | dd8bbdeed | AGY 1.5.22 read-only review | 3 | Timed out without a verdict. Both isolation probes passed. |
-| Review | DESIGN+PLAN | Claude Sonnet Low | 31b56613e | Read-only review | 0 | Changes requested. See the [round one record](../reviews/2026-12-02-stock-opname-sku-design-plan-r1.md). |
+| Review | DESIGN+PLAN | Claude Sonnet Low | 31b56613e | Read-only review | 0 | Changes requested. Five medium and four low findings. See the [round one record](../reviews/2026-12-02-stock-opname-sku-design-plan-r1.md). |
+| Review | DESIGN+PLAN r2 | Claude Sonnet Low | 310373e5f | Read-only delta review | 0 | Approved. Five medium findings closed. Four low findings addressed in the docs. |

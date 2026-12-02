@@ -107,6 +107,7 @@ See the [SKU CSV plan](../../../plans/2026-12-02-stock-opname-sku-csv.md).
 | Invalid SKU | Reject missing, unknown, or ambiguous SKUs for rows with a count. Return the other valid rows. |
 | SKU text | Trim both sides of the lookup. Preserve leading zeros and case. Tell users with unmatched SKUs to keep SKUs as text in Excel. |
 | Cell safety | Escape leading formula characters and apostrophes for the new format. Remove one matching escape on import. |
+| Duplicate SKU | Keep the last valid row for the item. Report earlier valid rows as duplicates. |
 | Save | Use the existing count request with the item ID and type returned by preview. |
 
 ### Current template and legacy upload
@@ -148,5 +149,5 @@ See the [SKU CSV plan](../../../plans/2026-12-02-stock-opname-sku-csv.md).
 | 2026-11-22 | New stock-opname endpoints, schemas, and the four `warehouse:opname:*` keys | no (new) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
 | 2026-11-22 | `GET /api/app/warehouse/:slug` adds `opname_tolerance_pct` | no (additive) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
 | 2026-11-22 | List rows add `accuracy_pct`; count rows and preview valid rows carry `entity_type`; the count CSV adds `item_id` | no (new contract) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
-| 2026-12-02 (planned) | Download uses `sku,counted_qty`. Upload accepts the two legacy layouts and the SKU layout. | yes for download consumers | [plan](../../../plans/2026-12-02-stock-opname-sku-csv.md) |
 | 2026-11-22 | FG and RM stock import endpoints, schemas, and the queues `FG_STOCK_IMPORT`, `RM_STOCK_IMPORT` removed | yes: the web import pages (`apps/web/src/features/inventory/{fg,rm}/stock/import/`) and the Postman items go in the same change; no other caller found (grep 2026-11-22) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
+| 2026-12-02 (planned) | Download uses `sku,counted_qty`. Upload accepts the two legacy layouts and the SKU layout. | yes for download consumers | [plan](../../../plans/2026-12-02-stock-opname-sku-csv.md) |
