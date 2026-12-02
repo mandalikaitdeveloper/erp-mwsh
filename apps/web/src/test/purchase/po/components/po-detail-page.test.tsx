@@ -77,6 +77,22 @@ test("checking data keeps the uncertain amend sheet open during a detail refresh
     await waitFor(() => expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined());
 });
 
+test("a changed detail version does not change the uncertain amend snapshot", async () => {
+    amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+        .mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    await openAndAmend();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockResolvedValueOnce({ ...po, version: po.version + 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(new RegExp(`Versi ${po.version} ·`))).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+    expect(amend.mock.calls[0]?.[1]).toEqual(amend.mock.calls[1]?.[1]);
+    expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
+});
+
 test("a confirmed first-send rejection is named correctly after access fails", async () => {
     let rejectAmend: ((error: Error) => void) | undefined;
     amend.mockImplementationOnce(() => new Promise((_, reject) => { rejectAmend = reject; }));
