@@ -20,7 +20,7 @@ Keep both boundary assertions. No application behavior changes.
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | BE | tests | `import.fixture.ts`, `import.template.test.ts`, `import.routes.test.ts` | `backend-testing`, `bug-fix` | Prove 10,000 and 10,001 with a pre-existing live FG fixture. Run the relevant template and route suites, then check PR #686 CI. | – |
+| T1 | be | BE | tests | `import.fixture.ts`, `import.template.test.ts`, `import.routes.test.ts`, `docs/lessons/L406`, `docs/lessons/README.md`, `.agents/skills/backend-testing/SKILL.md` | `backend-testing`, `bug-fix` | Preserve the extra-row helper contract, prove 10,000 and 10,001 with pre-existing live FG, and run the full import test directory. | – |
 
 ## Execution Context
 
@@ -46,6 +46,17 @@ Keep both boundary assertions. No application behavior changes.
 - Fixture cleanup: read-only count in `flamboyan_backmerge_686_test` found zero rows under `ist-%`, `outside-ist-%`, `irt-%`, and `outside-irt-%`.
 - `git diff --check` — exit 0. No application source changed. CI was not rerun as requested; coordinator owns review and push.
 
+## Follow-up after CI run 46900521757
+
+- CI passed both AC87 boundary tests but failed eight worker tests because callers relied on `seedBulkFgItems` creating one template row plus `count` extra rows.
+- RED: `bun run --cwd apps/api test src/test/warehouse/item-stock/import` — exit 1, 233 pass, 8 fail, 241 tests. Failures: chunk 2, retry 4, final-status 2; both AC87 cases passed.
+- Fix: restore `seedBulkFgItems` extra-row behavior. Add `seedBulkFgItemsToLiveTotal` as a wrapper and use it only in the four AC87 boundary tests.
+- GREEN: the same full-directory command — exit 0, 241 pass, 0 fail, 752 expectations, 16 files. Template 5 pass; routes 69 pass; chunk 6 pass; retry 4 pass; final-status 4 pass.
+- API typecheck: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` — exit 0.
+- Lesson L406 records caller inspection before shared helper contract changes. Its guard is in `backend-testing`.
+- `lessons.ts check` passed with 18 active lessons; fold due is recorded for a separate docs branch.
+- No application source changed. CI was not rerun; CODE review and CI are pending with the coordinator.
+
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
@@ -55,3 +66,7 @@ Keep both boundary assertions. No application behavior changes.
 | Preflight | T1 | Codex | b720f1542 | Scoped template and route suites | 0 | `flamboyan_backmerge_686_test`, Redis 6391/DB1; 74 pass, 0 fail. |
 | Execute | T1 | Codex | b720f1542 → aacea2061 | Scoped template and route suites | 0 | 74 pass, 0 fail, 161 expectations; includes unrelated FG outside fixture cleanup prefixes. |
 | Review | CODE r1 | Claude Sonnet Low | aacea2061 | Read-only diff review | 0 | [Approved](../reviews/2026-12-02-staging-item-stock-template-ci-code-r1.md). |
+| RED follow-up | T1 | Codex | 1e78b53aa | Full Item Stock import directory | 1 | 233 pass, 8 fail, 241 tests; failures were chunk 2, retry 4, final-status 2. AC87 passed. |
+| Execute follow-up | T1 | Codex | 1e78b53aa → 232abc9ea | Full Item Stock import directory | 0 | 241 pass, 0 fail, 752 expectations; template 5, routes 69, chunk 6, retry 4, final-status 4 passed. |
+| Verify follow-up | T1 | Codex | 232abc9ea | API typecheck | 0 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`. |
+| Lesson | T1 | Codex | 232abc9ea | L406 and backend-testing guard | 0 | Checked every `seedBulkFgItems` caller and preserved its extra-row behavior. |
