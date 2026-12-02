@@ -11,7 +11,7 @@ export type CommandOutcomeStatus = 'idle' | 'saving' | 'success' | 'failure' | '
 type KeyGetter = readonly QueryKey[] | (() => readonly QueryKey[])
 
 interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
-  execute: (payload: TPayload, key: string, isCurrent: () => boolean) => Promise<TResponse>
+  execute: (payload: TPayload, key: string, isCurrent: () => boolean, target: TTarget) => Promise<TResponse>
   readIdentity: () => TIdentity
   /** The attempt slot of the page. Every change of the attempt is a compare-and-set on its key. */
   slot: CommandAttemptSlot<TPayload, TIdentity, TTarget>
@@ -100,14 +100,14 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
 
       if (replay) {
         onSend()
-        return options.execute(replay.payload, key, () => Object.is(readIdentityRef.current(), replay.identity))
+        return options.execute(replay.payload, key, () => Object.is(readIdentityRef.current(), replay.identity), replay.target)
       }
 
       return commandKey.send(payload, (sendKey) => {
         // The key layer must give back the claimed key: no new key is ever computed here.
         if (sendKey !== key) throw identityError()
         onSend()
-        return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity))
+        return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity), held.target)
       })
     },
     retry: 0,

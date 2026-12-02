@@ -419,6 +419,18 @@ describe("stock adjust panel: the form states of the lookups and the fields (FF0
 });
 
 describe("stock adjust panel: double submit and the idempotency key (AC10, AC27, FS10, FS12)", () => {
+    it("shows the server rate limit message after a resend", async () => {
+        loseFirstAnswer();
+        const message = "Terlalu banyak permintaan dari server.";
+        hooks.adjust.mockRejectedValueOnce(new ApiClientError(429, message, { code: "RATE_LIMITED" }));
+        renderPanel(FG, "fg");
+        choose("location_slug", SBY.name);
+        fill("2");
+        save();
+        expect(await screen.findByText(UNCERTAIN_TITLE)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText(message)).toBeTruthy();
+    });
     it("AC10: a double click sends one request", async () => {
         hooks.adjust.mockReturnValue(new Promise(() => undefined));
         renderPanel(FG, "fg");
