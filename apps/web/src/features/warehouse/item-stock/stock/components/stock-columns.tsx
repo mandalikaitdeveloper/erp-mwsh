@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
 import type {
@@ -60,6 +61,7 @@ interface DaftarColumnsProps {
     onSort: (key: string) => void;
     /** The action of one row. Undefined hides the action column. */
     onAdjust?: (row: ResponseItemStockItemDTO) => void;
+    onReject?: (row: ResponseItemStockItemDTO) => void;
 }
 
 /** Daftar: SKU, Nama, one column per Warehouse with stock on the page, GOOD, REJECT, Total, and the action (ui.md). */
@@ -114,16 +116,25 @@ export function getStockDaftarColumns(props: DaftarColumnsProps): ColumnDef<Resp
             cell: ({ row }) => <span data-testid="total-qty" className="font-semibold tabular-nums">{fmt(row.original.total_qty)}</span>,
         },
     );
-    if (props.onAdjust) {
-        const onAdjust = props.onAdjust;
-        // The FG row keeps the wording of AC60; the RM row uses the short wording of ui.md.
-        const label = type === "fg" ? "Adjust Stok" : "Adjust";
+    const onReject = type === "fg" ? props.onReject : undefined;
+    const onAdjust = props.onAdjust;
+    if (onAdjust || onReject) {
         columns.push({
             id: "actions",
             meta: { label: "Aksi" },
             header: () => <span className="sr-only">Aksi</span>,
-            cell: ({ row }) => (
-                <Button type="button" variant="outline" size="sm" onClick={() => onAdjust(row.original)}>{label}</Button>
+            cell: ({ row }) => onAdjust && onReject ? (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Pilih aksi</Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => onAdjust(row.original)}>Adjust Stok</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => onReject(row.original)}>Reject Stok</DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            ) : onAdjust ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => onAdjust(row.original)}>{type === "fg" ? "Adjust Stok" : "Adjust"}</Button>
+            ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => onReject?.(row.original)}>Reject Stok</Button>
             ),
         });
     }

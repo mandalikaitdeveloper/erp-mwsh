@@ -14,6 +14,9 @@ import { itemStockQueries } from "@/features/warehouse/item-stock/stock/stock.qu
 import type { ItemStockType } from "@/features/warehouse/item-stock/stock/stock.service";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiOutcomeUnknownError } from "@/lib/api";
+import { getDefaultStore } from "jotai";
+import { errorAtom } from "@/shared/store";
+import { ResponseItemStockRejectSchema } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
 
 // The screen reads the API through the feature hooks. The fakes below answer like the API would for the filters
 // and the paging the screen sends, so each test checks what the screen sends and shows.
@@ -34,6 +37,13 @@ const hooks = vi.hoisted(() => ({
     useItemStockLocations: vi.fn(),
 }));
 
+const rejectService = vi.hoisted(() => ({ create: vi.fn(), upload: vi.fn(), navigate: vi.fn() }));
+vi.mock("@/features/warehouse/item-stock/reject/reject.service", async (original) => ({
+    ...(await original<object>()),
+    create: rejectService.create,
+    upload: rejectService.upload,
+}));
+
 // The Adjust write runs on the real outcome layer. Only its service call is replaced, so the list keeps the real slot.
 const service = vi.hoisted(() => ({ adjust: vi.fn() }));
 vi.mock("@/features/warehouse/item-stock/stock/stock.service", async (importOriginal) => ({
@@ -45,6 +55,7 @@ vi.mock("@/features/warehouse/item-stock/stock/stock.service", async (importOrig
 // The SKU link is the router Link. The screen renders without a router here, so `Link` is a plain anchor with the same href.
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<object>()),
+    useNavigate: () => rejectService.navigate,
     useBlocker: () => ({ status: "idle", proceed: () => undefined, reset: () => undefined }),
     Link: (await import("../card/link-mock")).MockLink,
 }));
@@ -196,6 +207,9 @@ beforeEach(() => {
     api.refreshFails = false;
     api.listReads = 0;
     hooks.useItemStockLocations.mockImplementation(() => ({ data: { locations: api.locations }, isError: false }));
+    rejectService.create.mockReset();
+    rejectService.upload.mockReset();
+    rejectService.navigate.mockReset();
     service.adjust.mockReset();
     service.adjust.mockResolvedValue({ replayed: false });
     hooks.useItemStockList.mockImplementation((type: ItemStockType, query: QueryItemStockDTO) => {
@@ -211,6 +225,52 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.useRealTimers();
+});
+
+describe("Riwayat Reject entry", () => {
+    it("requires both FG read and reject permissions", () => {
+        api.granted = new Set([PERMISSIONS.warehouse.itemStockFgRead]);
+        const view = render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.queryByRole("link", { name: "Riwayat Reject" })).toBeNull();
+        api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
+        view.rerender(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.getByRole("link", { name: "Riwayat Reject" })).toBeTruthy();
+        api.granted.delete(PERMISSIONS.warehouse.itemStockFgRead);
+        view.rerender(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        expect(screen.queryByRole("link", { name: "Riwayat Reject" })).toBeNull();
+    });
+});
+
+describe("Reject save with attachment", () => {
+    it("opens the saved document and reports a failed upload", async () => {
+        vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
+        api.granted.add(PERMISSIONS.warehouse.itemStockFgReject);
+        api.items = [stockRow(GOR_30, [{ slug: SBY.slug, good: 10 }])];
+        rejectService.create.mockResolvedValue(ResponseItemStockRejectSchema.parse({
+            document: {
+                slug: "reject-1", document_number: "IRJ-202612-00001", status: "POSTED", operation: "RECLASSIFY",
+                version: 1, item: { id: "item-1", sku: "SKU", name: "Item" }, location: SBY,
+                occurred_on: "2026-12-02", posted_at: "2026-12-02T05:00:00Z", qty: 2, reason: "Rusak",
+                notes: null, created_by: "Operator", balances: { good: { before: 10, after: 8 }, reject: { before: 0, after: 2 } },
+                reversal_of: null, reversed_by: null, attachments: [],
+            }, replayed: false,
+        }));
+        rejectService.upload.mockRejectedValue(new Error("Upload failed"));
+        render(<Harness type="fg" initial={{}} onSearch={vi.fn()} />);
+        fireEvent.keyDown(screen.getByRole("button", { name: "Pilih aksi" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Reject Stok" }));
+        fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+        fireEvent.click(await screen.findByRole("option", { name: SBY.name }));
+        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
+        const file = new File(["pdf"], "bukti.pdf", { type: "application/pdf" });
+        fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [file] } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(rejectService.navigate).toHaveBeenCalledWith({ to: "/warehouse/item-stock/fg/reject/$slug", params: { slug: "reject-1" } }));
+        expect(rejectService.upload).toHaveBeenCalledOnce();
+        expect(getDefaultStore().get(errorAtom).message).toBe("Dokumen reject tersimpan, tetapi lampiran gagal diunggah.");
+    });
 });
 
 describe("Daftar: one column per Warehouse and the total (AC1, AC8)", () => {

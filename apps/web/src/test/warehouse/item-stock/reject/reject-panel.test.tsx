@@ -1,0 +1,94 @@
+/** @vitest-environment jsdom */
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError } from "@/lib/api";
+import { ResponseItemStockRejectSchema } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
+import { RejectPanel } from "@/features/warehouse/item-stock/reject/components/reject-panel";
+
+vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), useBlocker: () => ({ status: "idle" }) }));
+vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({ useItemStockLocations: () => ({ data: { locations: [{ slug: "wh-1", name: "Gudang Satu" }] }, isLoading: false, isError: false }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+
+const row = { item_id: "item-1", sku: "SKU-1", name: "Item", balances: [], good_qty: 1, reject_qty: 0, hold_qty: 0, total_qty: 1 };
+const outcome = { status: "idle" as const, isSaving: false, resending: false, attempt: null, canResend: false, submit: vi.fn(), resend: vi.fn(), acknowledge: vi.fn(), firstSendFailure: null, postReplayRejection: null, error: null };
+
+beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    Element.prototype.scrollIntoView = () => undefined;
+});
+afterEach(() => vi.useRealTimers());
+
+describe("RejectPanel", () => {
+    it("shows the item and the required form fields", () => {
+        render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.getByText("Reject Stok FG")).toBeTruthy();
+        expect(screen.getByText("SKU-1 — Item")).toBeTruthy();
+        expect(screen.getByText("Tanggal pada dokumen. Stok berubah saat Simpan.")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getByLabelText(/Jumlah Reject/));
+    });
+    it.each([
+        ["STOCK_DATE_INVALID", "Tanggal tidak valid"],
+        ["STOCK_INSUFFICIENT", "Saldo tidak cukup"],
+        ["STOCK_LOCATION_INVALID", "Lokasi tidak valid"],
+    ])("shows the server rejection %s", async (code, message) => {
+        const error = new ApiClientError(400, message, { code });
+        const attempt = {
+            key: "key", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" },
+            identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false,
+            result: { kind: "failed" as const, error },
+        };
+        const rejected = { ...outcome, firstSendFailure: { key: "key", error, attempt } };
+        render(<RejectPanel row={row} outcome={rejected} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText(message)).toBeTruthy();
+    });
+    it("submits a valid command and opens the saved document", async () => {
+        const saved = vi.fn();
+        const response = ResponseItemStockRejectSchema.parse({ document: {
+            slug: "doc-1", document_number: "IRJ-202612-00001", status: "POSTED", operation: "RECLASSIFY", version: 1,
+            item: { id: "item-1", sku: "SKU-1", name: "Item" }, location: { slug: "wh-1", name: "Gudang Satu" },
+            occurred_on: "2026-12-02", posted_at: "2026-12-02T05:00:00Z", qty: 2, reason: "Rusak", notes: null,
+            created_by: "Operator", balances: { good: { before: 3, after: 1 }, reject: { before: 0, after: 2 } },
+            reversal_of: null, reversed_by: null, attachments: [],
+        } });
+        const submit = vi.fn().mockResolvedValue({ sent: true, response });
+        render(<RejectPanel row={row} outcome={{ ...outcome, submit }} onClose={vi.fn()} onSaved={saved} />);
+        fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+        fireEvent.click(await screen.findByText("Gudang Satu"));
+        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(saved).toHaveBeenCalledWith(response, null));
+        expect(submit).toHaveBeenCalledWith({ item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak", notes: "" });
+    });
+    it("asks before discarding changes", () => {
+        render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(screen.getByText("Buang perubahan?")).toBeTruthy();
+    });
+    it("blocks another row while an earlier reject is uncertain", () => {
+        const attempt = {
+            key: "key", payload: { item_id: "other", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" },
+            identity: null, target: null, postReplayCodes: [], phase: "uncertain" as const, replay: true,
+            result: { kind: "uncertain" as const, error: new Error("lost") },
+        };
+        render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", attempt }} targetSku="FG-LAIN" onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.getByText("Reject FG-LAIN belum dipastikan. Buka Reject item itu untuk memastikan lebih dulu.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    });
+    it("shows the uncertain outcome and resend action", () => {
+        render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(screen.getByLabelText(/Jumlah Reject/).hasAttribute("disabled")).toBe(true);
+        const open = vi.spyOn(window, "open").mockImplementation(() => null);
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(open).toHaveBeenCalledWith("/warehouse/item-stock/fg/reject", "_blank", "noopener,noreferrer");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+        expect(within(dialog).getByText("Periksa Riwayat Reject sebelum mencatat reject lagi agar tidak ganda.")).toBeTruthy();
+        open.mockRestore();
+    });
+});
