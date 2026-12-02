@@ -8,12 +8,16 @@ import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { nextStockDocumentNumber } from "../../../../../lib/stock-document-number.js";
 import { beginItemStockRead } from "../stock/stock-read.shared.js";
-import type { RequestItemStockRejectDTO, ResponseItemStockRejectDocumentDTO } from "./reject.schema.js";
+import type { RequestItemStockRejectDTO, RequestItemStockRejectReverseDTO, ResponseItemStockRejectDocumentDTO } from "./reject.schema.js";
 import {
+    assertReversible,
     findRejectReplay,
     readRejectDocument,
     rejectCreateRequestHash,
     rejectCreateScope,
+    rejectReverseRequestHash,
+    rejectReverseScope,
+    staleVersionError,
     type RejectActor,
 } from "./reject-write.shared.js";
 
@@ -21,12 +25,14 @@ import {
 // of the module follow in later tasks. The posting time is the database clock of the movement insert (BR4); the body has no time.
 
 export type RejectCreateResult = { document: ResponseItemStockRejectDocumentDTO; replayed: boolean };
+export type RejectReverseResult = RejectCreateResult;
 
 type TransactionOutcome = { replay: ResponseItemStockRejectDocumentDTO } | { documentId: string };
 
 // Waits for a lock held by another posting (flow.md → Lock order), as the adjust does (stock.service.ts WRITE_TX).
 const WRITE_TX = { maxWait: 10_000, timeout: 30_000 };
 
+const documentNotFound = () => new NotFoundError("Dokumen reject FG tidak ditemukan", "STOCK_DOCUMENT_NOT_FOUND");
 const itemNotFound = () => new NotFoundError("Item tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
 const locationNotFound = () => new NotFoundError("Gudang tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
 const locationInvalid = () => new BadRequestError("Gudang tidak dapat dipakai untuk stok item", "STOCK_LOCATION_INVALID");
@@ -143,6 +149,110 @@ async function readCommittedDocument(documentId: string): Promise<ResponseItemSt
         await beginItemStockRead(tx, "page");
         return readRejectDocument(tx, documentId);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+
+// FG reject reverse (api.md → Behavior rules; flow.md → Reject and reverse (S7b), reverse checks 1–6; README AC58, AC96).
+// The reversal posts at its own posting time; its document date is the Jakarta date of the posting (BR15).
+export async function reverse(slug: string, body: RequestItemStockRejectReverseDTO, actor: RejectActor): Promise<RejectReverseResult> {
+    const now = new Date();
+    const key = body.idempotency_key.toLowerCase();
+    const scope = rejectReverseScope(actor.id);
+    const requestHash = rejectReverseRequestHash(slug, body);
+    // The replay runs before the version check: a retry after a success answers the first reversal (L363).
+    const replay = await findRejectReplay(prisma, scope, key, requestHash);
+    if (replay) return { document: replay, replayed: true };
+
+    // Read-only pre-check, no lock: advice only, so a refused request uses no number (flow.md → Document number).
+    const target = await prisma.itemStockConditionDocument.findFirst({
+        where: { slug, item_type: "FG" },
+        include: {
+            reversed_by: { select: { id: true } },
+            warehouse: { select: { deleted_at: true } },
+            item: { select: { deleted_at: true } },
+        },
+    });
+    if (!target) throw documentNotFound();
+    assertReversible(target, body.expected_version);
+    if (target.warehouse.deleted_at) throw locationInvalid();
+    if (target.item.deleted_at) throw itemNotFound();
+    await assertItemStockCovers(prisma, [{
+        item_id: target.item_id,
+        item_type: "FG",
+        warehouse_id: target.warehouse_id,
+        stock_condition: "REJECT",
+        delta: target.qty.negated(),
+    }]);
+    // Allocated outside the posting transaction (SOP 36): the Jakarta month key, as in the reject create.
+    const documentNumber = await nextStockDocumentNumber("IRR", prisma, jakartaMonthKey(now));
+    const postingDay = jakartaToday(now);
+
+    try {
+        const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
+            // Lock order (flow.md → Lock order, N3): the document row FOR UPDATE, then the Warehouse, then the item.
+            const [locked] = await tx.$queryRaw<Array<{ id: string; warehouse_id: string; item_id: string }>>`
+                SELECT id, warehouse_id, item_id FROM item_stock_condition_documents
+                WHERE slug = ${slug} AND item_type = 'FG' FOR UPDATE
+            `;
+            if (!locked) throw documentNotFound();
+            await lockItemStockWarehouse(tx, locked.warehouse_id);
+            await lockItemStockItems(tx, [locked.item_id]);
+            // An identical reverse that committed while the locks waited answers first (S11).
+            const concurrent = await findRejectReplay(tx, scope, key, requestHash);
+            if (concurrent) return { replay: concurrent };
+
+            // The state checks on the committed row (D12). The ledger repeats the Trash checks after the locks (AC96).
+            const original = await tx.itemStockConditionDocument.findUniqueOrThrow({
+                where: { id: locked.id },
+                include: { reversed_by: { select: { id: true } } },
+            });
+            assertReversible(original, body.expected_version);
+
+            const reversal = await tx.itemStockConditionDocument.create({
+                data: {
+                    slug: `icd-${randomUUID()}`,
+                    document_number: documentNumber,
+                    operation: "REVERSAL",
+                    item_id: original.item_id,
+                    item_type: "FG",
+                    warehouse_id: original.warehouse_id,
+                    from_condition: "REJECT",
+                    to_condition: "GOOD",
+                    qty: original.qty,
+                    occurred_on: new Date(`${postingDay}T00:00:00.000Z`),
+                    reason: body.reason,
+                    notes: null,
+                    idempotency_scope: scope,
+                    idempotency_key: key,
+                    request_hash: requestHash,
+                    reversal_of_id: original.id,
+                    created_by: actor.email,
+                },
+                select: { id: true },
+            });
+            // The reversal id is the posting group and the condition document of both movements (N2, SOP 34).
+            await postItemStockEntries(tx, [
+                { item_id: original.item_id, item_type: "FG", warehouse_id: original.warehouse_id, stock_condition: "REJECT", delta: original.qty.negated() },
+                { item_id: original.item_id, item_type: "FG", warehouse_id: original.warehouse_id, stock_condition: "GOOD", delta: original.qty },
+            ], {
+                posting_group_id: reversal.id,
+                actor: actor.email,
+                reason: `Pembalik reject FG ${documentNumber}`,
+                condition_document_id: reversal.id,
+            });
+            // The original moves to REVERSED only while its version and status still match (D12, N3).
+            const updated = await tx.itemStockConditionDocument.updateMany({
+                where: { id: original.id, version: body.expected_version, status: "POSTED" },
+                data: { status: "REVERSED", version: { increment: 1 } },
+            });
+            if (updated.count !== 1) throw staleVersionError();
+            return { documentId: reversal.id };
+        }, WRITE_TX);
+
+        if ("replay" in outcome) return { document: outcome.replay, replayed: true };
+        return { document: await readCommittedDocument(outcome.documentId), replayed: false };
+    } catch (err) {
+        return resolveConcurrent(err, scope, key, requestHash);
+    }
 }
 
 // A concurrent identical request commits first and wins the unique (scope, key): return its document (api.md → Behavior rules).

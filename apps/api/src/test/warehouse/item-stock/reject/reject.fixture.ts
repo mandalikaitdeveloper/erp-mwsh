@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { setSystemTime } from "bun:test";
 import type { StockCondition } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { create } from "../../../../modules/application/warehouse/item-stock/reject/reject.service.js";
 import { ensureSystemWarehouse } from "../../../fixtures/system-warehouse.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { cleanupItemStock, newItem, newWarehouse, postStock } from "../stock.fixture.js";
+
+// The clock of the reverse tests (AC58): the reject posts on 2026-11-30, the reversal on 2026-12-02 (Jakarta).
+export const NOVEMBER_NOW = new Date("2026-11-30T03:00:00Z");
+export const REVERSAL_NOW = new Date("2026-12-02T03:00:00Z");
 
 // Fixtures of the FG reject create (docs/modules/warehouse/item-stock/api.md → Request rules, Behavior rules; README AC17,
 // AC98). Real Postgres. Each test starts from a clean prefix: `cleanupRejects` removes the documents, the movements, and the
@@ -98,4 +104,24 @@ export async function sequenceNext(documentType: "IRJ" | "IRR", periodKey: strin
 export async function dbClock(): Promise<Date> {
     const [row] = await prisma.$queryRaw<Array<{ at: Date }>>`SELECT (clock_timestamp() AT TIME ZONE 'UTC') AS at`;
     return row!.at;
+}
+
+export type ReverseBody = { expected_version: number; reason: string; idempotency_key: string };
+
+// A valid reverse body (api.md → Request rules). Each test overrides only the field it tests.
+export function reverseBody(over: Partial<ReverseBody> = {}): ReverseBody {
+    return { expected_version: 1, reason: "Salah input", idempotency_key: randomUUID(), ...over };
+}
+
+// Posts the reject that the reverse tests reverse: `qty` of GOOD to REJECT on 2026-11-30, then the clock moves to 2026-12-02.
+// Returns the document slug and id. The caller sets the clock back when it needs another day.
+export async function postNovemberReject(fixture: RejectFixture, qty = 4): Promise<{ slug: string; id: string }> {
+    setSystemTime(NOVEMBER_NOW);
+    const result = await create(rejectBody(fixture, { occurred_on: "2026-11-30", qty }), REJECT_ACTOR);
+    setSystemTime(REVERSAL_NOW);
+    const row = await prisma.itemStockConditionDocument.findUniqueOrThrow({
+        where: { slug: result.document.slug },
+        select: { id: true },
+    });
+    return { slug: result.document.slug, id: row.id };
 }
