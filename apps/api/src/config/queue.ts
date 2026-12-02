@@ -39,4 +39,5 @@ export const QUEUES = {
   REFRESH_TOKEN_CLEANUP:         `${prefix}refresh-token-cleanup`,
   SHEET_FAILURE_CLEANUP:         `${prefix}sheet-failure-cleanup`,
   WAREHOUSE_TRANSFER_CARRY:      `${prefix}warehouse-transfer-carry`,
+  ITEM_STOCK_IMPORT:             `${prefix}item-stock-import`,
 } as const;
