@@ -371,5 +371,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L360 | 2026-12-01 | process | Before a default for a value form, ask the user what each unexplained stored form means. | discovery, legacy, prefix, default, guessing, question, format, feature-discovery | active |
 | L361 | 2026-12-02 | backend | Before a response field becomes required, list every stored snapshot and list row that its schema parses. | response, schema, required, snapshot, replay, idempotency, H06, parse | active |
 | L362 | 2026-12-02 | process | Scope a ban check in a fix spec to the finding's lines; exclude imports that already exist on the base. | fix-dispatch, worker-spec, rg, ban, import, scope-creep, base, orchestrator | active |
-| L363 | 2026-12-02 | backend | Read a zDate request value as its UTC day before you compare it with a @db.Date column. | zDate, db.Date, UTC, timestamp, sameDay, date-compare, amend, po_date | active |
+| L363 | 2026-12-02 | backend | Read a zDate request value as its UTC day; check that day with zDate before any write. | zDate, db.Date, UTC, timestamp, sameDay, date-compare, amend, po_date | active |
 | L364 | 2026-12-02 | backend | Spawn every env.ts child test with --no-env-file; give it safe values for unrelated required variables. | env, no-env-file, Bun.spawn, child, env.test, default, envalid | active |
