@@ -1,3 +1,4 @@
+import { CsvRulesAlert } from "@/components/import/csv-rules-alert";
 import { useState, useEffect, useRef } from "react";
 import { Upload, FileText, CheckCircle2, AlertCircle, Loader2, ArrowRight, ChevronLeft, Check, Info } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -141,6 +142,7 @@ export function FragranceImportWizard() {
                             <p className="text-sm text-muted-foreground max-w-md mt-2">Seret dan lepas file CSV, atau klik tombol di bawah.</p>
                         </div>
                         <div className="flex flex-col items-center gap-4">
+                            <CsvRulesAlert />
                             <input type="file" id="fragrance-file-upload" className="hidden" accept=".csv" onChange={onUpload} disabled={preview.isPending} />
                             <Button size="lg" className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" asChild disabled={preview.isPending}>
                                 <label htmlFor="fragrance-file-upload" className="cursor-pointer flex items-center">
