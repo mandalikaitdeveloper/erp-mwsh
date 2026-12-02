@@ -248,6 +248,8 @@ Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item s
 
 Note from S3a (user, 2026-11-30): a bought FG item ("Rencanakan Pembelian" on) needs no recipe line for itself. Its demand goes directly to RM Recommendation. This replaces the 1:1 pair line. D8 (section 8, not edited here) decides the usage source. An FG item with the setting on can also be a component in the recipe of another FG item, in the RM role.
 
+Note from item stock (2026-12-02): item stock exists as a live balance with a ledger (S7a and live balance, S7 above). The RM Recommendation of this slice reads the live balance through `readItemStockBalances` (`apps/api/src/lib/item-stock-ledger.ts`), not a month row. No month key exists (ADR 0023).
+
 The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
 
 - [ ] `forecast/rm` and its 11 tables (section 4.1) move from `rm_id` to `item_id`.
@@ -262,6 +264,8 @@ The largest single module: 19 API files, 3 shared files, 30 API test files, 11 w
 - [ ] `@erp/shared` `forecast/rm`; web `forecast/rm`.
 
 ### S4 — PO and QC accept FG items (migrate)
+
+Note from item stock (2026-12-02): when this slice moves a receipt to items, the receipt writes to the item stock ledger (`postItemStockEntries`), not to `fg_stocks` or `rm_stocks`. It posts at the posting time and never back-dates a movement (ADR 0023 decision 3). The line about `stock_movements` below describes the old ledger; rewrite it at the discovery of this slice.
 
 - [ ] One migration for the composite FK chain: `PurchaseOrderItem.rm_id`, `QCIncomingItem.rm_id`, `QCLot.rm_id` → `item_id`.
 - [ ] `purchase/po` (po, candidates, amend, suppliers), `purchase/po/approval`
@@ -297,18 +301,28 @@ Needs S2, S3b, S4 on `main`.
 
 ### S7 — Stock, stock ledger, and warehouse (migrate)
 
-- [ ] Decide D3: one `item_stocks` table, or `item_id` on `fg_stocks` / `rm_stocks`.
-- [ ] Decide D11: rewrite `entity_id` in `stock_movements`, `stock_condition_documents`, `stock_opname_items`
-  (no FK, so a missed row stays wrong without an error), or keep the old ids (D2).
-- [ ] `lib/stock-ledger.ts` (one change after S0.2); `inventory/fg/stock` (also `stock/reject`), `inventory/rm/stock`,
-  `inventory/stock-condition`. Issuance is S1b.
-- [ ] `warehouse/stock`, `warehouse/transfer` (`StockTransferItem` → `item_id`, `internal/transfer.shared.ts`),
-  transfer carry job, `warehouse/stock-opname` (count, decision), `warehouse.service.ts` (role change check).
+Split and status (updated 2026-12-02). The first draft of this slice was one expand-and-migrate list. Item stock took another shape: a new ledger of its own with no link to the old FG and RM stock (D3 and D11 are answered by that choice). The old writers keep the old stock until their slice moves to items.
+
+| Part | What | Status | Module docs |
+|---|---|---|---|
+| S7a | Item stock: the ledger, the adjust, the reads, the reports, the tab, the delete guards | Merged into `staging` (PR #623, 2026-12-01) | [item stock](../warehouse/item-stock/README.md) |
+| Live balance | One live balance per item, Warehouse, and condition; Kartu Stok; the quantity model (ADR 0023) | Merged into `staging` (PR #652, 2026-12-02) | [item stock live](../warehouse/item-stock-live/README.md) |
+| S7d | Import "Saldo Awal": one CSV per item type and Warehouse, posted by a worker (plan `docs/plans/2026-12-02-item-stock-opening-import.md`) | Implemented on branch `feature/item-stock-opening-import`; QA next; PR number after the push | [item stock](../warehouse/item-stock/README.md) (S7d rows) |
+| S7b | FG reject and its reversal | Designed, next | [item stock](../warehouse/item-stock/README.md) (S7b rows) |
+| S7c | Transfer and opname on items (the in-transit Warehouse, the freeze of a Warehouse during an opname). The opname is the cut-off history (ADR 0023 decision 6); there is no carry job | Needs discovery | [item stock flow](../warehouse/item-stock/flow.md) (Notes for S7c, S4, S3b, and the S1 docs) |
+| Outlet item stock | Stock of outlets on items | Needs discovery | – |
+
+S7d and the CSV rules of ADR 0024 (user decision, 2026-12-02). S7d implements the primitives of ADR 0024 at the places the ADR names, and only the S7d import uses them: `parseCsvNumber` (`packages/shared/src/lib/csv-number.ts`, a verbatim copy of the file of the CSV branch), `DecodeCsv` and `DetectCsvDelimiter(text)` (`apps/api/src/lib/csv.ts`), the option `excelCompat` of `GetUploadedFile` (`apps/api/src/lib/get.file.ts`), and `CsvRulesAlert` (`apps/web/src/components/import/csv-rules-alert.tsx`). The other eight CSV imports stay unchanged here. The branch `bugfix/csv-excel-sheets-compat` rewires them later. Its merge rules are in ADR 0024 §8, which sits on that branch until it merges: the two branches hold the same copies of these files, so the second merge sees no conflict in them.
+
+Still open for S7c and the outlet follow-up (from the first draft; each needs its own discovery):
+
+- [ ] `warehouse/transfer` (`StockTransferItem` → `item_id`, `internal/transfer.shared.ts`), `warehouse/stock-opname` (count, decision), `warehouse.service.ts` (role change check).
 - [ ] The `entity_type` CHECKs of section 4.3 for an FG item with the flag in an RM warehouse (D6, D7).
-- [ ] `@erp/shared` `enums.ts` (`MovementEntityType`), `warehouse/*`, `inventory/stock-condition`, `integration/warehouse`;
-  web `warehouse`, `inventory` stock.
+- [ ] `@erp/shared` `enums.ts` (`MovementEntityType`), `integration/warehouse`; web `inventory` stock.
 
 ### S8 — Forecast FG core (migrate)
+
+Note from item stock (2026-12-02): a forecast that reads item stock uses the live balance (`readItemStockBalances`) or the ledger for a past month, never a month row. A write that needs stock posts at the posting time and never back-dates (ADR 0023).
 
 - [ ] Forecast FG reads the item recipe of S3a, in module `production` (from 2026-11-30). `FGRecipe` and `FGRecipeItem` get no `item_id`: the item recipe replaces them. Rewrite this slice at its own discovery.
 - [ ] `Forecast`, `FinishGoodForecastParam` (with `ForecastGroup` members), `FGSafetyStock`,
