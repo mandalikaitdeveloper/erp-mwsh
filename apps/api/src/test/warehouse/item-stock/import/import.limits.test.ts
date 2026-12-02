@@ -60,26 +60,30 @@ describe("F1: the parse stops at the row cap (S22, AB18)", () => {
         expect(result.rows).toHaveLength(ITEM_STOCK_IMPORT_MAX_ROWS);
     }, 60_000);
 
-    test("9,000 data rows with 1,000 blank lines between them give 200", async () => {
+    // I8: the row number is the physical line of the file, so blank lines count (the contract bound is the byte limit).
+    // The cap counts data records, not lines.
+    test("9,000 data rows with 1,500 blank lines between them give 200 with the physical row numbers", async () => {
         const lines = ["SKU,QTY"];
         for (let index = 0; index < 9_000; index++) {
             lines.push(`${P}x-${index},1`);
-            if (index % 9 === 0) lines.push("");
+            if (index % 6 === 0) lines.push("");
         }
 
         const result = await run("FG", lines);
 
         expect(result.rows).toHaveLength(9_000);
-        expect(Math.max(...result.rows.map((row) => row.row_number))).toBeLessThanOrEqual(ITEM_STOCK_IMPORT_MAX_ROWS + 1);
+        // Header on line 1, 9,000 data rows, and 1,500 blank lines before the last row: the last row is on line 10,501.
+        expect(result.rows[result.rows.length - 1]!.row_number).toBe(10_501);
+        expect(Math.max(...result.rows.map((row) => row.row_number))).toBe(10_501);
     }, 60_000);
 
-    // The response contract holds a row number of at most 10,001 (packages/shared). A data row below that line is a
-    // file that is too large, not a 500 from the response schema (E04).
-    test("a data row on a line above 10,001 answers 413, not 500", async () => {
-        const lines = ["SKU,QTY", ...Array(ITEM_STOCK_IMPORT_MAX_ROWS).fill(""), `${P}GOR-30,1`];
+    test("one data row behind 100,000 blank lines gives 200 with its physical row number", async () => {
+        const lines = ["SKU,QTY", ...Array(100_000).fill(""), `${P}GOR-30,1`];
 
-        await expect(run("FG", lines)).rejects.toMatchObject(TOO_LARGE);
-    });
+        const result = await run("FG", lines);
+
+        expect(result.rows.map((row) => row.row_number)).toEqual([100_002]);
+    }, 60_000);
 
     test("10,001 data rows answer 413 at the cap", async () => {
         const lines = ["SKU,QTY", ...Array.from({ length: ITEM_STOCK_IMPORT_MAX_ROWS + 1 }, (_, index) => `${P}x-${index},1`)];

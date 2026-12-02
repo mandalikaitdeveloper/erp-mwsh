@@ -131,9 +131,8 @@ const readRows = (buffer: Buffer): RawRow[] => {
         rows.push({ rowNumber: sourceRows[index + 1]!, skuCell: (row[skuIndex] ?? "").trim(), qtyCell: (row[qtyIndex] ?? "").trim() });
     });
     if (rows.length > ITEM_STOCK_IMPORT_MAX_ROWS) throw tooLarge();
-    // The response contract holds a row number of at most 10,001 (the header line plus the row cap). A data row on a
-    // later line, behind many blank lines, is a file that is too large: it must not reach the response schema (E04).
-    if (rows.length > 0 && rows[rows.length - 1]!.rowNumber > ITEM_STOCK_IMPORT_MAX_ROWS + 1) throw tooLarge();
+    // The row number is the physical line of the file, so blank lines count. The contract bounds it by the byte limit
+    // (ITEM_STOCK_IMPORT_MAX_LINE_NUMBER), which the file size already holds.
     return rows;
 };
 
