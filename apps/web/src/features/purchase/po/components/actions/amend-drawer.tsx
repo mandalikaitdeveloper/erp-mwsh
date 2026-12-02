@@ -130,6 +130,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         const handled = handleApiFormError<Record<string, string>>(error, (name, issue) => {
             const field = amendFieldPath(name, { payload: body.body.items?.map((item) => item.item_slug) ?? [], lines: state.lines.map((line) => line.slug) });
             if (field === "reason") form.setError("reason", { type: "server", message: issue.message ?? "" });
+            else if (field === "po_number_change.sequence" && state.numberMode !== "MANUAL") setFormError(issue.message ?? error.message);
             else if (field) setFieldErrors((current) => ({ ...current, [field]: issue.message ?? "" }));
             else setFormError(issue.message ?? error.message);
         }, { onUnmappedIssue: (message) => setFormError(message) });

@@ -185,6 +185,16 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(screen.getByRole("combobox", { name: "Nomor PO" }).getAttribute("aria-invalid")).toBe("true");
     });
 
+    test("a sequence validation path in automatic mode remains visible in the sheet alert", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["po_number_change", "sequence"], message: "Urutan tidak valid" }] }));
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+        fireEvent.click(screen.getByRole("combobox", { name: "Nomor PO" }));
+        fireEvent.click(screen.getByRole("option", { name: "Format baru" }));
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Format baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Urutan tidak valid")).toBeDefined();
+    });
+
     test("a lost answer keeps the sheet read-only and replays the same key and body", async () => {
         amendMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockResolvedValueOnce({ slug: "po-a" });
         const close = vi.fn();
