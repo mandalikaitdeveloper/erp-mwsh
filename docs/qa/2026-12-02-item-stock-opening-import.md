@@ -4,12 +4,13 @@ Date: 2026-12-02 · Branch: `feature/item-stock-opening-import` · Plan: [2026-1
 Modules: [item stock](../modules/warehouse/item-stock/README.md) (S7d rows); [item stock live balance](../modules/warehouse/item-stock-live/README.md) (context only)
 Head commit: `69e08be33` · Team mode: team · QA holder: Mikael
 Result: PASS · Sign-off: PENDING (user)
+Gate: QA final review r2 pending
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
 Scope: the S7d rows only. Black box AC64–AC76 and AC84–AC95 (AC77 is superseded by AC65 and AC84). White box BR41–BR47 and abuse cases AB16–AB19. AC75 is a QA black box case only (L190).
 
-Result note: no high or medium finding is open. The QA final reviewer round of T28 (`.agents/prompt-review.md`) did not run in this session. The user confirms the sign-off at the end stop.
+Result note: the QA test result is PASS, and no high or medium test finding is open. QA final review: r1 REVISE (Q1, this text), recorded in `docs/reviews/2026-12-02-item-stock-opening-import-qa-final-r1.md`; r2 runs on the fix commit. The user confirms the sign-off at the end stop.
 
 ## Environment
 
@@ -164,5 +165,5 @@ The web checks ran before the QA-F1 fix in the first baseline. QA ran them again
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence. The credential files are referenced by path only.
 
-QA sign-off: Mikael (QA holder), 2026-12-02. The QA final reviewer round of T28 is not run in this session.
+QA sign-off: Mikael (QA holder), 2026-12-02. QA final review: r1 REVISE (Q1, this text), recorded in `docs/reviews/2026-12-02-item-stock-opening-import-qa-final-r1.md`; r2 runs on the fix commit.
 Sign-off: PENDING (user). The user confirms at the end stop, before `branch-finish`.
