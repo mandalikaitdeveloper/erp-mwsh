@@ -2,8 +2,7 @@ import { useParams } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { usePurchaseOrderDetail } from "../use.po";
 import { PurchaseOrderDetail } from "./po-detail";
-import { PurchaseOrderCapabilityGuard, resolvePurchaseOrderCapability } from "../po-capability-guard";
-import { usePurchaseOrderCapability } from "../po-capability-guard";
+import { PurchaseOrderCapabilityGuard, purchaseOrderCapabilityAuth, resolvePurchaseOrderCapability, usePurchaseOrderCapability } from "../po-capability-guard";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { useAuthScope } from "@/features/auth/auth-scope";
@@ -11,7 +10,6 @@ import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseO
 import { useEffect, useRef, useState } from "react";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useStore } from "jotai";
-import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
 import { poPermission } from "../po-permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
@@ -59,8 +57,7 @@ export function PurchaseOrderDetailPage() {
     const checkAccess = async () => {
         const checkedKey = current?.key;
         const response = await refetch();
-        const user = store.get(currentUserAtom);
-        const auth = user ? { permissions: user.permissions ?? [], isSuperAdmin: store.get(isSuperAdminAtom) } : null;
+        const auth = purchaseOrderCapabilityAuth(store);
         if (checkedKey && slot.get()?.key === checkedKey && response.data !== undefined && !response.isError
             && resolvePurchaseOrderCapability(response.data.category, "read", auth).status === "denied") setAccessChecked(checkedKey);
     };

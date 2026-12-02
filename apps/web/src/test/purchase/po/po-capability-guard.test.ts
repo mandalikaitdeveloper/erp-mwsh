@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSIONS } from "@/shared/permissions";
+import { createStore } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import {
     firstReadablePurchaseOrderCategory,
+    purchaseOrderCapabilityAuth,
     resolvePurchaseOrderCapability,
 } from "@/features/purchase/po/po-capability-guard";
 
 describe("purchase order capability resolution", () => {
+    it("reads the current capability snapshot from the session store", () => {
+        const store = createStore();
+        expect(purchaseOrderCapabilityAuth(store)).toBeNull();
+        store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: [PERMISSIONS.purchase.localRead], profile: { first_name: "A", last_name: null, photo: null } });
+        expect(purchaseOrderCapabilityAuth(store)).toEqual({ permissions: [PERMISSIONS.purchase.localRead], isSuperAdmin: false });
+    });
     it("stays pending until the authenticated user is available", () => {
         expect(resolvePurchaseOrderCapability("LOCAL", "read", null)).toEqual({ status: "pending" });
     });
