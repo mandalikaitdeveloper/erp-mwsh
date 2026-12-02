@@ -158,6 +158,8 @@ describe("PO lifecycle dialogs", () => {
         amendMock.mockReset();
         cancelMock.mockReset();
         detailMock.mockReset();
+        getRatesMock.mockReset();
+        getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: {}, fetched_at: new Date("2026-11-25T00:00:00Z"), stale: false });
         setOpen.mockReset();
         setAtomMock.mockReset();
     });
@@ -169,12 +171,13 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
             { expected_version: 3, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" },
+            expect.any(Function),
         ));
         expect(setOpen).toHaveBeenCalledWith(false);
     });
 
     test("order conflict keeps the dialog open and reload uses the refreshed version", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         orderMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
         detailMock.mockResolvedValue({ ...po, version: 4 });
         render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
@@ -187,11 +190,11 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
-        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" }));
+        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" }, expect.any(Function)));
     });
 
     test("order reload disables both actions while latest data is loading", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         const latest = deferred<ResponsePurchaseOrderDTO>();
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
@@ -208,7 +211,7 @@ describe("PO lifecycle dialogs", () => {
     });
 
     test("order ignores a reload completion after unmount", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        const conflict = new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" });
         const latest = deferred<ResponsePurchaseOrderDTO>();
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         orderMock.mockRejectedValueOnce(conflict);
@@ -226,7 +229,7 @@ describe("PO lifecycle dialogs", () => {
     });
 
     test("order 422 shows buyer feedback without stale recovery UI", async () => {
-        orderMock.mockRejectedValueOnce(Object.assign(new Error("PO belum lengkap"), { status: 422 }));
+        orderMock.mockRejectedValueOnce(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: [] } }));
         render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
