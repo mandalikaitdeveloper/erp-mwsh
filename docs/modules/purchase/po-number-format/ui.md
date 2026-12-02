@@ -180,6 +180,7 @@ Tutup @muted | Kirim Ulang @primary
 | Manual input error (form) | "Isi 3 digit urutan (001–999)" |
 | Missing-prefix note | "Prefix nomor PO fragrance belum diatur. Hubungi administrator sistem." |
 | Reload note | "Muat ulang halaman untuk mengubah tanggal dan nomor PO." |
+| Access changed in the session | "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." with "Muat Ulang Halaman" |
 | Number taken (server) | "Nomor PO sudah dipakai" |
 | Conforming number (server) | "Nomor PO sudah sesuai format" |
 | Format baru with a date change (server) | "Format baru hanya bisa dipilih tanpa mengubah Tanggal PO" |
@@ -244,6 +245,7 @@ dialog; `PURCHASE_ORDER_NUMBER_TAKEN` with a field → the number field, without
 | Blocked (`number_change_block` not null) | Pencil hidden; blocked note in the section; other amend sections stay active |
 | No fragrance prefix (`number_series` null) | Pencil hidden; missing-prefix note in the section; other amend sections stay active |
 | Older API (`number_series` absent) | Pencil hidden; reload note in the section; other amend sections stay active |
+| Client check still denies after "Periksa Akses" | Notice "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." with "Muat Ulang Halaman" (`flow.md`) |
 | Saving | Existing busy state on the primary action |
 | Number error | Error text at the number field, or the `Alert` for an error without a field; the form stays open |
 | Exhausted, missing prefix | Error `Alert` in the sheet or the dialog; it stays open |

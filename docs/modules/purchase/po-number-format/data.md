@@ -128,8 +128,10 @@ the same: a PO, a scope string, and the PO detail response.
   `purchase-order-numbers.migration.test.ts:110-116` runs the backfill of
   `20261125050202_purchase_order_numbers` again on the fully migrated schema (CI runs
   `migrate deploy` first, `.github/workflows/sop-gate.yml:331-336`). Its `DELETE` runs while the
-  owner POs exist, so the test disables the delete guard inside its own rolled-back transaction
-  (`ALTER TABLE ... DISABLE TRIGGER purchase_order_numbers_delete_guard`) before that `DELETE`.
+  owner POs exist, and its backfill inserts every numbered PO again, also legacy pairs that share a
+  series value. So the test disables the delete guard and the series guard inside its own
+  rolled-back transaction (`ALTER TABLE ... DISABLE TRIGGER`) before that `DELETE`, and the
+  rollback restores both.
 - CHECK constraints (L261): `purchase_document_sequences_next_value_check` stays; this change
   does not touch its table.
 - Readers by id (`qc`, `forecast/rm`, tracking, print) follow a new number with no change.

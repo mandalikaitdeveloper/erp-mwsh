@@ -146,12 +146,20 @@ Recovery when the form is not on screen (the pattern of `tracking-detail.tsx:100
 | PO loaded, form closed or hidden by a refetch | Warning notice "Status penyimpanan PO belum pasti." with "Buka Form"; it opens the command in the state of the slot (AC65) |
 | Loading or refetching | The same notice without PO data; "Periksa Akses" is disabled while the detail loads |
 | Load error, a 403 or 404 answer, or a denial of the client capability check | The same notice without PO data, with "Periksa Akses": it refetches the detail (AC72, AC73) |
+| A first send that the server rejected and no form has shown yet | Notice "Penyimpanan PO ditolak. Buka form untuk melihat alasannya." with "Buka Form" |
 
 The client capability check (`po-capability-guard.tsx:135-139`) throws a 403 to the route error
 boundary, which would unmount the page and lose the slot. While the slot holds an attempt, the page
 reads the capability result without the throw and renders the denial branch above. Without an
 attempt, the guard keeps its behavior.
-| A first send that the server rejected and no form has shown yet | Notice "Penyimpanan PO ditolak. Buka form untuk melihat alasannya." with "Buka Form" |
+
+The client permissions come from the start of the session: a refetch of `/me` replaces only
+`features` (`apps/web/src/features/auth/auth.store.ts:96-107`). So when "Periksa Akses" gets the
+detail from the server but the client check still denies it, the notice says "Akses Anda berubah.
+Muat ulang halaman untuk melihat PO ini." with "Muat Ulang Halaman". A reload ends the attempt
+(ADR 0015 §8). The reloaded detail shows whether the change was saved, and a new send of an old
+version gets 409 stale, so nothing is saved twice. A permission refresh inside the session is an
+auth change outside this design.
 
 A resend is blocked after an identity change, or after a 401, 403, or 404 answer to a resend
 (ADR 0015 §5). Then the form hides "Kirim Ulang" and shows the blocked reason of the outcome layer,
@@ -163,8 +171,8 @@ lookup and that nothing before it raises (ADR 0015 §7):
 | Command | Codes that end it | Codes that keep it uncertain |
 |---|---|---|
 | Amend | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET`, `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_PAYMENT_TERMS_REQUIRED`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_TOTAL_BELOW_PAID`, `PURCHASE_EXCHANGE_RATE_CHANGED`, `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL` | `UNAUTHORIZED` (401), `FORBIDDEN`, `NOT_FOUND`, 429, `VALIDATION_ERROR`, `IDEMPOTENCY_CONFLICT` |
-| Approve | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `PO_INCOMPLETE` (the existing completeness flow then runs), `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend. The creator and submitter refusal is `FORBIDDEN`, the code of the permission refusal before the replay, so it keeps the state uncertain |
-| Submit | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_APPROVAL_POLICY_REVISION` (the existing policy confirmation flow then runs), `PO_INCOMPLETE` (the existing completeness flow then runs), `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend; the missing `publish` key is `FORBIDDEN` |
+| Approve | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `PO_INCOMPLETE` (the dialog shows the server message in its `Alert`; the approve dialog has no checklist, `approve-dialog.tsx:64-67`), `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend. The creator and submitter refusal is `FORBIDDEN`, the code of the permission refusal before the replay, so it keeps the state uncertain |
+| Submit | `STALE_PURCHASE_ORDER_VERSION`, `PURCHASE_ORDER_INVALID_STATUS`, `STALE_PURCHASE_APPROVAL_POLICY_REVISION` (the existing policy confirmation flow then runs), `PO_INCOMPLETE` (the existing checklist of `submit-dialog.tsx:91-97` then runs), `WORK_ORDER_ALLOCATION_OVERFLOW`, `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, `PURCHASE_ORDER_NUMBER_TAKEN`, `PURCHASE_ORDER_NUMBER_EXHAUSTED`, `PURCHASE_FRAGRANCE_PREFIX_NOT_SET` | the same as amend; the missing `publish` key is `FORBIDDEN` |
 
 Before the build, the plan checks each code of the first column against the service: raised after
 the replay lookup, and by nothing before it.
