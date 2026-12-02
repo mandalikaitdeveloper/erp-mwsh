@@ -115,7 +115,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         if (code === "STALE_PURCHASE_ORDER_VERSION") return markStale();
         if (code === "PURCHASE_ORDER_NUMBER_TAKEN") {
             const details = typeof error.body === "object" && error.body !== null && "details" in error.body ? error.body.details : undefined;
-            const field = Array.isArray(details) && details.some((item) => item && typeof item === "object" && "path" in item && Array.isArray(item.path) && item.path[0] === "po_number_change");
+            const field = state.numberMode === "MANUAL" && Array.isArray(details) && details.some((item) => item && typeof item === "object" && "path" in item && Array.isArray(item.path) && item.path.length === 2 && item.path[0] === "po_number_change" && item.path[1] === "sequence");
             if (field) setFieldErrors((current) => ({ ...current, "po_number_change.sequence": PO_NUMBER_TAKEN }));
             else setFormError(error.message);
             return;

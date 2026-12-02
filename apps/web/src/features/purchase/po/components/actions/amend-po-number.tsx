@@ -57,7 +57,7 @@ export function AmendPoNumber({ control, block, rule, state, fieldErrors, onPoDa
                         <div className="flex flex-col gap-1.5">
                             <label htmlFor="amend-number-mode" className="text-[10px] font-extrabold uppercase text-muted-foreground">Nomor PO</label>
                             <Select value={state.numberMode} onValueChange={(value) => { if (value === "KEEP" || value === "AUTOMATIC" || value === "MANUAL") onMode(value); }}>
-                                <SelectTrigger id="amend-number-mode" aria-label="Nomor PO"><SelectValue /></SelectTrigger>
+                                <SelectTrigger id="amend-number-mode" aria-label="Nomor PO" aria-invalid={fieldErrors.po_number_change ? true : undefined}><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="KEEP">{sameDay ? "Tetap" : "Otomatis"}</SelectItem>
                                     {sameDay && !isConformingPurchaseOrderNumber(state.poNumber, series, state.storedPoDate) && <SelectItem value="AUTOMATIC">Format baru</SelectItem>}
