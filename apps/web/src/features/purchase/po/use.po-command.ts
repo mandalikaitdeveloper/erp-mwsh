@@ -46,6 +46,7 @@ export function usePurchaseOrderCommand(options: {
         for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {
             void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
         }
+        void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });
     }, [queryClient]);
     const outcome = useCommandOutcome<PurchaseOrderCommand, ResponsePurchaseOrderDTO, string, PurchaseOrderCommandTarget>({
         execute: (command, key, isCurrent) => {

@@ -8,6 +8,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 
 const amend = vi.fn();
 const approve = vi.fn();
@@ -54,6 +55,14 @@ describe.each(commands)("$kind command outcome", ({ kind, body, mock }) => {
         return { outcome, slot };
     }, { wrapper });
     const command = { kind, body } as PurchaseOrderCommand;
+
+    test("refreshes the active approvals count after a confirmed command", async () => {
+        mock.mockResolvedValueOnce({ slug: "po-a" });
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command); });
+        expect(invalidations).toHaveBeenCalledWith(expect.objectContaining({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }));
+    });
 
     test("a server rejection is confirmed and can be acknowledged", async () => {
         mock.mockRejectedValueOnce(rejection(422, "VALIDATION_ERROR"));
