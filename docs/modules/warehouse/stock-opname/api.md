@@ -103,14 +103,18 @@ See the [SKU CSV plan](../../../plans/2026-12-02-stock-opname-sku-csv.md).
 |---|---|
 | Download | Write `sku,counted_qty` with a blank count. Use the FG code or RM barcode. Omit RM items without a barcode. |
 | Preview | Resolve the SKU against the items in the requested Stock Opname. Validate the quantity using the matched item type. |
-| Compatibility | Accept the existing four-column and five-column headers. Accept a genuine BOM or one literal BOM prefix on the first header cell. |
+| Compatibility | Accept the existing four-column and five-column headers. Accept genuine BOMs and one literal `ï»¿` prefix on the first header cell. |
 | Invalid SKU | Reject missing, unknown, or ambiguous SKUs for rows with a count. Return the other valid rows. |
+| SKU text | Trim both sides of the lookup. Preserve leading zeros and case. Tell users with unmatched SKUs to keep SKUs as text in Excel. |
+| Cell safety | Escape leading formula characters and apostrophes for the new format. Remove one matching escape on import. |
 | Save | Use the existing count request with the item ID and type returned by preview. |
+
+### Current template and legacy upload
 
 | Item | Rule |
 |---|---|
 | Template columns | `code`, `name`, `entity_type`, `counted_qty` (empty), `item_id`; one row per item, ordered by type and code. An RM without a barcode has an empty `code` |
-| Upload | one file, `text/csv`, at most 1 MB and 2,000 lines; header must match the template. The route sets `bodyLimit` and refuses a larger body with 413 before it parses (S06) |
+| Upload | one file, `text/csv`, at most 1 MB and 2,000 lines; header must match a supported format. The route sets `bodyLimit` and refuses a larger body with 413 before it parses (S06) |
 | Excel and Sheets files | delimiter `,` or `;`, encoding UTF-8, UTF-16LE, or Windows-1252, MIME `application/vnd.ms-excel` accepted; `counted_qty` reads `,` or `.` as the decimal mark and refuses ambiguous or grouped numbers (ADR 0024 §1–§6); implemented ([plan](../../../plans/2026-12-02-csv-excel-sheets-compat.md)) |
 | Row match | `item_id` of an item of this opname; a row without `item_id` (the old 4-column header) matches by `entity_type` + `code` only for a non-empty code that is unique on the opname; any other row is rejected (AC16, L248) |
 | Cell safety | the template writes a cell that starts with `=`, `+`, `-`, or `@` with a leading `'`; the parser strips one leading `'` (AB8, S18) |
@@ -144,4 +148,5 @@ See the [SKU CSV plan](../../../plans/2026-12-02-stock-opname-sku-csv.md).
 | 2026-11-22 | New stock-opname endpoints, schemas, and the four `warehouse:opname:*` keys | no (new) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
 | 2026-11-22 | `GET /api/app/warehouse/:slug` adds `opname_tolerance_pct` | no (additive) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
 | 2026-11-22 | List rows add `accuracy_pct`; count rows and preview valid rows carry `entity_type`; the count CSV adds `item_id` | no (new contract) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
+| 2026-12-02 (planned) | Download uses `sku,counted_qty`. Upload accepts the two legacy layouts and the SKU layout. | yes for download consumers | [plan](../../../plans/2026-12-02-stock-opname-sku-csv.md) |
 | 2026-11-22 | FG and RM stock import endpoints, schemas, and the queues `FG_STOCK_IMPORT`, `RM_STOCK_IMPORT` removed | yes: the web import pages (`apps/web/src/features/inventory/{fg,rm}/stock/import/`) and the Postman items go in the same change; no other caller found (grep 2026-11-22) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
