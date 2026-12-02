@@ -37,3 +37,5 @@ Verdict REVISE: 0 high, 1 medium, 0 low. The claim was checked against the code 
 | ID | Severity | Disposition | Evidence and fix |
 |---|---|---|---|
 | WB3-1 | medium | Accepted | Main's one-category list (`po/index.tsx:17`, `po-capability-guard.tsx:120-134`, user decision in `purchase/flow-simplify/ui.md:52`: "The list never combines categories") makes AC71's four-category screen list impossible; BB71 cited only the API test. Kept main's rule (the newer user decision). Fix: AC71 splits into the API order (all three read keys, four POs in text order) and the one-category screen (`?category=LOCAL&scope=all&sort_by=po_number&sort_order=asc` keeps the category and the sort); `ui.md` line reference `po-list-tabs.ts:61-74`; a web logic test for the category URL (fe); BB71 cites both tests (QA) |
+
+Note (after CODE branch r5 WB5-1): the lesson ids in the verbatim reply above were renumbered after two merges of `origin/main`. This branch's lessons are now L375-L381; L370 and L371-L374 are main's. Read a range such as "L370-L381" in the reply as main's L370 plus this branch's L375-L381.
