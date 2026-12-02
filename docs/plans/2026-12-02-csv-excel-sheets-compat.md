@@ -368,3 +368,4 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | qa | T20 | claude:claude-opus-5-5 | 26eb6284c | white box per BR1–BR9 | PASS | 12 WB rows |
 | self-review QA | T21 | claude:claude-opus-5-5 | 26eb6284c | docs/qa/README.md checklist | pass | every AC has a BB row, every BR a WB row, every finding a status |
 | review-QA | r1 | codex:gpt-6-luna medium | 738c2b5e0 | Orca ctx_1b1624bf13f4 | REVISE, 1 medium (evidence path) | docs/reviews/2026-12-02-csv-compat-qa-r1.md |
+| review-QA | r2 | codex:gpt-6-luna medium | c3465f369 | Orca ctx_98436e1ba055 | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-qa-r2.md |
