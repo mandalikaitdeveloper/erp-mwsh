@@ -331,3 +331,7 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | Build | T4 | claude:sonnet | 2026a8d07 | bun run --cwd packages/shared gate | 0 | 2196 pass, 0 error |
 | Build | T4 | claude:sonnet | 2026a8d07 | bunx turbo run typecheck --filter=@erp/api --filter=@erp/web | 0 | 3 of 3 tasks |
 | Build | T4 | claude:sonnet | 2026a8d07 | bun run check:parity | 0 | 0 error, 0 warn |
+| review-CODE contract | r1 | codex:gpt-6-luna medium | 2026a8d07 | Orca ctx_0aa79350fddd, ctx_1c802200f4ac | REVISE, 2 medium 2 low (A-F1 rejected) | docs/reviews/2026-12-02-csv-compat-code-contract-r1.md |
+| Fix r1 | T4 | claude:sonnet | 34f7145b0 → 9b0a0a97a | shared tests; shared gate; turbo typecheck api+web | 0 | -0 RED 36 pass 1 fail → GREEN 415 pass; gate 2205 pass; orchestrator rerun csv-number 37 expects green |
+| review-CODE contract | r2 | codex:gpt-6-luna medium | 9b0a0a97a | Orca ctx_d6acee5419ee, ctx_2a7de02a886e | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-code-contract-r2.md |
+| Build | T7 | claude:haiku | 2026a8d07 → f248ae4e1 | bun run --cwd apps/api test src/test/lib/csv.test.ts | RED 1 → GREEN 0 | RED 8 fail 8 pass; GREEN 19 pass (2 helper tests added after GREEN, not RED-verified); typecheck:heap 0; check:conventions 0; orchestrator rerun 19 pass |
