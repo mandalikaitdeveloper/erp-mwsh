@@ -412,6 +412,46 @@ describe("PATCH /:slug/amend — the number change", () => {
     });
 });
 
+// T9 security review (A10, E04): the bodies of the new codes carry the fixed envelope only: no SQL text,
+// no constraint or trigger name, no stack, and no environment value.
+describe("PATCH /:slug/amend — error bodies of the number codes (E04)", () => {
+    // Case-sensitive: table and trigger names are lower case, SQL keywords upper case; the codes are upper case.
+    const LEAK = /purchase_order|constraint|trigger|series_guard|SELECT |INSERT |UPDATE |stack|Prisma|P20\d\d|23505|\bat \S+ \(/;
+    const envelopeKeys = (body: Record<string, unknown>) => Object.keys(body).sort();
+
+    test("409 TAKEN, 409 EXHAUSTED, 409 PREFIX_NOT_SET, and the N4 400 render only the fixed envelope", async () => {
+        await numberedPo("IMPORT", "POI20261203002", "2026-12-03");
+        const taken = await numberedPo("IMPORT", "POI20261203001", "2026-12-03");
+        await holdRetired((await numberedPo("LOCAL", null, "2026-12-01")).id, values(1, 999).map((value) => `POL20261201${value}`));
+        const exhausted = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
+        const fragrance = await numberedPo("FRAGRANCE", "FOM22092026-026", "2026-09-22");
+        const rootNumber = await numberedPo("LOCAL", "POL20261204001", "2026-12-04");
+
+        const takenRes = await amendRequest(tokens.importAmend, taken.slug, keyed({ expected_version: taken.version, reason: "Nomor", po_number_change: { mode: "MANUAL", sequence: "002" } }));
+        const exhaustedRes = await amendRequest(tokens.localAmend, exhausted.slug, keyed({ expected_version: exhausted.version, reason: "Geser", po_date: "2026-12-01" }));
+        setFragrancePrefix("");
+        const prefixRes = await amendRequest(tokens.fragranceAmend, fragrance.slug, keyed({ expected_version: fragrance.version, reason: "Geser", po_date: "2026-09-20" }));
+        const rootRes = await amendRequest(tokens.localAmend, rootNumber.slug, keyed({ expected_version: rootNumber.version, reason: "Nomor", po_number: "PO-202612-000050" }));
+
+        const cases = [
+            { res: takenRes, status: 409, code: "PURCHASE_ORDER_NUMBER_TAKEN", keys: ["code", "details", "error", "message", "requestId", "success"] },
+            { res: exhaustedRes, status: 409, code: "PURCHASE_ORDER_NUMBER_EXHAUSTED", keys: ["code", "error", "message", "requestId", "success"] },
+            { res: prefixRes, status: 409, code: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET", keys: ["code", "error", "message", "requestId", "success"] },
+            { res: rootRes, status: 400, code: "VALIDATION_ERROR", keys: ["code", "details", "error", "message", "requestId", "success"] },
+        ];
+        for (const row of cases) {
+            const body = (await row.res.json()) as Record<string, unknown>;
+            // The request id is random; every other field is matched against the leak pattern.
+            const { requestId: _requestId, ...rendered } = body;
+
+            expect(row.res.status).toBe(row.status);
+            expect(body.code).toBe(row.code);
+            expect(envelopeKeys(body)).toEqual(row.keys);
+            expect(JSON.stringify(rendered)).not.toMatch(LEAK);
+        }
+    });
+});
+
 describe("PATCH /:slug/amend — races", () => {
     test("AB4: two fragrance POs of two dates save the manual value 030 in parallel; one owns 030 in 2026", async () => {
         const first = await numberedPo("FRAGRANCE", "FOM01102026-001", "2026-10-01");
