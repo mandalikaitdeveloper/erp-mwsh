@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ResponseEnqueueItemStockImportDTO } from "@erp/shared/warehouse/item-stock/import/import.schema";
 import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { ArrowLeft } from "lucide-react";
@@ -10,10 +11,11 @@ import { errorAtom } from "@/shared/store";
 import { validateItemStockSearch } from "../../stock/stock-state";
 import { useItemStockLocations } from "../../stock/use.stock";
 import { IMPORT_RATE_LIMIT_MESSAGE, importUploadErrorMessage } from "../import-view";
-import { useActionItemStockImport } from "../use.import";
+import { useActionItemStockImport, useItemStockImportPreview } from "../use.import";
 import { useItemStockImportSearch } from "../use.import-search";
 import { ImportLoadFailedAlert } from "./import-load-failed-alert";
 import { ImportSteps } from "./import-steps";
+import { ImportPreviewSection } from "./import-preview-section";
 import { ImportUploadSection } from "./import-upload-section";
 
 type ItemStockType = "fg" | "rm";
@@ -50,15 +52,18 @@ export function ItemStockImportPage({ type }: Props) {
   usePageTitle(title);
 
   const locations = useItemStockLocations(type);
-  const { preview, template } = useActionItemStockImport(type);
+  const { preview, template, execute } = useActionItemStockImport(type);
   // The import id lives in the URL, so a reload reads the preview again (AC76).
-  const { setImportId } = useItemStockImportSearch(type);
+  const { importId, setImportId } = useItemStockImportSearch(type);
+  const previewQuery = useItemStockImportPreview(type, importId);
+  const [executeState, setExecuteState] = useState<ResponseEnqueueItemStockImportDTO | null>(null);
   const setError = useSetAtom(errorAtom);
   // The Alert of a refused upload. Row errors never go here: they show in the preview table.
   const [message, setMessage] = useState<string | null>(null);
 
   const upload = async (file: File, location: string) => {
     setMessage(null);
+    setExecuteState(null);
     // A new file drops the old preview first. A refused file leaves no import id in the URL.
     setImportId(undefined);
     try {
@@ -73,14 +78,31 @@ export function ItemStockImportPage({ type }: Props) {
     }
   };
 
+  const runImport = async () => {
+    setMessage(null);
+    try {
+      setExecuteState(await execute.mutateAsync(importId));
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 429) {
+        setError({ message: IMPORT_RATE_LIMIT_MESSAGE });
+      } else if (error instanceof ApiClientError && error.status === 404) {
+        setMessage("Pratinjau tidak ditemukan. Unggah file lagi.");
+      } else if (error instanceof ApiClientError && error.status === 409) {
+        setMessage("Import untuk gudang ini sedang berjalan. Coba lagi nanti.");
+      } else {
+        setMessage("Import gagal dijalankan. Coba lagi.");
+      }
+    }
+  };
+
   return (
     <section className="flex w-full flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
         <BackLink type={type} />
       </header>
-      <ImportSteps />
-      {locations.isError && (
+      <ImportSteps current={executeState ? 3 : importId ? 2 : 1} />
+      {!importId && locations.isError && (
         <ImportLoadFailedAlert title="Daftar gudang tidak dapat dimuat" onRetry={() => void locations.refetch()} />
       )}
       {message && (
@@ -88,14 +110,35 @@ export function ItemStockImportPage({ type }: Props) {
           <AlertDescription>{message}</AlertDescription>
         </Alert>
       )}
-      <ImportUploadSection
+      {!importId && <ImportUploadSection
         locations={locations.data?.locations ?? []}
         pending={preview.isPending}
         locationsLoading={locations.isLoading}
         templatePending={template.isPending}
         onTemplate={() => template.mutate()}
         onFile={(file, location) => void upload(file, location)}
-      />
+      />}
+      {importId && !executeState && previewQuery.isLoading && <p>Memuat pratinjau...</p>}
+      {importId && !executeState && previewQuery.isError && (
+        previewQuery.error instanceof ApiClientError && previewQuery.error.status === 404 ? (
+          <Alert variant="destructive"><AlertDescription>Pratinjau tidak ditemukan. Unggah file lagi.</AlertDescription></Alert>
+        ) : previewQuery.error instanceof ApiClientError && previewQuery.error.status === 429 ? (
+          <Alert variant="destructive">
+            <AlertDescription>{IMPORT_RATE_LIMIT_MESSAGE}</AlertDescription>
+            <Button variant="outline" onClick={() => void previewQuery.refetch()}>Coba Lagi</Button>
+          </Alert>
+        ) : (
+          <ImportLoadFailedAlert title="Pratinjau tidak dapat dimuat" onRetry={() => void previewQuery.refetch()} />
+        )
+      )}
+      {importId && !executeState && previewQuery.data && (
+        <ImportPreviewSection preview={previewQuery.data} pending={execute.isPending} onExecute={() => void runImport()} />
+      )}
+      {importId && !executeState && (
+        <Button type="button" variant="outline" onClick={() => { setMessage(null); setImportId(undefined); }}>
+          Unggah file lain
+        </Button>
+      )}
     </section>
   );
 }

@@ -10,11 +10,14 @@ const preview = vi.hoisted(() => vi.fn());
 const templateMutate = vi.hoisted(() => vi.fn());
 const locations = vi.hoisted(() => vi.fn());
 const setImportId = vi.hoisted(() => vi.fn());
+const searchId = vi.hoisted(() => ({ value: "" }));
+const execute = vi.hoisted(() => vi.fn());
+const previewQuery = vi.hoisted(() => vi.fn());
 
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 // The import id of the URL is read and written through the typed search hook (T18).
 vi.mock("@/features/warehouse/item-stock/import/use.import-search", () => ({
-  useItemStockImportSearch: () => ({ importId: "", setImportId }),
+  useItemStockImportSearch: () => ({ importId: searchId.value, setImportId }),
 }));
 vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({
   useItemStockLocations: locations,
@@ -23,7 +26,9 @@ vi.mock("@/features/warehouse/item-stock/import/use.import", () => ({
   useActionItemStockImport: () => ({
     preview: { mutateAsync: preview },
     template: { mutate: templateMutate, isPending: false },
+    execute: { mutateAsync: execute, isPending: false },
   }),
+  useItemStockImportPreview: previewQuery,
 }));
 // The page renders without a router, so `Link` is a plain anchor that builds the same href.
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -34,7 +39,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 const LOCATIONS_OK = { data: { locations: [] }, isLoading: false, isError: false, refetch: vi.fn() };
 const UPLOAD_FAILED = "File gagal diunggah. Coba lagi.";
 
-beforeEach(() => locations.mockReturnValue(LOCATIONS_OK));
+beforeEach(() => {
+  locations.mockReturnValue(LOCATIONS_OK);
+  searchId.value = "";
+  previewQuery.mockReturnValue({ isLoading: false, isError: false });
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -129,4 +138,32 @@ it("downloads the template from the upload step", () => {
   render(<ItemStockImportPage type="rm" />);
   fireEvent.click(screen.getByRole("button", { name: "Unduh Template" }));
   expect(templateMutate).toHaveBeenCalledOnce();
+});
+
+it("executes the preview once and advances to step three", async () => {
+  searchId.value = NEW_IMPORT_ID;
+  previewQuery.mockReturnValue({ data: {
+    import_id: NEW_IMPORT_ID, location: { slug: "gudang", name: "Gudang" },
+    counts: COUNTS, rows: [{ row_number: 2, sku: "A", qty: 1, result: "VALID", message: null }],
+  } });
+  execute.mockResolvedValueOnce({ import_id: NEW_IMPORT_ID, state: "QUEUED" });
+  render(<ItemStockImportPage type="fg" />);
+  fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
+  await waitFor(() => expect(execute.mock.calls).toEqual([[NEW_IMPORT_ID]]));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Jalankan Import" })).toBeNull());
+});
+
+it.each([
+  [404, "Pratinjau tidak ditemukan. Unggah file lagi."],
+  [409, "Import untuk gudang ini sedang berjalan. Coba lagi nanti."],
+])("shows the execute %s alert", async (status, message) => {
+  searchId.value = NEW_IMPORT_ID;
+  previewQuery.mockReturnValue({ data: {
+    import_id: NEW_IMPORT_ID, location: { slug: "gudang", name: "Gudang" },
+    counts: COUNTS, rows: [{ row_number: 2, sku: "A", qty: 1, result: "VALID", message: null }],
+  } });
+  execute.mockRejectedValueOnce(new ApiClientError(status, "error"));
+  render(<ItemStockImportPage type="fg" />);
+  fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
+  expect(await screen.findByText(message)).toBeTruthy();
 });
