@@ -48,7 +48,7 @@ describe("amend 409 and the PO number (AC22)", () => {
         amendPurchaseOrderMock.mockRejectedValueOnce(new ApiClientError(409, "Nomor PO sudah dipakai", NUMBER_TAKEN_BODY));
         const { result, invalidateSpy } = renderAmend();
 
-        result.current.amend.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui" } });
+        result.current.amend.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui", idempotency_key: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f" } });
         await waitFor(() => expect(result.current.amend.isError).toBe(true));
         await flush();
 
@@ -61,7 +61,7 @@ describe("amend 409 and the PO number (AC22)", () => {
         detailMock.mockResolvedValueOnce({ slug: "po-a", version: 2 });
         const { result } = renderAmend();
 
-        result.current.amend.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui" } });
+        result.current.amend.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui", idempotency_key: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f" } });
         await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-a"));
     });
 });
