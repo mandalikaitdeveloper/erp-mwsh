@@ -146,3 +146,21 @@ it("virtualizes a 10000 row result list", () => {
     width.mockRestore();
   }
 });
+
+it("fixes the card grid to one card-wide track and scrolls the wide table inside its own box", () => {
+  const { container } = render(
+    <ImportResultSection
+      status={statusOf({
+        state: "DONE", total: 1, processed: 1, posted: 0, skipped: 1, failed: 0,
+        rows: [{ row_number: 2, sku: "SKU", result: "SKIPPED", message: SKIP_MESSAGE }],
+      })}
+    />,
+  );
+  const card = container.querySelector("section");
+  const table = container.querySelector("table");
+  const scrollBox = table?.closest("div.overflow-auto");
+  expect(card?.classList.contains("grid")).toBe(true);
+  expect(card?.classList.contains("grid-cols-1")).toBe(true);
+  expect(scrollBox).toBeInstanceOf(HTMLDivElement);
+  expect(card?.contains(scrollBox as HTMLDivElement)).toBe(true);
+});
