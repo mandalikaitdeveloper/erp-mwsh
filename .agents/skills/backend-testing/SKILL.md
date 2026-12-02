@@ -49,8 +49,6 @@ tests on in-memory ts-morph projects).
 | Migration with a data contract | `src/test/migration/` + `bun run test:migration` |
 | Critical calculation with approved examples | A golden fixture set in `src/test/golden/` (T13 below) |
 
-Before changing a shared test fixture helper, inspect every caller and preserve its existing contract. Use a separate helper for new setup semantics (L406).
-
 - Keep the anonymous 401 test. Prove that a new handler fails first with an authenticated request (L370).
 - Check the server version and the observed SQLSTATE before you assert a restricted-delete error (L369).
 - In an overflow test, keep every other guarded sum below the bound, so only the tested guard answers (L374).

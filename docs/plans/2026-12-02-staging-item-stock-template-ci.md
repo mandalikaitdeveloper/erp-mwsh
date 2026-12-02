@@ -20,7 +20,7 @@ Keep both boundary assertions. No application behavior changes.
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | BE | tests | `import.fixture.ts`, `import.template.test.ts`, `import.routes.test.ts`, `docs/lessons/L406`, `docs/lessons/README.md`, `.agents/skills/backend-testing/SKILL.md` | `backend-testing`, `bug-fix` | Preserve the extra-row helper contract, prove 10,000 and 10,001 with pre-existing live FG, and run the full import test directory. | – |
+| T1 | be | BE | tests | `import.fixture.ts`, `import.template.test.ts`, `import.routes.test.ts`, `docs/lessons/L406`, `docs/lessons/README.md` | `backend-testing`, `bug-fix` | Preserve the extra-row helper contract, prove 10,000 and 10,001 with pre-existing live FG, and run the full import test directory. | – |
 
 ## Execution Context
 
@@ -53,7 +53,7 @@ Keep both boundary assertions. No application behavior changes.
 - Fix: restore `seedBulkFgItems` extra-row behavior. Add `seedBulkFgItemsToLiveTotal` as a wrapper and use it only in the four AC87 boundary tests.
 - GREEN: the same full-directory command — exit 0, 241 pass, 0 fail, 752 expectations, 16 files. Template 5 pass; routes 69 pass; chunk 6 pass; retry 4 pass; final-status 4 pass.
 - API typecheck: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` — exit 0.
-- Lesson L406 records caller inspection before shared helper contract changes. Its guard is in `backend-testing`.
+- Lesson L406 records caller inspection before shared helper contract changes. Keep the guard in the lesson for this patch.
 - `lessons.ts check` passed with 18 active lessons; fold due is recorded for a separate docs branch.
 - No application source changed. CI was not rerun; CODE review and CI are pending with the coordinator.
 
@@ -69,4 +69,4 @@ Keep both boundary assertions. No application behavior changes.
 | RED follow-up | T1 | Codex | 1e78b53aa | Full Item Stock import directory | 1 | 233 pass, 8 fail, 241 tests; failures were chunk 2, retry 4, final-status 2. AC87 passed. |
 | Execute follow-up | T1 | Codex | 1e78b53aa → 232abc9ea | Full Item Stock import directory | 0 | 241 pass, 0 fail, 752 expectations; template 5, routes 69, chunk 6, retry 4, final-status 4 passed. |
 | Verify follow-up | T1 | Codex | 232abc9ea | API typecheck | 0 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`. |
-| Lesson | T1 | Codex | 232abc9ea | L406 and backend-testing guard | 0 | Checked every `seedBulkFgItems` caller and preserved its extra-row behavior. |
+| Lesson | T1 | Codex | 232abc9ea | L406 | 0 | Checked every `seedBulkFgItems` caller and preserved its extra-row behavior. |
