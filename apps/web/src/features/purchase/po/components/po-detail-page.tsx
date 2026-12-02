@@ -2,18 +2,24 @@ import { useParams } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { usePurchaseOrderDetail } from "../use.po";
 import { PurchaseOrderDetail } from "./po-detail";
-import { PurchaseOrderCapabilityGuard } from "../po-capability-guard";
+import { PurchaseOrderCapabilityGuard, resolvePurchaseOrderCapability } from "../po-capability-guard";
 import { usePurchaseOrderCapability } from "../po-capability-guard";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { useAuthScope } from "@/features/auth/auth-scope";
 import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "../use.po-command";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useStore } from "jotai";
+import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
 import { poPermission } from "../po-permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
 import { purchasePoKeys } from "../po.queries";
+
+const attemptTitle = (phase: string) => phase === "failed"
+    ? "Penyimpanan PO ditolak. Buka form untuk melihat alasannya."
+    : "Status penyimpanan PO belum pasti.";
 
 export function PurchaseOrderDetailPage() {
     const { slug } = useParams({ from: "/(application)/purchase/po/$slug/" });
@@ -21,34 +27,55 @@ export function PurchaseOrderDetailPage() {
     const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const scope = useAuthScope();
     const queryClient = useQueryClient();
+    const store = useStore();
     const { has } = usePermissions();
     const [editor, setEditor] = useState<PurchaseOrderCommand["kind"] | null>(null);
     const [savedRefreshIdentity, setSavedRefreshIdentity] = useState<string | null>(null);
-    const [accessChecked, setAccessChecked] = useState(false);
+    const [accessChecked, setAccessChecked] = useState<string | null>(null);
     const capability = usePurchaseOrderCapability(data?.category ?? "LOCAL", "read");
     const attempt = slot.attempt;
     const identity = purchaseOrderCommandIdentity(scope, slug);
+    const currentIdentity = useRef(identity);
+    currentIdentity.current = identity;
+    const previousSlug = useRef(slug);
+    const retrying = useRef(false);
     const savedRefreshFailed = savedRefreshIdentity === identity;
     const current = attempt !== null && attempt.identity === purchaseOrderCommandIdentity(scope, slug) && attempt.target.slug === slug ? attempt : null;
-    useEffect(() => { setAccessChecked(false); }, [current?.key]);
+    useEffect(() => { setAccessChecked(null); }, [current?.key]);
+    useEffect(() => { if (capability.status === "allowed") setAccessChecked(null); }, [capability.status]);
+    useEffect(() => {
+        setSavedRefreshIdentity((previous) => previous !== null && previous !== identity ? null : previous);
+        if (previousSlug.current !== slug) setEditor(null);
+        previousSlug.current = slug;
+    }, [identity, slug, savedRefreshIdentity]);
     useEffect(() => {
         if (attempt && (attempt.identity !== purchaseOrderCommandIdentity(scope, slug) || attempt.target.slug !== slug)) {
             slot.release(attempt.key);
             setEditor(null);
         }
     }, [attempt, scope, slug, slot.release]);
-    useEffect(() => { if (current && (isFetching || isError || capability.status === "denied")) setEditor(null); }, [current, isFetching, isError, capability.status]);
+    useEffect(() => { if (current && (isError || capability.status === "denied")) setEditor(null); }, [current, isError, capability.status]);
     const checkAccess = async () => {
+        const checkedKey = current?.key;
         const response = await refetch();
-        if (response.data !== undefined && !response.isError) setAccessChecked(true);
+        const user = store.get(currentUserAtom);
+        const auth = user ? { permissions: user.permissions ?? [], isSuperAdmin: store.get(isSuperAdminAtom) } : null;
+        if (checkedKey && slot.get()?.key === checkedKey && response.data !== undefined && !response.isError
+            && resolvePurchaseOrderCapability(response.data.category, "read", auth).status === "denied") setAccessChecked(checkedKey);
     };
     const retrySaved = async () => {
-        if (await refetchQueryTargetsFresh(queryClient, [purchasePoKeys.detail(slug)])) setSavedRefreshIdentity(null);
+        if (retrying.current) return;
+        retrying.current = true;
+        try {
+            if (await refetchQueryTargetsFresh(queryClient, [purchasePoKeys.detail(slug)])) {
+                setSavedRefreshIdentity((previous) => previous === identity ? null : previous);
+            }
+        } finally { retrying.current = false; }
     };
 
-    if (current && (isLoading || isFetching || isError || !data || capability.status !== "allowed")) {
-        const changed = !isLoading && !isFetching && !isError && data && capability.status === "denied" && accessChecked;
-        return <MutationOutcomeNotice title={changed ? "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." : "Status penyimpanan PO belum pasti."}
+    if (current && (isLoading || isError || !data || capability.status !== "allowed")) {
+        const changed = !isLoading && !isFetching && !isError && data && capability.status === "denied" && accessChecked === current.key;
+        return <MutationOutcomeNotice title={changed ? "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." : attemptTitle(current.phase)}
             actionLabel={changed ? "Muat Ulang Halaman" : "Periksa Akses"} disabled={isLoading || isFetching}
             onAction={() => { if (changed) window.location.reload(); else void checkAccess(); }} />;
     }
@@ -69,8 +96,10 @@ export function PurchaseOrderDetailPage() {
         <PurchaseOrderCapabilityGuard category={data.category} capability="read">
             <div className="flex w-full flex-col gap-5">
                 {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
-                {current && editor === null && <MutationOutcomeNotice title={current.phase === "failed" ? "Penyimpanan PO ditolak. Buka form untuk melihat alasannya." : "Status penyimpanan PO belum pasti."} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => setEditor(current.target.kind)} />}
-                <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={setEditor} onRefreshResult={(fresh) => setSavedRefreshIdentity(fresh ? null : identity)} />
+                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => setEditor(current.target.kind)} />}
+                <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={setEditor} onRefreshResult={(fresh) => {
+                    if (currentIdentity.current === identity) setSavedRefreshIdentity((previous) => fresh ? (previous === identity ? null : previous) : identity);
+                }} />
             </div>
         </PurchaseOrderCapabilityGuard>
     );
