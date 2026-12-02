@@ -1,6 +1,6 @@
 # Plan: CSV import compatibility for Excel and Google Sheets
 
-Date: 2026-12-02 · Branch: `bugfix/csv-excel-sheets-compat` (flow §2.0) · Tier: Full (escalated from Bug, user 2026-12-02) · Job: bugfix
+Date: 2026-12-02 · Approved: user 2026-12-02 (start bundle) · Branch: `bugfix/csv-excel-sheets-compat` (flow §2.0) · Tier: Full (escalated from Bug, user 2026-12-02) · Job: bugfix
 Modules: platform (`apps/api/src/lib/csv.ts`, `apps/api/src/lib/get.file.ts`, `packages/shared/src/lib/sanitize-number.ts`) and the import screens of suppliers, inventory, warehouse, and forecast
 
 ## Change brief
@@ -122,7 +122,7 @@ No §6.3 single-writer file is touched (`app.routes.ts`, `routeTree.gen.ts`, `pe
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 (Full execution; user 2026-12-02, start bundle)
 - Transport: orca (Orca chat; parent `orca-provider-exec`, Orca 1.4.285, run `run_8397f6d26352`)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (this session)
