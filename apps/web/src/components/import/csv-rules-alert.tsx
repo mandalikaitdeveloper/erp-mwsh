@@ -2,7 +2,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export function CsvRulesAlert() {
     return (
-        <Alert>
+        <Alert className="border-info/25 bg-info/10 text-info">
             <AlertTitle>Aturan file CSV</AlertTitle>
             <AlertDescription>
                 <ul className="list-disc pl-4">
