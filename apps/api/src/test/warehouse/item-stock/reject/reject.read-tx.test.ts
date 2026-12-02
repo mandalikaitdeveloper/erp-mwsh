@@ -172,7 +172,7 @@ describe("reject document page runs in one read-only RepeatableRead snapshot (L3
             reversed = (await reverse(original.slug, reverseBody(), REJECT_ACTOR)).document.document_number;
         };
 
-        const document = await detail(original.slug, countingClient(newCounter(), [], spy));
+        const { document } = await detail(original.slug, countingClient(newCounter(), [], spy));
 
         expect(reversed).not.toBe("");
         expect(document).toMatchObject({
@@ -181,7 +181,7 @@ describe("reject document page runs in one read-only RepeatableRead snapshot (L3
             reversed_by: null,
             balances: { good: { before: 10, after: 6 }, reject: { before: 0, after: 4 } },
         });
-        const later = await detail(original.slug);
+        const { document: later } = await detail(original.slug);
         expect(later).toMatchObject({ status: "REVERSED", reversed_by: { document_number: reversed } });
     });
 
@@ -192,5 +192,57 @@ describe("reject document page runs in one read-only RepeatableRead snapshot (L3
         await detail(original.slug, countingClient(counter));
 
         expect(counter.operations).toBe(DETAIL_OPERATIONS);
+    });
+});
+
+// The replay reads of create and reverse run before any other check (S11). Each one is one read-only RepeatableRead
+// transaction (WB-F2, L389). This proves the transaction count and its isolation level. It does not prove the race itself.
+// spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored here.
+// The replacement calls the original and records the options of each transaction.
+async function recordTransactionOptions(run: () => Promise<unknown>): Promise<unknown[]> {
+    const original = prisma.$transaction;
+    const options: unknown[] = [];
+    prisma.$transaction = ((fn: unknown, opts?: unknown) => {
+        options.push(opts);
+        return (original as (...args: unknown[]) => unknown).call(prisma, fn, opts);
+    }) as typeof prisma.$transaction;
+    try {
+        await run();
+    } finally {
+        prisma.$transaction = original;
+    }
+    return options;
+}
+
+describe("the replay of an identical request runs in one read-only RepeatableRead transaction (WB-F2, L389)", () => {
+    test("an identical create retry reads its first document in one RepeatableRead transaction", async () => {
+        const body = rejectBody(fixture);
+        const first = await create(body, REJECT_ACTOR);
+        let again: Awaited<ReturnType<typeof create>> | undefined;
+
+        const options = await recordTransactionOptions(async () => {
+            again = await create(body, REJECT_ACTOR);
+        });
+
+        expect(again?.replayed).toBe(true);
+        expect(again?.document.slug).toBe(first.document.slug);
+        expect(options).toHaveLength(1);
+        expect(options[0]).toMatchObject({ isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    });
+
+    test("an identical reverse retry reads its first reversal in one RepeatableRead transaction", async () => {
+        const original = await postNovemberReject(fixture, 4);
+        const body = reverseBody();
+        const first = await reverse(original.slug, body, REJECT_ACTOR);
+        let again: Awaited<ReturnType<typeof reverse>> | undefined;
+
+        const options = await recordTransactionOptions(async () => {
+            again = await reverse(original.slug, body, REJECT_ACTOR);
+        });
+
+        expect(again?.replayed).toBe(true);
+        expect(again?.document.slug).toBe(first.document.slug);
+        expect(options).toHaveLength(1);
+        expect(options[0]).toMatchObject({ isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     });
 });

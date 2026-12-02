@@ -42,7 +42,7 @@ describe("reject document page: balances and dates (AC57, A27)", () => {
     test("AC57: the detail shows the document date, the GOOD and REJECT balance change, and empty links", async () => {
         const created = await create(rejectBody(fixture, { occurred_on: "2026-12-01", qty: 4 }), REJECT_ACTOR);
 
-        const document = await detail(created.document.slug);
+        const { document } = await detail(created.document.slug);
 
         expect(ResponseItemStockRejectDocumentSchema.parse(document)).toBeDefined();
         expect(document).toMatchObject({
@@ -83,7 +83,7 @@ describe("reject document page: balances and dates (AC57, A27)", () => {
             });
             const movements = await movementsOf(documentRow.id);
             const earliest = Math.min(...movements.map((movement) => movement.created_at.getTime()));
-            const document = await detail(result.document.slug);
+            const { document } = await detail(result.document.slug);
 
             expect(document.posted_at.getTime()).toBe(earliest);
             expect(document.posted_at.getTime()).toBeGreaterThan(documentRow.created_at.getTime());
@@ -99,7 +99,7 @@ describe("reject document page: links (AC58, S7b-8)", () => {
         const original = await postNovemberReject(fixture, 4);
         const reversal = await reverse(original.slug, reverseBody(), REJECT_ACTOR);
 
-        const before = await detail(original.slug);
+        const { document: before } = await detail(original.slug);
         expect(before).toMatchObject({
             status: "REVERSED",
             version: 2,
@@ -107,7 +107,7 @@ describe("reject document page: links (AC58, S7b-8)", () => {
             reversed_by: { slug: reversal.document.slug, document_number: reversal.document.document_number },
         });
 
-        const after = await detail(reversal.document.slug);
+        const { document: after } = await detail(reversal.document.slug);
         expect(after).toMatchObject({
             operation: "REVERSAL",
             status: "POSTED",
@@ -121,7 +121,7 @@ describe("reject document page: links (AC58, S7b-8)", () => {
         const created = await create(rejectBody(fixture), REJECT_ACTOR);
         await trashItem(fixture.fgId);
         try {
-            const document = await detail(created.document.slug);
+            const { document } = await detail(created.document.slug);
 
             expect(document.slug).toBe(created.document.slug);
             expect(document.status).toBe("POSTED");
@@ -154,7 +154,7 @@ describe("reject document page: attachments and errors (S19, api.md)", () => {
             },
         });
 
-        const document = await detail(created.document.slug);
+        const { document } = await detail(created.document.slug);
 
         expect(document.attachments).toEqual([
             { slug: attachment.slug, title: "Foto kemasan", original_name: "kemasan.pdf", mime_type: "application/pdf", size_bytes: 2048 },

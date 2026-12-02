@@ -23,6 +23,7 @@ import type {
     RequestItemStockRejectDTO,
     RequestItemStockRejectReverseDTO,
     ResponseItemStockRejectDocumentDTO,
+    ResponseItemStockRejectDTO,
     ResponseItemStockRejectListDTO,
 } from "./reject.schema.js";
 import {
@@ -103,6 +104,14 @@ async function precheck(
     }, ITEM_STOCK_READ_TX);
 }
 
+// The replay read outside a posting transaction (WB-F2). Its document has two queries (readRejectDocument), so it runs in one
+// read-only RepeatableRead snapshot (L389): a reversal that commits between the queries cannot mix the document.
+const replayInSnapshot = (scope: string, key: string, requestHash: string) =>
+    prisma.$transaction(async (tx) => {
+        await beginItemStockRead(tx, "page");
+        return findRejectReplay(tx, scope, key, requestHash);
+    }, ITEM_STOCK_READ_TX);
+
 // The month key of the document number: the Asia/Jakarta month, `YYYYMM` (flow.md → Document number, SOP 36).
 const jakartaMonthKey = (now: Date): string => jakartaToday(now).slice(0, 7).replace("-", "");
 
@@ -112,7 +121,7 @@ export async function create(body: RequestItemStockRejectDTO, actor: RejectActor
     const scope = rejectCreateScope(actor.id);
     const requestHash = rejectCreateRequestHash(body);
     // The replay runs first: a retry gets its first answer also after the date or the Warehouse changed (S11).
-    const replay = await findRejectReplay(prisma, scope, key, requestHash);
+    const replay = await replayInSnapshot(scope, key, requestHash);
     if (replay) return { document: replay, replayed: true };
 
     assertDateWindow(body.occurred_on, now);
@@ -195,7 +204,7 @@ export async function reverse(slug: string, body: RequestItemStockRejectReverseD
     const scope = rejectReverseScope(actor.id);
     const requestHash = rejectReverseRequestHash(slug, body);
     // The replay runs before the version check: a retry after a success answers the first reversal (L363).
-    const replay = await findRejectReplay(prisma, scope, key, requestHash);
+    const replay = await replayInSnapshot(scope, key, requestHash);
     if (replay) return { document: replay, replayed: true };
 
     // Read-only pre-check, no lock: advice only, so a refused request uses no number (flow.md → Document number).
@@ -303,7 +312,7 @@ export async function reverse(slug: string, body: RequestItemStockRejectReverseD
 // A concurrent identical request commits first and wins the unique (scope, key): return its document (api.md → Behavior rules).
 async function resolveConcurrent(err: unknown, scope: string, key: string, requestHash: string): Promise<RejectCreateResult> {
     if (!(err instanceof AppError) && isPrismaUniqueError(err)) {
-        const concurrent = await findRejectReplay(prisma, scope, key, requestHash);
+        const concurrent = await replayInSnapshot(scope, key, requestHash);
         if (concurrent) return { document: concurrent, replayed: true };
         throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
     }
@@ -330,13 +339,15 @@ export async function list(query: QueryItemStockRejectDTO, db: ItemStockSnapshot
 }
 
 // One FG reject document by its slug. The check of the item type keeps other documents out of the page (api.md → Behavior rules).
-export async function detail(slug: string, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockRejectDocumentDTO> {
-    return db.$transaction(async (tx) => {
+// The answer is `{ document }` without `replayed` (ResponseItemStockRejectSchema, api.md → Response shapes).
+export async function detail(slug: string, db: ItemStockSnapshotClient = prisma): Promise<ResponseItemStockRejectDTO> {
+    const document = await db.$transaction(async (tx) => {
         await beginItemStockRead(tx, "page");
         const found = await tx.itemStockConditionDocument.findFirst({ where: { slug, item_type: "FG" }, select: { id: true } });
         if (!found) throw documentNotFound();
         return readRejectDocument(tx, found.id);
     }, ITEM_STOCK_READ_TX);
+    return { document };
 }
 
 // Attachments of a reject document (api.md → Behavior rules, Attachments; flow.md → Attachment flow; README AC97, AB23).
