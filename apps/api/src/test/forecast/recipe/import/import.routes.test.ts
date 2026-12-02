@@ -130,3 +130,17 @@ describe("recipe import and export routes", () => {
     expect(response.status).toBe(413);
   });
 });
+
+describe("recipe import body limit (T11 F-01)", () => {
+  // The parent recipe router already caps this path with bodyLimit at 11 MiB (recipe.route.ts),
+  // with its own message. This case pins that existing guard.
+  test("POST /preview answers 413 for a multipart body above 10 MB + 1 MiB", async () => {
+    const fd = new FormData();
+    fd.append("file", new File([new Uint8Array(11 * 1024 * 1024 + 1)], "large.csv", { type: "text/csv" }));
+    const response = await app.request("/api/app/forecast/recipe/import/preview", {
+      method: "POST", headers: { Authorization: `Bearer ${writeToken}` }, body: fd,
+    });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ message: "Ukuran multipart melebihi batas unggah resep" });
+  });
+});

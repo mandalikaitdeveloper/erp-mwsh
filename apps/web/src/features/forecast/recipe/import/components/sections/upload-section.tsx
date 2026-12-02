@@ -1,3 +1,4 @@
+import { CsvRulesAlert } from "@/components/import/csv-rules-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FileCheck2, UploadCloud } from "lucide-react";
@@ -9,6 +10,7 @@ export function UploadSection({ file, pending, onFile, onUpload }: { file: File 
         <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-primary/40 bg-primary/5 p-8 text-center" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); onFile(event.dataTransfer.files.item(0)); }}>
             <div className="rounded-full bg-primary/10 p-3 text-primary"><UploadCloud className="size-6" aria-hidden /></div>
             <div><label htmlFor="recipe-csv" className="cursor-pointer text-sm font-bold text-foreground">Pilih atau tarik file CSV ke sini</label><p className="mt-1 text-xs text-muted-foreground">CSV, maksimal 10 MiB</p></div>
+            <CsvRulesAlert />
             <Input id="recipe-csv" type="file" accept=".csv,text/csv" onChange={event => onFile(event.target.files?.item(0) ?? null)} />
             {file && <p className="flex items-center gap-2 rounded-md border border-success/25 bg-success/10 px-3 py-2 text-sm font-bold text-success"><FileCheck2 className="size-4" aria-hidden />{file.name}</p>}
         </div>
