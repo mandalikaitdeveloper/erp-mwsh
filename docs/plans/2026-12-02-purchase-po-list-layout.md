@@ -55,6 +55,8 @@ Modules: [purchase](../modules/purchase/README.md)
 | security | all | claude:opus-5.5 | 8f6ff3d4a → 784a92fe2 | `bun run check:security -- --base 5ce609929 --head HEAD` | 0 | security-quality: PASS (22 changed files, 1 security scope(s)) |
 | CODE r1 | all | codex:gpt-6-luna medium | 51b43a9c9 | `codex exec -s read-only` × 3 slices | 0 | A REVISE (A-F1), B REVISE (B-F1), C APPROVED; fixed in 36ed2a0f7 |
 | CODE r2 | A, B delta | codex:gpt-6-luna medium | 784a92fe2 | `codex exec -s read-only` | 0 | APPROVED |
+| live QA | all | claude:haiku (Orca browser, clone DB `flamboyan_po_list_layout`, QA accounts qa-all/ppic and qa-single/purchase-ffo) | 784a92fe2 | Orca `goto`/`snapshot`/`screenshot` on http://localhost:3001/purchase/po | – | 8 of 9 checks PASS: redirect to FRAGRANCE, no Semua kategori, switch hidden for one category, seven tabs, one WO card, Draf tab, Impor switch, legacy `?scope=all` link. Item 8 not run live: `ppic` lacks `master:charge_category:read`, so "Buat PO" is hidden by the existing draft-capability rule; the menu is covered by `po-list-page.test.tsx`; no lesson |
+| verify | all | claude:opus-5.5 | 8d0e629f0 | `bun run check:bun`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web build`; `bun scripts/check-parity.ts --strict` | 0 | Bun pin ok; gate 0 error (1 pre-existing F005 warn), arch 10, logic 464/4208 passed; UI 316 files/3190 passed; build ok; parity 0 error |
 | self-review FE | all | claude:opus-5.5 | 784a92fe2 | diff read against plan and ui.md | – | no open item |
 
 ## Record
