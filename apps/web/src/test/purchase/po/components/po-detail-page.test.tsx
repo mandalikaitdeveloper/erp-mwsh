@@ -149,6 +149,46 @@ test("a late save of another PO cannot close the current PO editor", async () =>
     expect(screen.getByLabelText("Catatan perubahan")).toBeDefined();
 });
 
+test("a late save cannot close a newly opened editor of the same PO and kind", async () => {
+    let finishOld: ((value: typeof po) => void) | undefined;
+    amend.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }));
+    detail.mockImplementation(async (slug: string) => ({ ...po, slug }));
+    const { router } = renderPage();
+    await openAndAmend();
+    await waitFor(() => expect(amend).toHaveBeenCalledTimes(1));
+    act(() => { router.history.push("/purchase/po/po-other/"); });
+    await waitFor(() => expect(detail).toHaveBeenCalledWith("po-other"));
+    act(() => { router.history.push(`/purchase/po/${po.slug}/`); });
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    fireEvent.change(await screen.findByLabelText("Catatan perubahan"), { target: { value: "Alasan baru" } });
+    await act(async () => { finishOld?.(po); });
+    expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).value).toBe("Alasan baru");
+});
+
+test("a cached PO does not render the previous PO editor during navigation", async () => {
+    const nextPo = { ...po, slug: "po-other", po_number: "POL20261202002" };
+    const { router, client } = renderPage();
+    client.setQueryData(purchasePoKeys.detail(nextPo.slug), nextPo);
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah PO" }));
+    expect(await screen.findByLabelText("Catatan perubahan")).toBeDefined();
+    const seen: string[] = [];
+    const observer = new MutationObserver((records) => {
+        for (const record of records) {
+            const element = record.target instanceof Element ? record.target : record.target.parentElement;
+            const sheet = element?.closest('[data-slot="sheet-content"]');
+            if (sheet?.textContent?.includes(nextPo.po_number)) seen.push(sheet.textContent);
+            for (const node of record.addedNodes) {
+                if (node instanceof Element && node.matches('[data-slot="sheet-content"]') && node.textContent?.includes(nextPo.po_number)) seen.push(node.textContent);
+            }
+        }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    act(() => { router.history.push(`/purchase/po/${nextPo.slug}/`); });
+    await waitFor(() => expect(screen.queryByLabelText("Catatan perubahan")).toBeNull());
+    observer.disconnect();
+    expect(seen).toEqual([]);
+});
+
 test("a 403 refetch keeps an uncertain attempt without PO data and allows access retry", async () => {
     amend.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
     const { client } = renderPage();

@@ -29,7 +29,7 @@ export function PurchaseOrderDetailPage() {
     const queryClient = useQueryClient();
     const store = useStore();
     const { has } = usePermissions();
-    const [editor, setEditor] = useState<PurchaseOrderCommand["kind"] | null>(null);
+    const [editorState, setEditorState] = useState<{ identity: string; kind: PurchaseOrderCommand["kind"]; token: number } | null>(null);
     const [savedRefreshIdentity, setSavedRefreshIdentity] = useState<string | null>(null);
     const [accessChecked, setAccessChecked] = useState<string | null>(null);
     const capability = usePurchaseOrderCapability(data?.category ?? "LOCAL", "read");
@@ -37,24 +37,25 @@ export function PurchaseOrderDetailPage() {
     const identity = purchaseOrderCommandIdentity(scope, slug);
     const currentIdentity = useRef(identity);
     currentIdentity.current = identity;
-    const previousSlug = useRef(slug);
+    const nextEditorToken = useRef(0);
     const retrying = useRef(new Set<string>());
     const savedRefreshFailed = savedRefreshIdentity === identity;
+    const activeEditor = editorState?.identity === identity ? editorState : null;
+    const editor = activeEditor?.kind ?? null;
+    const openEditor = (kind: PurchaseOrderCommand["kind"]) => setEditorState({ identity, kind, token: ++nextEditorToken.current });
     const current = attempt !== null && attempt.identity === purchaseOrderCommandIdentity(scope, slug) && attempt.target.slug === slug ? attempt : null;
     useEffect(() => { setAccessChecked(null); }, [current?.key]);
     useEffect(() => { if (capability.status === "allowed") setAccessChecked(null); }, [capability.status]);
     useEffect(() => {
         setSavedRefreshIdentity((previous) => previous !== null && previous !== identity ? null : previous);
-        if (previousSlug.current !== slug) setEditor(null);
-        previousSlug.current = slug;
-    }, [identity, slug, savedRefreshIdentity]);
+        setEditorState((previous) => previous !== null && previous.identity !== identity ? null : previous);
+    }, [identity, savedRefreshIdentity]);
     useEffect(() => {
         if (attempt && (attempt.identity !== purchaseOrderCommandIdentity(scope, slug) || attempt.target.slug !== slug)) {
             slot.release(attempt.key);
-            setEditor(null);
         }
     }, [attempt, scope, slug, slot.release]);
-    useEffect(() => { if (current && (isError || capability.status === "denied")) setEditor(null); }, [current, isError, capability.status]);
+    useEffect(() => { if (current && (isError || capability.status === "denied")) setEditorState((previous) => previous?.identity === identity ? null : previous); }, [current, isError, capability.status, identity]);
     const checkAccess = async () => {
         const checkedKey = current?.key;
         const response = await refetch();
@@ -96,9 +97,11 @@ export function PurchaseOrderDetailPage() {
         <PurchaseOrderCapabilityGuard category={data.category} capability="read">
             <div className="flex w-full flex-col gap-5">
                 {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
-                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => setEditor(current.target.kind)} />}
+                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
                 <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={(next, closing) => {
-                    if (currentIdentity.current === identity) setEditor((previous) => next === null && closing !== undefined && previous !== closing ? previous : next);
+                    if (currentIdentity.current !== identity) return;
+                    if (next !== null) return openEditor(next);
+                    setEditorState((previous) => previous?.identity === identity && previous.token === activeEditor?.token && (closing === undefined || previous.kind === closing) ? null : previous);
                 }} onRefreshResult={(fresh) => {
                     if (currentIdentity.current === identity) setSavedRefreshIdentity((previous) => fresh ? (previous === identity ? null : previous) : identity);
                 }} />
