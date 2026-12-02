@@ -144,7 +144,7 @@ No §6.3 single-writer file is touched (`app.routes.ts`, `routeTree.gen.ts`, `pe
 - GitHub tracking: yes
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
-- QA report: `docs/qa/2026-12-02-csv-excel-sheets-compat.md` (AC1–AC17 from `## Discovery`; 8 screens change); result PENDING user black box sign-off
+- QA report: `docs/qa/2026-12-02-csv-excel-sheets-compat.md` (AC1–AC17 from `## Discovery`; 8 screens change); result PASS, black box signed by the user 2026-12-02
 - Contract SHA: 2026a8d07 (T4, claude:sonnet)
 - Fork SHA (track worktrees start here): 2026a8d07
 - Base commit: 7e39c6787
@@ -370,3 +370,4 @@ Ready: 2026-12-02, user (solo; SA = Mikael Aditya N). Next: SA (ui requirements)
 | review-QA | r1 | codex:gpt-6-luna medium | 738c2b5e0 | Orca ctx_1b1624bf13f4 | REVISE, 1 medium (evidence path) | docs/reviews/2026-12-02-csv-compat-qa-r1.md |
 | review-QA | r2 | codex:gpt-6-luna medium | c3465f369 | Orca ctx_98436e1ba055 | APPROVED, 0 open | docs/reviews/2026-12-02-csv-compat-qa-r2.md |
 | close-out | lessons | claude:claude-opus-5-5 | – | lessons.ts new ×4; check | 0 | L371 (T8 MIME probe), L372 (be review retries), L373 (T11 F-01), L374 (be review S1-F1). No lesson: contract A-F1 and be S2-F1 (rejected with evidence); terra extra commits and commit-tree rewrite (executor rating, recorded); spec builder `$`` replacement (one-step slip, covered by L119); DRY duplicate from the fix spec (one-step, fixed in a3dbef18e); QA evidence path (repeat of L208, owner line exists in docs/qa/README.md) |
+| self-review QA | T22 | claude:claude-opus-5-5 | – | end stop: black box sign-off | Ya | QA report Result PASS; readiness Ready for PR |
