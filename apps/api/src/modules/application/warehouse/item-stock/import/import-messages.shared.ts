@@ -32,6 +32,9 @@ export const ITEM_STOCK_IMPORT_ERROR_TEXT = {
     FILE_EMPTY: "File kosong atau hanya berisi header",
     TEMPLATE_TOO_LARGE: "Template tidak bisa dibuat: item aktif lebih dari 10.000.",
     PREVIEW_NOT_FOUND: "Pratinjau tidak ditemukan. Unggah file lagi.",
+    STATUS_NOT_FOUND: "Status impor tidak ditemukan atau sudah kedaluwarsa.",
+    NO_VALID_ROWS: "Tidak ada baris yang valid untuk diimpor.",
+    IN_PROGRESS: "Import untuk gudang ini sedang berjalan. Coba lagi nanti.",
 } as const;
 
 // The sentence that names the first offending column of the header (AC71). It is added after the header text.

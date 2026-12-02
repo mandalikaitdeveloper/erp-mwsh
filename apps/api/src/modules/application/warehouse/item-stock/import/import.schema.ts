@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { ITEM_STOCK_IMPORT_PREVIEW_ROW_RESULT } from "@erp/shared/warehouse/item-stock/import/import.schema";
+import {
+    ITEM_STOCK_IMPORT_PREVIEW_ROW_RESULT,
+    ITEM_STOCK_IMPORT_STATE,
+    ResponseItemStockImportStatusRowSchema,
+} from "@erp/shared/warehouse/item-stock/import/import.schema";
 
 // Item stock import contract: the wire schemas live in @erp/shared (H01). This file re-exports them and adds the
 // internal schemas of the backend: the stored preview (docs/modules/warehouse/item-stock/data.md → Import state).
@@ -27,3 +31,26 @@ export const ItemStockImportPreviewCacheSchema = z.object({
     fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
 }).strict();
 export type ItemStockImportPreviewCacheDTO = z.input<typeof ItemStockImportPreviewCacheSchema>;
+
+// The job payload: ids and the actor email only. The rows stay in the stored preview (J04). The worker parses it first (J06).
+export const ItemStockImportJobPayloadSchema = z.object({
+    import_id: z.guid(),
+    type: z.enum(["FG", "RM"]),
+    actor_email: z.string().min(1),
+}).strict();
+export type ItemStockImportJobPayloadDTO = z.infer<typeof ItemStockImportJobPayloadSchema>;
+
+// The stored status as Redis holds it (data.md → Import state): the type, the state, the counts, the fixed
+// `failed_reason`, and the rows that did not post. The type lets a route of the other type read it as missing (S09).
+export const ItemStockImportStatusCacheSchema = z.object({
+    type: z.enum(["FG", "RM"]),
+    state: z.enum(ITEM_STOCK_IMPORT_STATE),
+    total: z.number().int().min(0),
+    processed: z.number().int().min(0),
+    posted: z.number().int().min(0),
+    skipped: z.number().int().min(0),
+    failed: z.number().int().min(0),
+    failed_reason: z.string().min(1).nullable(),
+    rows: z.array(ResponseItemStockImportStatusRowSchema),
+}).strict();
+export type ItemStockImportStatusCacheDTO = z.infer<typeof ItemStockImportStatusCacheSchema>;

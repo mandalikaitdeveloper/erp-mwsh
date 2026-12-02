@@ -63,6 +63,27 @@ export async function readStoredPreview(importId: string): Promise<{ owner: stri
 
 export const newImportId = (): string => randomUUID();
 
+// The Redis keys of the execute and the status (data.md → Import state). The names are literals on purpose: a test
+// must fail when the code renames a key.
+export const IMPORT_STATUS_KEY = (importId: string): string => `item-stock-import:status:${importId}`;
+export const IMPORT_LOCK_KEY = (type: "FG" | "RM", warehouseId: string): string => `item-stock-import:lock:${type}:${warehouseId}`;
+
+// Removes every key of the import state, so each test starts with no preview, status, or lock.
+export async function clearImportRedis(): Promise<void> {
+    const keys = await redisClient.keys("item-stock-import:*");
+    if (keys.length > 0) await redisClient.del(...keys);
+}
+
+// A status as the worker would leave it (the `ImportCacheService` envelope). Only a test writes it this way.
+export async function writeStoredStatus(importId: string, owner: string, data: unknown): Promise<void> {
+    await redisClient.setex(IMPORT_STATUS_KEY(importId), 3_600, JSON.stringify({ owner, data }));
+}
+
+export async function readStoredStatus(importId: string): Promise<{ owner: string; data: Record<string, unknown> } | null> {
+    const raw = await redisClient.get(IMPORT_STATUS_KEY(importId));
+    return raw === null ? null : (JSON.parse(raw) as { owner: string; data: Record<string, unknown> });
+}
+
 // Every key name in a value, at any depth. A preview must hold no month and no date key (BR44, A21).
 export function keyNamesOf(value: unknown): string[] {
     if (Array.isArray(value)) return value.flatMap(keyNamesOf);

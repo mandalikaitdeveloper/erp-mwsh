@@ -2,15 +2,30 @@ import type { ItemType } from "@prisma/client";
 import { ItemSkuSchema } from "@erp/shared/item/item.schema";
 import prisma from "../../../../../config/prisma.js";
 import { DetectCsvDelimiter, ParseCSV } from "../../../../../lib/csv.js";
-import { BadRequestError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../lib/errors.js";
 import { escapeCell } from "../../../../../lib/table-report.js";
+import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import {
     ITEM_STOCK_IMPORT_ERROR_TEXT,
     ITEM_STOCK_IMPORT_QTY_CAUSE_TEXT,
     ITEM_STOCK_IMPORT_ROW_TEXT,
     itemStockImportUnknownColumnText,
 } from "./import-messages.shared.js";
-import { buildItemStockImportFingerprint, readItemStockImportPreview, saveItemStockImportPreview } from "./import-preview.shared.js";
+import {
+    buildItemStockImportFingerprint,
+    ITEM_STOCK_IMPORT_PREVIEW_PREFIX,
+    ITEM_STOCK_IMPORT_TTL_SECONDS,
+    readItemStockImportPreview,
+    saveItemStockImportPreview,
+} from "./import-preview.shared.js";
+import {
+    createItemStockImportStatus,
+    deleteItemStockImportKeyIfValue,
+    deleteItemStockImportStatusIfWritten,
+    itemStockImportLockKey,
+    readItemStockImportStatus,
+    takeItemStockImportLock,
+} from "./import-state.shared.js";
 import {
     checkItemStockImportHeaders,
     ITEM_STOCK_IMPORT_HEADERS,
@@ -20,14 +35,18 @@ import {
     parseItemStockImportQty,
     RequestPreviewItemStockImportSchema,
     ResponseItemStockImportPreviewSchema,
+    ResponseItemStockImportStatusSchema,
     type ItemStockImportCachedEntryDTO,
     type ItemStockImportPreviewCacheDTO,
     type RequestPreviewItemStockImportDTO,
+    type ResponseEnqueueItemStockImportDTO,
     type ResponseItemStockImportPreviewDTO,
+    type ResponseItemStockImportStatusDTO,
 } from "./import.schema.js";
+import { enqueueItemStockImport } from "./queue/item-stock-import.queue.js";
 
-// Item stock import "Saldo Awal", the preview side (docs/modules/warehouse/item-stock/flow.md → Import (S7d)):
-// the template, the preview, and the preview reload. One service for FG and RM: the route passes the type (BR41).
+// Item stock import "Saldo Awal" (docs/modules/warehouse/item-stock/flow.md → Import (S7d)): the template, the
+// preview, the preview reload, the execute, and the status. One service for FG and RM: the route passes the type (BR41).
 // The preview takes no lock. It is advice: the worker repeats every check under the locks (AB17).
 
 const DELIMITERS = [",", ";"] as const;
@@ -215,4 +234,81 @@ export const getPreview = async (type: ItemType, importId: string, ownerEmail: s
     const cache = await readItemStockImportPreview(importId, ownerEmail);
     if (!cache || cache.type !== type) throw previewNotFound();
     return toResponse(cache);
+};
+
+const inProgress = () => new ConflictError(ITEM_STOCK_IMPORT_ERROR_TEXT.IN_PROGRESS, "IMPORT_IN_PROGRESS");
+
+/**
+ * Queues the posting job of a preview (BR44, BR45, BR47; flow.md → Import → Steps → Execute). The first execute and every
+ * repeat of one import id answer the stored state, so a double click or a retry adds no second job (S11, J03). The
+ * execute does not check the Warehouse or the items: the worker decides under the locks (L142). It never enqueues inside
+ * a transaction (J02, D03), and it writes no movement.
+ */
+export const execute = async (type: ItemType, importId: string, ownerEmail: string): Promise<ResponseEnqueueItemStockImportDTO> => {
+    // (1) The preview of this owner and type, else 404 (S05, S09, AC72).
+    const cache = await readItemStockImportPreview(importId, ownerEmail);
+    if (!cache || cache.type !== type) throw previewNotFound();
+    // (2) A preview with no valid row has nothing to post.
+    if (!cache.entries.some((entry) => entry.result === "VALID")) {
+        throw new BadRequestError(ITEM_STOCK_IMPORT_ERROR_TEXT.NO_VALID_ROWS, "IMPORT_NO_VALID_ROWS");
+    }
+    const payload = { import_id: importId, type, actor_email: ownerEmail };
+
+    // (3) A stored status answers with its state. A QUEUED one adds the job again: BullMQ keeps one job per `jobId`,
+    // and this covers an add that failed after the status was created.
+    const stored = await readItemStockImportStatus(importId, ownerEmail);
+    if (stored) {
+        if (stored.state === "QUEUED") await enqueueItemStockImport(payload);
+        return { import_id: importId, state: stored.state };
+    }
+
+    // (4) One import at a time per Warehouse and type (BR45, AC73). The lock is not the guard of correctness: the worker is.
+    const lockKey = itemStockImportLockKey(type, cache.warehouse.id);
+    const lock = await takeItemStockImportLock(lockKey, importId);
+    if (lock === "HELD") throw inProgress();
+    const freeLock = async (): Promise<void> => {
+        // Only a lock that this call set is ours to free. A lock of an earlier execute of this import stays.
+        if (lock === "TAKEN") await deleteItemStockImportKeyIfValue(lockKey, importId);
+    };
+
+    // (5) The status, with `SET NX`. A lost `NX` means a parallel identical execute won: answer its state, touch nothing else.
+    // The status is the QUEUED baseline: the total and no progress. The worker writes its own baseline at each attempt.
+    const created = await createItemStockImportStatus(importId, ownerEmail, {
+        type, state: "QUEUED", total: cache.entries.length, processed: 0, posted: 0, skipped: 0, failed: 0, failed_reason: null, rows: [],
+    });
+    if (!created.created) {
+        const winner = await readItemStockImportStatus(importId, ownerEmail);
+        if (winner) return { import_id: importId, state: winner.state };
+        // The winner freed its status (a failed add), or the value cannot be read. Ask the user to try again.
+        await freeLock();
+        throw inProgress();
+    }
+
+    try {
+        // (6) The preview must outlive the queue wait and the retries. (7) Add the job.
+        await ImportCacheService.extendTTL(ITEM_STOCK_IMPORT_PREVIEW_PREFIX, importId, ITEM_STOCK_IMPORT_TTL_SECONDS);
+        await enqueueItemStockImport(payload);
+    } catch (error) {
+        // Compare-and-delete, never a plain DEL: another import may own the lock now (L364). The first error wins.
+        await Promise.allSettled([deleteItemStockImportStatusIfWritten(importId, created.written), freeLock()]);
+        throw error;
+    }
+    return { import_id: importId, state: "QUEUED" };
+};
+
+/** The status of one import for its owner (BR46, BR47). A foreign, expired, unreadable, or other-type status answers 404 (S05, S09, AC72). */
+export const getStatus = async (type: ItemType, importId: string, ownerEmail: string): Promise<ResponseItemStockImportStatusDTO> => {
+    const stored = await readItemStockImportStatus(importId, ownerEmail);
+    if (!stored || stored.type !== type) throw new NotFoundError(ITEM_STOCK_IMPORT_ERROR_TEXT.STATUS_NOT_FOUND, "IMPORT_NOT_FOUND");
+    return ResponseItemStockImportStatusSchema.parse({
+        import_id: importId,
+        state: stored.state,
+        total: stored.total,
+        processed: stored.processed,
+        posted: stored.posted,
+        skipped: stored.skipped,
+        failed: stored.failed,
+        failed_reason: stored.failed_reason,
+        rows: stored.rows,
+    });
 };
