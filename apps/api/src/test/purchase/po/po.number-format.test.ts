@@ -405,6 +405,7 @@ describe("AB2: two parallel approvals of one series queue on the sequence row", 
         const holder = new Client({ connectionString: process.env.DATABASE_URL });
         await holder.connect();
         let calls: Promise<PromiseSettledResult<string | null>[]> | null = null;
+        let results: PromiseSettledResult<string | null>[] | null = null;
         let waited = false;
         try {
             await holder.query("BEGIN");
@@ -417,8 +418,9 @@ describe("AB2: two parallel approvals of one series queue on the sequence row", 
         } finally {
             await holder.query("COMMIT");
             await holder.end();
+            // CODE be r1 BB-3: the in-flight approvals settle before the test leaves, also when the wait throws.
+            results = await calls;
         }
-        const results = await calls;
 
         expect(waited).toBe(true);
         expect(results?.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);

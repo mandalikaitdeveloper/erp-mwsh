@@ -37,6 +37,9 @@ const cleanupFixtures = async (): Promise<void> => {
     const supplierIds = [...new Set([...createdSupplierIds, ...staleSuppliers.map((supplier) => supplier.id)])];
     const stalePos = await prisma.purchaseOrder.findMany({ where: { supplier_id: { in: supplierIds } }, select: { id: true } });
     const poIds = [...new Set([...createdPoIds, ...stalePos.map((po) => po.id)])];
+    // CODE be r1 BB-3: the approvals of this file write the POL series of their PO date; remove those rows too.
+    const periodKeys = [...new Set((await prisma.purchaseOrder.findMany({ where: { id: { in: poIds } }, select: { po_date: true } }))
+        .map((po) => po.po_date.toISOString().slice(0, 10).replaceAll("-", "")))];
     if (poIds.length > 0) {
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
@@ -45,6 +48,7 @@ const cleanupFixtures = async (): Promise<void> => {
         await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
+        await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: { in: ["POL", "POI"] }, period_key: { in: periodKeys } } });
     }
     if (supplierIds.length > 0) {
         await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
@@ -243,6 +247,7 @@ describe("Purchase Order approval numbering", () => {
         const holder = new Client({ connectionString: process.env.DATABASE_URL });
         await holder.connect();
         let approving: Promise<{ statusCode?: number; code?: string; message?: string; details?: unknown } | null> | null = null;
+        let error: { statusCode?: number; code?: string; message?: string; details?: unknown } | null = null;
         let waited = false;
         try {
             await holder.query("BEGIN");
@@ -260,8 +265,9 @@ describe("Purchase Order approval numbering", () => {
         } finally {
             await holder.query("COMMIT");
             await holder.end();
+            // CODE be r1 BB-3: the in-flight approve settles before the test leaves, also when the wait throws.
+            error = await approving;
         }
-        const error = await approving;
 
         expect(waited).toBe(true);
         expect(error).toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_NUMBER_TAKEN", message: "Nomor PO sudah dipakai" });

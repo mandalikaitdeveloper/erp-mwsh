@@ -60,6 +60,8 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
     await prisma.purchaseOrderApprovalPolicyChange.deleteMany();
     await prisma.purchaseOrderApprovalPolicy.deleteMany();
+    // CODE be r1 BB-3: the approvals and flag-off submits of this file write the POL series of the draft date.
+    await prisma.purchaseOrderNumberSequence.deleteMany({ where: { prefix: "POL", period_key: FIXED_NOW.toISOString().slice(0, 10).replaceAll("-", "") } });
 }
 
 // CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
