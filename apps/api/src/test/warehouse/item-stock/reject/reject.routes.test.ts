@@ -163,13 +163,16 @@ describe("GET /fg/reject/:slug", () => {
         expect((await res.json()).code).toBe("STOCK_DOCUMENT_NOT_FOUND");
     });
 
-    test("200 with both keys and a body that matches the document schema", async () => {
+    test("200 with both keys and a { document } body that matches the shared response schema, without replayed", async () => {
         const slug = await createRejectRoute();
 
         const res = await get(`${BASE}/${slug}`, await tokenWith([READ, REJECT]));
 
         expect(res.status).toBe(200);
-        expect(ResponseItemStockRejectDocumentSchema.safeParse((await res.json()).data).success).toBe(true);
+        const data = (await res.json()).data;
+        expect(ResponseItemStockRejectSchema.safeParse(data).success).toBe(true);
+        expect(ResponseItemStockRejectDocumentSchema.safeParse(data.document).success).toBe(true);
+        expect(data.replayed).toBeUndefined();
     });
 
     test("GET /fg/reject/card with both keys answers 404 STOCK_DOCUMENT_NOT_FOUND, not the Kartu Stok handler", async () => {
