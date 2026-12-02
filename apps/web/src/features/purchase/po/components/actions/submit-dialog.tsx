@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useActionPurchaseOrder, usePurchaseApprovalPolicy } from "../../use.po";
-import { usePurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
+import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -33,7 +33,7 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     onRefreshResult?: (fresh: boolean) => void;
 }) {
     const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-    const submitPurchaseOrder = usePurchaseOrderCommand({ slug: po.slug, kind: "submit", slot: suppliedSlot ?? localSlot, onRefreshResult });
+    const submitPurchaseOrder = useActionPurchaseOrderCommand({ slug: po.slug, kind: "submit", slot: suppliedSlot ?? localSlot, onRefreshResult });
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const notify = useSetAtom(notificationAtom);

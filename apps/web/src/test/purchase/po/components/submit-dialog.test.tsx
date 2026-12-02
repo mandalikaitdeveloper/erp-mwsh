@@ -28,7 +28,7 @@ vi.mock("@/features/purchase/po/use.po", () => ({
     useDecisionIdempotencyKey: () => ({ keyFor: (payload: string) => hookState.keyFor(payload), reset: () => undefined }),
 }));
 vi.mock("@/features/purchase/po/use.po-command", () => ({
-    usePurchaseOrderCommand: () => ({
+    useActionPurchaseOrderCommand: () => ({
         status: "idle", resending: false, isSaving: false, canResend: false, error: null, reloadError: null,
         postReplayRejection: null, firstSendFailure: null, acknowledge: () => true, discard: () => true, checkData: vi.fn(), resend: vi.fn(),
         submit: (command: unknown) => { hookState.mutate(command); return Promise.resolve({ sent: false }); },

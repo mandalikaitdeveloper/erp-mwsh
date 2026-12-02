@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Integration proof (FS10, AC18, BR5): this file mocks the SERVICE below the hooks on purpose, so the real
-// usePurchaseOrderCommand runs and the key that reaches the service call is the one
+// useActionPurchaseOrderCommand runs and the key that reaches the service call is the one
 // asserted. The component behaviour (checklist, gating) is in submit-dialog.test.tsx, which mocks the hooks (FQ03).
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";

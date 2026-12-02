@@ -3,7 +3,7 @@ import { CheckCircle2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useActionPurchaseOrder, usePurchaseOrderApprovalPreview } from "../../use.po";
-import { usePurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
+import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -34,7 +34,7 @@ export function ApproveDialog({
     onRefreshResult?: (fresh: boolean) => void;
 }) {
     const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-    const approve = usePurchaseOrderCommand({ slug: po.slug, kind: "approve", slot: suppliedSlot ?? localSlot, onRefreshResult });
+    const approve = useActionPurchaseOrderCommand({ slug: po.slug, kind: "approve", slot: suppliedSlot ?? localSlot, onRefreshResult });
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);

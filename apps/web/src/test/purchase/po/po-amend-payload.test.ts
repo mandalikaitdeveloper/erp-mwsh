@@ -103,7 +103,7 @@ describe("buildPurchaseOrderAmendPayload ordered quantity", () => {
 
 // PO number edit (BR8, BR9, BR10): po_date and po_number travel only when they change.
 describe("buildPurchaseOrderAmendPayload PO date and number", () => {
-    const dated: AmendSnapshot = { ...initial, poDate: "2026-11-03", poNumber: "PO-202611-0007" };
+    const dated: AmendSnapshot = { ...initial, poDate: "2026-11-03" };
     const buildDated = (current: Partial<AmendSnapshot>) =>
         buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "PO Open Oktober", initial: dated, current: { ...dated, ...current } });
 

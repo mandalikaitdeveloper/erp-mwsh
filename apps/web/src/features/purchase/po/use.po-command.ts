@@ -31,7 +31,7 @@ export const PO_COMMAND_POST_REPLAY_CODES: Record<PurchaseOrderCommand["kind"], 
 export const purchaseOrderCommandIdentity = (scope: string, slug: string): string => JSON.stringify([scope, slug]);
 
 /** The detail page owns the slot. Each dialog claims it before its request is queued. */
-export function usePurchaseOrderCommand(options: {
+export function useActionPurchaseOrderCommand(options: {
     slug: string;
     kind: PurchaseOrderCommand["kind"];
     slot: PurchaseOrderCommandSlot;

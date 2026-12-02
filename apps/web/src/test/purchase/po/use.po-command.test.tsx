@@ -19,7 +19,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     submitPurchaseOrder: (...args: unknown[]) => submit(...args),
 }));
 
-import { usePurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
+import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
 
 const user = (id: string): AuthUser => ({ id, email: `${id}@test.local`, status: "ACTIVE", role: "STAFF", permissions: [], profile: { first_name: "Mika", last_name: null, photo: null } });
 let store: ReturnType<typeof createStore>;
@@ -27,10 +27,10 @@ let client: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
     return <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
 }
-const commands = [
-    { kind: "amend" as const, body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" }, mock: amend },
-    { kind: "approve" as const, body: { expected_version: 1 }, mock: approve },
-    { kind: "submit" as const, body: { expected_version: 1, expected_policy_revision: 1 }, mock: submit },
+const commands: Array<{ command: PurchaseOrderCommand; mock: typeof amend }> = [
+    { command: { kind: "amend", body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" } }, mock: amend },
+    { command: { kind: "approve", body: { expected_version: 1 } }, mock: approve },
+    { command: { kind: "submit", body: { expected_version: 1, expected_policy_revision: "persisted:1" } }, mock: submit },
 ];
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
 const rejection = (status: number, code: string) => new ApiClientError(status, code, { code });
@@ -48,13 +48,13 @@ beforeEach(() => {
 });
 afterEach(() => { onlineManager.setOnline(true); });
 
-describe.each(commands)("$kind command outcome", ({ kind, body, mock }) => {
-    const setup = () => renderHook(() => {
+describe.each(commands)("$command.kind command outcome", ({ command, mock }) => {
+    const { kind, body } = command;
+    const setup = (onRefreshResult?: (fresh: boolean) => void) => renderHook(() => {
         const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-        const outcome = usePurchaseOrderCommand({ slug: "po-a", kind, slot });
+        const outcome = useActionPurchaseOrderCommand({ slug: "po-a", kind, slot, onRefreshResult });
         return { outcome, slot };
     }, { wrapper });
-    const command = { kind, body } as PurchaseOrderCommand;
 
     test("refreshes the active approvals count after a confirmed command", async () => {
         mock.mockResolvedValueOnce({ slug: "po-a" });
@@ -101,8 +101,36 @@ describe.each(commands)("$kind command outcome", ({ kind, body, mock }) => {
         expect(result.current.outcome.status).toBe("uncertain");
         expect(result.current.outcome.postReplayRejection).toBeNull();
         expect(result.current.outcome.canResend).toBe(status !== 403);
-        await act(async () => { expect(await result.current.outcome.submit(command)).toMatchObject({ sent: false }); });
+        const changed = { ...command, body: { ...command.body, expected_version: 2 } };
+        await act(async () => { expect(await result.current.outcome.submit(changed)).toMatchObject({ sent: false }); });
         expect(mock).toHaveBeenCalledTimes(2);
+    });
+
+    test("a later command gets a fresh key after confirmed success", async () => {
+        mock.mockResolvedValue({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command); });
+        await act(async () => { await result.current.outcome.submit(command); });
+        expect(mock.mock.calls[0]?.[1].idempotency_key).not.toBe(mock.mock.calls[1]?.[1].idempotency_key);
+    });
+
+    test.each(["failed", "paused"] as const)("reports a %s detail refresh separately from a successful command", async (mode) => {
+        const report = vi.fn();
+        const detailKey = purchasePoKeys.detail("po-a");
+        const refresh = vi.fn().mockRejectedValue(new Error("detail unavailable"));
+        client.setQueryDefaults(detailKey, { queryFn: refresh });
+        client.setQueryData(detailKey, { slug: "po-a" });
+        mock.mockImplementationOnce(async () => {
+            if (mode === "paused") onlineManager.setOnline(false);
+            return { slug: "po-a" };
+        });
+        const { result } = setup(report);
+        await act(async () => { expect(await result.current.outcome.submit(command)).toMatchObject({ sent: true }); });
+        await waitFor(() => expect(report).toHaveBeenCalledWith(false));
+        await waitFor(() => expect(result.current.outcome.status).toBe("refresh-failed"));
+        if (mode === "failed") expect(refresh).toHaveBeenCalledTimes(1);
+        else expect(refresh).not.toHaveBeenCalled();
+        await client.cancelQueries();
     });
 
     test("a listed resend code ends uncertainty after acknowledgement", async () => {
@@ -155,7 +183,7 @@ test("one slot blocks a second command", async () => {
     amend.mockRejectedValueOnce(lost());
     const { result } = renderHook(() => {
         const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-        return { amend: usePurchaseOrderCommand({ slug: "po-a", kind: "amend", slot }), approve: usePurchaseOrderCommand({ slug: "po-a", kind: "approve", slot }) };
+        return { amend: useActionPurchaseOrderCommand({ slug: "po-a", kind: "amend", slot }), approve: useActionPurchaseOrderCommand({ slug: "po-a", kind: "approve", slot }) };
     }, { wrapper });
     await act(async () => { await result.current.amend.submit({ kind: "amend", body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" } }).catch(() => undefined); });
     await act(async () => { expect(await result.current.approve.submit({ kind: "approve", body: { expected_version: 1 } })).toMatchObject({ sent: false }); });
@@ -165,7 +193,7 @@ test("one slot blocks a second command", async () => {
 test("a hook cannot claim the slot for a different command", async () => {
     const { result } = renderHook(() => {
         const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-        return { outcome: usePurchaseOrderCommand({ slug: "po-a", kind: "approve", slot }), slot };
+        return { outcome: useActionPurchaseOrderCommand({ slug: "po-a", kind: "approve", slot }), slot };
     }, { wrapper });
     await act(async () => { expect(await result.current.outcome.submit({ kind: "amend", body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" } })).toMatchObject({ sent: false }); });
     expect(result.current.slot.attempt).toBeNull();

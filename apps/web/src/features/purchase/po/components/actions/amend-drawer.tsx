@@ -29,7 +29,7 @@ import { hasInactiveChargeCategory } from "../../po-charge-preview";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import { amendFieldPath, amendSnapshotId, amendStateFromDetail, poNumberChange, snapshotFromState, type AmendFormValues, type AmendState } from "./amend-form";
-import { usePurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
+import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandSlot, type PurchaseOrderCommandTarget } from "../../use.po-command";
 import { PO_NUMBER_TAKEN } from "../../po-amend-payload";
 import { AmendPoNumber } from "./amend-po-number";
 import { hintForRule } from "../../po-date-rule-hint";
@@ -51,7 +51,7 @@ type SavedForm = { source: ResponsePurchaseOrderDTO; state: AmendState; reason: 
 export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefreshResult }: { open: boolean; onOpenChange: (open: boolean) => void; po: ResponsePurchaseOrderDTO; slot?: PurchaseOrderCommandSlot; onRefreshResult?: (fresh: boolean) => void }) {
     const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const slot = suppliedSlot ?? localSlot;
-    const amend = usePurchaseOrderCommand({ slug: po.slug, kind: "amend", slot, onRefreshResult });
+    const amend = useActionPurchaseOrderCommand({ slug: po.slug, kind: "amend", slot, onRefreshResult });
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const notify = useSetAtom(notificationAtom);
     const [closeConfirm, setCloseConfirm] = useState(false);

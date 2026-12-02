@@ -129,7 +129,6 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
     return {
         expectedDeliveryDate: state.expectedDeliveryDate,
         poDate: state.poDate,
-        poNumber: state.poNumber,
         numberMode: state.numberMode,
         sequence: state.sequence,
         currency: state.currency,

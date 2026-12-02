@@ -19,9 +19,8 @@ export type AmendSnapshot = {
     terms: Array<{ slug?: string; amount: number; due_date: string }>;
     // "Tanpa biaya tambahan" and "Non-PPN" (BR14). Optional so an older caller sends none.
     flags?: PoChargeFlags;
-    // PO number edit (BR8–BR10). `poDate` is YYYY-MM-DD; `poNumber` is the stored number.
+    // PO number edit (BR8–BR10). `poDate` is YYYY-MM-DD.
     poDate?: string;
-    poNumber?: string;
     // The form choice and its optional three-digit sequence.
     numberMode?: "KEEP" | "AUTOMATIC" | "MANUAL";
     sequence?: string;
