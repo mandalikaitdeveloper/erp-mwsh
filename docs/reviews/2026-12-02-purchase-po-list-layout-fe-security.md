@@ -45,5 +45,6 @@ Checked, no issue:
 - API10 Third-party APIs: n/a.
 
 Re-review: `bun run check:security -- --base 5ce609929 --head HEAD` → security-quality: PASS (21 changed files, 1 security scope(s))
+Re-review after CODE r1 fix 36ed2a0f7 (legacy candidate redirects also clear `scope`; same fixed target `/purchase/po`, no new finding): `bun run check:security -- --base 5ce609929 --head HEAD` → security-quality: PASS (22 changed files, 1 security scope(s))
 
 Status: PASS
