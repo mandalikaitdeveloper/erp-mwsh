@@ -6,6 +6,10 @@
   },
   "variable": [
     {
+      "key": "unit_conversion_id",
+      "value": ""
+    },
+    {
       "key": "tracking_po_item_slug",
       "value": ""
     },
@@ -1516,6 +1520,224 @@
                       "key": "take",
                       "value": "20"
                     }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unit Conversion",
+          "description": "Named stacked unit conversions with branches. Base: /api/app/master/unit-conversion. Docs: docs/modules/master/unit-conversion/README.md (api.md).",
+          "item": [
+            {
+              "name": "List Unit Conversions",
+              "description": "Paginated list: id, name, base_unit, unit_count, item_count, updated_at. Global lookup read (S01): an active account without a key gets 200; no token 401; an inactive account 403. search max 100 characters; base_unit_id filters the item picker; take max 100.",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/unit-conversion?search=&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "unit-conversion"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "base_unit_id",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get Unit Conversion",
+              "description": "One conversion: levels as entered and units[] with value_in_base (decimal string, 6 decimals). Needs master:unit:read, item:fg:write, or item:rm:write (requireAnyPerm); else 403; 404 when missing.",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/unit-conversion/{{unit_conversion_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "unit-conversion",
+                    "{{unit_conversion_id}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Convert (Cek hitung)",
+              "description": "Exact conversion of quantity from from_unit_id to to_unit_id inside one conversion; value is a decimal string (half-up, 6 decimals). Needs master:unit:read. A unit outside the conversion: 422 \"Satuan tidak ada di konversi ini\".",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/unit-conversion/{{unit_conversion_id}}/convert?quantity=1&from_unit_id=12&to_unit_id=7",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "unit-conversion",
+                    "{{unit_conversion_id}}",
+                    "convert"
+                  ],
+                  "query": [
+                    {
+                      "key": "quantity",
+                      "value": "1"
+                    },
+                    {
+                      "key": "from_unit_id",
+                      "value": "12"
+                    },
+                    {
+                      "key": "to_unit_id",
+                      "value": "7"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create Unit Conversion",
+              "description": "Needs master:unit:create. Each level: parent_quantity of the parent unit = child_quantity of the child unit (above 0, at most 1,000,000,000, 6 decimals); at most 19 levels. Same name (case-insensitive): 409. Repeated child, child = parent, child = base, or orphan parent: 422. A computed field in the body: 422.",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/unit-conversion",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "unit-conversion"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Absorb 0.6MM\",\n  \"base_unit_id\": 7,\n  \"levels\": [\n    {\n      \"parent_unit_id\": 7,\n      \"parent_quantity\": 5000,\n      \"child_unit_id\": 10,\n      \"child_quantity\": 150\n    },\n    {\n      \"parent_unit_id\": 10,\n      \"parent_quantity\": 1,\n      \"child_unit_id\": 11,\n      \"child_quantity\": 100\n    },\n    {\n      \"parent_unit_id\": 11,\n      \"parent_quantity\": 1,\n      \"child_unit_id\": 12,\n      \"child_quantity\": 232\n    }\n  ]\n}"
+                }
+              }
+            },
+            {
+              "name": "Update Unit Conversion",
+              "description": "Needs master:unit:update. Replaces name, base unit, and levels; carries version (stale: 409 STALE_VERSION). Base unit change while an item uses it: 409. Activity log keeps old and new values.",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/unit-conversion/{{unit_conversion_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "unit-conversion",
+                    "{{unit_conversion_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Absorb 0.6MM\",\n  \"base_unit_id\": 7,\n  \"levels\": [\n    {\n      \"parent_unit_id\": 7,\n      \"parent_quantity\": 5000,\n      \"child_unit_id\": 10,\n      \"child_quantity\": 150\n    },\n    {\n      \"parent_unit_id\": 10,\n      \"parent_quantity\": 1,\n      \"child_unit_id\": 11,\n      \"child_quantity\": 100\n    },\n    {\n      \"parent_unit_id\": 11,\n      \"parent_quantity\": 1,\n      \"child_unit_id\": 12,\n      \"child_quantity\": 232\n    }\n  ],\n  \"version\": 1\n}"
+                }
+              }
+            },
+            {
+              "name": "Delete Unit Conversion",
+              "description": "Needs master:unit:delete. 409 \"Konversi masih digunakan oleh <n> item\" while an item uses it.",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/master/unit-conversion/{{unit_conversion_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "master",
+                    "unit-conversion",
+                    "{{unit_conversion_id}}"
                   ]
                 }
               }

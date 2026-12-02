@@ -7,6 +7,7 @@ import { ITEM_GENDER_LABEL, ITEM_STATUS_LABEL } from "@/features/item/components
 import { useItemSupplierOptions } from "@/features/item/use-item-supplier-options";
 import type { SupplierOption } from "@/features/suppliers/components/supplier-picker";
 import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
+import { ItemUnitConversionSummary } from "@/features/item/components/item-unit-conversion-field";
 import type { FgBuilderFormValues } from "../builder.schema";
 
 type EditableStep = "identitas" | "detail" | "pembelian";
@@ -42,7 +43,12 @@ export function FgBuilderStepReview({ values, loadedSuppliers, supplierKeys, onE
 
   return (
     <section aria-label="Tinjau" className="flex flex-col gap-4">
-      <ReviewSection title="Identitas" rows={identitas} onEdit={() => onEdit("identitas")} />
+      <ReviewSection title="Identitas" rows={identitas} onEdit={() => onEdit("identitas")}>
+        <div className="text-sm">
+          <p className="text-muted-foreground">Konversi</p>
+          <ItemUnitConversionSummary id={values.unit_conversion_id} />
+        </div>
+      </ReviewSection>
       <ReviewSection title="Detail" rows={detail} onEdit={() => onEdit("detail")} />
       <ReviewSection
         title="Pembelian"

@@ -18,6 +18,7 @@ import { useSingleFlight } from "@/hooks/use-single-flight";
 import { PERMISSIONS } from "@/shared/permissions";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useItemCategories } from "../../category/use-item-categories";
+import { ItemUnitConversionField, ItemUnitField } from "../../components/item-unit-conversion-field";
 import { ITEM_STATUS_OPTIONS } from "../../components/item-labels";
 import { ItemPanelGuardDialogs, ItemUncertainCloseDialog } from "../../components/item-panel-guard-dialogs";
 import {
@@ -211,7 +212,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                   onSearchChange={setCategorySearch}
                   required
                 />
-                <EnhancedCreatableCombobox
+                <ItemUnitField
                   name="unit"
                   label="Satuan"
                   placeholder="Pilih atau buat baru"
@@ -222,6 +223,7 @@ export function RmItemFormSheet({ item, onClose, onSavedRefreshFailed }: RmItemF
                   onSearchChange={setUnitSearch}
                   required
                 />
+                <ItemUnitConversionField />
                 <SelectForm name="status" control={form.control} label="Status" options={[...ITEM_STATUS_OPTIONS]} />
                 <TextareaForm name="description" control={form.control} label="Deskripsi" />
                 <InputForm name="min_stock" control={form.control} label="Min Stock" inputMode="decimal" />

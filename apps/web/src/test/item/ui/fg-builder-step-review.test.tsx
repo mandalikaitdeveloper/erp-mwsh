@@ -6,6 +6,10 @@ import { FgBuilderStepReview } from "@/features/item/fg/builder/components/fg-bu
 import type { ItemSupplierFormRow } from "@/features/item/item-supplier-form";
 import { formatUnitPrice } from "@/lib/utils";
 
+const conversionSpy = vi.hoisted(() => vi.fn());
+vi.mock("@/features/item/components/item-unit-conversion-field", () => ({
+  ItemUnitConversionSummary: ({ id }: { id: number | null }) => { conversionSpy(id); return null; },
+}));
 vi.mock("@/features/item/use-item-supplier-options", () => ({
   useItemSupplierOptions: () => [],
 }));
@@ -83,4 +87,9 @@ describe("Tinjau supplier rows (R2-1)", () => {
     const duplicateKey = consoleError.mock.calls.some((call) => String(call[0]).includes("same key"));
     expect(duplicateKey).toBe(false);
   });
+});
+
+it("passes the selected conversion ID to Tinjau", () => {
+  render(<FgBuilderStepReview values={{ ...reviewValues([]), unit_conversion_id: 8 }} supplierKeys={[]} onEdit={vi.fn()} />);
+  expect(conversionSpy).toHaveBeenLastCalledWith(8);
 });

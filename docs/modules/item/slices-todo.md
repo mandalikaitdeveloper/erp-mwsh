@@ -248,6 +248,14 @@ Was S3 until 2026-11-30. Needs S3a (item recipe, module `production`) and item s
 
 Note from S3a (user, 2026-11-30): a bought FG item ("Rencanakan Pembelian" on) needs no recipe line for itself. Its demand goes directly to RM Recommendation. This replaces the 1:1 pair line. D8 (section 8, not edited here) decides the usage source. An FG item with the setting on can also be a component in the recipe of another FG item, in the RM role.
 
+Note from the unit conversion discovery (user, 2026-12-01; [unit conversion README](../master/unit-conversion/README.md)). These decisions apply when S3b runs:
+
+- A recipe line holds a quantity and a unit of the component's unit conversion. The KT recipe line is `1 PCS KTx` of KA; the units convert it to KG. No hidden decimal such as `0.003910`.
+- The anchor group is removed. KT items and KA items group in the Kertas Tester tab by a field on the item category ("Grup forecast").
+- No tester-specific safety: the group `safety_percentage` (anchor BR14) is dropped. A KT item uses the standard item safety (it may be 0). Its safety converts to KA through the recipe units.
+- The recommendation rounds up to the purchase unit of the item's conversion, as a general rule. This replaces anchor BR19. Open: where the purchase unit of an item is stored (KA is bought in KG).
+- Data check before entry: anchor group "Kertas Absorb 0.6MM" stores `140 pack = 5000 KG`; the user stated `5000 KG = 150 pack`.
+
 The largest single module: 19 API files, 3 shared files, 30 API test files, 11 web test files.
 
 - [ ] `forecast/rm` and its 11 tables (section 4.1) move from `rm_id` to `item_id`.
