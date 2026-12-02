@@ -6,15 +6,17 @@ import { ResponseItemStockRejectSchema } from "@erp/shared/warehouse/item-stock/
 import { RejectPanel } from "@/features/warehouse/item-stock/reject/components/reject-panel";
 
 vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), useBlocker: () => ({ status: "idle" }) }));
-const lookup = vi.hoisted(() => ({ locations: [] as Array<{ slug: string; name: string }> }));
-vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({ useItemStockLocations: () => ({ data: { locations: lookup.locations }, isLoading: false, isError: false }) }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+const lookup = vi.hoisted(() => ({ locations: [] as Array<{ slug: string; name: string }>, allowed: true, loading: false }));
+vi.mock("@/features/warehouse/item-stock/stock/use.stock", () => ({ useItemStockLocations: () => ({ data: { locations: lookup.locations }, isLoading: lookup.loading, isError: false }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => lookup.allowed }) }));
 
 const row = { item_id: "item-1", sku: "SKU-1", name: "Item", balances: [], good_qty: 1, reject_qty: 0, hold_qty: 0, total_qty: 1 };
 const outcome = { status: "idle" as const, isSaving: false, resending: false, attempt: null, canResend: false, submit: vi.fn(), resend: vi.fn(), acknowledge: vi.fn(), firstSendFailure: null, postReplayRejection: null, error: null };
 
 beforeEach(() => {
     vi.setSystemTime(new Date("2026-12-02T05:00:00Z"));
+    lookup.allowed = true;
+    lookup.loading = false;
     lookup.locations = [{ slug: "wh-1", name: "Gudang Satu" }, { slug: "wh-2", name: "Gudang Dua" }];
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     Element.prototype.scrollIntoView = () => undefined;
@@ -52,6 +54,14 @@ describe("RejectPanel", () => {
         expect(container).not.toBeNull();
         expect(await within(container!).findByText(message)).toBeTruthy();
     });
+    it.each([404, 409, 422])("shows and acknowledges a confirmed %s refusal", async (status) => {
+        const error = new ApiClientError(status, "Penolakan server");
+        const attempt = { key: "refusal", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: true, result: { kind: "failed" as const, error } };
+        const acknowledge = vi.fn();
+        render(<RejectPanel row={row} outcome={{ ...outcome, postReplayRejection: { key: "refusal", error, attempt }, acknowledge }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(await screen.findByText("Penolakan server")).toBeTruthy();
+        expect(acknowledge).toHaveBeenCalledWith("refusal");
+    });
     it("shows today and disables tomorrow in the date picker", async () => {
         render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
         fireEvent.click(screen.getByRole("button", { name: "Tanggal Kejadian" }));
@@ -86,6 +96,8 @@ describe("RejectPanel", () => {
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(saved).toHaveBeenCalledWith(response, null));
+        expect(screen.getByRole("button", { name: "Simpan" }).hasAttribute("disabled")).toBe(true);
+        expect(screen.getByLabelText(/Jumlah Reject/).hasAttribute("disabled")).toBe(true);
         expect(submit).toHaveBeenCalledWith({ item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak", notes: "" });
     });
     it("asks before discarding changes", () => {
@@ -103,6 +115,68 @@ describe("RejectPanel", () => {
         render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", attempt }} targetSku="FG-LAIN" onClose={vi.fn()} onSaved={vi.fn()} />);
         expect(screen.getByText("Reject FG-LAIN belum dipastikan. Buka Reject item itu untuk memastikan lebih dulu.")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    });
+    it("closes another row without an uncertain question", () => {
+        const attempt = { key: "key", payload: { item_id: "other", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "uncertain" as const, replay: true, result: { kind: "uncertain" as const, error: new Error("lost") } };
+        const close = vi.fn();
+        render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", attempt }} onClose={close} onSaved={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(close).toHaveBeenCalledOnce();
+    });
+    it("shows the resend error in the uncertain notice", () => {
+        const error = new ApiClientError(429, "Tunggu sebentar");
+        render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, error }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.getByText("Tunggu sebentar")).toBeTruthy();
+    });
+    it("hides Simpan without permission and disables a loading location", () => {
+        lookup.allowed = false;
+        lookup.loading = true;
+        render(<RejectPanel row={row} outcome={outcome} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.getByRole("combobox", { name: /Lokasi/ }).hasAttribute("disabled")).toBe(true);
+    });
+    it("acknowledges a rate limit refusal", async () => {
+        const error = new ApiClientError(429, "Rate limit");
+        const attempt = { key: "rate", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 2, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "failed" as const, replay: false, result: { kind: "failed" as const, error } };
+        const acknowledge = vi.fn();
+        render(<RejectPanel row={row} outcome={{ ...outcome, firstSendFailure: { key: "rate", error, attempt }, acknowledge }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        await waitFor(() => expect(acknowledge).toHaveBeenCalledWith("rate"));
+    });
+    it("keeps the panel open when resend rejects", async () => {
+        const resend = vi.fn().mockRejectedValue(new Error("lost"));
+        const saved = vi.fn();
+        render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, resend }} onClose={vi.fn()} onSaved={saved} />);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(resend).toHaveBeenCalledOnce());
+        expect(saved).not.toHaveBeenCalled();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+    });
+    it("resends once and shows busy state", async () => {
+        const resend = vi.fn().mockReturnValue(new Promise(() => undefined));
+        const view = render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, resend }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(resend).toHaveBeenCalledOnce();
+        view.rerender(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true, resend, isSaving: true }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect(screen.getByRole("button", { name: "Menyimpan..." }).hasAttribute("disabled")).toBe(true);
+    });
+    it("restores an attempt and shows a non API failure", () => {
+        const attempt = { key: "key", payload: { item_id: "item-1", location_slug: "wh-1", occurred_on: "2026-12-02", qty: 3, reason: "Rusak" }, identity: null, target: null, postReplayCodes: [], phase: "uncertain" as const, replay: true, result: { kind: "uncertain" as const, error: new Error("lost") } };
+        render(<RejectPanel row={row} outcome={{ ...outcome, status: "failure", attempt, error: new Error("lost") }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        expect((screen.getByLabelText(/Jumlah Reject/) as HTMLInputElement).value).toBe("3");
+        expect(screen.getByText("Reject belum tersimpan. Periksa isian lalu coba lagi.")).toBeTruthy();
+    });
+    it("saves without an invalid optional file and ignores a double click", async () => {
+        const submit = vi.fn().mockReturnValue(new Promise(() => undefined));
+        render(<RejectPanel row={row} outcome={{ ...outcome, submit }} onClose={vi.fn()} onSaved={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [new File([], "empty.pdf", { type: "application/pdf" })] } });
+        fireEvent.click(screen.getByRole("combobox", { name: /Lokasi/ }));
+        fireEvent.click(await screen.findByText("Gudang Satu"));
+        fireEvent.change(screen.getByLabelText(/Jumlah Reject/), { target: { value: "2" } });
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Rusak" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     });
     it("shows the uncertain outcome and resend action", () => {
         render(<RejectPanel row={row} outcome={{ ...outcome, status: "uncertain", canResend: true }} onClose={vi.fn()} onSaved={vi.fn()} />);

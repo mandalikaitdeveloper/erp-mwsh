@@ -12,15 +12,17 @@ interface Props {
     row: ResponseItemStockItemDTO;
     locations: { value: string; label: string }[];
     disabled: boolean;
+    locationsLoading: boolean;
+    locationsEmpty: boolean;
     today: string;
     onFileChange: (file: File | null) => void;
     onInvalidFile: (invalid: boolean) => void;
 }
-export function RejectForm({ form, row, locations, disabled, today, onFileChange, onInvalidFile }: Props) {
+export function RejectForm({ form, row, locations, disabled, locationsLoading, locationsEmpty, today, onFileChange, onInvalidFile }: Props) {
     const { errors } = useFormState({ control: form.control });
     return <>
         <div className="grid gap-1.5"><span className="text-[10px] font-extrabold uppercase text-muted-foreground">Item</span><p>{row.sku} — {row.name}</p></div>
-        <SelectForm name="location_slug" label="Lokasi" required placeholder="Pilih Lokasi" options={locations} canSearching disabled={disabled} error={errors.location_slug} />
+        <SelectForm name="location_slug" label="Lokasi" required placeholder="Pilih Lokasi" options={locations} canSearching disabled={disabled} isLoading={locationsLoading} description={locationsEmpty ? "Belum ada gudang untuk stok" : undefined} error={errors.location_slug} />
         <DatePickerForm name="occurred_on" control={form.control} label="Tanggal Kejadian" required disabled={disabled}
             description="Tanggal pada dokumen. Stok berubah saat Simpan." error={errors.occurred_on}
             isDateDisabled={(date) => isRejectDateDisabled(date, today)} />

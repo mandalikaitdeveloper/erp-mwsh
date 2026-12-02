@@ -4,10 +4,15 @@ import { rejectDateBounds } from "@erp/shared/warehouse/item-stock/reject/reject
 import { RequestItemStockRejectSchema, type RequestItemStockRejectDTO } from "@erp/shared/warehouse/item-stock/reject/reject.schema";
 
 export const RejectFormSchema = RequestItemStockRejectSchema.omit({ qty: true, idempotency_key: true }).extend({
-    qty: z.string().regex(/^\d+$/, "Jumlah harus bilangan bulat").refine(
-        (value) => RequestItemStockRejectSchema.shape.qty.safeParse(Number(value)).success,
-        "Jumlah harus lebih dari 0",
-    ),
+    location_slug: z.string().trim().min(1, "Pilih lokasi.").max(255),
+    qty: z.string().trim().superRefine((value, ctx) => {
+        if (!/^\d+$/.test(value)) {
+            ctx.addIssue({ code: "custom", message: "Qty harus berupa angka" });
+            return;
+        }
+        const result = RequestItemStockRejectSchema.shape.qty.safeParse(Number(value));
+        if (!result.success) for (const issue of result.error.issues) ctx.addIssue({ code: "custom", message: issue.message });
+    }),
     file: z.instanceof(File).nullable(),
 });
 export type RejectFormValues = z.input<typeof RejectFormSchema>;

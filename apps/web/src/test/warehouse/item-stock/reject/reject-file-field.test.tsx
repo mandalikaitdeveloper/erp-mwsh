@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import { RejectFileField } from "@/features/warehouse/item-stock/reject/components/reject-file-field";
 
 describe("RejectFileField", () => {
+    it("shows the shared empty file message", () => {
+        render(<RejectFileField value={null} onChange={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText("Lampiran"), { target: { files: [new File([], "empty.pdf", { type: "application/pdf" })] } });
+        expect(screen.getByText("File kosong.")).toBeTruthy();
+    });
     it("rejects a file with an unsupported type", () => {
         const onChange = vi.fn();
         render(<RejectFileField value={null} onChange={onChange} />);

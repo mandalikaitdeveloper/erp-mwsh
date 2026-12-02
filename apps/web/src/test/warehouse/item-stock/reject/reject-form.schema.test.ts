@@ -7,6 +7,11 @@ describe("reject form", () => {
         expect(RejectFormSchema.safeParse(values).success).toBe(true);
         expect(toRejectCommand(values)).toEqual({ item_id: "item-1", location_slug: "warehouse", occurred_on: "2026-12-02", qty: 2, reason: "Rusak", notes: "" });
     });
+    it("trims quantity and gives the location message", () => {
+        expect(RejectFormSchema.safeParse({ ...values, qty: " 2 " }).success).toBe(true);
+        const result = RejectFormSchema.safeParse({ ...values, location_slug: "" });
+        expect(result.success ? null : result.error.issues[0].message).toBe("Pilih lokasi.");
+    });
     it("rejects fractional or invalid quantities", () => {
         expect(RejectFormSchema.safeParse({ ...values, qty: "1.5" }).success).toBe(false);
         expect(RejectFormSchema.safeParse({ ...values, qty: "0" }).success).toBe(false);
