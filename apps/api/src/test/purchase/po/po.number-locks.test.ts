@@ -326,6 +326,7 @@ describe("BB-2: the sequence lock refuses a row that disappears while it waits (
         const holder = new Client({ connectionString: process.env.DATABASE_URL });
         await Promise.all([observer.connect(), holder.connect()]);
         let locking: Promise<Settled<number>> | null = null;
+        let outcome: Settled<number> | null = null;
         let queued = false;
         try {
             await holder.query("BEGIN");
@@ -336,8 +337,9 @@ describe("BB-2: the sequence lock refuses a row that disappears while it waits (
         } finally {
             await holder.query("COMMIT").catch(() => undefined);
             await Promise.all([holder.end(), observer.end()].map((closing) => closing.catch(() => undefined)));
+            // CODE be r2 R2B-3: the lock call settles before the test leaves, also when a query or a close above failed.
+            outcome = await locking;
         }
-        const outcome = await locking;
 
         expect(queued).toBe(true);
         expect(outcome?.ok).toBe(false);
