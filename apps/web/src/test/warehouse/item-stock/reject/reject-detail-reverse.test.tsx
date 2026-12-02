@@ -53,3 +53,22 @@ it("discards an uncertain attempt when reload confirms reversal", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
     await waitFor(() => expect(discard).toHaveBeenCalledOnce());
 });
+
+it("disables Periksa Data during refetch and shows a refetch failure", async () => {
+    const { fireEvent, act } = await import("@testing-library/react");
+    const document = { slug: "reject-1", document_number: "IRJ-1", status: "POSTED", operation: "RECLASSIFY", version: 1, item: { sku: "FG-1", name: "Item" }, location: { name: "Gudang" }, occurred_on: "2026-12-01", posted_at: new Date(), qty: 4, created_by: "Operator", reason: "Rusak", notes: null, balances: { good: { before: 10, after: 6 }, reject: { before: 0, after: 4 } }, reversal_of: null, reversed_by: null, attachments: [] };
+    let finish: (value: { isError: boolean }) => void = () => undefined;
+    const refetch = vi.fn(() => new Promise<{ isError: boolean }>((resolve) => { finish = resolve; }));
+    mocks.useRejectDetail.mockReturnValue({ data: { document }, refetch });
+    mocks.useActionReverseReject.mockReturnValue({ status: "uncertain", isSaving: false, resending: false, canResend: true, attempt: { payload: { reason: "Rusak", expected_version: 1 } }, firstSendFailure: null, postReplayRejection: null });
+    mocks.has.mockReturnValue(true);
+    render(<RejectDetailScreen slug="reject-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
+    const check = screen.getByRole("button", { name: "Periksa Data" });
+    fireEvent.click(check);
+    expect((check as HTMLButtonElement).disabled).toBe(true);
+    expect(refetch).toHaveBeenCalledOnce();
+    await act(async () => finish({ isError: true }));
+    expect(await screen.findByText("Data terbaru gagal dimuat. Coba lagi.")).toBeTruthy();
+    expect((check as HTMLButtonElement).disabled).toBe(false);
+});

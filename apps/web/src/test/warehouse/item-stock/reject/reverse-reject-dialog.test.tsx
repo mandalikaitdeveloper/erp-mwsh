@@ -104,3 +104,23 @@ it("shows a success toast after reversal", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Balik Dokumen" }));
     await waitFor(() => expect(store.get(notificationAtom).message).toBe("Dokumen reject dibalik"));
 });
+
+it("shows an unmapped validation detail in an alert", async () => {
+    const { ApiClientError } = await import("@/lib/api");
+    const error = new ApiClientError(422, "Validasi gagal", { details: [{ path: ["expected_version"], message: "Versi tidak valid." }] });
+    const outcome = { status: "failure", isSaving: false, resending: false, canResend: false, submit: vi.fn(), resend: vi.fn(), error, attempt: null, firstSendFailure: { key: "validation", error }, postReplayRejection: null, acknowledge: vi.fn() };
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={vi.fn()} onCheck={vi.fn()} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Versi tidak valid.");
+    expect(screen.getByLabelText(/Alasan/).getAttribute("aria-invalid")).not.toBe("true");
+});
+
+it("does not close on Escape while a send is running", async () => {
+    const onClose = vi.fn();
+    const outcome = { status: "saving", isSaving: true, resending: false, canResend: false, submit: vi.fn(), resend: vi.fn(), error: null, attempt: null, firstSendFailure: null, postReplayRejection: null, acknowledge: vi.fn() };
+    render(<ReverseRejectDialog documentNumber="IRJ-1" version={3} outcome={outcome as unknown as ReturnType<typeof useActionReverseReject>} onClose={onClose} onCheck={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.getByRole("dialog")).toBe(dialog));
+    expect(onClose).not.toHaveBeenCalled();
+});
