@@ -71,3 +71,4 @@ Keep both boundary assertions. No application behavior changes.
 | Verify follow-up | T1 | Codex | 232abc9ea | API typecheck | 0 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`. |
 | Lesson | T1 | Codex | 232abc9ea | L412 | 0 | Checked every `seedBulkFgItems` caller and preserved its extra-row behavior. |
 | Review | CODE r2 | Claude Sonnet Low | e14bbcfd5 | Read-only delta review | 0 | [Approved](../reviews/2026-12-02-staging-item-stock-template-ci-code-r2.md). Rechecked all 241 tests and zero leftover AC87 fixture rows. |
+| QA | Staging merge | Codex and Claude Sonnet Low | 46bdf556b | Scoped Item Stock and Stock Opname suites, read-only merge review | 0 | 842 pass and zero fail. Reuse the staging helper name `fillLiveFgItems`. The merge review approved the resolution. |
