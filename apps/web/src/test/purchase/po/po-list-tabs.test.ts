@@ -13,6 +13,9 @@ describe("purchase list tabs", () => {
     test("preserves number sorting from the all-scope URL", () => {
         expect(purchaseOrderFeedQuery({ scope: "all", sort_by: "po_number", sort_order: "asc" })).toEqual({ scope: "all", sort_by: "po_number", sort_order: "asc" });
     });
+    test("preserves the category and number sorting from the all-scope URL", () => {
+        expect(purchaseOrderFeedQuery({ category: "LOCAL", scope: "all", sort_by: "po_number", sort_order: "asc" })).toEqual({ category: "LOCAL", scope: "all", sort_by: "po_number", sort_order: "asc" });
+    });
     test("lists the seven tabs in purchase flow order (bugfix 2026-12-02)", () => {
         expect(PO_LIST_TABS.map((tab) => tab.label)).toEqual([
             "Kebutuhan WO", "Draf", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua",
