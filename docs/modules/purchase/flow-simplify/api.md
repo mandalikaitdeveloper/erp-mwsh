@@ -36,7 +36,8 @@ Retained supporting routes are linked from the [existing Purchase API](../api.md
 
 | Tab | Document query |
 |---|---|
-| Draf & WO | `status=DRAFT` for drafts |
+| Kebutuhan WO | None: the tab lists WO candidates, not PO documents |
+| Draf | `status=DRAFT` |
 | Menunggu Persetujuan | `status=PENDING_APPROVAL` |
 | Terbuka | `scope=open`, includes ORDERED and PARTIALLY_RECEIVED |
 | Selesai | `status=RECEIVED` |

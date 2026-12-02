@@ -149,12 +149,12 @@ export function RmCandidatesList({
                     ) : candidates.length === 0 ? (
                         <div className="flex flex-col items-center gap-2 py-6 text-center">
                             <PackageSearch className="h-8 w-8 text-muted-foreground" aria-hidden />
-                            <p className="text-sm text-muted-foreground">Tidak ada bahan baku yang perlu dipesan bulan ini.</p>
+                            <p className="text-sm text-muted-foreground">Tidak ada bahan baku yang perlu dipesan pada periode ini.</p>
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
-                            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3 md:flex-row md:items-center">
-                                <InputGroup className="w-full bg-card md:w-80">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <InputGroup className="h-9 min-w-full flex-1 bg-card sm:min-w-64 pointer-coarse:h-11">
                                     <InputGroupAddon>
                                         <Search className="h-4 w-4 text-muted-foreground" />
                                     </InputGroupAddon>
@@ -162,12 +162,12 @@ export function RmCandidatesList({
                                         placeholder="Cari bahan baku, barcode, atau supplier..."
                                         aria-label="Cari kebutuhan dari WO"
                                         value={search}
-                                        className="h-9 text-xs font-medium"
+                                        className="h-full text-xs font-medium"
                                         onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                                     />
                                 </InputGroup>
                                 <Select value={status} onValueChange={(v) => { setStatus(v as StatusFilter); setPage(1); }}>
-                                    <SelectTrigger aria-label="Filter status WO" className="h-9 w-full bg-card text-xs font-medium border-border shadow-none md:w-44">
+                                    <SelectTrigger aria-label="Filter status WO" className="h-9 w-44 bg-card text-xs font-medium border-border shadow-none pointer-coarse:data-[size=default]:h-11">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -177,7 +177,7 @@ export function RmCandidatesList({
                                     </SelectContent>
                                 </Select>
                                 {filterActive && (
-                                    <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={resetFilters}>
+                                    <Button type="button" variant="ghost" size="sm" className="h-9 text-xs font-medium pointer-coarse:h-11" onClick={resetFilters}>
                                         Reset
                                     </Button>
                                 )}
